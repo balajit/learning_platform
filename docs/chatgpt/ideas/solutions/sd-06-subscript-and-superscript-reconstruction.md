@@ -1,110 +1,137 @@
 # SD-06 — Subscript and Superscript Reconstruction
 
-> **Working Solution Design — 2026-12-05**
+> **Working Solution Design — revised 2026-12-05**
 >
-> This SD defines how the reader should use PyMuPDF's existing typographic and geometric evidence for subscript/superscript cases. It does not define a general font-metric engine or infer mathematical meaning from position alone.
+> Defines how the reader reconstructs script-position relationships from PyMuPDF's typographic and geometric observations. Position is evidence of placement; it does not by itself establish mathematical meaning.
 
 ## Design status
 
 | Field | Value |
 |---|---|
-| Solution Design | SD-06 |
 | Parent Problem Definition | PD-06 — Subscript and Superscript Reconstruction |
 | Group | Mathematical Reconstruction (PD-05–PD-09) |
-| Status | Proposed; framework capability review performed; validation and open questions remain |
+| Status | Proposed; algorithm specified, thresholds and corpus validation remain |
 | Implementation | No production changes authorized |
 
-## 1. Problem context and evidence boundary
+## 1. PyMuPDF evidence and limits
 
-PD-06 asks whether position, baseline displacement, font size/properties and surrounding characters establish subscript or superscript relationships.
+Use the framework's existing script relationships first. Where they are absent:
 
-PyMuPDF already provides useful signals: span font size and flags, span/line direction and origin, character-level bounds/origins through `rawdict`, and per-character origin/bbox/glyph information through `get_texttrace()`. Its text extraction flags include a superscript indicator on text spans, computed by MuPDF. This is a useful native signal, not proof of mathematical role.
+- `get_text("dict")` exposes line direction and span font, size, flags, ascender/descender, origin and bbox.
+- `get_text("rawdict")` exposes each character's text, origin and bbox within its original span/line.
+- TextPage span flags include MuPDF's superscript indication. Preserve it as a native typographic signal.
+- `get_texttrace()` exposes per-character Unicode, glyph ID, origin/bbox, font/size/direction and sequence. Its font `flags` do **not** contain the TextPage superscript bit.
+- PyMuPDF does not expose an equivalent general native subscript classification.
 
-An important API distinction: the documented `get_texttrace()` font `flags` do not contain the superscript bit; the superscript detection belongs to TextPage span processing. A text-trace result must not be treated as if it carries the same superscript classification.
+A native superscript flag is not an exponent label. Footnote markers, ordinal suffixes and raised annotations can be typographically superscript without being mathematical exponents.
 
-## 2. PyMuPDF capabilities relevant to this problem
+## 2. Reconstruction algorithm
 
-- `dict` spans expose font name, size, flags, ascender/descender, origin, bbox and direction through their line.
-- `rawdict` character entries expose each extracted character and its bbox/origin.
-- `get_texttrace()` exposes per-character Unicode, glyph ID, origin and bbox, plus font/size/direction and drawing sequence information.
-- The span superscript flag is a MuPDF-derived typographic signal. It is not a semantic assertion that the character is a mathematical exponent.
-- No equivalent documented native subscript classification is established by these observations.
+### 2.1 Establish local text geometry
 
-## 3. Required handling
+For each candidate line:
 
-### UC-01 — PyMuPDF marks a span as superscript
+1. Read its `dir` unit vector. Define baseline axis (u) along the writing direction and normal axis (v) perpendicular to it.
+2. Project each character origin and bbox onto (u) and (v). This makes the algorithm independent of horizontal/rotated text.
+3. Partition characters by original line/span context, then identify local baseline groups. Use character origins and the dominant baseline of ordinary-sized neighboring characters; do not use bbox bottoms as a universal baseline proxy.
+4. Estimate local normal displacement and character height from the dominant baseline group. Normalize displacement and size by local median character height and font size.
+5. Keep original coordinates unchanged; projected values are derived features only.
 
-**Why special handling may not be needed:** MuPDF already provides a superscript signal in the TextPage span flags.
+For mixed baselines within one TextPage line, split into local baseline clusters before classifying scripts. Text trace may help where TextPage grouping is inconsistent, but it must be correlated to rawdict and not assumed to share its order/cardinality.
 
-**Required behavior:** Preserve and use the native signal as evidence. Do not independently rediscover the same condition from geometry unless validation identifies a concrete gap. Do not automatically convert it into an exponent or footnote relationship.
+### 2.2 Identify script-position candidates
 
-**Priority:** A — retain native evidence.
+For each character/run, collect:
 
-### UC-02 — Subscript is visually present but not identified by a native flag
+- native TextPage superscript flag for its source span;
+- signed displacement from the local baseline;
+- character/span height and font-size ratio to neighboring baseline text;
+- horizontal adjacency/gap to candidate base text;
+- overlap and alignment relative to the base's advance interval;
+- source order and span boundaries;
+- surrounding token context and framework-provided mathematical structure.
 
-**Why special handling is needed:** Position and size may indicate a subscript, but the documented PyMuPDF observations do not provide an equivalent native subscript classification.
+Classify a run as:
 
-**Required behavior:** Use character geometry, origins, relative size and neighboring text as supporting evidence only when required by canonical output. Establish a subscript relationship only when the combined evidence supports it; otherwise preserve the sequence and unresolved relationship.
+- `native_superscript_typography` when the TextPage span flag is set;
+- `raised_candidate` when geometry shows a consistent upward displacement and relative size reduction;
+- `lowered_candidate` when geometry shows a consistent downward displacement and relative size reduction;
+- `baseline` when displacement is consistent with local baseline text;
+- `unresolved_position` when geometry or neighboring evidence conflicts.
 
-**Priority:** B — targeted handling.
+Do not encode universal point or percentage thresholds. Calibrate normalized displacement/size thresholds against representative true scripts and negative cases, then retain the measured values and detector version.
 
-### UC-03 — Superscript-like placement has another meaning
+### 2.3 Attach candidate script to a base
 
-**Why special handling is needed:** Footnote markers, ordinal suffixes, callouts and other typography can resemble mathematical superscripts.
+For each raised/lowered run:
 
-**Required behavior:** Preserve the PyMuPDF flag/geometry and use framework context. Do not infer exponent semantics from the flag, vertical displacement or reduced size alone.
+1. Search within the same logical text line and local expression region for plausible base atoms immediately preceding the run in writing order.
+2. Rank candidates using projected horizontal gap, vertical overlap/attachment, distance, source order and shared framework expression context.
+3. Prefer the nearest compatible base atom/group only if its score is separated from alternatives by a validated margin.
+4. Permit attachment to a multi-character base group when the run is positioned relative to the group rather than one character.
+5. Do not attach across intervening prose, a strong token boundary, or a different unrelated region.
+6. If two bases are comparably plausible, retain an unattached script candidate with alternatives.
 
-**Priority:** A — prevent semantic overreach.
+The output relationship records `base_ref`, `script_ref`, `position=superscript|subscript`, evidence, confidence and whether the typographic position was native or geometrically derived.
 
-### UC-04 — Characters within one expression have mixed baselines or styles
+### 2.4 Distinguish position from role
 
-**Why special handling is needed:** Mathematical notation can mix baseline text, indices, exponents and symbols, potentially split across spans or fonts.
+Only assign a mathematical role when the surrounding expression structure supports it:
 
-**Required behavior:** Preserve character-level geometry and span/font context where the framework output loses a required relationship. Keep measured displacement separate from the interpreted subscript/superscript relation.
+- `exponent` requires a raised candidate attached to a mathematical base/expression.
+- `index` requires a lowered candidate attached to a mathematical base/expression.
+- Chemical stoichiometric indices, tensor indices, footnote markers and ordinal suffixes may have different semantic roles.
+- A native superscript flag or raised geometry alone yields typographic position, not exponent semantics.
 
-**Priority:** B — targeted handling where the framework is insufficient.
+PD-07 consumes the position relationship when constructing expression structure. PD-05/08 context may help decide whether the region is mathematical.
 
-### 3.1 ABC delivery priority
+## 3. Difficult cases
 
-| Priority | Required scope |
+- **Span split:** compare adjacent spans only after confirming common line direction and compatible geometry; style changes do not imply a new expression.
+- **Multi-character script:** group adjacent characters with compatible baseline displacement and compact spacing before base attachment.
+- **Nested scripts:** allow a script candidate to become a base for another script only when geometry supports nesting; otherwise preserve a flat set of unresolved relations.
+- **Footnote and citation markers:** use framework annotation/reference context where available; never turn every raised marker into an exponent.
+- **Rotated/vertical writing:** use local direction basis; if direction cannot be trusted, abstain.
+- **Image/vector script:** no character relation can be asserted from geometry alone; retain graphical evidence and route to PD-07.
+- **No reliable baseline:** emit measured geometry and unresolved position, not a guessed script.
+
+## 4. Output and invariants
+
+Preserve source text, character/span references, original geometry and native flags. Add derived position and attachment relations separately. Never reorder or rewrite the raw sequence. The output must distinguish:
+
+1. observed native superscript flag;
+2. measured raised/lowered displacement;
+3. inferred attachment to a base;
+4. semantic exponent/index role.
+
+These are four different claims and may have different confidence.
+
+## 5. Validation
+
+| Test | Required result |
 |---|---|
-| **A — Initial reader** | Preserve native span superscript flags, text, font context and available geometry; do not assign mathematical meaning automatically. |
-| **B — Targeted follow-up** | Assess subscripts and unresolved cases using existing character geometry and surrounding context. |
-| **C — Post-production if demonstrated** | General typographic role classification or font-metric reconstruction. |
+| Native superscript span | Native flag preserved; no automatic exponent claim |
+| Geometric subscript with no native flag | Lowered candidate detected when calibrated evidence supports it |
+| Raised exponent | Position and base attachment established; exponent role only in math context |
+| Footnote marker | Raised typography retained without exponent conversion |
+| Ordinal suffix | Not automatically treated as exponent |
+| Chemical formula | Lowered index relation preserved; role distinguished from generic index where context supports it |
+| Mixed fonts/sizes | Local baseline method remains stable or abstains |
+| Rotated text | Direction-normalized geometry gives equivalent result |
+| Ambiguous base | No forced attachment |
 
-## 4. Canonical requirements
+Use labelled positive and negative examples; report precision/recall by class and false attachment rate. Thresholds must be calibrated on training examples and evaluated on held-out examples.
 
-- Preserve the native superscript signal separately from any semantic relationship.
-- Preserve source text, span/character references and geometry needed for a justified relation.
-- Distinguish superscript/subscript position from exponent/index meaning.
-- Represent unresolved relationships without changing the raw character sequence.
-- Reuse existing text, geometry and provenance contracts; no new typographic model is authorized here.
+## 6. Dependencies and ownership
 
-## 5. Validation requirements
+PD-00 owns coordinate transformations; PD-01 owns character identity; PD-03/04 own grouping and geometry; PD-05 supplies math-region context; PD-07 consumes script relations for expression construction; PD-20/21 own ambiguity and provenance.
 
-| Requirement | Test evidence |
-|---|---|
-| Native superscript evidence survives | Span flag is retained and traceable to its source span. |
-| Trace flags are not conflated | Text-trace font flags are not treated as carrying the TextPage superscript bit. |
-| Subscripts are handled without a native label | Candidate subscript relations use measured geometry and remain qualified. |
-| Footnote/ordinal cases are not misclassified | Similar placement does not automatically become a mathematical exponent. |
-| Mixed-style expressions survive | Character order and relevant geometry/font context remain available. |
-| Ambiguity is preserved | Insufficient context does not force a semantic relation. |
-
-Validation must include true exponents, subscripts, footnote markers, ordinal suffixes, and ordinary text with raised/lowered characters.
-
-## 6. Open questions
-
-1. Does the selected framework already expose superscript/subscript relationships, or only the underlying text and geometry?
-2. Does canonical output need explicit subscript/superscript roles, or is preserved text plus framework/native evidence sufficient initially?
-3. What evidence threshold is required before the reader asserts a mathematical exponent or index?
+SD-06 owns typographic script-position detection and base attachment. It does not infer the full expression tree.
 
 ## 7. PyMuPDF references
 
-- [TextPage and extraction hierarchy](https://pymupdf.readthedocs.io/en/latest/textpage.html)
-- [Text extraction details](https://pymupdf.readthedocs.io/en/latest/app1.html)
-- [Page text, drawing and image APIs](https://pymupdf.readthedocs.io/en/latest/page.html)
-- [Low-level text trace](https://pymupdf.readthedocs.io/en/latest/functions.html)
-- [Text extraction flags](https://pymupdf.readthedocs.io/en/latest/vars.html)
+- [TextPage span and line fields](https://pymupdf.readthedocs.io/en/latest/textpage.html)
+- [RAWDICT character geometry](https://pymupdf.readthedocs.io/en/latest/app1.html)
+- [Text trace fields and explicit absence of superscript flag](https://pymupdf.readthedocs.io/en/latest/functions.html)
 
-The repository declares `pymupdf>=1.28.0`, not an exact version. Confirm the resolved runtime version and its API behavior before implementation; these references describe the documented framework surface and are not a substitute for that check.
+Repository dependency is `pymupdf>=1.28.0`; confirm the resolved version and behavior before implementation.
