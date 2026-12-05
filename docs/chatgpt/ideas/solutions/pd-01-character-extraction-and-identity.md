@@ -31,24 +31,20 @@ A source-visible feature is not automatically a PyMuPDF text character. A PyMuPD
 
 ## 1. Inputs
 
-### 1.1 Source and capture inputs
+PD-00 owns the shared source, document, page identity, page geometry, coordinate-system and page-observation context. PD-01 consumes that context by reference; it does not redefine or recapture it.
+
+### 1.1 Character-specific observations
 
 | Input / observation | PyMuPDF source | Relevant fields / properties | Characteristics, constraints, and availability |
 |---|---|---|---|
-| Original PDF | Original source file | PDF bytes, page objects, font resources, content streams, resources, annotations, optional content, structure tree where present | Authoritative source. Must be identified by cryptographic hash and exact file identity. |
-| Capture metadata | Observation capture root | Source filename/hash/byte length; capture timestamp; Python, PyMuPDF and MuPDF versions; platform; extraction configuration | Necessary for reproducibility. The captured `e_equations.pdf.pymupdf` metadata reports PyMuPDF/MuPDF 1.28.2. |
-| Page identity and geometry | Page observations | Page index, page labels, page rect, media box, crop box, rotation and matrices | Coordinates are meaningful only with their coordinate space and page transforms understood. |
 | Character observations | `Page.get_text("rawdict")` | Character `c`, `origin`, `bbox`, `synthetic`; containing block/line/span indexes and span properties | Captured character-level evidence. The containing span provides font and text properties. Do not assume `c` alone identifies the rendered glyph unambiguously. |
-| Text structure | `dict` / `rawdict` | Blocks, lines, spans, span text and properties | Useful for source grouping and provenance. The hierarchy is extraction structure, not necessarily semantic document structure. |
-| Word observations | `words` extraction | Word text and bounding boxes, with block/line/word indexes where available | A derived extraction view. It is not a replacement for preserving character-level evidence. |
+| Text structure context | `dict` / `rawdict` | Blocks, lines, spans, span text and properties | Retain the native parent hierarchy and source order as reported. This is extraction structure, not necessarily semantic document structure. |
+| Word observations | `words` extraction | Word text and bounding boxes, with block/line/word indexes where available | A derived extraction view. It is not a replacement for preserving character-level evidence. Use as a comparison view, not as authority over raw character observations. |
 | Text trace | `Page.get_texttrace()` | Character code point/value, glyph ID, origin, bbox, font and rendering information | Lower-level evidence that may help correlate extracted characters with glyph use. It has a different structure and may not correspond one-to-one or index-for-index with rawdict characters. |
 | Font observations | Page font/resource inspection and text trace | Font names, resource references, font type, encoding-related data, embedded font data where available, glyph IDs | Font names alone are insufficient to identify a font program or mapping. Resource identity, subset, encoding and font-specific mappings may matter. |
-| Drawing observations | `Page.get_drawings()` and related page observations | Paths, line/curve/rectangle geometry, stroke/fill, colors, widths, clipping-related properties where exposed | A visible mark that looks like a character may be drawn geometry rather than a text character. This is an important boundary with PD-17. |
-| Image observations | Image references and image information | Image xrefs, dimensions, placement, masks, transformations and metadata where captured | A symbol or text may be part of an image. Metadata does not establish image content. PD-13/PD-14 own broader image reconstruction. |
-| Rendered page | Rendering of the original PDF | Visible marks, appearance, overlap, clipping, placement and visual context | Required for visual correspondence checks. Rendering establishes appearance, not necessarily semantic identity. Record renderer and version. |
-| PDF-level character mapping evidence | Original PDF font dictionaries, encodings, CMaps, `ToUnicode`, font programs, marked content such as `ActualText` | Character-code-to-CID/glyph/Unicode mapping evidence, where present | Requires investigation of the actual PDF objects. Availability and correctness vary by document. |
+| PDF-level character mapping evidence | Original PDF font dictionaries, encodings, CMaps, `ToUnicode`, font programs, marked content such as `ActualText` | Character-code-to-CID/glyph/Unicode mapping evidence, where present | Requires investigation of the actual PDF objects. Availability and correctness vary by document; this may require targeted PDF-object inspection beyond the current page capture. |
 
-### 1.2 Current captured observations for the first sample
+### 1.2 Current character observations for the first sample
 
 The earlier inspection of `docs/chatgpt/testdata/e_equations.pdf.pymupdf` reported the following for its first page:
 
@@ -62,7 +58,7 @@ The earlier inspection of `docs/chatgpt/testdata/e_equations.pdf.pymupdf` report
 - One inspected U+F044 entry was associated with font `SymbolMT` and text-trace glyph ID 39.
 - One inspected U+F072 entry was associated with font `Calibri` and text-trace glyph ID 0.
 
-**Qualification:** These are reported findings from the prior inspection and should be rechecked directly against the captured observation file before being used as machine-checked facts or validation expectations. The visual page inspection previously used PyMuPDF 1.26.7, whereas the capture metadata reports 1.28.2. That version mismatch must be resolved for a controlled visual/extraction comparison.
+**Qualification:** These are reported findings from the prior inspection and should be rechecked directly against the captured observation file before being used as machine-checked facts or validation expectations. The visual page inspection previously used PyMuPDF 1.26.7, whereas the capture metadata reports PyMuPDF/MuPDF 1.28.2. The page/source identity, capture version and rendering context are owned by PD-00; the version mismatch must be resolved there before a controlled visual/extraction comparison.
 
 The meanings of U+F044, U+F072, glyph ID 39, glyph ID 0, and the exact generation semantics of `synthetic` have not yet been adjudicated. Do not infer their meanings from the code points or font names alone.
 
@@ -519,3 +515,5 @@ The defensible initial direction is a **source-preserving character and glyph ev
 | 2026-12-05 | Initial PD-01 solution record created. Captured the initial character/glyph identity design, prior observations, correlation risks, diagnostic extraction leads, validation candidates, and unresolved questions. Added radical, vector-arrow, fraction, circuit-symbol and other non-character boundary examples. | Preserve the investigation context before refinement. Explicitly distinguish character extraction from the broader source-to-document reconstruction problem. |
 
 | 2026-12-05 | Added an initial cross-register completeness inventory covering tagged structure, accessibility, document hierarchy, links, annotations, forms, layers/rendering, OCR, document metadata, source integrity, cross-references and corpus-level quality. | Respond to the request to identify what else may be missing without silently changing the authoritative 22-problem register. Candidates require evidence review and user adjudication. |
+
+| 2026-12-05 | Introduced PD-00 as the owner of shared source/document/page identity, page geometry, coordinate systems, transformations and page observation context. Refactored PD-01 Inputs to retain only character-specific evidence and reference PD-00 for shared page context. | Separate page-level evidence from character-level evidence so each solution consumes a stable, shared page context instead of repeating it. |
