@@ -9,7 +9,7 @@
 | Field | Value |
 |---|---|
 | Parent Problem Definition | PD-05 — Mathematical Content Recognition |
-| Group | Mathematical Reconstruction (PD-05–PD-09) |
+| Group | Mathematical and Scientific Notation Reconstruction (PD-05–PD-09) |
 | Status | Proposed; grammar and algorithm defined at design level; parser choice and validation remain open |
 | Implementation | No production changes authorized |
 
