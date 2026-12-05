@@ -65,7 +65,7 @@ Do not encode universal point or percentage thresholds. Calibrate normalized dis
 
 For each raised/lowered run:
 
-1. Search within the same logical text line and local expression region for plausible base atoms immediately preceding the run in writing order.
+1. Search within the same logical text line/local baseline cluster and established source boundaries for plausible base atoms immediately preceding the run in writing order. This pass is candidate-agnostic and must not depend on SD-05 mathematical/scientific classification.
 2. Compare candidates using projected horizontal gap, vertical overlap/attachment, distance, source order and shared SD-05 region/structure references.
 3. Attach only when a versioned deterministic rule profile leaves one supported base candidate; if multiple candidates satisfy the rules, retain the alternatives without selecting one.
 4. Permit attachment to a multi-character base group when the run is positioned relative to the group rather than one character.
@@ -104,7 +104,7 @@ Preserve source text, character/span references, original geometry and native fl
 3. inferred attachment to a base;
 4. semantic or notation-family role assigned by a supported SD-05 production.
 
-These are four different claims and may have different confidence.
+These are four different claims and may have different evidence states. SD-06 emits positional and attachment evidence only; SD-05 assigns a notation-family role when a configured production matches.
 
 ## 5. Validation
 
