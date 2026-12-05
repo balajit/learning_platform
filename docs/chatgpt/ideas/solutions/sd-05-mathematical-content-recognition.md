@@ -51,7 +51,7 @@ The interfaces between solution designs must be acyclic:
 - **SD-06** may provide neutral positional facts such as a character being raised/lowered relative to a candidate base. SD-05 consumes those facts as possible syntactic attachments. SD-06 must not require SD-05 to decide that positional fact.
 - **SD-07** may provide geometry-derived primitive/relationship observations, such as a bar, enclosure, radical-like path or arrow-like path, without asserting a mathematical role. SD-05 consumes those observations as possible notation structure. SD-07's evidence-producing phase must not require an SD-05 mathematical classification.
 - SD-05 emits candidate mathematical regions and parse alternatives. Later expression-structure processing may consume those candidates, but its output is not fed back into the same SD-05 recognition pass.
-- SD-08 consumes ordered mixed prose/math candidates. SD-09 consumes candidate expressions and layout evidence for display grouping.
+- SD-08 consumes ordered mixed prose/notation candidates. SD-09 consumes recognized notation candidates and layout evidence for display grouping.
 
 This separates evidence production from evidence composition and prevents circular dependencies. If an upstream structural observation is unavailable, SD-05 records the missing evidence; it does not recreate that subsystem's work.
 
@@ -281,7 +281,7 @@ For each complete or partial parse:
 - Parse linear notation from ordered token candidates.
 - Parse each line independently unless an established structural observation connects lines.
 - Multi-line systems, derivations, chemical reactions with line-broken species/conditions, and aligned equations require explicit line/group relationships; SD-09 owns display grouping and alignment.
-- Fractions, radicals, matrices, integral limits, vector arrows and other two-dimensional constructs must arrive as structured evidence from the relevant geometry-producing capability. SD-05 must not reconstruct them from a flattened text string or infer them from proximity alone.
+- Fractions, radicals, matrices, integral limits, vector arrows and other two-dimensional constructs require neutral geometry observations from SD-07 Phase 1 (for example, measured bars, enclosures, arrow-like paths and above/below or containment relations). SD-05 may use those facts to support region recognition but must not assign graphical structure roles or reconstruct them from flattened text/proximity alone; SD-07 Phase 2 performs candidate-bound structural reconstruction.
 - If graphical structure is missing or ambiguous, preserve the affected expression as partial, ambiguous or insufficiently evidenced.
 
 ## 9. Mixed-domain composition example
