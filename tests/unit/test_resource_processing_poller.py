@@ -606,3 +606,85 @@ async def test_resource_recovery_rejects_malformed_provenance_permutation(
         run = await session.get(DocumentProcessingRunRow, run_id)
         assert row is not None and row.status == "pending"
         assert run is not None and run.status == "queued"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("mutation", "message"),
+    [
+        ("retry_parent_mismatch", "retry provenance does not match its parent"),
+        ("retry_parent_missing", "retry provenance does not match its parent"),
+        ("retry_root_missing", "retry root lineage is inconsistent"),
+        ("retry_parent_not_failed", "retry parent binding is inconsistent"),
+        ("retry_parent_run_not_failed", "retry parent is not a terminal failed attempt"),
+    ],
+)
+async def test_resource_recovery_rejects_malformed_retry_lineage(
+    processing_db, tmp_path, mutation, message
+):
+    from learning_platform.services.learning_resource_processing_service import (
+        LearningResourceProcessingService,
+    )
+
+    async with processing_db() as session:
+        parent, resource, _receipt_id = await _create_resource_attempt(session, tmp_path)
+        parent_run = await session.get(
+            DocumentProcessingRunRow, parent.processing_run_id
+        )
+        assert parent_run is not None
+        parent.status = "failed"
+        parent_run.status = "failed"
+        parent_id = parent.id
+        resource_id = resource.id
+        organization_id = resource.organization_id
+        principal_id = resource.created_by_principal_id
+        await session.commit()
+
+    async with processing_db() as session:
+        service = LearningResourceProcessingService(session)
+
+        async def authorized(**_kwargs):
+            return principal_id
+
+        service._authorization.require_permissions = authorized
+        retry = await service.retry_resource_processing(
+            issuer="https://identity.example.test",
+            subject_identity="resource-poller-owner",
+            organization_id=organization_id,
+            resource_id=resource_id,
+            process_id=parent_id,
+            idempotency_key=f"retry-lineage-{mutation}",
+        )
+        await session.commit()
+        retry_id = retry.id
+        retry_run_id = retry.processing_run_id
+
+    async with processing_db() as session:
+        retry = await session.get(DocumentProcessRow, retry_id)
+        retry_run = await session.get(DocumentProcessingRunRow, retry_run_id)
+        parent = await session.get(DocumentProcessRow, parent_id)
+        parent_run = await session.get(DocumentProcessingRunRow, parent.processing_run_id)
+        assert retry is not None and retry_run is not None
+        assert parent is not None and parent_run is not None
+        provenance = dict(retry_run.provenance_json)
+
+        if mutation == "retry_parent_mismatch":
+            provenance["retry_of_process_id"] = str(uuid4())
+        elif mutation == "retry_parent_missing":
+            provenance.pop("retry_of_process_id")
+        elif mutation == "retry_root_missing":
+            retry.root_process_id = None
+        elif mutation == "retry_parent_not_failed":
+            parent.status = "completed"
+        elif mutation == "retry_parent_run_not_failed":
+            parent_run.status = "running"
+
+        retry_run.provenance_json = provenance
+        await session.commit()
+
+    poller = FilePoller(str(tmp_path), processing_db, service=object())
+    with pytest.raises(ValueError, match=message):
+        async with processing_db() as session:
+            retry = await session.get(DocumentProcessRow, retry_id)
+            assert retry is not None
+            await poller._reconcile_resource_processing_row(session, retry)
