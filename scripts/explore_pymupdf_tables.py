@@ -144,6 +144,11 @@ def materialize_table(table: Any, include_pandas: bool) -> dict[str, Any]:
         "header": header,
         "extract": safe_method(table, "extract"),
         "to_markdown": safe_method(table, "to_markdown"),
+        # PyMuPDF 1.28.2 refine=True adds these structural projections.
+        "placements": safe_attribute(table, "placements"),
+        "header_rows": safe_attribute(table, "header_rows"),
+        "section_rows": safe_attribute(table, "section_rows"),
+        "to_html": safe_method(table, "to_html"),
     }
     if include_pandas:
         result["to_pandas"] = safe_method(table, "to_pandas")
@@ -202,6 +207,13 @@ def build_attempts(
             {"strategy": strategy, "use_layout": False})
         add(f"strategy_alias_{strategy}_refined",
             {"strategy": strategy, "use_layout": False, "refine": True})
+    if vertical_lines and len(vertical_lines) >= 2 and horizontal_lines and len(horizontal_lines) >= 2:
+        add("strategy_alias_explicit",
+            {"strategy": "explicit", "vertical_lines": vertical_lines,
+             "horizontal_lines": horizontal_lines, "use_layout": False, "refine": True})
+    else:
+        add("strategy_alias_explicit", {},
+            "requires at least two coordinates in both vertical_lines and horizontal_lines")
 
     # Full independent horizontal / vertical strategy matrix. "explicit" is a
     # supported strategy in the 1.28.2 implementation, but requires at least
