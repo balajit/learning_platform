@@ -180,7 +180,7 @@ This assessment does not design:
 These are reserved for future learning-intelligence and knowledge-management designs.
 
 Also undecided:
-- the exact root representation (synthetic document root is the leading recommendation; forest/multi-root remains an alternative to evaluate);
+- the root representation is decided by Canonical Document Contract v1: CanonicalDocument is the logical root/container over an ordered forest; no synthetic content node is introduced;
 - whether a generic CanonicalRelationship or EvidenceDisposition type is necessary;
 - whether every native evidence facet or only terminal atoms require terminal disposition;
 - whether Book mappings should carry direct LearningUnit version IDs;
@@ -193,9 +193,9 @@ Before implementation, pin a baseline for PDF capture/layout; archive/evidence d
 
 Validation must include malformed hierarchy, duplicate/foreign evidence, serialization/reload, unknown content preservation, failure injection, stale publication and Resource publication regression. Tests must be reported as executed only when actually run.
 
-## 10. Approved next deliverable: formal Canonical Document Contract
+## 10. Formal Canonical Document Contract — produced and adversarially reviewed
 
-The owner approved moving from the source-traced assessment to a formal Canonical Document Contract. This approval authorizes design and adversarial review only, not implementation.
+The owner approved moving from the source-traced assessment to a formal Canonical Document Contract. The contract is now recorded in docs/chatgpt/designs/canonical-document-contract-v1.md. This work authorizes design and adversarial review only, not implementation.
 
 The formal contract will retain the existing production pipeline responsibilities:
 
@@ -215,6 +215,6 @@ The contract will formalize the conceptual hierarchy (document metadata/root; se
 
 Required contract topics: identity and version semantics; root/hierarchy authority; typed content and unknown-content preservation; relationship cardinality/direction/order; source-evidence and transformation links; coordinate-system preservation; uncertainty/disposition vocabulary; deterministic serialization and snapshot compatibility; certification invariants; and Book consumption boundary.
 
-The current synthetic-root recommendation is provisional until challenged against all producers, historical snapshots, API schemas and consumer compatibility. The existing tree endpoint's first-root behavior is a confirmed defect to account for, not a reason to silently change API behavior during design.
+The formal contract resolves the domain root as CanonicalDocument over an ordered forest of content roots; a synthetic content-bearing DocumentNode is not part of the target. The existing tree endpoint's first-root behavior remains a confirmed API projection defect. Any correction requires a separately approved, versioned API migration that preserves legacy clients.
 
 No learning-intelligence or knowledge-management architecture is included. The old DocumentLoop stage chain and its resume/checkpoint support remain explicitly excluded.
