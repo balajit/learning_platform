@@ -367,3 +367,50 @@ async def test_concurrent_resource_publication_cas_and_revision_are_one_atomic_o
         )
         assert pointer is not None and pointer.processing_run_id == winner_id
         assert len(revisions) == 2
+
+
+@pytest.mark.asyncio
+async def test_concurrent_same_resource_run_publication_creates_one_exact_revision(
+    session_factory,
+):
+    """Duplicate worker publication calls converge on one immutable revision."""
+    document_id, organization_id, principal_id = uuid4(), uuid4(), uuid4()
+    async with session_factory() as session:
+        resource, run, snapshot, _plan, process, _unit = await _seed_resource_candidate(
+            session,
+            document_id=document_id,
+            organization_id=organization_id,
+            principal_id=principal_id,
+            run_sequence=1,
+        )
+        await session.commit()
+        resource_id, run_id, snapshot_id = resource.id, run.id, snapshot.id
+
+    async def publish_duplicate() -> bool:
+        async with session_factory() as session:
+            published = await ResourceSnapshotPublicationService(session).publish_for_run(
+                document_id, run_id, snapshot_id
+            )
+            await session.commit()
+            return published
+
+    outcomes = await asyncio.gather(publish_duplicate(), publish_duplicate())
+    assert outcomes == [True, True]
+
+    async with session_factory() as session:
+        run = await session.get(DocumentProcessingRunRow, run_id)
+        pointer = await session.get(DocumentCurrentRunRow, document_id)
+        revisions = list(
+            (
+                await session.scalars(
+                    select(ResourceRevisionRow).where(
+                        ResourceRevisionRow.resource_id == resource_id
+                    )
+                )
+            ).all()
+        )
+        assert run is not None and run.status == "published"
+        assert pointer is not None and pointer.processing_run_id == run_id
+        assert len(revisions) == 1
+        assert revisions[0].processing_run_id == run_id
+        assert revisions[0].canonical_source_snapshot_id == snapshot_id
