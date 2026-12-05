@@ -710,9 +710,9 @@ def main() -> int:
             )
             if args.input.is_dir():
                 relative = pdf_path.relative_to(args.input)
-                output_path = args.output_dir / relative.parent / f"{pdf_path.stem}.pymupdf-tables.json"
+                output_path = args.output_dir / relative.parent / f"{pdf_path.stem}.{args.profile}.pymupdf-tables.json"
             else:
-                output_path = args.output_dir / f"{pdf_path.stem}.pymupdf-tables.json"
+                output_path = args.output_dir / f"{pdf_path.stem}.{args.profile}.pymupdf-tables.json"
             if args.pages is not None:
                 page_suffix = "pages-" + "-".join(
                     str(page_number + 1) for page_number in args.pages
