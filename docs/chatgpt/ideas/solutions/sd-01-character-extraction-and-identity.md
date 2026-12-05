@@ -160,7 +160,7 @@ Each candidate solution has its own lifecycle participation table. The repetitio
 | Resolve | Not Applicable | S1 does not correlate rawdict characters with text-trace events or resolve font mappings; those responsibilities belong to S2/S3 |
 | Verify | Applicable | Check that every captured rawdict character entry is represented once in the inventory and remains traceable to its original location |
 | Emit | Applicable | Emit immutable RawCharacterObservation records with exact values, geometry, parent context and provenance |
-| Structure | Applicable | Preserve the original rawdict parent hierarchy as evidence; do not convert it into semantic document structure |
+| Structure | Undetermined | The inventory preserves the rawdict parent hierarchy before Structure. Whether and how those evidence records are linked into canonical document nodes remains unresolved |
 | Attach | Undetermined | The mechanism for persisting or attaching detailed character records to canonical output has not been decided |
 
 #### SD-01-S2 — Conservative character-to-glyph correspondence
