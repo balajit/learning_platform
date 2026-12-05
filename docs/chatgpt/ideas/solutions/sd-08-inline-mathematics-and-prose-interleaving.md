@@ -33,7 +33,7 @@ Inputs:
 1. Select the smallest enclosing framework paragraph/sentence or text line that contains the candidate.
 2. Build an ordered stream of source text atoms using original TextPage line/span/character hierarchy and the established reading order. Preserve extraction order separately from any reconstructed order.
 3. Map each atom to its page bbox, writing direction and source reference.
-4. Map SD-05 math candidate intervals to the exact source atoms they consume. A candidate with no reliable source mapping cannot be inserted into the prose sequence.
+4. Map SD-05 notation candidate intervals to the exact source atoms they consume. A candidate with no reliable source mapping cannot be inserted into the prose sequence.
 5. Keep drawings/images as separate positioned atoms; never silently convert them to text.
 
 ### 2.2 Establish candidate boundaries
@@ -50,11 +50,11 @@ For each mathematical/scientific candidate:
 
 Walk the enclosing source sequence once, in order:
 
-- Emit ordinary prose atoms unchanged until the first atom owned by a math candidate.
+- Emit ordinary prose atoms unchanged until the first atom owned by a notation candidate.
 - Emit one notation-region reference/node for that candidate, containing its SD-07 structure and exact source references.
 - Skip only the source atoms consumed by that expression node; do not discard them from provenance.
 - Resume prose emission at the next unconsumed atom.
-- Emit separate adjacent math candidates separately unless SD-07 or source structure establishes one expression.
+- Emit separate adjacent notation candidates separately unless SD-07 or source structure establishes one expression.
 - Retain unresolved candidate intervals as unresolved mixed-content segments rather than forcing them into prose or math.
 
 The result is an ordered sequence such as:
