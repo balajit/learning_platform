@@ -77,6 +77,28 @@ A passing test against repository fixtures proves only that the tested cases pas
 
 When a fixture exposes behavior not covered by an approved requirement, record it as an observation or candidate requirement. Do not silently promote it into a production rule. Establish its broader relevance and obtain the appropriate design decision before implementation.
 
+### 1.4 Discover Before Designing
+
+**Discover before designing. Establish capabilities before inventing mechanisms. Understand limitations before adding machinery.**
+
+Before proposing or implementing a new algorithm, abstraction, component, or processing mechanism, agents MUST first investigate the capabilities already available in the relevant libraries, frameworks, platforms, and existing approved components.
+
+The investigation MUST establish:
+
+1. What capabilities already exist and how they work.
+2. What those capabilities actually guarantee, including documented behavior and constraints.
+3. What limitations, unsupported cases, and failure conditions remain.
+4. Whether the existing capabilities are sufficient for the demonstrated requirement.
+5. What additional mechanism, if any, is genuinely necessary.
+
+Prefer using and composing existing capabilities over recreating functionality they already provide. Do not design a replacement or additional processing engine before establishing that a demonstrated gap requires one.
+
+Distinguish documented guarantees from observed behavior, assumptions, and interpretations. Verify version-specific capabilities against the version actually used by the project.
+
+When a capability is insufficient, identify the precise gap and its supporting evidence before proposing additional machinery. Keep the proposed solution proportional to that gap.
+
+**The objective is not to build more machinery. It is to understand what is already possible and introduce only what is demonstrably missing.**
+
 ## 2. Establish the Complete Work Inventory Before Execution
 
 Before beginning a substantial task, phase, remediation, or multi-item assignment:
