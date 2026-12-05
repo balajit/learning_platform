@@ -579,7 +579,7 @@ B5 planning baseline is lp032-era and no B5 migration is planned. If actual bran
 
 ## 16. Implementation traceability and Luna handoff
 
-**Implementation HEAD:** d89565c869bcc8dea5aea2b0763e94966eb46d70  
+**Implementation HEAD before this documentation update:** ac71dc6d968953db790cef0618795dc234e88f6c  
 **Implementation status:** A–F test code and validation instructions authored; no production source or migration changes.  
 **Execution status:** Not yet executed by ChatGPT. Luna must run the commands below against the exact implementation HEAD and provide raw evidence.
 
@@ -595,6 +595,9 @@ The following commits were authored in the requested A → B → C → D → E �
 | D | Real initial publication, injected reprocess extraction failure, previous revision preservation, API explicit retry, successful append | c68b73eb21d1d1a1af3583690b3a71096e4c8b77 |
 | E | PostgreSQL duplicate-publication race and competing Resource run CAS/revision race, including snapshot substitution rejection | b8b615e17e696316d91718ccc30a2eea0adafcd8; f28d4bf16180bed3d0cf91af318cfb6182e637bf |
 | E refinement | Assert that the B5-D injected extraction failure was actually invoked | d89565c869bcc8dea5aea2b0763e94966eb46d70 |
+| Test hardening | Normalize API response UUID strings before ORM primary-key lookups; strengthen R1 immutability assertions | f250dc48af1c8d33ac6a041dca28e5ac1b27a989; dd4f9dbe70cdbdd4350716361267d7906aecfcbc; f56da171c581650b3715993b4a80cdac5fd34b7c; 2fa8d14410cf2b4aee0f511f2d7592aa4838532f |
+| Fixture hardening | Allow distinct Resource idempotency digests in shared evidence fixture and use them for competing runs | a5d7ebd0e686f37b14428399dfad7b6cadbd82ba; cf9b95465685cf1dfd173cdc0ec1b2cef44a29a7 |
+| E refinement | Mark competing candidates completed before racing publication, respecting the one-active-DocumentProcess-per-source invariant | ac71dc6d968953db790cef0618795dc234e88f6c |
 
 The B5 plan itself was committed separately at bfc6fa3ee116105e4ea25b92a5214127c1f15533.
 
@@ -627,7 +630,7 @@ The test performs a real initial publication, injects a failure into page-unit e
 
 Both tests use independent sessions and the PostgreSQL-only fixture. The first races duplicate publication of the same run/snapshot. The second establishes R1, races two reprocess candidates that share the same predecessor, and verifies one published winner, one superseded loser, one appended revision, and rejection of snapshot substitution.
 
-The server tests reuse the evidence-seeding helpers from tests/unit/test_resource_snapshot_publication.py. If Luna's environment cannot import that test helper module, report the collection failure; do not silently replace the helper or mark the concurrency gate passed.
+The server tests reuse the evidence-seeding helpers from tests/unit/test_resource_snapshot_publication.py. The competing-run test marks each completed candidate process/run completed before the race so the test respects the production partial unique index allowing only one pending/processing process per canonical source. The two runs therefore race only at publication CAS. If Luna's environment cannot import that test helper module, report the collection failure; do not silently replace the helper or mark the concurrency gate passed.
 
 ### 16.3 Required B5-A through B5-E command
 
@@ -662,11 +665,11 @@ Luna must first confirm the exact branch and implementation HEAD:
     git rev-parse HEAD
     git log -1 --oneline --decorate
 
-Expected HEAD at the time this handoff was written:
+Code implementation HEAD before this documentation update:
 
-    d89565c869bcc8dea5aea2b0763e94966eb46d70
+    ac71dc6d968953db790cef0618795dc234e88f6c
 
-If the branch advances before execution, inspect the intervening commits and record the actual final HEAD. Do not reset or discard user changes. All mandatory B5-A through B5-F commands must be run against one exact final HEAD; record before/after SHA and clean working-tree state.
+This documentation update will itself advance the branch. Luna must execute against the latest branch HEAD after fetching, not check out the older code SHA above. If the branch advances again before execution, inspect the intervening commits and record the actual final HEAD. Do not reset or discard user changes. All mandatory B5-A through B5-F commands must be run against one exact final HEAD; record before/after SHA and clean working-tree state.
 
 ### 16.6 Current evidence limitation
 
