@@ -1,8 +1,8 @@
 # SD-05 — Mathematical Content Recognition
 
-> **Working Solution Design — revised 2026-12-05**
+> **Working Solution Design — independent design revision 2026-12-05**
 >
-> Defines how the reader identifies candidate mathematical content from PyMuPDF observations. PyMuPDF supplies extraction and geometry; it does not supply a mathematical-region classifier.
+> Defines a bounded, evidence-driven recognizer for mathematical notation in extracted document content. The design uses one compositional grammar whose productions can combine notation from multiple mathematical domains. Recognition reconstructs supported notation structure; it does not infer mathematical meaning or correctness.
 
 ## Design status
 
@@ -10,139 +10,376 @@
 |---|---|
 | Parent Problem Definition | PD-05 — Mathematical Content Recognition |
 | Group | Mathematical Reconstruction (PD-05–PD-09) |
-| Status | Proposed; algorithm specified, thresholds and corpus validation remain |
+| Status | Proposed; grammar and algorithm defined at design level; parser choice and validation remain open |
 | Implementation | No production changes authorized |
 
-## 1. Problem and framework boundary
+## 1. Problem and design objective
 
-PyMuPDF extracts text at block/line/span/character levels and exposes drawings and image placements. It does not classify a text run as mathematics, distinguish prose from notation, or emit a mathematical expression model.
+PyMuPDF provides text, character, geometry, drawing and image observations. Those observations do not, by themselves, identify mathematical content or establish the structure of an expression.
 
-Relevant native observations:
+The reader must identify mathematical content and reconstruct the notation that is supported by source evidence. It must not turn visual resemblance, proximity, natural-language context or a plausible mathematical interpretation into an asserted structure.
 
-- `Page.get_text("dict")`: blocks, lines, spans, text, font, size, flags, origin, bbox, direction.
-- `Page.get_text("rawdict")`: the same hierarchy with per-character text, origin and bbox.
-- `Page.get_texttrace()`: low-level character Unicode/glyph ID, origin, bbox, font/size, direction, sequence number, opacity/type and optional-content layer. It is not organized into TextPage lines or spans; correlate it to structured extraction only when needed.
-- `Page.get_drawings()` / `get_cdrawings()`: vector path commands and paint properties.
-- `Page.get_image_info()` and image extraction APIs: image placement/metadata and optional payload access.
-- TextPage span flags include MuPDF's superscript indication. It is a typographic signal, not math classification.
+The proposed solution is a **bounded compositional notation recognizer**:
 
-These are source observations. No single field proves mathematical meaning. In particular, italic font, Greek characters, digits, operators, small type, or an isolated line are not sufficient individually.
+- One shared expression grammar represents the common structure of mathematical notation.
+- Notation families contribute productions to that grammar; they are not independent recognizers or sequential processing tiers.
+- Productions from different families may compose recursively in the same expression.
+- Lexical identity, syntactic structure and mathematical interpretation remain separate.
+- Competing parses and unresolved observations are preserved when the available evidence does not establish one structure.
 
-## 2. Proposed solution
+Recognition means that an observed sequence is compatible with supported notation productions and source structure. It does not mean that the expression is mathematically valid, meaningful, dimensionally consistent or correct.
 
-Implement a **candidate-region detector**, not a symbolic math recognizer. Its output is a set of ordered text/graphic regions classified as `math_candidate`, `prose_candidate`, `mixed_candidate`, or `unresolved`, with evidence and confidence. PD-07 interprets expression structure; PD-08/09 determine inline/display placement.
+## 2. Evidence boundary and ownership
 
-### 2.1 Input normalization
+### 2.1 Inputs
 
-1. Obtain the framework's extracted regions first. Preserve any math classification it already supplies; do not redetect those regions.
-2. For regions without math classification, obtain PyMuPDF dict/rawdict observations. Use rawdict only where character-level segmentation or geometry is needed.
-3. Represent each text character/span with source reference, text, bbox, origin, font, size, flags, direction and extraction order.
-4. Represent drawing paths and image placements as separate graphical observations. Do not convert them to characters.
-5. Express positions in the page coordinate system established by PD-00. For rotated text, project coordinates onto the line's direction vector and its perpendicular; do not compare page x/y as though every line were horizontal.
-6. Retain extraction order and geometric order separately.
+The recognizer consumes source-preserving observations, not flattened page text:
 
-### 2.2 Candidate feature extraction
+- Character and span observations, including original Unicode, source references, extraction order, font context and coordinate frame.
+- Text grouping, direction and reading-sequence observations.
+- Explicit operator and delimiter tokens, retaining lexical alternatives where identity is uncertain.
+- Neutral positional-attachment observations, when available.
+- Geometry-backed structural observations for graphical notation, when available.
+- Framework-supplied structural markers, with their provenance and limitations retained.
 
-For each text line and each contiguous run within it, calculate:
+Rawdict is the primary source for extracted character sequences. Dict/span observations provide grouping and typography context. Text trace is a targeted diagnostic source for character/glyph discrepancies, paint order and visibility; it is not assumed to correspond one-to-one with rawdict characters. Drawings and images remain separate graphical observations and are never fabricated into text characters.
 
-- **Notation features:** count and proportion of mathematical operators, relation signs, brackets, Greek/special mathematical characters, digit-letter adjacency, repeated variable-like tokens, and balanced delimiter candidates.
-- **Syntax features:** operator between operand-like runs; relation operator with content on both sides; superscript/subscript candidates; repeated expression patterns; fraction/radical evidence from PD-07's graphical observations when available.
-- **Typography features:** font/size/style changes, italic spans, native superscript flag, symbol-font or unusual glyph evidence. These are supporting features only.
-- **Geometry features:** normalized gaps between adjacent characters/runs, baseline displacement, overlap, vertical clustering, and whether the run is isolated from surrounding prose.
-- **Context features:** surrounding prose words, punctuation, introductory phrases, sentence position, and whether a line is already classified as a heading, caption, table cell or other region by an upstream framework.
-- **Graphic adjacency:** nearby paths/images that overlap or align with the candidate run. Proximity alone is not a semantic relationship.
+### 2.2 Dependency direction
 
-Normalize distances by local median character height and/or advance width. Do not use fixed page-point thresholds across fonts, resolutions, or document scales.
+The interfaces between solution designs must be acyclic:
 
-### 2.3 Region candidate algorithm
+- **SD-06** may provide neutral positional facts such as a character being raised/lowered relative to a candidate base. SD-05 consumes those facts as possible syntactic attachments. SD-06 must not require SD-05 to decide that positional fact.
+- **SD-07** may provide geometry-derived primitive/relationship observations, such as a bar, enclosure, radical-like path or arrow-like path, without asserting a mathematical role. SD-05 consumes those observations as possible notation structure. SD-07's evidence-producing phase must not require an SD-05 mathematical classification.
+- SD-05 emits candidate mathematical regions and parse alternatives. Later expression-structure processing may consume those candidates, but its output is not fed back into the same SD-05 recognition pass.
+- SD-08 consumes ordered mixed prose/math candidates. SD-09 consumes candidate expressions and layout evidence for display grouping.
 
-Process each framework text line in source order:
+This separates evidence production from evidence composition and prevents circular dependencies. If an upstream structural observation is unavailable, SD-05 records the missing evidence; it does not recreate that subsystem's work.
 
-1. Seed high-specificity candidates where a sequence contains a relation operator with operand-like content on both sides, a recognizable multi-token operator pattern, or a framework-supplied math marker.
-2. Add lower-specificity seeds for isolated symbol-heavy runs, Greek/variable-like sequences, native superscript spans, or text adjacent to candidate mathematical graphics.
-3. Expand a seed left/right across adjacent characters or spans while the normalized gap remains within a locally calibrated continuation range and no strong prose boundary intervenes.
-4. Evaluate the expanded run using all feature families above. A single weak feature cannot promote a run to math.
-5. Merge adjacent candidate runs only when their geometric continuity and token sequence support one expression. Preserve a gap or intervening prose token as a boundary.
-6. Compare candidate runs with surrounding sentence context. Units, quantities, dates, chemical names, abbreviations and ordinary punctuation may contain mathematical-looking characters; context can lower confidence but must not erase source observations.
-7. Emit one of four classifications:
-   - `math_candidate`: multiple independent evidence families support mathematical use.
-   - `prose_candidate`: contextual/syntactic evidence supports ordinary prose.
-   - `mixed_candidate`: a sentence/region contains both prose and a bounded candidate expression.
-   - `unresolved`: evidence conflicts or is insufficient.
-8. Record feature evidence, source references, detector version and reasons for the classification.
+## 3. Recognition model
 
-The first implementation should use deterministic rules and calibrated scoring, not an opaque classifier. Weights and thresholds must be selected from labelled examples and measured false-positive/false-negative behavior; do not invent universal numeric thresholds in this design.
+Recognition has three distinct layers.
 
-### 2.4 Graphic-assisted candidate detection
+### 3.1 Lexical identity
 
-1. Consider a drawing/image only if its bbox intersects or geometrically aligns with a text candidate or lies within a candidate equation region.
-2. Extract path-level geometry and paint properties. Preserve individual path items and sequence numbers.
-3. Identify only primitive shapes (horizontal stroke, curve, bracket-like path, arrow-like path) at this stage. Do not assign numerator, radical, vector or operator roles here.
-4. Pass candidate graphic observations to SD-07 for structural interpretation.
-5. If the content is image-only, mark it as graphical math candidate only when independent context supports that interpretation; PyMuPDF image metadata alone cannot establish mathematical content.
+Convert source observations into token candidates while retaining the source atoms and alternatives. A token candidate contains:
 
-### 2.5 Correlation and visibility
+- Token class and candidate spelling/identity.
+- One or more source character/graphic references.
+- Original source order and text.
+- Explicit versus inferred boundary status.
+- Relevant geometry and typography references.
+- Lexical alternatives and the evidence supporting each.
 
-Use `get_texttrace()` selectively when rawdict identity, glyph mapping, paint order or visibility is material. Correlate trace characters to rawdict observations using page, Unicode, origin/bbox and font context; do not assume a one-to-one cardinality. Use trace `seqno`, `opacity`, `type`, and bboxlog/drawing sequence evidence to flag invisible, stroked or potentially covered text. Preserve mismatches as unresolved evidence.
+Do not split arbitrary alphabetic strings into single-letter variables. For example, xy may be one identifier or a product of x and y; retain both only when the configured identifier rules and source evidence permit both. Do not treat Greek letters, italic text, digits or operator-like glyphs as conclusive mathematical evidence.
 
-## 3. Outputs and invariants
+Lexical vocabulary and identifier conventions are explicit, versioned inputs. A vocabulary match is evidence of a possible token identity, not proof that the token is being used mathematically.
 
-Each candidate region must retain:
+### 3.2 Syntactic structure
 
-- original text and ordered source character/span references;
-- source page and bbox/coordinate frame;
-- associated graphic/image references, kept as non-text;
-- classification and confidence/evidence record;
-- surrounding framework region/sentence reference where available;
-- unresolved reasons and alternative classifications.
+Parse token candidates using a shared recursive grammar. The grammar describes notation relationships, not domain-specific mathematical meaning.
 
-Do not create a semantic expression tree in SD-05. Do not normalize or rewrite source text. A candidate classification is not proof that all its contents are mathematical.
+A compact grammar outline is:
 
-## 4. Failure and ambiguity rules
+\`\`\`text
+MathematicalContent
+    := Expression
+     | Relation
+     | RelationChain
+     | Quantity
+     | Definition
+     | Constraint
+     | System
+     | StructuredNotation
 
-- A lone italic letter in prose remains unresolved unless context supplies more evidence.
-- A number with a unit is not automatically an equation.
-- A horizontal line near text is not automatically a fraction bar.
-- A glyph missing from text extraction is not fabricated from a nearby drawing.
-- Conflicting framework and PyMuPDF evidence is retained and surfaced; do not silently override framework output.
-- If source evidence is image-only or unreadable, record the limitation; generic OCR is not equivalent to mathematical OCR.
+Expression
+    := Primary
+     | UnaryExpression
+     | BinaryExpression
+     | NaryExpression
+     | FunctionApplication
+     | OperatorApplication
+     | GroupedExpression
+     | IndexedExpression
+     | DecoratedExpression
 
-## 5. Validation
+Primary
+    := Identifier
+     | Number
+     | Symbol
+     | GroupedExpression
+     | ArrayExpression
+     | BoundedOperator
+\`\`\`
 
-Build labelled page-region examples independently from parser output. Measure precision and recall separately for math/prose/mixed classes; report confusion cases, not just aggregate accuracy.
+The grammar is extended through productions for notation families in Section 4. Every production identifies its required token/structure pattern, operand positions, delimiters, permitted omissions, and evidence requirements. Productions must not rely on prose meaning or inferred physical concepts.
 
-| Case | Expected result |
+### 3.3 Mathematical interpretation
+
+Semantic interpretation is not an SD-05 responsibility. The recognizer does not decide that an identifier represents mass, a vector is a velocity, a derivative is physically meaningful, a matrix is invertible, or an equation is true. It does not evaluate expressions or validate mathematical laws.
+
+A syntactically recognized ∇·F is a gradient/divergence-family notation pattern according to the configured grammar. It is not a conclusion about what F represents or whether the operation is valid in context.
+
+## 4. Compositional notation families
+
+The following are grammar extensions within one parser. They are not separate recognizers. Each family must define its productions and lexical requirements; expressions may nest and combine productions from any supported family.
+
+| Family | Representative productions and structural requirements |
 |---|---|
-| Ordinary prose containing italic variables/Greek letters | No automatic math classification from typography alone |
-| Equation-like sequence with operands and relation operator | Math candidate with contributing evidence |
-| Quantity plus unit in prose | Preserve prose context; do not split indiscriminately |
-| Inline expression between prose runs | Mixed candidate with ordered boundaries |
-| Displayed expression on isolated line | Candidate math region; display decision belongs to SD-09 |
-| Fraction/radical represented partly by paths | Preserve text and path evidence; SD-07 evaluates structure |
-| Symbol-looking image without contextual evidence | Unresolved graphic region |
-| Invisible/overpainted text | Preserve visibility warning and source trace |
+| Arithmetic and algebra | Unary/binary/n-ary operations, explicit and constrained implicit multiplication, division, powers, relations, grouped expressions |
+| Trigonometric and functions | Function application, named function operators, function composition, function powers and argument grouping; preserve distinctions such as sin² x, sin(x²) and (sin x)² |
+| Calculus | Derivative operators and applications, partial derivatives, derivative ratios, integrals, bounded operators, integrands and differential terms |
+| Limits, sums, products and sequences | Operator identity, lower/upper bounds, index, body, separators and ellipsis; do not infer a sequence from an arbitrary list of values |
+| Vector and vector calculus | Vector decoration, gradient, divergence, curl, Laplacian, dot/cross products and nested operator applications |
+| Matrices, arrays and systems | Rows, columns, entries, delimiters, separators and system membership; each entry is recursively parsed by the shared grammar |
+| Quantities and units | Numeric expression plus unit expression; unit products, quotients and powers; recognition does not establish dimensional validity |
+| Sets, logic and geometry notation | Membership, set construction, quantifiers, logical operators, implication, angle/segment/parallel/perpendicular and related explicitly configured notation |
 
-Threshold calibration must use a held-out set. Include negative examples deliberately; a test set consisting only of equations cannot establish detector quality.
+The list is extensible. Adding a family adds productions and tests; it must not introduce a parallel top-level classifier or prevent that family's notation from composing with existing productions.
 
-## 6. Dependencies and ownership
+### 4.1 Adjacency and implicit operations
 
-- PD-00 supplies coordinate-frame correctness.
-- PD-01 supplies immutable character identity and sequence.
-- PD-02/03/04 supply reading order, grouping and text geometry.
-- PD-06 supplies script-position evidence.
-- PD-07 interprets expression components.
-- PD-08/09 determine inline/display context.
-- PD-13/14/17 supply image and drawing evidence.
-- PD-20/21/22 govern ambiguity, provenance and completeness.
+Adjacency is first recorded as an observation. It is not automatically multiplication or function application.
 
-SD-05 owns candidate math-region detection only. It does not own sentence segmentation, expression parsing, page layout, or image semantic recognition.
+For adjacent token candidates, retain:
 
-## 7. PyMuPDF references
+- Left and right token references.
+- Source order and intervening source atoms.
+- Explicit whitespace and delimiter boundaries.
+- Gap measured in the local writing-direction frame.
+- Baseline and vertical-displacement observations.
+- Any SD-06 positional attachment or SD-07 structural relationship.
+- Whether the adjacency is explicit in source notation or inferred by a grammar production.
 
-- [TextPage hierarchy and span fields](https://pymupdf.readthedocs.io/en/latest/textpage.html)
-- [RAWDICT character extraction](https://pymupdf.readthedocs.io/en/latest/app1.html)
-- [Text trace, sequence and visibility evidence](https://pymupdf.readthedocs.io/en/latest/functions.html)
-- [Drawing extraction](https://pymupdf.readthedocs.io/en/latest/recipes-drawing-and-graphics.html)
-- [Page and image APIs](https://pymupdf.readthedocs.io/en/latest/page.html)
+The grammar may propose constrained alternatives, for example:
 
-Repository dependency is `pymupdf>=1.28.0`; confirm the resolved version and behavior before implementation.
+- Number followed by an identifier: implicit multiplication candidate.
+- Number followed by a recognized function application: multiplication candidate.
+- Function name followed by an argument: function-application candidate.
+- Identifier followed by a parenthesized expression: function application or multiplication by a grouped expression, where both are licensed.
+- Closing group followed by an identifier or group: implicit multiplication candidate.
+- Number followed by a recognized unit: quantity candidate.
+- Base with an established raised/lowered attachment: decorated or indexed expression candidate.
+
+These are grammar alternatives, not unconditional rules. In particular:
+
+- 3 sin x may parse as multiplication of 3 by sin(x).
+- sin x may parse as function application under the configured function notation.
+- f(x) may be function application; a(x+1) may have more than one licensed parse.
+- xy must not be split merely because multiplication is mathematically plausible.
+- A number and unit may form a quantity, but the recognizer must retain the surrounding source structure rather than declaring every such occurrence mathematical.
+
+### 4.2 Precedence and convention profiles
+
+Precedence and associativity are explicit, versioned notation-convention inputs. They must not be hidden in implementation order.
+
+The profile must define the treatment of relations, addition/subtraction, explicit and implicit multiplication/division, unary operators, powers, function application and grouping. It must include documented convention cases such as:
+
+- -x²
+- sin² x
+- a/b/c
+- a/bc
+- a=b=c
+
+Where a convention profile does not settle a case, preserve alternative parses. Do not select a parse because it appears more mathematically plausible.
+
+## 5. Parsing algorithm
+
+Use a bounded generalized parsing approach capable of retaining multiple valid parses. An Earley-style or GLR-style parser is a candidate; select the implementation only after a small prototype compares correctness, ambiguity handling, implementation complexity and resource behavior. A Pratt parser may be useful inside productions whose tokenization and precedence are already settled, but it is not sufficient as the sole parser where lexical and syntactic alternatives must be retained.
+
+### 5.1 Input record
+
+Each parser input atom/token candidate must retain:
+
+- Stable source reference(s) and original content.
+- Candidate lexical identities.
+- Source order and structural boundaries.
+- Geometry/typography evidence references.
+- Explicit or inferred status.
+- Upstream observation producer and version.
+- Any unresolved or conflicting evidence.
+
+### 5.2 Processing
+
+1. **Establish bounded input regions.** Use existing source grouping and hard structural boundaries. Do not merge across page, column, block or other established boundaries merely to complete a parse.
+2. **Tokenize with alternatives.** Generate configured token candidates while retaining original atoms. Do not arbitrarily segment identifiers.
+3. **Seed grammar recognition.** Start from configured mathematical token/production patterns and explicit framework markers. A seed opens a parse attempt; it does not establish that the region is mathematical.
+4. **Expand productions.** Match productions over compatible token intervals. Check required operands, delimiters, attachment evidence and structural constraints.
+5. **Compose recursively.** Permit a production's operands to contain any other supported expression production, including productions from different notation families.
+6. **Retain competing parses.** Store distinct valid parse roots and their supporting evidence. Share common substructures in a packed parse forest rather than duplicating entire trees.
+7. **Apply source constraints.** Reject only parses that contradict hard source boundaries or required structural evidence. Soft geometric or typographic observations may support or weaken a candidate but must not silently override source content.
+8. **Adjudicate recognition status.** Classify the candidate according to the evidence states in Section 6. Do not collapse ambiguity to a single tree.
+9. **Map to source intervals.** Map each parse node and candidate region back to original source atoms, characters, spans and graphic references.
+10. **Emit complete accounting.** Emit recognized candidates, alternatives, unsupported portions and unassigned source atoms with reasons.
+
+### 5.3 Resource bounds
+
+The parser must have explicit limits for input atoms/tokens per region, nesting depth, lexical alternatives, parse alternatives per interval, production expansions and total work/time. Limits are configuration, not silent implementation cut-offs.
+
+If a limit is reached, emit an explicit state such as LIMIT_EXCEEDED or PARTIALLY_RECOGNIZED, include the affected interval and limit, and preserve the remaining source observations. Never silently truncate alternatives and report a complete recognition result.
+
+## 6. Evidence adjudication and outcomes
+
+Do not use an opaque confidence score or an arbitrary weighted sum to decide mathematical content. Preserve typed evidence facts, each with its producer, source references and version.
+
+Evidence categories include:
+
+- Explicit source/framework structure.
+- Lexical identity match.
+- Supported grammar production match.
+- Positional attachment evidence.
+- Geometry-derived structural evidence.
+- Source continuity and boundary evidence.
+- Contradictory evidence.
+- Missing, unsupported or unavailable evidence.
+
+Keep three questions separate:
+
+1. Does the token sequence match one or more supported grammar productions?
+2. Is each proposed relationship supported by the source observations and required structural evidence?
+3. Does the resulting evidence justify classifying this interval as a mathematical-content candidate?
+
+Use explicit outcomes:
+
+- EXPLICITLY_IDENTIFIED — source/framework explicitly identifies mathematical content and the marker's provenance is retained.
+- STRUCTURALLY_RECOGNIZED — one or more supported grammar parses are established by the required source evidence.
+- PATTERN_ONLY — a configured lexical/grammar pattern exists, but required structural evidence is insufficient.
+- PARTIALLY_RECOGNIZED — only part of the interval can be parsed or a resource bound prevented completion.
+- AMBIGUOUS — multiple supported parses or region boundaries remain.
+- UNSUPPORTED — the observed notation is outside the configured grammar.
+- INSUFFICIENT_EVIDENCE — observations do not justify a classification.
+
+Failure to match the configured grammar is not evidence that content is prose. Do not emit a definitive non-mathematical classification solely because no production matched. Preserve unresolved content for downstream handling.
+
+## 7. Candidate-region boundaries and source preservation
+
+A mathematical candidate may occur inside prose, adjacent to prose, or across a structured expression containing multiple notation families. Region detection must therefore derive from parse intervals and source boundaries, not from a sentence-level semantic classifier.
+
+For each complete or partial parse:
+
+1. Map its token interval to the original source atoms.
+2. Resolve atom references to characters, spans and any contributing structural observations.
+3. Determine the smallest source interval supported by the parse.
+4. Retain whitespace and punctuation as separate observations until explicit boundary/ownership rules assign them.
+5. Compare overlapping candidate intervals; retain alternatives where parses imply different boundaries.
+6. Emit ordered segments and nested parse structure without rewriting source text.
+
+**Accounting invariant:** every input source atom is either assigned to exactly one emitted source segment or explicitly listed as unassigned/unresolved. No atom may be silently dropped or duplicated. Nested parse nodes may reference the same source atoms through their parent-child structure; this is not duplicate segment ownership.
+
+## 8. Linear, multi-line and two-dimensional notation
+
+- Parse linear notation from ordered token candidates.
+- Parse each line independently unless an established structural observation connects lines.
+- Multi-line systems, derivations and aligned equations require explicit line/group relationships; SD-09 owns display grouping and alignment.
+- Fractions, radicals, matrices, integral limits, vector arrows and other two-dimensional constructs must arrive as structured evidence from the relevant geometry-producing capability. SD-05 must not reconstruct them from a flattened text string or infer them from proximity alone.
+- If graphical structure is missing or ambiguous, preserve the affected expression as partial, ambiguous or insufficiently evidenced.
+
+## 9. Mixed-domain composition example
+
+The grammar must support one expression containing notation from several families. For example:
+
+\[
+\vec F=-m\nabla U+q(\vec E+\vec v\times\vec B)
+\]
+
+A supported parse composes relation, vector-decorated identifiers, unary negation, implicit multiplication, gradient application, addition, grouping and cross product. SD-05 need not know what the symbols represent or whether the expression is physically valid.
+
+Likewise:
+
+\[
+\vec r(t)=\begin{pmatrix}x(t)\\y(t)\\z(t)\end{pmatrix},
+\qquad
+\vec v(t)=\frac{d\vec r}{dt}
+\]
+
+composes function application, vector notation, relation, array structure and derivative notation. Matrix/array structure and vector decoration require their corresponding source evidence; the parser does not infer them from a flattened character sequence.
+
+## 10. Required invariants
+
+1. **Source preservation:** retain original text, character sequence and graphical observations; never rewrite source evidence.
+2. **Provenance:** every token, production, parse and outcome traces to source observations and producer/version.
+3. **Compositionality:** notation families compose recursively within one grammar.
+4. **No semantic guessing:** do not use natural-language understanding or mathematical plausibility to establish syntax.
+5. **No forced ambiguity resolution:** retain all supported alternatives within configured bounds.
+6. **Boundary integrity:** do not parse across established hard source boundaries.
+7. **Evidence ownership:** consume upstream positional/geometry facts; do not recreate their responsibilities or create cyclic dependencies.
+8. **No implicit geometry inference:** proximity alone never establishes a fraction, radical, vector or other graphical relationship.
+9. **Bounded execution:** every configured resource limit has an explicit, observable outcome.
+10. **Determinism:** identical source observations, grammar/profile versions and configuration produce identical outputs.
+11. **Completeness accounting:** every source atom is represented as assigned, unresolved or unassigned with a reason.
+12. **Recognition is not validation:** syntactic recognition does not establish mathematical correctness, meaning or dimensional consistency.
+
+## 11. Validation
+
+Validation must test grammar behavior, evidence requirements, ambiguity retention, source accounting and bounded execution—not merely whether familiar equations are recognized.
+
+### 11.1 Compositional coverage
+
+The suite must include expressions that combine multiple families, including:
+
+- \(v^2=u^2+2as\)
+- \(F=mg\sin\theta\)
+- \(s=ut+\frac12at^2\)
+- \(\int_0^t a(\tau)\,d\tau\)
+- \(\vec F=q(\vec E+\vec v\times\vec B)\)
+- \(\nabla\times(\nabla\times\vec A)\)
+- \(\frac{d}{dt}(m\vec v)\)
+- \(A\vec x=\vec b\)
+- \(\det(A-\lambda I)=0\)
+- \(\int_0^1\sin(x^2)\,dx\)
+- \(\sum_{i=1}^{n}i^2\)
+- \(\vec r(t)=\begin{pmatrix}x(t)\\y(t)\\z(t)\end{pmatrix}\)
+- \(\nabla\cdot(\rho\vec v)=0\)
+
+### 11.2 Adversarial and negative cases
+
+Include:
+
+- Ordinary prose containing italic letters, Greek characters, digits and operator-like punctuation.
+- Identifiers that could be split into products, such as xy, without sufficient evidence to choose.
+- Function application versus multiplication ambiguity, including f(x) and a(x+1).
+- Precedence/associativity convention cases from Section 4.2.
+- Quantities and units embedded in prose.
+- Missing operands, unmatched delimiters, unknown operators and unsupported notation.
+- Superscript/subscript candidates with unresolved base or role.
+- Graphical marks with absent, conflicting or ambiguous structural evidence.
+- Inline expressions with punctuation/whitespace boundary alternatives.
+- Multi-line expressions whose relationship is not established.
+- Resource-limit exhaustion at each configured bound.
+- Identical input under repeated execution to verify deterministic output.
+
+### 11.3 Assertions and measures
+
+- Expected parse alternatives and required unresolved states are asserted, not just rendered strings.
+- Every parse node and candidate interval has source provenance.
+- Source-atom accounting has no loss or duplicate segment ownership.
+- No parse crosses a hard structural boundary.
+- No graphical relationship is asserted without the required upstream evidence.
+- Unsupported grammar input is not silently classified as prose.
+- Report recognition coverage, ambiguity rate, unsupported rate, partial rate and false-positive/false-negative examples separately. Aggregate accuracy alone is insufficient.
+- Grammar, vocabulary, convention profile, parser implementation and source-observation versions are recorded with each result.
+
+## 12. Output contract
+
+Each emitted candidate includes:
+
+- Ordered source interval and original source atom references.
+- Candidate lexical identities and alternatives.
+- Zero or more parse roots, including packed alternatives where applicable.
+- Recognition outcome and typed supporting/contradicting/missing evidence.
+- References to positional and geometry-derived observations.
+- Explicit unresolved/unassigned atoms and reasons.
+- Grammar, vocabulary, convention-profile, parser and observation versions.
+- Resource-limit state, if applicable.
+
+The output is a recognition/evidence structure, not a normalized mathematical expression string and not a semantic expression model.
+
+## 13. Open design decisions
+
+1. **Parser implementation:** prototype and compare Earley-style and GLR-style generalized parsing; select based on ambiguity preservation, determinism, bounded resource behavior and implementation cost.
+2. **Identifier conventions:** define configurable lexical rules without arbitrary alphabetic splitting.
+3. **Precedence profiles:** define and version explicit precedence/associativity conventions, including the adversarial cases listed above.
+4. **Grammar coverage:** establish an initial supported production set and add notation families incrementally without changing the compositional architecture.
+5. **Alternative limits:** determine practical bounds through prototype measurements; reaching a bound must remain explicit.
+6. **Upstream evidence contracts:** define the minimal stable neutral attachment and geometry-observation records required from SD-06/SD-07. Their absence must not create a circular dependency or trigger duplicate reconstruction in SD-05.
+
+No parser library, numeric threshold, grammar coverage level or production behavior is selected by this design alone. Those require prototype evidence and explicit implementation planning.
