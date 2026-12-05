@@ -2,7 +2,7 @@
 
 > **Working Solution Design — revised 2026-12-05**
 >
-> Defines how a reconstructed math expression is inserted into its original prose sequence without flattening, detaching, or reordering either content type.
+> Defines how reconstructed mathematical/scientific notation regions are inserted into their original prose sequence without flattening, detaching, or reordering either content type.
 
 ## Design status
 
@@ -21,7 +21,7 @@ Use the selected framework's mixed-content sequence if it already preserves the 
 
 Inputs:
 - sentence/paragraph sequence from the framework or PD-02/03;
-- math candidate regions from SD-05;
+- mathematical/scientific candidate regions and notation-family labels from SD-05;
 - expression component relations from SD-07;
 - character/source mapping from PD-01;
 - text and graphic geometry from PyMuPDF.
@@ -38,7 +38,7 @@ Inputs:
 
 ### 2.2 Establish candidate boundaries
 
-For each math candidate:
+For each mathematical/scientific candidate:
 
 1. Identify the first and last source atoms belonging to the candidate using SD-05 evidence and SD-07 component membership.
 2. Check for prose tokens inside the interval. If the candidate crosses ordinary words or punctuation without a structural explanation, split or mark unresolved rather than swallowing the intervening prose.
@@ -51,7 +51,7 @@ For each math candidate:
 Walk the enclosing source sequence once, in order:
 
 - Emit ordinary prose atoms unchanged until the first atom owned by a math candidate.
-- Emit one expression reference/node for that candidate, containing its SD-07 structure and exact source references.
+- Emit one notation-region reference/node for that candidate, containing its SD-07 structure and exact source references.
 - Skip only the source atoms consumed by that expression node; do not discard them from provenance.
 - Resume prose emission at the next unconsumed atom.
 - Emit separate adjacent math candidates separately unless SD-07 or source structure establishes one expression.
@@ -83,6 +83,8 @@ Do not flatten a fraction, radical, script relation or matrix into a plain strin
 - **Math surrounded by prose:** use SD-05 candidate interval and sentence sequence; retain both neighboring prose segments.
 - **Variable in prose:** a single letter is not enough to create a math node. Require the candidate evidence threshold from SD-05.
 - **Quantity and unit:** preserve as one source-contiguous phrase unless a stronger framework boundary exists.
+- **Chemical formula/species:** preserve element symbols, script relations, charges and phase markers as one formula/species unit when the SD-05 grammar and source evidence bind them.
+- **Chemical reaction:** preserve coefficients, species, separators and reaction relation as one region; keep non-contiguous arrow conditions as linked components rather than absorbing intervening prose.
 - **Punctuation:** keep punctuation separate until attachment is supported; do not absorb commas/periods into expression content by default.
 - **Font/style change:** never use italic, bold, font change or size change alone as an inline boundary.
 - **Graphic expression mark:** insert a graphic component reference at its geometrically supported position; do not invent a Unicode substitute.
@@ -121,9 +123,9 @@ Validate sequence equality and source-atom coverage: every source atom must be r
 
 ## 6. Dependencies and ownership
 
-PD-02/03 own reading sequence and text grouping; PD-01 owns character identity; PD-04 owns geometry; SD-05 owns math candidate boundaries; SD-07 owns expression structure; SD-09 owns display-vs-inline classification; PD-20/21/22 own ambiguity, provenance and completeness.
+PD-02/03 own reading sequence and text grouping; PD-01 owns character identity; PD-04 owns geometry; SD-05 owns mathematical/scientific candidate boundaries; SD-07 owns expression structure; SD-09 owns display-vs-inline classification; PD-20/21/22 own ambiguity, provenance and completeness.
 
-SD-08 owns insertion of math segments into prose sequence. It does not decide the full expression semantics or page reading order.
+SD-08 owns insertion of mathematical/scientific notation segments into prose sequence. It does not decide the full expression semantics or page reading order.
 
 ## 7. PyMuPDF references
 
