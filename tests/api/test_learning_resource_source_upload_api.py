@@ -1555,3 +1555,163 @@ async def test_resource_upload_process_poller_publishes_exact_snapshot_and_revis
     assert status.status_code == 200, status.text
     assert status.json()["queue_status"] == "completed"
     assert status.json()["run_status"] == "published"
+
+
+@pytest.mark.asyncio
+async def test_restart_after_publication_commit_completes_queue_without_reprocessing(
+    upload_api, monkeypatch
+):
+    """A worker crash after publication commit is reconciled without extraction replay."""
+    import pymupdf
+
+    from learning_platform.infrastructure.persistence.models.learning_resource import (
+        ResourceRevisionRow,
+    )
+    from learning_platform.infrastructure.persistence.models.processing_run import (
+        CanonicalSourceSnapshotRow,
+        DocumentCurrentRunRow,
+    )
+    from learning_platform.pipeline.document import runner
+    from learning_platform.poller import FilePoller
+
+    class SimulatedWorkerTermination(BaseException):
+        pass
+
+    client = upload_api["client"]
+    organization_id = upload_api["organization_id"]
+    resource_id = upload_api["resource_id"]
+    upload_api["app"].dependency_overrides[get_settings_dependency] = lambda: Settings(
+        environment="test",
+        upload_path=str(upload_api["upload_root"]),
+        max_upload_size_bytes=2 * 1024 * 1024,
+    )
+
+    pdf = pymupdf.open()
+    page = pdf.new_page(width=612, height=792)
+    page.insert_text((72, 78), "Chapter 1: Crash Recovery", fontsize=20)
+    page.insert_textbox(
+        pymupdf.Rect(72, 120, 530, 700),
+        "Publication is committed before queue completion. "
+        "Restart recovery must reconcile the existing operation without "
+        "rerunning PDF extraction or creating another revision. " * 8,
+        fontsize=12,
+        lineheight=1.4,
+    )
+    source_bytes = pdf.tobytes()
+    pdf.close()
+
+    uploaded = await _upload(
+        client,
+        organization_id,
+        resource_id,
+        key="b5-c-crash-source",
+        content=source_bytes,
+        filename="b5-crash-recovery.pdf",
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    accepted = await client.post(
+        f"/organizations/{organization_id}/{resource_id}/process",
+        headers={"Idempotency-Key": "b5-c-process"},
+    )
+    assert accepted.status_code == 202, accepted.text
+
+    async with upload_api["factory"]() as session:
+        process = await session.get(DocumentProcessRow, accepted.json()["process_id"])
+        assert process is not None
+        process_id = process.id
+        run_id = process.processing_run_id
+        assert run_id is not None
+
+    runner_calls = 0
+    unit_calls = 0
+    real_run_pipeline = runner.run_pipeline
+    real_process_unit_pages = runner._process_unit_pages
+
+    async def count_run_pipeline(*args, **kwargs):
+        nonlocal runner_calls
+        runner_calls += 1
+        return await real_run_pipeline(*args, **kwargs)
+
+    async def count_unit_processing(*args, **kwargs):
+        nonlocal unit_calls
+        unit_calls += 1
+        return await real_process_unit_pages(*args, **kwargs)
+
+    async def crash_before_queue_completion(*_args, **_kwargs):
+        raise SimulatedWorkerTermination()
+
+    monkeypatch.setattr(runner, "run_pipeline", count_run_pipeline)
+    monkeypatch.setattr(runner, "_process_unit_pages", count_unit_processing)
+
+    first_worker = FilePoller(
+        str(upload_api["upload_root"]),
+        upload_api["factory"],
+        service=object(),
+    )
+    monkeypatch.setattr(
+        first_worker, "_finish_single", crash_before_queue_completion
+    )
+    with pytest.raises(SimulatedWorkerTermination):
+        await first_worker._try_process(process)
+
+    async with upload_api["factory"]() as session:
+        interrupted_process = await session.get(DocumentProcessRow, process_id)
+        published_run = await session.get(DocumentProcessingRunRow, run_id)
+        revision = await session.scalar(
+            select(ResourceRevisionRow).where(
+                ResourceRevisionRow.resource_id == resource_id,
+                ResourceRevisionRow.processing_run_id == run_id,
+            )
+        )
+        pointer = await session.get(DocumentCurrentRunRow, uploaded.json()["document_id"])
+        assert interrupted_process is not None and interrupted_process.status == "processing"
+        assert published_run is not None and published_run.status == "published"
+        assert revision is not None
+        assert pointer is not None and pointer.processing_run_id == run_id
+        revision_id = revision.id
+        snapshot_id = revision.canonical_source_snapshot_id
+        assert snapshot_id is not None
+
+    # A fresh poller instance models a restarted worker process and session scope.
+    restarted_worker = FilePoller(
+        str(upload_api["upload_root"]),
+        upload_api["factory"],
+        service=object(),
+    )
+    await restarted_worker._recover_processing_rows_after_restart()
+    await restarted_worker._process_pending()
+
+    async with upload_api["factory"]() as session:
+        final_process = await session.get(DocumentProcessRow, process_id)
+        final_run = await session.get(DocumentProcessingRunRow, run_id)
+        final_pointer = await session.get(
+            DocumentCurrentRunRow, uploaded.json()["document_id"]
+        )
+        final_revisions = list(
+            (
+                await session.scalars(
+                    select(ResourceRevisionRow).where(
+                        ResourceRevisionRow.resource_id == resource_id
+                    )
+                )
+            ).all()
+        )
+        final_snapshots = list(
+            (
+                await session.scalars(
+                    select(CanonicalSourceSnapshotRow).where(
+                        CanonicalSourceSnapshotRow.processing_run_id == run_id
+                    )
+                )
+            ).all()
+        )
+
+        assert final_process is not None and final_process.status == "completed"
+        assert final_run is not None and final_run.status == "published"
+        assert final_pointer is not None and final_pointer.processing_run_id == run_id
+        assert len(final_revisions) == 1
+        assert final_revisions[0].id == revision_id
+        assert final_revisions[0].canonical_source_snapshot_id == snapshot_id
+        assert len(final_snapshots) == 1
+        assert runner_calls == 1
+        assert unit_calls >= 1
