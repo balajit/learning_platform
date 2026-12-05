@@ -2012,7 +2012,7 @@ async def test_retry_without_any_retry_permission_is_denied_before_resource_read
         "find_by_id_for_organization",
         _unexpected_resource_read,
     )
-    monkeypatch.setattr(DocumentProcessRepository, "find_by_id", _unexpected_process_read)
+    monkeypatch.setattr(AsyncSession, "scalar", _unexpected_process_read)
 
     response = await client.post(
         f"/organizations/{organization_id}/{resource_id}/processing/{process_id}/retry",
