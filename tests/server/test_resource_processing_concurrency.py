@@ -6,7 +6,7 @@ import asyncio
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -45,6 +45,15 @@ async def session_factory():
     engine = create_engine(settings)
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
+    async with engine.connect() as connection:
+        current_revision = await connection.scalar(
+            text("SELECT version_num FROM alembic_version_lp")
+        )
+    if current_revision != "lp032":
+        raise RuntimeError(
+            "PostgreSQL B4 constraint/concurrency tests require the migration-created "
+            f"lp032 schema; found {current_revision!r}"
+        )
     factory = async_sessionmaker(engine, expire_on_commit=False)
     try:
         yield factory
