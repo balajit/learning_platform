@@ -69,7 +69,14 @@ The parameterized cases corrupt:
 - unsupported integrity policy;
 - malformed receipt UUID;
 - receipt digest mismatch;
-- retry-parent provenance without a typed retry parent.
+- retry-parent provenance without a typed retry parent;
+- retry provenance naming the wrong parent;
+- missing retry-parent provenance;
+- retry row with missing root-process linkage;
+- retry parent no longer in terminal failed state;
+- retry parent run no longer in terminal failed state.
+
+The retry-lineage cases create a real failed Resource attempt, accept an explicit retry through the processing service, then corrupt one durable lineage element before invoking recovery.
 
 Each case invokes the actual Resource reconciliation boundary and asserts that the row/run remain in their prior durable state after rejection.
 
