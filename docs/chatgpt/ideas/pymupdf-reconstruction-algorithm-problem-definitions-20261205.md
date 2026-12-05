@@ -8,6 +8,26 @@ The investigation must use the original PDF and PyMuPDF observations as its sour
 
 ## Problem Definitions
 
+### PD-00 — Page-Level Source Information and Observation Context
+
+#### 1. Problem identification and scope
+
+| Field | Purpose / Value |
+|---|---|
+| Problem ID | PD-00 |
+| Problem name | Page-Level Source Information and Observation Context |
+| Problem statement | Establish and preserve the source identity, page identity, page-level properties, geometry, coordinate systems, transformations, and observation context required to interpret and reconstruct content on a PDF page. Determine whether the captured page information is sufficient, internally consistent, reproducible, and traceable to the original PDF. |
+| Scope | Document/source identity and capture provenance needed to identify observations; page identity and labels; page boxes and dimensions; rotation and coordinate transformations; coordinate-space definitions; page-level state and resources that affect interpretation; page-associated observations and capture errors; rendering context needed to compare source content with visible page appearance; completeness and consistency of the page observation envelope. |
+| Out of scope | Reconstructing text reading order, semantic content, mathematical structures, tables, figures, or page layout from page content; those are addressed by PD-01 onward. PD-00 establishes the page context in which those observations are interpreted. |
+| Dependencies | Original PDF and PyMuPDF source observations. Relationships to PD-01 through PD-22 are foundational. |
+| Status | Not investigated |
+
+#### Problem definition
+
+Establish and preserve the source identity, page identity, page-level properties, geometry, coordinate systems, transformations, and observation context required to interpret and reconstruct content on a PDF page.
+
+Determine whether the captured page information is sufficient, internally consistent, reproducible, and traceable to the original PDF.
+
 ### PD-01 — Character Extraction and Identity
 
 #### 1. Problem identification and scope
