@@ -68,7 +68,16 @@ async def session_factory():
     await engine.dispose()
 
 
-async def _seed_pipeline_evidence(session, resource, run, document_id, *, operation, plan):
+async def _seed_pipeline_evidence(
+    session,
+    resource,
+    run,
+    document_id,
+    *,
+    operation,
+    plan,
+    idempotency_key_digest: str | None = None,
+):
     process_id = uuid4()
     provenance = dict(run.provenance_json)
     provenance["document_process_id"] = str(process_id)
@@ -94,7 +103,8 @@ async def _seed_pipeline_evidence(session, resource, run, document_id, *, operat
         resource_id=resource.id,
         organization_id=resource.organization_id,
         resource_operation=operation,
-        idempotency_key_sha256=("1" if operation == "initial_process" else "2") * 64,
+        idempotency_key_sha256=idempotency_key_digest
+        or ("1" if operation == "initial_process" else "2") * 64,
         request_fingerprint_sha256=request_fingerprint,
     )
     session.add(process)
