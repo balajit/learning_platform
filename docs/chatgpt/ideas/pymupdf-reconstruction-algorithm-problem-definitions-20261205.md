@@ -6,6 +6,12 @@ Identify the independent problems for which we must investigate and develop evid
 
 The investigation must use the original PDF and PyMuPDF observations as its source of evidence. The existing learning platform pipeline must not be used to define expected behavior or influence the reconstruction.
 
+## Problem Groups
+
+| Group | Included problem definitions | Purpose |
+|---|---|---|
+| Text Reconstruction | PD-02–PD-04 | Establish text reading order, grouping/continuity, and text geometry/baseline relationships. |
+
 ## Problem Definitions
 
 ### PD-00 — Page-Level Source Information and Observation Context
@@ -54,6 +60,7 @@ Establish the characters represented in the PDF, including Unicode values, glyph
 |---|---|
 | Problem ID | PD-02 |
 | Problem name | Text Ordering and Reading Sequence |
+| Group | Text Reconstruction (PD-02–PD-04) |
 | Problem statement | Determine the actual ordering of characters, spans, lines, and text blocks. Establish when native extraction order corresponds to human reading order and identify cases where it does not. |
 | Scope | Ordering of characters, spans, lines, and text blocks; comparison of native extraction order with human reading order. |
 | Out of scope | Assuming native extraction order always corresponds to human reading order. |
@@ -72,6 +79,7 @@ Determine the actual ordering of characters, spans, lines, and text blocks. Esta
 |---|---|
 | Problem ID | PD-03 |
 | Problem name | Text Grouping and Continuity |
+| Group | Text Reconstruction (PD-02–PD-04) |
 | Problem statement | Determine how individual characters and spans form words, sentences, paragraphs, and other continuous text regions without introducing unsupported spaces, boundaries, or relationships. |
 | Scope | Grouping characters and spans into words, sentences, paragraphs, and other continuous text regions. |
 | Out of scope | Introducing unsupported spaces, boundaries, or relationships. |
@@ -90,6 +98,7 @@ Determine how individual characters and spans form words, sentences, paragraphs,
 |---|---|
 | Problem ID | PD-04 |
 | Problem name | Text Geometry and Baseline Reconstruction |
+| Group | Text Reconstruction (PD-02–PD-04) |
 | Problem statement | Establish the spatial relationships between characters, including bounding boxes, origins, baselines, line alignment, vertical displacement, and relative positioning. |
 | Scope | Character geometry, bounding boxes, origins, baselines, line alignment, vertical displacement, and relative positioning. |
 | Out of scope | Semantic conclusions based solely on geometric position. |
