@@ -35,13 +35,17 @@ PD-00 owns the shared source, document, page identity, page geometry, coordinate
 
 ### 1.1 Character-specific observations
 
+PD-01 covers every character observation, whether the character occurs independently or as part of a larger text construct such as a word, text span, line, block, paragraph, or mixed text sequence. Each character retains its original extraction hierarchy and parent context. PD-01 establishes character-level evidence and source correspondence; it does not own semantic reconstruction of those larger text constructs.
+
+Font resource characterization is a cross-feature evidence concern owned by PD-23. PD-01 retains the applicable font-context reference for each character and consumes PD-23 findings; it does not independently investigate or redefine font resources, font programs, mappings, glyph metrics, or font-specific character maps.
+
 | Input / observation | PyMuPDF source | Relevant fields / properties | Characteristics, constraints, and availability |
 |---|---|---|---|
 | Character observations | `Page.get_text("rawdict")` | Character `c`, `origin`, `bbox`, `synthetic`; containing block/line/span indexes and span properties | Captured character-level evidence. The containing span provides font and text properties. Do not assume `c` alone identifies the rendered glyph unambiguously. |
 | Text structure context | `dict` / `rawdict` | Blocks, lines, spans, span text and properties | Retain the native parent hierarchy and source order as reported. This is extraction structure, not necessarily semantic document structure. |
 | Word observations | `words` extraction | Word text and bounding boxes, with block/line/word indexes where available | A derived extraction view. It is not a replacement for preserving character-level evidence. Use as a comparison view, not as authority over raw character observations. |
 | Text trace | `Page.get_texttrace()` | Character code point/value, glyph ID, origin, bbox, font and rendering information | Lower-level evidence that may help correlate extracted characters with glyph use. It has a different structure and may not correspond one-to-one or index-for-index with rawdict characters. |
-| Font observations | Page font/resource inspection and text trace | Font names, resource references, font type, encoding-related data, embedded font data where available, glyph IDs | Font names alone are insufficient to identify a font program or mapping. Resource identity, subset, encoding and font-specific mappings may matter. |
+| Font context reference | PD-23 Font Resource and Glyph Characterization; page font/resource inspection and text trace | Font resource identity/reference and the applicable PD-23 evidence-record reference; character-associated glyph ID where reported | PD-01 preserves which font context applies to a character observation, but PD-23 owns characterization of font resources, font programs, mappings, glyph identity and metrics. Do not duplicate or independently redefine that investigation here. |
 | PDF-level character mapping evidence | Original PDF font dictionaries, encodings, CMaps, `ToUnicode`, font programs, marked content such as `ActualText` | Character-code-to-CID/glyph/Unicode mapping evidence, where present | Requires investigation of the actual PDF objects. Availability and correctness vary by document; this may require targeted PDF-object inspection beyond the current page capture. |
 
 ### 1.2 Current character observations for the first sample
@@ -110,7 +114,7 @@ A record should preserve original evidence and place interpretations in separate
 | Source identity | PDF SHA-256, source filename, page index, printed page label if known, capture ID | Identify the exact source and observation run. |
 | Observation address | Extraction view, block index, line index, span index, character index, texttrace sequence/index if applicable | Preserve a stable path back to the captured observation. |
 | Reported character | Exact `c` value, code-point sequence, code points in hexadecimal, string length | Preserve exactly as reported; do not normalize or replace. |
-| Glyph evidence | Texttrace character value, glyph ID, font resource identity, font name, glyph mapping evidence | Preserve the exact evidence and the font context in which a glyph ID is meaningful. |
+| Glyph evidence | Texttrace character value, glyph ID, and reference to the applicable PD-23 font resource/glyph evidence | Preserve the exact character-associated observations. Interpret glyph IDs only within the font program/resource context established by PD-23. |
 | Font context | Font name, size, flags, character flags, color, opacity, writing mode, resource reference and other captured properties | Keep original reported properties; do not infer semantic meaning from style alone. |
 | Geometry | Original origin, bbox, coordinate space, page transform, optional diagnostic bbox | Never overwrite original geometry with a derived or alternate bbox. |
 | Extraction behavior | Extraction method, flags/options, synthetic status, text rendering mode where available | Make extraction policy explicit and reproducible. |
@@ -509,6 +513,8 @@ The defensible initial direction is a **source-preserving character and glyph ev
 ---
 
 ## 10. Change and refinement history
+
+| 2026-12-05 | Added PD-23 as the cross-feature owner of font resource and glyph characterization. Clarified that PD-01 covers characters both independently and within larger text constructs, preserves their parent context, and consumes font evidence by reference rather than owning font characterization. | Separate reusable font evidence from character-specific evidence and prevent every reconstruction problem from independently redefining font investigation. |
 
 | Date | Change | Reason / preserved context |
 |---|---|---|
