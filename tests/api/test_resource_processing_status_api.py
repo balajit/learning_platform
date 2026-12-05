@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from unittest.mock import patch
 
 from learning_platform.api.routes import learning_resources
 from learning_platform.authentication.principal import AuthenticatedPrincipal
