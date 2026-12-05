@@ -47,7 +47,6 @@ async def status_api_state(tmp_path):
     subject = "status-reader"
     principal_id = uuid4()
     org_a, org_b = uuid4(), uuid4()
-    resource_data = {}
 
     async with factory() as session:
         session.add_all(
