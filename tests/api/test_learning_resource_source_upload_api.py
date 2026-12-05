@@ -1467,6 +1467,7 @@ async def test_resource_upload_process_poller_publishes_exact_snapshot_and_revis
     )
     assert uploaded.status_code == 201, uploaded.text
     document_id = uploaded.json()["document_id"]
+    document_uuid = UUID(document_id)
 
     accepted = await client.post(
         f"/organizations/{organization_id}/{resource_id}/process",
@@ -1476,7 +1477,9 @@ async def test_resource_upload_process_poller_publishes_exact_snapshot_and_revis
     assert accepted.json()["document_id"] == document_id
 
     async with upload_api["factory"]() as session:
-        process = await session.get(DocumentProcessRow, accepted.json()["process_id"])
+        process = await session.get(
+            DocumentProcessRow, UUID(accepted.json()["process_id"])
+        )
         assert process is not None
         assert process.status == "pending"
         assert process.processing_run_id is not None
@@ -1618,7 +1621,9 @@ async def test_restart_after_publication_commit_completes_queue_without_reproces
     assert accepted.status_code == 202, accepted.text
 
     async with upload_api["factory"]() as session:
-        process = await session.get(DocumentProcessRow, accepted.json()["process_id"])
+        process = await session.get(
+            DocumentProcessRow, UUID(accepted.json()["process_id"])
+        )
         assert process is not None
         process_id = process.id
         run_id = process.processing_run_id
@@ -1769,6 +1774,7 @@ async def test_failed_reprocess_preserves_current_revision_and_successful_retry_
     )
     assert uploaded.status_code == 201, uploaded.text
     document_id = uploaded.json()["document_id"]
+    document_uuid = UUID(document_id)
 
     initial = await client.post(
         f"/organizations/{organization_id}/{resource_id}/process",
@@ -1787,7 +1793,7 @@ async def test_failed_reprocess_preserves_current_revision_and_successful_retry_
 
     async with upload_api["factory"]() as session:
         first_process = await session.get(
-            DocumentProcessRow, initial.json()["process_id"]
+            DocumentProcessRow, UUID(initial.json()["process_id"])
         )
         first_run = await session.get(
             DocumentProcessingRunRow, UUID(initial.json()["processing_run_id"])
@@ -1837,7 +1843,7 @@ async def test_failed_reprocess_preserves_current_revision_and_successful_retry_
     monkeypatch.setattr(runner, "_process_unit_pages", fail_extraction)
     async with upload_api["factory"]() as session:
         failed_process = await session.get(
-            DocumentProcessRow, reprocess.json()["process_id"]
+            DocumentProcessRow, UUID(reprocess.json()["process_id"])
         )
     assert failed_process is not None
     await worker._try_process(failed_process)
@@ -1846,12 +1852,12 @@ async def test_failed_reprocess_preserves_current_revision_and_successful_retry_
 
     async with upload_api["factory"]() as session:
         failed_process = await session.get(
-            DocumentProcessRow, reprocess.json()["process_id"]
+            DocumentProcessRow, UUID(reprocess.json()["process_id"])
         )
         failed_run = await session.get(
             DocumentProcessingRunRow, UUID(reprocess.json()["processing_run_id"])
         )
-        pointer = await session.get(DocumentCurrentRunRow, document_id)
+        pointer = await session.get(DocumentCurrentRunRow, document_uuid)
         revisions = list(
             (
                 await session.scalars(
@@ -1894,16 +1900,16 @@ async def test_failed_reprocess_preserves_current_revision_and_successful_retry_
 
     async with upload_api["factory"]() as session:
         failed_process = await session.get(
-            DocumentProcessRow, reprocess.json()["process_id"]
+            DocumentProcessRow, UUID(reprocess.json()["process_id"])
         )
         failed_run = await session.get(
-            DocumentProcessingRunRow, reprocess.json()["processing_run_id"]
+            DocumentProcessingRunRow, UUID(reprocess.json()["processing_run_id"])
         )
         successful_process = await session.get(
             DocumentProcessRow, UUID(retry.json()["process_id"])
         )
         successful_run = await session.get(
-            DocumentProcessingRunRow, retry.json()["processing_run_id"]
+            DocumentProcessingRunRow, UUID(retry.json()["processing_run_id"])
         )
         pointer = await session.get(DocumentCurrentRunRow, document_id)
         revisions = list(
