@@ -267,6 +267,19 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
         )
         monkeypatch.setattr(io, "open", _record_python_pdf_read(real_io_open))
 
+        # extract_page_layout is the alternate single-document extraction
+        # entry point. Resource jobs must stay on the run-scoped pagewise path,
+        # where the verified execution copy is propagated explicitly.
+        alternate_reader_calls = []
+
+        def _unexpected_alternate_reader(*args, **kwargs):
+            alternate_reader_calls.append((args, kwargs))
+            raise AssertionError(
+                "Resource run_pipeline must not invoke extract_page_layout"
+            )
+
+        monkeypatch.setattr(runner, "extract_page_layout", _unexpected_alternate_reader)
+
         # deep_capture is a separate legacy/optional pipeline reader. Make
         # accidental invocation observable even if its caller catches errors.
         deep_capture_calls = []
@@ -388,6 +401,9 @@ async def test_resource_pipeline_extracts_and_attaches_only_verified_pdf_bytes(
         )
         assert execution_path in python_pdf_read_paths, (
             "Expected archive source-digest reading from the verified execution copy"
+        )
+        assert not alternate_reader_calls, (
+            "The Resource run_pipeline path unexpectedly invoked extract_page_layout"
         )
         assert not deep_capture_calls, (
             "The Resource run_pipeline path unexpectedly invoked deep_capture_unit"
