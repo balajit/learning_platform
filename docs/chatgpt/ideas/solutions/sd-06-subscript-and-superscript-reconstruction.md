@@ -98,3 +98,13 @@ Validation must include true exponents, subscripts, footnote markers, ordinal su
 1. Does the selected framework already expose superscript/subscript relationships, or only the underlying text and geometry?
 2. Does canonical output need explicit subscript/superscript roles, or is preserved text plus framework/native evidence sufficient initially?
 3. What evidence threshold is required before the reader asserts a mathematical exponent or index?
+
+## 7. PyMuPDF references
+
+- [TextPage and extraction hierarchy](https://pymupdf.readthedocs.io/en/latest/textpage.html)
+- [Text extraction details](https://pymupdf.readthedocs.io/en/latest/app1.html)
+- [Page text, drawing and image APIs](https://pymupdf.readthedocs.io/en/latest/page.html)
+- [Low-level text trace](https://pymupdf.readthedocs.io/en/latest/functions.html)
+- [Text extraction flags](https://pymupdf.readthedocs.io/en/latest/vars.html)
+
+The repository declares `pymupdf>=1.28.0`, not an exact version. Confirm the resolved runtime version and its API behavior before implementation; these references describe the documented framework surface and are not a substitute for that check.
