@@ -854,3 +854,8 @@ Consumer trace added in Part 07:
 - Resource publication does not create a Book but currently requires LearningUnit versions, KnowledgeGraph nodes and StudyPlan. Revisit in future learning-intelligence/knowledge-management design.
 
 Assessment index now includes Part 07. Part 03 is current-state only; Part 06 target architecture is refocused on canonical and Book. No source/schema/runtime changes and no tests executed.
+
+
+### Downstream agent consumer finding
+
+AgentProcessRepository validates and pins an exact current ProcessingRun + BookRevision + StudyPlan version + READY readiness-assessment tuple; AgentPipeline consumes that pinned tuple. StudyPlan is therefore a current readiness and agent-execution gate, not only an API projection. Future learning-intelligence design must deliberately preserve or replace this exact provenance/eligibility contract. See Part 07 §10. No agent pipeline redesign is included.
