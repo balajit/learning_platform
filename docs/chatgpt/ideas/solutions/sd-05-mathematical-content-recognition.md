@@ -8,7 +8,7 @@
 
 | Field | Value |
 |---|---|
-| Parent Problem Definition | PD-05 — Mathematical Content Recognition |
+| Parent Problem Definition | PD-05 — Mathematical and Scientific Content Recognition |
 | Group | Mathematical and Scientific Notation Reconstruction (PD-05–PD-09) |
 | Status | Proposed; grammar and algorithm defined at design level; parser choice and validation remain open |
 | Implementation | No production changes authorized |
@@ -126,6 +126,7 @@ The following are grammar extensions within one parser. They are not separate re
 | Family | Representative productions and structural requirements |
 |---|---|
 | Arithmetic and algebra | Unary/binary/n-ary operations, explicit and constrained implicit multiplication, division, powers, relations, grouped expressions |
+| Physics-style notation patterns | Configured combinations of quantities, units, vectors, derivatives, physical-notation operators and relations; where the same token sequence is also generic algebra, retain that ambiguity instead of assigning a physical interpretation |
 | Trigonometric and functions | Function application, named function operators, function composition, function powers and argument grouping; preserve distinctions such as sin² x, sin(x²) and (sin x)² |
 | Calculus | Derivative operators and applications, partial derivatives, derivative ratios, integrals, bounded operators, integrands and differential terms |
 | Limits, sums, products and sequences | Operator identity, lower/upper bounds, index, body, separators and ellipsis; do not infer a sequence from an arbitrary list of values |
@@ -311,6 +312,7 @@ composes function application, vector notation, relation, array structure and de
 2. **Provenance:** every token, production, parse and outcome traces to source observations and producer/version.
 3. **Compositionality:** notation families compose recursively within one grammar, including mixed mathematical, physics and chemical notation.
 4. **Region completeness:** every recognized region includes all source-supported components required by its matched productions, while excluding unsupported neighboring content.
+5. **No semantic interpretation:** notation-family labels identify configured syntax patterns only; they do not establish physical meaning, chemical identity, reaction mechanism or scientific validity.
 6. **No semantic guessing:** do not use natural-language understanding or mathematical plausibility to establish syntax.
 7. **No forced ambiguity resolution:** retain all supported alternatives within configured bounds.
 8. **Boundary integrity:** do not parse across established hard source boundaries.
@@ -323,7 +325,7 @@ composes function application, vector notation, relation, array structure and de
 
 ## 11. Validation
 
-Validation must test grammar behavior, evidence requirements, ambiguity retention, source accounting and bounded execution—not merely whether familiar equations are recognized.
+Validation must test grammar behavior, evidence requirements, ambiguity retention, source accounting and bounded execution—not merely whether familiar equations are recognized. Include chemical formula/reaction positives, ordinary-word and capitalization negatives, and physics-style patterns that are indistinguishable from generic algebra.
 
 ### 11.1 Compositional coverage
 
@@ -335,6 +337,8 @@ The suite must include expressions that combine multiple families, including:
 - \(\int_0^t a(\tau)\,d\tau\)
 - \(\vec F=q(\vec E+\vec v\times\vec B)\)
 - \(\nabla\times(\nabla\times\vec A)\)
+- Chemical formula and reaction cases: `H2O`, `NaCl`, `NH4+`, isotope notation, `2H2 + O2 -> 2H2O`, phase markers and reaction-arrow conditions.
+- Ambiguity cases: capitalized ordinary words that match element symbols (for example `In` or `As`), malformed formula tokenization, and `F=ma` where physics meaning is not explicit in source evidence.
 - \(\frac{d}{dt}(m\vec v)\)
 - \(A\vec x=\vec b\)
 - \(\det(A-\lambda I)=0\)
