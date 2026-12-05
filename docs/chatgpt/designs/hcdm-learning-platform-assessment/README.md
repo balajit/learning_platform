@@ -18,6 +18,8 @@ The governing approach is **existing types first**:
 
 The HCDM scaffold is an architectural reference, not a second production canonical model. The target should evolve the existing production model rather than maintain parallel HCDM and CanonicalDocument trees. Learning intelligence and knowledge management are explicitly deferred; the old DocumentLoop stage chain and its resume/checkpoint model are not target architecture.
 
+The next approved design deliverable is the **formal Canonical Document Contract**. It will formalize the existing evidence-to-layout-to-canonical boundary, canonical hierarchy/root semantics, typed content, relationship classes, source-evidence and transformation provenance, serialization, and certification invariants. The architecture below is the conceptual model to formalize, not a declaration that every proposed node or relationship type already exists in production.
+
 ## Read this assessment in order
 
 | Part | Scope | Primary source path |
@@ -51,13 +53,49 @@ Resource processing shares much of the PDF extraction/canonicalization path but 
 
 ## Architecture recommendation
 
-- **Format adapter and immutable source evidence:** format-specific capture and provider details remain outside the generic canonical contract. For PDF, reuse the existing PyMuPDF capture and specialist pipeline.
-- **Canonical document:** the existing DocumentNode, ContentBlock variants, CanonicalDocument, and DocumentMetadata are evolved into the authoritative format-neutral representation.
-- **Evidence and reconciliation:** existing extraction archive, SourceReference, TextTransformation, completeness report, and source-flow validation are reused and strengthened. HCDM adds a useful unifying contract, but most of its concepts already have partial production counterparts.
+- **Format adapter and immutable source evidence:** format-specific capture and provider details remain outside the generic canonical contract. For PDF, reuse the existing PyMuPDF capture and specialist pipeline; do not replace its specialists with generic raw-text extraction.
+- **Evidence capture and interpretation:** retain the separation between immutable DocumentExtraction/PageExtraction evidence and mutable, derived PageLayout. The capture contract records what the source exposed; segmentation, detection and resolution interpret it; verification challenges that interpretation.
+- **Canonical document:** the existing DocumentNode, ContentBlock variants, CanonicalDocument, and DocumentMetadata evolve into the authoritative format-neutral representation. emit.py remains the projection boundary from verified specialist output.
+- **Evidence and reconciliation:** existing extraction archive, SourceReference, text-transformation records, completeness report, and source-flow validation are reused and strengthened. Do not duplicate these contracts with a parallel HCDM evidence hierarchy.
 - **Learning intelligence and knowledge management:** explicitly deferred. Existing LearningUnit, Annotation, Concept, KnowledgeGraph and StudyPlan types are inventoried only where current persistence, Book mapping, readiness or Resource publication depends on them. Their future architecture and orchestration will be rebuilt separately.
 - **Book projection:** BookRevision remains the target downstream source-content/presentation projection. Its current LearningUnit mapping input is a deferred integration seam.
 - **StudyPlan:** treated only as a current API/readiness/publication compatibility artifact in this assessment; its future generation and domain semantics are out of scope.
 - **Run and publication authority:** DocumentProcessingRun, CanonicalSourceSnapshot, DocumentProcessingRunArtifact, and DocumentCurrentRun remain the lifecycle and publication boundary.
+
+### Conceptual Canonical Document shape to formalize
+
+```text
+CanonicalDocument
+├── DocumentMetadata
+├── DocumentNode (document root / root contract to be formalized)
+│   ├── Section
+│   │   ├── Heading
+│   │   │   └── TextRun
+│   │   ├── Paragraph
+│   │   │   ├── TextRun
+│   │   │   ├── Equation
+│   │   │   └── InlineReference
+│   │   ├── List
+│   │   │   └── ListItem
+│   │   │       ├── Paragraph
+│   │   │       └── NestedList
+│   │   ├── Table
+│   │   │   └── TableRow
+│   │   │       └── TableCell
+│   │   │           ├── Paragraph
+│   │   │           ├── List
+│   │   │           └── NestedTable
+│   │   └── Figure
+│   │       ├── Image
+│   │       └── Caption
+│   └── Additional sections / pages
+├── Semantic relationships
+├── Spatial relationships
+├── Reading-order sequences
+└── Source provenance
+```
+
+This is a conceptual shape, not a literal inventory of current production classes. The formal contract must map each concept to existing types first, identify actual gaps, and avoid introducing a new type where an existing typed payload or evidence contract already owns the responsibility. Hierarchy, reading order, spatial relationships and semantic relationships must remain distinct contracts with separate invariants and provenance.
 
 ## Important confirmed observation
 

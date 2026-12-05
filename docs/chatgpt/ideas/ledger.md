@@ -859,3 +859,17 @@ Assessment index now includes Part 07. Part 03 is current-state only; Part 06 ta
 ### Downstream agent consumer finding
 
 AgentProcessRepository validates and pins an exact current ProcessingRun + BookRevision + StudyPlan version + READY readiness-assessment tuple; AgentPipeline consumes that pinned tuple. StudyPlan is therefore a current readiness and agent-execution gate, not only an API projection. Future learning-intelligence design must deliberately preserve or replace this exact provenance/eligibility contract. See Part 07 §10. No agent pipeline redesign is included.
+
+## 2026-12-05 — Approval: formal Canonical Document Contract
+
+The owner approved producing the formal Canonical Document Contract following the HCDM source-traced assessment.
+
+The contract must build on existing production evidence and PDF specialist contracts rather than duplicate or replace them. Preserve immutable DocumentExtraction/PageExtraction evidence separately from mutable derived PageLayout; retain segmentation, detection, resolution, table evidence/topology/ownership, verification, canonical emission, document integration, and completeness/certification responsibilities.
+
+The conceptual canonical shape includes document metadata and root semantics; nested sections, headings, text runs, paragraphs, equations, inline references, lists/list items, tables/rows/cells, figures/images/captions, and additional sections/pages. Formalize hierarchy, semantic relationships, spatial relationships, reading-order sequences, and source provenance as distinct contracts. Reuse existing typed content/evidence types first; do not create parallel canonical or evidence trees.
+
+The leading root recommendation is a synthetic document root because the current PDF emitter commonly emits multiple parentless nodes and the tree API exposes only the first. This remains a design recommendation to challenge, not a finalized invariant.
+
+The formal design must cover identity, hierarchy, typed content and unknown-content preservation, relationship semantics, evidence/transformation provenance, coordinate systems, uncertainty/disposition, deterministic serialization and immutable snapshot compatibility, certification invariants, and the Book consumption boundary.
+
+Learning intelligence, knowledge management, the old DocumentLoop learning-stage chain, and its resume/checkpoint support remain excluded. This approval authorizes design and adversarial review only; it does not authorize production source changes, migrations, API changes, or runtime behavior changes.

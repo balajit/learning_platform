@@ -2,7 +2,23 @@
 
 ## 1. Stage responsibility
 
-This stage converts verified PageLayout output into the existing canonical content vocabulary, constructs a CanonicalDocument, binds it to immutable extraction evidence, and evaluates source completeness. The canonical document is the source-content contract consumed by LearningUnitBuilder and BookAssembler.
+This stage converts verified PageLayout output into the existing canonical content vocabulary, constructs a CanonicalDocument, binds it to immutable extraction evidence, and evaluates source completeness. The canonical document is the stable, format-independent source-content contract. BookAssembler is an in-scope consumer; current LearningUnit construction is recorded only as a compatibility fact and is not part of the target HCDM design.
+
+The architectural responsibility split is:
+
+| Existing module / contract | Responsibility to preserve |
+|---|---|
+| extraction/models.py | Immutable source evidence and stable source references |
+| PDF layout models | Existing PDF layout hierarchy and mutable interpretation model |
+| segment.py | PDF spatial segmentation |
+| detect.py / resolve.py | Classification and structural reconstruction |
+| table_contracts.py / table_topology.py | Table evidence, topology and ownership |
+| verify.py | Structural verification against source evidence |
+| emit.py | Canonical output projection from verified layout |
+| structure.py | Canonical document construction and downstream document integration |
+| completeness.py | Source accounting, evidence reconciliation and certification |
+
+This is a responsibility map, not a proposal to duplicate or rename these modules. The format-neutral adapter boundary must wrap and reuse the PDF specialists.
 
 Primary sources: pipeline/document/emit.py; pipeline/document/structure.py; pipeline/document/completeness.py; pipeline/document/table_contracts.py; models/document.py; infrastructure/persistence/repositories/document.py.
 
@@ -133,3 +149,30 @@ The HCDM scaffold's generic attributes dictionary is not a target for the existi
 The CanonicalDocument object is not returned wholesale as an API payload, but it is not wholly private. GET /documents/{doc_id}/tree exposes a reduced tree projection through DocumentTreeResponse and DocumentTreeNodeResponse (node ID, content type, page, level, limited text/image fields and children). DocumentRepository.find_document() resolves the currently published snapshot before the route builds that projection.
 
 The route currently chooses document.nodes[0] as its only root. The PDF emitter's common node factories explicitly set parent_id=None and children=[]. The emitted document is therefore commonly a list of top-level nodes. Unless those nodes are nested before the route, the response tree contains only the first node. Part 07 records this as a confirmed consumer-contract mismatch requiring an explicit root/multi-root design. It is not being fixed in this documentation-only work.
+
+## 10. Canonical Document Contract — approved next design deliverable
+
+The owner approved producing a formal Canonical Document Contract before implementation. The contract will build on the existing production evidence and specialist pipeline; it will not create a parallel canonical model.
+
+The conceptual document shape to formalize is:
+
+- CanonicalDocument and DocumentMetadata;
+- a document-root/root-container contract over typed DocumentNode content;
+- nested sections, headings, paragraphs, text runs, equations, inline references, lists/list items, tables/rows/cells, figures/images/captions, and additional page/section content;
+- separately typed semantic relationships, spatial relationships, reading-order sequences, and source provenance.
+
+This is a conceptual vocabulary, not a claim that every named element is already a production class. The contract must map each element to the existing DocumentNode/ContentBlock union and introduce new types only for independently owned concepts that cannot be represented safely by existing types.
+
+The contract must explicitly resolve:
+
+1. **Root and hierarchy:** document root semantics, parent/child authority, recursive versus indexed representation, stable node identity, ordering, and strict validation. The existing API first-root mismatch remains an input constraint.
+2. **Typed content:** how current ContentBlock variants represent the conceptual content tree, including nested table/list/figure structures and unsupported or unknown content without loss.
+3. **Relationship classes:** hierarchy, reading order, spatial relationships, and semantic relationships are distinct; each has its own directionality, cardinality, ordering, validation, and provenance rules.
+4. **Source evidence and provenance:** canonical nodes link to immutable extraction evidence through typed, verifiable references; preserve source identity, page, geometry and coordinate basis, transformations, and many-to-many contribution where supported.
+5. **Uncertainty and disposition:** unresolved, unsupported, unavailable, absent, and extraction-failure outcomes remain distinguishable. Canonical structural plausibility must not be treated as proof of complete extraction.
+6. **Serialization and snapshots:** deterministic serialization/reload, compatibility with immutable CanonicalSourceSnapshot history, digest behavior, and schema evolution.
+7. **Certification boundary:** separate evidence capture completeness, interpretation verification, canonical structural validity, and downstream Book source disposition. Define which failures block canonical certification and which are preserved as explicit non-success outcomes.
+
+The synthetic document root is the leading design recommendation because the current PDF emitter commonly emits multiple parentless nodes and the tree API currently exposes only the first. It remains a formal contract decision to validate against all producers, persisted snapshots, and API compatibility—not an implementation decision already made.
+
+This deliverable is design-only. It does not authorize source changes, migrations, API behavior changes, or runtime changes.

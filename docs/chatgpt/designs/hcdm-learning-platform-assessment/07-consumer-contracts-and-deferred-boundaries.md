@@ -84,7 +84,7 @@ This is a concrete model/emitter/API mismatch:
 - DocumentTreeResponse has one root field.
 - The route chooses the first node rather than wrapping or returning all roots.
 
-The target must decide between an explicit synthetic document root, a forest/multi-root API response, or another formally defined root contract. This assessment does not select or implement that change.
+The target must decide between an explicit synthetic document root, a forest/multi-root API response, or another formally defined root contract. The synthetic document root is the current leading recommendation, subject to formal contract challenge against all producers, stored snapshots and API compatibility. The approved next deliverable is to formalize and adversarially review this root contract alongside hierarchy, content, relationships and provenance; no API change is authorized here.
 
 ## 4. Book projection consumer contract
 

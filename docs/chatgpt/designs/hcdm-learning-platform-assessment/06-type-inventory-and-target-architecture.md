@@ -93,7 +93,7 @@ For PDF, preserve the existing PyMuPDF capture and segment/detect/resolve/verify
 
 ### Layer B — Canonical document
 
-Evolve CanonicalDocument, DocumentNode, DocumentMetadata, ContentBlock variants and ExtractionBinding into the authoritative HCDM representation. Enforce identity, hierarchy, source-evidence, transformation and coordinate invariants.
+Evolve CanonicalDocument, DocumentNode, DocumentMetadata, ContentBlock variants and ExtractionBinding into the authoritative HCDM representation. Enforce identity, hierarchy, source-evidence, transformation and coordinate invariants. The canonical model formalizes a typed content hierarchy plus distinct semantic, spatial and reading-order relationship contracts; these must not be collapsed into one generic edge collection.
 
 ### Layer C — Book projection
 
@@ -180,7 +180,7 @@ This assessment does not design:
 These are reserved for future learning-intelligence and knowledge-management designs.
 
 Also undecided:
-- whether canonical document structure uses one explicit root or an implicit document root over multiple top-level nodes;
+- the exact root representation (synthetic document root is the leading recommendation; forest/multi-root remains an alternative to evaluate);
 - whether a generic CanonicalRelationship or EvidenceDisposition type is necessary;
 - whether every native evidence facet or only terminal atoms require terminal disposition;
 - whether Book mappings should carry direct LearningUnit version IDs;
@@ -192,3 +192,29 @@ Also undecided:
 Before implementation, pin a baseline for PDF capture/layout; archive/evidence digests; canonical node identity/hierarchy/source mappings; Book revision fingerprint, content, source dispositions and mapping; API tree response; readiness assessment; artifact selection and publication CAS.
 
 Validation must include malformed hierarchy, duplicate/foreign evidence, serialization/reload, unknown content preservation, failure injection, stale publication and Resource publication regression. Tests must be reported as executed only when actually run.
+
+## 10. Approved next deliverable: formal Canonical Document Contract
+
+The owner approved moving from the source-traced assessment to a formal Canonical Document Contract. This approval authorizes design and adversarial review only, not implementation.
+
+The formal contract will retain the existing production pipeline responsibilities:
+
+- extraction/models.py: immutable source evidence and stable source references;
+- PDF layout models: the existing page/column/block/line/span interpretation hierarchy;
+- segment.py: spatial segmentation;
+- detect.py and resolve.py: classification and structural reconstruction;
+- table_contracts.py and table_topology.py: table evidence, topology and ownership;
+- verify.py: structural verification;
+- emit.py: projection into canonical content;
+- structure.py: canonical document construction and downstream document integration;
+- completeness.py: source accounting, reconciliation and certification.
+
+The design must preserve the distinction between immutable DocumentExtraction/PageExtraction evidence and mutable derived PageLayout. It must not replace or simplify the PDF specialist pipeline.
+
+The contract will formalize the conceptual hierarchy (document metadata/root; sections; headings and text runs; paragraphs with text/equations/inline references; nested lists; tables with rows/cells and nested content; figures/images/captions; additional sections/pages) and distinct relationship classes (hierarchy, semantic, spatial, reading order), together with typed source provenance.
+
+Required contract topics: identity and version semantics; root/hierarchy authority; typed content and unknown-content preservation; relationship cardinality/direction/order; source-evidence and transformation links; coordinate-system preservation; uncertainty/disposition vocabulary; deterministic serialization and snapshot compatibility; certification invariants; and Book consumption boundary.
+
+The current synthetic-root recommendation is provisional until challenged against all producers, historical snapshots, API schemas and consumer compatibility. The existing tree endpoint's first-root behavior is a confirmed defect to account for, not a reason to silently change API behavior during design.
+
+No learning-intelligence or knowledge-management architecture is included. The old DocumentLoop stage chain and its resume/checkpoint support remain explicitly excluded.

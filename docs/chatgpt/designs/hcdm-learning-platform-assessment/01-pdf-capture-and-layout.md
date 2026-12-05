@@ -4,6 +4,8 @@
 
 The existing PDF path is a specialized extraction pipeline, not a generic call to PyMuPDF text extraction. Its responsibility is to preserve native evidence, infer page layout under explicit constraints, and produce a verified page representation suitable for canonical projection.
 
+The architectural boundary is deliberate: DocumentExtraction/PageExtraction are immutable records of source observations; PageLayout is a mutable, derived interpretation used by the specialist stages. The canonical model is emitted only after those interpretation stages and verification. The HCDM design must preserve this distinction rather than merging raw evidence into a mutable semantic tree.
+
 Primary sources:
 - src/learning_platform/pipeline/document/runner.py
 - src/learning_platform/pipeline/pagewise/worker.py
