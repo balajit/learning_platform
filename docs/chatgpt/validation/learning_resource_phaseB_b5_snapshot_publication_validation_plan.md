@@ -579,7 +579,7 @@ B5 planning baseline is lp032-era and no B5 migration is planned. If actual bran
 
 ## 16. Implementation traceability and Luna handoff
 
-**Implementation HEAD before this documentation update:** ac71dc6d968953db790cef0618795dc234e88f6c  
+**Implementation HEAD before this documentation update:** a2e8bb213c4cc0237d47e5adc2c0e2d25f49d0b5  
 **Implementation status:** A–F test code and validation instructions authored; no production source or migration changes.  
 **Execution status:** Not yet executed by ChatGPT. Luna must run the commands below against the exact implementation HEAD and provide raw evidence.
 
@@ -598,6 +598,9 @@ The following commits were authored in the requested A → B → C → D → E �
 | Test hardening | Normalize API response UUID strings before ORM primary-key lookups; strengthen R1 immutability assertions | f250dc48af1c8d33ac6a041dca28e5ac1b27a989; dd4f9dbe70cdbdd4350716361267d7906aecfcbc; f56da171c581650b3715993b4a80cdac5fd34b7c; 2fa8d14410cf2b4aee0f511f2d7592aa4838532f |
 | Fixture hardening | Allow distinct Resource idempotency digests in shared evidence fixture and use them for competing runs | a5d7ebd0e686f37b14428399dfad7b6cadbd82ba; cf9b95465685cf1dfd173cdc0ec1b2cef44a29a7 |
 | E refinement | Mark competing candidates completed before racing publication, respecting the one-active-DocumentProcess-per-source invariant | ac71dc6d968953db790cef0618795dc234e88f6c |
+| A refinement | Create the B5-A Resource through the actual organization Resource creation API; add the required create permission to the test fixture | 0982724375ce72d3cf6ed8be32234fac18f2a58e |
+| B refinement | Add deterministic final caller-owned commit failure and verify pointer/run/revision rollback | c224380027f64bb6d9513de14a8a0a98ff71d8ef |
+| C refinement | Re-deliver the stale pre-crash queue object after restart and assert the completed row is a no-op | a2e8bb213c4cc0237d47e5adc2c0e2d25f49d0b5 |
 
 The B5 plan itself was committed separately at bfc6fa3ee116105e4ea25b92a5214127c1f15533.
 
@@ -606,18 +609,18 @@ The B5 plan itself was committed separately at bfc6fa3ee116105e4ea25b92a5214127c
 **B5-A**
 - tests/api/test_learning_resource_source_upload_api.py::test_resource_upload_process_poller_publishes_exact_snapshot_and_revision
 
-The test creates a real PDF with PyMuPDF, uploads through the HTTP endpoint, accepts through the HTTP process endpoint, invokes FilePoller._try_process, and asserts the committed run/snapshot/artifact/current pointer/ResourceRevision/queue state. It makes the Book attachment path fail if invoked.
+The test creates a Resource through the organization Resource creation HTTP endpoint, generates a real PDF with PyMuPDF, uploads through the HTTP endpoint, accepts through the HTTP process endpoint, invokes FilePoller._try_process, and asserts the committed run/snapshot/artifact/current pointer/ResourceRevision/queue state. It makes the Book attachment path fail if invoked.
 
 **B5-B**
 - tests/unit/test_resource_snapshot_publication.py::test_resource_revision_insert_failure_preserves_prior_revision_and_run_evidence
 - Existing baseline: tests/unit/test_resource_snapshot_publication.py::test_revision_failure_rolls_back_snapshot_artifact_and_publication
 
-The new test first establishes R1, stages a reprocess and commits its pagewise evidence, then injects ResourceRevision insertion failure during the final publication transaction. It checks rollback of snapshot/artifact/CAS changes, preservation of R1, pending queue state, and survival of only the second attempt's run-scoped page evidence.
+The new test first establishes R1, stages a reprocess and commits its pagewise evidence, then injects ResourceRevision insertion failure during the final publication transaction. It checks rollback of snapshot/artifact/CAS changes, preservation of R1, pending queue state, and survival of the second attempt's run-scoped page evidence. It then separately injects a deterministic failure at the caller-owned commit boundary and verifies that flushed publication state is rolled back.
 
 **B5-C**
 - tests/api/test_learning_resource_source_upload_api.py::test_restart_after_publication_commit_completes_queue_without_reprocessing
 
-The test raises a BaseException-derived simulated worker termination at the _finish_single boundary after the actual runner has committed publication. A fresh poller performs startup recovery. Runner and unit-processing counters establish that extraction is not invoked a second time.
+The test raises a BaseException-derived simulated worker termination at the _finish_single boundary after the actual runner has committed publication. A fresh poller performs startup recovery. Runner and unit-processing counters establish that extraction is not invoked a second time. The test then redelivers the stale pre-crash row to the restarted poller and proves the completed database row makes the duplicate delivery a no-op.
 
 **B5-D**
 - tests/api/test_learning_resource_source_upload_api.py::test_failed_reprocess_preserves_current_revision_and_successful_retry_appends
@@ -667,7 +670,7 @@ Luna must first confirm the exact branch and implementation HEAD:
 
 Code implementation HEAD before this documentation update:
 
-    ac71dc6d968953db790cef0618795dc234e88f6c
+    a2e8bb213c4cc0237d47e5adc2c0e2d25f49d0b5
 
 This documentation update will itself advance the branch. Luna must execute against the latest branch HEAD after fetching, not check out the older code SHA above. If the branch advances again before execution, inspect the intervening commits and record the actual final HEAD. Do not reset or discard user changes. All mandatory B5-A through B5-F commands must be run against one exact final HEAD; record before/after SHA and clean working-tree state.
 
