@@ -783,3 +783,49 @@ Review delta: `docs/chatgpt/reviews/learning_platform_phaseA_a1_a3_review_delta_
 **PA-12 qualification:** Last-administrator demotion protection is implemented and validated. No in-repository first-administrator bootstrap operation exists; there is no automatic or self-service administrator grant. Initial administrator provisioning is an external trusted operational responsibility and must happen atomically before an organization is used. If the owner requires LP to implement that operation, reopen PA-12 and the certification decision.
 
 **Phase B remains NOT AUTHORIZED / NOT STARTED.** Resource-parented upload, processing/reprocessing orchestration, publication, and ResourceRevision writes remain excluded.
+
+## 2026-12-05 — CanonicalDocument readiness must include scan-to-emit behavior and EC-09
+
+**Context:** The owner clarified that the ongoing PyMuPDF entry-point, table-cell, paragraph, equation, recursion and specialization discussion is part of finalizing CanonicalDocument requirements. It is not a separate architecture exercise. The existing scan-to-emit pipeline is materially better than the earlier DocLoop/parser2 attempt, but it remains insufficiently accurate and generic across all relevant situations.
+
+### Owner-confirmed direction
+
+- Preserve PDF layout extraction accuracy from PyMuPDF as a non-negotiable baseline.
+- The initial PyMuPDF capture supplies the immutable source template/mould; do not perform a second capture pass solely to create it.
+- Preserve what PyMuPDF tells the application and captures: original source addresses, full-length span observations, character boundaries/locations and geometry. Do not couple canonical domain types to PyMuPDF classes.
+- Keep immutable source observations separate from the pipeline's evolving working interpretation. Source address and current/logical location are distinct; the detailed schema is not yet decided.
+- Final emission is constrained by the source mould. Any change in structure, order or placement must be justified and traceable.
+- PyMuPDF structural observations establish processing entry points and ownership, not infallible semantic labels.
+- Apply a common processing model with context-aware specialization: bounded table cells, paragraphs and other relevant units can invoke applicable content recognition while retaining specialized table/math/figure/list ownership.
+- Delegation and recursion must be explicitly bounded, with permitted nesting, ownership, resource/depth limits and termination conditions.
+- A paragraph containing inline equations remains a paragraph with ordered mixed content and retained mathematical identity. A paragraph without equations remains a paragraph with a different content composition.
+- Existing rich table-cell processing must be preserved. Equation handling is already inadequate and is materially worse inside table cells. Reconcile table-cell math with general mathematical recognition without losing cell ownership or topology.
+- The earlier Docling adoption/layout mismatch and unsuccessful DocLoop/parser2 history are recorded as owner-reported context; do not infer parser2 root causes without further source/history evidence.
+
+### Required readiness tracks
+
+1. **Track A — Canonical contract readiness:** identity, ordered roots/hierarchy, typed content, provenance, source dispositions, schema/snapshot integrity, persistence/reload and consumer compatibility.
+2. **Track B — Scan-to-emit readiness:** source mould, structural entry points, ownership, segmentation/detection/resolution/verification/emission, context-specific math/table/paragraph behavior, source reconciliation and real-PDF behavioral evidence.
+
+Canonical snapshot integrity remains necessary but cannot alone establish readiness. Both tracks must be sufficiently defined and demonstrated for the capability profile before a production implementation increment is proposed.
+
+### Entry criteria
+
+EC-01 through EC-08 cover source fidelity, processing boundaries, common bounded specialization, mathematical fidelity, table fidelity, canonical representation, provenance/accountability and real-PDF regression qualification.
+
+**EC-09 — Complete behavioral test evidence** is mandatory. Tests must prove observable behavior and invariants across the complete relevant workflow. For PDF-to-CanonicalDocument, representative actual PDFs must traverse the relevant production path and assertions must compare content, structure, layout, reading order, semantic relationships, cell/paragraph ownership and persistence/reload outcomes against independently established source expectations. Node counts/types, method calls, successful returns, seam tests, test quantity and coverage are not sufficient proof of whole-pipeline correctness.
+
+Existing tests are not to be discarded wholesale. Classify them as unit/mechanics, component/contract, workflow/integration, end-to-end behavioral or regression evidence. Seam tests remain useful for isolation and diagnosis, but do not close end-to-end requirements. The root `AGENTS.md` §4.3 now makes this a mandatory behavior for all coding agents.
+
+### Evidence and status
+
+- Static source inspection confirms general math grouping excludes table-owned lines in `resolve.py`, while table-cell equation classification/grouping/reconstruction is implemented through separate helpers in `emit.py`.
+- `_block_runs()` preserves mixed style runs and inline math-related metadata; `Paragraph` is an existing canonical type.
+- `CanTableCell.content` is typed as `list[TextRun]`; this alone does not prove content loss. Trace actual emitted data through canonical validation, persistence and reload.
+- Existing math reconstruction is substantial, but prior equation reviews record residual domain-specific and qualification concerns. Do not equate LaTeX emission with mathematical correctness.
+- The new processing gap review records PG-01–PG-06 and source references: `docs/chatgpt/reviews/canonical-document-processing-gap-review-20261205.md`.
+- Contract entry criteria: `docs/chatgpt/designs/canonical-document-contract-v1.md` §21.
+- Revised system impact and two-track plan: `docs/chatgpt/implementation/canonical-document-v1-impact-analysis.md` §11.
+- No tests were executed in this documentation review. No production code, tests, migrations, APIs or runtime behavior were changed or authorized.
+
+**Disposition:** DESIGN / QUALIFICATION REQUIREMENTS RECORDED; IMPLEMENTATION NOT AUTHORIZED. Next work is a source-to-canonical fixture/evidence matrix, including trusted expected transcriptions, actual workflow assertions and historical regression reconciliation. Then present a bounded implementation plan for owner approval.
