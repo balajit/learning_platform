@@ -527,3 +527,82 @@ async def test_pending_batch_continues_after_one_row_raises(processing_db, tmp_p
     poller._try_process = _try_process
     await poller._process_pending()
     assert attempted == [first_id, second_id]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("mutation", "message"),
+    [
+        ("operation_type", "provenance is inconsistent"),
+        ("resource_id", "provenance is inconsistent"),
+        ("organization_id", "provenance is inconsistent"),
+        ("resource_operation", "provenance is inconsistent"),
+        ("principal_id", "initiating principal provenance is malformed"),
+        ("issuer", "provenance is inconsistent"),
+        ("subject", "provenance is inconsistent"),
+        ("integrity_missing", "source integrity provenance is malformed"),
+        ("integrity_policy", "source integrity policy is unsupported"),
+        ("receipt_id", "source receipt provenance is malformed"),
+        ("receipt_digest", "source receipt does not match"),
+        ("retry_parent_without_typed_parent", "retry provenance has no matching parent"),
+    ],
+)
+async def test_resource_recovery_rejects_malformed_provenance_permutation(
+    processing_db, tmp_path, mutation, message
+):
+    """Every malformed run-provenance family fails closed before recovery."""
+    async with processing_db() as session:
+        process, _resource, _receipt_id = await _create_resource_attempt(session, tmp_path)
+        run = await session.get(DocumentProcessingRunRow, process.processing_run_id)
+        assert run is not None
+        provenance = dict(run.provenance_json)
+
+        if mutation == "operation_type":
+            provenance["operation_type"] = "book"
+        elif mutation == "resource_id":
+            provenance["resource_id"] = str(uuid4())
+        elif mutation == "organization_id":
+            provenance["organization_id"] = str(uuid4())
+        elif mutation == "resource_operation":
+            provenance["resource_operation"] = "reprocess"
+        elif mutation == "principal_id":
+            provenance["initiating_principal_id"] = "not-a-uuid"
+        elif mutation == "issuer":
+            provenance["initiating_issuer"] = " "
+        elif mutation == "subject":
+            provenance["initiating_subject"] = ""
+        elif mutation == "integrity_missing":
+            provenance.pop("source_integrity")
+        elif mutation == "integrity_policy":
+            provenance["source_integrity"] = {"policy": "unknown"}
+        elif mutation == "receipt_id":
+            provenance["source_integrity"] = {
+                **provenance["source_integrity"],
+                "receipt_id": "not-a-uuid",
+            }
+        elif mutation == "receipt_digest":
+            provenance["source_integrity"] = {
+                **provenance["source_integrity"],
+                "expected_sha256": "a" * 64,
+            }
+        elif mutation == "retry_parent_without_typed_parent":
+            provenance["retry_of_process_id"] = str(uuid4())
+
+        run.provenance_json = provenance
+        await session.commit()
+        process_id = process.id
+        run_id = run.id
+
+    poller = FilePoller(str(tmp_path), processing_db, service=object())
+    with pytest.raises(ValueError, match=message):
+        async with processing_db() as session:
+            row = await session.get(DocumentProcessRow, process_id)
+            assert row is not None
+            await poller._reconcile_resource_processing_row(session, row)
+
+    # Rejected rows remain durable and are not silently requeued or completed.
+    async with processing_db() as session:
+        row = await session.get(DocumentProcessRow, process_id)
+        run = await session.get(DocumentProcessingRunRow, run_id)
+        assert row is not None and row.status == "pending"
+        assert run is not None and run.status == "queued"
