@@ -1,25 +1,35 @@
-This directory is the repo for all chatGPT thoughts, ideas, designs, solutions
-and copies of modified code.
-reviews/  for the review documents
-designs/  for the design documents
-architecture/ for the architecture specifications
-samplecode/   for the code samples.
-ideas/   for a ledger of ideas thoughts discussed.
-implementation/ requirements and coding-agent handoffs
+# ChatGPT Engineering Documentation
 
-## Recent documents
+This directory contains working assessments, architecture designs, reviews, and implementation handoffs. Project-wide engineering guidance is maintained in the parent documentation tree and repository instructions.
 
-- `ideas/mastery-learning-techniques.md` — additional learning techniques, candidate master-it interactions, mastery evidence, and implementation priorities.
-- `ideas/mastery-learning-tools-frameworks.md` — tools/framework mapping, architecture recommendations, and phased adoption priorities for mastery learning.
-- `reviews/content-model-gap-analysis-20261201.md` — implementation review of LP content models, APIs, ownership boundaries, and gaps.
-- `designs/content-model-requirements.md` — content model functional/non-functional requirements and acceptance criteria.
-- `architecture/content-model-technical-architecture.md` — target components, logical database schema, API contracts, interfaces, validation, migration approach, and authoritative one-way LP/backend dependency boundary.
-- `implementation/content-model-implementation-plan.md` — phased coding-agent plan with tasks and acceptance criteria.
-- `reviews/equation-handling-residual-review-20261130.md` — residual EQ-R13–EQ-R19 adversarial review and remediation phases
-- `reviews/equation-handling-commit-review-8259bdc-20261130.md` — adversarial review of commit 8259bdc; EQ-R20–EQ-R23 and closure disposition
-- `reviews/equation-handling-final-residual-qualification-20261130.md` — final EQ-R13–EQ-R23 remediation, exact-commit qualification, sibling evidence, and remaining M6 reproducibility blocker
-- `reviews/book-creation-adversarial-review-20261202.md` — adversarial review of book processing, assembly, domain shape, persistence, lifecycle, and readiness.
-- `designs/canonical-book-domain-and-assembly-architecture.md` — selected Phase 1 revisioned semantic Book contract, source disposition, typed content/assets, mappings, readiness, identity, migration, and consumer design; implementation is in progress.
-- `implementation/book-creation-remediation-plan.md` — phased coding-agent remediation proposal with scope boundaries and acceptance criteria; not implementation authorization.
-- `validation/book-creation-validation-plan.md` — proposed source fidelity, structure, mapping, content, asset, persistence, concurrency, and readiness qualification plan.
-- `validation/book-creation-phase0-current-head-inventory-20261201.md` — current-HEAD read-only path trace, finding dispositions, test baseline, consumer/persistence impact, and owner decisions required before consequential implementation.
+## Current architecture baseline
+
+- [Canonical Document Contract v1](designs/canonical-document-contract-v1.md) — normative proposed contract for document identity, hierarchy, typed content, relationships, provenance, source disposition, certification, snapshots, Book consumption, and API projection. **Design-only; implementation requires separate approval.**
+- [Canonical Document Assessment](designs/canonical-document-assessment/README.md) — source-traced account of current PDF capture, canonicalization, Book projection, persistence, publication, consumers, and deferred boundaries.
+- [Design Evolution and Scope Discipline](../architecture/design-evolution-and-scope-discipline.md) — project-wide principle: design for evolution; implement for demonstrated needs.
+- [Repository instructions](../../AGENTS.md) — execution, verification, scope, and commit-approval discipline.
+
+## Canonical Document Assessment
+
+Read the assessment in order:
+
+1. [PDF admission, capture, and verified page layout](designs/canonical-document-assessment/01-pdf-capture-and-layout.md)
+2. [Canonical document and evidence](designs/canonical-document-assessment/02-canonical-document-and-evidence.md)
+3. [Current learning-domain and StudyPlan inventory](designs/canonical-document-assessment/03-learning-domain-and-study-plan.md) — current-state compatibility reference only; not a target design.
+4. [Book assembly and mapping](designs/canonical-document-assessment/04-book-assembly-and-mapping.md)
+5. [Persistence, publication, and readiness](designs/canonical-document-assessment/05-persistence-publication-and-readiness.md)
+6. [Type inventory and target architecture](designs/canonical-document-assessment/06-type-inventory-and-target-architecture.md)
+7. [Consumer contracts and deferred boundaries](designs/canonical-document-assessment/07-consumer-contracts-and-deferred-boundaries.md)
+
+The assessment distinguishes inspected production behavior from proposed target architecture. It is a static source assessment; it does not imply that proposed behavior is implemented or tested.
+
+## Other workstreams
+
+- `reviews/` — code and architecture reviews.
+- `designs/` — additional domain and system designs.
+- `architecture/` — architecture specifications.
+- `implementation/` — implementation plans and coding-agent handoffs.
+- `ideas/` — working notes and idea ledgers.
+- `samplecode/` — code samples.
+
+Other workstreams retain their own scope and approval boundaries; their documents are not implicitly part of the Canonical Document v1 implementation baseline.
