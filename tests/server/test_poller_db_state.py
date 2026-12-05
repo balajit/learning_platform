@@ -67,10 +67,11 @@ async def session_factory():
     yield factory
 
     async with engine.begin() as conn:
-        # The LP Alembic baseline creates this view outside SQLAlchemy
-        # metadata; remove it before dropping its dependent tables.
-        await conn.execute(text("DROP VIEW IF EXISTS v_document_health"))
-        await conn.run_sync(Base.metadata.drop_all)
+        # This fixture runs on a disposable database. Drop the schema rather
+        # than relying on ORM metadata ordering, which does not include every
+        # historical semantic-relationship dependency in PostgreSQL.
+        await conn.execute(text("DROP SCHEMA public CASCADE"))
+        await conn.execute(text("CREATE SCHEMA public"))
 
     await engine.dispose()
 
