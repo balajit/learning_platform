@@ -104,6 +104,7 @@ async def upload_api(tmp_path):
             "document.reprocess",
             "learning_resource.publish",
             "learning_resource.view",
+            "learning_resource.create",
         }
         session.add_all(
             [PermissionRow(key=key, description=key) for key in permissions]
@@ -1424,7 +1425,17 @@ async def test_resource_upload_process_poller_publishes_exact_snapshot_and_revis
 
     client = upload_api["client"]
     organization_id = upload_api["organization_id"]
-    resource_id = upload_api["resource_id"]
+
+    created = await client.post(
+        f"/organizations/{organization_id}",
+        json={
+            "title": "B5 End-to-End Publication Resource",
+            "description": "Created through the organization Resource API for B5-A",
+        },
+    )
+    assert created.status_code == 201, created.text
+    resource_id = UUID(created.json()["id"])
+    assert UUID(created.json()["organization_id"]) == organization_id
 
     # The shared upload fixture uses a deliberately tiny limit for validation
     # tests. This lifecycle case needs room for a real generated PDF.
