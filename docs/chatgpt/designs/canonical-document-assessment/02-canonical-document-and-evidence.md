@@ -164,6 +164,6 @@ The contract must explicitly resolve:
 6. **Serialization and snapshots:** deterministic serialization/reload, compatibility with immutable CanonicalSourceSnapshot history, digest behavior, and schema evolution.
 7. **Certification boundary:** separate evidence capture completeness, interpretation verification, canonical structural validity, and downstream Book source disposition. Define which failures block canonical certification and which are preserved as explicit non-success outcomes.
 
-The synthetic document root is the leading design recommendation because the current PDF emitter commonly emits multiple parentless nodes and the tree API currently exposes only the first. It remains a formal contract decision to validate against all producers, persisted snapshots, and API compatibility—not an implementation decision already made.
+The formal contract resolves the root semantics: CanonicalDocument is the logical document root/container over an ordered forest of top-level content nodes. Do not add a synthetic content-bearing DocumentNode. The current API's first-root behavior remains a compatibility defect; a future API migration must expose all roots under a versioned response without changing legacy behavior in this design-only baseline.
 
 This deliverable is design-only. It does not authorize source changes, migrations, API behavior changes, or runtime changes.
