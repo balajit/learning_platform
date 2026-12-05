@@ -17,6 +17,7 @@
 | Authoritative evidence | Original PDF bytes and the corresponding source-hash-bound PyMuPDF observation bundle |
 | Excluded evidence | Existing learning-platform pipeline output as an oracle for expected source behavior |
 | Implementation status | No production implementation authorized or performed |
+| Existing investigation record | docs/chatgpt/ideas/solutions/pd-01-character-extraction-and-identity.md (retained as the evolving investigation record; this SD does not replace it) |
 
 ### Evidence classifications
 
@@ -143,18 +144,63 @@ The candidate solutions below are complementary responsibilities. They are not m
 
 ### 3.1 Lifecycle participation
 
-The table states where SD-01 participates and what it does in the context of that stage. It is an overview; the process and algorithms are specified in the following sections.
+Each candidate solution has its own lifecycle participation table. The repetition is intentional: it makes the responsibility of each solution explicit at every stage. A stage must not be omitted.
 
-| Stage | Participation | What happens in the context of SD-01 |
+- **Applicable** means this solution performs work at the stage.
+- **Not Applicable** means this solution has no responsibility at that stage.
+- **Undetermined** means participation depends on an unresolved contract or design decision; it is not a synonym for Not Applicable.
+
+#### SD-01-S1 — Source-preserving character inventory
+
+| Stage | Participation | What happens in the context of this solution |
 |---|---|---|
-| Ingest | Applicable | Validate the captured observation bundle identity and capture context; consume PD-00 page context and the rawdict, text-trace and font observations |
-| Segment | Applicable | Enumerate rawdict character observations as individual evidence items while preserving their original block/line/span/character addresses; enumerate text-trace glyph events separately |
-| Detect | Applicable | Flag character observations requiring attention, such as private-use/control values, synthetic entries, missing or conflicting trace candidates, unusual glyph IDs, or evidence gaps; do not assign semantic roles |
-| Resolve | Applicable | Assess candidate correspondence between character observations and glyph events; consume PD-23 font/mapping evidence for unresolved cases; retain multiple candidates and conflicts |
-| Verify | Applicable | Check provenance and internal consistency; inspect selected source regions and PDF/font evidence where necessary; classify what is corroborated, ambiguous or inconsistent |
-| Emit | Applicable | Emit the source-preserving character inventory, independent glyph-event records, correspondence assessments and unresolved evidence references |
-| Structure | Undetermined | Preserve the original character-to-parent hierarchy in the emitted evidence. Whether and how these records are referenced from canonical document nodes is not yet established |
-| Attach | Undetermined | The persistence/attachment contract for the detailed character inventory is not yet established. Decide whether canonical output carries records directly or references a separately persisted evidence artifact |
+| Ingest | Applicable | Validate capture identity and consume the rawdict observation plus PD-00 page context |
+| Segment | Applicable | Enumerate every rawdict character entry and preserve its original block/line/span/character address |
+| Detect | Applicable | Identify malformed or unavailable character observations and preserve unusual values/flags for downstream assessment; do not assign semantic roles |
+| Resolve | Not Applicable | S1 does not correlate rawdict characters with text-trace events or resolve font mappings; those responsibilities belong to S2/S3 |
+| Verify | Applicable | Check that every captured rawdict character entry is represented once in the inventory and remains traceable to its original location |
+| Emit | Applicable | Emit immutable RawCharacterObservation records with exact values, geometry, parent context and provenance |
+| Structure | Applicable | Preserve the original rawdict parent hierarchy as evidence; do not convert it into semantic document structure |
+| Attach | Undetermined | The mechanism for persisting or attaching detailed character records to canonical output has not been decided |
+
+#### SD-01-S2 — Conservative character-to-glyph correspondence
+
+| Stage | Participation | What happens in the context of this solution |
+|---|---|---|
+| Ingest | Applicable | Consume S1 character observations, text-trace observations and their shared capture/page context |
+| Segment | Applicable | Enumerate text-trace runs and glyph events independently, retaining run/event locators and run-level properties |
+| Detect | Applicable | Identify strict matches, unmatched events, Unicode disagreements, multiple candidates and other correspondence anomalies |
+| Resolve | Applicable | Generate and assess candidate links between rawdict characters and text-trace glyph events without index-based pairing or forced one-to-one matching |
+| Verify | Applicable | Verify candidate uniqueness and correspondence rules against source evidence and controlled cases; retain unsupported candidates as ambiguous/conflicting |
+| Emit | Applicable | Emit separate correspondence assessments linking immutable rawdict and trace observations |
+| Structure | Not Applicable | S2 establishes evidence correspondence only; it does not reconstruct reading order, mathematical structure or semantic document hierarchy |
+| Attach | Undetermined | The persistence/linkage mechanism for correspondence assessments has not been decided |
+
+#### SD-01-S3 — Targeted PDF/font mapping enrichment
+
+| Stage | Participation | What happens in the context of this solution |
+|---|---|---|
+| Ingest | Applicable | Consume selected S1/S2 observations, PD-23 font evidence and the original PDF reference needed for targeted inspection |
+| Segment | Not Applicable | S3 does not segment page text or create character observations; it investigates selected font/resource mappings |
+| Detect | Applicable | Select cases requiring lower-level evidence, including private-use/control values, glyph ID zero, Unicode conflicts or unresolved correspondence |
+| Resolve | Applicable | Investigate applicable PDF character codes, CIDs, encodings, CMaps, ToUnicode mappings and font-program evidence through PD-23 |
+| Verify | Applicable | Check mapping claims against the actual PDF/font evidence and record missing, conflicting or unavailable evidence |
+| Emit | Applicable | Emit a linked PDF/font mapping assessment without changing the original character or trace observations |
+| Structure | Not Applicable | S3 does not reconstruct page, text or semantic document structure |
+| Attach | Undetermined | The persistence/linkage mechanism for PD-23 enrichment evidence has not been decided |
+
+#### SD-01-S4 — Source-visible correspondence adjudication
+
+| Stage | Participation | What happens in the context of this solution |
+|---|---|---|
+| Ingest | Applicable | Consume selected character/correspondence records, the original PDF reference and PD-00 page/coordinate context |
+| Segment | Not Applicable | S4 does not create character or glyph-event segments; it inspects a selected source region identified by existing evidence |
+| Detect | Applicable | Select ambiguous, conflicting, unusual, missing-text or validation-sample cases for visual inspection |
+| Resolve | Applicable | Assess whether the selected extracted character/glyph evidence corresponds to the visible mark, without assigning semantic role solely from appearance |
+| Verify | Applicable | Render the source with recorded renderer/version and compare the selected region against the captured observations and applicable PD-23 evidence |
+| Emit | Applicable | Emit a visual correspondence assessment with source-region, renderer and provenance references |
+| Structure | Not Applicable | S4 does not reconstruct mathematical, graphical or document hierarchy |
+| Attach | Undetermined | The persistence/linkage mechanism for rendered evidence and visual assessments has not been decided |
 
 **Stage mapping qualification:** the agreed lifecycle vocabulary includes Emit as a distinct transformation responsibility. The package documentation lists Ingest, Segment, Detect, Resolve, Verify, Structure and Attach; emit.py documents the bridge from verified layout blocks to canonical node dictionaries before Structure. This mapping describes the current repository implementation, not an assertion that its existing output is the expected result of this independent investigation. No Scan stage is introduced.
 
