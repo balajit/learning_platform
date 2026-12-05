@@ -16,7 +16,7 @@ The governing approach is **existing types first**:
 3. Refactor responsibility when an existing type mixes unrelated concerns.
 4. Introduce a new type only where a genuinely separate identity, lifecycle, invariant, or relationship is required.
 
-The HCDM scaffold is an architectural reference, not a second production canonical model. The target should evolve the existing production model rather than maintain parallel HCDM and CanonicalDocument trees.
+The HCDM scaffold is an architectural reference, not a second production canonical model. The target should evolve the existing production model rather than maintain parallel HCDM and CanonicalDocument trees. Learning intelligence and knowledge management are explicitly deferred; the old DocumentLoop stage chain and its resume/checkpoint model are not target architecture.
 
 ## Read this assessment in order
 
@@ -27,7 +27,8 @@ The HCDM scaffold is an architectural reference, not a second production canonic
 | 03 | LearningUnits, annotations, Concepts, graph, StudyPlan | stages/unit_builder/; stages/graph_builder/; stages/sequence_builder/ |
 | 04 | Book structure, content, source disposition, LearningUnit mapping | stages/book_assembler/assembler.py; models/book.py |
 | 05 | Persistence, artifact selection, readiness, publication | infrastructure/persistence/repositories/; services/book_studyplan_integrity.py |
-| 06 | Cross-stage type inventory, actual gaps, target architecture and sequencing | Consolidates Parts 01–05 |
+| 06 | Canonical type inventory, HCDM target and bounded implementation sequence | CanonicalDocument, DocumentNode, evidence and Book boundary |
+| 07 | Consumer contracts and deferred integration seams | API read projections, Book mapping, StudyPlan/readiness and Resource publication |
 
 ## End-to-end execution path
 
@@ -73,4 +74,4 @@ Not included: production source changes or DDL-level migration design; replacing
 
 The assessment is based on source inspection of the integration branch. It is not a runtime trace and no tests were executed as part of this documentation work. Statements about current behavior are based on the inspected implementation; proposed changes are recommendations, not implemented behavior.
 
-See Part 06 for the complete type disposition and implementation sequencing proposal.
+See Parts 06–07 for the focused canonical/Book target, consumer contracts and deferred integration seams. Part 03 is a current-state inventory only; it does not design learning intelligence or knowledge management.
