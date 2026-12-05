@@ -117,7 +117,7 @@ Establish the spatial relationships between characters, including bounding boxes
 | Field | Purpose / Value |
 |---|---|
 | Problem ID | PD-05 |
-| Group | Mathematical Reconstruction (PD-05–PD-09) |
+| Group | Mathematical and Scientific Notation Reconstruction (PD-05–PD-09) |
 | Problem name | Mathematical and Scientific Content Recognition |
 | Problem statement | Determine how mathematical and scientific notation—including mathematical expressions, physics equations, chemical formulae and chemical reactions—can be distinguished from ordinary prose using available source evidence, while preserving the relationship between notation regions and surrounding text. |
 | Scope | Evidence-based identification and boundary determination for configured mathematical/scientific notation families, including mathematical expressions, quantities and units, physics equations, chemical formulae and chemical reactions; preservation of their source components and relationship to surrounding text. |
