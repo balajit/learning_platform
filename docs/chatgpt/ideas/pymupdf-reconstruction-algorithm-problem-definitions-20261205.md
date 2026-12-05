@@ -466,6 +466,26 @@ Determine whether the reconstructed representation preserves all relevant source
 
 Make information loss and unsupported reconstruction explicit.
 
+### PD-23 — Font Resource and Glyph Characterization
+
+#### 1. Problem identification and scope
+
+| Field | Purpose / Value |
+|---|---|
+| Problem ID | PD-23 |
+| Problem name | Font Resource and Glyph Characterization |
+| Problem statement | Establish what font information and glyph-related evidence the PDF and PyMuPDF expose, how font resources are identified and used, and what can reliably be determined about font programs, character mappings, glyphs, metrics, and rendering characteristics. Determine the completeness and limitations of this evidence for downstream document reconstruction. |
+| Scope | Font resource identification and identity, including resource references and subset identity; font types and font program characteristics; embedded font programs and their availability; encodings, CMaps, character codes, CIDs and Unicode mappings; glyph IDs, glyph names and font-specific character maps; font and glyph metrics and typographic properties; Type 3 fonts and glyphs defined through graphics operations; font resource reuse and relationships between document, page and text observations; differences between font evidence, extracted character values and rendered appearance; missing, incomplete, conflicting or unavailable font information. |
+| Out of scope | Reconstructing character identity or semantic meaning solely from font metadata; reconstructing text geometry, mathematical structures, figures or page layout; treating font names, glyph IDs or typographic conventions as conclusive semantic evidence. Those responsibilities remain with the relevant reconstruction problems, which consume PD-23 evidence. |
+| Dependencies | PD-00 for source, document and page context; original PDF font dictionaries, resources, encodings, CMaps, font programs and PyMuPDF observations where available. PD-01 and other content reconstruction problems consume PD-23 evidence. |
+| Status | Not investigated |
+
+#### Problem definition
+
+Establish what font information and glyph-related evidence the PDF and PyMuPDF expose, how font resources are identified and used, and what can reliably be determined about font programs, character mappings, glyphs, metrics, and rendering characteristics.
+
+Determine the completeness and limitations of this evidence for downstream document reconstruction.
+
 ## Investigation Boundary
 
 For every problem definition:
