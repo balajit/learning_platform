@@ -469,7 +469,7 @@ async def test_concurrent_pollers_claim_one_resource_process(session_factory, tm
         ("resource_operation", "retry", "ck_lp_document_process_resource_operation"),
         ("idempotency_key_sha256", "bad", "ck_lp_document_process_resource_key_digest"),
         ("request_fingerprint_sha256", "bad", "ck_lp_document_process_resource_fingerprint_digest"),
-        ("organization_id", None, "ck_lp_document_process_resource_fields"),
+        ("resource_id", None, "ck_lp_document_process_resource_fields"),
     ],
 )
 async def test_postgresql_rejects_invalid_resource_typed_field_combinations(
