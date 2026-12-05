@@ -29,6 +29,31 @@ Classify material proposals as **Required now**, **Extensibility seam**, or **De
 
 Coding agents MUST distinguish requirements from review recommendations and hypotheses, must not expand scope without owner authorization, and must record material deferrals with a trigger for reconsideration. Design reviews should resolve what the approved scope needs, not every conceivable future question. When safe deferral is possible, document it and proceed rather than creating an indefinite design loop.
 
+### 1.2 Evidence, measurements, thresholds, and inherited assumptions
+
+Coding agents MUST distinguish:
+
+1. **Source observations:** information actually supplied by the source or runtime.
+2. **Derived measurements:** values calculated from observations by explicit, reproducible methods.
+3. **Interpretations and decisions:** classifications or actions derived from observations and measurements under stated rules.
+
+Do not present a derived measurement or interpretation as if it were a source fact. Preserve the underlying observations and enough provenance to reproduce and explain material derivations and decisions.
+
+Before introducing a constant, threshold, heuristic, conditional rule, or classification policy, identify the demonstrated requirement it serves and the evidence supporting its value and scope. Determine whether it is:
+- a genuine invariant;
+- a derived value that should be calculated from available evidence;
+- a configurable policy whose scope and rationale must be explicit;
+- a context-specific parameter (for example, tied to a source, format, font, or processing condition); or
+- an unsupported assumption that should be rejected or deferred.
+
+Do not create global constants or accumulate numeric thresholds merely because they make an individual example pass. Do not encode corpus-specific observations as universal rules without evidence that the rule generalizes. A threshold or heuristic requires a stated measurement, units or normalization, applicability conditions, rationale, and validation cases, including boundary and negative cases. Prefer deriving values from the evidence when that is defensible; do not replace a justified invariant with unnecessary configurability.
+
+**Challenge inherited assumptions.** Existing code, constants, tests, documentation, and prior agent decisions describe current behavior; their existence does not establish that the behavior is correct or belongs in the target design. Before extending an existing rule, verify its original purpose, consumers, evidence, and continuing requirement. Do not perpetuate a questionable decision simply because downstream code already depends on it. If changing it has broad consequences, expose those dependencies and propose a bounded migration rather than silently extending the same direction.
+
+**Do not destroy evidence to simplify processing.** A stage may add measurements, classifications, relationships, or derived representations, but must not silently discard or overwrite source observations or unresolved alternatives needed by later stages, validation, or audit. Make information loss explicit, justified by an approved requirement, and traceable. When evidence is insufficient or interpretations compete, preserve that state instead of forcing a convenient classification.
+
+For material rules and parameters, record the requirement or decision that authorizes them, their evidence and scope, and the tests that validate them. Avoid creating a separate configuration or policy framework unless a demonstrated requirement justifies one. Revisit a rule when new evidence contradicts its assumptions; do not treat a prior implementation or passing test as permanent proof.
+
 ## 2. Establish the Complete Work Inventory Before Execution
 
 Before beginning a substantial task, phase, remediation, or multi-item assignment:
