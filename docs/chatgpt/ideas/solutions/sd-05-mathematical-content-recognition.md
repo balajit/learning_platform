@@ -309,16 +309,15 @@ composes function application, vector notation, relation, array structure and de
 2. **Provenance:** every token, production, parse and outcome traces to source observations and producer/version.
 3. **Compositionality:** notation families compose recursively within one grammar, including mixed mathematical, physics and chemical notation.
 4. **Region completeness:** every recognized region includes all source-supported components required by its matched productions, while excluding unsupported neighboring content.
-5. **No semantic chemistry/physics inference:** symbol vocabulary and notation grammar establish only configured notation roles, not real-world substances, physical quantities, reaction mechanisms or scientific validity.
-4. **No semantic guessing:** do not use natural-language understanding or mathematical plausibility to establish syntax.
-5. **No forced ambiguity resolution:** retain all supported alternatives within configured bounds.
-6. **Boundary integrity:** do not parse across established hard source boundaries.
-7. **Evidence ownership:** consume upstream positional/geometry facts; do not recreate their responsibilities or create cyclic dependencies.
-8. **No implicit geometry inference:** proximity alone never establishes a fraction, radical, vector or other graphical relationship.
-9. **Bounded execution:** every configured resource limit has an explicit, observable outcome.
-10. **Determinism:** identical source observations, grammar/profile versions and configuration produce identical outputs.
-11. **Completeness accounting:** every source atom is represented as assigned, unresolved or unassigned with a reason.
-12. **Recognition is not validation:** syntactic recognition does not establish mathematical correctness, meaning or dimensional consistency.
+6. **No semantic guessing:** do not use natural-language understanding or mathematical plausibility to establish syntax.
+7. **No forced ambiguity resolution:** retain all supported alternatives within configured bounds.
+8. **Boundary integrity:** do not parse across established hard source boundaries.
+9. **Evidence ownership:** consume upstream positional/geometry facts; do not recreate their responsibilities or create cyclic dependencies.
+10. **No implicit geometry inference:** proximity alone never establishes a fraction, radical, vector or other graphical relationship.
+11. **Bounded execution:** every configured resource limit has an explicit, observable outcome.
+12. **Determinism:** identical source observations, grammar/profile versions and configuration produce identical outputs.
+13. **Completeness accounting:** every source atom is represented as assigned, unresolved or unassigned with a reason.
+14. **Recognition is not validation:** syntactic recognition does not establish mathematical correctness, meaning or dimensional consistency.
 
 ## 11. Validation
 
