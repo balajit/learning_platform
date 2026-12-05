@@ -71,7 +71,7 @@ Use the framework's existing extraction capabilities. Do not implement a second 
 |---|---|
 | `Page.get_text("rawdict")` | Primary character input. Retains block/line/span hierarchy; each character provides `c`, `origin`, `bbox`, and `synthetic`. The containing span provides text/font context. |
 | `Page.get_text("dict")` | Span-level text and formatting view; use only where needed to retain or check the parent text representation. |
-| `Page.get_texttrace()` | Optional diagnostic input for selected unresolved cases. It exposes Unicode and font-relative glyph IDs with geometry and rendering information. It is not required for every page or every character. |
+| `Page.get_texttrace()` | Optional diagnostic input. If captured, preserve it independently; use it to investigate selected unresolved cases. It exposes Unicode and font-relative glyph IDs with geometry and rendering information. It is not required for every page or every character. |
 | Original PDF and rendering | Targeted investigation only when framework observations do not answer a material question. |
 
 PyMuPDF's raw character record reports Unicode, not a complete semantic identity chain from PDF character code through CID and font glyph. The reader accepts that framework boundary. It does not reconstruct that chain as a normal processing step.
