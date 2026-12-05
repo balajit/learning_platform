@@ -678,3 +678,73 @@ The following decisions were confirmed after the initial contract draft. They su
 This document is the proposed Canonical Document Contract v1 design baseline. The adversarial review of the baseline is complete. Owner decisions recorded in §19 remain authoritative; §16.1 records the review disposition and capability-specific gates for unresolved details. This is not a blanket declaration that every capability is ready to implement: each implementation increment must close the gates it crosses in its separately approved plan.
 
 **It does not authorize implementation.** Production changes, migrations, API changes, runtime behavior changes, or changes to the PDF qualification profile require a separately approved implementation plan.
+
+## 21. Source fidelity and scan-to-emit processing requirements
+
+The CanonicalDocument contract is dependent on the behavior of the complete source-processing path. For PDF, canonical emission is the result of PyMuPDF capture, segmentation, detection, resolution, verification, emission, canonical construction and source reconciliation. The canonical model must not be treated as ready independently of the processing behavior that populates it.
+
+### 21.1 Immutable source template / mould
+
+The initial PyMuPDF capture is the source of the immutable source template (also referred to as the source mould). It is created from the existing initial capture; a second PyMuPDF pass must not be introduced solely to create a separate template.
+
+The source template preserves the original observations and addresses captured from the source, including original full-length span observations, character boundaries and locations. Later segmentation, joining, classification, specialization or relocation may change the pipeline's working representation, but must not rewrite the original source observations.
+
+The template is not a second canonical content tree. It is the immutable source reference against which the evolving working interpretation and final emitted content can be reconciled.
+
+The final assembly is constrained by the source mould. Any variance from the source's original structural context, reading order or physical placement must be justified and traceable. A semantic specialization (for example, recognizing an equation within a paragraph or cell) must not arbitrarily detach that content from its source context.
+
+Keep original source address distinct from current/logical pipeline location. The precise typed representation for both addresses and their transformation lineage remains a capability-specific design decision; do not add speculative general transformation infrastructure.
+
+### 21.2 Source observations as structural processing entry points
+
+PyMuPDF structural observations establish evidence-backed processing entry points and source ownership. They are not necessarily final semantic classifications.
+
+The processing model should provide common content-recognition capabilities to applicable bounded contexts while retaining specialized processors for structures that require them. A bounded table cell, for example, remains owned by its table topology while its content can be recognized as prose, list, equation or mixed content. Paragraph processing must likewise recognize special objects within paragraph content.
+
+This is a common processing model with context-aware specialization, not unbounded recursion. Each delegation must have an explicit owner, permitted child/processor relationship, evidence handoff, resource/depth bound and termination condition. Only concrete, source-backed nesting combinations are required at each implementation increment.
+
+### 21.3 Paragraph, inline equation and table semantics
+
+A paragraph containing inline equations remains a paragraph. Its content composition must preserve the ordered relationship between prose and mathematical content, with mathematical identity retained. A paragraph without equations remains a paragraph with a different content composition. The exact typed encoding must be compatible with the existing canonical vocabulary and demonstrated consumer behavior; do not fragment paragraphs or flatten inline math to avoid that decision.
+
+Table-cell content remains bounded by table ownership and topology. Existing rich-content behavior must be preserved. Equation handling is a known weak point in general and is materially worse inside table cells; the table path must be explicitly qualified against the general mathematical recognition/reconstruction contract. The current `CanTableCell.content` type or an intermediate dictionary alone is not sufficient evidence that content is or is not lost: trace the actual emitted, validated, persisted and reloaded representation.
+
+### 21.4 CanonicalDocument entry criteria
+
+The following entry criteria supplement the structural, identity, evidence, snapshot and consumer invariants elsewhere in this contract. They are proposed mandatory gates for the capability being implemented; they do not require every capability to be implemented in one increment.
+
+| ID | Mandatory entry criterion |
+|---|---|
+| **EC-01 — Source fidelity** | Preserve captured PyMuPDF facts, geometry, original source addresses, full-length span observations, reading order and source context. The source mould is immutable; layout fidelity is non-negotiable. |
+| **EC-02 — Structural entry points and ownership** | Identify the source observation establishing each processing unit, its owner, permitted delegates, evidence retained and termination conditions. |
+| **EC-03 — Common processing with bounded specialization** | Make common recognition capabilities available in applicable contexts while preserving specialized table/math/figure/list handling. Bound recursion, delegation, nesting and resource use explicitly. |
+| **EC-04 — Mathematical fidelity** | Preserve mathematical structure and meaning, including inline/display distinction, script/base ownership, fractions, grouping, unsupported outcomes and source provenance. LaTeX generation alone is not proof of correctness. |
+| **EC-05 — Table fidelity** | Preserve topology, merged/split cells, headers, titles/captions, spans, cell ownership and existing rich-content behavior. Qualify equations and mixed content inside cells. |
+| **EC-06 — Canonical representation** | Represent verified paragraph, inline math, table-cell and nested content without silent flattening, loss or opaque substitution. Verify serialization and reload. |
+| **EC-07 — Provenance and accountability** | Retain immutable source references and make split/merge/classification/relocation/exclusion/unresolved decisions traceable. Keep original source address distinct from current logical location. |
+| **EC-08 — Real-PDF regression qualification** | Establish representative source fixtures, independently trusted expected transcriptions/structures, source visual review, historical regression status and test-to-requirement traceability. |
+| **EC-09 — Complete behavioral test evidence** | Prove complete relevant behavior, not merely component execution or seam contracts. Representative actual PDFs must traverse the relevant production workflow and assertions must compare emitted canonical content and relationships against independently established source expectations. |
+
+### 21.5 EC-09 — Mandatory complete behavioral test evidence
+
+EC-09 is mandatory and is consistent with repository `AGENTS.md` §4.3.
+
+Tests must establish observable behavior and required invariants. A component being called, a boundary being crossed, a node being emitted, a method returning successfully, or a model serializing does not establish that the resulting document is correct.
+
+For PDF-to-CanonicalDocument behavior, the test strategy must include representative actual PDF inputs traversing the relevant production workflow and assertions against independently established expected results. Assertions must cover applicable source content and mathematical meaning, paragraph continuity and prose/inline-math relationships, table topology and cell content, reading order, physical placement, source ownership/provenance, explicit unsupported/unresolved outcomes, and canonical persistence/reload or downstream consumption where in scope. Assertions limited to node counts/types or presence of LaTeX are insufficient.
+
+The test plan must distinguish:
+- **Unit/mechanics tests** — individual rules and algorithms.
+- **Component/contract tests** — a component boundary and exchanged contract.
+- **Workflow/integration tests** — cooperation across required processing stages.
+- **End-to-end behavioral tests** — representative actual inputs through to independently asserted outputs.
+- **Regression tests** — previously demonstrated behavior remains correct.
+
+Not every requirement needs every level. However, whenever correctness depends on multiple collaborating stages or an actual input/output artifact, workflow or end-to-end evidence is mandatory. Existing seam tests remain valuable for isolation and diagnosis; classify and retain them rather than discarding them, but do not present them as proof of complete behavior.
+
+Expected results must be independently established from source evidence, not copied from current implementation output and treated as truth. Use source visual inspection where layout or grouping is material. Include positive, negative, boundary, ambiguous and unsupported cases. Preserve historical regression intent and explain any correction to stale expected results.
+
+A qualification report must identify the fixture/source set, expected-result provenance, assertions, test level, exact commands, environment, exit status, actual results, skips/deselections, failures and residual unverified behavior. Tests merely authored, collected, inspected, partially executed or reported by another agent must not be represented as executed and passing. Test quantity, code coverage and a green seam suite are not substitutes for behavioral evidence.
+
+The detailed processing gap register and evidence limitations are recorded in [Canonical Document Processing Gap Review](../reviews/canonical-document-processing-gap-review-20261205.md).
+
