@@ -148,11 +148,12 @@ async def _seed_pipeline_evidence(
         for stage in ("segment", "detect", "resolve", "verify")
     )
 
-    # The historical graph-node schema retains both the version-id FK and the
-    # run-unit identity FK on GraphNodeRow.unit_id. Use one stable ID for the
-    # synthetic evidence so SQLite and PostgreSQL enforce the same fixture
-    # relationship without changing production schema semantics.
-    identity_id = version_id = uuid4()
+    # GraphNodeRow.unit_id is the logical LearningUnit identity. Its
+    # version row has a separate storage ID; keep them distinct so this
+    # fixture detects any schema that incorrectly constrains unit_id to
+    # lp_learning_units.id as well as lp_learning_unit_identity.id.
+    identity_id, version_id = uuid4(), uuid4()
+    assert identity_id != version_id
     session.add(
         LearningUnitIdentityRow(id=identity_id, document_id=document_id)
     )

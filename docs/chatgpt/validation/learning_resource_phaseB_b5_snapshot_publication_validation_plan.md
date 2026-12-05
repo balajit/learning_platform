@@ -563,7 +563,7 @@ B4 final qualification record: docs/chatgpt/validation/learning_resource_phaseB_
 
 B4 is qualified with accepted LOW warning follow-ups. The configured full repository suite was not clean due to reported Book Redesign failures outside B4 scope. B5 must report current observed state; historical B4 dispositions do not automatically classify new failures.
 
-B5 planning baseline is lp032-era and no B5 migration is planned. If actual branch migration head differs, record exact revision and inspect whether test fixture requirements changed; do not invent or apply a migration as part of B5.
+B5 planning baseline was lp032-era and no B5 migration was originally planned. PostgreSQL qualification subsequently exposed a concrete lp013 schema/ORM mismatch for `lp_graph_nodes.unit_id`: the migration retained a legacy FK to `lp_learning_units.id`, while the ORM and run-unit contract define the column as a logical `lp_learning_unit_identity.id`. The bounded lp033 correction replaces the legacy FK with the ORM-declared identity FK. Validate lp032 → lp033 on the disposable migration-created PostgreSQL database and prove that distinct identity/version IDs can be persisted. This is a required B5-F schema correction, not a fixture-only accommodation.
 
 ## 15. Change control and closure
 
@@ -682,3 +682,19 @@ No pytest or Ruff command has been executed by ChatGPT for these B5 implementati
 - The PostgreSQL concurrency tests have not yet been executed against the disposable database.
 - No production code has been changed to accommodate these tests.
 - B5 remains **NOT QUALIFIED** until Luna supplies the required results and the evidence is independently reviewed.
+
+
+### 16.7 PostgreSQL graph-node identity FK correction (lp033)
+
+The B5 PostgreSQL concurrency fixture exposed that lp013 retained the historical single-column foreign key from `lp_graph_nodes.unit_id` to `lp_learning_units.id`, while the ORM maps `GraphNodeRow.unit_id` to `lp_learning_unit_identity.id` and lp013 also adds the run-scoped composite FK to `lp_document_processing_run_unit.identity_id`.
+
+The intended domain meaning is the logical LearningUnit identity, not a particular version row. lp013 seeds each pre-existing LearningUnit's identity with its historical version UUID, so existing legacy graph-node values continue to resolve to the corresponding identity row. lp033 replaces the retained FK with the ORM-declared FK to `lp_learning_unit_identity.id`; the composite run-unit FK continues to enforce that a run-scoped graph node refers to an identity selected by that run. The ORM model and production graph repository already use the logical identity and require no change.
+
+The shared evidence fixture now generates distinct `identity_id` and `version_id` values and persists `GraphNodeRow.unit_id=identity_id`. This deliberately proves that the schema no longer depends on identity/version UUID coincidence.
+
+Required schema verification on the disposable PostgreSQL database after migration:
+- `fk_lp_graph_nodes_unit_identity` exists on `lp_graph_nodes(unit_id)` and references `lp_learning_unit_identity(id)`.
+- No single-column FK from `lp_graph_nodes.unit_id` to `lp_learning_units.id` remains.
+- The composite `fk_lp_graph_nodes_run_unit_identity` remains and references `lp_document_processing_run_unit(processing_run_id, identity_id)`.
+- The shared publication/concurrency evidence fixture inserts a graph node with distinct identity and version UUIDs.
+- Upgrade lp032 → lp033 and run the PostgreSQL concurrency gate. lp033 is forward-only; downgrade must fail explicitly rather than restore a constraint incompatible with valid distinct identity/version values.
