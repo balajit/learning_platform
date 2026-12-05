@@ -12,7 +12,7 @@
 
 This document defines the proposed production contract for the Learning Platform's canonical document representation. It formalizes the boundary between captured source evidence, format-specific interpretation, verified canonical content, and downstream Book projection.
 
-The contract evolves the existing production model. It does **not** introduce a parallel HCDM canonical tree or replace the existing PDF specialist pipeline.
+The contract formalizes the target canonical document model by strengthening the existing production model. It does not introduce a second canonical document tree or replace the existing PDF specialist pipeline.
 
 The governing separation is:
 
@@ -197,7 +197,7 @@ The current `ContentBlock` discriminated union already includes:
 - `Reference`, `MetadataBlock`, `Link`;
 - `PageBreak`, `PageHeader`, `PageFooter`, `TableOfContents`.
 
-This is the starting vocabulary. Do not introduce duplicate HCDM classes for content that is already adequately represented.
+This is the starting vocabulary. Do not introduce duplicate content types where an existing typed representation already expresses the required semantics.
 
 ### 5.3 Conceptual hierarchy mapping
 
