@@ -146,6 +146,8 @@ For every behavior-bearing requirement, coding agents MUST:
 
 For workflows that transform an input artifact into an output artifact, the test suite MUST include end-to-end behavioral tests that start with the relevant input and assert the resulting output against independently established expectations. For the PDF-to-CanonicalDocument workflow, this means tests using representative PDFs and assertions against the emitted CanonicalDocument's content, structure, layout fidelity, reading order, relationships, and other applicable contract invariants. Assertions MUST go beyond checking that expected node types or counts are present.
 
+For CanonicalDocument work, this requirement is specifically tracked as **EC-09** in `docs/chatgpt/designs/canonical-document-contract-v1.md` §21.5 and is qualified alongside EC-01 through EC-08. Agents MUST use those criteria and the processing-gap/evidence review at `docs/chatgpt/reviews/canonical-document-processing-gap-review-20261205.md` when planning or reporting CanonicalDocument work. This cross-reference does not authorize implementation beyond the owner's separately approved scope.
+
 Unit and component/seam tests remain valuable and SHOULD be used to isolate algorithms and diagnose failures. However, they MUST NOT be presented as sufficient evidence that the complete behavior works. A passing test that verifies a processor was called, a boundary was crossed, an object was emitted, or a method returned successfully does not establish that the resulting behavior is correct.
 
 The test plan and completion report MUST distinguish at least:
