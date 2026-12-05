@@ -19,6 +19,16 @@ Completion requires satisfying every applicable, authorized acceptance criterion
 
 This discipline applies to research, investigation, architecture, implementation, testing, documentation, remediation, and qualification tasks.
 
+### 1.1 Design evolution and scope discipline
+
+All architecture, modeling, implementation-planning, review, and coding-agent work MUST follow [`docs/architecture/design-evolution-and-scope-discipline.md`](docs/architecture/design-evolution-and-scope-discipline.md).
+
+The governing principle is: **design for evolution; implement for demonstrated needs.** Extensibility is not permission to implement hypothetical functionality. Before adding a model, field, relationship, abstraction, workflow, configuration option, or generalized mechanism, identify the approved requirement, concrete example, invariant, existing capability considered, minimum sufficient solution, complexity cost, and whether safe deferral is possible.
+
+Classify material proposals as **Required now**, **Extensibility seam**, or **Deferred**. An extensibility seam must address a concrete evolution pressure and must not become a speculative engine or placeholder implementation. Preserve necessary correctness, evidence, security, and failure guarantees; simplicity is not a reason to weaken them.
+
+Coding agents MUST distinguish requirements from review recommendations and hypotheses, must not expand scope without owner authorization, and must record material deferrals with a trigger for reconsideration. Design reviews should resolve what the approved scope needs, not every conceivable future question. When safe deferral is possible, document it and proceed rather than creating an indefinite design loop.
+
 ## 2. Establish the Complete Work Inventory Before Execution
 
 Before beginning a substantial task, phase, remediation, or multi-item assignment:
