@@ -270,6 +270,7 @@ async def test_concurrent_resource_publication_cas_and_revision_are_one_atomic_o
                 document_id,
                 operation="reprocess",
                 plan=plan,
+                idempotency_key_digest=(str(sequence) * 64)[:64],
             )
             snapshot = await ProcessingRunRepository(session).create_source_snapshot(
                 run.id,
