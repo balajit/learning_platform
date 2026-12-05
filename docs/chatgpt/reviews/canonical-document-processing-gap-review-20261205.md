@@ -254,3 +254,53 @@ The reviewed source/test evidence in this documentation pass was inspected stati
 **CanonicalDocument work is not ready for implementation approval solely on the basis of canonical snapshot integrity.** Track A (canonical contract readiness) and Track B (scan-to-emit behavioral readiness) must both be sufficiently defined and demonstrated for the selected capability profile.
 
 The next step is to complete the source-to-canonical fixture/evidence matrix and adversarially resolve the capability-specific gates. A bounded implementation plan can then be presented for owner approval. This review authorizes documentation only; it does not authorize source, test, migration, API or runtime changes.
+
+## 9. Existing PDF corpus and test evidence inventory
+
+The repository already contains a substantial PDF corpus. The next qualification step is to inventory and map this existing material; it is not to begin by acquiring or generating more PDFs.
+
+### 9.1 Repository inventory (static tree inspection)
+
+At the reviewed branch tree, `tests/unit/fixtures/pdfs/` contains **316 PDF files**:
+- 69 PDFs directly under the fixture directory.
+- 247 source-page PDFs under `m6_source_pages_20261130/`.
+
+The source-page collection has an associated manifest. `tests/unit/fixtures/equations/generated_equation_corpus_20261130.json` is referenced by `tests/unit/test_generated_equation_corpus.py`, which asserts 1,601 records across 211 source IDs and a 247-page source manifest. These counts describe repository artifacts and assertions, not independently verified extraction accuracy.
+
+Named fixture families include equation-heavy, prose/math, worksheet, chemistry, physics, table and matrix/table examples. Examples include `e_equations.pdf`, `n_worksheet.pdf`, `m_derivation.pdf`, `n_cornell.pdf`, `chem_p12.pdf`, `chem_p17.pdf`, `a2_p16.pdf`, `source_table_01.pdf` through `source_table_06.pdf`, and `synth_dense_cell.pdf`.
+
+### 9.2 Existing related unit tests
+
+Static tree inspection found 172 `tests/unit/test_*.py` files, of which 48 have names related to document processing, PDF extraction, equations/math, tables/cells, fixtures, completeness or canonical snapshots. This is a filename-based inventory, not a classification of their actual assertions.
+
+Representative tests inspected:
+
+| Test file | Existing evidence observed | Qualification limitation to investigate |
+|---|---|---|
+| `test_document_extraction.py` | PyMuPDF capture, character geometry, source references, page geometry, immutable evidence serialization, extraction call counts | Mostly extraction/model contracts; does not alone prove final canonical fidelity |
+| `test_fixture_equations.py` | Real fixture PDFs, equation count/text checks, source references, explicit unresolved reconstruction status | Verify mathematical meaning and full runner-to-canonical path |
+| `test_fixture_prose_math.py` | Prose/math fixtures and paragraph/equation presence/content checks | Some assertions are count/presence oriented; verify ordered mixed paragraph relationships |
+| `test_a2_p16_table_row_integrity.py` | Real PDF table topology, row/column counts, headers and cell text, source ownership | Trace through final canonical model and persistence/reload; inspect equation/mixed-cell coverage |
+| `test_table_x_equations.py` | Real table-equation fixture, multiple equation locations and text conservation | Verify exact math meaning, cell ownership and complete pipeline path |
+| `test_synth_table_e2e.py` | Synthesized table PDFs, source-derived pins, orphan/fusion/shatter checks, table/text classification | Synthetic fixture path and emitted intermediate nodes are not automatically full canonical workflow proof |
+| `test_equation_production_integration.py` | Public emit behavior, chemistry metadata, worked-example grouping, native PDF path and canonical JSON reload | Includes synthetic source construction; assess coverage of actual representative corpus PDFs and table-cell math |
+| `test_generated_equation_corpus.py` | Manifest/corpus integrity: 1,601 records, 211 source IDs, 247 source pages, deterministic regeneration/hash | Corpus inventory/integrity does not prove PDF-to-canonical behavior for all records |
+| `test_document_pipeline_real_pdf.py` | Real PDF upload/status API workflow | The inspected test path uses mocked orchestrator/result for key processing assertions; it is not proof that the actual PDF traverses scan-to-emit |
+| `test_pipeline_document.py` | Includes a generated native PDF through `run_pipeline`, persisted page/source snapshot assertions | Generated minimal PDF and lifecycle assertions do not qualify broad source-layout/semantic fidelity |
+
+The table is an initial sample, not a complete audit. Test names/docstrings and static assertions were inspected; no test was executed in this review.
+
+### 9.3 Correct next step
+
+Build a corpus-to-behavior matrix from the existing files and tests:
+
+1. Enumerate every PDF and its manifest/fixture metadata; preserve its existing identity and provenance.
+2. Map each PDF to the tests that consume it and record the exact source pages/regions and intended behavior.
+3. Classify each test's actual path: capture-only, segment/detect/resolve/emit, runner workflow, canonical construction, persistence/reload, or downstream consumer.
+4. Classify assertions by evidence: mechanics, structure/layout, semantic content, source ownership/provenance, end-to-end behavior, regression.
+5. Identify untested corpus PDFs and tests whose fixtures are synthesized or whose pipeline/orchestrator is mocked.
+6. Select a representative qualification subset from the existing corpus based on demonstrated structural/content features and known failure history. Add no new fixture unless a concrete missing source case is established.
+7. Where an existing fixture lacks independently established expected output, derive and review that expectation from the PDF itself; do not treat current pipeline output as ground truth.
+
+This inventory may show that substantial EC-09 evidence already exists. The objective is to measure what it proves and identify the remaining gaps, not presume the corpus is inadequate or rewrite existing tests.
+
