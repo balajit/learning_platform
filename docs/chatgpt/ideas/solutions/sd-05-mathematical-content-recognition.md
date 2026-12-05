@@ -2,7 +2,7 @@
 
 > **Working Solution Design — independent design revision 2026-12-05**
 >
-> Defines a bounded, evidence-driven recognizer for mathematical notation in extracted document content. The design uses one compositional grammar whose productions can combine notation from multiple mathematical domains. Recognition reconstructs supported notation structure; it does not infer mathematical meaning or correctness.
+> Defines a bounded, evidence-driven recognizer for mathematical and scientific notation in extracted document content, including mathematical, physics and chemical equations. The design uses one compositional grammar whose productions can combine notation from multiple mathematical domains. Recognition reconstructs supported notation structure; it does not infer mathematical meaning or correctness.
 
 ## Design status
 
@@ -17,7 +17,7 @@
 
 PyMuPDF provides text, character, geometry, drawing and image observations. Those observations do not, by themselves, identify mathematical content or establish the structure of an expression.
 
-The reader must identify mathematical content and reconstruct the notation that is supported by source evidence. It must not turn visual resemblance, proximity, natural-language context or a plausible mathematical interpretation into an asserted structure.
+The reader must identify mathematical/scientific notation regions—including expressions, quantities, physics equations, chemical formulae and chemical reactions—and reconstruct only the notation relationships supported by source evidence. It must not turn visual resemblance, proximity, natural-language context or a plausible mathematical interpretation into an asserted structure.
 
 The proposed solution is a **bounded compositional notation recognizer**:
 
@@ -132,6 +132,7 @@ The following are grammar extensions within one parser. They are not separate re
 | Vector and vector calculus | Vector decoration, gradient, divergence, curl, Laplacian, dot/cross products and nested operator applications |
 | Matrices, arrays and systems | Rows, columns, entries, delimiters, separators and system membership; each entry is recursively parsed by the shared grammar |
 | Quantities and units | Numeric expression plus unit expression; unit products, quotients and powers; recognition does not establish dimensional validity |
+| Chemical formulae and reactions | Element-symbol sequences, formula groups, atom-count subscripts, isotope/charge notation, stoichiometric coefficients, species separators, reaction/equilibrium arrows, phase markers and geometrically associated arrow conditions; recognition does not establish chemical validity |
 | Sets, logic and geometry notation | Membership, set construction, quantifiers, logical operators, implication, angle/segment/parallel/perpendicular and related explicitly configured notation |
 
 The list is extensible. Adding a family adds productions and tests; it must not introduce a parallel top-level classifier or prevent that family's notation from composing with existing productions.
@@ -158,6 +159,9 @@ The grammar may propose constrained alternatives, for example:
 - Identifier followed by a parenthesized expression: function application or multiplication by a grouped expression, where both are licensed.
 - Closing group followed by an identifier or group: implicit multiplication candidate.
 - Number followed by a recognized unit: quantity candidate.
+- Configured element-symbol sequences with supported subscript/charge/isotope structure: chemical-formula candidate.
+- Formula/species candidates separated by configured separators and joined by a recognized reaction/equilibrium arrow: chemical-reaction candidate.
+- Conditions or catalysts positioned above/below a reaction arrow: candidate reaction annotations, only when geometry establishes the attachment.
 - Base with an established raised/lowered attachment: decorated or indexed expression candidate.
 
 These are grammar alternatives, not unconditional rules. In particular:
@@ -236,7 +240,7 @@ Keep three questions separate:
 
 1. Does the token sequence match one or more supported grammar productions?
 2. Is each proposed relationship supported by the source observations and required structural evidence?
-3. Does the resulting evidence justify classifying this interval as a mathematical-content candidate?
+3. Does the resulting evidence justify classifying this interval as a mathematical/scientific-notation candidate, and which configured notation family or families are evidenced?
 
 Use explicit outcomes:
 
@@ -248,11 +252,15 @@ Use explicit outcomes:
 - UNSUPPORTED — the observed notation is outside the configured grammar.
 - INSUFFICIENT_EVIDENCE — observations do not justify a classification.
 
-Failure to match the configured grammar is not evidence that content is prose. Do not emit a definitive non-mathematical classification solely because no production matched. Preserve unresolved content for downstream handling.
+A recognized family label (for example, algebraic expression, physics notation, chemical formula or chemical reaction) reports which configured productions matched; it does not assert real-world meaning or validity. Failure to match the configured grammar is not evidence that content is prose. Do not emit a definitive non-mathematical classification solely because no production matched. Preserve unresolved content for downstream handling.
 
 ## 7. Candidate-region boundaries and source preservation
 
-A mathematical candidate may occur inside prose, adjacent to prose, or across a structured expression containing multiple notation families. Region detection must therefore derive from parse intervals and source boundaries, not from a sentence-level semantic classifier.
+A mathematical/scientific candidate may occur inside prose, adjacent to prose, or across a structured expression containing multiple notation families. Region detection must therefore derive from parse intervals and source boundaries, not from a sentence-level semantic classifier.
+
+A region contains the complete source-supported notation unit, not merely the token that triggered recognition. Depending on the matched productions, membership may include identifiers, element symbols, numbers, coefficients, operators, relation/reaction arrows, delimiters, function names, scripts, fraction/radical/matrix components, vector accents, differential terms, units, phase markers, charges, isotope markers and attached reaction conditions. Text and graphical components are both eligible when an upstream evidence producer establishes their structural relationship. Equation numbers/labels remain separate linked layout elements unless source structure explicitly makes them part of the expression.
+
+Region boundaries are the smallest source interval or explicitly linked set of source components that contains all required components of the recognized production. Do not absorb neighboring prose, punctuation, captions, labels or annotations merely because they are nearby. A condition above a reaction arrow may be a linked component of the reaction region without being contiguous in reading order; preserve that relationship explicitly rather than widening the text interval to swallow unrelated content. When competing parses imply different region boundaries, retain both alternatives.
 
 For each complete or partial parse:
 
@@ -269,7 +277,7 @@ For each complete or partial parse:
 
 - Parse linear notation from ordered token candidates.
 - Parse each line independently unless an established structural observation connects lines.
-- Multi-line systems, derivations and aligned equations require explicit line/group relationships; SD-09 owns display grouping and alignment.
+- Multi-line systems, derivations, chemical reactions with line-broken species/conditions, and aligned equations require explicit line/group relationships; SD-09 owns display grouping and alignment.
 - Fractions, radicals, matrices, integral limits, vector arrows and other two-dimensional constructs must arrive as structured evidence from the relevant geometry-producing capability. SD-05 must not reconstruct them from a flattened text string or infer them from proximity alone.
 - If graphical structure is missing or ambiguous, preserve the affected expression as partial, ambiguous or insufficiently evidenced.
 
@@ -282,6 +290,8 @@ The grammar must support one expression containing notation from several familie
 \]
 
 A supported parse composes relation, vector-decorated identifiers, unary negation, implicit multiplication, gradient application, addition, grouping and cross product. SD-05 need not know what the symbols represent or whether the expression is physically valid.
+
+A chemical reaction such as \(2H_2(g)+O_2(g)\rightarrow 2H_2O(l)\) composes formula tokens, atom-count subscripts, stoichiometric coefficients, species separators, phase markers and a reaction relation. The configured chemical grammar establishes these notation roles; it does not infer reaction mechanisms, balance correctness or chemical meaning beyond the recognized symbols.
 
 Likewise:
 
@@ -297,7 +307,9 @@ composes function application, vector notation, relation, array structure and de
 
 1. **Source preservation:** retain original text, character sequence and graphical observations; never rewrite source evidence.
 2. **Provenance:** every token, production, parse and outcome traces to source observations and producer/version.
-3. **Compositionality:** notation families compose recursively within one grammar.
+3. **Compositionality:** notation families compose recursively within one grammar, including mixed mathematical, physics and chemical notation.
+4. **Region completeness:** every recognized region includes all source-supported components required by its matched productions, while excluding unsupported neighboring content.
+5. **No semantic chemistry/physics inference:** symbol vocabulary and notation grammar establish only configured notation roles, not real-world substances, physical quantities, reaction mechanisms or scientific validity.
 4. **No semantic guessing:** do not use natural-language understanding or mathematical plausibility to establish syntax.
 5. **No forced ambiguity resolution:** retain all supported alternatives within configured bounds.
 6. **Boundary integrity:** do not parse across established hard source boundaries.
