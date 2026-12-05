@@ -112,7 +112,7 @@ Do not merge a derivation sequence into one expression. Cross-page continuation 
 
 Preserve equation region, ordered line refs, component refs, original geometry, alignment anchors, equation label refs, continuation/derivation relation, SD-05 evidence outcome and the geometric predicates supporting each layout relation. Do not emit an opaque aggregate confidence score. Keep each line's original source identity. Derived groupings never replace the underlying lines.
 
-The result must distinguish equation detection, line grouping, alignment, numbering and continuation; confidence in one does not automatically establish the others.
+The result must distinguish equation detection, line grouping, alignment, numbering and continuation; evidence supporting one does not automatically establish the others.
 
 ## 8. Validation
 
