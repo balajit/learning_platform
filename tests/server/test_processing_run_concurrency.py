@@ -30,7 +30,9 @@ from learning_platform.infrastructure.persistence.repositories.learning_resource
 from learning_platform.infrastructure.persistence.repositories.processing_run import (
     ProcessingRunRepository,
 )
-from learning_platform.services.resource_snapshot_publication import ResourceSnapshotPublicationService
+from learning_platform.services.resource_snapshot_publication import (
+    ResourceSnapshotPublicationService,
+)
 from tests.unit.test_resource_snapshot_publication import (
     _seed_pipeline_evidence,
     _seed_resource_candidate,
