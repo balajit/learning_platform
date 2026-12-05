@@ -873,3 +873,14 @@ The leading root recommendation is a synthetic document root because the current
 The formal design must cover identity, hierarchy, typed content and unknown-content preservation, relationship semantics, evidence/transformation provenance, coordinate systems, uncertainty/disposition, deterministic serialization and immutable snapshot compatibility, certification invariants, and the Book consumption boundary.
 
 Learning intelligence, knowledge management, the old DocumentLoop learning-stage chain, and its resume/checkpoint support remain excluded. This approval authorizes design and adversarial review only; it does not authorize production source changes, migrations, API changes, or runtime behavior changes.
+
+
+## 2026-12-05 — Formal Canonical Document Contract v1 produced
+
+Design artifact: `docs/chatgpt/designs/canonical-document-contract-v1.md`.
+
+The contract preserves the existing immutable DocumentExtraction/PageExtraction evidence, mutable PDF PageLayout interpretation, PDF specialists, extraction archive, table ownership/topology, verification, canonical emission and completeness reconciliation. Existing CanonicalDocument/DocumentNode/DocumentMetadata/ContentBlock types remain the production starting point; no parallel HCDM tree is introduced.
+
+Root semantics are refined after source inspection: CanonicalDocument is the logical document root/container over an ordered forest of top-level content nodes. Do not introduce a synthetic DocumentNode that could be mistaken for source content. The current singular tree API's first-node behavior remains a compatibility defect requiring a versioned multi-root API design.
+
+The contract specifies identity, hierarchy, content, relationship, spatial, provenance, source disposition, certification, serialization/snapshot and Book-consumer invariants. Open design issues are recorded for adversarial review. Learning intelligence, knowledge management, old DocumentLoop orchestration and checkpoint/resume remain excluded. Design only; no production implementation, migration, API change, runtime change or tests authorized/performed.

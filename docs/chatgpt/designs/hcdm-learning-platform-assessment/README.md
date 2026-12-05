@@ -18,7 +18,7 @@ The governing approach is **existing types first**:
 
 The HCDM scaffold is an architectural reference, not a second production canonical model. The target should evolve the existing production model rather than maintain parallel HCDM and CanonicalDocument trees. Learning intelligence and knowledge management are explicitly deferred; the old DocumentLoop stage chain and its resume/checkpoint model are not target architecture.
 
-The next approved design deliverable is the **formal Canonical Document Contract**. It will formalize the existing evidence-to-layout-to-canonical boundary, canonical hierarchy/root semantics, typed content, relationship classes, source-evidence and transformation provenance, serialization, and certification invariants. The architecture below is the conceptual model to formalize, not a declaration that every proposed node or relationship type already exists in production.
+The formal Canonical Document Contract v1 has now been produced at [canonical-document-contract-v1.md](../canonical-document-contract-v1.md). It formalizes the existing evidence-to-layout-to-canonical boundary, document-root and hierarchy semantics, typed content, relationship classes, source-evidence and transformation provenance, serialization, and certification invariants. It is a proposed design contract awaiting adversarial review; it does not authorize implementation.
 
 ## Read this assessment in order
 
@@ -65,10 +65,11 @@ Resource processing shares much of the PDF extraction/canonicalization path but 
 ### Conceptual Canonical Document shape to formalize
 
 ```text
-CanonicalDocument
+CanonicalDocument (logical document root/container)
 ├── DocumentMetadata
-├── DocumentNode (document root / root contract to be formalized)
-│   ├── Section
+├── Ordered content roots (forest)
+│   ├── DocumentNode
+│   │   ├── Section
 │   │   ├── Heading
 │   │   │   └── TextRun
 │   │   ├── Paragraph
@@ -95,7 +96,7 @@ CanonicalDocument
 └── Source provenance
 ```
 
-This is a conceptual shape, not a literal inventory of current production classes. The formal contract must map each concept to existing types first, identify actual gaps, and avoid introducing a new type where an existing typed payload or evidence contract already owns the responsibility. Hierarchy, reading order, spatial relationships and semantic relationships must remain distinct contracts with separate invariants and provenance.
+This is a conceptual shape, not a literal inventory of current production classes. The formal contract refines the earlier synthetic-DocumentNode proposal: CanonicalDocument itself is the logical root container, with an explicitly ordered set of top-level content roots. A fake content node is not introduced. See the formal contract for rationale, invariants, type gaps and the remaining adversarial decisions. Hierarchy, reading order, spatial relationships and semantic relationships remain distinct contracts.
 
 ## Important confirmed observation
 
@@ -114,3 +115,8 @@ Not included: production source changes or DDL-level migration design; replacing
 The assessment is based on source inspection of the integration branch. It is not a runtime trace and no tests were executed as part of this documentation work. Statements about current behavior are based on the inspected implementation; proposed changes are recommendations, not implemented behavior.
 
 See Parts 06–07 for the focused canonical/Book target, consumer contracts and deferred integration seams. Part 03 is a current-state inventory only; it does not design learning intelligence or knowledge management.
+
+
+## Formal Canonical Document Contract v1
+
+The proposed formal contract is recorded in [canonical-document-contract-v1.md](../canonical-document-contract-v1.md). It establishes CanonicalDocument as the logical root/container over an ordered forest of content nodes (rather than adding a synthetic DocumentNode), and specifies identity, hierarchy, typed content, relationships, provenance, dispositions, certification, snapshots, Book consumption and API projection. The contract identifies concrete gaps in nested list/table content, inline references, node identity, spatial coordinates, and validation. It is design-only and awaits adversarial review; no production implementation is authorized.
