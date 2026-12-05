@@ -102,3 +102,13 @@ Validation must cover ordinary prose, inline and display math, symbol-heavy text
 1. Which math identification and representation does the selected document framework actually provide, and what source references does it retain?
 2. What is the minimum canonical indication for a candidate math region when no expression structure can be established?
 3. Which PyMuPDF observations are available in the reader's normal path, and which require targeted extraction?
+
+## 7. PyMuPDF references
+
+- [TextPage and extraction hierarchy](https://pymupdf.readthedocs.io/en/latest/textpage.html)
+- [Text extraction details](https://pymupdf.readthedocs.io/en/latest/app1.html)
+- [Page text, drawing and image APIs](https://pymupdf.readthedocs.io/en/latest/page.html)
+- [Low-level text trace](https://pymupdf.readthedocs.io/en/latest/functions.html)
+- [Text extraction flags](https://pymupdf.readthedocs.io/en/latest/vars.html)
+
+The repository declares `pymupdf>=1.28.0`, not an exact version. Confirm the resolved runtime version and its API behavior before implementation; these references describe the documented framework surface and are not a substitute for that check.
