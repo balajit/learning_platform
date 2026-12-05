@@ -127,6 +127,11 @@ class BookRepository:
             ],
             validation_report_id=revision.validation_report.id,
             validation_report_json=revision.validation_report.model_dump(mode="json"),
+            source_document_id=None,
+            processing_run_id=None,
+            source_snapshot_id=None,
+            source_snapshot_digest=None,
+            source_provenance_version=0,
             # Legacy readiness columns are retained in the historical table
             # shape but are deliberately non-authoritative; assessments live
             # in lp_book_readiness_assessment.

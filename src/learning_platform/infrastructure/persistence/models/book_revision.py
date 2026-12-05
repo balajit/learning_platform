@@ -68,6 +68,15 @@ class BookRevisionRow(Base):
     validation_report_json: Mapped[dict[str, object]] = mapped_column(
         JsonType, name="validation_report", nullable=False
     )
+    # Legacy Book revisions do not have the exact ProcessingRun/snapshot
+    # provenance required by the version-1 matrix. Persist them explicitly as
+    # provenance version 0 rather than relying on the migration's version-1
+    # default with NULL provenance columns.
+    source_document_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    processing_run_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    source_snapshot_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    source_snapshot_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source_provenance_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     assembly_status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
     structural_status: Mapped[str] = mapped_column(
         String(16), nullable=False, default="not_validated"
