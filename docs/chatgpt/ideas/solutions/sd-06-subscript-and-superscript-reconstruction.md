@@ -76,12 +76,14 @@ The output relationship records `base_ref`, `script_ref`, `position=superscript|
 
 ### 2.4 Distinguish position from role
 
-Only assign a mathematical role when the surrounding expression structure supports it:
+SD-06 does not assign semantic or notation-family roles. It emits only native typographic flags, measured raised/lowered position, and supported base-attachment relations. SD-05 may bind those neutral relations to configured productions:
 
-- `exponent` requires a raised candidate attached to a mathematical base/expression.
-- `index` requires a lowered candidate attached to a mathematical base/expression.
-- Chemical atom-count subscripts, ionic charges, isotope markers, tensor indices, footnote markers and ordinal suffixes may have different notation roles. Assign a chemical role only when the configured SD-05 chemical grammar binds the positional relation; SD-06 itself reports position and attachment only.
-- A native superscript flag or raised geometry alone yields typographic position, not exponent semantics.
+- A raised attachment may participate in an exponent production.
+- A lowered attachment may participate in an index or chemical atom-count production.
+- A raised attachment may participate in a configured ionic-charge or isotope production.
+- Footnote markers, ordinal suffixes and tensor indices remain distinct alternatives unless a configured production and source evidence establish the role.
+
+A native superscript flag or raised geometry alone never establishes exponent, charge or isotope semantics.
 
 SD-05 consumes the neutral position/attachment evidence when parsing configured notation families; SD-07 consumes it when constructing expression structure. SD-06 does not decide whether the enclosing region is mathematical, physical or chemical.
 
