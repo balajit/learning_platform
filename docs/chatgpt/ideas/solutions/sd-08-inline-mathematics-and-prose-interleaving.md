@@ -113,6 +113,8 @@ No parallel sentence segmentation or expression parser is introduced by SD-08.
 | Prose + fraction/radical + prose | Expression remains one positioned segment with internal structure references |
 | Multiple expressions in one sentence | Ordered separate math segments with intervening prose intact |
 | Quantity with unit | Quantity/unit relationship is not broken by alphabetic token detection |
+| Inline chemical formula/reaction | Formula subscripts, charges, species separators and reaction relation remain inside the correct notation region |
+| Capitalized element-symbol word in prose | Remains ambiguous/pattern-only unless source structure establishes chemical notation |
 | Punctuation adjacent to math | Punctuation retained and ownership justified |
 | Italic letter in prose | Not automatically extracted as math |
 | Drawn symbol between words | Graphic reference remains at supported sequence position |
