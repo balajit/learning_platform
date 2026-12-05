@@ -20,6 +20,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from learning_platform.config import get_settings
@@ -58,6 +59,12 @@ def registry_file(temp_upload_dir: Path) -> Path:
 @pytest.fixture
 async def session_factory():
     settings = get_settings()
+    database = make_url(settings.database_url).database
+    if database != "book_redesign_agent_test":
+        raise RuntimeError(
+            "PostgreSQL schema teardown is restricted to the disposable "
+            "book_redesign_agent_test database"
+        )
     engine = create_engine(settings)
 
     async with engine.begin() as conn:
