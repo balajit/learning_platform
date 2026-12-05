@@ -36,7 +36,7 @@ import fitz
 
 
 FORMAT_NAME = "pymupdf-table-exploration"
-FORMAT_VERSION = 2
+FORMAT_VERSION = 3
 
 
 def json_safe(value: Any) -> Any:
@@ -111,6 +111,41 @@ def materialize_header(header: Any) -> dict[str, Any] | None:
     }
 
 
+def materialize_span_cell(cell: Any) -> dict[str, Any]:
+    """Serialize a native refined placement without relying on object repr()."""
+    if cell is None:
+        return {"status": "EMPTY_SLOT"}
+    fields = ("bbox", "text", "colspan", "rowspan", "tag")
+    result: dict[str, Any] = {"status": "AVAILABLE"}
+    for field in fields:
+        result[field] = safe_attribute(cell, field)
+    return result
+
+
+def materialize_placements(table: Any) -> dict[str, Any]:
+    """Preserve the row-major SpanCell grid, including None slots and spans."""
+    try:
+        placements = table.placements
+    except AttributeError:
+        return {"status": "UNAVAILABLE"}
+    except Exception as exc:
+        return {"status": "FAILED", "error": f"{type(exc).__name__}: {exc}"}
+    if placements is None:
+        return {"status": "NOT_POPULATED"}
+    try:
+        return {
+            "status": "AVAILABLE",
+            "row_count": len(placements),
+            "row_widths": [len(row) for row in placements],
+            "rows": [
+                [materialize_span_cell(cell) for cell in row]
+                for row in placements
+            ],
+        }
+    except Exception as exc:
+        return {"status": "FAILED", "error": f"{type(exc).__name__}: {exc}"}
+
+
 def materialize_table(table: Any, include_pandas: bool) -> dict[str, Any]:
     """Copy all useful Table data while the owning Page remains alive."""
     rows_result = safe_attribute(table, "rows")
@@ -145,7 +180,7 @@ def materialize_table(table: Any, include_pandas: bool) -> dict[str, Any]:
         "extract": safe_method(table, "extract"),
         "to_markdown": safe_method(table, "to_markdown"),
         # PyMuPDF 1.28.2 refine=True adds these structural projections.
-        "placements": safe_attribute(table, "placements"),
+        "placements": materialize_placements(table),
         "header_rows": safe_attribute(table, "header_rows"),
         "section_rows": safe_attribute(table, "section_rows"),
         "to_html": safe_method(table, "to_html"),
@@ -265,10 +300,23 @@ def build_attempts(
     add("all_axis_tolerances_explicit_defaults",
         {"use_layout": False, **documented_defaults, **axis_defaults})
 
+    # Isolate each public tolerance argument at its documented default. These
+    # are parameter-presence controls, not sensitivity sweeps; controlled
+    # non-default values require a caller-supplied follow-up experiment.
+    tolerance_defaults = {
+        **documented_defaults,
+        **axis_defaults,
+    }
+    for parameter, value in tolerance_defaults.items():
+        add(f"tolerance_{parameter}_explicit_default",
+            {"use_layout": False, parameter: value})
+
     # A page-sized clip is a no-op control; a caller-supplied clip tests the
-    # actual clip argument without guessing a region of interest.
+    # actual clip argument. Preserve both ordinary and refined outcomes.
     if clip is not None:
         add("caller_supplied_clip", {"clip": clip, "use_layout": False})
+        add("caller_supplied_clip_refined",
+            {"clip": clip, "use_layout": False, "refine": True})
     if vertical_lines is not None or horizontal_lines is not None:
         kwargs = {"use_layout": False}
         if vertical_lines is not None:
@@ -278,12 +326,18 @@ def build_attempts(
         add("caller_supplied_explicit_line_coordinates", kwargs)
     if add_lines is not None:
         add("caller_supplied_add_lines", {"add_lines": add_lines, "use_layout": False})
+        add("caller_supplied_add_lines_refined",
+            {"add_lines": add_lines, "use_layout": False, "refine": True})
     if add_boxes is not None:
         add("caller_supplied_add_boxes", {"add_boxes": add_boxes, "use_layout": False})
+        add("caller_supplied_add_boxes_refined",
+            {"add_boxes": add_boxes, "use_layout": False, "refine": True})
 
     # Reuse the exact Page.get_drawings() result rather than extracting paths
     # again. This is an input-reuse probe, not a different detection strategy.
     add("paths_reuse", {"_use_paths": True, "use_layout": False})
+    add("paths_reuse_refined",
+        {"_use_paths": True, "use_layout": False, "refine": True})
 
     # In 1.28.2 union is a separate layout+line fusion path. Keep it isolated:
     # its implementation does not consume the normal strategy/tolerance inputs.
@@ -423,6 +477,8 @@ def explore_document(
                 "signature_inspection_error": signature_inspection_error,
                 "probe_policy": {
                     "api_reference": "PyMuPDF 1.28.2 source and documentation",
+                    "find_tables_public_arguments_audited": True,
+                    "refined_placement_serialization": "row-major SpanCell attributes; None slots preserved",
                     "signature_introspection_used_for_gating": False,
                     "numeric_tolerance_policy": "documented defaults only; no arbitrary sweeps",
                     "strategy_matrix": ["lines", "lines_strict", "text", "explicit"],
