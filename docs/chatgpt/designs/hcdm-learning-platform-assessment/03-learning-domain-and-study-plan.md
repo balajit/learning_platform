@@ -141,3 +141,16 @@ StudyPlan objectives are still JSON strings on LessonRow. The Objective Model De
 - Tests proving Lesson.unit_id resolves to the exact run-selected LearningUnit version for historical runs.
 
 No tests were executed as part of this assessment.
+
+
+## 9. Additional orchestration finding — persisted empty artifacts are not completed producers
+
+The pagewise run detail currently sets pipeline_complete=true and records pagewise_attach as the completed stage. Its required_artifacts and artifact_outputs_persisted lists include annotations and concepts because empty inventories are written to their repositories. This proves that empty persistence records exist; it does not prove that annotation detection or concept extraction executed.
+
+The target result contract must distinguish:
+- producer not configured/not run, with an empty compatibility inventory if required;
+- producer executed successfully and found zero candidates;
+- producer executed partially/degraded;
+- producer failed.
+
+This distinction matters for readiness, analytics and future objective adoption. Do not change the current pipeline status semantics without a separately approved design.
