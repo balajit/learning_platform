@@ -829,3 +829,14 @@ Adopt selected pedagogical entities and normalized relationships from `feat/lp_c
 ### Authorization
 
 This entry records design direction only. It does not authorize application code, migrations, API changes, commits beyond these documentation artifacts, or deployment. Implementation requires owner approval of the integration design and bounded phase scope.
+
+
+## 2026-12-05 — HCDM integration assessment: existing types first
+
+Owner approved the source-traced documentation deliverable. The PDF path is traced through capture/layout, canonical projection, LearningUnit and StudyPlan, Book assembly/mapping, readiness, persistence and ProcessingRun publication. The governing recommendation is to evolve the existing CanonicalDocument/DocumentNode and evidence types into HCDM; do not create a parallel canonical tree.
+
+Confirmed path-specific gap: the queued pagewise PDF flow persists empty annotation and Concept inventories and builds the graph/StudyPlan from LearningUnits alone. ObjectiveAnnotation and Concept types exist but are not populated by this path. The approved Objective model design therefore depends on a separately specified producer/orchestration seam.
+
+Other priority gaps: strict CanonicalDocument/DocumentNode hierarchy and identity invariants; typed source-evidence/transformation links instead of metadata-only conventions; production format-adapter protocol; unified terminal outcome semantics; and explicit validation of run-context resolution from logical LearningUnit IDs to exact versions.
+
+Canonical assessment: docs/chatgpt/designs/hcdm-learning-platform-assessment/README.md and Parts 01–06. The assessment is documentation/design only; no production source, migration, test, or runtime changes were made. No tests were executed. Implementation authorization remains separate.
