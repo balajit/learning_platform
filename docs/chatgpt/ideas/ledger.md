@@ -872,10 +872,10 @@ The default `find_tables()` attempt finds the four `a2_p09` tables, Table LL, an
 - **SD10-R01 — HIGH / OPEN:** Establish an independent source-table inventory before candidate precision/recall adjudication. Native candidates are not a completeness census; the default attempt misses three genuine conventional tables.
 - **SD10-R02 — HIGH / DESIGN AMENDED; SOURCE ADJUDICATION OPEN:** Define `BOUNDARY_SUPPORTED` per edge, with recorded source coordinates and evidence type. Candidate bbox, cell count, extraction text, and regularity are not independent boundary support.
 - **SD10-R03 — HIGH / DESIGN AMENDED:** Include image-placement rectangles in candidate-boundary coverage checks. Table O and Table C contain image placements within table regions; text/drawing-only comparison is incomplete.
-- **SD10-R04 — MEDIUM / DESIGN AMENDED; VISUAL CONFIRMATION OPEN:** Permit one logical table/chart to own multiple discontiguous grid components. The periodic-table chart must not be forced into one whitespace-spanning rectangle or split into unrelated entities.
+- **SD10-R04 — MEDIUM / DESIGN RESOLVED; VISUAL CONFIRMATION OPEN:** Represent one logical table/chart as evidence-linked page-local region components, each independently bounded. Do not force components into a whitespace-spanning rectangle or split them into unrelated logical entities.
 - **SD10-R05 — HIGH / DESIGN AMENDED:** Classify native attempts as baseline, alternate, derived, or parameter probe. Paths reuse, union, refinement, aliases, and explicit-default probes are not independent confirmations. Alternate strategies require a source-observation reason.
 - **SD10-R06 — HIGH / OPEN:** Adjudicate the three default false negatives: Tables JJ and KK on `a2_p19`, and Table C on `t_quantities`. Preserve the partial JJ candidate and over-merged KK/LL candidate as such.
-- **SD10-R07 — MEDIUM / OPEN:** Resolve the periodic-table source-description discrepancy against the original PDF. Captured drawing/text geometry shows 18 horizontal bands by seven columns, group labels down the left, period labels below, and the detached series block to the right; the current description says seven horizontal periods/eighteen vertical groups and rows below.
+- **SD10-R07 — MEDIUM / DESIGN RESOLVED; VISUAL QUALIFICATION OPEN:** Orientation-aware solution is specified. The page is portrait with rotation 0, but chart-area text directions are approximately (0, -1), and the main grid is 18 page-axis bands by seven columns. Preserve page-space evidence and use a component-local frame to reconcile conventional seven-period/eighteen-group semantics and the detached series. The original PDF still requires visual review before correcting the source description or claiming fixture qualification.
 - **SD10-R08 — MEDIUM / DESIGN AMENDED:** Keep table-region boundary adjudication separate from row/column/cell topology. Refinement changes topology substantially on Tables N and LL and the periodic chart without changing the native outer bboxes; PD-11 owns topology.
 - **SD10-R09 — HIGH / OPEN:** Render the original PDFs for targeted visual adjudication of unresolved boundaries, particularly Table JJ's lower/right edge, Table KK's unruled outer edge, and the periodic chart's full grouping. The current review inspected structured observation bundles but did not render the original PDFs.
 - **SD10-R10 — MEDIUM / DESIGN AMENDED:** Keep title/caption/axis-label association separate from the data-grid bbox (PD-16/PD-18). A candidate's inclusion or exclusion of a title does not by itself prove a grid-boundary defect.
@@ -884,4 +884,20 @@ The default `find_tables()` attempt finds the four `a2_p09` tables, Table LL, an
 
 The SD-10 design has been amended to incorporate the source-inventory, per-edge evidence, image-placement, discontiguous-region, attempt-provenance, caption/grid, and abstention requirements. The review is source-observation-level evidence, not visual closure: the seven original PDFs were not rendered during this review. No production pipeline source was inspected, no production code or tests were changed, and no tests were run.
 
-**Disposition:** DESIGN AMENDED; SOURCE VISUAL ADJUDICATION OPEN; IMPLEMENTATION NOT AUTHORIZED. Any implementation proposal must be separately bounded and approved.
+**Disposition:** SD-10 SOLUTIONING COMPLETE for boundary evidence rules, component-local orientation, discontiguous region sets, image-placement coverage, attempt provenance, and abstention. Source-specific visual adjudication remains open for Table JJ, Table KK, and the periodic chart; source inventory/recall adjudication and production implementation qualification remain outstanding. Implementation is not authorized.
+
+
+## 2026-12-06 — SD-10 boundary solution completed
+
+The SD-10 solution design now closes the previously underspecified boundary rules:
+- Each page-local component has independent edge support; the logical entity is not assigned a whitespace-spanning bbox.
+- Rotated content uses an evidence-derived component-local frame (origin and orthogonal basis) mapped to immutable page coordinates. Page rotation is distinct from component orientation; all transformed rectangle corners are retained as polygons.
+- Discontiguous components belong to one logical table/chart only when labels, sequence, visual conventions, or other source observations support that association.
+- Boundary support is per component and per edge. Missing support, orientation ambiguity, or uncertain component association requires explicit abstention.
+- Native baseline/alternate/derived attempts remain provenance-bearing algorithm outputs, never independent source observations.
+
+Periodic-chart orientation is resolved at the design level from structured observations (portrait page, rotation 0, chart text direction approximately (0, -1), page-axis grid 18-by-7, detached 14-by-2 component). The chart-local frame reconciles this with the conventional seven-period/eighteen-group interpretation. This does not claim that the original page has been visually adjudicated.
+
+The remaining SD-10 items are source-evidence qualification, not open design questions: independently adjudicate source inventory/recall; visually settle Table JJ and Table KK outer edges and the periodic chart grouping/transcription; then validate any separately authorized implementation. See the updated SD-10 design §§7, 9.10–9.13 and adversarial review §§7–9.
+
+**Disposition:** SD-10 SOLUTIONING COMPLETE; SOURCE VISUAL QUALIFICATION PARTIAL/OPEN; IMPLEMENTATION NOT AUTHORIZED.
