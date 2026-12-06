@@ -155,6 +155,51 @@ SD-15 may preserve text and markers visibly contained within the figure region a
 
 Those associations belong to PD-16 / SD-16. Preserve the nearby text observations and spatial context so SD-16 can evaluate them without requiring SD-15 to pre-judge caption ownership.
 
+### 3.9 Associate chart data with its graph without duplicating table output
+
+**Purpose:** Preserve data that is visibly or structurally presented as part of a graph while making the graph the primary emitted representation. A chart-associated data grid is not automatically an independent document table.
+
+**Distinguish three source situations before assigning ownership:**
+
+1. **Graph-internal data presentation:** values, category labels, series names, or a data grid are visibly integrated into the chart's visual composition (for example, a chart with a data table beneath its plot area). Treat the grid/text as graph-associated components.
+2. **Separate source table associated with a graph:** a separately bounded table supplies, summarizes, or supports the graph but remains an independent table in the source. Preserve both structures and link them; do not suppress the table merely because it is nearby or contains similar values.
+3. **Underlying non-visible chart data:** the PDF contains an actual embedded source object or attachment from which chart data may be recovered. Preserve that object and its provenance separately. Do not assume that a PDF chart's original spreadsheet/workbook data is recoverable from its rendered paths, labels, or image payload. If no such source object is available, record the data as unavailable rather than inventing values by reverse-engineering the plot.
+
+**Association evidence**
+
+A data component may be associated with a graph when a combination of the following supports the relationship:
+
+- it is enclosed by or visually integrated into the graph's figure boundary;
+- it shares a chart title, figure identifier, legend, series names, category labels, or axis units;
+- its row/column labels correspond to the graph's plotted series and categories;
+- the source layout and visual appearance present it as the chart's data table or data labels;
+- explicit PDF structure or source-object references connect the data to the graph;
+- visual adjudication confirms that the grid is part of the graph composition rather than a neighboring independent table.
+
+Proximity, matching numbers, or a shared page region alone is insufficient. Preserve competing graph/table interpretations when evidence is ambiguous.
+
+**Representation and output contract**
+
+- Preserve every original text, character, drawing, image, and cell observation under its existing source identity and provenance.
+- When the data is tabular, SD-10–SD-12 may establish its region, topology, and cell content as needed for faithful capture. This does not by itself make it an independently emitted table.
+- Create a graph-data relationship that references the graph identity and the exact source observations/cells supplying each series, category, value, unit, or label. Preserve row/column order, missing values, spans, and uncertainty.
+- Keep the graph visual and graph dataset as related but distinct representations. Do not replace the original graph with a regenerated chart unless a separate consumer explicitly requests that transformation.
+- Mark a supported graph-internal data presentation as a graph component, not a second top-level table. The document output projection emits the graph as the primary content and does not emit the same data grid again as an independent table.
+- A genuinely separate source table remains independently representable, with an explicit relationship to the graph. Similarity or duplication of values is not sufficient reason to suppress it.
+- If the graph association or data extraction is unresolved, retain the observations and alternatives; do not silently discard the table or promote it to an independent table by default.
+
+**Relationship dispositions**
+
+| Disposition | Meaning |
+|---|---|
+| `GRAPH_DATA_ASSOCIATION_SUPPORTED` | Source evidence establishes that the data is part of, or is the source representation for, the identified graph. |
+| `GRAPH_DATA_ASSOCIATION_PARTIAL` | Some data components or series are associated, while material parts remain unresolved. |
+| `GRAPH_DATA_ASSOCIATION_CONFLICTING` | Both graph-internal and independent-table interpretations remain plausible. |
+| `GRAPH_DATA_ASSOCIATION_UNRESOLVED` | Available evidence does not establish the data-to-graph relationship. |
+| `GRAPH_DATA_UNAVAILABLE` | The graph is present, but no source-backed dataset can be recovered from available PDF observations or embedded source objects. |
+
+This association is not a claim that the recovered dataset exactly reproduces every plotted pixel. Plot geometry, axis transforms, interpolation, error bars, uncertainty bands, and visual styling remain source-backed graph observations. Data extraction and visual graph reconstruction must be validated independently.
+
 ### 3.8 Adjudicate composition and retain uncertainty
 
 A composition assessment has one of these dispositions:
@@ -182,7 +227,7 @@ A composition may be partially supported even when the overall figure region is 
 | Crossing or overlapping connectors | Preserve geometry and alternatives; do not infer endpoint ownership from nearest proximity. |
 | Arrow-like path | Record shape and endpoint evidence; semantic direction/meaning remains unresolved unless supported. |
 | Clipping and nested groups | Preserve clip/group context and its relation to painted content; do not count it as a painted component. |
-| Dense vector chart | Preserve repeated spatial organization; distinguish chart/table structure from a generic figure composition. |
+| Dense vector chart | Preserve repeated spatial organization; distinguish chart/table structure from a generic figure composition. |\n| Graph with an integrated data grid | Associate the grid/cell observations with the graph when source evidence establishes graph-internal presentation; retain structured values but do not emit a duplicate standalone table. |\n| Graph with a separate adjacent table | Preserve both graph and table identities and link them; do not suppress a genuinely independent table. |\n| Graph with unavailable underlying workbook/data | Preserve graph observations and record data unavailability; do not infer exact values from plotted pixels without an independently qualified reconstruction. |
 | Mathematical formula within a diagram | Reference the owning mathematical structure; do not flatten or re-recognize it in SD-15. |
 | Region includes unrelated nearby prose | Preserve source text and candidate context; do not force it into the figure. |
 | Components extend beyond region envelope | Preserve the conflict and candidate alternatives; do not clip or truncate source observations silently. |
@@ -238,7 +283,7 @@ This example exercises the ownership boundary: graphical symbols inside a table 
 10. Mathematical/scientific content retains its owning structure and is not flattened by figure composition.
 11. Connector geometry is preserved without unsupported claims about direction, causality, or domain meaning.
 12. Clip/group records remain distinct from painted graphical components.
-13. Table, figure, and page-layout ownership remain separate; shared evidence does not imply shared structural identity.
+13. Table, figure, and page-layout ownership remain separate; shared evidence does not imply shared structural identity.\n14. A graph-associated data grid may be retained as graph-internal structured content without being emitted as a second top-level table. Suppression is an output-projection decision backed by an explicit graph-data association, never deletion of source observations.
 14. Unsupported or conflicting component memberships remain explicit alternatives.
 15. Visual adjudication does not overwrite original source observations or their provenance.
 
@@ -260,7 +305,7 @@ Validation must establish that a composed figure preserves visible components, t
 | Clipping/group structure | Clip/group records are not mistaken for visible components or discarded when they affect appearance. |
 | Text outlined as paths | Vector evidence remains available without invented character identity. |
 | Table containing symbols | Table ownership and cell associations are preserved; no false figure promotion occurs. |
-| Dense chart | Spatial organization and repeated structures survive without flattening or unsupported figure classification. |
+| Dense chart | Spatial organization and repeated structures survive without flattening or unsupported figure classification. |\n| Graph with integrated data grid | Values and cell provenance remain accessible through the graph relationship; the same grid is not independently emitted as a table. |\n| Graph with a separate data table | Both source structures remain represented and linked without accidental suppression. |
 | Detached annotation | Membership is supported or remains unresolved; no forced attachment. |
 | Overlapping components | Original geometry and competing memberships remain recoverable. |
 | Incomplete image payload | Missing payload is explicit and composition completeness is downgraded appropriately. |
@@ -292,7 +337,7 @@ A plausible diagram rendering or a count of expected component types is not suff
 | How are labels handled? | Preserve text source identity and assess internal label relationships; external captions/references belong to SD-16. | Required now |
 | How are mathematical structures handled? | Retain references to the owning PD-05–PD-09 structures. | Required now |
 | How are arrows/connectors interpreted? | Preserve vector geometry and supported endpoint relations; semantic meaning is not inferred from shape alone. | Required now |
-| Can tables be promoted to figures due to graphics? | No. Preserve SD-10–SD-12 ownership and shared evidence. | Required now |
+| Can tables be promoted to figures due to graphics? | No. Preserve SD-10–SD-12 ownership and shared evidence. | Required now |\n| When is a data grid part of a graph rather than an independent table? | Require graph/data association evidence; preserve source observations and cell structure, but suppress duplicate standalone table emission only for a supported graph-internal data presentation. | Required now |\n| Should a separate table be suppressed because its values match a graph? | No. Preserve independent table identity unless the source establishes it as graph-internal. | Required now |
 | What if composition is ambiguous? | Preserve partial support or unresolved alternatives; do not fabricate a definitive grouping. | Required now |
 
 **Deferred**
@@ -303,7 +348,7 @@ A plausible diagram rendering or a count of expected component types is not suff
 - Animation or temporal interpretation of multi-panel figures. Trigger: an actual source format and consumer requiring temporal semantics.
 - Generalized 3D scene reconstruction. Trigger: a concrete supported PDF representation and a consumer requirement.
 
-These deferrals do not permit flattening the source figure, losing component identity, or promoting an uncertain composition to a complete one.
+These deferrals do not permit flattening the source figure, losing component identity, or promoting an uncertain composition to a complete one.\n\n**Qualification gap:** The seven examined fixtures do not establish a graph with an explicitly integrated data grid or a PDF containing recoverable embedded chart-workbook data. The contract above is a design requirement, not a claim that PyMuPDF 2.2 automatically exposes a chart's original dataset. Dedicated source PDFs and visual/source-object adjudication are required before claiming extraction coverage.
 
 ## 9. Dependencies
 
