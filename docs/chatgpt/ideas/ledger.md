@@ -992,3 +992,19 @@ The design establishes:
 **Evidence boundary:** All seven image-exploration pages report page rotation zero; non-zero rotation and CropBox-offset behavior remain unqualified. Visual source adjudication remains required for material region boundaries. Validation in SD-18 is designed, not executed.
 
 **Disposition:** SD-18 solution design complete; visual and coordinate-edge qualification remains open. No production implementation or runtime behavior was changed.
+
+
+## 2026-12-06 — Graph-associated data and duplicate table emission boundary
+
+**Review finding:** The existing SD-13–SD-18 designs preserve chart/figure components and table cell content, but did not explicitly distinguish a graph-internal data grid from a separate table that happens to be near or related to a graph. Without this distinction, the same data could be emitted twice, or a genuinely independent table could be suppressed.
+
+**Design updates:**
+- SD-15 §3.9 now defines graph-data association for (1) visibly integrated chart data grids, (2) separate source tables associated with a graph, and (3) underlying non-visible embedded chart data objects.
+- Graph data remains structured and traceable to source observations/cells, while a supported graph-internal grid is represented as a graph component and is not emitted a second time as an independent table.
+- Separate tables remain independently representable even when values overlap with a graph.
+- SD-12 retains ownership of source-backed cell content and explicitly defers the graph association and output-projection decision to SD-15/document output. No source observations or cell content are deleted.
+- Explicit unresolved, conflicting, partial, and unavailable outcomes prevent unsupported suppression or fabricated datasets.
+
+**Evidence limitation:** The seven existing fixtures do not include a qualified graph with an integrated data grid or a PDF with confirmed recoverable embedded chart-workbook data. This is a solution-design contract requiring dedicated source cases and visual/source-object validation. PyMuPDF observations of plotted paths and labels must not be mistaken for access to the original workbook dataset.
+
+**Disposition:** Graph-associated data handling is now explicitly designed across SD-15 and SD-12. Source-case qualification remains open; no runtime implementation was changed.
