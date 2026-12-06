@@ -843,6 +843,11 @@ The central next deliverable is the **PDF table capability and limitation matrix
 **Implementation status:** No runtime pipeline implementation/tests are authorized by this documentation update; the exploration script was separately authorized and its 2.2 update was committed.  
 **Dependency status:** Development dependency has already moved to `pymupdf>=2.2,<2.3`, with `uv.lock` resolving 2.2; no dependency change was made in this update.
 
+## 20. Change history
+
+- **2026-12-06:** Added PDF table construction taxonomy, the central capability/limitation matrix, stage ownership, construction-to-canonical architecture, PyMuPDF 2.2 version assessment and upgrade policy, and risk-based qualification strategy.
+- **2026-12-06:** Reconciled the version decision with the current development branch's `pymupdf>=2.2,<2.3` constraint and locked 2.2 runtime. Added empirical results from seven 2.2 focused artifacts, including layout serializer disagreements, layout-gated versus pure-line/union behavior, over-merge/false-positive cases, and refinement risks. CAP-03 and CAP-04 moved to IN_PROGRESS; qualification remains open.
+
 ## 21. PyMuPDF 2.2 focused-run analysis — 2026-12-06
 
 ### 21.1 Evidence set and execution envelope
@@ -898,7 +903,3 @@ No matching 1.28.2 table-exploration artifacts were found at `artifacts/pymupdf-
 
 **Current conclusion:** PyMuPDF 2.2 provides valuable structured layout views and a useful layout-gated table candidate path, while pure-line and union attempts can recover components that layout gating misses. Neither path is complete or safe as an autonomous classifier. Keep source-native observations and SD-10 adjudication authoritative; use the 2.2 outputs as competing, provenance-bearing hypotheses.
 
-## 20. Change history
-
-- **2026-12-06:** Added PDF table construction taxonomy, the central capability/limitation matrix, stage ownership, construction-to-canonical architecture, PyMuPDF 2.2 version assessment and upgrade policy, and risk-based qualification strategy.
-- **2026-12-06:** Reconciled the version decision with the current development branch's `pymupdf>=2.2,<2.3` constraint and locked 2.2 runtime. Added empirical results from seven 2.2 focused artifacts, including layout serializer disagreements, layout-gated versus pure-line/union behavior, over-merge/false-positive cases, and refinement risks. CAP-03 and CAP-04 moved to IN_PROGRESS; qualification remains open.
