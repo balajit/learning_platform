@@ -1,0 +1,324 @@
+# SD-15 — Figure Composition and Internal Structure
+
+> **Solution Design — 2026-12-06**
+>
+> Reconstruct the observable composition of a figure from its source-backed image placements, vector paths, text, and other graphical observations. Preserve components and their spatial relationships without reducing a multi-part figure to one opaque image or assigning unsupported semantic meaning to its parts.
+
+## Design status
+
+| Field | Value |
+|---|---|
+| Parent Problem Definition | PD-15 — Figure Composition and Internal Structure |
+| Group | Image and Figure Reconstruction (PD-13–PD-17) |
+| Status | Solution design complete for multimodal component inventory, subfigure/panel structure, spatial relationships, and evidence-backed composition; source-specific visual adjudication and implementation qualification remain |
+| Evidence baseline | PyMuPDF 2.2; MuPDF 1.28.6; seven source pages and independent human-readable source descriptions |
+| Implementation | No production changes authorized by this solution design |
+
+## 1. Problem context and evidence boundary
+
+A figure may be composed of multiple independently represented parts: raster images, vector paths, arrows, shapes, text labels, annotations, panels, subfigures, or combinations of these. The PDF may encode those parts in separate content streams and resource objects, and the order in which PyMuPDF returns observations is not necessarily the logical order in which a person interprets the figure.
+
+PD-15 begins with a candidate figure region from SD-13 and determines how its observed components are organized. It must preserve component identity, modality, geometry, and source relationships. It must also preserve uncertainty where the available evidence does not establish whether nearby components belong together.
+
+**A figure is not necessarily one image, and a drawing path is not necessarily one meaningful component.** The design must avoid both extremes: flattening the entire region into one image-like object and over-segmenting every path, glyph, or pixel into an independent semantic part.
+
+### 1.1 Evidence roles
+
+Keep these claims separate:
+
+1. **Source observations:** original image occurrences and resources, vector drawing records, text/character observations, annotations, page geometry, transforms, and capture provenance.
+2. **Observed component candidates:** bounded source observations or source-backed groups that may contribute to the figure.
+3. **Composition relationships:** evidence-backed containment, alignment, connection, ordering, repetition, enclosure, or panel relationships among component candidates.
+4. **Figure composition assessment:** a derived organization of components and subfigures, including alternatives and unresolved relationships.
+5. **Visual adjudication:** comparison with the original PDF and a targeted page rendering to decide whether the proposed component organization matches the visible figure.
+6. **Semantic interpretation:** what the figure depicts or what its parts mean. This is not established by PD-15 unless a separately owned, explicit source fact supplies the label.
+
+A spatially nearby text span is not automatically a figure label. A path that looks like an arrow is not automatically a directed relationship. A group of paths inside one rectangle is not automatically a subfigure. Each relationship must retain its supporting observations.
+
+### 1.2 Ownership boundaries
+
+- **PD-00:** page identity, page coordinate systems, rotation, and transforms.
+- **PD-01 / PD-23:** character identity and font evidence.
+- **PD-02–PD-04:** text order, grouping, continuity, and character/text geometry.
+- **PD-05–PD-09:** mathematical and scientific notation structure where it occurs within a figure.
+- **PD-10–PD-12:** table region, topology, and cell content. Table grids and cell relationships remain table-owned.
+- **PD-13 / SD-13:** image and figure region candidates, component inventory, and region geometry.
+- **PD-14 / SD-14:** image payload, resource, mask, and placement representation.
+- **PD-15 / SD-15:** internal figure component organization and spatial relationships.
+- **PD-16 / SD-16:** caption, label, and prose-reference associations, including figure numbering and caption ownership.
+- **PD-17 / SD-17:** vector primitive evidence and reconstruction.
+- **PD-18:** broader page spatial organization and relationships among page-level regions.
+- **PD-20–PD-22:** ambiguity, provenance, and completeness.
+
+SD-15 does not re-extract or reinterpret source characters, rebuild mathematical expressions, reconstruct vector primitive geometry, infer caption relationships, or create a new semantic diagram language. It composes references to the evidence and structures owned by the corresponding problem definitions.
+
+## 2. PyMuPDF evidence available for composition
+
+| Observation | Composition use | Constraint |
+|---|---|---|
+| `Page.get_image_info(hashes=True, xrefs=True)` | Image occurrence identity, placement bbox, transform, dimensions, and repeated-placement evidence. | Resource and occurrence identity remain separate; xref zero is valid. |
+| `Page.get_text("rawdict")` / `"dict"` | Text spans and characters, line direction, writing mode, font/size, and text geometry that may appear within the figure. | Text extraction order is not automatically figure-internal reading order or label association. |
+| `Page.get_drawings(extended=True)` | Path items, path bbox, fill/stroke, width, color, opacity, sequence number, layer, clipping, and group context. | `clip` and `group` records must be distinguished from painted paths; path records are not semantic components. |
+| `Page.get_bboxlog(layers=True)` | Independent paint-order and bbox evidence for text, paths, images, and shading. | Paint order is not necessarily reading order or semantic sequence. |
+| `Page.get_texttrace()` | Character-level rendering sequence and geometry for comparison with text blocks and figure labels. | Trace observations are another projection, not independent semantic recognition. |
+| `Page.get_svg_image(text_as_path=False)` | Visual inspection of vector paths, images, and text as a combined page projection. | It is a derived export and may not preserve all original source distinctions. |
+| `Page.get_pixmap()` | Visual adjudication of panel boundaries, arrows, labels, overlaps, and composite appearance. | A rendered page does not replace source component identity or provenance. |
+
+The supplied full-profile artifacts show that drawing records can be numerous and include extended structural records. For example, `t_periodic.pdf` has 549 extended drawing records but only 71 fill-path and 59 stroke-path paint events in the bbox log; `a2_p19.pdf` has 2,061 extended drawing records but 589 fill-path and 71 stroke-path paint events. Raw drawing-record count is not a measure of figure-component count.
+
+## 3. Composition solution
+
+### 3.1 Entry conditions and region scope
+
+Use the SD-13 region candidate as the spatial envelope for composition. Preserve its disposition and component inventory.
+
+- An accepted SD-13 region can proceed to composition assessment.
+- An unresolved SD-13 region can have alternative component groupings recorded, but no definitive composition is asserted.
+- A rejected SD-13 candidate is not promoted into a figure by internal path grouping alone.
+
+The region's exact page-space geometry and component bounds remain unchanged. A figure may contain multiple panels or separated components; its composition is not forced to fit a single connected rectangle.
+
+### 3.2 Build a modality-preserving component inventory
+
+Within the region, identify source-backed component candidates from:
+
+- raster image occurrences and their resource/payload references;
+- painted vector paths and path-item sequences;
+- text spans and character observations;
+- source annotations or other captured graphical objects;
+- clipping/group observations that constrain how other components are displayed.
+
+Retain the source hierarchy and provenance for every candidate. A component candidate may reference an entire image occurrence, one path observation, a supported group of related paths, or an existing text structure. Do not split a source observation merely because a finer segmentation seems visually convenient.
+
+Keep three distinctions explicit:
+
+1. **Observed primitive:** what the source API directly exposes (image occurrence, text span, path, line, curve, rectangle, etc.).
+2. **Grouped component:** a set of source observations with evidence that they form one visible unit.
+3. **Interpreted role:** a proposed role such as label, connector, panel border, legend key, or annotation. This role is an assessment and must not overwrite the observed primitive.
+
+### 3.3 Establish component relationships
+
+Create composition relationships only when supported by source geometry, visual evidence, or explicit source structure. Relevant evidence includes:
+
+- containment within a panel or enclosing shape;
+- shared alignment, baseline, spacing, or repeated grid position;
+- connection or endpoint contact between paths;
+- a path/shape that visibly encloses or points toward another component;
+- repeated visual form or a consistent row/column arrangement;
+- common local orientation or placement transform;
+- consistent paint order or shared clipping/group context;
+- explicit labels or panel markers visible in the original source.
+
+Preserve the relationship type and its evidence. Do not infer a relationship solely from a nearest-neighbor calculation or fixed distance threshold. A component may be adjacent to another without belonging to it; an arrow may cross a region without connecting the nearest objects.
+
+Where evidence supports several plausible groupings, preserve the alternatives and their source references. Do not resolve ambiguity by choosing the grouping that yields the simplest tree.
+
+### 3.4 Preserve hierarchy, panels, and subfigures
+
+When a figure contains visibly distinct panels or subfigures, preserve their boundaries and internal component membership. A panel marker such as “a” or “b” is a source observation; its relationship to a panel is a separate assessed association.
+
+A composition may contain:
+
+- a parent figure region;
+- one or more panel/subfigure regions;
+- components within each panel;
+- shared components that span multiple panels;
+- detached labels or annotations that remain associated with the parent figure.
+
+Do not force every component into exactly one panel when the source shows a shared or spanning component. Preserve a shared relationship without duplicating the underlying source observation.
+
+The order of panels is recorded from explicit source markers, stable spatial layout, or other evidence. Do not assume that top-to-bottom or left-to-right order is universally the semantic sequence.
+
+### 3.5 Preserve embedded text and mathematical content
+
+Text appearing inside a figure remains linked to its original character/span evidence. Preserve:
+
+- exact character identities and source geometry;
+- text direction and writing mode;
+- original text grouping and source sequence;
+- any derived relationship to a component or panel;
+- unresolved text-to-component associations.
+
+A text span may be a label, a title, an axis tick, a legend entry, a formula, or unrelated nearby prose. Its role must not be inferred from proximity alone.
+
+When text is mathematical or scientific notation, refer to the owning PD-05–PD-09 structure and preserve its source linkage. SD-15 does not flatten a formula into ordinary text or reconstruct its internal mathematical semantics.
+
+### 3.6 Preserve connectors, arrows, and graphical relationships
+
+Retain the source path observations for lines, curves, connectors, and arrow-like shapes. Where a connector's endpoints and visible geometry support a relationship between two components, record that geometric relationship with its evidence.
+
+Do not assert direction, causality, force, flow, or other semantic meaning from a line or arrow-like path alone. A visual arrowhead may support a direction assessment, but the underlying path and arrowhead observations remain independently addressable. PD-17 / SD-17 owns the detailed reconstruction of the vector primitives used to establish these facts.
+
+### 3.7 Separate internal composition from caption/label association
+
+SD-15 may preserve text and markers visibly contained within the figure region and may identify candidate component-to-panel relationships. It does not determine which external text block is the figure caption, whether a prose reference points to this figure, or whether a numbered label belongs to the figure.
+
+Those associations belong to PD-16 / SD-16. Preserve the nearby text observations and spatial context so SD-16 can evaluate them without requiring SD-15 to pre-judge caption ownership.
+
+### 3.8 Adjudicate composition and retain uncertainty
+
+A composition assessment has one of these dispositions:
+
+| Disposition | Meaning |
+|---|---|
+| **SUPPORTED_COMPOSITION** | The component grouping and material internal relationships are supported by source observations and visual comparison. |
+| **PARTIALLY_SUPPORTED_COMPOSITION** | Some component groupings are supported, but one or more material memberships or relationships remain unresolved. |
+| **UNRESOLVED_COMPOSITION** | Available evidence does not establish a reliable internal organization; preserve source components and competing alternatives without asserting a definitive composition. |
+
+A composition may be partially supported even when the overall figure region is accepted. Component identity, component membership, panel membership, and semantic role are separately assessed claims.
+
+## 4. Difficult cases and required handling
+
+| Case | Required handling |
+|---|---|
+| One image with multiple labels and arrows | Keep image, text, and vector observations separate; derive relationships only where supported. |
+| Multiple images form one diagram | Preserve each occurrence and placement; group only with evidence of one figure composition. |
+| Vector-only diagram | Build composition from painted path and text observations without requiring raster resources. |
+| Text embedded in a figure | Retain character/span source identity and separately assess its component/panel role. |
+| Text outlined as vector paths | Preserve path observations; do not fabricate Unicode character identity from outlines. |
+| Multiple panels/subfigures | Preserve panel boundaries, markers, and component membership; do not flatten into one undifferentiated group. |
+| Shared component across panels | Retain one source observation and explicit shared relationships; do not duplicate it. |
+| Detached label or annotation | Keep it as a separate component candidate; associate only with supporting evidence. |
+| Crossing or overlapping connectors | Preserve geometry and alternatives; do not infer endpoint ownership from nearest proximity. |
+| Arrow-like path | Record shape and endpoint evidence; semantic direction/meaning remains unresolved unless supported. |
+| Clipping and nested groups | Preserve clip/group context and its relation to painted content; do not count it as a painted component. |
+| Dense vector chart | Preserve repeated spatial organization; distinguish chart/table structure from a generic figure composition. |
+| Mathematical formula within a diagram | Reference the owning mathematical structure; do not flatten or re-recognize it in SD-15. |
+| Region includes unrelated nearby prose | Preserve source text and candidate context; do not force it into the figure. |
+| Components extend beyond region envelope | Preserve the conflict and candidate alternatives; do not clip or truncate source observations silently. |
+| Repeated symbols or icon instances | Preserve each placement; shared payload or path geometry does not imply one occurrence. |
+| Unclear subfigure sequence | Retain alternatives and unresolved ordering; do not assume reading order from page coordinates. |
+| Image payload unavailable | Composition may use occurrence geometry and visual evidence, but must record the missing payload facet and cannot claim full modality completeness. |
+
+## 5. Source-grounded composition examples
+
+The following examples come from the independent source descriptions and the corresponding PyMuPDF 2.2 artifacts. They establish the kinds of structure the design must preserve; they do not by themselves qualify an automated composition result.
+
+### 5.1 Scientific model with two stages — `chem_p12.pdf`
+
+The independent description identifies Figure 1-13 as a two-stage model, with stages marked “a” and “b”, named substances, and an explanatory caption. The page artifact contains eleven image occurrences, eleven image blocks, 1,315 extended drawing records, and nine `fill-image` bbox-log events.
+
+The composition must preserve the two stages and their internal labels as distinct observations, while retaining the figure as one parent composition where supported. The caption's relationship to the figure is owned by SD-16. The two-occurrence difference between image and paint-log inventories remains a capture discrepancy, not a reason to omit components.
+
+### 5.2 Free-body diagram — `bigler_p314.pdf`
+
+The independent description identifies a free-body diagram with two opposing horizontal pulls, force labels, and directions. The page artifact contains seventeen image occurrences across three occurrence xrefs, seven image-resource rows, 176 extended drawing records, and seventeen image paint events.
+
+The design must retain the source image placements and any vector/text observations separately, then establish which observations form the diagram and how labels and force arrows relate. It must not infer the force values or directions from path geometry if those facts are not present in the source text or visible evidence.
+
+### 5.3 Diagram associated with a mathematical derivation — `e_equations.pdf`
+
+The page contains seventeen image occurrences and 209 extended drawing records. Its source description identifies an explanatory diagram associated with a mathematical derivation.
+
+The diagram and the mathematical expression remain distinct source structures with an evidence-backed relationship. SD-15 preserves the diagram's internal composition; PD-05–PD-09 own the mathematical expression; SD-16 owns any external caption/reference association.
+
+### 5.4 Spatial reference chart — `t_periodic.pdf`
+
+The page has no raster image resources or image occurrences. It has 549 extended drawing records, 71 fill-path and 59 stroke-path paint events, and 545 text paint events. The source description identifies a periodic table arranged into periods and groups, with detached lanthanide and actinide rows and meaningful gaps.
+
+This is evidence that a complex visual reference structure can be composed entirely from vector and text observations. Its spatial organization must not be flattened into ordinary prose or inferred from raster-image presence. Table-like cell semantics and page-level layout remain owned by PD-11 and PD-18 where applicable; SD-15 does not claim that every vector chart is a figure.
+
+### 5.5 Circuit symbols among tabular content — `a2_p09.pdf`
+
+The source description identifies a table pairing component names with graphical circuit symbols. The page has 31 image occurrences, 28 resource rows, and 1,021 extended drawing records.
+
+This example exercises the ownership boundary: graphical symbols inside a table remain associated with the table and its cells through SD-10–SD-12. The existence of image and path components does not authorize SD-15 to reclassify the table as a figure. The table may reference graphical components without transferring ownership of its topology or cell content.
+
+## 6. Invariants
+
+1. Every component candidate remains traceable to its original source observation and capture provenance.
+2. Source observations are not replaced by derived component groups.
+3. Observed primitive, grouped component, and interpreted role remain distinct.
+4. Raster, vector, text, annotation, and other modalities remain independently represented.
+5. Component grouping requires evidence beyond proximity or raw path count.
+6. One source observation is not duplicated merely to force a tree-shaped composition.
+7. Shared and spanning components remain explicitly shared where the source supports that relationship.
+8. Panel/subfigure hierarchy and internal component membership are preserved without inventing a universal reading order.
+9. Embedded text retains exact character/span identity and is not silently reclassified as a caption or label.
+10. Mathematical/scientific content retains its owning structure and is not flattened by figure composition.
+11. Connector geometry is preserved without unsupported claims about direction, causality, or domain meaning.
+12. Clip/group records remain distinct from painted graphical components.
+13. Table, figure, and page-layout ownership remain separate; shared evidence does not imply shared structural identity.
+14. Unsupported or conflicting component memberships remain explicit alternatives.
+15. Visual adjudication does not overwrite original source observations or their provenance.
+
+## 7. Validation requirements
+
+Validation must establish that a composed figure preserves visible components, their geometry, modality, panel structure, and supported relationships. It must include raster-only, vector-only, and mixed figures, as well as negative examples where nearby content must not be grouped.
+
+| Case | Required evidence |
+|---|---|
+| Single raster with labels | Image occurrence, labels, transforms, and component relationships match the original figure. |
+| Multi-image composition | All placements remain distinct and supported membership is preserved. |
+| Vector-only diagram | Painted paths and text form a supported composition without raster evidence. |
+| Mixed raster/vector diagram | Each modality is retained and component membership matches visual evidence. |
+| Embedded text | Text characters and grouping survive; role assignment is independently supported. |
+| Panel/subfigure structure | Panel boundaries, markers, and component membership agree with the original page. |
+| Shared component | The component is represented once with supported relationships to each applicable panel. |
+| Connector endpoints | Geometric endpoint relationships are correct; no nearest-neighbor false connection is introduced. |
+| Arrow-like shape | Primitive geometry and any supported direction evidence are preserved without semantic overclaim. |
+| Clipping/group structure | Clip/group records are not mistaken for visible components or discarded when they affect appearance. |
+| Text outlined as paths | Vector evidence remains available without invented character identity. |
+| Table containing symbols | Table ownership and cell associations are preserved; no false figure promotion occurs. |
+| Dense chart | Spatial organization and repeated structures survive without flattening or unsupported figure classification. |
+| Detached annotation | Membership is supported or remains unresolved; no forced attachment. |
+| Overlapping components | Original geometry and competing memberships remain recoverable. |
+| Incomplete image payload | Missing payload is explicit and composition completeness is downgraded appropriately. |
+| Round-trip persistence | Component identities, source links, geometry, relationships, alternatives, and dispositions survive serialization/reload. |
+
+Measure separately:
+
+- source-observation coverage by modality;
+- component segmentation precision and recall against independent visual adjudication;
+- component-to-region and component-to-panel membership precision;
+- connector/relationship precision and unresolved rate;
+- panel/subfigure boundary and ordering fidelity;
+- duplicate component and lost-observation rates;
+- text-to-component association accuracy;
+- shared-component representation fidelity;
+- false composition rate for tables, page furniture, and unrelated nearby content;
+- preservation of unresolved alternatives and source provenance.
+
+A plausible diagram rendering or a count of expected component types is not sufficient evidence of correct composition.
+
+## 8. Resolved decisions and explicit deferrals
+
+| Question | Decision | Disposition |
+|---|---|---|
+| Does one figure equal one image? | No. Preserve raster, vector, text, and mixed components independently. | Required now |
+| Are all paths separate semantic components? | No. Preserve primitives and group only with evidence. | Required now |
+| Can proximity establish membership? | No. It is one contextual signal and cannot establish membership alone. | Required now |
+| How are subfigures handled? | Preserve explicit panel/subfigure boundaries and shared components; do not force a simple tree. | Required now |
+| How are labels handled? | Preserve text source identity and assess internal label relationships; external captions/references belong to SD-16. | Required now |
+| How are mathematical structures handled? | Retain references to the owning PD-05–PD-09 structures. | Required now |
+| How are arrows/connectors interpreted? | Preserve vector geometry and supported endpoint relations; semantic meaning is not inferred from shape alone. | Required now |
+| Can tables be promoted to figures due to graphics? | No. Preserve SD-10–SD-12 ownership and shared evidence. | Required now |
+| What if composition is ambiguous? | Preserve partial support or unresolved alternatives; do not fabricate a definitive grouping. | Required now |
+
+**Deferred**
+
+- Automatic domain-specific interpretation of diagrams, flowcharts, circuit schematics, chemical mechanisms, and physical free-body diagrams. Trigger: a separately approved semantic-recognition requirement with an independent domain oracle.
+- General-purpose visual segmentation of arbitrary raster pixels into semantic objects. Trigger: a demonstrated source case where source-native observations are insufficient and a visual segmentation consumer is approved.
+- Automatic graph inference from all connector-like paths. Trigger: a concrete diagram family with explicit endpoint and relationship rules.
+- Animation or temporal interpretation of multi-panel figures. Trigger: an actual source format and consumer requiring temporal semantics.
+- Generalized 3D scene reconstruction. Trigger: a concrete supported PDF representation and a consumer requirement.
+
+These deferrals do not permit flattening the source figure, losing component identity, or promoting an uncertain composition to a complete one.
+
+## 9. Dependencies
+
+- PD-00 page geometry and coordinate context.
+- PD-01 / PD-23 character and font evidence.
+- PD-02–PD-04 text ordering and geometry.
+- PD-05–PD-09 mathematical/scientific structures embedded in figures.
+- SD-10–SD-12 table-region and cell ownership.
+- SD-13 image and figure region identification.
+- SD-14 image payload and source representation.
+- PD-16 / SD-16 caption, label, and prose-reference relationships.
+- PD-17 / SD-17 vector drawing reconstruction.
+- PD-18 page-level spatial organization.
+- PD-20–PD-22 ambiguity, provenance, and completeness.
+
+## 10. Change history
+
+- **2026-12-06:** Initial solution design based on PyMuPDF 2.2 / MuPDF 1.28.6 artifacts and the independent fixture descriptions. Established modality-preserving components, evidence-backed grouping, panels/subfigures, embedded text, connector relationships, table/math ownership boundaries, and explicit partial/unresolved composition outcomes.
