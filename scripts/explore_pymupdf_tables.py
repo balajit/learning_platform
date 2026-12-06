@@ -369,30 +369,62 @@ def build_attempts(
 
 
 def capture_layout_analysis(document: fitz.Document, page_numbers: list[int]) -> dict[str, Any]:
-    """Capture PyMuPDF 2.2's document-level layout analysis as a derived view."""
+    """Capture PyMuPDF 2.2 layout JSON and Markdown page-box projections."""
+    result: dict[str, Any] = {
+        "status": "AVAILABLE",
+        "pages_requested_zero_based": page_numbers,
+        "interpretation": (
+            "Derived layout-analysis output; candidate classes, reading order, "
+            "and geometry are not independent source observations or semantic proof."
+        ),
+    }
+
     try:
         serialized = document.to_json(
             pages=page_numbers,
             use_ocr=False,
             show_progress=False,
         )
-        return {
+        result["json"] = {
             "status": "AVAILABLE",
-            "api": "Document.to_json",
-            "pages_requested_zero_based": page_numbers,
             "value": json.loads(serialized),
-            "interpretation": (
-                "Derived layout-analysis output; candidate classes and geometry "
-                "are not independent source observations or semantic proof."
-            ),
         }
     except Exception as exc:
-        return {
+        result["json"] = {
             "status": "FAILED",
-            "api": "Document.to_json",
             "error": f"{type(exc).__name__}: {exc}",
             "traceback": traceback.format_exc(),
         }
+
+    try:
+        page_chunks = document.to_markdown(
+            pages=page_numbers,
+            page_chunks=True,
+            show_progress=False,
+            use_ocr=False,
+            write_images=False,
+            table_output="html",
+        )
+        result["markdown_page_chunks"] = {
+            "status": "AVAILABLE",
+            "value": json_safe(page_chunks),
+        }
+    except Exception as exc:
+        result["markdown_page_chunks"] = {
+            "status": "FAILED",
+            "error": f"{type(exc).__name__}: {exc}",
+            "traceback": traceback.format_exc(),
+        }
+
+    result["status"] = (
+        "AVAILABLE"
+        if any(
+            item["status"] == "AVAILABLE"
+            for item in (result["json"], result["markdown_page_chunks"])
+        )
+        else "FAILED"
+    )
+    return result
 
 
 def capture_source_context(page: fitz.Page) -> dict[str, Any]:
