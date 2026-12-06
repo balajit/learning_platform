@@ -901,3 +901,24 @@ Periodic-chart orientation is resolved at the design level from structured obser
 The remaining SD-10 items are source-evidence qualification, not open design questions: independently adjudicate source inventory/recall; visually settle Table JJ and Table KK outer edges and the periodic chart grouping/transcription; then validate any separately authorized implementation. See the updated SD-10 design §§7, 9.10–9.13 and adversarial review §§7–9.
 
 **Disposition:** SD-10 SOLUTIONING COMPLETE; SOURCE VISUAL QUALIFICATION PARTIAL/OPEN; IMPLEMENTATION NOT AUTHORIZED.
+
+
+## 2026-12-06 — SD-10 / SD-11 combined capture-to-evidence solution completed
+
+**Solution artifact:** `docs/chatgpt/ideas/solutions/SD-11-pymupdf-capture-api-and-flags.md` §12  
+**Reconciled design:** `docs/chatgpt/ideas/solutions/sd-10-table-detection-and-boundary-reconstruction.md` §§9.10–9.13  
+**Evidence review:** `docs/chatgpt/ideas/solutions/sd-10-adversarial-evidence-review-20261206.md`
+
+The combined design now specifies one immutable PyMuPDF source capture and a traceable hand-off into SD-10 boundary adjudication and the existing specialist pipeline. It resolves the interface between:
+- immutable page-space coordinates, page rotation, and evidence-derived component-local orientation frames;
+- logical table/chart entities and one-or-more discontiguous page-local region components;
+- per-component/per-edge support records referencing original drawing, text, and image-placement observations;
+- native baseline/alternate/derived/parameter-probe attempt provenance and independent source inventory;
+- explicit conflict/abstention, source-review dispositions, and ownership boundaries with PD-11/12/16/17/18/19/20–22;
+- capture/archive/reload and complete scan-to-emit behavioral qualification.
+
+The periodic-chart example is specified as one logical chart with two page-space components, interpreted through its local orientation and explicit labels/sequence. No whitespace-spanning source boundary is introduced. Candidate bboxes and detector agreement are not independent boundary evidence.
+
+**Qualification remains separate from solutioning:** the seven-document SD-10 review did not render the original PDFs. Table JJ's lower/right boundary, Table KK's unruled outer boundary, and the periodic chart's full visual grouping/transcription remain open visual-adjudication items. Implementation, tests, dependency changes, OCR expansion, and runtime changes remain unauthorized. The combined design adds SD11-AC-10 through SD11-AC-16 to the existing SD11-AC-01 through SD11-AC-09 and preserves EC-09 end-to-end qualification.
+
+**Disposition:** SD-10 / SD-11 SOLUTIONING COMPLETE; SOURCE VISUAL QUALIFICATION PARTIAL/OPEN; IMPLEMENTATION NOT AUTHORIZED.
