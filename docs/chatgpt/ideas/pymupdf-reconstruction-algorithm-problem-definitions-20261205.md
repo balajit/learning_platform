@@ -434,7 +434,7 @@ Establish when continuity is supported by source evidence and when it remains un
 | Scope | Classification and preservation of directly observed facts, reliably reconstructed relationships, tentative interpretations, and unresolved relationships. |
 | Out of scope | Converting uncertainty into asserted or invented structure. |
 | Dependencies | To be identified during investigation. |
-| Status | Not investigated |
+| Status | Solution design complete; empirical calibration and source-case qualification remain open |
 
 #### Problem definition
 
