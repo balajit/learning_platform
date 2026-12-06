@@ -76,7 +76,7 @@ Framework references:
 
 ### 2.1 Version constraint
 
-This solution targets the PyMuPDF 2.2 `find_tables()` API, including `use_layout`, `union`, and `refine`. Record the exact runtime version and effective arguments for every attempt; observations from other versions are version-specific evidence and must not be treated as behaviorally interchangeable.
+This solution targets the PyMuPDF 2.2 find_tables() behavior. The use_layout, union, and refine arguments were already introduced in PyMuPDF 1.28.2; they are not 2.2-only capabilities ([1.28.2 change log](https://pymupdf.readthedocs.io/en/latest/changes.html)). The seven-page 1.28.2 and 2.2 artifacts now permit a matched comparison of the default and pure-line paths. Record the exact runtime version and effective arguments for every attempt: identical arguments do not guarantee identical results across versions.
 
 ## 3. Detection and boundary algorithm
 
@@ -391,7 +391,7 @@ The minimum evidence record for each edge is: component ID; edge ID and local ax
 
 ### 9.14 PyMuPDF 2.2 focused-run findings — 2026-12-06
 
-Seven focused artifacts were captured with PyMuPDF 2.2 / MuPDF 1.28.6, Python 3.13.15, on macOS 27.2.1 arm64. Each artifact contains one selected page, six `find_tables()` attempts (default layout-gated, explicit layout-enabled lines, pure lines, pure lines + refine, layout+line union, and union + refine), `Document.to_json()` and `Document.to_markdown(page_chunks=True)` outputs. OCR was disabled. All 42 table attempts and both layout serializers per page completed successfully. These are observed results from this fixture set, not a universal recall/precision measurement or a 1.28.2-versus-2.2 comparison.
+Seven focused artifacts were captured with PyMuPDF 2.2 / MuPDF 1.28.6, Python 3.13.15, on macOS 27.2.1 arm64. Each artifact contains one selected page, six find_tables() attempts (default layout-gated, explicit layout-enabled lines, pure lines, pure lines + refine, layout+line union, and union + refine), Document.to_json() and Document.to_markdown(page_chunks=True) outputs. OCR was disabled. All 42 table attempts and both layout serializers per page completed successfully. The matched 1.28.2 comparison is recorded in §9.15; these seven pages are not a universal recall/precision measurement.
 
 | Fixture | Layout-gated `find_tables` | Pure lines (`use_layout=False`) | `union=True` | Material observation |
 |---|---:|---:|---:|---|
@@ -403,9 +403,9 @@ Seven focused artifacts were captured with PyMuPDF 2.2 / MuPDF 1.28.6, Python 3.
 | `t_periodic` | 1 | 2 | 2 | Layout-gated detection returns the main 18×7 grid but misses the detached 14×2 component. Pure lines and union return both components. `to_json()` represents the main region as an 18×2 table, not the 18×7 grid returned by `find_tables()`. This reinforces the SD-10 region-set and orientation-local-frame rules; no whitespace-spanning envelope is justified. |
 | `t_quantities` | 1 | 0 | 0 | Layout-gated detection returns a 39×8 candidate; `to_json()` describes the table as 40×5. Pure lines and union return no table. Layout analysis therefore contributes candidate coverage that pure line detection misses, while the competing dimensions require topology adjudication. |
 
-Across these seven pages, the default/layout-enabled attempts returned five candidates in total, versus nine from pure lines and nine from union. These totals are candidate counts only; they are not precision/recall scores. `union=True` did not simply duplicate the pure-line result: it changed the Table M/N/O/P segmentation on A2 page 9 and recovered the detached periodic-table component, while still producing the Bigler/equations false positives.
+Across these seven pages, the default/layout-enabled attempts returned five candidates in total, versus nine from pure lines and nine from union. These totals are candidate counts only; they are not precision/recall scores. In this focused run, union=True returned the same candidate count, bounds, and row/column dimensions as pure lines on all seven pages. It did not add or split a candidate on these fixtures. The flattened Table.cells ordering differs between union and pure-line results on A2 page 9, A2 page 19, and the periodic chart; this is a projection-order difference, not evidence of additional table candidates or independent confirmation.
 
-**Refinement is materially non-neutral.** In these artifacts, `refine=True` changes A2 page 9's Table N from 4×3 to 14×6, A2 page 19's Table LL from 10×2 to 23×3, and the periodic components from 18×7 + 14×2 to 19×14 + 20×4. The periodic refined extraction preview contains visibly damaged element strings (for example, `Er rbium` and `Fm rmium`). These are clear reasons to preserve pre-refine and post-refine structures and independently verify cell geometry and content; refinement must never be accepted solely because it creates a denser grid.
+**Refinement is materially non-neutral.** In both the 1.28.2 and 2.2 pure-line artifacts, refine=True changes A2 page 9's Table N from 4×3 to 14×6, A2 page 19's Table LL from 10×2 to 23×3, and the periodic components from 18×7 + 14×2 to 19×14 + 20×4. The periodic refined extraction contains damaged element strings (for example, Er rbium and Fm rmium) in both versions. Preserve pre-refine and post-refine structures and independently verify cell geometry and content; refinement must never be accepted solely because it creates a denser grid.
 
 **Layout serializers are separate derived views.** `Document.to_json()` exposes page boxes with unrounded floating-point coordinates and type-specific data such as table cells/extraction, text lines/spans and classes including `text`, `picture`, `table`, `formula`, `list-item`, headers and footers. `Document.to_markdown(page_chunks=True)` returns Markdown text plus page boxes whose `bbox` is rounded and whose `pos` indexes the corresponding substring in that page's Markdown. In the observed artifacts, the two serializers disagree on region classification (notably A2 page 9, Bigler and equations). Preserve both outputs with their own API/configuration provenance; do not reconcile by majority vote or treat their classifications as source semantics.
 
@@ -418,11 +418,54 @@ Across these seven pages, the default/layout-enabled attempts returned five cand
 - For A2 page 19, keep JJ, KK and LL as separate source-inventory entries pending visual adjudication. The 2.2 page-spanning candidate is an over-merge hypothesis, not evidence that they are one table.
 - Preserve pre-refine topology as well as every refined variant. Refinement can alter row/column counts sharply and can degrade text grouping.
 
-**Qualification boundary:** the seven artifacts establish that the 2.2 APIs execute and expose materially different candidate/layout views on these fixtures. They do not establish a same-script 1.28.2 comparison, corpus-wide capability, visual boundary closure, correct content-to-cell ownership, performance, or EC-09 scan-to-emit behavior. Table JJ/KK and periodic visual adjudication remain open. See SD-11 §21 for the cross-fixture analysis and remaining CAP actions.
+**Qualification boundary:** the matched version comparison in §9.15 establishes the behavior of the captured common attempts on these seven pages only. It does not establish corpus-wide capability, visual boundary closure, correct content-to-cell ownership, or performance. Table JJ/KK, the periodic chart's local-frame interpretation, and all material outer-edge disputes remain open pending direct visual adjudication.
+
+
+### 9.15 Matched PyMuPDF 1.28.2 and 2.2 comparison — 2026-12-06
+
+The earlier 1.28.2 artifacts contain the full documented-argument exploration; the 2.2 artifacts contain a focused comparison. They are not identical probe matrices, so only shared attempts are compared.
+
+**Capture comparability**
+- Both captures cover the same seven one-page source PDFs, with the same source filenames and the same page rectangles, page rotation values, and captured text/word/drawing/image counts.
+- Both were captured with Python 3.13.15 on macOS 27.2.1 arm64.
+- The earlier capture reports PyMuPDF 1.28.2 / MuPDF 1.28.2 and 57 attempts per page (49 succeeded; eight were skipped because caller-supplied explicit coordinates were not provided). It includes strategy aliases, independent vertical/horizontal strategy combinations, documented-default tolerance probes, and drawing-path reuse.
+- The focused capture reports PyMuPDF 2.2 / MuPDF 1.28.6 and six attempts per page: default layout-gated, explicit layout-enabled lines, pure lines, pure lines + refine, layout/line union, and union + refine. It additionally captures Document.to_json() and Document.to_markdown(page_chunks=True) with OCR disabled. It does not run the full text/strict/mixed-strategy/tolerance/path-reuse matrix.
+- All seven pages report page rotation 0. The periodic chart is a component-local orientation case, not a page-rotation test. No conclusion about non-zero /Rotate, crop-box transforms, skew, or arbitrary rotated tables is qualified by these seven pages.
+
+| Source fixture | Independent source inventory | 1.28.2 default | 2.2 default (use_layout=True) | 2.2 pure lines (use_layout=False) |
+|---|---|---:|---:|---:|
+| a2_p09 | Four conventional tables M, N, O, P | Four candidates | Two candidates: O and P | Four candidates: M, N, O, P |
+| a2_p19 | Three conventional tables JJ, KK, LL | One candidate: LL (10×2) | One broad page-spanning candidate (51×13), over-merging the JJ/KK/LL area | One candidate: LL (10×2) |
+| bigler_p314 | No semantic table | One framed-panel false positive (1×2) | No candidate | Same framed-panel false positive (1×2) |
+| chem_p12 | No semantic table | No candidate | No candidate | No candidate |
+| e_equations | No semantic table | One framed-panel false positive (1×2) | No candidate | Same framed-panel false positive (1×2) |
+| t_periodic | One logical chart with two page-local grid components | Two candidates: 18×7 and 14×2 | One candidate: main 18×7 grid; detached component missed | Two candidates: 18×7 and 14×2 |
+| t_quantities | Table C, described as a five-column table | No candidate | One candidate (39×8) | No candidate |
+| **Total native candidates** | Inventory is not a candidate count | **9** | **5** | **9** |
+
+The source inventory is based on independent human-readable descriptions and remains provisional where the original page image has not been visually adjudicated. Candidate totals are not precision/recall scores. A2 page 19's 2.2 default candidate is one broad result, not three supported table boundaries; t_quantities' 39×8 result does not establish the five-column source topology.
+
+**Matched pure-line equivalence is exact for the captured materialized outputs.** For every one of the seven pages, the 1.28.2 default result and the 2.2 strategy=lines, use_layout=False result match across all materialized table fields: bbox, row_count, col_count, cells, rows, header, extract, to_markdown, placements, header_rows, section_rows, and to_html. The 1.28.2 explicit use_layout=True and use_layout=False attempts also match its default result on all seven pages. This is a fixture-bounded observation, not a compatibility guarantee.
+
+**The 2.2 default is the material behavior change.** Its layout-gated default suppresses the Bigler and equations framed-panel false positives, but also misses Tables M/N on A2 page 9 and the detached periodic-table component, and it produces an over-merged page-spanning candidate on A2 page 19. It does identify a candidate for Table C on t_quantities, which the line-based attempts miss. Therefore the 2.2 default is neither a universal improvement nor a safe replacement for retaining the pure-line result. Preserve both as distinct attempts when the source evidence motivates comparison.
+
+**Union does not provide an independent vote in this sample.** In 1.28.2, union=True preserves the default candidate count, bounds, and row/column dimensions on all seven pages. In 2.2, union preserves the pure-line candidate count, bounds, and row/column dimensions on all seven pages. In both captures, the flattened Table.cells sequence changes for some pages even when the row-oriented topology does not. Treat union as a derived attempt and preserve each returned projection; do not count it as independent source confirmation.
+
+**Refinement is available in both versions and produces the same captured pure-line topology.** The 1.28.2 and 2.2 refined results match across the materialized fields listed above. The observed changes are:
+- A2 page 9, Table N: 4×3 becomes 14×6.
+- A2 page 19, Table LL: 10×2 becomes 23×3.
+- Periodic chart: 18×7 + 14×2 becomes 19×14 + 20×4.
+- The periodic refined extraction contains Er rbium and Fm rmium in both versions; the defect is not specific to the 2.2 focused capture.
+
+The full 1.28.2 matrix adds useful negative evidence but does not authorize exhaustive probing as a normal procedure. Its text strategy returns a single page-wide candidate on all seven pages. On A2 page 19, vertical_strategy=text, horizontal_strategy=lines returns two broad candidates, not the three independently described tables JJ, KK, and LL. On t_quantities, that mixed strategy returns a 42×5 candidate, a plausible alternate topology because the source description identifies five columns; it is not accepted without edge and cell-boundary adjudication. The 2.2 focused capture did not run these mixed strategies, so no 2.2 equivalence claim is made for them.
+
+**Release-note constraints.** PyMuPDF 1.28.2 introduced use_layout, union, and refine. PyMuPDF 2.2 records fixes for a phantom row from an opaque white fill/stroke rectangle under lines_strict (#5175), decimal-point corruption in Table.extract() from a 2.0 regression (#5198), and mutation of Table.header.names by Table.to_pandas() (#5241) ([2.2 change log](https://pymupdf.readthedocs.io/en/latest/changes.html)). The focused 2.2 artifacts do not exercise lines_strict or to_pandas(). The common pure-line extraction outputs match 1.28.2 on these seven pages, so the decimal-point fix is not independently demonstrated by this comparison. Keep these release-note cases as targeted regression requirements; do not report them as verified by the present artifacts.
+
+**Design decision:** the mandatory baseline is the default find_tables() call for the selected runtime, recorded with its exact version and arguments. A pure-line attempt, layout/line union, text/mixed strategy, or refinement is a separate hypothesis and is permitted only when an independent source observation identifies the suspected miss or degradation. Never silently substitute a result from another version or strategy. For each source component, preserve the candidate alternatives and let the edge/topology evidence rules—not candidate count, regularity, or version recency—determine disposition.
 
 ## 10. Change history
 
 - **2026-12-05:** Initial proposed SD-10 design; native capability inventory and boundary-evidence responsibilities defined.
 - **2026-12-06:** Amended after the seven-document adversarial evidence review. Added independent source inventory, per-edge support, image-placement comparison, discontiguous logical-region handling, attempt-family provenance, review-only adjudication labels, caption/grid separation, and required visual abstention for unresolved edges.
 - **2026-12-06:** Completed the solution rules for component-local orientation, page-space immutability, region-set ownership, per-component boundary support, and the bounded adjudication procedure. Periodic-chart orientation is specified as a local-frame mapping; direct visual qualification remains outstanding. No production implementation authorized.
-- **2026-12-06:** Added the first PyMuPDF 2.2 focused-run evidence (§9.14), including layout-gated versus pure-line/union candidate differences, serializer classification disagreements, over-merge/false-positive cases, and refine-induced topology changes. Qualification remains partial/open.
+- **2026-12-06:** Added matched 1.28.2/2.2 evidence (§9.15), corrected the union interpretation, established exact pure-line and refined-output equivalence across the seven captured pages, and documented the 2.2 layout-gated default's precision/recall trade-offs. Visual boundary qualification remains open.
