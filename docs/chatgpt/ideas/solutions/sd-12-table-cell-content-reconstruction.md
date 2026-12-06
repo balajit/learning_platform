@@ -53,7 +53,7 @@ Neither the native extraction string nor geometric overlap alone proves that all
 - **PD-18:** page-level spatial organization and relationships outside a cell's internal content.
 - **PD-20–PD-22:** ambiguity, provenance, and completeness evidence.
 
-SD-12 composes and associates the owning content structures. It does not recreate their recognition rules, infer cell topology, or assign semantic meaning to table values.
+SD-12 composes and associates the owning content structures. It does not recreate their recognition rules, infer cell topology, or assign semantic meaning to table values. A table-like component that SD-15 establishes as graph-internal remains faithfully represented here as source-backed cell content when cell reconstruction is required; SD-12 does not decide whether that content is emitted as an independent table. The graph-data association and the decision not to duplicate the same grid as a top-level table belong to the graph/figure composition and document-output relationship, and must never delete or mutate the source cell observations.
 
 ## 2. Available observations and constraints
 
