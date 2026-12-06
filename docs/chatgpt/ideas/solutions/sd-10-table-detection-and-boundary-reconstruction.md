@@ -291,7 +291,7 @@ For source-review records, additionally distinguish:
 - `SOURCE_TABLE_MISSED`;
 - `SOURCE_BOUNDARY_UNRESOLVED`.
 
-These are review dispositions, not new CanonicalDocument enum values. `NO_TABLE_IDENTIFIED` continues to mean only that a particular native attempt returned no candidate; it never means `SOURCE_TABLE_ABSENT`.
+These are review dispositions, not native detector outcomes or runtime enumeration values. `NO_TABLE_IDENTIFIED` continues to mean only that a particular native attempt returned no candidate; it never means `SOURCE_TABLE_ABSENT`.
 
 ### 9.7 Titles and labels remain separate from data-grid boundaries
 
