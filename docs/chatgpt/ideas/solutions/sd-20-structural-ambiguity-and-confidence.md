@@ -194,9 +194,9 @@ Use the following controlled levels when a probability is unavailable or inappro
 
 These are epistemic dispositions, not probability bands. Do not map them to percentages without empirical calibration.
 
-### 4.3 Decision dispositions
+### 4.3 PD-20 assessment dispositions
 
-The evidence level and the operational disposition are related but distinct.
+The evidence level and the PD-20 claim-assessment disposition are related but distinct. These labels describe whether a particular reconstruction claim is supported; they do not introduce a second canonical source-disposition vocabulary or replace the Canonical Document Contract v1 §9.
 
 | Disposition | Meaning | Output behavior |
 |---|---|---|
@@ -209,7 +209,23 @@ The evidence level and the operational disposition are related but distinct.
 
 Abstention is a successful correctness outcome when the source does not justify a unique reconstruction. It is not a pipeline failure and must not be converted into an empty-but-successful claim.
 
-### 4.4 Criticality-aware decisions
+### 4.4 Mapping to the canonical source-disposition contract
+
+PD-20 assesses claims; the Canonical Document Contract records the disposition of source evidence. Keep the two dimensions separate and map them explicitly:
+
+| PD-20 claim assessment | Canonical source disposition | Constraint |
+|---|---|---|
+| ACCEPTED | represented (or transformed when an explicit recorded transformation applies) | The claim is accepted; source accounting still requires the contract's authoritative target and provenance |
+| ACCEPTED_WITH_QUALIFICATION | represented / transformed, with a scoped finding or qualification | Do not create a new source-disposition status solely for confidence |
+| ALTERNATIVES_PRESERVED | unresolved | Preserve competing interpretations and evidence references |
+| ABSTAINED | unresolved when captured evidence is ambiguous; unsupported only when the capability is not supported | Abstention reason must distinguish ambiguity from capability limitation |
+| REVIEW_REQUIRED | unresolved | Review is a workflow action, not a new terminal source disposition |
+| UNAVAILABLE | unavailable | Record which source or evidence could not be accessed |
+
+The existing canonical contract's distinctions among represented, transformed, excluded, unsupported, unresolved, failed/extraction_failure, absent, unavailable, and not_applicable remain authoritative. PD-20 must not collapse or rename them.
+
+
+### 4.5 Criticality-aware decisions
 
 Thresholds must reflect the consequence of a wrong structural assertion. Examples of high-impact claims include:
 - a digit, sign, decimal point, unit, or exponent in a scientific or financial value;
@@ -431,7 +447,7 @@ Abstention must preserve source observations, alternatives, and reason codes. It
 
 ## 10. Required conceptual record
 
-The following is a conceptual contract, not an implementation schema. Exact field names and serialization are owned by the relevant document contract.
+The following is a claim-assessment checklist, not a new implementation schema or parallel provenance model. Reuse the Canonical Document Contract v1's existing SourceReference, TextTransformation, TransformationRecord, SpanProvenance, archive/page outcomes, and CompletenessReport wherever they already preserve the required facts. Add only decision-specific rationale, alternatives, evidence dependency, and assessment details that cannot be recovered from those records. Exact field names and serialization remain owned by the canonical document contract.
 
 | Record element | Required information |
 |---|---|
