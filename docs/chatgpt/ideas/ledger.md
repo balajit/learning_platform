@@ -849,3 +849,39 @@ These are initial static classifications, not final verdicts. No tests were run.
 **Revised next step:** enumerate existing PDFs and manifests; map each fixture to tests, source pages/regions, pipeline path, expected-result provenance and assertion level; identify unexercised fixtures and missing behavioral assertions; select a representative qualification subset from the existing corpus. Add or generate a fixture only when a concrete missing source case is demonstrated. Do not presume existing tests are inadequate, and do not rewrite them wholesale.
 
 **Disposition:** EC-08/EC-09 qualification proceeds from the existing corpus. Implementation remains unauthorized.
+
+
+## 2026-12-06 — SD-10 adversarial evidence review
+
+**Scope:** PyMuPDF-native table candidate detection and source-supported boundary evidence for the seven selected PDF fixtures. Repository branch: \`chore/canonical-document-docs-baseline\`. PyMuPDF/MuPDF version in the committed observation and exploration artifacts: 1.28.2.
+
+**Evidence:** \`docs/chatgpt/ideas/solutions/sd-10-adversarial-evidence-review-20261206.md\`; amended design: \`docs/chatgpt/ideas/solutions/sd-10-table-detection-and-boundary-reconstruction.md\` §§9–10. Source PDFs and observations: \`docs/chatgpt/testdata/\`; native exploration: \`artifacts/pymupdf-table-exploration-v2/\`.
+
+### Source inventory recorded
+
+- \`a2_p09.pdf\`: four genuine tables (M, N, O, P).
+- \`a2_p19.pdf\`: three genuine tables (JJ, KK, LL).
+- \`t_quantities.pdf\`: one genuine table (C).
+- \`t_periodic.pdf\`: one structured periodic-table chart represented by two spatially separated grid components.
+- \`e_equations.pdf\`, \`bigler_p314.pdf\`, and \`chem_p12.pdf\`: no semantic tables; their alternate/default candidates include false positives.
+
+The default \`find_tables()\` attempt finds the four \`a2_p09\` tables, Table LL, and both periodic-chart grid components; misses Tables JJ and KK and Table C; and returns false-positive framed-panel candidates on \`e_equations\` and \`bigler_p314\`. The \`text\` strategy returns a page-wide candidate on all seven pages. Mixed strategies also produce false positives and over-merged candidates. See the review document for exact candidate/source bounds and strategy comparisons.
+
+### Recommendation / finding entries
+
+- **SD10-R01 — HIGH / OPEN:** Establish an independent source-table inventory before candidate precision/recall adjudication. Native candidates are not a completeness census; the default attempt misses three genuine conventional tables.
+- **SD10-R02 — HIGH / DESIGN AMENDED; SOURCE ADJUDICATION OPEN:** Define \`BOUNDARY_SUPPORTED\` per edge, with recorded source coordinates and evidence type. Candidate bbox, cell count, extraction text, and regularity are not independent boundary support.
+- **SD10-R03 — HIGH / DESIGN AMENDED:** Include image-placement rectangles in candidate-boundary coverage checks. Table O and Table C contain image placements within table regions; text/drawing-only comparison is incomplete.
+- **SD10-R04 — MEDIUM / DESIGN AMENDED; VISUAL CONFIRMATION OPEN:** Permit one logical table/chart to own multiple discontiguous grid components. The periodic-table chart must not be forced into one whitespace-spanning rectangle or split into unrelated entities.
+- **SD10-R05 — HIGH / DESIGN AMENDED:** Classify native attempts as baseline, alternate, derived, or parameter probe. Paths reuse, union, refinement, aliases, and explicit-default probes are not independent confirmations. Alternate strategies require a source-observation reason.
+- **SD10-R06 — HIGH / OPEN:** Adjudicate the three default false negatives: Tables JJ and KK on \`a2_p19\`, and Table C on \`t_quantities\`. Preserve the partial JJ candidate and over-merged KK/LL candidate as such.
+- **SD10-R07 — MEDIUM / OPEN:** Resolve the periodic-table source-description discrepancy against the original PDF. Captured drawing/text geometry shows 18 horizontal bands by seven columns, group labels down the left, period labels below, and the detached series block to the right; the current description says seven horizontal periods/eighteen vertical groups and rows below.
+- **SD10-R08 — MEDIUM / DESIGN AMENDED:** Keep table-region boundary adjudication separate from row/column/cell topology. Refinement changes topology substantially on Tables N and LL and the periodic chart without changing the native outer bboxes; PD-11 owns topology.
+- **SD10-R09 — HIGH / OPEN:** Render the original PDFs for targeted visual adjudication of unresolved boundaries, particularly Table JJ's lower/right edge, Table KK's unruled outer edge, and the periodic chart's full grouping. The current review inspected structured observation bundles but did not render the original PDFs.
+- **SD10-R10 — MEDIUM / DESIGN AMENDED:** Keep title/caption/axis-label association separate from the data-grid bbox (PD-16/PD-18). A candidate's inclusion or exclusion of a title does not by itself prove a grid-boundary defect.
+
+### Disposition and qualification
+
+The SD-10 design has been amended to incorporate the source-inventory, per-edge evidence, image-placement, discontiguous-region, attempt-provenance, caption/grid, and abstention requirements. The review is source-observation-level evidence, not visual closure: the seven original PDFs were not rendered during this review. No production pipeline source was inspected, no production code or tests were changed, and no tests were run.
+
+**Disposition:** DESIGN AMENDED; SOURCE VISUAL ADJUDICATION OPEN; IMPLEMENTATION NOT AUTHORIZED. Any implementation proposal must be separately bounded and approved.
