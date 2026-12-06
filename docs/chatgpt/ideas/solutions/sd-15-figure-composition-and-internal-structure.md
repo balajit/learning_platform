@@ -155,6 +155,18 @@ SD-15 may preserve text and markers visibly contained within the figure region a
 
 Those associations belong to PD-16 / SD-16. Preserve the nearby text observations and spatial context so SD-16 can evaluate them without requiring SD-15 to pre-judge caption ownership.
 
+### 3.8 Adjudicate composition and retain uncertainty
+
+A composition assessment has one of these dispositions:
+
+| Disposition | Meaning |
+|---|---|
+| **SUPPORTED_COMPOSITION** | The component grouping and material internal relationships are supported by source observations and visual comparison. |
+| **PARTIALLY_SUPPORTED_COMPOSITION** | Some component groupings are supported, but one or more material memberships or relationships remain unresolved. |
+| **UNRESOLVED_COMPOSITION** | Available evidence does not establish a reliable internal organization; preserve source components and competing alternatives without asserting a definitive composition. |
+
+A composition may be partially supported even when the overall figure region is accepted. Component identity, component membership, panel membership, and semantic role are separately assessed claims.
+
 ### 3.9 Associate chart data with its graph without duplicating table output
 
 **Purpose:** Preserve data that is visibly or structurally presented as part of a graph while making the graph the primary emitted representation. A chart-associated data grid is not automatically an independent document table.
@@ -199,18 +211,6 @@ Proximity, matching numbers, or a shared page region alone is insufficient. Pres
 | `GRAPH_DATA_UNAVAILABLE` | The graph is present, but no source-backed dataset can be recovered from available PDF observations or embedded source objects. |
 
 This association is not a claim that the recovered dataset exactly reproduces every plotted pixel. Plot geometry, axis transforms, interpolation, error bars, uncertainty bands, and visual styling remain source-backed graph observations. Data extraction and visual graph reconstruction must be validated independently.
-
-### 3.8 Adjudicate composition and retain uncertainty
-
-A composition assessment has one of these dispositions:
-
-| Disposition | Meaning |
-|---|---|
-| **SUPPORTED_COMPOSITION** | The component grouping and material internal relationships are supported by source observations and visual comparison. |
-| **PARTIALLY_SUPPORTED_COMPOSITION** | Some component groupings are supported, but one or more material memberships or relationships remain unresolved. |
-| **UNRESOLVED_COMPOSITION** | Available evidence does not establish a reliable internal organization; preserve source components and competing alternatives without asserting a definitive composition. |
-
-A composition may be partially supported even when the overall figure region is accepted. Component identity, component membership, panel membership, and semantic role are separately assessed claims.
 
 ## 4. Difficult cases and required handling
 
@@ -366,4 +366,4 @@ These deferrals do not permit flattening the source figure, losing component ide
 
 ## 10. Change history
 
-- **2026-12-06:** Initial solution design based on PyMuPDF 2.2 / MuPDF 1.28.6 artifacts and the independent fixture descriptions. Established modality-preserving components, evidence-backed grouping, panels/subfigures, embedded text, connector relationships, table/math ownership boundaries, and explicit partial/unresolved composition outcomes.
+- **2026-12-06:** Initial solution design based on PyMuPDF 2.2 / MuPDF 1.28.6 artifacts and the independent fixture descriptions. Established modality-preserving components, evidence-backed grouping, panels/subfigures, embedded text, connector relationships, table/math ownership boundaries, and explicit partial/unresolved composition outcomes.\n- **2026-12-06:** Added graph-data association, distinction between graph-internal data grids and independent tables, non-duplicative output requirements, and explicit evidence/qualification limitations.
