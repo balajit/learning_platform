@@ -269,11 +269,6 @@ def build_attempts(
     strategies = ("lines", "lines_strict", "text")
     for vertical in strategies:
         for horizontal in strategies:
-            missing = []
-            if vertical == "explicit" and (not vertical_lines or len(vertical_lines) < 2):
-                missing.append("at least two --vertical-lines-json coordinates")
-            if horizontal == "explicit" and (not horizontal_lines or len(horizontal_lines) < 2):
-                missing.append("at least two --horizontal-lines-json coordinates")
             kwargs: dict[str, Any] = {
                 "vertical_strategy": vertical,
                 "horizontal_strategy": horizontal,
@@ -284,11 +279,8 @@ def build_attempts(
             if horizontal_lines is not None:
                 kwargs["horizontal_lines"] = horizontal_lines
             suffix = f"vertical_{vertical}_horizontal_{horizontal}"
-            if missing:
-                add(suffix, kwargs, "; ".join(missing))
-            else:
-                add(suffix, kwargs)
-                add(f"{suffix}_refined", {**kwargs, "refine": True})
+            add(suffix, kwargs)
+            add(f"{suffix}_refined", {**kwargs, "refine": True})
 
     # Exercise the documented scalar tolerance parameters at their documented
     # defaults, then exercise the independent X/Y overrides. No invented values
@@ -357,13 +349,6 @@ def build_attempts(
     add("paths_reuse", {"_use_paths": True, "use_layout": False})
     add("paths_reuse_refined",
         {"_use_paths": True, "use_layout": False, "refine": True})
-
-    # In 2.2 union fuses layout table grids with line-based candidates. Keep
-    # it isolated from strategy/tolerance probes so its distinct provenance is
-    # visible in the output.
-    add("layout_line_union", {"union": True, "use_layout": True})
-    add("layout_line_union_refined",
-        {"union": True, "use_layout": True, "refine": True})
 
     return attempts
 
