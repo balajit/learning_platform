@@ -52,11 +52,10 @@ SD-11 must not reconstruct cell text or decide the semantic meaning of a header.
 | `Table.rows` | Ordered row objects; each row exposes a bounding box and its cells. |
 | `Table.cells` | Cell bounding boxes; entries may be `None`. |
 | `Table.header` | Header bounding box, per-column header cell bounds, names, and `external` state. |
-| `Table.placements` | When populated by refinement, a row-major SpanCell structure with cell bounds, text projection, colspan, rowspan, and tag. Row widths may vary because spanning cells occupy multiple slots. Preserve it as a separate derived topology view. |
-| `Table.header_rows` / `section_rows` | Native refined structural annotations. Preserve exact values and provenance; they are not semantic proof of heading or section meaning. |
+| Refined `placements`, `header_rows`, `section_rows` | Optional refine-derived attributes observed in both captures but not listed in the documented public Table attribute contract. When available, placements is a row-major SpanCell structure with bounds, text projection, colspan, rowspan, and tag; row widths may vary. Preserve each field and its availability state, but do not make these attributes prerequisites or assume they are stable across versions. |
 | `find_tables(refine=True)` | Optional native grid refinement using page text and background shading; can split merged rows/columns and reconstruct merged cells and header/span placements. |
 | `find_tables(union=True)` | Optional fusion of layout-analyzer grids and line-based candidates. Its output is a derived attempt, not independent source confirmation. |
-| `Table.to_html()` / `to_markdown()` | Convenience projections. Preserve when useful, but do not use as canonical slot topology or infer source semantics from markup. |
+| `Table.to_markdown()` and observed `to_html()` | Convenience projections. Preserve when available, but do not use as canonical slot topology or infer source semantics from markup. `to_html()` is captured as an optional observed method, not assumed as part of the documented public Table contract. |
 
 Framework reference: [PyMuPDF Page API — Tables and Related Classes](https://pymupdf.readthedocs.io/en/latest/page.html).
 
@@ -74,7 +73,7 @@ For each SD-10 table candidate and each native detection attempt:
 4. Preserve each row's ordered cell-slot array, including every `None` entry at its original row/column position. This is the positional slot view.
 5. Preserve the native `Table.cells` sequence separately. It may be a compact list of non-null rectangles and its ordering is not a stable row/column index; never reconstruct slot positions from this sequence.
 6. Preserve header bounds, header cell bounds, names, and `external` state, plus header_rows and section_rows when exposed.
-7. Preserve refined placements independently when populated, including row widths and each SpanCell's bbox, colspan, rowspan, tag, status, and text projection. Do not overwrite rows or Table.cells with placements.
+7. Preserve refined placements independently when populated, including row widths and each SpanCell's bbox, colspan, rowspan, tag, status, and text projection. Also preserve header_rows and section_rows when exposed. Record AVAILABLE, NOT_POPULATED, UNAVAILABLE, and FAILED distinctly; do not treat an absent optional attribute as an empty structure. Do not overwrite rows or Table.cells with placements.
 8. Preserve the exact PyMuPDF version, arguments, and relationship to the SD-10 candidate.
 
 Materialize the result while the owning Page is valid. Do not retain live TableFinder/Table objects as the canonical representation.
@@ -89,7 +88,7 @@ When `refine=True` is evaluated:
 - Preserve differences in row slot arrays, Table.cells ordering, header metadata, None slots, and explicit span attributes.
 - Do not overwrite the baseline or assume the refined result is correct merely because it is more regular. Refinement can increase row/column counts while damaging text grouping.
 
-Likewise, topology from `union=True` remains attributable to the union attempt. Do not silently merge its cells into another attempt's grid.
+Likewise, topology from `union=True` remains attributable to the union attempt. Do not silently merge its cells into another attempt's grid. The public Page/Table API reference documents bbox, cells, rows, counts, header, extract, and Markdown/Pandas projections, but does not document placements, header_rows, section_rows, or to_html(); treat those additional fields as optional observed extensions until their public stability is documented ([Page API](https://pymupdf.readthedocs.io/en/latest/page.html)).
 
 ### 3.3 Interpret cell slots conservatively
 
