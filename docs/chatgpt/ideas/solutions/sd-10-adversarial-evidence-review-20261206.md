@@ -3,7 +3,7 @@
 > **Review date:** 2026-12-06  
 > **Branch:** `chore/canonical-document-docs-baseline`  
 > **Scope:** PyMuPDF-native table discovery and source-supported boundaries across the seven selected PDF fixtures.  
-> **Disposition:** Evidence review complete at the structured-observation level; SD-10 amended. Production implementation remains unauthorized.
+> **Disposition:** Evidence review complete at the structured-observation level; SD-10 solution rules completed and amended. Source-specific visual adjudication and production implementation qualification remain separate. Production implementation remains unauthorized.
 
 ## 1. Executive assessment
 
@@ -302,7 +302,7 @@ Use `Page.get_pixmap()` for targeted visual adjudication when structured observa
 **Still unresolved:**
 - Exact visual closure of Table JJ's lower/right boundary.
 - Exact unruled outer boundary of Table KK.
-- Visual confirmation of the periodic-table orientation and full chart grouping against the original page.
+- Direct visual confirmation of the periodic-table's full chart grouping and transcription against the original page. The orientation-handling design is now resolved from structured evidence: the page is portrait with rotation 0, while chart-area text directions are approximately (0, -1); a component-local frame is required to reconcile page-space geometry with conventional period/group semantics. This is a design conclusion, not visual qualification.
 - Any image-content question that cannot be answered from placement metadata alone.
 - Final boundary precision after direct rendering of the original PDFs.
 
@@ -312,9 +312,9 @@ These unresolved items do not block the design amendment. They do block claiming
 
 - Inspected: SD-01–SD-10, the seven source-observation bundles, the seven v2 table-exploration JSON artifacts, the test-data README/descriptions, and the relevant idea/recommendation ledgers.
 - Not inspected: `src/learning_platform/pipeline/document` or any other production pipeline implementation for expected behavior.
-- Changed: documentation only—this review, SD-10 design amendments, and the `docs/chatgpt/ideas/ledger.md` tracking entries.
+- Changed: documentation only—this review, SD-10 design amendments, and the `docs/chatgpt/ideas/ledger.md` tracking entries. The SD-10 design now specifies local oriented frames and region-set ownership.
 - Tests: none run.
 - Runtime: no PyMuPDF extraction or rendering was executed in this review; committed observation JSON was inspected.
 - Remaining verification: render the seven original PDFs and adjudicate the unresolved visual boundaries; later implementation validation must be separately authorized and use independently established expectations.
 
-**Disposition:** SD-10 design amended for source inventory, per-edge boundary evidence, image placements, discontiguous chart regions, strategy provenance, and abstention. Implementation remains unauthorized.
+**Disposition:** SD-10 solutioning is complete for source inventory, per-edge boundary evidence, image placements, orientation-aware local frames, discontiguous logical-region sets, strategy provenance, and abstention. The periodic-chart orientation rule is resolved at the design level; visual review is still required to qualify the fixture and correct its human-readable source description. Table JJ/KK disputed outer edges also remain source-visual adjudication work. Implementation remains unauthorized.
