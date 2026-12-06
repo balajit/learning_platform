@@ -4,7 +4,7 @@ Explore PyMuPDF's native table-detection and extraction capabilities.
 
 This is an investigation tool, not a production table detector and not part of
 the learning_platform processing pipeline. It runs a bounded set of documented
-find_tables() API strategy and option combinations and preserves each result independently.
+find_tables() API strategy and option combinations, preserving each attempt separately.
 
 Example:
     uv run python scripts/explore_pymupdf_tables.py path/to/document.pdf
@@ -12,10 +12,12 @@ Example:
     uv run python scripts/explore_pymupdf_tables.py docs/chatgpt/testdata --recursive --profile full
     uv run python scripts/explore_pymupdf_tables.py document.pdf --output-dir /tmp/table-probes
 
-The existing export_pymupdf_observations.py script remains the source-observation
-capture. Run it alongside this script when detailed character, text, drawing,
-and image evidence is needed. This script records lightweight source counts
-plus the complete native table results, including refined structure projections.
+The existing export_pymupdf_observations.py script remains the detailed source-
+observation capture. Run it alongside this script when character, text, drawing,
+and image evidence is needed. This script records lightweight source counts,
+2.2 layout-analysis projections, and native table results including refined
+structure projections. Detector and layout outputs are derived hypotheses, not
+independent source observations.
 
 No attempt is made to select a "best" result, regularize grids, infer semantic
 table meaning, repair content, or merge results from different attempts.
