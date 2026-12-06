@@ -310,6 +310,9 @@ This completion discipline does not expand implementation authority.
 
 The user's authorization remains the controlling boundary.
 
+### ChatGPT commit rule
+Only ChatGPT is approved to commit to docs/chatgpt without prior approval.  
+
 ### Commit approval rule
 
 All commits and pushes are approval-driven. Keep implementation, test, and documentation changes in the working tree until the owner explicitly approves the specific commit. Do not commit or push merely because a package, task, or phase is complete.
