@@ -10,7 +10,7 @@
 |---|---|
 | Parent Problem Definition | PD-10 — Table Detection and Boundary Reconstruction |
 | Group | Table Reconstruction (PD-10–PD-12) |
-| Status | Proposed; amended after 2026-12-06 adversarial evidence review; source visual adjudication and validation remain |
+| Status | Solution design complete for boundary evidence, local orientation, and discontiguous region ownership; source-specific visual adjudication and implementation validation remain |
 | Implementation | No production changes authorized |
 
 ## 1. Problem context and evidence boundary
@@ -189,12 +189,16 @@ Validation must use controlled synthetic documents for isolated construction cas
 
 Report candidate precision/recall and boundary agreement separately. A visually plausible rectangle or a nonempty result is not sufficient evidence of correctness.
 
-## 7. Open questions
+## 7. Resolved design decisions and explicit deferrals
 
-1. Which native `find_tables()` configurations are necessary for the initial reader, based on controlled tests rather than exhaustive parameter sweeps?
-2. What evidence is sufficient to distinguish a table from aligned prose, lists, diagrams, or charts?
-3. Can OCR-derived text provide a supported input path for table detection in the deployed PyMuPDF version, or does raster-table handling require a separately authorized capability?
-4. Which boundary conflicts should remain unresolved rather than be adjudicated by additional rules?
+| Question | Decision | Scope |
+|---|---|---|
+| Which native configurations are required? | Default find_tables() is the sole mandatory baseline. An alternate is permitted only in response to a recorded source-observation hypothesis naming the suspected miss/degradation and the dimension/strategy it targets. No exhaustive matrix or fixture-tuned tolerance search. | Required now |
+| How is a table distinguished from aligned non-table content? | Semantic source inventory/adjudication is independent of detector output. Alignment, a framed rectangle, or a regular grid alone is insufficient; evidence must establish tabular relationships among repeated records/fields, not merely spatial columns. | Required now |
+| How are raster tables detected? | SD-10 does not promise OCR-based table discovery. Preserve image placement and source identity; if a raster region is suspected to contain a table, report it as an unresolved source region and require a separately authorized OCR/table-structure capability. | Deferred; trigger: an approved raster-table use case |
+| When must boundary conflicts remain unresolved? | Whenever any required edge lacks independent source support, multiple plausible edges remain, local orientation is ambiguous, or component membership cannot be supported. Preserve alternatives and request targeted visual adjudication; do not resolve by candidate preference or tolerance. | Required now |
+
+No new detector, OCR pipeline, semantic table classifier, or generalized geometry engine is introduced by these decisions.
 
 ## 8. Dependencies
 
@@ -309,7 +313,83 @@ The default attempt misses Tables JJ and KK on `a2_p19.pdf` and Table C on `t_qu
 
 This inventory remains qualified by the absence of direct page rendering in the review. Table JJ's exact lower/right boundary, Table KK's unruled outer edge, and the periodic chart's full visual grouping remain open until the original PDFs are rendered and adjudicated.
 
+
+### 9.10 Orientation-aware spatial interpretation
+
+All source observations remain in the immutable page coordinate space defined by PD-00. SD-10 MUST NOT rotate, rewrite, normalize in place, or otherwise mutate source coordinates to make a table appear axis-aligned. A page's /Rotate value and a component's local presentation orientation are different facts and MUST be recorded separately.
+
+For boundary assessment, use a component-local oriented frame when the source construction is rotated relative to page axes:
+
+1. Establish the component's source-space evidence set from relevant text baselines/direction vectors, drawing segments, image-placement transforms, and page transformation context. Do not infer orientation from the native candidate bbox.
+2. Determine the dominant local axis from explicit source direction evidence. Use a perpendicular second axis for the other dimension. Resolve axis signs from source progression cues (for example, ordered labels, repeated element sequence, or explicit group/period labels); an unoriented principal axis alone determines an axis but not its semantic direction.
+3. Record the local-frame origin and its two unit basis vectors as a transform from local coordinates to the unchanged page coordinate space. Retain the exact source observations used to estimate the frame and an orientation disposition (SUPPORTED, CONFLICT, or INSUFFICIENT_EVIDENCE).
+4. Project source observation geometry into the local frame for spatial comparison. Transform all four corners of each source rectangle and retain the resulting polygon; do not transform only two corners and assume an axis-aligned rectangle. Candidate and source edges are compared in the same frame, while original page-space geometry remains authoritative and recoverable.
+5. Evaluate edge support against the local frame's two axes. An edge may be visually vertical/horizontal in page coordinates but represent a row/column boundary in the component-local frame. Record both its page-space geometry and its local-frame coordinate/axis.
+6. If evidence indicates multiple orientations within one apparent region, split the assessment into source-supported components with separate local frames. If no unique frame or sign can be established, preserve the candidate and mark the affected edge/orientation unresolved; do not guess a 90-degree rotation.
+
+**Periodic-table application.** The t_periodic.pdf observation bundle reports a portrait page (595.32 × 841.92 points, page rotation 0) while chart text direction vectors in the chart area are approximately (0, -1), rather than the ordinary horizontal (1, 0) direction. Captured drawing geometry describes the main grid in page axes as 18 bands by seven columns and the detached series grid as a separate 14-by-2 component to its right. This is evidence of a chart-local quarter-turn relative to the page, not evidence that the PDF page itself is landscape or rotated. The local-frame transform must reconcile page-space geometry with conventional period/group semantics using printed labels and element sequence. It must not transpose or rewrite source observations, nor assume that page-axis row/column labels are the semantic period/group axes.
+
+For this chart, the solution is one logical chart with two page-space components. Its semantic map is evaluated in the chart-local frame: the seven-period/eighteen-group organization and detached inner-transition series are related by the chart's own labels and element sequence, not by page-axis orientation. The source description is not a geometry oracle; until the original page is rendered and checked, retain the observed page-space geometry and transcription discrepancy as a visual-adjudication item. This closes the design rule for orientation handling without claiming visual qualification of this particular PDF.
+
+### 9.11 Discontiguous logical-region representation
+
+A logical table/chart is not required to have one rectangular page-space bounding box. SD-10 MUST represent the logical entity as a set of one or more page-local region components, each with its own:
+- source page identity and immutable page-space polygon/bounds;
+- local orientation frame, where required by §9.10;
+- per-edge support records for every boundary edge;
+- native candidate/attempt references (zero, one, or several);
+- component-level boundary disposition and unresolved conflicts.
+
+The logical entity separately retains the evidence-backed association among its components. The association record identifies member components and cites the source observations that establish they belong to one logical table/chart (for example, explicit detached-series labels, matching visual conventions, and element/sequence continuity). Proximity, common page, similar grid dimensions, or a detector's merged candidate is not sufficient. Where the relationship is plausible but not established, keep components as separate unresolved source regions rather than asserting common ownership.
+
+Do not create an enclosing rectangle or polygon spanning intervening whitespace. Such an envelope may be calculated transiently for coarse spatial indexing only if explicitly marked as a derived envelope, never as a source-supported boundary or content-ownership region. Content in the gap is not thereby included.
+
+Component count and membership are boundary/region-ownership facts; row/column/cell topology remains PD-11, cell content ownership remains PD-12, and caption/title/axis-label associations remain PD-16/PD-18. The region-set rule does not authorize SD-10 to infer cell spans, fill missing cells, or decide semantic content.
+
+**Periodic-table application.** Preserve the main element grid and detached lanthanide/actinide grid as two components of one logical chart, with the detached-series relationship supported by its labels and element sequence. Do not merge them into a whitespace-spanning rectangle and do not expose them as unrelated logical tables solely because find_tables() returns two candidates.
+
+### 9.12 Boundary adjudication procedure and acceptance rule
+
+For each logical source table/chart:
+
+1. **Inventory:** identify the source structure independently of native candidates; identify likely non-table lookalikes.
+2. **Decompose:** identify page-local region components. A component is a contiguous source-supported grid/region, not a semantic row or cell.
+3. **Orient:** establish page coordinate context and, where needed, a component-local frame under §9.10.
+4. **Collect attempts:** preserve the baseline and only source-motivated alternate/derived attempts, with provenance class and exact arguments.
+5. **Match:** associate native candidates with source components without assuming one-to-one correspondence. Explicitly record missed, partial, and over-merged candidates.
+6. **Support edges:** for each component, assess every outer edge independently using source drawing geometry, text/image extents and repeated alignment, stable spatial separation, and/or targeted visual evidence. Record evidence references, source-space geometry, local axis/coordinate, and whether evidence is direct or derived.
+7. **Assess coverage/conflicts:** record source text, drawing, and image placements that are contained, intersect, cross, or lie outside the component. Do not treat content inclusion as proof of semantic table membership.
+8. **Associate components:** establish logical grouping only from source-supported labels, sequence, conventions, or other explicit relationship evidence.
+9. **Disposition:** select a component boundary only when every required outer edge is supported and no unresolved conflict changes the result. Select a logical region set only when component membership and their association are supported.
+
+BOUNDARY_SUPPORTED is assigned per component, not to a whitespace-spanning logical envelope. A logical entity is boundary-supported only when all required components are individually supported and their association is supported. Otherwise preserve supported components and mark only the unresolved component/edge/association unresolved; do not downgrade independent supported evidence or silently promote the whole logical entity.
+
+The minimum evidence record for each edge is: component ID; edge ID and local axis; page-space segment/polygon; local-frame coordinate (if used); evidence type; source-observation references; direct/derived provenance; support disposition; and conflict/abstention reason. BOUNDARY_SUPPORTED is not awarded from a candidate bbox, detector agreement, cell count, extraction text, grid regularity, or an enclosing envelope.
+
+### 9.13 Required vs deferred design scope
+
+**Required now**
+- Immutable page-space geometry plus explicit page transformation context.
+- Component-local orientation frames when source evidence demonstrates rotated content.
+- Per-edge support and abstention.
+- Image-placement coverage checks.
+- Logical region sets with evidence-backed component association.
+- Separate semantic/source inventory, detector candidates, and boundary adjudication.
+- Preservation of native attempt provenance and conflicts.
+
+**Extensibility seam**
+- The local-frame representation is a small affine basis/origin mapping attached to a region component. It accommodates rotations and other orthogonal orientations without introducing a general-purpose coordinate transformation framework. Use a more general affine/projective model only if an approved source case demonstrates skew, perspective, or non-orthogonal distortion that current PDF coordinate transforms cannot represent.
+
+**Deferred**
+- OCR-based raster-table detection and semantic reconstruction.
+- Generalized arbitrary-shape table boundaries beyond source-supported region polygons.
+- Automatic semantic inference of chart coordinates where labels/sequence do not establish the mapping.
+- Cross-page logical region grouping (PD-19).
+- Any custom detector or generalized geometry engine.
+
+
 ## 10. Change history
 
 - **2026-12-05:** Initial proposed SD-10 design; native capability inventory and boundary-evidence responsibilities defined.
-- **2026-12-06:** Amended after the seven-document adversarial evidence review. Added independent source inventory, per-edge support, image-placement comparison, discontiguous logical-region handling, attempt-family provenance, review-only adjudication labels, caption/grid separation, and required visual abstention for unresolved edges. No production implementation authorized.
+- **2026-12-06:** Amended after the seven-document adversarial evidence review. Added independent source inventory, per-edge support, image-placement comparison, discontiguous logical-region handling, attempt-family provenance, review-only adjudication labels, caption/grid separation, and required visual abstention for unresolved edges.
+- **2026-12-06:** Completed the solution rules for component-local orientation, page-space immutability, region-set ownership, per-component boundary support, and the bounded adjudication procedure. Periodic-chart orientation is specified as a local-frame mapping; direct visual qualification remains outstanding. No production implementation authorized.
