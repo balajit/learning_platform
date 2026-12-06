@@ -61,7 +61,7 @@ Use the framework's existing table and page-observation APIs. Do not implement a
 | `vertical_strategy`, `horizontal_strategy` | Permit independent treatment of the two dimensions. |
 | `paths` | Reuse previously captured `Page.get_drawings()` paths instead of extracting them again. |
 | `add_lines`, `add_boxes` | Supply virtual graphical evidence to the native detector. These are inputs to a detection attempt, not original source observations. |
-| `use_layout`, `union`, `refine` | Native layout-analysis, candidate-fusion, and grid-refinement options in the locked PyMuPDF 1.28.2 version. |
+| `use_layout`, `union`, `refine` | In the current 2.2 development baseline, `use_layout=True` gates line candidates with layout analysis; `False` runs pure line-based detection. `union=True` fuses layout table grids and line candidates; `refine=True` derives a revised cell grid using text and shading. These are distinct algorithmic attempts, not source evidence. |
 | `Page.get_drawings()` | Independent vector evidence for assessing candidate boundaries and missed/false candidates. |
 | `Page.get_text("rawdict")` / `"words"` | Independent text and geometry evidence; not a replacement table detector. |
 | `Page.get_pixmap()` | Targeted visual comparison when structured observations cannot resolve a material boundary question. |
@@ -76,7 +76,7 @@ Framework references:
 
 ### 2.1 Version constraint
 
-The repository currently declares `pymupdf>=1.28.0` and its `uv.lock` resolves PyMuPDF 1.28.2. The `use_layout`, `union`, and `refine` arguments were added in 1.28.2. Treat them as available in the locked environment, but do not assume they exist in every environment allowed by the declared lower bound. Any decision to raise the package minimum is outside this design.
+The original SD-10 observation baseline was captured with PyMuPDF 1.28.2. The current development branch has since moved to `pymupdf>=2.2,<2.3`, with `uv.lock` resolving PyMuPDF 2.2 (MuPDF 1.28.6). The current design and qualification target is therefore 2.2; retain 1.28.2 observations as historical evidence, not as the active dependency baseline. The 2.2 `find_tables()` API supports `use_layout`, `union`, and `refine`; the exact runtime and effective arguments must be archived for every attempt.
 
 ## 3. Detection and boundary algorithm
 
@@ -85,6 +85,7 @@ The repository currently declares `pymupdf>=1.28.0` and its `uv.lock` resolves P
 For each page:
 
 1. Preserve the page/source identity, coordinate context, and capture version from PD-00.
+2. Record whether layout analysis is enabled. In PyMuPDF 2.2, the default `find_tables()` call uses `use_layout=True`; a default result is therefore layout-gated, not a pure line-only baseline. Keep the implicit-default attempt and an explicitly configured attempt distinguishable in provenance.
 2. Preserve the independent text, drawing, and image observations needed by downstream table work.
 3. Invoke `Page.find_tables()` using its documented default configuration as the baseline native attempt.
 4. Materialize the returned table candidates, bounds, cell bounds, row/column counts, header metadata, and extraction output while the owning page remains valid. PyMuPDF documents that TableFinder and Table objects have the page's lifetime.
@@ -106,12 +107,12 @@ Do not blindly run every parameter combination, tune tolerances to one fixture, 
 
 ### 3.3 Layout fusion and refinement
 
-PyMuPDF 1.28.2 adds:
+In the original 1.28.2 baseline and current 2.2 API:
 
 - `union=True`: fuses layout-analyzer table grids with line-based candidates. Documented behavior includes replacing a one-to-one matching grid, splitting candidates contained in a layout table, and appending other candidates.
 - `refine=True`: refines a detected cell grid using page text and background shading; it can split rows/columns that a line grid merged and reconstruct merged cells and header rows.
 
-These are native capabilities and should be evaluated before custom topology logic is considered. Preserve the unmodified baseline result and the union/refined result as separate evidence. A refined result is still an algorithmic interpretation, not original PDF geometry. Do not overwrite the baseline or assume refinement is always more accurate.
+These are useful, but distinct, candidate-generation paths. In 2.2, `use_layout=True` gates line-based candidates with the layout analyzer; `use_layout=False` deliberately bypasses that gate. `union=True` fuses layout table grids and line candidates: a one-to-one match can replace a layout grid, candidates contained in a layout table can split it, and other candidates are appended. It is not a promise of a monotonic superset or a semantic union of source tables. Preserve the unmodified layout-gated baseline, pure line result, union result, and refined result as separate attempts when source evidence motivates them. A refined result is still an algorithmic interpretation, not original PDF geometry. Do not overwrite the baseline or assume refinement is always more accurate. The seven-page 2.2 run in §9.14 demonstrates both improved candidate recall and false-positive/over-merge risks.
 
 ### 3.4 Establish candidate boundaries
 
@@ -388,8 +389,40 @@ The minimum evidence record for each edge is: component ID; edge ID and local ax
 - Any custom detector or generalized geometry engine.
 
 
+### 9.14 PyMuPDF 2.2 focused-run findings — 2026-12-06
+
+Seven focused artifacts were captured with PyMuPDF 2.2 / MuPDF 1.28.6, Python 3.13.15, on macOS 27.2.1 arm64. Each artifact contains one selected page, six `find_tables()` attempts (default layout-gated, explicit layout-enabled lines, pure lines, pure lines + refine, layout+line union, and union + refine), `Document.to_json()` and `Document.to_markdown(page_chunks=True)` outputs. OCR was disabled. All 42 table attempts and both layout serializers per page completed successfully. These are observed results from this fixture set, not a universal recall/precision measurement or a 1.28.2-versus-2.2 comparison.
+
+| Fixture | Layout-gated `find_tables` | Pure lines (`use_layout=False`) | `union=True` | Material observation |
+|---|---:|---:|---:|---|
+| `a2_p09` | 2 | 4 | 4 | Layout-gated detection returns the Table O and P candidates. Pure lines and union also return the Table M and N candidates. `to_json()` classifies the upper region as `picture` and combines N/O into one 8×7 layout table; the line-based outputs split M/N/O/P into separate candidates. `to_markdown()` page boxes classify three regions as tables. These projections disagree and must not be treated as adjudication. |
+| `a2_p19` | 1 | 1 | 1 | Layout-gated detection produces one page-spanning 51×13 candidate over the JJ/KK/LL area; `to_json()` produces one 52×8 table box over the same broad area. Pure lines and union instead return only the lower-right Table LL candidate (10×2). The run does not establish separate supported boundaries for JJ and KK and demonstrates substantial over-merge/miss behavior. |
+| `bigler_p314` | 0 | 1 | 1 | Layout analysis classifies formula, text and picture regions and layout-gated detection returns no table. Pure lines and union produce a page-wide 1×2 candidate containing prose/formula content: a false positive. `to_markdown()` also labels a page box `table` where `to_json()` labels the corresponding region `formula`. |
+| `chem_p12` | 0 | 0 | 0 | Layout output is composed of text, picture, section-header and list-item boxes; no table candidate is returned by any attempt. This is a useful negative control, not proof that all infographic/table hybrids are recognized. |
+| `e_equations` | 0 | 1 | 1 | `to_json()` classifies the large region as `formula`; layout-gated detection returns no table. Pure lines and union produce a page-wide 1×2 candidate spanning formula content: a false positive. `to_markdown()` labels a page box `table`, again disagreeing with `to_json()`. |
+| `t_periodic` | 1 | 2 | 2 | Layout-gated detection returns the main 18×7 grid but misses the detached 14×2 component. Pure lines and union return both components. `to_json()` represents the main region as an 18×2 table, not the 18×7 grid returned by `find_tables()`. This reinforces the SD-10 region-set and orientation-local-frame rules; no whitespace-spanning envelope is justified. |
+| `t_quantities` | 1 | 0 | 0 | Layout-gated detection returns a 39×8 candidate; `to_json()` describes the table as 40×5. Pure lines and union return no table. Layout analysis therefore contributes candidate coverage that pure line detection misses, while the competing dimensions require topology adjudication. |
+
+Across these seven pages, the default/layout-enabled attempts returned five candidates in total, versus nine from pure lines and nine from union. These totals are candidate counts only; they are not precision/recall scores. `union=True` did not simply duplicate the pure-line result: it changed the Table M/N/O/P segmentation on A2 page 9 and recovered the detached periodic-table component, while still producing the Bigler/equations false positives.
+
+**Refinement is materially non-neutral.** In these artifacts, `refine=True` changes A2 page 9's Table N from 4×3 to 14×6, A2 page 19's Table LL from 10×2 to 23×3, and the periodic components from 18×7 + 14×2 to 19×14 + 20×4. The periodic refined extraction preview contains visibly damaged element strings (for example, `Er rbium` and `Fm rmium`). These are clear reasons to preserve pre-refine and post-refine structures and independently verify cell geometry and content; refinement must never be accepted solely because it creates a denser grid.
+
+**Layout serializers are separate derived views.** `Document.to_json()` exposes page boxes with unrounded floating-point coordinates and type-specific data such as table cells/extraction, text lines/spans and classes including `text`, `picture`, `table`, `formula`, `list-item`, headers and footers. `Document.to_markdown(page_chunks=True)` returns Markdown text plus page boxes whose `bbox` is rounded and whose `pos` indexes the corresponding substring in that page's Markdown. In the observed artifacts, the two serializers disagree on region classification (notably A2 page 9, Bigler and equations). Preserve both outputs with their own API/configuration provenance; do not reconcile by majority vote or treat their classifications as source semantics.
+
+**SD-10 consequences:**
+- Maintain an independent source-region inventory before comparing any 2.2 candidate. Candidate count changes do not establish source completeness.
+- Treat `use_layout=True`, `use_layout=False`, `union=True`, and `refine=True` as distinct algorithmic hypotheses. The default 2.2 result is layout-gated; it is not equivalent to the old assumption of a purely native line detector.
+- Compare candidate geometry, topology and extracted content to source text/drawing/image placements. A candidate may miss a component, merge unrelated tables, or classify a formula/picture as a table.
+- Retain `to_json()` and `to_markdown()` as separately versioned layout projections. Their page classes and table grids are useful to locate disagreements, not to decide boundaries.
+- For the periodic chart, keep the 18×7 main grid and 14×2 detached component as separate page-local regions; the 2.2 candidate outputs do not establish the logical association or the component-local semantic orientation.
+- For A2 page 19, keep JJ, KK and LL as separate source-inventory entries pending visual adjudication. The 2.2 page-spanning candidate is an over-merge hypothesis, not evidence that they are one table.
+- Preserve pre-refine topology as well as every refined variant. Refinement can alter row/column counts sharply and can degrade text grouping.
+
+**Qualification boundary:** the seven artifacts establish that the 2.2 APIs execute and expose materially different candidate/layout views on these fixtures. They do not establish a same-script 1.28.2 comparison, corpus-wide capability, visual boundary closure, correct content-to-cell ownership, performance, or EC-09 scan-to-emit behavior. Table JJ/KK and periodic visual adjudication remain open. See SD-11 §21 for the cross-fixture analysis and remaining CAP actions.
+
 ## 10. Change history
 
 - **2026-12-05:** Initial proposed SD-10 design; native capability inventory and boundary-evidence responsibilities defined.
 - **2026-12-06:** Amended after the seven-document adversarial evidence review. Added independent source inventory, per-edge support, image-placement comparison, discontiguous logical-region handling, attempt-family provenance, review-only adjudication labels, caption/grid separation, and required visual abstention for unresolved edges.
 - **2026-12-06:** Completed the solution rules for component-local orientation, page-space immutability, region-set ownership, per-component boundary support, and the bounded adjudication procedure. Periodic-chart orientation is specified as a local-frame mapping; direct visual qualification remains outstanding. No production implementation authorized.
+- **2026-12-06:** Added the first PyMuPDF 2.2 focused-run evidence (§9.14), including layout-gated versus pure-line/union candidate differences, serializer classification disagreements, over-merge/false-positive cases, and refine-induced topology changes. Qualification remains partial/open.
