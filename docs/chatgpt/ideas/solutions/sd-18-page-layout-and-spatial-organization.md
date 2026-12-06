@@ -35,7 +35,7 @@ Keep these claims separate:
 5. **Layout assessment:** a supported, partial, competing, or unresolved interpretation of page regions and their relationships.
 6. **Reading and semantic relationships:** independently owned conclusions about text sequence, figure/caption association, table structure, and content meaning.
 
-The original observations remain authoritative evidence. Region candidates and spatial relationships are derived assessments and must retain references to the observations and rules that support them.
+The original observations remain authoritative evidence. Region candidates and spatial relationships are derived assessments and must retain references to the observations and rules that support them. The investigation used the original PDFs; a later consumer may have only captured observations, so no downstream conclusion may assume the original PDF remains accessible. If visual review is required but the source is unavailable, record that qualification as unavailable rather than substituting a derived rendering as source truth.
 
 ### 1.2 Ownership boundaries
 
@@ -212,7 +212,7 @@ A page-local region map containing:
 
 | Producer / dependency | Evidence or contract consumed | Consumer / dependent solution | Required relationship and constraints |
 |---|---|---|---|
-| PD-00 / SD-00 | Source/page identity, page boxes, rotation, transforms | SD-18-S1 and S2 | Use the same explicit page frame; preserve original coordinates. |
+| PD-00 | Source/page identity, page boxes, rotation, transforms | SD-18-S1 and S2 | Use the same explicit page frame; preserve original coordinates. |
 | PD-02–PD-04 | Text order, grouping, line direction, text geometry | SD-18-S2 | Use as evidence for spatial groups; do not replace text order or grouping decisions. |
 | SD-10 / SD-11 / SD-12 | Supported table regions, components, topology, and cell content | SD-18-S2 | Preserve table ownership and identity; page layout only records spatial placement and relationships. |
 | SD-13–SD-17 | Figure/image/vector regions, components, captions, and labels | SD-18-S2 | Preserve source component membership and distinguish figure-internal from page-level relationships. |
