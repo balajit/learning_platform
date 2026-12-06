@@ -76,7 +76,7 @@ Framework references:
 
 ### 2.1 Version constraint
 
-The original SD-10 observation baseline was captured with PyMuPDF 1.28.2. The current development branch has since moved to `pymupdf>=2.2,<2.3`, with `uv.lock` resolving PyMuPDF 2.2 (MuPDF 1.28.6). The current design and qualification target is therefore 2.2; retain 1.28.2 observations as historical evidence, not as the active dependency baseline. The 2.2 `find_tables()` API supports `use_layout`, `union`, and `refine`; the exact runtime and effective arguments must be archived for every attempt.
+This solution targets the PyMuPDF 2.2 `find_tables()` API, including `use_layout`, `union`, and `refine`. Record the exact runtime version and effective arguments for every attempt; observations from other versions are version-specific evidence and must not be treated as behaviorally interchangeable.
 
 ## 3. Detection and boundary algorithm
 
@@ -172,7 +172,7 @@ Do not collapse no-result, empty-page, unsupported, and failed states.
 
 ## 6. Validation requirements
 
-Validation must use controlled synthetic documents for isolated construction cases and diverse, independently sourced documents for generalization. Repository fixtures are regression cases only.
+Validation must use controlled synthetic documents for isolated construction cases and diverse, independently sourced documents for generalization. Previously encountered examples may supplement validation as regression cases, but must not be its sole evidence.
 
 | Case | Evidence required |
 |---|---|
@@ -199,7 +199,7 @@ Report candidate precision/recall and boundary agreement separately. A visually 
 | How are raster tables detected? | SD-10 does not promise OCR-based table discovery. Preserve image placement and source identity; if a raster region is suspected to contain a table, report it as an unresolved source region and require a separately authorized OCR/table-structure capability. | Deferred; trigger: an approved raster-table use case |
 | When must boundary conflicts remain unresolved? | Whenever any required edge lacks independent source support, multiple plausible edges remain, local orientation is ambiguous, or component membership cannot be supported. Preserve alternatives and request targeted visual adjudication; do not resolve by candidate preference or tolerance. | Required now |
 
-No new detector, OCR pipeline, semantic table classifier, or generalized geometry engine is introduced by these decisions.
+These decisions introduce no additional detector, OCR-based table-discovery workflow, semantic table classifier, or generalized geometry engine.
 
 ## 8. Dependencies
 
@@ -221,7 +221,7 @@ Before assessing detector recall or candidate precision, establish a source-tabl
 - nearby non-table structures likely to trigger native detection (framed panels, prose columns, figures, diagrams, assessment columns);
 - source tables that have no corresponding native candidate.
 
-The inventory is an evidence-review/adjudication record, not an instruction to build a second production table detector. Native candidates must be matched to the inventory; they do not define it.
+The inventory is an evidence-review/adjudication record, not an instruction to build a separate table detector. Native candidates must be matched to the inventory; they do not define it.
 
 Keep two separate questions:
 1. Does the source region represent a table or structured table-like chart?
