@@ -10,14 +10,14 @@
 |---|---|
 | Parent Problem Definition | PD-11 — Table Topology Reconstruction |
 | Group | Table Reconstruction (PD-10–PD-12) |
-| Status | Proposed; native capability inventory established; validation remains |
+| Status | Solution design complete for topology preservation, span evidence, and orientation-aware indexing; visual source adjudication and implementation qualification remain |
 | Implementation | No production changes authorized |
 
 ## 1. Problem context and evidence boundary
 
 PD-11 starts with table-region candidates and boundary evidence from SD-10. It establishes how those candidates are organized into rows, columns, cells, spans, headers, and irregular structures.
 
-PyMuPDF 2.2's `Table` exposes `row_count`, `col_count`, `rows`, `cells`, and `header`; `find_tables()` also provides optional grid refinement and layout/line candidate fusion. Preserve and assess those native outputs before considering any additional topology reconstruction.
+PyMuPDF 1.28.2 and 2.2 expose the same core Table topology surfaces used here: row_count, col_count, rows, cells, and header. Both captured versions also expose refined placements, header_rows, and section_rows when refinement populates them. The material version difference in the seven-page comparison is primarily candidate selection under the 2.2 layout-gated default, not a change in the captured pure-line or refined topology structures. Preserve each native attempt and its exact version/configuration.
 
 The objective is not to force every candidate into a complete rectangular grid. Empty cells, missing cell geometry, merged cells, and unresolved topology are distinct conditions.
 
@@ -52,8 +52,11 @@ SD-11 must not reconstruct cell text or decide the semantic meaning of a header.
 | `Table.rows` | Ordered row objects; each row exposes a bounding box and its cells. |
 | `Table.cells` | Cell bounding boxes; entries may be `None`. |
 | `Table.header` | Header bounding box, per-column header cell bounds, names, and `external` state. |
-| `find_tables(refine=True)` | Optional native grid refinement using page text and background shading; can split merged rows/columns and reconstruct merged cells and headers. |
-| `find_tables(union=True)` | Optional fusion of layout-analyzer grids and line-based candidates. |
+| `Table.placements` | When populated by refinement, a row-major SpanCell structure with cell bounds, text projection, colspan, rowspan, and tag. Row widths may vary because spanning cells occupy multiple slots. Preserve it as a separate derived topology view. |
+| `Table.header_rows` / `section_rows` | Native refined structural annotations. Preserve exact values and provenance; they are not semantic proof of heading or section meaning. |
+| `find_tables(refine=True)` | Optional native grid refinement using page text and background shading; can split merged rows/columns and reconstruct merged cells and header/span placements. |
+| `find_tables(union=True)` | Optional fusion of layout-analyzer grids and line-based candidates. Its output is a derived attempt, not independent source confirmation. |
+| `Table.to_html()` / `to_markdown()` | Convenience projections. Preserve when useful, but do not use as canonical slot topology or infer source semantics from markup. |
 
 Framework reference: [PyMuPDF Page API — Tables and Related Classes](https://pymupdf.readthedocs.io/en/latest/page.html).
 
@@ -68,10 +71,11 @@ For each SD-10 table candidate and each native detection attempt:
 1. Preserve `row_count` and `col_count`.
 2. Preserve the native ordered `rows` collection.
 3. Preserve each row's bounding box and ordered cell entries.
-4. Preserve every cell rectangle and every `None` entry at its original row/column position.
-5. Preserve the native `Table.cells` collection separately; do not assume it can replace the row-oriented structure.
-6. Preserve header bounds, header cell bounds, names, and `external` state.
-7. Preserve the exact PyMuPDF version, arguments, and relationship to the SD-10 candidate.
+4. Preserve each row's ordered cell-slot array, including every `None` entry at its original row/column position. This is the positional slot view.
+5. Preserve the native `Table.cells` sequence separately. It may be a compact list of non-null rectangles and its ordering is not a stable row/column index; never reconstruct slot positions from this sequence.
+6. Preserve header bounds, header cell bounds, names, and `external` state, plus header_rows and section_rows when exposed.
+7. Preserve refined placements independently when populated, including row widths and each SpanCell's bbox, colspan, rowspan, tag, status, and text projection. Do not overwrite rows or Table.cells with placements.
+8. Preserve the exact PyMuPDF version, arguments, and relationship to the SD-10 candidate.
 
 Materialize the result while the owning Page is valid. Do not retain live TableFinder/Table objects as the canonical representation.
 
@@ -80,10 +84,10 @@ Materialize the result while the owning Page is valid. Do not retain live TableF
 When `refine=True` is evaluated:
 
 - Retain the baseline topology from the same candidate/configuration without refinement.
-- Retain the refined topology independently.
+- Retain the refined topology independently, including placements, header_rows, and section_rows.
 - Record which row/column boundaries were added, removed, or moved, and which cells were split or reconstructed.
-- Preserve differences in header metadata and `None` slots.
-- Do not overwrite the baseline or assume the refined result is correct merely because it is more regular.
+- Preserve differences in row slot arrays, Table.cells ordering, header metadata, None slots, and explicit span attributes.
+- Do not overwrite the baseline or assume the refined result is correct merely because it is more regular. Refinement can increase row/column counts while damaging text grouping.
 
 Likewise, topology from `union=True` remains attributable to the union attempt. Do not silently merge its cells into another attempt's grid.
 
@@ -99,7 +103,9 @@ Do not automatically interpret `None` as any one of the following:
 - an empty cell;
 - a detection failure.
 
-Those interpretations require additional evidence. Preserve the raw slot and record a separate assessment when source geometry or a refined native result supports one.
+Those interpretations require additional evidence. Preserve the raw slot and record a separate assessment when source geometry supports one. A populated placements entry with colspan or rowspan is a native span hypothesis, not independent source evidence; verify it against the original drawing/text geometry before accepting a span.
+
+An observed example demonstrates why the projections must remain separate: A2 page 9 Table M reports row_count=3 and col_count=3. Its rows contain three row-major slot arrays of width three, while Table.cells contains only six non-null rectangles. After refine, placements has row widths [1, 3, 2], a title cell with colspan=3, and a body cell with rowspan=2. The flattened Table.cells order also changes between baseline, union, and refined attempts. The row slot arrays preserve positional None entries; placements supplies an explicit native span interpretation; neither alone proves source semantics. Do not zip Table.cells to row/column indices.
 
 Similarly, distinguish:
 
@@ -116,12 +122,14 @@ Never fill a missing cell by copying a neighboring value. PyMuPDF's Markdown exp
 Use the native row/cell ordering and geometry as primary evidence. Compare the row and cell rectangles with independent source geometry when needed.
 
 Preserve:
-- row and column indices as reported;
+- row and column indices as reported in the native page-axis frame;
 - cell bounds and adjacency/overlap relationships;
 - gaps and irregular extents;
-- cells spanning multiple apparent row/column positions where native evidence establishes them;
+- cells spanning multiple apparent row/column positions where native placement metadata and source evidence support them;
 - nonuniform row heights and column widths;
 - unresolved or conflicting boundaries.
+
+Consume the component-local orientation frame established by SD-10. Keep native page-axis row/column indices and geometry immutable. If the local frame rotates the component axes, record a separate mapping from native page-axis rows/columns to local structural axes; do not transpose or renumber the native arrays in place. For the periodic chart, the page-axis 18×7 main grid and 14×2 detached grid map under the quarter-turn local frame to the described seven-period/eighteen-group and two-by-fourteen series organization. That mapping is derived and traceable; it is not a change to the native table indices.
 
 Do not invent a regular grid from a few aligned text positions. Do not split or merge cells merely to produce a rectangular matrix.
 
@@ -134,7 +142,7 @@ Preserve PyMuPDF's header object without treating its text as semantic proof:
 - `header.bbox` is the header extent.
 - `header.external` distinguishes an external header from a header represented by the first table row.
 
-A column label, repeated row label, section title, or first data row may be visually or structurally ambiguous. SD-11 records the native header assessment and any conflict; it does not infer business meaning or hierarchy from wording.
+A column label, repeated row label, section title, or first data row may be visually or structurally ambiguous. Preserve header_rows and section_rows as native annotations alongside the header object, but do not equate them with semantic heading hierarchy. SD-11 records the native header assessment and any conflict; it does not infer business meaning or hierarchy from wording.
 
 ### 3.6 Outcomes
 
@@ -166,6 +174,10 @@ Do not convert unresolved topology into a regular grid with guessed cells.
 | Nested table candidate | Preserve overlapping candidate/topology evidence; do not flatten nested structures without support. |
 | Table split across pages | Keep page-local topology; cross-page association belongs to PD-19. |
 | Conflicting strategies/refinement | Retain each topology and explicit differences; abstain from unsupported selection. |
+| Flattened Table.cells order differs | Preserve the sequence exactly as a separate native projection; use rows[].cells for positional slots and never align by array index. |
+| Refined placements with spans | Preserve row-major placements and span fields as a separate native hypothesis; accept spans only with source support. |
+| Rotated chart component | Preserve page-axis topology and apply SD-10's local-frame mapping as a separate derived axis interpretation. |
+| Layout-gated candidate changes | Treat the changed candidate set as an SD-10 region-selection issue; do not use its dimensions to rewrite a previously preserved pure-line topology. |
 
 ## 5. Invariants
 
@@ -196,12 +208,60 @@ Use controlled synthetic documents to isolate topology cases and diverse indepen
 
 Measure cell-boundary agreement, row/column assignment, span reconstruction, and false cell creation separately. A regular-looking grid is not evidence of fidelity.
 
-## 7. Open questions
+## 7. Resolved design decisions and explicit deferrals
 
-1. Which topology cases are sufficiently handled by PyMuPDF 2.2 `refine=True`, and which remain unresolved?
-2. What source evidence is sufficient to distinguish a merged cell from an absent cell or detector omission?
-3. How should the canonical topology represent a cell that overlaps or conflicts with another native cell candidate?
-4. Does the canonical contract need explicit header hierarchy, or is preserving native header metadata and source geometry sufficient initially?
+| Question | Decision | Disposition |
+|---|---|---|
+| Is refine=True authoritative for merged-cell topology? | No. Preserve baseline and refined structures independently. Accept a span only when the refined placement claim is supported by source geometry; otherwise retain TOPOLOGY_CONFLICT or TOPOLOGY_UNRESOLVED. | Required now |
+| How is a merged cell distinguished from an absent cell or detector omission? | A None slot alone is insufficient. Use row-slot position, explicit refined colspan/rowspan when available, adjacent cell geometry, source ruling/whitespace, and visual evidence. If these do not establish one interpretation, preserve the slot as unresolved. | Required now |
+| Which native representation owns positional slot identity? | rows[].cells is the positional row-major slot view. Table.cells is preserved separately as a native geometry sequence, never treated as a slot-indexed matrix. placements is a separate span-aware refined view. | Required now |
+| How are overlapping/conflicting cell candidates represented? | Retain each candidate topology and the overlap/conflict relation. Do not merge, clip, or choose one merely to create a valid matrix. The selected topology remains unresolved until source evidence distinguishes them. | Required now |
+| Is semantic header hierarchy reconstructed here? | No. Preserve header, header_rows, section_rows, and source geometry. Do not infer hierarchy from label wording or row position; semantic interpretation belongs outside PD-11. | Required now |
+| How are rotated table axes represented? | Keep native page-axis indices and geometry; consume SD-10's component-local frame through a separate axis mapping. Never mutate or transpose the native observations. | Required now |
+| What does cross-version agreement establish? | It establishes only that the captured 1.28.2 and 2.2 pure-line baseline/refined projections match on these seven pages. It does not establish corpus-wide equivalence or visual correctness. | Evidence limitation |
+
+**Deferred:** automatic semantic header hierarchy; automatic span inference when native placement metadata and source geometry conflict; arbitrary non-orthogonal/projective table transforms; and cross-page topology joining. Each requires a concrete source case and belongs to the owning problem boundary before it is added.
+
+
+## 9. Matched 1.28.2 and 2.2 topology evidence — 2026-12-06
+
+The 1.28.2 full artifacts and 2.2 focused artifacts share a directly comparable pure-line path. Across all seven pages, the 1.28.2 default table outputs and 2.2 pure-line outputs match across every materialized topology/content projection captured: bbox, row_count, col_count, cells, rows, header, extract, to_markdown, placements, header_rows, section_rows, and to_html. The 1.28.2 and 2.2 refined pure-line outputs also match across those fields. This establishes fixture-bounded structural continuity for the pure-line path, not source correctness or general cross-version compatibility.
+
+The 2.2 default layout-gated path is not topology-equivalent to the 1.28.2 default:
+- A2 page 9 returns only Tables O/P rather than all four source tables M/N/O/P.
+- A2 page 19 returns one 51×13 page-spanning candidate, while the 1.28.2 and 2.2 pure-line path returns only Table LL at 10×2.
+- The periodic chart returns only the 18×7 main component and misses the detached 14×2 component.
+- The quantities page returns a 39×8 candidate, while the source description identifies a five-column Table C and the line-based path returns none.
+- The layout-gated path suppresses the framed-panel false positives on Bigler and equations that remain in the pure-line results.
+
+These are SD-10 candidate-selection differences. SD-11 must not infer that the 51×13, 39×8, or other changed candidate dimensions are the correct source topology. Candidate matching and source-supported region boundaries are decided under SD-10 before a topology is selected here.
+
+**Refinement evidence.** The same topology changes appear in both versions:
+- A2 page 9 Table N changes from 4×3 to 14×6.
+- A2 page 19 Table LL changes from 10×2 to 23×3.
+- The periodic chart's main and detached components change from 18×7 + 14×2 to 19×14 + 20×4.
+
+The periodic refined extraction contains the strings Er rbium and Fm rmium in both versions. This is evidence that refinement can degrade cell text grouping even when the structural projections are version-identical. Preserve the original extraction and every refined projection; PD-12 owns content interpretation and correction.
+
+**Span and slot evidence.** A2 page 9 Table M is a concrete topology contract example:
+- row_count=3 and col_count=3;
+- three row records, each with three positional cell slots, including None;
+- six non-null rectangles in Table.cells, which is not a nine-slot matrix;
+- refined placements with row widths [1, 3, 2];
+- a first-row title placement with colspan=3;
+- a body placement with rowspan=2;
+- header.external=false and header_rows=1.
+
+The evidence shows that row-slot arrays, the flattened Table.cells sequence, header metadata, and refined placements are distinct native projections. The flattened sequence changes ordering under some union/refine attempts. Never infer positional indices from Table.cells; never infer a span from None alone; never promote the placements span to source truth without independent geometry support.
+
+**Other unresolved topology examples.**
+- A2 page 19's source inventory has three tables. The 1.28.2 full matrix does not isolate JJ and KK: the text strategy returns one page-wide candidate, while vertical-text/horizontal-lines returns two broad candidates. The 2.2 focused layout candidate merges the page region and the pure-line path still finds only LL. Keep JJ and KK as unresolved source components; do not synthesize their topology from the broad candidates.
+- Table C on t_quantities is described as five columns. The 1.28.2 vertical-text/horizontal-lines attempt returns 42×5, while the 2.2 layout-gated default returns 39×8 and the pure-line path returns none. The five-column result is a candidate hypothesis, not an accepted topology; source edge/cell visual adjudication is still required.
+- The periodic chart's page-axis grids are 18×7 and 14×2. The component-local orientation mapping described by SD-10 provides the separate semantic axis interpretation. The refined 19×14 and 20×4 grids are not accepted merely because they expose more cells.
+
+The 1.28.2 full matrix contains 57 attempts per page; the 2.2 capture is focused and does not include the same mixed-strategy, lines_strict, tolerance, or paths-reuse matrix. Do not infer that an unrun 2.2 attempt failed or that a 1.28.2 mixed-strategy result will transfer to 2.2. The 2.2 release-note fixes for lines_strict phantom rows and to_pandas header mutation were not exercised in the focused capture; they remain targeted regression cases, not verified topology improvements.
+
+**Topology acceptance rule:** accept a selected topology only when (a) its parent SD-10 region component and coordinate frame are supported, (b) row and column boundaries are independently supported or explicitly represented as unresolved, (c) each positional slot and any span claim is traceable to native output and source observations, and (d) header/section annotations remain distinct from semantic interpretation. Otherwise preserve the competing native topologies and report the precise unresolved rows, columns, cells, spans, or boundaries. No regularization is permitted to conceal the conflict.
 
 ## 8. Dependencies
 
