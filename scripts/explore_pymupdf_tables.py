@@ -37,7 +37,7 @@ import fitz
 
 
 FORMAT_NAME = "pymupdf-table-exploration"
-FORMAT_VERSION = 4
+FORMAT_VERSION = 5
 
 
 def json_safe(value: Any) -> Any:
@@ -235,42 +235,38 @@ def build_attempts(
         attempts.append(item)
 
     if profile == "focused":
-        # Keep this profile deliberately small: the default detector, layout-
-        # enabled line strategy, and the corresponding layout-disabled and
-        # refined outcomes provide a direct baseline/refinement comparison.
-        add("default_api", {})
-        add("strategy_alias_lines_layout_enabled",
-            {"strategy": "lines", "use_layout": True})
-        add("strategy_alias_lines_layout_disabled",
-            {"strategy": "lines", "use_layout": False})
-        add("strategy_alias_lines_refined",
+        # Compare the 2.2 layout-gated detector with pure native line detection.
+        # union requires layout analysis; refine is a derived structural view.
+        add("default_api_layout_enabled", {})
+        add("lines_layout_enabled", {"strategy": "lines", "use_layout": True})
+        add("lines_layout_disabled", {"strategy": "lines", "use_layout": False})
+        add("lines_layout_disabled_refined",
             {"strategy": "lines", "use_layout": False, "refine": True})
+        add("layout_line_union", {"union": True, "use_layout": True})
+        add("layout_line_union_refined",
+            {"union": True, "use_layout": True, "refine": True})
         return attempts
     if profile != "full":
         raise ValueError(f"Unsupported execution profile: {profile}")
 
-    # The strategy alias applies the same strategy to both dimensions.
-    # These calls deliberately compare layout-gated and pure detector behavior.
-    add("default_api", {})
+    # Compare layout-gated and pure detector behavior for every documented
+    # strategy. In 2.2, "explicit" is not a strategy: caller-supplied line
+    # coordinates are independent constraints passed with a real strategy.
+    add("default_api_layout_enabled", {})
     for strategy in ("lines", "lines_strict", "text"):
         add(f"strategy_alias_{strategy}_layout_enabled",
             {"strategy": strategy, "use_layout": True})
         add(f"strategy_alias_{strategy}_layout_disabled",
             {"strategy": strategy, "use_layout": False})
-        add(f"strategy_alias_{strategy}_refined",
+        add(f"strategy_alias_{strategy}_layout_disabled_refined",
             {"strategy": strategy, "use_layout": False, "refine": True})
-    if vertical_lines and len(vertical_lines) >= 2 and horizontal_lines and len(horizontal_lines) >= 2:
-        add("strategy_alias_explicit",
-            {"strategy": "explicit", "vertical_lines": vertical_lines,
-             "horizontal_lines": horizontal_lines, "use_layout": False, "refine": True})
-    else:
-        add("strategy_alias_explicit", {},
-            "requires at least two coordinates in both vertical_lines and horizontal_lines")
+    add("layout_line_union", {"union": True, "use_layout": True})
+    add("layout_line_union_refined",
+        {"union": True, "use_layout": True, "refine": True})
 
-    # Full independent horizontal / vertical strategy matrix. "explicit" is a
-    # supported strategy in the 1.28.2 implementation, but requires at least
-    # two coordinates for that axis. Do not fabricate coordinates.
-    strategies = ("lines", "lines_strict", "text", "explicit")
+    # Full independent horizontal / vertical strategy matrix. Explicit line
+    # coordinates constrain a dimension; they are not strategy values.
+    strategies = ("lines", "lines_strict", "text")
     for vertical in strategies:
         for horizontal in strategies:
             missing = []
@@ -335,12 +331,18 @@ def build_attempts(
         add("caller_supplied_clip_refined",
             {"clip": clip, "use_layout": False, "refine": True})
     if vertical_lines is not None or horizontal_lines is not None:
-        kwargs = {"use_layout": False}
+        kwargs = {
+            "vertical_strategy": "lines",
+            "horizontal_strategy": "lines",
+            "use_layout": False,
+        }
         if vertical_lines is not None:
             kwargs["vertical_lines"] = vertical_lines
         if horizontal_lines is not None:
             kwargs["horizontal_lines"] = horizontal_lines
-        add("caller_supplied_explicit_line_coordinates", kwargs)
+        add("caller_supplied_line_coordinate_constraints", kwargs)
+        add("caller_supplied_line_coordinate_constraints_refined",
+            {**kwargs, "refine": True})
     if add_lines is not None:
         add("caller_supplied_add_lines", {"add_lines": add_lines, "use_layout": False})
         add("caller_supplied_add_lines_refined",
@@ -356,12 +358,41 @@ def build_attempts(
     add("paths_reuse_refined",
         {"_use_paths": True, "use_layout": False, "refine": True})
 
-    # In 1.28.2 union is a separate layout+line fusion path. Keep it isolated:
-    # its implementation does not consume the normal strategy/tolerance inputs.
-    add("layout_line_union", {"union": True})
-    add("layout_line_union_refined", {"union": True, "refine": True})
+    # In 2.2 union fuses layout table grids with line-based candidates. Keep
+    # it isolated from strategy/tolerance probes so its distinct provenance is
+    # visible in the output.
+    add("layout_line_union", {"union": True, "use_layout": True})
+    add("layout_line_union_refined",
+        {"union": True, "use_layout": True, "refine": True})
 
     return attempts
+
+
+def capture_layout_analysis(document: fitz.Document, page_numbers: list[int]) -> dict[str, Any]:
+    """Capture PyMuPDF 2.2's document-level layout analysis as a derived view."""
+    try:
+        serialized = document.to_json(
+            pages=page_numbers,
+            use_ocr=False,
+            show_progress=False,
+        )
+        return {
+            "status": "AVAILABLE",
+            "api": "Document.to_json",
+            "pages_requested_zero_based": page_numbers,
+            "value": json.loads(serialized),
+            "interpretation": (
+                "Derived layout-analysis output; candidate classes and geometry "
+                "are not independent source observations or semantic proof."
+            ),
+        }
+    except Exception as exc:
+        return {
+            "status": "FAILED",
+            "api": "Document.to_json",
+            "error": f"{type(exc).__name__}: {exc}",
+            "traceback": traceback.format_exc(),
+        }
 
 
 def capture_source_context(page: fitz.Page) -> dict[str, Any]:
@@ -469,6 +500,12 @@ def explore_document(
 ) -> dict[str, Any]:
     document = fitz.open(pdf_path)
     try:
+        pymupdf_version = str(getattr(fitz, "VersionBind", "unknown"))
+        if not pymupdf_version.startswith("2.2"):
+            raise RuntimeError(
+                "This probe targets PyMuPDF 2.2.x; "
+                f"the active binding is {pymupdf_version!r}"
+            )
         find_tables = document[0].find_tables if document.page_count else None
         try:
             signature = str(inspect.signature(find_tables)) if find_tables else None
@@ -510,20 +547,28 @@ def explore_document(
             "runtime": {
                 "python": sys.version,
                 "platform": platform.platform(),
-                "pymupdf_version": getattr(fitz, "VersionBind", None),
+                "pymupdf_version": pymupdf_version,
                 "mupdf_version": getattr(fitz, "VersionFitz", None),
                 "find_tables_signature": signature,
                 "signature_inspection_error": signature_inspection_error,
                 "probe_policy": {
-                    "api_reference": "PyMuPDF 1.28.2 source and documentation",
+                    "api_reference": "PyMuPDF 2.2 documentation and implementation",
                     "find_tables_public_arguments_audited": True,
-                    "refined_placement_serialization": "row-major SpanCell attributes; None slots preserved",
+                    "refined_placement_serialization": "row-major SpanCell attributes; None slots preserved when exposed",
                     "signature_introspection_used_for_gating": False,
                     "numeric_tolerance_policy": "documented defaults only; no arbitrary sweeps",
-                    "strategy_matrix": ["lines", "lines_strict", "text", "explicit"],
+                    "strategy_matrix": ["lines", "lines_strict", "text"],
+                    "explicit_coordinate_policy": "line coordinates are constraints, not strategy values",
+                    "layout_analysis_api": "Document.to_json",
+                    "layout_json_ocr": False,
                     "layout_union_isolated": True,
+                    "candidate_provenance": (
+                        "find_tables and Document.to_json are derived algorithmic "
+                        "outputs, not independent source observations"
+                    ),
                 },
             },
+            "layout_analysis": capture_layout_analysis(document, page_numbers),
             "pages": [],
         }
 
@@ -614,13 +659,13 @@ def parse_page_selection(value: str) -> list[int]:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Capture independent PyMuPDF native table-detection results."
+        description="Capture PyMuPDF 2.2 table candidates and layout-analysis outputs."
     )
     parser.add_argument("input", type=Path, help="PDF file or directory containing PDFs")
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=Path("artifacts/pymupdf-table-exploration-v3"),
+        default=Path("artifacts/pymupdf-table-exploration-v4"),
         help="Directory for one JSON result per PDF (default: %(default)s)",
     )
     parser.add_argument(
