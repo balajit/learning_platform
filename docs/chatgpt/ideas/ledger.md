@@ -1025,6 +1025,7 @@ The design establishes:
 - Candidate ranking, probability of correctness, acceptance thresholds, completeness, and operational disposition remain distinct.
 - The design defines local uncertainty propagation, partial-structure composition, review packets, risk-aware abstention, and validation metrics for accepted correctness, selective risk/coverage, critical errors, omissions, alternative recall, calibration, and provenance.
 - Conformal prediction and learned confidence models remain optional future techniques, not current requirements.
+- The claim-assessment dispositions are explicitly mapped to Canonical Document Contract v1 §9; existing source disposition and provenance contracts are reused rather than introducing a parallel canonical uncertainty/status model.
 
 **Evidence limitation:** The current seven-page PyMuPDF 2.2 evidence set demonstrates conflicting derived projections and the need to preserve alternatives, but it does not provide adjudicated claim-level labels or a representative calibration corpus. No numeric confidence, thresholds, calibration quality, or measured abstention performance is claimed. The validation plan is designed, not executed.
 
