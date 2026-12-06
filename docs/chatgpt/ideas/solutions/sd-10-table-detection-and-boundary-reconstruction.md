@@ -65,7 +65,10 @@ Use the framework's existing table and page-observation APIs. Do not implement a
 | `Page.get_drawings()` | Independent vector evidence for assessing candidate boundaries and missed/false candidates. |
 | `Page.get_text("rawdict")` / `"words"` | Independent text and geometry evidence; not a replacement table detector. |
 | `Page.get_pixmap()` | Targeted visual comparison when structured observations cannot resolve a material boundary question. |
+| PyMuPDF page-coordinate contract | Coordinates returned by page methods are in unrotated page space; `Page.rect` / `Page.bound()` reflect rotation. Use `Page.rotation_matrix` or `Page.derotation_matrix` only when crossing to/from a rotated display frame. Component-local table orientation is a separate transform within page space. |
 
+
+**Coordinate-frame invariant:** never compare a table/drawing/text bbox in unrotated page space directly with a rotated `Page.rect`, screenshot, or display-space point. First normalize observations into the same page frame. Then, if a table/chart component is locally rotated, apply its own component-local basis as a separate derived mapping; do not rewrite the original page-space coordinates.
 PyMuPDF documents that `find_tables()` can detect line-based and text-aligned tables without an intermediate image conversion. It also notes that background-color-only tables and unusual structures may be difficult.
 
 Framework references:
