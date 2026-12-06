@@ -1008,3 +1008,24 @@ The design establishes:
 **Evidence limitation:** The seven existing fixtures do not include a qualified graph with an integrated data grid or a PDF with confirmed recoverable embedded chart-workbook data. This is a solution-design contract requiring dedicated source cases and visual/source-object validation. PyMuPDF observations of plotted paths and labels must not be mistaken for access to the original workbook dataset.
 
 **Disposition:** Graph-associated data handling is now explicitly designed across SD-15 and SD-12. Source-case qualification remains open; no runtime implementation was changed.
+
+
+## 2026-12-06 — SD-20 structural ambiguity and confidence solution completed
+
+**Solution artifact:** `docs/chatgpt/ideas/solutions/sd-20-structural-ambiguity-and-confidence.md`.
+
+**Investigation:** Reviewed PD-20 and its boundaries with PD-00–PD-19, PD-21, PD-22, and the existing SD-10–SD-18 solution architecture. Researched PDF Association guidance on PDF/Tagged PDF and logical structure, W3C reading-order guidance, recent 2026 work on conformal prediction and hallucination-aware selective OCR, and the OmniDocBench document-parsing benchmark.
+
+**Design decisions:**
+- Uncertainty is claim-level and scoped to the smallest affected observation, relation, component, region, page, or cross-page relationship; it propagates only through dependent claims.
+- Direct source observations, visual adjudication, structural source facts, derived API projections, inferred relationships, external references, and review decisions have distinct evidence roles.
+- Correlated API/model outputs are not independent votes. Evidence derivation and dependency must be recorded before combining signals.
+- Alternatives, conflicting evidence, partial support, missing modalities, and non-exhaustive candidate spaces are first-class states; a forced single winner is prohibited when the evidence does not establish one.
+- Qualitative evidence levels are not probability bands. Numeric confidence is permitted only for an explicit claim type and a representative, source-disjoint calibration/evaluation population.
+- Candidate ranking, probability of correctness, acceptance thresholds, completeness, and operational disposition remain distinct.
+- The design defines local uncertainty propagation, partial-structure composition, review packets, risk-aware abstention, and validation metrics for accepted correctness, selective risk/coverage, critical errors, omissions, alternative recall, calibration, and provenance.
+- Conformal prediction and learned confidence models remain optional future techniques, not current requirements.
+
+**Evidence limitation:** The current seven-page PyMuPDF 2.2 evidence set demonstrates conflicting derived projections and the need to preserve alternatives, but it does not provide adjudicated claim-level labels or a representative calibration corpus. No numeric confidence, thresholds, calibration quality, or measured abstention performance is claimed. The validation plan is designed, not executed.
+
+**Disposition:** SD-20 solution design complete; empirical calibration and source-case qualification remain open. No production implementation or runtime behavior was changed.
