@@ -715,7 +715,7 @@ SD-10 is the boundary/region adjudication contract within stages 4–5. SD-11 is
 | 2.1 (2026-11-02) | Fixes layout eager-initialization overhead, page-label parsing edge cases and get_texttrace() character bbox height; uses MuPDF 1.28.6 | Relevant correctness fixes for long-running workers, page labels and text geometry |
 | 2.2 (2026-11-26) | Adds extended form-field support and fuzzy text search; fixes find_tables(lines_strict) phantom rows from opaque white fill+stroke rectangles; fixes 2.0 Table.extract() decimal-point corruption; fixes a ligature issue in PyMuPDF4LLM and other defects | Latest candidate is materially better for table correctness and form evidence; must be tested against existing fixtures before adoption |
 
-Sources: official PyMuPDF changelog and release notes. The version numbers and release dates are time-scoped to this document; re-check before implementation or deployment.
+Sources: [official PyMuPDF changelog](https://pymupdf.readthedocs.io/en/latest/changes.html), [Page.find_tables API](https://pymupdf.readthedocs.io/en/latest/page.html), [Document structured-output APIs](https://pymupdf.readthedocs.io/en/latest/document.html), [PyMuPDF FAQ — table extraction limits](https://pymupdf.readthedocs.io/en/latest/faq/index.html), and [PyMuPDF 2.1 release notes](https://pymupdf.io/blog/pymupdf-2-1). The version numbers and release dates are time-scoped to this document; re-check before implementation or deployment.
 
 ### 17.2 Recommendation
 
