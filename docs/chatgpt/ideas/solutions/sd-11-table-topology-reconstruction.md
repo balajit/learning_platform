@@ -267,3 +267,10 @@ The evidence shows that row-slot arrays, the flattened Table.cells sequence, hea
 The 1.28.2 full matrix contains 57 attempts per page; the 2.2 capture is focused and does not include the same mixed-strategy, lines_strict, tolerance, or paths-reuse matrix. Do not infer that an unrun 2.2 attempt failed or that a 1.28.2 mixed-strategy result will transfer to 2.2. The 2.2 release-note fixes for lines_strict phantom rows and to_pandas header mutation were not exercised in the focused capture; they remain targeted regression cases, not verified topology improvements.
 
 **Topology acceptance rule:** accept a selected topology only when (a) its parent SD-10 region component and coordinate frame are supported, (b) row and column boundaries are independently supported or explicitly represented as unresolved, (c) each positional slot and any span claim is traceable to native output and source observations, and (d) header/section annotations remain distinct from semantic interpretation. Otherwise preserve the competing native topologies and report the precise unresolved rows, columns, cells, spans, or boundaries. No regularization is permitted to conceal the conflict.
+
+
+## 10. Change history
+
+- **2026-12-05:** Initial topology design; native rows, cells, headers, missing slots, and refinement alternatives defined.
+- **2026-12-06:** Completed the topology decisions for positional row slots, flattened Table.cells handling, refined SpanCell placements, header/section annotations, and orientation-aware axis mapping.
+- **2026-12-06:** Added matched 1.28.2/2.2 topology evidence, including exact pure-line and refined-output agreement across seven pages, refinement-induced topology changes, and unresolved A2 page 19 and quantities-table alternatives. Visual source qualification remains open.
