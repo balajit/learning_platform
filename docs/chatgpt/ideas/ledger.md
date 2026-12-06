@@ -219,9 +219,9 @@ Luna's next bounded implementation should use the atomic acceptance criteria in 
 
 ## 2026-11-29 — Post-implementation PDF extraction integrity review
 
-**Reviewed branch:** \`feat/pdf-extraction-integrity-reconstruction\`  
-**Reviewed HEAD:** \`b27e78c4f8a4933601b88e9bf4de6e48d0265acd\`  
-**Review artifact:** \`docs/chatgpt/reviews/pdf-extraction-integrity-post-implementation-review-20261129.md\`  
+**Reviewed branch:** `feat/pdf-extraction-integrity-reconstruction`  
+**Reviewed HEAD:** `b27e78c4f8a4933601b88e9bf4de6e48d0265acd`  
+**Review artifact:** `docs/chatgpt/reviews/pdf-extraction-integrity-post-implementation-review-20261129.md`  
 **Disposition:** **REJECT independent integrity/certification closure; preserve the implementation as a remediation checkpoint.**
 
 The review was source/evidence inspection only; no tests were independently executed. Historical R1–R4 and TDR package results remain scoped historical evidence and are not rewritten by this review.
@@ -235,9 +235,9 @@ The review was source/evidence inspection only; no tests were independently exec
 - **PIR-05 / P1 — OCR image identity:** OCR region identity selects the first page image xref rather than matching the figure to a captured image occurrence.
 - **PIR-06 / P1 — OCR source lineage:** OCR-derived canonical spans lack stable archived OCR source references; OCR outcomes/transforms are not fully indexed for canonical provenance resolution.
 - **PIR-07 / P1 — Glyph fidelity:** unresolved/lossy glyph mapping can retain valid source references and transformation IDs without blocking certification.
-- **PIR-08 / P1 — Empty OCR result:** an unverified empty OCR result is counted as empty rather than unresolved and is labeled \`ocr_only\` despite containing no OCR text.
+- **PIR-08 / P1 — Empty OCR result:** an unverified empty OCR result is counted as empty rather than unresolved and is labeled `ocr_only` despite containing no OCR text.
 - **PIR-09 / P1 — Resource admission:** text/image/drawing/table limits are checked after expensive provider collections and payload materialization; OCR lacks a render-pixel/byte budget.
-- **PIR-10 / P1 — Archive lifecycle:** \`attach_book()\` returns before archive binding when no valid canonical nodes/units are built.
+- **PIR-10 / P1 — Archive lifecycle:** `attach_book()` returns before archive binding when no valid canonical nodes/units are built.
 - **PIR-11 / P2 — Reproducibility:** archive manifest omits effective extraction limits and material algorithm/provider configuration.
 - **PIR-12 / P2 — Scope:** mixed native/OCR subregion reconstruction and broader malformed/encrypted/tagged/form/signature PDF classes remain unqualified or explicit non-success scope.
 - **PIR-13 / P2 — Current-head qualification:** latest reviewed HEAD has no independent test rerun in this review and GitHub returned no combined-status records.
@@ -253,9 +253,9 @@ The review was source/evidence inspection only; no tests were independently exec
 
 ### Remediation artifacts
 
-- Architecture/design contract: \`docs/chatgpt/designs/pdf-extraction-integrity-certification-remediation-design-20261129.md\`
-- Coding-agent implementation prompt: \`docs/chatgpt/reviews/pdf-extraction-integrity-certification-remediation-prompt-20261129.md\`
-- Detailed findings and source references: \`docs/chatgpt/reviews/pdf-extraction-integrity-post-implementation-review-20261129.md\`
+- Architecture/design contract: `docs/chatgpt/designs/pdf-extraction-integrity-certification-remediation-design-20261129.md`
+- Coding-agent implementation prompt: `docs/chatgpt/reviews/pdf-extraction-integrity-certification-remediation-prompt-20261129.md`
+- Detailed findings and source references: `docs/chatgpt/reviews/pdf-extraction-integrity-post-implementation-review-20261129.md`
 
 ### Recommended order
 
@@ -853,28 +853,28 @@ These are initial static classifications, not final verdicts. No tests were run.
 
 ## 2026-12-06 — SD-10 adversarial evidence review
 
-**Scope:** PyMuPDF-native table candidate detection and source-supported boundary evidence for the seven selected PDF fixtures. Repository branch: \`chore/canonical-document-docs-baseline\`. PyMuPDF/MuPDF version in the committed observation and exploration artifacts: 1.28.2.
+**Scope:** PyMuPDF-native table candidate detection and source-supported boundary evidence for the seven selected PDF fixtures. Repository branch: `chore/canonical-document-docs-baseline`. PyMuPDF/MuPDF version in the committed observation and exploration artifacts: 1.28.2.
 
-**Evidence:** \`docs/chatgpt/ideas/solutions/sd-10-adversarial-evidence-review-20261206.md\`; amended design: \`docs/chatgpt/ideas/solutions/sd-10-table-detection-and-boundary-reconstruction.md\` §§9–10. Source PDFs and observations: \`docs/chatgpt/testdata/\`; native exploration: \`artifacts/pymupdf-table-exploration-v2/\`.
+**Evidence:** `docs/chatgpt/ideas/solutions/sd-10-adversarial-evidence-review-20261206.md`; amended design: `docs/chatgpt/ideas/solutions/sd-10-table-detection-and-boundary-reconstruction.md` §§9–10. Source PDFs and observations: `docs/chatgpt/testdata/`; native exploration: `artifacts/pymupdf-table-exploration-v2/`.
 
 ### Source inventory recorded
 
-- \`a2_p09.pdf\`: four genuine tables (M, N, O, P).
-- \`a2_p19.pdf\`: three genuine tables (JJ, KK, LL).
-- \`t_quantities.pdf\`: one genuine table (C).
-- \`t_periodic.pdf\`: one structured periodic-table chart represented by two spatially separated grid components.
-- \`e_equations.pdf\`, \`bigler_p314.pdf\`, and \`chem_p12.pdf\`: no semantic tables; their alternate/default candidates include false positives.
+- `a2_p09.pdf`: four genuine tables (M, N, O, P).
+- `a2_p19.pdf`: three genuine tables (JJ, KK, LL).
+- `t_quantities.pdf`: one genuine table (C).
+- `t_periodic.pdf`: one structured periodic-table chart represented by two spatially separated grid components.
+- `e_equations.pdf`, `bigler_p314.pdf`, and `chem_p12.pdf`: no semantic tables; their alternate/default candidates include false positives.
 
-The default \`find_tables()\` attempt finds the four \`a2_p09\` tables, Table LL, and both periodic-chart grid components; misses Tables JJ and KK and Table C; and returns false-positive framed-panel candidates on \`e_equations\` and \`bigler_p314\`. The \`text\` strategy returns a page-wide candidate on all seven pages. Mixed strategies also produce false positives and over-merged candidates. See the review document for exact candidate/source bounds and strategy comparisons.
+The default `find_tables()` attempt finds the four `a2_p09` tables, Table LL, and both periodic-chart grid components; misses Tables JJ and KK and Table C; and returns false-positive framed-panel candidates on `e_equations` and `bigler_p314`. The `text` strategy returns a page-wide candidate on all seven pages. Mixed strategies also produce false positives and over-merged candidates. See the review document for exact candidate/source bounds and strategy comparisons.
 
 ### Recommendation / finding entries
 
 - **SD10-R01 — HIGH / OPEN:** Establish an independent source-table inventory before candidate precision/recall adjudication. Native candidates are not a completeness census; the default attempt misses three genuine conventional tables.
-- **SD10-R02 — HIGH / DESIGN AMENDED; SOURCE ADJUDICATION OPEN:** Define \`BOUNDARY_SUPPORTED\` per edge, with recorded source coordinates and evidence type. Candidate bbox, cell count, extraction text, and regularity are not independent boundary support.
+- **SD10-R02 — HIGH / DESIGN AMENDED; SOURCE ADJUDICATION OPEN:** Define `BOUNDARY_SUPPORTED` per edge, with recorded source coordinates and evidence type. Candidate bbox, cell count, extraction text, and regularity are not independent boundary support.
 - **SD10-R03 — HIGH / DESIGN AMENDED:** Include image-placement rectangles in candidate-boundary coverage checks. Table O and Table C contain image placements within table regions; text/drawing-only comparison is incomplete.
 - **SD10-R04 — MEDIUM / DESIGN AMENDED; VISUAL CONFIRMATION OPEN:** Permit one logical table/chart to own multiple discontiguous grid components. The periodic-table chart must not be forced into one whitespace-spanning rectangle or split into unrelated entities.
 - **SD10-R05 — HIGH / DESIGN AMENDED:** Classify native attempts as baseline, alternate, derived, or parameter probe. Paths reuse, union, refinement, aliases, and explicit-default probes are not independent confirmations. Alternate strategies require a source-observation reason.
-- **SD10-R06 — HIGH / OPEN:** Adjudicate the three default false negatives: Tables JJ and KK on \`a2_p19\`, and Table C on \`t_quantities\`. Preserve the partial JJ candidate and over-merged KK/LL candidate as such.
+- **SD10-R06 — HIGH / OPEN:** Adjudicate the three default false negatives: Tables JJ and KK on `a2_p19`, and Table C on `t_quantities`. Preserve the partial JJ candidate and over-merged KK/LL candidate as such.
 - **SD10-R07 — MEDIUM / OPEN:** Resolve the periodic-table source-description discrepancy against the original PDF. Captured drawing/text geometry shows 18 horizontal bands by seven columns, group labels down the left, period labels below, and the detached series block to the right; the current description says seven horizontal periods/eighteen vertical groups and rows below.
 - **SD10-R08 — MEDIUM / DESIGN AMENDED:** Keep table-region boundary adjudication separate from row/column/cell topology. Refinement changes topology substantially on Tables N and LL and the periodic chart without changing the native outer bboxes; PD-11 owns topology.
 - **SD10-R09 — HIGH / OPEN:** Render the original PDFs for targeted visual adjudication of unresolved boundaries, particularly Table JJ's lower/right edge, Table KK's unruled outer edge, and the periodic chart's full grouping. The current review inspected structured observation bundles but did not render the original PDFs.
