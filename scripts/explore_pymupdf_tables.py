@@ -180,7 +180,7 @@ def materialize_table(table: Any, include_pandas: bool) -> dict[str, Any]:
         "header": header,
         "extract": safe_method(table, "extract"),
         "to_markdown": safe_method(table, "to_markdown"),
-        # PyMuPDF 1.28.2 refine=True adds these structural projections.
+        # Refine-derived structural projections exposed by the active 2.2 table API.
         "placements": materialize_placements(table),
         "header_rows": safe_attribute(table, "header_rows"),
         "section_rows": safe_attribute(table, "section_rows"),
@@ -501,8 +501,8 @@ def run_attempt(
     try:
         finder = page.find_tables(**kwargs)
         if finder is None:
-            # PyMuPDF 1.28.2 catches some internal find_tables exceptions,
-            # emits a message, and returns None rather than raising.
+            # Preserve None as a distinct outcome: it is not a successful
+            # zero-table result and may be accompanied by native diagnostics.
             result["status"] = "NO_RESULT_OBJECT"
             result["note"] = (
                 "find_tables returned None; inspect PyMuPDF stderr/log output. "
@@ -591,7 +591,7 @@ def explore_document(
                     "numeric_tolerance_policy": "documented defaults only; no arbitrary sweeps",
                     "strategy_matrix": ["lines", "lines_strict", "text"],
                     "explicit_coordinate_policy": "line coordinates are constraints, not strategy values",
-                    "layout_analysis_api": "Document.to_json",
+                    "layout_analysis_apis": ["Document.to_json", "Document.to_markdown"],
                     "layout_json_ocr": False,
                     "layout_union_isolated": True,
                     "candidate_provenance": (
@@ -740,12 +740,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--vertical-lines-json",
         type=Path,
-        help="Optional JSON list of at least two X coordinates for vertical_lines / explicit vertical strategy",
+        help="Optional JSON list of at least two X coordinates for vertical_lines constraints",
     )
     parser.add_argument(
         "--horizontal-lines-json",
         type=Path,
-        help="Optional JSON list of at least two Y coordinates for horizontal_lines / explicit horizontal strategy",
+        help="Optional JSON list of at least two Y coordinates for horizontal_lines constraints",
     )
     parser.add_argument(
         "--clip-json",
