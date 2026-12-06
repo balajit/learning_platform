@@ -219,9 +219,9 @@ Luna's next bounded implementation should use the atomic acceptance criteria in 
 
 ## 2026-11-29 — Post-implementation PDF extraction integrity review
 
-**Reviewed branch:** `feat/pdf-extraction-integrity-reconstruction`  
-**Reviewed HEAD:** `b27e78c4f8a4933601b88e9bf4de6e48d0265acd`  
-**Review artifact:** `docs/chatgpt/reviews/pdf-extraction-integrity-post-implementation-review-20261129.md`  
+**Reviewed branch:** \`feat/pdf-extraction-integrity-reconstruction\`  
+**Reviewed HEAD:** \`b27e78c4f8a4933601b88e9bf4de6e48d0265acd\`  
+**Review artifact:** \`docs/chatgpt/reviews/pdf-extraction-integrity-post-implementation-review-20261129.md\`  
 **Disposition:** **REJECT independent integrity/certification closure; preserve the implementation as a remediation checkpoint.**
 
 The review was source/evidence inspection only; no tests were independently executed. Historical R1–R4 and TDR package results remain scoped historical evidence and are not rewritten by this review.
@@ -235,9 +235,9 @@ The review was source/evidence inspection only; no tests were independently exec
 - **PIR-05 / P1 — OCR image identity:** OCR region identity selects the first page image xref rather than matching the figure to a captured image occurrence.
 - **PIR-06 / P1 — OCR source lineage:** OCR-derived canonical spans lack stable archived OCR source references; OCR outcomes/transforms are not fully indexed for canonical provenance resolution.
 - **PIR-07 / P1 — Glyph fidelity:** unresolved/lossy glyph mapping can retain valid source references and transformation IDs without blocking certification.
-- **PIR-08 / P1 — Empty OCR result:** an unverified empty OCR result is counted as empty rather than unresolved and is labeled `ocr_only` despite containing no OCR text.
+- **PIR-08 / P1 — Empty OCR result:** an unverified empty OCR result is counted as empty rather than unresolved and is labeled \`ocr_only\` despite containing no OCR text.
 - **PIR-09 / P1 — Resource admission:** text/image/drawing/table limits are checked after expensive provider collections and payload materialization; OCR lacks a render-pixel/byte budget.
-- **PIR-10 / P1 — Archive lifecycle:** `attach_book()` returns before archive binding when no valid canonical nodes/units are built.
+- **PIR-10 / P1 — Archive lifecycle:** \`attach_book()\` returns before archive binding when no valid canonical nodes/units are built.
 - **PIR-11 / P2 — Reproducibility:** archive manifest omits effective extraction limits and material algorithm/provider configuration.
 - **PIR-12 / P2 — Scope:** mixed native/OCR subregion reconstruction and broader malformed/encrypted/tagged/form/signature PDF classes remain unqualified or explicit non-success scope.
 - **PIR-13 / P2 — Current-head qualification:** latest reviewed HEAD has no independent test rerun in this review and GitHub returned no combined-status records.
@@ -253,9 +253,9 @@ The review was source/evidence inspection only; no tests were independently exec
 
 ### Remediation artifacts
 
-- Architecture/design contract: `docs/chatgpt/designs/pdf-extraction-integrity-certification-remediation-design-20261129.md`
-- Coding-agent implementation prompt: `docs/chatgpt/reviews/pdf-extraction-integrity-certification-remediation-prompt-20261129.md`
-- Detailed findings and source references: `docs/chatgpt/reviews/pdf-extraction-integrity-post-implementation-review-20261129.md`
+- Architecture/design contract: \`docs/chatgpt/designs/pdf-extraction-integrity-certification-remediation-design-20261129.md\`
+- Coding-agent implementation prompt: \`docs/chatgpt/reviews/pdf-extraction-integrity-certification-remediation-prompt-20261129.md\`
+- Detailed findings and source references: \`docs/chatgpt/reviews/pdf-extraction-integrity-post-implementation-review-20261129.md\`
 
 ### Recommended order
 
