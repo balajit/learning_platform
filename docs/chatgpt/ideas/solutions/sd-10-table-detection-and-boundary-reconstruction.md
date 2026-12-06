@@ -85,11 +85,11 @@ The original SD-10 observation baseline was captured with PyMuPDF 1.28.2. The cu
 For each page:
 
 1. Preserve the page/source identity, coordinate context, and capture version from PD-00.
-2. Record whether layout analysis is enabled. In PyMuPDF 2.2, the default `find_tables()` call uses `use_layout=True`; a default result is therefore layout-gated, not a pure line-only baseline. Keep the implicit-default attempt and an explicitly configured attempt distinguishable in provenance.
 2. Preserve the independent text, drawing, and image observations needed by downstream table work.
-3. Invoke `Page.find_tables()` using its documented default configuration as the baseline native attempt.
-4. Materialize the returned table candidates, bounds, cell bounds, row/column counts, header metadata, and extraction output while the owning page remains valid. PyMuPDF documents that TableFinder and Table objects have the page's lifetime.
-5. Record the exact PyMuPDF version, arguments, and outcome. Do not store only a boolean or a rendered table string.
+3. Record whether layout analysis is enabled. In PyMuPDF 2.2, the default `find_tables()` call uses `use_layout=True`; a default result is therefore layout-gated, not a pure line-only baseline. Keep the implicit-default attempt and an explicitly configured attempt distinguishable in provenance.
+4. Invoke `Page.find_tables()` using its documented default configuration as the baseline native attempt.
+5. Materialize the returned table candidates, bounds, cell bounds, row/column counts, header metadata, and extraction output while the owning page remains valid. PyMuPDF documents that TableFinder and Table objects have the page's lifetime.
+6. Record the exact PyMuPDF version, arguments, and outcome. Do not store only a boolean or a rendered table string.
 
 An empty result means that this detection attempt found no tables. It does not prove that the page contains no table.
 
@@ -112,7 +112,7 @@ In the original 1.28.2 baseline and current 2.2 API:
 - `union=True`: fuses layout-analyzer table grids with line-based candidates. Documented behavior includes replacing a one-to-one matching grid, splitting candidates contained in a layout table, and appending other candidates.
 - `refine=True`: refines a detected cell grid using page text and background shading; it can split rows/columns that a line grid merged and reconstruct merged cells and header rows.
 
-These are useful, but distinct, candidate-generation paths. In 2.2, `use_layout=True` gates line-based candidates with the layout analyzer; `use_layout=False` deliberately bypasses that gate. `union=True` fuses layout table grids and line candidates: a one-to-one match can replace a layout grid, candidates contained in a layout table can split it, and other candidates are appended. It is not a promise of a monotonic superset or a semantic union of source tables. Preserve the unmodified layout-gated baseline, pure line result, union result, and refined result as separate attempts when source evidence motivates them. A refined result is still an algorithmic interpretation, not original PDF geometry. Do not overwrite the baseline or assume refinement is always more accurate. The seven-page 2.2 run in §9.14 demonstrates both improved candidate recall and false-positive/over-merge risks.
+These are useful, but distinct, candidate-generation paths. In 2.2, `use_layout=True` gates line-based candidates with the layout analyzer; `use_layout=False` deliberately bypasses that gate. `union=True` fuses layout table grids and line candidates: a one-to-one match can replace a layout grid, candidates contained in a layout table can split it, and other candidates are appended. It is not a promise of a monotonic superset or a semantic union of source tables. Preserve the unmodified layout-gated baseline, pure line result, union result, and refined result as separate attempts when source evidence motivates them. A refined result is still an algorithmic interpretation, not original PDF geometry. Do not overwrite the baseline or assume refinement is always more accurate. The seven-page 2.2 run in §9.14 demonstrates both additional candidate recovery and false-positive/over-merge risks.
 
 ### 3.4 Establish candidate boundaries
 
