@@ -227,7 +227,10 @@ This association is not a claim that the recovered dataset exactly reproduces ev
 | Crossing or overlapping connectors | Preserve geometry and alternatives; do not infer endpoint ownership from nearest proximity. |
 | Arrow-like path | Record shape and endpoint evidence; semantic direction/meaning remains unresolved unless supported. |
 | Clipping and nested groups | Preserve clip/group context and its relation to painted content; do not count it as a painted component. |
-| Dense vector chart | Preserve repeated spatial organization; distinguish chart/table structure from a generic figure composition. |\n| Graph with an integrated data grid | Associate the grid/cell observations with the graph when source evidence establishes graph-internal presentation; retain structured values but do not emit a duplicate standalone table. |\n| Graph with a separate adjacent table | Preserve both graph and table identities and link them; do not suppress a genuinely independent table. |\n| Graph with unavailable underlying workbook/data | Preserve graph observations and record data unavailability; do not infer exact values from plotted pixels without an independently qualified reconstruction. |
+| Dense vector chart | Preserve repeated spatial organization; distinguish chart/table structure from a generic figure composition. |
+| Graph with an integrated data grid | Associate the grid/cell observations with the graph when source evidence establishes graph-internal presentation; retain structured values but do not emit a duplicate standalone table. |
+| Graph with a separate adjacent table | Preserve both graph and table identities and link them; do not suppress a genuinely independent table. |
+| Graph with unavailable underlying workbook/data | Preserve graph observations and record data unavailability; do not infer exact values from plotted pixels without an independently qualified reconstruction. |
 | Mathematical formula within a diagram | Reference the owning mathematical structure; do not flatten or re-recognize it in SD-15. |
 | Region includes unrelated nearby prose | Preserve source text and candidate context; do not force it into the figure. |
 | Components extend beyond region envelope | Preserve the conflict and candidate alternatives; do not clip or truncate source observations silently. |
@@ -283,7 +286,8 @@ This example exercises the ownership boundary: graphical symbols inside a table 
 10. Mathematical/scientific content retains its owning structure and is not flattened by figure composition.
 11. Connector geometry is preserved without unsupported claims about direction, causality, or domain meaning.
 12. Clip/group records remain distinct from painted graphical components.
-13. Table, figure, and page-layout ownership remain separate; shared evidence does not imply shared structural identity.\n14. A graph-associated data grid may be retained as graph-internal structured content without being emitted as a second top-level table. Suppression is an output-projection decision backed by an explicit graph-data association, never deletion of source observations.
+13. Table, figure, and page-layout ownership remain separate; shared evidence does not imply shared structural identity.
+14. A graph-associated data grid may be retained as graph-internal structured content without being emitted as a second top-level table. Suppression is an output-projection decision backed by an explicit graph-data association, never deletion of source observations.
 14. Unsupported or conflicting component memberships remain explicit alternatives.
 15. Visual adjudication does not overwrite original source observations or their provenance.
 
@@ -305,7 +309,11 @@ Validation must establish that a composed figure preserves visible components, t
 | Clipping/group structure | Clip/group records are not mistaken for visible components or discarded when they affect appearance. |
 | Text outlined as paths | Vector evidence remains available without invented character identity. |
 | Table containing symbols | Table ownership and cell associations are preserved; no false figure promotion occurs. |
-| Dense chart | Spatial organization and repeated structures survive without flattening or unsupported figure classification. |\n| Graph with integrated data grid | Values and cell provenance remain accessible through the graph relationship; the same grid is not independently emitted as a table. |\n| Graph with a separate data table | Both source structures remain represented and linked without accidental suppression. |
+| Dense chart | Spatial organization and repeated structures survive without flattening or unsupported figure classification. |
+| Chart with an integrated data grid | The grid's cells/values remain linked to the chart as structured data; the grid is not emitted as a duplicate standalone table. |
+| Chart with a genuinely separate adjacent table | The independent table remains separately represented and is linked to the chart without accidental suppression. |
+| Graph with integrated data grid | Values and cell provenance remain accessible through the graph relationship; the same grid is not independently emitted as a table. |
+| Graph with a separate data table | Both source structures remain represented and linked without accidental suppression. |
 | Detached annotation | Membership is supported or remains unresolved; no forced attachment. |
 | Overlapping components | Original geometry and competing memberships remain recoverable. |
 | Incomplete image payload | Missing payload is explicit and composition completeness is downgraded appropriately. |
@@ -337,7 +345,9 @@ A plausible diagram rendering or a count of expected component types is not suff
 | How are labels handled? | Preserve text source identity and assess internal label relationships; external captions/references belong to SD-16. | Required now |
 | How are mathematical structures handled? | Retain references to the owning PD-05–PD-09 structures. | Required now |
 | How are arrows/connectors interpreted? | Preserve vector geometry and supported endpoint relations; semantic meaning is not inferred from shape alone. | Required now |
-| Can tables be promoted to figures due to graphics? | No. Preserve SD-10–SD-12 ownership and shared evidence. | Required now |\n| When is a data grid part of a graph rather than an independent table? | Require graph/data association evidence; preserve source observations and cell structure, but suppress duplicate standalone table emission only for a supported graph-internal data presentation. | Required now |\n| Should a separate table be suppressed because its values match a graph? | No. Preserve independent table identity unless the source establishes it as graph-internal. | Required now |
+| Can tables be promoted to figures due to graphics? | No. Preserve SD-10–SD-12 ownership and shared evidence. | Required now |
+| When is a data grid part of a graph rather than an independent table? | Require graph/data association evidence; preserve source observations and cell structure, but suppress duplicate standalone table emission only for a supported graph-internal data presentation. | Required now |
+| Should a separate table be suppressed because its values match a graph? | No. Preserve independent table identity unless the source establishes it as graph-internal. | Required now |
 | What if composition is ambiguous? | Preserve partial support or unresolved alternatives; do not fabricate a definitive grouping. | Required now |
 
 **Deferred**
@@ -348,7 +358,9 @@ A plausible diagram rendering or a count of expected component types is not suff
 - Animation or temporal interpretation of multi-panel figures. Trigger: an actual source format and consumer requiring temporal semantics.
 - Generalized 3D scene reconstruction. Trigger: a concrete supported PDF representation and a consumer requirement.
 
-These deferrals do not permit flattening the source figure, losing component identity, or promoting an uncertain composition to a complete one.\n\n**Qualification gap:** The seven examined fixtures do not establish a graph with an explicitly integrated data grid or a PDF containing recoverable embedded chart-workbook data. The contract above is a design requirement, not a claim that PyMuPDF 2.2 automatically exposes a chart's original dataset. Dedicated source PDFs and visual/source-object adjudication are required before claiming extraction coverage.
+These deferrals do not permit flattening the source figure, losing component identity, or promoting an uncertain composition to a complete one.
+
+**Qualification gap:** The seven examined fixtures do not establish a graph with an explicitly integrated data grid or a PDF containing recoverable embedded chart-workbook data. The contract above is a design requirement, not a claim that PyMuPDF 2.2 automatically exposes a chart's original dataset. Dedicated source PDFs and visual/source-object adjudication are required before claiming extraction coverage.
 
 ## 9. Dependencies
 
@@ -366,4 +378,5 @@ These deferrals do not permit flattening the source figure, losing component ide
 
 ## 10. Change history
 
-- **2026-12-06:** Initial solution design based on PyMuPDF 2.2 / MuPDF 1.28.6 artifacts and the independent fixture descriptions. Established modality-preserving components, evidence-backed grouping, panels/subfigures, embedded text, connector relationships, table/math ownership boundaries, and explicit partial/unresolved composition outcomes.\n- **2026-12-06:** Added graph-data association, distinction between graph-internal data grids and independent tables, non-duplicative output requirements, and explicit evidence/qualification limitations.
+- **2026-12-06:** Initial solution design based on PyMuPDF 2.2 / MuPDF 1.28.6 artifacts and the independent fixture descriptions. Established modality-preserving components, evidence-backed grouping, panels/subfigures, embedded text, connector relationships, table/math ownership boundaries, and explicit partial/unresolved composition outcomes.
+- **2026-12-06:** Added graph-data association, distinction between graph-internal data grids and independent tables, non-duplicative output requirements, and explicit evidence/qualification limitations.
