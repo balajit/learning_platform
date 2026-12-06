@@ -204,7 +204,7 @@ These results establish that the existence of an `SMask` reference and successfu
 
 ### 4.5 Exploration artifact capture limitation
 
-The exploration script passes `Document.extract_image()` and `Page.get_text("dict")` results through a recursive serializer that converts byte strings into metadata dictionaries before the later payload-saving code examines them. Consequently, the committed JSON contains metadata and some payload digests/lengths where available, but the expected raw extracted payload files are not reliably preserved by that path. The text-dictionary image blocks likewise reach the later capture step without their original byte values.
+The exploration script passes `Document.extract_image()` and `Page.get_text("dict")` results through a recursive serializer that converts byte strings into metadata dictionaries before the later payload-saving code examines them. Consequently, the committed JSON contains resource metadata and occurrence-level image digest/size observations, but it does not preserve exact encoded-payload byte digests or the expected raw extracted payload files through that path. The text-dictionary image blocks likewise reach the later capture step without their original byte values; their payload status is recorded as unavailable.
 
 This is a limitation of the evidence collector, not proof that PyMuPDF did not return payload bytes. The current artifact set therefore does **not** qualify byte-for-byte payload persistence for either extraction path. Preserve this qualification gap until raw payload capture is independently demonstrated. Do not describe the source payload as archived merely because the API returned an available status or metadata.
 
