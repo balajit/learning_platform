@@ -972,3 +972,23 @@ The seven one-page artifacts were generated with PyMuPDF 2.2 / MuPDF 1.28.6, Pyt
 **Follow-up editorial verification:** SD-10 commit [`e9dfa389fdf5d67ee464a00715b2453390379dd9`](https://github.com/balajit/learning_platform/commit/e9dfa389fdf5d67ee464a00715b2453390379dd9) corrected the procedure numbering and consolidated the 2.2 `use_layout` / `union` explanation. SD-11 commit [`42da388c3f1e86f229c0d03ce76bcc32eb28cb34`](https://github.com/balajit/learning_platform/commit/42da388c3f1e86f229c0d03ce76bcc32eb28cb34) kept the T03/T04 construction classification explicitly unconfirmed pending source geometry and added official links for JSON/Markdown layout contracts.
 
 **Final document-order/wording checks:** SD-11 history is placed before §21 in commit [`1241c1243624b6bb8ff7a6e252dd813312290ad8`](https://github.com/balajit/learning_platform/commit/1241c1243624b6bb8ff7a6e252dd813312290ad8); SD-10's repeated union explanation was consolidated in commit [`8c89d5237ae8e70146b935fc591910d2fed0da97`](https://github.com/balajit/learning_platform/commit/8c89d5237ae8e70146b935fc591910d2fed0da97).
+
+## 2026-12-06 — SD-18 page layout and spatial organization solution completed
+
+**Evidence reviewed:** `pymupdf-image-exploration-v1` focused/full records committed in `56de1d8141e29d35353b303b5386eaca59440404`, seven independent source descriptions, PD-18, the current solution template, and SD-10–SD-17.
+
+**Existing image/figure solution state:** SD-13–SD-17 were already present on the branch and their documented API findings align with the committed image-exploration records. They distinguish image occurrences/resources, preserve xref-zero and repeated placements, separate clip/group records from painted paths, and record the observed mask/colorspace conversion limitations. They were not recreated.
+
+**New solution:** `docs/chatgpt/ideas/solutions/sd-18-page-layout-and-spatial-organization.md`.
+
+The design establishes:
+- immutable page-frame and coordinate interpretation, including separate MediaBox/CropBox, page rotation, and derived transforms;
+- page-local region inventories that consume SD-10–SD-17 ownership evidence rather than duplicating table/figure detection;
+- component-preserving, nested, overlapping, and discontiguous regions;
+- spatial relationships distinct from semantic attachment and text reading order;
+- bounded region-local re-examination with explicit abstention;
+- lifecycle participation, source-grounded examples, validation requirements, and explicit scope deferrals.
+
+**Evidence boundary:** All seven image-exploration pages report page rotation zero; non-zero rotation and CropBox-offset behavior remain unqualified. Visual source adjudication remains required for material region boundaries. Validation in SD-18 is designed, not executed.
+
+**Disposition:** SD-18 solution design complete; visual and coordinate-edge qualification remains open. No production implementation or runtime behavior was changed.
