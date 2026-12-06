@@ -941,3 +941,31 @@ The SD-11 solution now includes the broader architecture requested for table cap
 **Outstanding qualification:** CAP-01 through CAP-06 are recorded in SD-11 §19. The matrix is an engineering design baseline, not evidence that every construction family is implemented or qualified. Source-specific SD-10 visual adjudication remains open as previously recorded.
 
 **Disposition:** CAPABILITY ARCHITECTURE / MATRIX DOCUMENTED; VERSION TARGET RECOMMENDED; QUALIFICATION OPEN; IMPLEMENTATION AND DEPENDENCY CHANGE NOT AUTHORIZED.
+
+## 2026-12-06 — PyMuPDF 2.2 focused-run analysis reconciled into SD-10 / SD-11
+
+**Evidence commit:** [`780ac0f7ff0b93fb245b00eb496bd09bd7ca2992`](https://github.com/balajit/learning_platform/commit/780ac0f7ff0b93fb245b00eb496bd09bd7ca2992) — seven artifacts under `artifacts/pymupdf-table-exploration-v4/`.
+**Updated solutions:** `docs/chatgpt/ideas/solutions/sd-10-table-detection-and-boundary-reconstruction.md` §9.14; `docs/chatgpt/ideas/solutions/SD-11-pymupdf-capture-api-and-flags.md` §§15, 17, 19, 21.
+
+The seven one-page artifacts were generated with PyMuPDF 2.2 / MuPDF 1.28.6, Python 3.13.15, macOS 27.2.1 arm64. Each includes six `find_tables()` attempts plus `Document.to_json()` and `Document.to_markdown(page_chunks=True)` output; OCR was disabled. All 42 table attempts and 14 layout serializer calls completed successfully.
+
+**Empirical findings:**
+- Layout-gated `find_tables()` returned five candidates across the seven pages; pure line detection returned nine; `union=True` returned nine. These are candidate counts, not recall/precision scores.
+- Layout gating found Table C on `t_quantities` where pure lines found none, and avoided page-wide false-positive 1×2 candidates on Bigler/equations. Pure lines/union recovered additional A2 page 9 and detached periodic-chart candidates, but also produced those false positives.
+- A2 page 19 produced a single page-spanning candidate over the JJ/KK/LL area in layout mode, while pure lines/union returned only LL. `to_json()` and `find_tables()` disagreed on table dimensions.
+- The periodic chart produced an 18×7 main component in `find_tables()` and a detached 14×2 component only in pure-line/union modes; `to_json()` described the main region as 18×2. `refine=True` changed the grids to 19×14 and 20×4 and its extraction preview contained damaged element strings.
+- A2 page 9 showed different segmentation among layout-gated, pure-line/union, `to_json()` and `to_markdown()` outputs. `to_json()` classified one region as picture and merged adjacent source tables into one layout table; the Markdown page boxes classified a different set of regions as tables.
+- Bigler and equations confirmed that pure-line/union paths can produce large false-positive tables on prose/formula pages. `to_json()` and `to_markdown()` also disagreed on formula-versus-table classification.
+- These results reinforce that layout analysis, `find_tables`, union, refine, and Markdown/JSON layout serializers are derived algorithmic projections. They are not independent source evidence and must not be treated as votes or semantic proof.
+
+**Version-state correction:** The repository at the supplied artifact commit already declares `pymupdf>=2.2,<2.3` in `pyproject.toml` and locks PyMuPDF 2.2 in `uv.lock`. This supersedes the earlier SD-11 note that the dependency declaration remained at `>=1.28.0`. The original 1.28.2 SD-10 source-observation artifacts remain historical; no matching 1.28.2 table-exploration bundle was found at the prior v3 artifact path, so a same-script version delta is not yet established.
+
+**Qualification inventory:**
+- CAP-01 — NOT_STARTED: full repository PDF corpus taxonomy mapping remains outstanding.
+- CAP-02 — IN_PROGRESS: seven-document source inventory and 2.2 candidate/layout comparison exist; full corpus mapping and visual source adjudication remain.
+- CAP-03 — IN_PROGRESS: 2.2 run captured; same-script 1.28.2 comparison, targeted 2.2 fix verification and performance measurements remain.
+- CAP-04 — IN_PROGRESS: seven focused 2.2 outputs analyzed; independent boundary, topology and content-ownership qualification remains.
+- CAP-05 — NOT_STARTED: construction-to-specialist/CanonicalDocument mapping remains.
+- CAP-06 — NOT_STARTED: EC-09 real-PDF scan-to-emit behavioral qualification remains.
+
+**Disposition:** Initial PyMuPDF 2.2 focused-run evidence captured and analyzed; SD-10/SD-11 design updated. Qualification remains OPEN. No runtime pipeline implementation or dependency change was made in this documentation update. The exploration script was separately authorized and updated earlier.
