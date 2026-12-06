@@ -61,7 +61,7 @@ Use the framework's existing table and page-observation APIs. Do not implement a
 | `vertical_strategy`, `horizontal_strategy` | Permit independent treatment of the two dimensions. |
 | `paths` | Reuse previously captured `Page.get_drawings()` paths instead of extracting them again. |
 | `add_lines`, `add_boxes` | Supply virtual graphical evidence to the native detector. These are inputs to a detection attempt, not original source observations. |
-| `use_layout`, `union`, `refine` | In the current 2.2 development baseline, `use_layout=True` gates line candidates with layout analysis; `False` runs pure line-based detection. `union=True` fuses layout table grids and line candidates; `refine=True` derives a revised cell grid using text and shading. These are distinct algorithmic attempts, not source evidence. |
+| `use_layout`, `union`, `refine` | In PyMuPDF 2.2, `use_layout=True` gates line candidates with layout analysis; `False` runs pure line-based detection. `union=True` fuses layout table grids and line candidates; `refine=True` derives a revised cell grid using text and shading. These are distinct algorithmic attempts, not source evidence. |
 | `Page.get_drawings()` | Independent vector evidence for assessing candidate boundaries and missed/false candidates. |
 | `Page.get_text("rawdict")` / `"words"` | Independent text and geometry evidence; not a replacement table detector. |
 | `Page.get_pixmap()` | Targeted visual comparison when structured observations cannot resolve a material boundary question. |
