@@ -109,7 +109,7 @@ Do not blindly run every parameter combination, tune tolerances to one fixture, 
 
 In the original 1.28.2 baseline and current 2.2 API:
 
-- `union=True`: fuses layout-analyzer table grids with line-based candidates. Documented behavior includes replacing a one-to-one matching grid, splitting candidates contained in a layout table, and appending other candidates.
+- `union=True`: enables the layout+line fusion path; its matching, splitting and append behavior is described below.
 - `refine=True`: refines a detected cell grid using page text and background shading; it can split rows/columns that a line grid merged and reconstruct merged cells and header rows.
 
 These are useful, but distinct, candidate-generation paths. In 2.2, `use_layout=True` gates line-based candidates with the layout analyzer; `use_layout=False` deliberately bypasses that gate. `union=True` fuses layout table grids and line candidates: a one-to-one match can replace a layout grid, candidates contained in a layout table can split it, and other candidates are appended. It is not a promise of a monotonic superset or a semantic union of source tables. Preserve the unmodified layout-gated baseline, pure line result, union result, and refined result as separate attempts when source evidence motivates them. A refined result is still an algorithmic interpretation, not original PDF geometry. Do not overwrite the baseline or assume refinement is always more accurate. The seven-page 2.2 run in §9.14 demonstrates both additional candidate recovery and false-positive/over-merge risks.
