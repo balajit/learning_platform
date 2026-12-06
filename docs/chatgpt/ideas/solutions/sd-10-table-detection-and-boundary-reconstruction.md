@@ -10,7 +10,7 @@
 |---|---|
 | Parent Problem Definition | PD-10 — Table Detection and Boundary Reconstruction |
 | Group | Table Reconstruction (PD-10–PD-12) |
-| Status | Proposed; native capability inventory established; validation remains |
+| Status | Proposed; amended after 2026-12-06 adversarial evidence review; source visual adjudication and validation remain |
 | Implementation | No production changes authorized |
 
 ## 1. Problem context and evidence boundary
@@ -199,3 +199,117 @@ Report candidate precision/recall and boundary agreement separately. A visually 
 ## 8. Dependencies
 
 PD-00, PD-01, PD-02–PD-04, PD-11, PD-17, PD-18, PD-20–PD-22. SD-10 provides candidate regions and boundary evidence; it does not own topology or cell content.
+
+
+---
+
+## 9. Adversarial evidence review amendments — 2026-12-06
+
+The following requirements amend and take precedence over any less-specific wording in §§3–6. The evidence basis and per-document findings are recorded in [SD-10 Adversarial Evidence Review](sd-10-adversarial-evidence-review-20261206.md).
+
+### 9.1 Source inventory is independent of native candidates
+
+Before assessing detector recall or candidate precision, establish a source-table inventory from the original page evidence. The inventory must identify:
+
+- each logical source table or structured table-like chart;
+- its page-local grid/region components;
+- nearby non-table structures likely to trigger native detection (framed panels, prose columns, figures, diagrams, assessment columns);
+- source tables that have no corresponding native candidate.
+
+The inventory is an evidence-review/adjudication record, not an instruction to build a second production table detector. Native candidates must be matched to the inventory; they do not define it.
+
+Keep two separate questions:
+1. Does the source region represent a table or structured table-like chart?
+2. Does a candidate's geometry match the source-supported boundary?
+
+A framed page panel may have an accurately detected rectangle and still be a false positive for semantic table extraction.
+
+### 9.2 Boundary support is edge-specific
+
+For every selected rectangular region, record support for each of its four edges. For a multi-region table/chart, do this for every component.
+
+Permitted source evidence includes:
+- vector drawing segments, stroked paths, filled border rectangles, or other explicit source edges;
+- text extents and repeated row/column alignment;
+- image-placement extents;
+- stable spatial grouping and whitespace separation from adjacent content;
+- separately recorded title/caption/axis-label relationships.
+
+A native candidate bbox is algorithm output and is not independent edge support. A cell count, extraction string, regular-looking grid, or agreement between derived attempts is not sufficient by itself.
+
+For a ruled edge, record the source drawing geometry and coordinate frame. For a borderless edge, record the repeated alignment and spatial separation that support it. If the observations do not identify a unique edge, retain \`INSUFFICIENT_EVIDENCE\` or \`BOUNDARY_CONFLICT\`; do not select an edge by an unvalidated tolerance or by preferring the most regular candidate.
+
+### 9.3 Image placements participate in boundary adjudication
+
+Section 3.4 is amended: compare candidate bounds with independent **text, drawing, and image-placement** observations. Record image placement rectangles that are contained by, intersect, or fall outside each candidate.
+
+Image placement is source evidence even when its image payload is not available or its semantic content has not been interpreted. Do not treat image metadata as proof of cell ownership; PD-12 owns content-to-cell association. It is nevertheless necessary for detecting omitted or crossing source content at a candidate boundary.
+
+### 9.4 Logical structures may contain discontiguous regions
+
+Do not require every logical table/chart to be represented by one enclosing rectangle. A logical source structure may have multiple spatially separated grid components, linked by a source-supported relationship (for example, a main chart and a detached series block).
+
+Represent the logical entity and its region components separately. Do not:
+- merge the components into one large rectangle merely because one strategy returns a combined candidate;
+- classify the components as unrelated tables merely because the native detector returns separate candidates;
+- include titles, axis labels, or intervening whitespace in a data-grid bbox without separate evidence.
+
+Caption/title association remains PD-16. Page layout and spatial organization remain PD-18. Cross-page continuity remains PD-19.
+
+### 9.5 Native attempts have evidence families
+
+Record every attempt as one of:
+
+- \`BASELINE\` — the default native \`find_tables()\` attempt.
+- \`ALTERNATE\` — a bounded, source-motivated alternate native strategy.
+- \`DERIVED\` — a result that reuses or transforms existing evidence, including captured \`paths\`, \`union\`, \`refine\`, and virtual \`add_lines\`/\`add_boxes\` inputs.
+- \`PARAMETER_PROBE\` — a deliberate parameter experiment with a stated hypothesis and controlled comparison.
+
+An attempt is not an independent source observation merely because it is a separate API call. In particular:
+- captured \`paths\` reuse the same drawing evidence;
+- \`union\` fuses native candidate sources and is not independent source confirmation;
+- \`refine\` transforms a native grid using page evidence and belongs primarily to PD-11 topology adjudication;
+- strategy aliases and explicit-default tolerance probes must not be counted as independent votes.
+
+Use the baseline first. Run an alternate only when an observed source construction gives a reason to investigate a specific missed/degraded dimension. Do not run an exhaustive strategy/parameter matrix as the default workflow. Non-default tolerance experiments require an explicit hypothesis and must not be generalized from one fixture.
+
+### 9.6 Review adjudication is distinct from runtime detection outcomes
+
+The existing runtime outcomes (\`TABLE_CANDIDATE\`, \`BOUNDARY_SUPPORTED\`, \`BOUNDARY_CONFLICT\`, \`PARTIAL_CANDIDATE\`, \`NO_TABLE_IDENTIFIED\`, \`INSUFFICIENT_EVIDENCE\`, \`DETECTION_FAILED\`, and \`UNSUPPORTED\`) remain attempt/evidence outcomes.
+
+For source-review records, additionally distinguish:
+- \`SOURCE_TABLE_CONFIRMED\`;
+- \`SOURCE_TABLE_ABSENT\`;
+- \`CANDIDATE_FALSE_POSITIVE\`;
+- \`CANDIDATE_PARTIAL\`;
+- \`CANDIDATE_OVER_MERGED\`;
+- \`SOURCE_TABLE_MISSED\`;
+- \`SOURCE_BOUNDARY_UNRESOLVED\`.
+
+These are review dispositions, not new CanonicalDocument enum values. \`NO_TABLE_IDENTIFIED\` continues to mean only that a particular native attempt returned no candidate; it never means \`SOURCE_TABLE_ABSENT\`.
+
+### 9.7 Titles and labels remain separate from data-grid boundaries
+
+A table title, caption, axis label, group label, or explanatory note may be associated with a table/chart while lying outside the data-grid boundary. Record the association separately. Candidate inclusion or exclusion of such text does not by itself establish a correct or incorrect grid boundary.
+
+### 9.8 Visual adjudication is required for unresolved material edges
+
+When structured source observations cannot distinguish competing outer edges or logical grouping, render the original page with \`Page.get_pixmap()\` and record the visual evidence used. Rendering is a targeted adjudication step; it does not replace or mutate the original text, drawing, and image-placement observations.
+
+### 9.9 Seven-document evidence disposition
+
+The current source-only review provisionally identifies:
+- four conventional tables on \`a2_p09.pdf\`;
+- three conventional tables on \`a2_p19.pdf\`;
+- one structured periodic-table chart with two grid components on \`t_periodic.pdf\`;
+- Table C on \`t_quantities.pdf\`;
+- no semantic tables on \`e_equations.pdf\`, \`bigler_p314.pdf\`, or \`chem_p12.pdf\`.
+
+The default attempt misses Tables JJ and KK on \`a2_p19.pdf\` and Table C on \`t_quantities.pdf\`. It returns false-positive framed-panel candidates on \`e_equations.pdf\` and \`bigler_p314.pdf\`. The \`text\` strategy returns page-wide candidates on all seven fixtures. Mixed strategies also produce false positives and over-merged candidates.
+
+This inventory remains qualified by the absence of direct page rendering in the review. Table JJ's exact lower/right boundary, Table KK's unruled outer edge, and the periodic chart's full visual grouping remain open until the original PDFs are rendered and adjudicated.
+
+## 10. Change history
+
+- **2026-12-05:** Initial proposed SD-10 design; native capability inventory and boundary-evidence responsibilities defined.
+- **2026-12-06:** Amended after the seven-document adversarial evidence review. Added independent source inventory, per-edge support, image-placement comparison, discontiguous logical-region handling, attempt-family provenance, review-only adjudication labels, caption/grid separation, and required visual abstention for unresolved edges. No production implementation authorized.
