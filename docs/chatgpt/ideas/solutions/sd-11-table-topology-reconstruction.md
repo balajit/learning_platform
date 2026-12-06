@@ -223,6 +223,11 @@ Measure cell-boundary agreement, row/column assignment, span reconstruction, and
 **Deferred:** automatic semantic header hierarchy; automatic span inference when native placement metadata and source geometry conflict; arbitrary non-orthogonal/projective table transforms; and cross-page topology joining. Each requires a concrete source case and belongs to the owning problem boundary before it is added.
 
 
+## 8. Dependencies
+
+PD-00, PD-02–PD-04, PD-10, PD-12, PD-20–PD-22. SD-11 provides traceable topology; it does not own cell content.
+
+
 ## 9. Matched 1.28.2 and 2.2 topology evidence — 2026-12-06
 
 The 1.28.2 full artifacts and 2.2 focused artifacts share a directly comparable pure-line path. Across all seven pages, the 1.28.2 default table outputs and 2.2 pure-line outputs match across every materialized topology/content projection captured: bbox, row_count, col_count, cells, rows, header, extract, to_markdown, placements, header_rows, section_rows, and to_html. The 1.28.2 and 2.2 refined pure-line outputs also match across those fields. This establishes fixture-bounded structural continuity for the pure-line path, not source correctness or general cross-version compatibility.
@@ -262,7 +267,3 @@ The evidence shows that row-slot arrays, the flattened Table.cells sequence, hea
 The 1.28.2 full matrix contains 57 attempts per page; the 2.2 capture is focused and does not include the same mixed-strategy, lines_strict, tolerance, or paths-reuse matrix. Do not infer that an unrun 2.2 attempt failed or that a 1.28.2 mixed-strategy result will transfer to 2.2. The 2.2 release-note fixes for lines_strict phantom rows and to_pandas header mutation were not exercised in the focused capture; they remain targeted regression cases, not verified topology improvements.
 
 **Topology acceptance rule:** accept a selected topology only when (a) its parent SD-10 region component and coordinate frame are supported, (b) row and column boundaries are independently supported or explicitly represented as unresolved, (c) each positional slot and any span claim is traceable to native output and source observations, and (d) header/section annotations remain distinct from semantic interpretation. Otherwise preserve the competing native topologies and report the precise unresolved rows, columns, cells, spans, or boundaries. No regularization is permitted to conceal the conflict.
-
-## 8. Dependencies
-
-PD-00, PD-02–PD-04, PD-10, PD-12, PD-20–PD-22. SD-11 provides traceable topology; it does not own cell content.
