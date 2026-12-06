@@ -1,10 +1,10 @@
 # SD-11 — PyMuPDF capture APIs and extraction flags
 
-**Status:** Combined capture-to-evidence solution design complete — documentation-only  
+**Status:** Combined capture-to-evidence solution design complete; initial PyMuPDF 2.2 empirical evidence appended; qualification open  
 **Branch:** `chore/canonical-document-docs-baseline`  
 **Location:** `docs/chatgpt/ideas/solutions/`  
 **Scope:** Identify the PyMuPDF APIs, extraction formats, flags, coordinate contracts, and capture boundaries needed to preserve source evidence for the existing PDF-to-CanonicalDocument pipeline.  
-**Implementation authorization:** None. This document does not authorize production code, tests, runtime dependency changes, OCR expansion, or changes to the PDF qualification profile. The owner has authorized updating this solution's version assessment and identifying a newer PyMuPDF qualification target; that is not, by itself, a pyproject.toml or runtime dependency change.
+**Implementation boundary:** This document update is documentation-only. Runtime pipeline implementation, tests, OCR expansion, and further dependency changes are not authorized by this update. The table-exploration script was separately authorized and updated for 2.2. The owner has already moved the development dependency to PyMuPDF 2.2; this document records that repository state rather than proposing or performing another dependency change.
 
 ## 1. Objective and design constraints
 
@@ -20,7 +20,7 @@ The design must:
 6. Apply resource limits and record refusal/failure rather than silently truncating evidence.
 7. Avoid speculative capture of every PyMuPDF feature. Add a facet when a current canonical, processing, audit, or qualification requirement depends on it.
 
-The inspected repository baseline declares the open-ended dependency pymupdf>=1.28.0 in pyproject.toml; the committed SD-10 observation artifacts used PyMuPDF/MuPDF 1.28.2. As of 2026-12-06, the official current release is PyMuPDF 2.2 (released 2026-11-26). The 2.x line adds integrated layout analysis and structured document outputs; 2.2 includes material table-extraction correctness fixes. The exact installed PyMuPDF and MuPDF engine versions must be recorded per extraction; documentation examples and flag availability must be checked against that installed version. This design distinguishes APIs available in the 1.28.2 observation baseline from 2.x capabilities and does not assume that newer output is source truth.
+The original SD-10 observation baseline used PyMuPDF/MuPDF 1.28.2. The current development branch now declares `pymupdf>=2.2,<2.3` in `pyproject.toml`, and `uv.lock` resolves PyMuPDF 2.2. The seven focused table-exploration artifacts in commit `780ac0f7ff0b93fb245b00eb496bd09bd7ca2992` report PyMuPDF 2.2 / MuPDF 1.28.6 at runtime. As of 2026-12-06, PyMuPDF 2.2 (released 2026-11-26) is the current development target. The 2.x line adds integrated layout analysis and structured document outputs; 2.2 includes material table-extraction correctness fixes. The exact installed PyMuPDF and MuPDF engine versions must be recorded per extraction; documentation examples and flag availability must be checked against that installed version. This design distinguishes APIs available in the 1.28.2 observation baseline from 2.x capabilities and does not assume that newer output is source truth.
 
 ## 2. Capture architecture
 
@@ -142,7 +142,7 @@ For drawings, preserve path identity and the distinction between one compound pa
 | `Page.get_drawings()` / `cluster_drawings()` | Vector lines and candidate table regions | Supporting evidence, especially for lattice tables. |
 | `Page.get_text("rawdict")` | Native text spans/characters inside cells | Preserve as original cell evidence; do not replace with `Table.extract()` strings. |
 
-The current pipeline has a custom table-region inspection path and uses strict-line table detection. Retain it unless behavioral evidence demonstrates a defect. For `find_tables`, the supported strategies include `lines`, `lines_strict`, and `text`. Use strategy-specific parameters deliberately:
+The current pipeline has a custom table-region inspection path and uses strict-line table detection. Retain it unless behavioral evidence demonstrates a defect. For PyMuPDF 2.2, the supported strategies are `lines`, `lines_strict`, and `text`; the default `find_tables()` call uses `use_layout=True`, which gates line-based candidates with layout analysis. `use_layout=False` is a materially different pure line-based attempt, not an equivalent fallback. Use strategy-specific parameters deliberately:
 
 - `clip`: constrain detection to a known candidate region, with the exact clip rectangle retained as evidence.
 - `vertical_lines` / `horizontal_lines`: hard constraints; do not use where other row/column detection is still required.
@@ -150,7 +150,7 @@ The current pipeline has a custom table-region inspection path and uses strict-l
 - `snap_tolerance`, `join_tolerance`, `intersection_tolerance`: grid-line reconciliation; use x/y-specific variants when page geometry justifies anisotropic tolerances.
 - `edge_min_length`, `min_words_vertical`, `min_words_horizontal`, `text_tolerance`: candidate filtering and text grouping; tune only against representative fixtures.
 
-Do not treat default tolerance values as universal constants. Preserve the strategy and effective parameter set used for each table observation. Table extraction must not flatten cell ownership, merged/split cells, row/column spans, headers, titles, equations, lists, or mixed content.
+Do not treat default tolerance values as universal constants. Preserve the strategy, layout mode, union/refine flags, and effective parameter set used for each table observation. Table extraction must not flatten cell ownership, merged/split cells, row/column spans, headers, titles, equations, lists, or mixed content. The 2.2 focused run shows that layout gating changes both candidate recall and false-positive behavior; `union=True` is a defined fusion algorithm, not a guaranteed superset; and `refine=True` can materially alter topology. Preserve each output independently.
 
 ### 3.7 Links, annotations, and widgets
 
@@ -710,7 +710,7 @@ SD-10 is the boundary/region adjudication contract within stages 4–5. SD-11 is
 
 | Version | Relevant changes for this workstream | Engineering consequence |
 |---|---|---|
-| 1.28.2 (observed baseline) | Uses MuPDF 1.28.2; includes find_tables(use_layout=...), union, and refine parameters; fixed a zero-cell layout candidate error and a get_texttrace() reference leak | This is the exact version of the committed SD-10 observation corpus and must remain a comparison baseline |
+| 1.28.2 (historical observation baseline) | Uses MuPDF 1.28.2; includes find_tables(use_layout=...), union, and refine parameters; fixed a zero-cell layout candidate error and a get_texttrace() reference leak | Preserve the original SD-10 observation artifacts as historical source evidence. No matching seven-fixture table-exploration output bundle is currently present for a same-script comparison. |
 | 2.0 (2026-10-19) | Integrated PyMuPDF Layout and PyMuPDF4LLM; layout analysis enabled by default; adds Document.to_markdown(), to_json(), to_text() and to_chunks(); changes layout-aware table processing | Materially expands the evidence/candidate surface; major-version transition requires compatibility and behavior review |
 | 2.1 (2026-11-02) | Fixes layout eager-initialization overhead, page-label parsing edge cases and get_texttrace() character bbox height; uses MuPDF 1.28.6 | Relevant correctness fixes for long-running workers, page labels and text geometry |
 | 2.2 (2026-11-26) | Adds extended form-field support and fuzzy text search; fixes find_tables(lines_strict) phantom rows from opaque white fill+stroke rectangles; fixes 2.0 Table.extract() decimal-point corruption; fixes a ligature issue in PyMuPDF4LLM and other defects | Latest candidate is materially better for table correctness and form evidence; must be tested against existing fixtures before adoption |
@@ -719,7 +719,7 @@ Sources: [official PyMuPDF changelog](https://pymupdf.readthedocs.io/en/latest/c
 
 ### 17.2 Recommendation
 
-**Use PyMuPDF 2.2 as the qualification target, not 1.28.2 as the assumed long-term baseline.** The reasons are specific to this platform:
+**PyMuPDF 2.2 is now the development dependency and the active qualification target, not merely a proposed target.** The current branch declares `pymupdf>=2.2,<2.3`; `uv.lock` resolves `pymupdf==2.2`. The 2.2 artifacts establish an initial behavioral baseline, but do not yet qualify all supported PDF constructions. The reasons for retaining 2.2 as the development target are:
 
 - Integrated layout analysis provides a second, higher-level candidate view and page element classes.
 - find_tables can use layout gating and line-based candidates; union and refine provide controlled candidate fusion and topology refinement.
@@ -727,11 +727,11 @@ Sources: [official PyMuPDF changelog](https://pymupdf.readthedocs.io/en/latest/c
 - 2.2 fixes two table-specific correctness defects relevant to this workstream: opaque white fill/stroke phantom rows and decimal-point corruption in Table.extract().
 - 2.1 fixes a text-trace geometry defect relevant to source evidence.
 
-Do **not** blindly change the dependency to an open-ended pymupdf>=2.2.0. The existing >=1.28.0 declaration allows materially different major-version behavior to enter without an explicit qualification event. Once qualification passes, prefer a controlled, reproducible version policy: pin the exact tested version in the dependency lock/resolution artifact and constrain the supported range deliberately. If the project does not maintain a lockfile, choose an explicit tested compatibility range and record the exact runtime version in every extraction archive. Do not assume 2.x and 1.x are behaviorally interchangeable.
+The development dependency is already constrained to the 2.2 minor line and locked to 2.2. Keep that explicit range and lock resolution synchronized with the probe/runtime version. Because the project is still in development, there is no reason to preserve 1.28.x compatibility solely for a hypothetical production migration; retain 1.28.2 as a historical comparison point unless a concrete compatibility requirement emerges. Do not assume 2.x and 1.x are behaviorally interchangeable. The 2.2 release notes describe fixes for opaque white fill/stroke phantom rows and decimal-point corruption in `Table.extract()`, but this artifact set does not compare those exact cases against 1.28.2, so those release-note fixes are not independently verified here.
 
 ### 17.3 Required 1.28.2 versus 2.2 comparison
 
-Before changing pyproject.toml or promoting 2.2 to the production capture baseline, execute the same deterministic corpus and configuration under both versions:
+To complete the version comparison, execute the same deterministic corpus and configuration under 1.28.2 and 2.2. The development dependency has already moved to 2.2; the remaining comparison is evidence work, not a prerequisite to editing the dependency file:
 
 1. Re-run all seven SD-10 table fixtures with exact baseline/alternate configurations; compare candidates, false positives, false negatives, bboxes, cell grids and extracted strings.
 2. Include the existing repository PDF corpus, not just the seven adversarial pages. Map each fixture to construction families in §14 and existing test coverage.
@@ -743,13 +743,13 @@ Before changing pyproject.toml or promoting 2.2 to the production capture baseli
 8. Run the complete relevant tests and EC-09 scan-to-emit behavioral fixtures against the candidate version. A green unit suite alone is insufficient.
 9. Record a version-delta report with expected behavior changes, defects fixed, regressions, unsupported families, and explicit disposition per construction family.
 
-The SD-10 observation corpus was generated with 1.28.2; do not rewrite or relabel those historical observations as 2.2 results. Preserve both runs and compare them.
+The SD-10 native source-observation corpus was generated with 1.28.2; do not rewrite or relabel those historical observations as 2.2 results. The current seven-file 2.2 table-exploration bundle is a separate set of derived candidate/layout outputs. A same-script 1.28.2 table-exploration bundle was not found at the prior v3 artifact path (GitHub returned 404), so a numerical version delta cannot yet be claimed. Preserve both source-observation and candidate-output lineages distinctly.
 
 ### 17.4 Capture contract under 2.x
 
 - Continue capturing native source observations directly and immutably. Do not use to_json() or to_markdown() as a replacement for rawdict, drawings, image occurrence capture or original source addresses.
-- Treat layout output as a separately versioned derived facet with its own status, provenance and candidate references.
-- Record whether layout was enabled and all relevant layout/table parameters. Defaults are not sufficient provenance.
+- Treat layout output as a separately versioned derived facet with its own status, provenance and candidate references. `Document.to_json()` page boxes use unrounded floating-point coordinates in the unrotated page coordinate system; `Document.to_markdown(page_chunks=True)` returns rounded page-box bboxes plus `pos` offsets into the page Markdown. Retain both as distinct projections, not interchangeable geometry.
+- Record whether layout was enabled and all relevant layout/table parameters. In 2.2, the default `find_tables()` path is layout-gated (`use_layout=True`); record implicit defaults as well as explicit overrides. `union` and `refine` must be separate attempt identities.
 - Materialize all table and layout objects into provider-neutral values while the owning document/page is alive.
 - Preserve the distinction between native evidence and algorithmic layout interpretation in archives and downstream records.
 - Avoid running both full-document layout parsing and every page-level layout/table route by default. Select one bounded candidate profile, reuse captured paths where supported, and add alternate attempts only when source evidence motivates them.
@@ -757,10 +757,11 @@ The SD-10 observation corpus was generated with 1.28.2; do not rewrite or relabe
 
 ### 17.5 Version disposition
 
-**Design recommendation: PyMuPDF 2.2 qualification target — ACCEPT.**  
-**Production dependency change: NOT PERFORMED / NOT AUTHORIZED by this documentation update.**  
-**Production baseline promotion: NOT YET QUALIFIED.**  
-**Required next evidence:** controlled 1.28.2-versus-2.2 comparison on the existing corpus, including end-to-end CanonicalDocument assertions.
+**Development dependency state: `pymupdf>=2.2,<2.3`; `uv.lock` resolves PyMuPDF 2.2 — CONFIRMED in repository at artifact commit `780ac0f`.**  
+**2.2 focused API execution: INITIAL EVIDENCE CAPTURED across seven pages; see §21.**  
+**Version-delta qualification: OPEN; no matching 1.28.2 table-exploration output bundle or performance comparison is available.**  
+**Construction-family and EC-09 qualification: OPEN.**  
+**No dependency or runtime pipeline changes were made by this documentation update.**
 
 ---
 
@@ -831,17 +832,73 @@ The central next deliverable is the **PDF table capability and limitation matrix
 | ID | Action | Provenance | Status |
 |---|---|---|---|
 | CAP-01 | Inventory existing PDF corpus and map pages/regions to §14 construction families and existing tests | Existing owner direction / derived requirement | NOT_STARTED |
-| CAP-02 | Establish independent expected source-region inventory, including non-table lookalikes and missed candidates | Existing SD-10 decision | IN_PROGRESS (seven-document inventory exists; full corpus mapping outstanding) |
-| CAP-03 | Execute controlled 1.28.2-versus-2.2 behavior and performance comparison | Derived from owner-authorized version assessment | NOT_STARTED |
-| CAP-04 | Qualify 2.2 layout/table outputs against immutable native observations and SD-10 boundary evidence | Derived requirement | NOT_STARTED |
+| CAP-02 | Establish independent expected source-region inventory, including non-table lookalikes and missed candidates | Existing SD-10 decision | IN_PROGRESS (seven-document inventory plus 2.2 candidate/layout comparison; full corpus mapping and visual adjudication outstanding) |
+| CAP-03 | Execute controlled 1.28.2-versus-2.2 behavior and performance comparison | Derived from owner-authorized version assessment | IN_PROGRESS (2.2 run captured; matching 1.28.2 run, targeted fix verification and performance comparison outstanding) |
+| CAP-04 | Qualify 2.2 layout/table outputs against immutable native observations and SD-10 boundary evidence | Derived requirement | IN_PROGRESS (seven focused outputs analyzed; source-visual boundary, topology and content-ownership qualification outstanding) |
 | CAP-05 | Map construction families to actual pipeline specialists, CanonicalDocument fields and explicit abstention behavior | Derived requirement | NOT_STARTED |
 | CAP-06 | Execute EC-09 real-PDF scan-to-emit behavioral qualification for claimed supported families | Existing decision | NOT_STARTED |
 
 **Design status:** architecture and capability matrix documented; this is a design artifact, not proof that each family is implemented or qualified.  
-**Qualification status:** OPEN; CAP-01 through CAP-06 remain outstanding as above.  
-**Implementation status:** NOT AUTHORIZED by this update.  
-**Dependency status:** PyMuPDF 2.2 is the recommended qualification target; repository dependency declaration remains unchanged.
+**Qualification status:** OPEN; CAP-01 through CAP-06 remain outstanding as above. CAP-03 and CAP-04 have initial 2.2 evidence but are not verified complete.  
+**Implementation status:** No runtime pipeline implementation/tests are authorized by this documentation update; the exploration script was separately authorized and its 2.2 update was committed.  
+**Dependency status:** Development dependency has already moved to `pymupdf>=2.2,<2.3`, with `uv.lock` resolving 2.2; no dependency change was made in this update.
+
+## 21. PyMuPDF 2.2 focused-run analysis — 2026-12-06
+
+### 21.1 Evidence set and execution envelope
+
+The owner supplied commit [`780ac0f7ff0b93fb245b00eb496bd09bd7ca2992`](https://github.com/balajit/learning_platform/commit/780ac0f7ff0b93fb245b00eb496bd09bd7ca2992), which adds seven `focused` artifacts under `artifacts/pymupdf-table-exploration-v4/`. Each artifact contains one page and six table attempts: default layout-gated detection, explicit `strategy="lines"` with layout enabled, pure line detection, pure line detection with refinement, layout+line union, and union with refinement. Each also contains `Document.to_json()` and `Document.to_markdown(page_chunks=True, table_output="html")` output.
+
+- Runtime in all seven artifacts: PyMuPDF 2.2, MuPDF 1.28.6, Python 3.13.15, macOS 27.2.1 arm64.
+- OCR was disabled for both structured-layout serializers.
+- All 42 `find_tables()` attempts completed with `SUCCEEDED`; all 14 layout serializer calls returned `AVAILABLE`.
+- The artifacts do not contain a paired 1.28.2 run, visual-render adjudication, performance measurements, or end-to-end CanonicalDocument outputs.
+
+### 21.2 Observed candidate counts and topology
+
+| Fixture | `find_tables()` default / `use_layout=True` | `use_layout=False` | `union=True` | `to_json()` table boxes | Important discrepancy |
+|---|---:|---:|---:|---:|---|
+| `a2_p09` | 2 | 4 | 4 | 2 + 1 picture | Layout-gated returns O/P; pure lines and union return M/N/O/P. `to_json()` classifies the upper region as picture and merges N/O into one 8×7 table; `to_markdown()` labels three regions as tables. |
+| `a2_p19` | 1 | 1 | 1 | 1 | Layout-gated returns one page-spanning 51×13 candidate covering JJ/KK/LL; `to_json()` represents it as a 52×8 table. Pure lines and union return only LL (10×2). Distinct source tables are over-merged while other content is missed. |
+| `bigler_p314` | 0 | 1 | 1 | 0 | Layout classes identify formula/text/picture regions; pure lines and union create a page-wide 1×2 false-positive table. `to_markdown()` has a `table` page box where `to_json()` reports formula. |
+| `chem_p12` | 0 | 0 | 0 | 0 | Layout output consists of text, picture, section-header and list-item boxes; no table candidate. Useful negative control. |
+| `e_equations` | 0 | 1 | 1 | 0 | `to_json()` identifies a formula region and layout-gated detection returns none; pure lines and union create a page-wide 1×2 false positive. `to_markdown()` labels a region as table. |
+| `t_periodic` | 1 | 2 | 2 | 1 | Layout-gated returns main 18×7 grid only; pure lines/union also return detached 14×2 component. `to_json()` table view is 18×2, not the 18×7 `find_tables()` grid. |
+| `t_quantities` | 1 | 0 | 0 | 1 | Layout-gated returns 39×8; `to_json()` reports 40×5; pure lines/union return none. Layout analysis contributes candidate coverage that line-only detection misses. |
+
+Totals across these pages: five layout-gated `find_tables()` candidates, nine pure-line candidates, and nine union candidates. These are raw candidate counts, not precision/recall scores. `union=True` is not a simple copy of the pure-line result: it changes A2 page 9 segmentation and recovers the detached periodic-table component. It still admits the Bigler/equations false positives.
+
+### 21.3 Refinement is a hypothesis, not a correction
+
+`refine=True` changed A2 page 9 Table N from 4×3 to 14×6; A2 page 19 Table LL from 10×2 to 23×3; and the periodic main/detached components from 18×7 + 14×2 to 19×14 + 20×4. The periodic refined extraction preview contains damaged strings such as `Er rbium` and `Fm rmium`. Preserve both pre-refine and post-refine grids, cells and extraction output. Require independent checks of row/column boundaries, merged-cell reconstruction and source text ownership before any refined grid is accepted.
+
+### 21.4 Layout JSON and Markdown are distinct projections
+
+`Document.to_json()` returns structured page boxes with unrounded floating-point coordinates, type-specific table cell/extraction data, text lines/spans and box classes such as `text`, `picture`, `table`, `formula`, `list-item`, `section-header`, `page-header` and `page-footer`. `Document.to_markdown(page_chunks=True)` returns page Markdown and `page_boxes`; each box has a class, rounded bbox and `pos` character offsets into that page's Markdown text. The two outputs disagreed on classifications in A2 page 9, Bigler and equations. The `pos` offsets are useful for tracing generated Markdown to a layout box, but neither projection is an independent source observation.
+
+Keep the serializer outputs as separate derived facets. Do not use one to silently overwrite the other, and do not treat agreement between either serializer and `find_tables()` as independent corroboration. `to_json()` table topology, `find_tables()` topology and `to_markdown()` page-box classification must be compared with immutable rawdict, drawing and image-placement observations and the independent source-region inventory.
+
+### 21.5 Architecture and capability-matrix updates
+
+The 2.2 run changes the engineering interpretation of the matrix (§15), not the platform's qualification status:
+
+- **T01 ruled / T02 partially ruled / T05 hybrid:** 2.2 layout and line candidates are useful, but candidate splitting/merging differs materially across modes. Preserve competing grids and independently adjudicate edges.
+- **T03 borderless/alignment and T04 fill/shading:** layout-enabled detection found Table C on `t_quantities` where pure line detection found none. This is evidence of added coverage on this fixture, not universal support.
+- **T06 image/raster and T07 mixed:** the A2 page 9 upper region is a `picture` in `to_json()` even though the source inventory includes table-like content there; layout classification does not imply cell extraction. Image/table hybrids remain partial pending image/text ownership qualification.
+- **T09 merged/spanning/irregular:** refinement can create substantially denser grids and damaged content grouping. It is conditional and must be validated against independent cell topology and content expectations.
+- **T10 rotated and T11 discontiguous:** the periodic chart demonstrates that `find_tables()` may return the main and detached components separately only in a different candidate mode; `to_json()` and `find_tables()` may disagree on dimensions. Preserve the SD-10 local frame and region-set rules.
+- **T12 multi-panel / adjacent tables:** A2 page 9 and page 19 show over-merge and split behavior. A layout table box is not a logical table identity.
+- **Negative/lookalike controls:** Bigler and equations show why pure line/union candidates cannot be promoted without semantic/source inventory; chemistry demonstrates a no-table page with mixed text/picture/list layout.
+
+### 21.6 Version and qualification disposition
+
+The current repository state at the supplied artifact commit is `pymupdf>=2.2,<2.3` in `pyproject.toml` and PyMuPDF 2.2 in `uv.lock`. The artifacts report MuPDF 1.28.6. This is the current development baseline, not proof of full platform qualification.
+
+No matching 1.28.2 table-exploration artifacts were found at `artifacts/pymupdf-table-exploration-v3/` (the attempted fetch returned 404). The historical 1.28.2 SD-10 source-observation corpus is not a substitute for running the same candidate probe under 1.28.2. Therefore CAP-03 remains IN_PROGRESS. CAP-04 also remains IN_PROGRESS because independent visual boundary adjudication, content-to-cell ownership and EC-09 are not demonstrated by these candidate artifacts.
+
+**Current conclusion:** PyMuPDF 2.2 provides valuable structured layout views and a useful layout-gated table candidate path, while pure-line and union attempts can recover components that layout gating misses. Neither path is complete or safe as an autonomous classifier. Keep source-native observations and SD-10 adjudication authoritative; use the 2.2 outputs as competing, provenance-bearing hypotheses.
 
 ## 20. Change history
 
-- **2026-12-06:** Added PDF table construction taxonomy, the central capability/limitation matrix, stage ownership, construction-to-canonical architecture, PyMuPDF 2.2 version assessment and upgrade policy, and risk-based qualification strategy. This update does not change runtime dependencies or authorize production implementation.
+- **2026-12-06:** Added PDF table construction taxonomy, the central capability/limitation matrix, stage ownership, construction-to-canonical architecture, PyMuPDF 2.2 version assessment and upgrade policy, and risk-based qualification strategy.
+- **2026-12-06:** Reconciled the version decision with the current development branch's `pymupdf>=2.2,<2.3` constraint and locked 2.2 runtime. Added empirical results from seven 2.2 focused artifacts, including layout serializer disagreements, layout-gated versus pure-line/union behavior, over-merge/false-positive cases, and refinement risks. CAP-03 and CAP-04 moved to IN_PROGRESS; qualification remains open.
