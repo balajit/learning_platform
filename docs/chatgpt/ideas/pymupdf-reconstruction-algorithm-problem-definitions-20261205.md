@@ -454,7 +454,7 @@ Distinguish directly observed facts, reliably reconstructed relationships, tenta
 | Scope | Traceability of reconstructed elements and relationships to source observations and page locations, preserving original character information, geometry, ordering, and source addresses. |
 | Out of scope | Losing or replacing original source evidence when constructing grouped representations. |
 | Dependencies | To be identified during investigation. |
-| Status | Not investigated |
+| Status | Solution design complete; source-corpus qualification and empirical validation remain open |
 
 #### Problem definition
 
