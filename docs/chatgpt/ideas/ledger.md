@@ -922,3 +922,22 @@ The periodic-chart example is specified as one logical chart with two page-space
 **Qualification remains separate from solutioning:** the seven-document SD-10 review did not render the original PDFs. Table JJ's lower/right boundary, Table KK's unruled outer boundary, and the periodic chart's full visual grouping/transcription remain open visual-adjudication items. Implementation, tests, dependency changes, OCR expansion, and runtime changes remain unauthorized. The combined design adds SD11-AC-10 through SD11-AC-16 to the existing SD11-AC-01 through SD11-AC-09 and preserves EC-09 end-to-end qualification.
 
 **Disposition:** SD-10 / SD-11 SOLUTIONING COMPLETE; SOURCE VISUAL QUALIFICATION PARTIAL/OPEN; IMPLEMENTATION NOT AUTHORIZED.
+
+
+## 2026-12-06 — PDF table capability taxonomy, matrix, and PyMuPDF 2.2 assessment
+
+**Solution artifact:** `docs/chatgpt/ideas/solutions/SD-11-pymupdf-capture-api-and-flags.md` §§14–20.
+
+The SD-11 solution now includes the broader architecture requested for table capability engineering:
+- A construction taxonomy spanning ruled, partially ruled, borderless, fill-defined, hybrid, raster, mixed native/raster, glyph-outline, merged/irregular, rotated, discontiguous, multi-panel, cross-page, nested, matrix/chart, form/report, tagged and adversarial PDFs.
+- Cross-cutting dimensions and explicit non-table lookalikes, avoiding a naïve full Cartesian fixture matrix.
+- **The capability and limitation matrix as the central next deliverable**, mapping each construction family to the 1.28.2 observation baseline, PyMuPDF 2.2 capabilities, residual limitations and platform disposition.
+- A stage-owned architecture from PDF construction and immutable observations through layout candidates, independent source inventory, SD-10 boundary/orientation adjudication, PD-11 topology, PD-12 content ownership, semantic interpretation, source reconciliation and CanonicalDocument emission.
+- A version assessment of PyMuPDF 2.0, 2.1 and 2.2. PyMuPDF 2.2 is recommended as the qualification target because of integrated layout/structured outputs and table-specific correctness fixes. The 1.28.2 SD-10 observation corpus remains the comparison baseline.
+- A controlled version-comparison and risk-based qualification plan using the existing real PDF corpus plus narrowly designed synthetic cases.
+
+**Version decision:** Recommend qualifying PyMuPDF 2.2 before promoting it. No pyproject.toml or runtime dependency change was made; the open-ended `pymupdf>=1.28.0` declaration remains unchanged pending compatibility, performance and EC-09 behavioral evidence.
+
+**Outstanding qualification:** CAP-01 through CAP-06 are recorded in SD-11 §19. The matrix is an engineering design baseline, not evidence that every construction family is implemented or qualified. Source-specific SD-10 visual adjudication remains open as previously recorded.
+
+**Disposition:** CAPABILITY ARCHITECTURE / MATRIX DOCUMENTED; VERSION TARGET RECOMMENDED; QUALIFICATION OPEN; IMPLEMENTATION AND DEPENDENCY CHANGE NOT AUTHORIZED.
