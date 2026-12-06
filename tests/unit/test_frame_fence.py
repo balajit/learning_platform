@@ -8,7 +8,7 @@ walls before assembly.
 
 from pathlib import Path
 
-import fitz
+import pymupdf as fitz
 import pytest
 
 FIX = Path(__file__).parent / "fixtures" / "pdfs"

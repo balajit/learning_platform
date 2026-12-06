@@ -388,6 +388,9 @@ def inspect_table_regions(
             page.find_tables(
                 horizontal_strategy="lines_strict",
                 vertical_strategy="lines_strict",
+                # PyMuPDF 2.x enables layout-backed table detection by default;
+                # keep this native-line strategy independent of that provider.
+                use_layout=False,
             ).tables
             or []
         )
@@ -534,6 +537,7 @@ def inspect_table_regions(
                 horizontal_strategy="text",
                 min_words_vertical=3,
                 min_words_horizontal=1,
+                use_layout=False,
             ).tables
             or []
         )

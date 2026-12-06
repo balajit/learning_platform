@@ -17,7 +17,7 @@ sys.path.insert(0, "src")
 
 from types import SimpleNamespace  # noqa: E402
 
-import fitz  # noqa: E402
+import pymupdf as fitz  # noqa: E402
 
 from learning_platform.pipeline.document.models import (  # noqa: E402
     Line,

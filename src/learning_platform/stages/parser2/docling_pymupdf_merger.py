@@ -124,7 +124,7 @@ class PageStyleCache:
         self._build_index(page)
 
     def _build_index(self, page: Any) -> None:
-        import fitz  # noqa: PLC0415
+        import pymupdf as fitz  # noqa: PLC0415
 
         page_dict = page.get_text("dict")
         for block_index, block in enumerate(page_dict.get("blocks", [])):
@@ -369,7 +369,7 @@ class PageStyleCache:
         node_text: str,
     ) -> dict[str, Any]:
         """Query style by spatial overlap with text fallback."""
-        import fitz  # noqa: PLC0415
+        import pymupdf as fitz  # noqa: PLC0415
 
         style_info: dict[str, Any] = {
             "font_name": None,
@@ -613,7 +613,7 @@ class DoclingPyMuPDFMerger:
 
         if self._is_pdf:
             try:
-                import fitz  # noqa: PLC0415
+                import pymupdf as fitz  # noqa: PLC0415
             except Exception as exc:
                 raise RuntimeError(
                     "PyMuPDF is required to parse PDFs but could not be imported. "
@@ -1099,7 +1099,7 @@ class DoclingPyMuPDFMerger:
         if self.fitz_doc is None:
             return
 
-        import fitz  # noqa: PLC0415
+        import pymupdf as fitz  # noqa: PLC0415
         from PIL import Image  # noqa: PLC0415
 
         existing_pictures = [
@@ -1957,7 +1957,7 @@ class DoclingPyMuPDFMerger:
 def compute_bbox_overlap_ratio(box1: list[float], box2: Any) -> float:
     """Compatibility helper retained for tests/import stability."""
     try:
-        import fitz  # noqa: PLC0415
+        import pymupdf as fitz  # noqa: PLC0415
 
         rect1 = fitz.Rect(box1[0], box1[1], box1[2], box1[3])
         area = rect1.get_area()

@@ -4,7 +4,7 @@ Uses synthetic nodes/views (no PDF needed) except for the card-shape test,
 which builds a tiny PDF like the existing runner test.
 """
 
-import fitz
+import pymupdf as fitz
 
 from learning_platform.pipeline.document import emit as emit_mod
 from learning_platform.pipeline.document import segment as segment_mod

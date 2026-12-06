@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-import fitz
+import pymupdf as fitz
 import pytest
 
 from learning_platform.pipeline.document import tables as tables_module

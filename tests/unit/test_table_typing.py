@@ -11,7 +11,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 
-import fitz
+import pymupdf as fitz
 
 from learning_platform.pipeline.document import emit as emit_mod
 from learning_platform.pipeline.document import segment as segment_mod

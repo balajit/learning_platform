@@ -1,4 +1,5 @@
 """CG07 route-prefix behavior for direct and mounted LP applications."""
+
 from __future__ import annotations
 
 import httpx
@@ -45,7 +46,7 @@ async def test_direct_application_uses_relative_paths() -> None:
     app = create_app(_settings())
     try:
         paths = sorted(app.openapi()["paths"])
-        assert "/api/courses/" in paths
+        assert "/api/courses/organizations/{organization_id}" in paths
         assert "/api/documents/upload" in paths
         assert not any(path.startswith("/lp/") for path in paths)
 
@@ -54,7 +55,11 @@ async def test_direct_application_uses_relative_paths() -> None:
         ) as client:
             for path in ("/health", "/docs", "/redoc", "/openapi.json"):
                 assert (await client.get(path)).status_code == 200
-            assert (await client.options("/api/courses/")).status_code == 405
+            assert (
+                await client.options(
+                    "/api/courses/organizations/00000000-0000-0000-0000-000000000001"
+                )
+            ).status_code == 405
             assert (await client.get("/api/documents/upload")).status_code == 405
             assert (await client.get("/docs/oauth2-redirect")).status_code == 200
     finally:
@@ -77,13 +82,17 @@ async def test_host_mount_supplies_the_single_lp_prefix() -> None:
                 "/lp/docs/oauth2-redirect",
             ):
                 assert (await client.get(path)).status_code == 200
-            assert (await client.options("/lp/api/courses/")).status_code == 405
+            assert (
+                await client.options(
+                    "/lp/api/courses/organizations/00000000-0000-0000-0000-000000000001"
+                )
+            ).status_code == 405
             assert (await client.get("/lp/api/documents/upload")).status_code == 405
             for path in (
                 "/lp/lp/docs",
                 "/lp/lp/redoc",
                 "/lp/lp/openapi.json",
-                "/lp/lp/api/courses/",
+                "/lp/lp/api/courses/organizations/00000000-0000-0000-0000-000000000001",
                 "/lp/lp/api/documents/upload",
             ):
                 assert (await client.get(path)).status_code == 404

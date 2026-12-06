@@ -241,7 +241,7 @@ def test_rule_cross_or_branch() -> None:
 
 
 def test_rowonly_end_to_end_single_column(tmp_path) -> None:
-    import fitz
+    import pymupdf as fitz
 
     pdf = str(tmp_path / "rows.pdf")
     doc = fitz.open()

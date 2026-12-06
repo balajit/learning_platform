@@ -199,7 +199,7 @@ def test_empty_cells_do_not_break_clean():
 
 
 def test_fold_audit_present_and_clean_on_synth_lattice():
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.detect import detect_page
     from learning_platform.pipeline.document.models import BlockKind

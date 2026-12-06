@@ -54,7 +54,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-import fitz
+import pymupdf as fitz
 
 from learning_platform.pipeline.document.markers import (
     clean_span_text,

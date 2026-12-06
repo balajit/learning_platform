@@ -47,7 +47,7 @@ def _parse_pages(spec: str, n_pages: int) -> list[int]:
 
 
 def _run_layout(abs_path: str, page_no0: int, stage: str, pre_layout=None):
-    import fitz  # noqa: PLC0415  (local dep, same as pipeline)
+    import pymupdf as fitz  # noqa: PLC0415  (local dep, same as pipeline)
 
     from learning_platform.pipeline.document import detect as detect_mod  # noqa: PLC0415
     from learning_platform.pipeline.document import emit as emit_mod  # noqa: PLC0415
@@ -882,7 +882,7 @@ def _dry_run_main(abs_path: str, idxs: list[int], out: Path, args) -> int:
     culprit node boxes, native region boxes, finding messages) for
     human verification before the loop ships with persistence.
     """
-    import fitz  # noqa: PLC0415
+    import pymupdf as fitz  # noqa: PLC0415
 
     from learning_platform.pipeline.document import emit as emit_mod  # noqa: PLC0415
     from learning_platform.pipeline.document import segment as segment_mod  # noqa: PLC0415
@@ -1062,7 +1062,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = ap.parse_args(argv)
 
-    import fitz  # noqa: PLC0415
+    import pymupdf as fitz  # noqa: PLC0415
 
     abs_path = str(Path(args.pdf).expanduser().resolve())
     doc = fitz.open(abs_path)

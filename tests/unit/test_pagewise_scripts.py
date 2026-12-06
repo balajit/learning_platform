@@ -498,7 +498,7 @@ def test_recover_list_items_assigns_lines() -> None:
 
 
 def test_mark_struck_nodes() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.pagewise.scripts import mark_struck_nodes
 

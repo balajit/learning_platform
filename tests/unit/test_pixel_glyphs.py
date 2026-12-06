@@ -9,7 +9,7 @@ deserve the question) is tested on the t_dot_product fixture's
 exact extracted ink, same as every other page test.
 """
 
-import fitz
+import pymupdf as fitz
 
 from learning_platform.pipeline.document.pixel_glyphs import (
     PixelGlyphRecovery,

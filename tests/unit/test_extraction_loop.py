@@ -1,6 +1,6 @@
 """Extraction loop: bounded attempts, area-scoped repair, ink preservation."""
 
-import fitz
+import pymupdf as fitz
 import pytest
 
 from learning_platform.pipeline.document import detect as detect_mod

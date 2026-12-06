@@ -28,8 +28,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-import fitz
-
+import pymupdf as fitz
 
 FORMAT_NAME = "pymupdf-source-observations"
 FORMAT_VERSION = 1
@@ -80,19 +79,23 @@ def capture_optional(
     method = getattr(obj, method_name, None)
 
     if method is None:
-        errors.append({
-            "method": method_name,
-            "error": "Method not available in this PyMuPDF version",
-        })
+        errors.append(
+            {
+                "method": method_name,
+                "error": "Method not available in this PyMuPDF version",
+            }
+        )
         return None
 
     try:
         return json_safe(method(**kwargs))
     except Exception as exc:
-        errors.append({
-            "method": method_name,
-            "error": f"{type(exc).__name__}: {exc}",
-        })
+        errors.append(
+            {
+                "method": method_name,
+                "error": f"{type(exc).__name__}: {exc}",
+            }
+        )
         return None
 
 
@@ -114,33 +117,19 @@ def capture_page(document: fitz.Document, page: fitz.Page) -> dict[str, Any]:
         "text": {
             # sort=False retains the order returned by MuPDF without asking
             # PyMuPDF to apply its additional positional sorting.
-            "rawdict": capture_optional(
-                page, "get_text", errors, option="rawdict", sort=False
-            ),
-            "dict": capture_optional(
-                page, "get_text", errors, option="dict", sort=False
-            ),
-            "words": capture_optional(
-                page, "get_text", errors, option="words", sort=False
-            ),
-            "blocks": capture_optional(
-                page, "get_text", errors, option="blocks", sort=False
-            ),
+            "rawdict": capture_optional(page, "get_text", errors, option="rawdict", sort=False),
+            "dict": capture_optional(page, "get_text", errors, option="dict", sort=False),
+            "words": capture_optional(page, "get_text", errors, option="words", sort=False),
+            "blocks": capture_optional(page, "get_text", errors, option="blocks", sort=False),
             "texttrace": capture_optional(page, "get_texttrace", errors),
         },
         "drawings": capture_optional(page, "get_drawings", errors),
         "images": {
-            "image_references": capture_optional(
-                page, "get_images", errors, full=True
-            ),
-            "image_info": capture_optional(
-                page, "get_image_info", errors, xrefs=True
-            ),
+            "image_references": capture_optional(page, "get_images", errors, full=True),
+            "image_info": capture_optional(page, "get_image_info", errors, xrefs=True),
         },
         # Fonts are exposed by Document.get_page_fonts(), not Page.
-        "fonts": capture_optional(
-            document, "get_page_fonts", errors, pno=page.number, full=True
-        ),
+        "fonts": capture_optional(document, "get_page_fonts", errors, pno=page.number, full=True),
         "links": capture_optional(page, "get_links", errors),
         "annotations": [],
         "bboxlog": capture_optional(page, "get_bboxlog", errors),
@@ -152,24 +141,28 @@ def capture_page(document: fitz.Document, page: fitz.Page) -> dict[str, Any]:
         annotation = page.first_annot
 
         while annotation is not None:
-            annotations.append({
-                "xref": annotation.xref,
-                "type": json_safe(annotation.type),
-                "info": json_safe(annotation.info),
-                "rect": json_safe(annotation.rect),
-                "vertices": json_safe(annotation.vertices),
-                "colors": json_safe(annotation.colors),
-                "opacity": annotation.opacity,
-                "flags": annotation.flags,
-            })
+            annotations.append(
+                {
+                    "xref": annotation.xref,
+                    "type": json_safe(annotation.type),
+                    "info": json_safe(annotation.info),
+                    "rect": json_safe(annotation.rect),
+                    "vertices": json_safe(annotation.vertices),
+                    "colors": json_safe(annotation.colors),
+                    "opacity": annotation.opacity,
+                    "flags": annotation.flags,
+                }
+            )
             annotation = annotation.next
 
         observations["annotations"] = annotations
     except Exception as exc:
-        observations["capture_errors"].append({
-            "method": "annotations",
-            "error": f"{type(exc).__name__}: {exc}",
-        })
+        observations["capture_errors"].append(
+            {
+                "method": "annotations",
+                "error": f"{type(exc).__name__}: {exc}",
+            }
+        )
 
     return observations
 
@@ -190,8 +183,8 @@ def export_pdf(pdf_path: Path, output_path: Path) -> None:
             "capture": {
                 "timestamp_utc": datetime.now(timezone.utc).isoformat(),
                 "python_version": platform.python_version(),
-                "pymupdf_version": fitz.VersionBind,
-                "mupdf_version": fitz.VersionFitz,
+                "pymupdf_version": fitz.pymupdf_version,
+                "mupdf_version": fitz.mupdf_version,
                 "platform": platform.platform(),
             },
             "document": {
@@ -204,15 +197,9 @@ def export_pdf(pdf_path: Path, output_path: Path) -> None:
                 "is_repaired": document.is_repaired,
                 "is_reflowable": document.is_reflowable,
                 "version_count": document.version_count,
-                "page_labels": capture_optional(
-                    document, "get_page_labels", document_errors
-                ),
-                "toc": capture_optional(
-                    document, "get_toc", document_errors, simple=False
-                ),
-                "embedded_files": capture_optional(
-                    document, "embfile_names", document_errors
-                ),
+                "page_labels": capture_optional(document, "get_page_labels", document_errors),
+                "toc": capture_optional(document, "get_toc", document_errors, simple=False),
+                "embedded_files": capture_optional(document, "embfile_names", document_errors),
             },
             "extraction_policy": {
                 "semantic_interpretation": False,
@@ -230,10 +217,7 @@ def export_pdf(pdf_path: Path, output_path: Path) -> None:
                     "Capture errors are recorded and must be reviewed.",
                 ],
             },
-            "pages": [
-                capture_page(document, page)
-                for page in document
-            ],
+            "pages": [capture_page(document, page) for page in document],
             "document_capture_errors": document_errors,
         }
 
@@ -248,16 +232,11 @@ def export_pdf(pdf_path: Path, output_path: Path) -> None:
         )
         stream.write("\n")
 
-    print(
-        f"EXPORTED {pdf_path.name} -> {output_path.name} "
-        f"({output_path.stat().st_size:,} bytes)"
-    )
+    print(f"EXPORTED {pdf_path.name} -> {output_path.name} ({output_path.stat().st_size:,} bytes)")
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="Export direct PyMuPDF source observations."
-    )
+    parser = argparse.ArgumentParser(description="Export direct PyMuPDF source observations.")
     parser.add_argument(
         "--input-dir",
         type=Path,
@@ -284,8 +263,8 @@ def main() -> int:
         print(f"ERROR: No PDF files found in {input_dir}")
         return 1
 
-    print(f"PyMuPDF version: {fitz.VersionBind}")
-    print(f"MuPDF version: {fitz.VersionFitz}")
+    print(f"PyMuPDF version: {fitz.pymupdf_version}")
+    print(f"MuPDF version: {fitz.mupdf_version}")
     print(f"Input directory: {input_dir}")
     print(f"Output directory: {output_dir}")
     print(f"PDF files found: {len(pdf_files)}")
@@ -296,10 +275,12 @@ def main() -> int:
         try:
             export_pdf(pdf_path, output_path)
         except Exception as exc:
-            failures.append({
-                "file": pdf_path.name,
-                "error": f"{type(exc).__name__}: {exc}",
-            })
+            failures.append(
+                {
+                    "file": pdf_path.name,
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
+            )
             print(f"FAILED {pdf_path.name}: {exc}", file=sys.stderr)
 
     print()

@@ -292,7 +292,7 @@ def test_failed_document_capture_survives_binding_archive_reload_and_certificati
     from types import SimpleNamespace
     from uuid import uuid4
 
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.completeness import verify_completeness
     from learning_platform.pipeline.document.extraction import load_extraction_archive
@@ -1026,7 +1026,7 @@ def test_unresolved_ocr_propagates_through_archive_binding_and_canonical_metadat
     from types import SimpleNamespace
     from uuid import UUID
 
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.structure import _archive_binding
 

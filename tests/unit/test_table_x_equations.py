@@ -26,7 +26,7 @@ from pathlib import Path
 sys.path.insert(0, "src")
 sys.path.insert(0, "pdfs/scripts")
 
-import fitz  # noqa: E402
+import pymupdf as fitz  # noqa: E402
 from textutil import node_full_text  # noqa: E402
 
 from learning_platform.pipeline.document.detect import (  # noqa: E402
