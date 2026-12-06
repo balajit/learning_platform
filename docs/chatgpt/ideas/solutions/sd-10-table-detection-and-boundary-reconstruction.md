@@ -237,7 +237,7 @@ Permitted source evidence includes:
 
 A native candidate bbox is algorithm output and is not independent edge support. A cell count, extraction string, regular-looking grid, or agreement between derived attempts is not sufficient by itself.
 
-For a ruled edge, record the source drawing geometry and coordinate frame. For a borderless edge, record the repeated alignment and spatial separation that support it. If the observations do not identify a unique edge, retain \`INSUFFICIENT_EVIDENCE\` or \`BOUNDARY_CONFLICT\`; do not select an edge by an unvalidated tolerance or by preferring the most regular candidate.
+For a ruled edge, record the source drawing geometry and coordinate frame. For a borderless edge, record the repeated alignment and spatial separation that support it. If the observations do not identify a unique edge, retain `INSUFFICIENT_EVIDENCE` or `BOUNDARY_CONFLICT`; do not select an edge by an unvalidated tolerance or by preferring the most regular candidate.
 
 ### 9.3 Image placements participate in boundary adjudication
 
@@ -260,33 +260,33 @@ Caption/title association remains PD-16. Page layout and spatial organization re
 
 Record every attempt as one of:
 
-- \`BASELINE\` — the default native \`find_tables()\` attempt.
-- \`ALTERNATE\` — a bounded, source-motivated alternate native strategy.
-- \`DERIVED\` — a result that reuses or transforms existing evidence, including captured \`paths\`, \`union\`, \`refine\`, and virtual \`add_lines\`/\`add_boxes\` inputs.
-- \`PARAMETER_PROBE\` — a deliberate parameter experiment with a stated hypothesis and controlled comparison.
+- `BASELINE` — the default native `find_tables()` attempt.
+- `ALTERNATE` — a bounded, source-motivated alternate native strategy.
+- `DERIVED` — a result that reuses or transforms existing evidence, including captured `paths`, `union`, `refine`, and virtual `add_lines`/`add_boxes` inputs.
+- `PARAMETER_PROBE` — a deliberate parameter experiment with a stated hypothesis and controlled comparison.
 
 An attempt is not an independent source observation merely because it is a separate API call. In particular:
-- captured \`paths\` reuse the same drawing evidence;
-- \`union\` fuses native candidate sources and is not independent source confirmation;
-- \`refine\` transforms a native grid using page evidence and belongs primarily to PD-11 topology adjudication;
+- captured `paths` reuse the same drawing evidence;
+- `union` fuses native candidate sources and is not independent source confirmation;
+- `refine` transforms a native grid using page evidence and belongs primarily to PD-11 topology adjudication;
 - strategy aliases and explicit-default tolerance probes must not be counted as independent votes.
 
 Use the baseline first. Run an alternate only when an observed source construction gives a reason to investigate a specific missed/degraded dimension. Do not run an exhaustive strategy/parameter matrix as the default workflow. Non-default tolerance experiments require an explicit hypothesis and must not be generalized from one fixture.
 
 ### 9.6 Review adjudication is distinct from runtime detection outcomes
 
-The existing runtime outcomes (\`TABLE_CANDIDATE\`, \`BOUNDARY_SUPPORTED\`, \`BOUNDARY_CONFLICT\`, \`PARTIAL_CANDIDATE\`, \`NO_TABLE_IDENTIFIED\`, \`INSUFFICIENT_EVIDENCE\`, \`DETECTION_FAILED\`, and \`UNSUPPORTED\`) remain attempt/evidence outcomes.
+The existing runtime outcomes (`TABLE_CANDIDATE`, `BOUNDARY_SUPPORTED`, `BOUNDARY_CONFLICT`, `PARTIAL_CANDIDATE`, `NO_TABLE_IDENTIFIED`, `INSUFFICIENT_EVIDENCE`, `DETECTION_FAILED`, and `UNSUPPORTED`) remain attempt/evidence outcomes.
 
 For source-review records, additionally distinguish:
-- \`SOURCE_TABLE_CONFIRMED\`;
-- \`SOURCE_TABLE_ABSENT\`;
-- \`CANDIDATE_FALSE_POSITIVE\`;
-- \`CANDIDATE_PARTIAL\`;
-- \`CANDIDATE_OVER_MERGED\`;
-- \`SOURCE_TABLE_MISSED\`;
-- \`SOURCE_BOUNDARY_UNRESOLVED\`.
+- `SOURCE_TABLE_CONFIRMED`;
+- `SOURCE_TABLE_ABSENT`;
+- `CANDIDATE_FALSE_POSITIVE`;
+- `CANDIDATE_PARTIAL`;
+- `CANDIDATE_OVER_MERGED`;
+- `SOURCE_TABLE_MISSED`;
+- `SOURCE_BOUNDARY_UNRESOLVED`.
 
-These are review dispositions, not new CanonicalDocument enum values. \`NO_TABLE_IDENTIFIED\` continues to mean only that a particular native attempt returned no candidate; it never means \`SOURCE_TABLE_ABSENT\`.
+These are review dispositions, not new CanonicalDocument enum values. `NO_TABLE_IDENTIFIED` continues to mean only that a particular native attempt returned no candidate; it never means `SOURCE_TABLE_ABSENT`.
 
 ### 9.7 Titles and labels remain separate from data-grid boundaries
 
@@ -294,18 +294,18 @@ A table title, caption, axis label, group label, or explanatory note may be asso
 
 ### 9.8 Visual adjudication is required for unresolved material edges
 
-When structured source observations cannot distinguish competing outer edges or logical grouping, render the original page with \`Page.get_pixmap()\` and record the visual evidence used. Rendering is a targeted adjudication step; it does not replace or mutate the original text, drawing, and image-placement observations.
+When structured source observations cannot distinguish competing outer edges or logical grouping, render the original page with `Page.get_pixmap()` and record the visual evidence used. Rendering is a targeted adjudication step; it does not replace or mutate the original text, drawing, and image-placement observations.
 
 ### 9.9 Seven-document evidence disposition
 
 The current source-only review provisionally identifies:
-- four conventional tables on \`a2_p09.pdf\`;
-- three conventional tables on \`a2_p19.pdf\`;
-- one structured periodic-table chart with two grid components on \`t_periodic.pdf\`;
-- Table C on \`t_quantities.pdf\`;
-- no semantic tables on \`e_equations.pdf\`, \`bigler_p314.pdf\`, or \`chem_p12.pdf\`.
+- four conventional tables on `a2_p09.pdf`;
+- three conventional tables on `a2_p19.pdf`;
+- one structured periodic-table chart with two grid components on `t_periodic.pdf`;
+- Table C on `t_quantities.pdf`;
+- no semantic tables on `e_equations.pdf`, `bigler_p314.pdf`, or `chem_p12.pdf`.
 
-The default attempt misses Tables JJ and KK on \`a2_p19.pdf\` and Table C on \`t_quantities.pdf\`. It returns false-positive framed-panel candidates on \`e_equations.pdf\` and \`bigler_p314.pdf\`. The \`text\` strategy returns page-wide candidates on all seven fixtures. Mixed strategies also produce false positives and over-merged candidates.
+The default attempt misses Tables JJ and KK on `a2_p19.pdf` and Table C on `t_quantities.pdf`. It returns false-positive framed-panel candidates on `e_equations.pdf` and `bigler_p314.pdf`. The `text` strategy returns page-wide candidates on all seven fixtures. Mixed strategies also produce false positives and over-merged candidates.
 
 This inventory remains qualified by the absence of direct page rendering in the review. Table JJ's exact lower/right boundary, Table KK's unruled outer edge, and the periodic chart's full visual grouping remain open until the original PDFs are rendered and adjudicated.
 
