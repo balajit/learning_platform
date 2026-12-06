@@ -1,6 +1,6 @@
 # SD-11 — PyMuPDF capture APIs and extraction flags
 
-**Status:** Solution design — documentation-only  
+**Status:** Combined capture-to-evidence solution design complete — documentation-only  
 **Branch:** `chore/canonical-document-docs-baseline`  
 **Location:** `docs/chatgpt/ideas/solutions/`  
 **Scope:** Identify the PyMuPDF APIs, extraction formats, flags, coordinate contracts, and capture boundaries needed to preserve source evidence for the existing PDF-to-CanonicalDocument pipeline.  
@@ -370,3 +370,182 @@ The qualification corpus must include real PDFs and independently established ex
 - Document API: https://pymupdf.readthedocs.io/en/latest/document.html
 
 **Evidence limitation:** the repository inspection was static. This solution does not claim that every listed API is currently called, that all optional facets are currently captured, or that any proposed flag configuration has been executed against the project test corpus. Those claims require the separately authorized implementation and qualification work.
+
+
+## 12. Combined capture-to-evidence contract (SD-10 reconciliation)
+
+This section is normative for the relationship between SD-11 capture and SD-10 table-region/boundary adjudication. It does not create a second extraction path, a generic geometry engine, or a new semantic table detector. SD-11 owns faithful acquisition and preservation of observations; SD-10 owns source-region inventory, native candidate comparison, per-edge support, local orientation interpretation, and logical region-set adjudication. PD-11 owns row/column/cell topology; PD-12 owns content-to-cell association; PD-16 owns caption/title/label association; PD-17 owns drawing interpretation; PD-18 owns page layout/spatial organization; PD-19 owns cross-page continuity; PD-20–PD-22 own ambiguity, provenance, and completeness.
+
+### 12.1 End-to-end evidence flow and ownership
+
+The single capture pass produces immutable page evidence. Later steps add linked observations and assessments; they never rewrite the capture.
+
+| Stage | Input | Output / responsibility | Prohibited shortcut |
+|---|---|---|---|
+| 1. Capture | Source PDF and page | Versioned document/page context; immutable text, character, drawing, image-resource/occurrence, native-object, geometry and coverage observations | No semantic table assertion; no rotated-in-place coordinates |
+| 2. Native table attempts | Captured page context and still-live PyMuPDF Page | Materialized default `find_tables()` baseline and only source-motivated alternates; exact arguments, version, outcome and candidate geometry | No candidate treated as source truth; no exhaustive strategy matrix |
+| 3. Source inventory | Original page observations, not candidate list | Review/adjudication inventory of logical tables/charts and likely non-table lookalikes; page-local components and missed structures | No inventory derived solely from `find_tables()` |
+| 4. Spatial interpretation | Immutable page-space observations plus page/component orientation evidence | Optional component-local oriented frame and projected comparison polygons | No mutation or replacement of source geometry |
+| 5. Boundary adjudication | Source inventory, candidate attempts, text/drawing/image observations | Per-component, per-edge support and conflict/abstention records | No edge supported by candidate bbox, detector agreement, regularity, or cell count alone |
+| 6. Logical region association | Individually assessed components plus explicit relationship evidence | One logical table/chart with one or more linked region components, or separate unresolved regions | No whitespace-spanning ownership envelope |
+| 7. Specialist interpretation | Immutable evidence plus adjudicated region set | Existing PageLayout/table specialists perform topology, cell content, semantic interpretation and verification | No SD-10 boundary logic deciding PD-11 topology or PD-12 cell content |
+| 8. Canonical reconciliation | Verified interpretation and complete source evidence | Canonical nodes, provenance, explicit dispositions and coverage/certification | No untraceable source relocation, omission, or replacement |
+
+A table candidate and a source table are different entities. A native candidate may be false-positive, partial, over-merged, or absent even when a source table exists. Conversely, a framed panel may have a geometrically accurate rectangle but not represent tabular relationships. Semantic/source inventory and boundary geometry are two separate adjudications.
+
+### 12.2 Immutable coordinate and orientation contract
+
+**Page-space geometry is authoritative and immutable.** Capture page boxes, page rotation, the PyMuPDF page transformation/rotation/derotation matrices, and native element geometry in the provider's documented coordinate basis. Record which basis each geometry uses. Never assume a zero-origin MediaBox, a portrait page, a page-height coordinate flip, or that page rotation describes the orientation of content drawn on that page.
+
+Page rotation and component-local orientation are independent:
+
+- **Page rotation** is the PDF page's rotation metadata and the corresponding PyMuPDF page transforms.
+- **Component orientation** is the orientation of a table/chart or other local structure relative to the unchanged page coordinate system. It is derived from source evidence such as text line direction/baselines, drawing segments, image-placement transforms, labels, and sequence cues.
+- A portrait page at rotation 0 can contain a quarter-turned chart. Do not change the page rotation to explain that chart.
+
+For a rotated component, define a small local orthogonal frame, not a general-purpose geometry framework:
+
+- Origin (o): a point in immutable page coordinates.
+- Unit basis (u,v): perpendicular direction vectors in page coordinates.
+- Local point ((s,t)) maps to page point (p=o+s u+t v).
+- Preserve the exact source observations used to establish (o,u,v), the sign/direction cues, and orientation disposition: `SUPPORTED`, `CONFLICT`, or `INSUFFICIENT_EVIDENCE`.
+- Establish axis signs from evidence such as ordered labels or element sequence. Principal-axis direction without sign evidence is not enough to infer semantic progression.
+- Project source geometry into this frame only for comparison. Transform **all four corners** of every rectangle and retain the resulting polygon; never transform two corners and reconstruct an axis-aligned rectangle.
+- Record every edge in both page-space geometry and its local axis/coordinate. A page-vertical edge may be a component-local row/column edge.
+- If an apparent region contains multiple supported orientations, split it into source-supported components with separate frames. If no unique frame or sign is supported, retain the candidate and abstain for the affected orientation/edge.
+
+This local frame is an interpretation attached to a component. It does not replace native page geometry, change source addresses, or imply that the source itself was physically rotated.
+
+### 12.3 Logical structures are region sets, not necessarily rectangles
+
+Represent a logical table/chart separately from its page-local region components. A logical entity has one or more components; each component has its own:
+
+- source page identity and immutable page-space polygon/bounds;
+- optional component-local orientation frame;
+- independent boundary disposition and per-edge support;
+- zero, one, or several linked native candidate attempts;
+- contained/intersecting/crossing/outside source-observation relationships;
+- unresolved edge, orientation, or candidate conflicts.
+
+The logical entity separately records why its components belong together, with references to explicit source evidence such as detached-series labels, matching visual conventions, or element/sequence continuity. Same page, proximity, similar grid dimensions, or a merged detector result is insufficient. If association remains plausible but unproven, retain separate unresolved source regions.
+
+Do not construct a source-supported rectangle or polygon across intervening whitespace. A coarse envelope may be computed transiently for indexing only if marked as a derived envelope; it grants no content ownership and does not make gap content part of the structure. Titles, captions, axes, group labels and explanatory notes remain separately associated content; they do not expand the data-grid boundary by proximity.
+
+The periodic-table example is the reference case: one logical chart, two page-space grid components (main grid and detached lanthanide/actinide block), with local orientation reconciled through labels and element sequence. Preserve both component geometries in page coordinates; do not merge them into a large whitespace-spanning box or treat them as unrelated charts solely because the native detector emits two candidates.
+
+### 12.4 Edge-support record and adjudication rule
+
+Boundary support is assessed **per component and per edge**, not once for a candidate bbox. For a rectangular component, assess all four outer edges. For a source-supported polygonal component, assess every required outer edge/segment.
+
+The minimum edge-support record contains:
+
+| Field | Meaning |
+|---|---|
+| Component and edge identity | Stable IDs within the extraction/review record |
+| Page-space geometry | Original segment or polygon in the recorded page coordinate basis |
+| Local frame | Frame identity and local axis/coordinate, when applicable |
+| Evidence kind | Drawing edge; text extent/alignment; image-placement extent; stable grouping/whitespace; targeted rendered-page evidence |
+| Source references | Stable references to the exact captured observations supporting or conflicting with the edge |
+| Provenance class | Direct source observation or derived comparison/visual adjudication |
+| Support disposition | Supported, conflicting, or insufficient |
+| Conflict/abstention | Competing edge, missing span, crossing content, ambiguous orientation, or other reason |
+
+Evidence roles are not interchangeable:
+
+- Drawing segments, stroked paths, and filled border rectangles can directly support ruled edges; preserve their native geometry and coordinate frame.
+- Borderless edges require repeated text/image alignment, stable row/column grouping, and spatial separation from adjacent content. A single text extent is not enough to invent an outer edge.
+- Image placements are spatial source evidence even when their payload is unavailable or uninterpreted. Record placements contained by, intersecting, crossing, or lying outside each component. Placement does not establish semantic cell ownership; PD-12 owns that.
+- Text, drawing, and image observations that cross or lie outside a candidate must be recorded. Inclusion/overlap is a coverage fact, not proof that an object semantically belongs to the table.
+- A native candidate bbox is algorithm output, never independent support. Candidate agreement, `union`, `refine`, cell count, extracted text, visual regularity, or repeated calls over the same paths cannot independently close an edge.
+- A table title/caption/axis label can be associated with the logical structure while remaining outside the data-grid boundary.
+
+A component is `BOUNDARY_SUPPORTED` only when every required outer edge has recorded independent source support and no unresolved conflict changes the selected boundary. A logical entity is boundary-supported only when all required components are individually supported **and** their logical association is supported. If only one edge/component/association is unresolved, preserve the supported portions and mark only the unresolved portion unresolved; do not promote the whole entity or discard independently supported evidence.
+
+### 12.5 Native attempt provenance and bounded discovery
+
+Every `Page.find_tables()` call is retained as an attempt with exact PyMuPDF/MuPDF version, configuration, source page, outcome, candidate bounds/cell geometry and materialized diagnostics. Classify attempts as:
+
+- `BASELINE`: default `find_tables()`; mandatory first attempt.
+- `ALTERNATE`: bounded alternate strategy selected because a specific source observation suggests a missed/degraded dimension.
+- `DERIVED`: reuses/transforms evidence, including captured `paths`, `union`, `refine`, and virtual `add_lines`/`add_boxes`.
+- `PARAMETER_PROBE`: controlled parameter experiment with an explicit hypothesis; not routine production discovery.
+
+A derived attempt is not an independent source observation. Strategy aliases, explicit-default tolerance probes, path reuse, union, and refinement are not independent votes. Use the baseline first. An alternate must name the observed source construction and suspected failure it targets. Do not run an exhaustive matrix to select the most regular-looking output. Non-default tolerance experiments require a stated hypothesis and controlled comparison.
+
+Materialize all required TableFinder/Table candidate properties while the owning PyMuPDF Page is alive; do not persist live PyMuPDF objects. Keep native candidates distinct from source-review dispositions. Runtime attempt outcomes remain `TABLE_CANDIDATE`, `BOUNDARY_SUPPORTED`, `BOUNDARY_CONFLICT`, `PARTIAL_CANDIDATE`, `NO_TABLE_IDENTIFIED`, `INSUFFICIENT_EVIDENCE`, `DETECTION_FAILED`, and `UNSUPPORTED`. Review-only dispositions may include `SOURCE_TABLE_CONFIRMED`, `SOURCE_TABLE_ABSENT`, `CANDIDATE_FALSE_POSITIVE`, `CANDIDATE_PARTIAL`, `CANDIDATE_OVER_MERGED`, `SOURCE_TABLE_MISSED`, and `SOURCE_BOUNDARY_UNRESOLVED`; do not introduce these review labels as CanonicalDocument enums.
+
+`NO_TABLE_IDENTIFIED` means only that a particular attempt returned no candidate. It never means `SOURCE_TABLE_ABSENT`. Empty, unsupported, failed, partial, and unattempted facets remain distinct.
+
+### 12.6 Capture-to-evidence execution sequence
+
+1. Admit the source and establish source digest, extraction identity, resource policy, and PyMuPDF/MuPDF versions.
+2. Capture document metadata and page identity; preserve original page numbering even when processing a page subset.
+3. Capture page boxes, page rotation, and page transformation/rotation/derotation matrices before interpreting any element geometry.
+4. Create the explicit-flags TextPage described in §§2–4; extract rawdict, dict and words without sorting or regional clipping. Preserve native character/span order and direction vectors.
+5. Capture image resources separately from every image occurrence/placement and its transform; retain source identity and geometry even when bytes are unavailable.
+6. Capture drawings and required clip/group context once; preserve source paths and page-space coordinates.
+7. While the Page remains alive, run the default native table attempt and materialize candidate/cell geometry and diagnostics. Only run a bounded alternate when the captured source evidence motivates it.
+8. Capture links, annotations and widgets as separate native facets. Apply existing resource limits and explicit coverage/failure outcomes.
+9. Build/maintain the independent source-region inventory for adjudication. Match attempts to components; do not infer the inventory from detector output.
+10. Establish component-local frames where source direction evidence requires them; preserve frame evidence and transform full rectangles to polygons for comparison.
+11. Compare each component edge against drawing, text and image-placement evidence; record contained/intersecting/crossing/outside observations and unresolved conflicts.
+12. Establish logical component associations from explicit labels/sequence/conventions. Do not include titles, labels or gap whitespace in the data-grid boundary without separate evidence.
+13. Finalize immutable capture plus attempt provenance, per-facet coverage/failures, edge support, orientation dispositions, component associations and stable references. Archive source evidence before mutable interpretation.
+14. Pass the same evidence and adjudicated region-set context to existing segmentation/detection/resolution/verification/emission specialists. Preserve physical source address separately from derived PageLayout/logical location.
+15. Reconcile canonical output against source evidence with explicit represented/transformed/excluded/unsupported/unresolved/failed dispositions; do not claim certification from successful extraction or geometric coverage alone.
+
+This sequence consolidates the existing stages; it is not permission to duplicate capture or reorder the production pipeline without source-backed need.
+
+### 12.7 Required behavior and qualification additions
+
+The existing SD11-AC-01 through SD11-AC-09 remain. The following criteria close the SD-10/SD-11 integration requirements for a future, separately authorized implementation:
+
+| ID | Acceptance criterion | Required behavioral evidence |
+|---|---|---|
+| SD11-AC-10 | Page-space source geometry remains immutable and correctly identified; page rotation is distinguished from component-local orientation. | Actual PDFs with page rotations 0/90/180/270, non-zero MediaBox origins, and rotated-in-page content; assert original coordinates and independently computed transforms. |
+| SD11-AC-11 | Rotated component comparison uses an evidence-derived local frame with sign cues; all four rectangle corners survive projection as polygons. | Quarter-turned chart/table with direction vectors, labels and sequence; assert round-trip/corner geometry and abstention when orientation/sign is ambiguous. |
+| SD11-AC-12 | One logical table/chart can own multiple discontiguous page-local components without claiming the gap as content. | Periodic-chart fixture; assert two components, one evidence-backed logical association, no whitespace-spanning ownership, and separate label associations. |
+| SD11-AC-13 | Every selected component boundary has independent per-edge source support; image placements and crossing/outside observations participate in coverage. | Ruled, partially ruled, and borderless fixtures with text/drawing/image placements; assert each edge's evidence refs and unresolved edge behavior. |
+| SD11-AC-14 | Native attempts preserve exact provenance and are not miscounted as independent evidence; source inventory is independent of detector candidates. | False-positive framed panels, missed tables, over-merged candidates, baseline/alternate/derived attempts; assert source inventory, candidate matching, and review dispositions separately. |
+| SD11-AC-15 | The combined evidence archive preserves capture, attempt, coordinate-frame, component, edge-support, conflict and source-reference records across reload. | Archive round-trip with stable references/digests and independently asserted page geometry, region sets, edge evidence and coverage outcomes. |
+| SD11-AC-16 | The full scan-to-emit workflow preserves source ownership and produces canonical content consistent with the adjudicated source region set. | EC-09 end-to-end PDFs with independently established expected canonical content, reading order, spatial relationships, table topology/cell content, provenance and explicit source dispositions. |
+
+The qualification corpus must include the seven SD-10 review fixtures and controlled synthetic fixtures for rotated, non-zero-origin, ruled, borderless, partially ruled, adjacent/over-merged, and discontiguous structures. The seven existing fixtures are regression evidence, not a universal golden oracle. The original PDFs must be rendered for the unresolved Table JJ/KK boundaries and periodic-chart grouping/transcription before those fixture expectations are promoted to visually adjudicated goldens. The source descriptions are not a substitute for the PDFs.
+
+Unit tests for frame math, edge records, or attempt classification are useful mechanics tests. They do not satisfy the component/contract, workflow, archive-round-trip, or EC-09 end-to-end requirements. Exact test commands and actual results must be reported; no tests are claimed by this design.
+
+### 12.8 Required now, seams, and deferred
+
+**Required now in the combined design**
+- One immutable PyMuPDF capture with explicit versions, flags, coordinate basis and per-facet coverage.
+- Source-native text, drawing, image-resource and image-occurrence geometry preserved as independent observations.
+- Default table attempt plus only source-motivated bounded alternates, with full attempt provenance.
+- Independent source inventory, distinct from native candidate output.
+- Page-space immutability and component-local orientation frames where source evidence requires them.
+- Discontiguous logical region sets with evidence-backed component associations.
+- Per-component, per-edge support and explicit abstention/conflict handling, including image-placement coverage.
+- Clear boundaries with PD-11/12/16/17/18/19/20–22 and reuse of existing evidence/archive types where they suffice.
+
+**Extensibility seam**
+- The component-local frame is an origin plus orthogonal unit basis vectors. A more general affine/projective model is justified only by an approved real source case demonstrating skew, perspective or non-orthogonal distortion not represented by existing PDF transforms.
+
+**Deferred**
+- OCR-based raster-table discovery and promotion; preserve suspected raster regions and their placement as unresolved evidence.
+- Generalized arbitrary-shape table detection beyond the source-supported component polygons.
+- Automatic chart semantic mapping without labels/sequence evidence.
+- Cross-page region grouping (PD-19).
+- New detector/classifier, universal geometry engine, second extraction pass, speculative evidence hierarchy or duplicate canonical types.
+- Production changes, tests, dependency changes, OCR expansion or qualification-profile changes absent separate implementation authorization.
+
+### 12.9 SD-10/SD-11 disposition and remaining qualification
+
+**Solutioning disposition: COMPLETE.** SD-10 supplies the boundary and region-set rules; SD-11 supplies the capture APIs, flags, source-coordinate preservation, and the combined evidence flow. Their responsibilities and hand-off are now explicit.
+
+**Source-evidence qualification: PARTIAL / OPEN.** The committed seven-document review inspected structured observation bundles but did not render the original PDFs. Table JJ's lower/right boundary, Table KK's unruled outer boundary, and the periodic chart's full visual grouping/transcription remain visual-adjudication items. The current solution does not claim those fixtures are fully visually qualified.
+
+**Implementation qualification: NOT STARTED / NOT AUTHORIZED.** No production code, tests, dependency changes, or runtime behavior are authorized by this design. Later implementation must satisfy SD11-AC-01 through SD11-AC-16 and EC-09 with exact executed test evidence.
+
+## 13. Change history
+
+- **2026-12-06:** Initial PyMuPDF capture API and explicit extraction-flags solution.
+- **2026-12-06:** Reconciled SD-11 with SD-10 §§9.10–9.13 and the seven-document adversarial review; added immutable page/local orientation semantics, discontiguous region sets, edge-support records, attempt provenance, combined capture-to-evidence flow, and integrated qualification criteria. No production implementation authorized.
