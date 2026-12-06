@@ -620,3 +620,4 @@ The existing seven-page PyMuPDF 2.2 evidence set supports the need to preserve c
 ## 16. Change history
 
 - **2026-12-06:** Initial solution design. Established claim-level ambiguity, evidence classes and dependency, alternatives, qualitative confidence semantics, calibrated numeric confidence constraints, conflict handling, dependency-local propagation, abstention/review dispositions, lifecycle integration, validation requirements, research basis, and explicit qualification gaps.
+- **2026-12-06:** Reconciled claim-assessment dispositions and the conceptual record with Canonical Document Contract v1 §9–§10; reused existing provenance/disposition contracts rather than introducing a parallel source-status or evidence model.
