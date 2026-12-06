@@ -4,7 +4,7 @@
 **Branch:** `chore/canonical-document-docs-baseline`  
 **Location:** `docs/chatgpt/ideas/solutions/`  
 **Scope:** Identify the PyMuPDF APIs, extraction formats, flags, coordinate contracts, and capture boundaries needed to preserve source evidence for the existing PDF-to-CanonicalDocument pipeline.  
-**Implementation authorization:** None. This document does not authorize production code, tests, dependency changes, OCR expansion, or changes to the PDF qualification profile.
+**Implementation authorization:** None. This document does not authorize production code, tests, runtime dependency changes, OCR expansion, or changes to the PDF qualification profile. The owner has authorized updating this solution's version assessment and identifying a newer PyMuPDF qualification target; that is not, by itself, a pyproject.toml or runtime dependency change.
 
 ## 1. Objective and design constraints
 
@@ -20,7 +20,7 @@ The design must:
 6. Apply resource limits and record refusal/failure rather than silently truncating evidence.
 7. Avoid speculative capture of every PyMuPDF feature. Add a facet when a current canonical, processing, audit, or qualification requirement depends on it.
 
-The inspected repository baseline pins `pymupdf>=1.28.0` in `pyproject.toml`. The precise installed PyMuPDF and MuPDF engine versions must be recorded per extraction; documentation examples and flag availability must be checked against that installed version. This design uses the current official API documentation as the API reference, not as evidence that every optional API is used by the current pipeline.
+The inspected repository baseline declares the open-ended dependency pymupdf>=1.28.0 in pyproject.toml; the committed SD-10 observation artifacts used PyMuPDF/MuPDF 1.28.2. As of 2026-12-06, the official current release is PyMuPDF 2.2 (released 2026-11-26). The 2.x line adds integrated layout analysis and structured document outputs; 2.2 includes material table-extraction correctness fixes. The exact installed PyMuPDF and MuPDF engine versions must be recorded per extraction; documentation examples and flag availability must be checked against that installed version. This design distinguishes APIs available in the 1.28.2 observation baseline from 2.x capabilities and does not assume that newer output is source truth.
 
 ## 2. Capture architecture
 
@@ -549,3 +549,299 @@ Unit tests for frame math, edge records, or attempt classification are useful me
 
 - **2026-12-06:** Initial PyMuPDF capture API and explicit extraction-flags solution.
 - **2026-12-06:** Reconciled SD-11 with SD-10 §§9.10–9.13 and the seven-document adversarial review; added immutable page/local orientation semantics, discontiguous region sets, edge-support records, attempt provenance, combined capture-to-evidence flow, and integrated qualification criteria. No production implementation authorized.
+
+
+## 14. PDF table construction space: the input taxonomy
+
+### 14.1 The governing distinction
+
+A PDF normally does not contain a first-class table object. A visually tabular region is commonly a composition of page content-stream operations: text-showing operations, paths, fills, images, clipping, transforms and sometimes marked-content/tagging. A table extractor therefore has to infer a table from observations. The same visible table can be encoded in materially different ways, and the same PDF primitive can represent either a table or a non-table visual.
+
+The platform must not define its supported universe as a list of detector strategies or a handful of fixture PDFs. Define it as a construction taxonomy, map each construction to observable evidence and known API limits, and then define a disposition policy. The taxonomy is deliberately factored into mostly independent dimensions; testing every Cartesian combination would be wasteful. The matrix in §15 identifies the construction families that create distinct processing problems.
+
+### 14.2 Construction families
+
+| ID | Construction family | How the PDF may encode it | Main inference problem |
+|---|---|---|---|
+| PDF-T01 | Fully ruled grid | Horizontal/vertical strokes, separate line segments, rectangles, compound paths, or cell-border rectangles | Recover connected grid, distinguish outer boundary from internal rules, handle gaps and overlaps |
+| PDF-T02 | Partially ruled grid | Outer border only, selected row/column rules, interrupted rules, mixed ruled/unruled sections | Infer unsupported edges without hallucinating missing lines; separate true gaps from broken strokes |
+| PDF-T03 | Borderless/alignment table | Ordinary text objects positioned into rows/columns; whitespace and repeated alignment are the only separators | Infer row/column bands, reading direction and table extent from repeated spatial relationships |
+| PDF-T04 | Fill/shading-defined table | Cell/background fills, alternating bands, borderless colored regions, white-on-color text | Distinguish cell fills from decorative panels and page backgrounds; preserve fill geometry and layering |
+| PDF-T05 | Text + vector hybrid | Text plus rules, underlines, leader lines, bullets, callouts, separators or decorative geometry | Decide which paths are table topology versus decoration; map text to cells |
+| PDF-T06 | Image/raster table | Whole-page scan, embedded table crop, rasterized cells, photographed/low-resolution content | Locate image regions, render/crop, OCR, recover table topology and content with confidence |
+| PDF-T07 | Mixed native/raster table | Native text over a scanned background, raster cells with native labels, mixed image/text rows | Reconcile native and OCR observations without duplicate or conflicting ownership |
+| PDF-T08 | Glyph-outline / non-Unicode text | Text visually rendered as vector outlines, glyph IDs, custom encodings or unusable ToUnicode maps | Detect visual text without reliable character transcription; distinguish glyph outlines from ordinary graphics |
+| PDF-T09 | Merged/spanning/irregular cells | Missing internal rules, cells spanning rows/columns, asymmetric rows, nested subgrids, variable column counts | Recover topology independently of text strings; preserve spans and irregular adjacency |
+| PDF-T10 | Rotated / transformed table | Rotated text, rotated graphics, non-zero page rotation, local transforms, mixed orientations | Separate page coordinate rotation from component-local orientation; compare in a local frame without changing source coordinates |
+| PDF-T11 | Discontiguous logical table | Main grid plus detached continuation, footnote/series block, detached header or legend | Decide whether spatially separate components are one logical structure using explicit labels/sequence/conventions |
+| PDF-T12 | Multi-panel / side-by-side tables | Multiple independent grids or matrices in columns, panels or regions on one page | Avoid merging adjacent tables; determine panel ownership and reading order |
+| PDF-T13 | Cross-page continuation | Repeated header, split rows, continuation marker, page break inside a table | Infer continuity across page-local components; distinguish continuation from repeated independent tables |
+| PDF-T14 | Nested / embedded table | A table inside a cell, a table-like subgrid inside a panel, or a table within a figure/form | Bound recursion and ownership; avoid double-counting nested content |
+| PDF-T15 | Semantic matrix / chart-like table | Periodic table, timetable, seating chart, matrix, schedule, comparison grid | Recognize spatial grid structure without assuming conventional row-major prose semantics |
+| PDF-T16 | Form / report layout | AcroForm fields, label-value rows, financial statement, key-value blocks, checklists | Distinguish a true table from form controls or repeated label/value layout; preserve field semantics separately |
+| PDF-T17 | Tagged/structured PDF table | Marked content and logical structure elements may label table/row/cell roles | Validate whether structure-tree semantics are present, accessible and trustworthy; reconcile tags with rendered content |
+| PDF-T18 | Corrupt / adversarial construction | Broken content streams, clipped/off-page geometry, overlapping/overprinted text, invisible/transparent content, malformed boxes | Preserve partial evidence and failure provenance; prevent false certainty and resource exhaustion |
+
+These are not mutually exclusive. One page may combine T02 + T04 + T09, or T06 + T07, or T10 + T11. Each observed component should carry the relevant construction attributes rather than being forced into one exclusive class.
+
+### 14.3 Cross-cutting dimensions (not a second taxonomy)
+
+For every table candidate or source-region component, record or derive the dimensions that materially affect processing:
+
+- **Text substrate:** native Unicode text; native text with uncertain mapping; glyph-only/vector outlines; OCR-only; mixed native and OCR; no recoverable text.
+- **Geometry:** axis-aligned; right-angle rotated; arbitrary local rotation; skewed/irregular; clipped; partially outside page.
+- **Rule evidence:** complete; partial; interrupted; absent; fill-only; decorative/ambiguous.
+- **Cell topology:** regular; merged/spanning; split; nested; ragged; variable row/column count; unknown.
+- **Spatial composition:** single component; multiple components on one page; multiple panels; cross-page components; nested region.
+- **Content composition:** text; numeric; symbols; equations; images; mixed; empty cells.
+- **Semantic appearance:** table; matrix/chart; schedule; form; diagram; decorative panel; ambiguous.
+- **Quality/adversity:** clean; low resolution; low contrast; noisy; overprinted; transparent/invisible; malformed; incomplete.
+- **Source support:** direct vector/text/image/tag evidence; derived spatial pattern; OCR evidence; rendered adjudication; conflicting/insufficient.
+
+Do not create a generalized feature ontology merely to store every dimension. Store the minimum typed facts required by the approved evidence and qualification contract; use a test fixture manifest for richer taxonomy labels when those labels are qualification metadata rather than runtime semantics.
+
+### 14.4 Non-table lookalikes are first-class negative cases
+
+The source inventory must include visual structures that resemble tables but are not tables: equation alignment, multi-column prose, framed text panels, figure legends, chart axes, decorative cards, repeated form labels, code listings, and page furniture. A detector candidate is not a semantic table. False-positive resistance is a capability requirement, not cleanup after recall tuning.
+
+---
+
+## 15. The missing engineering artifact: a capability and limitation matrix
+
+**This matrix is the central next deliverable for the table workstream.** It is the bridge between the PDF construction space (§14), the available PyMuPDF observations, and the platform's supported/conditional/partial/abstain decisions. It is not a claim that every family is already implemented or qualified.
+
+### 15.1 Matrix interpretation and disposition vocabulary
+
+- **Native evidence** means an observation exposed from PDF content or document objects (text, glyph/character geometry, vector path, image occurrence, page transform, annotation/widget, or structure data if actually exposed).
+- **Layout evidence** means a higher-level PyMuPDF Layout analysis result. It is useful as a candidate/interpretation source, not independent source evidence.
+- **Candidate** means an algorithm-generated region/table/grid. It is never proof of source boundary or semantic table identity.
+- **Reconstruction** means a platform-produced region/topology/content interpretation.
+- **Supported** means the construction has a defined evidence path and qualification evidence demonstrates the required behavior for the declared profile.
+- **Conditional** means a supported path exists only under explicit prerequisites (for example, readable native text or OCR enabled).
+- **Partial** means some source facets can be preserved but required table content/topology cannot be reliably reconstructed.
+- **Abstain** means preserve observations and uncertainty, but do not emit an unsupported table interpretation.
+- **Unsupported** means no approved path exists in the declared profile; preserve a clear unsupported disposition rather than fabricate content.
+
+The status labels are profile- and version-specific. A family must not be marked Supported merely because an API returns a candidate.
+
+### 15.2 Capability and limitation matrix
+
+| Construction | PyMuPDF 1.28.2 observation baseline | PyMuPDF 2.2 capability / added information | Principal limitation / residual work | Platform disposition target |
+|---|---|---|---|---|
+| T01 Fully ruled | get_drawings(), get_cdrawings(), cluster_drawings(), find_tables(), Table.cells/rows/extract(), rawdict | Layout-aware analysis; find_tables(use_layout=...); optional union and refine; structured to_json() / to_markdown() cross-view | Grid/cell candidates can still omit, merge or split geometry; path visibility/clip/layer behavior needs qualification; native candidates do not prove outer edges | **Supported candidate path**; boundary and topology still independently verified |
+| T02 Partially ruled | Drawing paths + rawdict text geometry; table strategies and tolerances | Layout analysis can contribute candidate grids; refine can split merged rows/columns using text and shading | Missing rules remain missing evidence; inferred edges require repeated alignment/spacing or other independent support | **Conditional**; partial evidence retained, abstain on unsupported edges |
+| T03 Borderless/alignment | rawdict/dict/words, character/span bboxes and direction; find_tables(strategy="text") | Layout analyzer can propose table regions; JSON output provides layout boxes and table view | Text strategy may produce page-wide or over-merged candidates; whitespace/alignment is not semantic proof; reading order may differ from spatial order | **Conditional**; requires independent source inventory and per-edge support |
+| T04 Fill/shading | Drawing fill paths/colors, text geometry, render; some shading may be represented as paths | refine can use background shading to split merged line grids; layout output may classify table areas | Fill-only tables are harder; background fills may be decorative or clipped; preserve layer/opacity and distinguish white opaque shapes | **Conditional / partial**; require fill geometry + text/grid evidence and negative controls |
+| T05 Text/vector hybrid | rawdict + drawing primitives + bbox log/text trace where needed | Layout classification plus line/layout fusion through find_tables(union=True) | Decorations, leaders and underlines create false edges; line/path ordering does not define cell ownership | **Conditional**; edge-by-edge adjudication |
+| T06 Image/raster | get_images(), get_image_info(), get_image_rects(), get_pixmap(); OCR TextPage API | Layout analysis and to_json() / to_markdown() may classify picture/table regions; OCR options in document conversion | Layout classification does not itself recover reliable raster cell text; OCR confidence/reading order and cell topology need a separate qualified recognition path | **Partial** unless OCR/table recognition is separately enabled and qualified; otherwise abstain |
+| T07 Mixed native/raster | Native text plus image occurrences, rendering, OCR TextPage | Layout analysis can help identify picture/table extents and combine layout context | Duplicate native/OCR text, image overlays and mismatched coordinate frames; need conservative reconciliation and provenance | **Conditional**; preserve both modalities and explicit ownership |
+| T08 Glyph-outline / non-Unicode | Drawing paths; text trace may expose glyph/render information; font inventory and rawdict may show missing/incorrect Unicode | Layout may classify region, but structured text output cannot restore missing glyph semantics by itself | Outlines are not characters; glyph mapping may require font/CMap-specific recovery or OCR; arbitrary path-to-text inference is unsafe | **Partial / abstain** without a validated glyph or OCR path |
+| T09 Merged/spanning/irregular | Table cells/rows and raw text; custom topology inspection | refine explicitly targets line grids that merged rows/columns and reconstructs merged cells/header rows; structured HTML output can preserve some spans | Refinement is an algorithmic hypothesis; complex nested/ragged structures still need topology reconciliation and source evidence | **Conditional**; topology specialist must verify cell adjacency/spans independently |
+| T10 Rotated/transformed | Page rotation and matrices; rawdict line direction; drawing/image transforms; full geometry | Layout-aware output may improve grouping, but does not replace explicit component-local frame rules | Page rotation and in-page orientation are distinct; transformed AABBs can lose corners; mixed orientations may remain ambiguous | **Conditional**; SD-10 local-frame contract required; abstain on ambiguous frame/sign |
+| T11 Discontiguous logical table | Independent page-space components, text labels/sequence, candidate attempts | Layout may return multiple regions and can contribute grouping candidates | No automatic whitespace bridge; same page/proximity/similar grids are insufficient evidence of one logical entity | **Conditional**; evidence-backed association only, otherwise keep separate |
+| T12 Multi-panel | Multiple candidates, text/drawing spatial inventory, layout boxes | Layout analysis may segment panels and table candidates | Adjacent panels may be fused or split inconsistently; page reading order and table identity are separate | **Conditional**; component ownership and negative merge tests |
+| T13 Cross-page | Per-page capture, page labels, TOC, repeated headers/text, page geometry | Document-level layout/chunking and structured outputs can expose page-level elements | PyMuPDF page-local table detection does not establish logical continuation across pages; repeated header is not sufficient | **Deferred to PD-19**; page-local capture supported, continuity requires separate logic |
+| T14 Nested/embedded | Nested geometry/text/image evidence; recursive candidate calls possible | Layout boxes and structured JSON may expose nested regions at some levels | Recursion/ownership ambiguity, duplicated content, and bounded-depth policy; no automatic semantic ownership | **Partial / conditional**; bounded specialist ownership, otherwise abstain |
+| T15 Semantic matrix/chart | Native text, drawings, image placements, transforms; table candidate if grid-like | Layout table/picture classification and structured outputs; table refinement where applicable | Semantics (period, group, time axis, matrix meaning) are not guaranteed by table detection; orientation/labels drive interpretation | **Conditional**; retain chart specialist and evidence-backed logical region set |
+| T16 Form/report | Widget APIs, annotations, text geometry, paths; page layout evidence | Extended form-field support in 2.2; richer form hierarchy/group/alias information | Label/value layout is not automatically a table; widgets may be independent from visible printed labels | **Conditional**; preserve widget semantics separately; table promotion requires evidence |
+| T17 Tagged/structured | Standard high-level table APIs are not a guarantee of tagged table semantics; inspect low-level document/object APIs before claiming support | 2.x structured JSON is PyMuPDF's interpreted output, not a promise of source-tag preservation | Need a dedicated experiment for StructTreeRoot, ParentTree, MCIDs, marked-content ownership and malformed tags; do not assume to_json() preserves PDF tags | **Unqualified / deferred** pending explicit low-level API feasibility and fixtures |
+| T18 Corrupt/adversarial | API exceptions, malformed geometry, clipping, text trace/bbox log, resource limits, render/OCR outcomes | 2.x fixes some known correctness issues; version-specific behavior and errors still need regression tests | No library release eliminates malformed input, pathological resource use, hidden content, or ambiguous semantics | **Partial with explicit failure/abstention**; bounded processing and evidence preservation |
+
+**Important interpretation:** 2.2's layout analyzer, table refinement and structured outputs increase candidate coverage and provide a valuable independent algorithmic view. They do not create independent source evidence: layout boxes, find_tables output, union, refine, and to_json() are all derived from the same PDF. Do not count agreement among them as multiple independent observations. Source-native text, drawing, image placement, form, and rendered observations remain the evidence basis for SD-10 edge adjudication.
+
+### 15.3 Capability boundary by processing stage
+
+| Stage | Required responsibility | PyMuPDF contribution | Platform responsibility / boundary |
+|---|---|---|---|
+| Source acquisition | Open, identify and preserve source | Document/page APIs, version metadata, raw PDF boxes and assets | Digest, immutable archive, limits, coverage/failure statuses |
+| Native observation | Preserve what the PDF exposes | Text/rawdict, trace, bbox log, drawings, image occurrences, links, annotations, widgets | Copy provider-neutral values; stable source addresses and provenance |
+| Layout candidate generation | Propose likely regions and elements | 2.x Layout; Document.to_json(), to_markdown(), to_text(); Page.find_tables() | Retain candidate algorithm/version/config; do not promote candidates to source truth |
+| Source inventory | Establish what table-like structures actually exist | Provides evidence but cannot certify completeness | Independent region inventory, including negative/non-table lookalikes |
+| Boundary adjudication | Decide supported outer edges | Direct line/fill/text/image geometry and rendered evidence | SD-10 per-component/per-edge support, conflict and abstention |
+| Topology reconstruction | Infer rows, columns, merged cells and nested structure | Table cells/rows/header, refine, text and shading evidence | PD-11 owns topology; verify adjacency/spans and retain uncertainty |
+| Content-to-cell association | Assign spans, characters, images, equations to cells | Text geometry, table extraction strings, image placements | PD-12 owns association; native extracted strings are not sole content source |
+| Semantic interpretation | Determine table/matrix/chart/form meaning | Labels, sequence, text, widget and layout hints | Specialist interpretation; never infer semantics from grid regularity alone |
+| Cross-page continuity | Link page-local components | Page labels, repeated headers, text/geometry evidence | PD-19 owns continuity; do not infer from same bbox or header alone |
+| Verification/emission | Reconcile output to source | Rendered page and source observations | Canonical contract, provenance, source dispositions, EC-09 end-to-end assertions |
+
+### 15.4 What PyMuPDF does not guarantee
+
+The following must remain explicit platform responsibilities or qualification gaps:
+
+1. A complete census of semantic tables on a page.
+2. Correct semantic distinction between a table and a lookalike panel, chart, equation layout or form.
+3. Complete recovery of borderless, fill-only, scanned, glyph-outline or malformed tables.
+4. Correct table topology for every merged, nested, ragged or multi-component construction.
+5. Correct association of every text/image/equation to its logical cell.
+6. Logical grouping of detached regions or continuation across pages.
+7. Correct reading order for rotated, multi-column or mixed-orientation content.
+8. Visual visibility semantics for all clipping, optional-content, transparency and overprint cases.
+9. Source-tag/marked-content table semantics merely because structured JSON output is available.
+10. Canonical fidelity merely because Markdown, JSON, a DataFrame or a table candidate was produced.
+
+A newer release improves available information and algorithms; it does not remove the need for source-grounded platform decisions.
+
+---
+
+## 16. Combined architecture: construction space to verified CanonicalDocument
+
+The architecture is a sequence of distinct reasoning responsibilities, not a single table detector:
+
+PDF construction space → versioned PyMuPDF observations → candidate/layout hypotheses → independent source-region inventory → orientation and boundary adjudication → topology reconstruction → content ownership → semantic interpretation → source reconciliation → CanonicalDocument
+
+1. **PDF construction space.** Classify the source by observable construction attributes from §14. The classification may be multi-label and may be unknown until inspection.
+2. **Versioned observation.** One initial capture preserves immutable text, glyph, vector, image, geometry, form and document evidence. Record PyMuPDF and MuPDF versions, effective flags/configuration, coordinate basis and per-facet outcomes.
+3. **Candidate/layout hypotheses.** Run the baseline table detector and selected layout-analysis view. Every output is a versioned algorithm attempt with exact configuration. Alternate/derived attempts need a source-observation hypothesis.
+4. **Independent source-region inventory.** Identify source regions independently of candidate results, including non-table lookalikes and missed structures. The inventory may be manually adjudicated for qualification and progressively automated only with demonstrated evidence.
+5. **Orientation and boundary adjudication.** Use immutable page-space geometry, component-local frames where justified, discontiguous components, and per-edge independent support. Ambiguity remains explicit.
+6. **Topology reconstruction.** Determine rows, columns, merged/spanning cells, nested grids and header topology. This is downstream from outer-boundary adjudication; it cannot repair unsupported outer edges by regularity alone.
+7. **Content ownership.** Associate spans, characters, images, equations and mixed content with cells using source geometry and explicit rules. Keep text extraction views linked to original observations.
+8. **Semantic interpretation.** Distinguish table, matrix/chart, schedule, form and non-table structures. Associate titles/captions/labels without expanding the data-grid boundary.
+9. **Source reconciliation and verification.** Account for every relevant source observation as represented, transformed, associated, excluded, unsupported, unresolved or failed. Verify topology, content, reading order, relationships and layout.
+10. **Canonical emission.** Emit only the verified interpretation. Preserve partial results and abstentions; never replace missing source evidence with plausible-looking regular tables.
+
+SD-10 is the boundary/region adjudication contract within stages 4–5. SD-11 is the immutable acquisition and evidence hand-off contract in stages 2–3. PD-11/12 and the other existing specialists retain their downstream ownership. The capability matrix governs which construction families may enter each path and what disposition is permitted.
+
+---
+
+## 17. PyMuPDF version decision and upgrade policy
+
+### 17.1 Version findings as of 2026-12-06
+
+| Version | Relevant changes for this workstream | Engineering consequence |
+|---|---|---|
+| 1.28.2 (observed baseline) | Uses MuPDF 1.28.2; includes find_tables(use_layout=...), union, and refine parameters; fixed a zero-cell layout candidate error and a get_texttrace() reference leak | This is the exact version of the committed SD-10 observation corpus and must remain a comparison baseline |
+| 2.0 (2026-10-19) | Integrated PyMuPDF Layout and PyMuPDF4LLM; layout analysis enabled by default; adds Document.to_markdown(), to_json(), to_text() and to_chunks(); changes layout-aware table processing | Materially expands the evidence/candidate surface; major-version transition requires compatibility and behavior review |
+| 2.1 (2026-11-02) | Fixes layout eager-initialization overhead, page-label parsing edge cases and get_texttrace() character bbox height; uses MuPDF 1.28.6 | Relevant correctness fixes for long-running workers, page labels and text geometry |
+| 2.2 (2026-11-26) | Adds extended form-field support and fuzzy text search; fixes find_tables(lines_strict) phantom rows from opaque white fill+stroke rectangles; fixes 2.0 Table.extract() decimal-point corruption; fixes a ligature issue in PyMuPDF4LLM and other defects | Latest candidate is materially better for table correctness and form evidence; must be tested against existing fixtures before adoption |
+
+Sources: official PyMuPDF changelog and release notes. The version numbers and release dates are time-scoped to this document; re-check before implementation or deployment.
+
+### 17.2 Recommendation
+
+**Use PyMuPDF 2.2 as the qualification target, not 1.28.2 as the assumed long-term baseline.** The reasons are specific to this platform:
+
+- Integrated layout analysis provides a second, higher-level candidate view and page element classes.
+- find_tables can use layout gating and line-based candidates; union and refine provide controlled candidate fusion and topology refinement.
+- Structured JSON output provides page boxes, table/figure/layout classifications and machine-readable candidate information for comparison.
+- 2.2 fixes two table-specific correctness defects relevant to this workstream: opaque white fill/stroke phantom rows and decimal-point corruption in Table.extract().
+- 2.1 fixes a text-trace geometry defect relevant to source evidence.
+
+Do **not** blindly change the dependency to an open-ended pymupdf>=2.2.0. The existing >=1.28.0 declaration allows materially different major-version behavior to enter without an explicit qualification event. Once qualification passes, prefer a controlled, reproducible version policy: pin the exact tested version in the dependency lock/resolution artifact and constrain the supported range deliberately. If the project does not maintain a lockfile, choose an explicit tested compatibility range and record the exact runtime version in every extraction archive. Do not assume 2.x and 1.x are behaviorally interchangeable.
+
+### 17.3 Required 1.28.2 versus 2.2 comparison
+
+Before changing pyproject.toml or promoting 2.2 to the production capture baseline, execute the same deterministic corpus and configuration under both versions:
+
+1. Re-run all seven SD-10 table fixtures with exact baseline/alternate configurations; compare candidates, false positives, false negatives, bboxes, cell grids and extracted strings.
+2. Include the existing repository PDF corpus, not just the seven adversarial pages. Map each fixture to construction families in §14 and existing test coverage.
+3. Add/identify targeted cases for opaque white fill/stroke, decimal points and numeric formatting, ligatures, page labels with unusual prefixes, get_texttrace() geometry, non-zero MediaBox origins and rotations.
+4. Compare find_tables() with explicit use_layout=True and False; compare baseline line strategies separately from union and refine. Treat each as a provenance-bearing candidate attempt, not a vote.
+5. Compare Document.to_json() / to_markdown() outputs with raw native observations and existing specialist results. Inspect layout classes and boxes for missed tables, false-positive panels, merged cells, images and rotated/discontiguous structures.
+6. Assert source fidelity: original text characters, decimal points, Unicode/ligatures, character boxes, drawing paths, image occurrences, page transforms and native order must not regress.
+7. Measure throughput, memory, startup/import cost, worker/thread behavior, OCR cost and output/archive size. 2.x layout processing may change resource and latency profiles.
+8. Run the complete relevant tests and EC-09 scan-to-emit behavioral fixtures against the candidate version. A green unit suite alone is insufficient.
+9. Record a version-delta report with expected behavior changes, defects fixed, regressions, unsupported families, and explicit disposition per construction family.
+
+The SD-10 observation corpus was generated with 1.28.2; do not rewrite or relabel those historical observations as 2.2 results. Preserve both runs and compare them.
+
+### 17.4 Capture contract under 2.x
+
+- Continue capturing native source observations directly and immutably. Do not use to_json() or to_markdown() as a replacement for rawdict, drawings, image occurrence capture or original source addresses.
+- Treat layout output as a separately versioned derived facet with its own status, provenance and candidate references.
+- Record whether layout was enabled and all relevant layout/table parameters. Defaults are not sufficient provenance.
+- Materialize all table and layout objects into provider-neutral values while the owning document/page is alive.
+- Preserve the distinction between native evidence and algorithmic layout interpretation in archives and downstream records.
+- Avoid running both full-document layout parsing and every page-level layout/table route by default. Select one bounded candidate profile, reuse captured paths where supported, and add alternate attempts only when source evidence motivates them.
+- Do not let a layout class of table auto-promote a region to a semantic table or close SD-10 boundary support.
+
+### 17.5 Version disposition
+
+**Design recommendation: PyMuPDF 2.2 qualification target — ACCEPT.**  
+**Production dependency change: NOT PERFORMED / NOT AUTHORIZED by this documentation update.**  
+**Production baseline promotion: NOT YET QUALIFIED.**  
+**Required next evidence:** controlled 1.28.2-versus-2.2 comparison on the existing corpus, including end-to-end CanonicalDocument assertions.
+
+---
+
+## 18. Qualification strategy derived from the matrix
+
+Qualification must test construction families and failure boundaries, not merely maximize table-detection recall on a finite set of PDFs.
+
+### 18.1 Two complementary fixture populations
+
+1. **Existing real-world corpus:** inventory the PDFs already in tests/unit/fixtures/pdfs/ and their source-page/manifests. Map each document/page/table-like region to the construction families, existing tests, trusted expected transcription, and the actual pipeline path. This is ecological evidence and regression protection.
+2. **Controlled construction fixtures:** generate minimal PDFs for construction properties that the real corpus does not isolate (for example, opaque white fills, interrupted rules, fill-only cells, outlined glyphs, rotated local frames, detached components, merged cells, image-only cells and tagged structure). Synthetic fixtures establish causality and boundary conditions; they do not replace real-world evidence.
+
+Do not generate a fixture for every combination. Generate one when an unisolated construction feature or interaction has a concrete risk and no existing real fixture isolates it.
+
+### 18.2 Risk-based interaction coverage
+
+At minimum, qualify these interactions because they change the evidence path:
+
+- borderless + rotated text;
+- fill-only + opaque white/transparent overlays;
+- partially ruled + merged cells;
+- native text + raster background;
+- image placements crossing candidate boundaries;
+- detached components + orientation-local labels/sequence;
+- adjacent independent tables + similar grid dimensions;
+- table-like equation/multi-column lookalikes;
+- multi-page continuation + repeated headers;
+- Unicode/ligature/numeric decimal content + 2.0/2.2 table extraction;
+- page rotation + non-zero MediaBox/CropBox origins;
+- clipping/optional-content/overprint + vector boundary evidence.
+
+### 18.3 Qualification record
+
+Each fixture-region record should state:
+
+- source PDF digest, page identity and source-region ID;
+- construction-family labels and cross-cutting attributes;
+- expected semantic disposition (table, matrix/chart, form, lookalike, ambiguous);
+- independently established boundary and component geometry;
+- expected topology (row/column/cell/span structure) where applicable;
+- expected text/content transcription and source ownership;
+- source evidence references and adjudication method;
+- PyMuPDF/MuPDF version, layout enabled/disabled, flags, strategy and effective parameters;
+- pipeline path and assertion level (unit, component, workflow, end-to-end, regression);
+- known limitations and allowed partial/abstain result.
+
+A family is not qualified by a single passing candidate. Acceptance requires both positive examples and negative/lookalike controls, with observable content/topology/ownership assertions.
+
+### 18.4 Qualification completion gates
+
+1. **Taxonomy coverage:** every existing corpus fixture is inventoried and mapped; unknown classes are explicitly recorded.
+2. **Capability coverage:** every Required-now construction family has at least one real or controlled fixture and an explicit platform disposition.
+3. **Negative coverage:** each detector path is tested against non-table lookalikes and over-merge/false-positive cases.
+4. **Version coverage:** 1.28.2 and 2.2 comparison is executed with reproducible configuration and archived outputs.
+5. **Evidence coverage:** boundary, orientation, image-placement and region-association rules from SD-10 are asserted.
+6. **Topology/content coverage:** merged/ragged/nested structures and content-to-cell ownership are asserted where claimed supported.
+7. **End-to-end coverage:** EC-09 verifies actual PDF → scan → emit → CanonicalDocument behavior, including persistence/reload where part of the workflow.
+8. **Disposition coverage:** unsupported or ambiguous constructions result in explicit partial/abstain/failure outcomes, never plausible fabricated tables.
+
+---
+
+## 19. Central next deliverable and work disposition
+
+The central next deliverable is the **PDF table capability and limitation matrix** (§15), maintained alongside the construction taxonomy (§14) and the versioned architecture (§16–17). This is the engineering artifact that should drive the next phase; additional visual review of a small number of PDFs is useful only for adjudicating specific source claims, not for defining the platform's capability universe.
+
+### Required next actions
+
+| ID | Action | Provenance | Status |
+|---|---|---|---|
+| CAP-01 | Inventory existing PDF corpus and map pages/regions to §14 construction families and existing tests | Existing owner direction / derived requirement | NOT_STARTED |
+| CAP-02 | Establish independent expected source-region inventory, including non-table lookalikes and missed candidates | Existing SD-10 decision | IN_PROGRESS (seven-document inventory exists; full corpus mapping outstanding) |
+| CAP-03 | Execute controlled 1.28.2-versus-2.2 behavior and performance comparison | Derived from owner-authorized version assessment | NOT_STARTED |
+| CAP-04 | Qualify 2.2 layout/table outputs against immutable native observations and SD-10 boundary evidence | Derived requirement | NOT_STARTED |
+| CAP-05 | Map construction families to actual pipeline specialists, CanonicalDocument fields and explicit abstention behavior | Derived requirement | NOT_STARTED |
+| CAP-06 | Execute EC-09 real-PDF scan-to-emit behavioral qualification for claimed supported families | Existing decision | NOT_STARTED |
+
+**Design status:** architecture and capability matrix documented; this is a design artifact, not proof that each family is implemented or qualified.  
+**Qualification status:** OPEN; CAP-01 through CAP-06 remain outstanding as above.  
+**Implementation status:** NOT AUTHORIZED by this update.  
+**Dependency status:** PyMuPDF 2.2 is the recommended qualification target; repository dependency declaration remains unchanged.
+
+## 20. Change history
+
+- **2026-12-06:** Added PDF table construction taxonomy, the central capability/limitation matrix, stage ownership, construction-to-canonical architecture, PyMuPDF 2.2 version assessment and upgrade policy, and risk-based qualification strategy. This update does not change runtime dependencies or authorize production implementation.
