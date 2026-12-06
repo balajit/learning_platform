@@ -17,7 +17,7 @@
 
 PD-11 starts with table-region candidates and boundary evidence from SD-10. It establishes how those candidates are organized into rows, columns, cells, spans, headers, and irregular structures.
 
-PyMuPDF's `Table` already exposes `row_count`, `col_count`, `rows`, `cells`, and `header`. PyMuPDF 1.28.2 also provides optional grid refinement. The reader must preserve and assess those outputs before adding custom topology reconstruction.
+PyMuPDF 2.2's `Table` exposes `row_count`, `col_count`, `rows`, `cells`, and `header`; `find_tables()` also provides optional grid refinement and layout/line candidate fusion. Preserve and assess those native outputs before considering any additional topology reconstruction.
 
 The objective is not to force every candidate into a complete rectangular grid. Empty cells, missing cell geometry, merged cells, and unresolved topology are distinct conditions.
 
@@ -179,7 +179,7 @@ Do not convert unresolved topology into a regular grid with guessed cells.
 
 ## 6. Validation requirements
 
-Use controlled synthetic documents to isolate topology cases and diverse independent documents to assess generalization. Repository PDFs are regression fixtures only.
+Use controlled synthetic documents to isolate topology cases and diverse independent documents to assess generalization. Previously encountered examples may supplement validation as regression cases, but must not be its sole evidence.
 
 | Case | Evidence required |
 |---|---|
@@ -198,7 +198,7 @@ Measure cell-boundary agreement, row/column assignment, span reconstruction, and
 
 ## 7. Open questions
 
-1. Which topology cases are sufficiently handled by PyMuPDF 1.28.2 `refine=True`, and which remain unresolved?
+1. Which topology cases are sufficiently handled by PyMuPDF 2.2 `refine=True`, and which remain unresolved?
 2. What source evidence is sufficient to distinguish a merged cell from an absent cell or detector omission?
 3. How should the canonical topology represent a cell that overlaps or conflicts with another native cell candidate?
 4. Does the canonical contract need explicit header hierarchy, or is preserving native header metadata and source geometry sufficient initially?
