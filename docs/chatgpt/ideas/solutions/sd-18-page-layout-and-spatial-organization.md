@@ -310,3 +310,64 @@ Validation must report page-frame correctness, region-boundary support, region/c
 ## 9. Change history
 
 - **2026-12-06:** Initial complete solution design. Established immutable page-frame interpretation, page-local region inventory, component-preserving and overlapping region geometry, spatial relationships, lifecycle participation, bounded targeted re-examination, ownership boundaries, source-grounded examples, validation requirements, and explicit deferrals. Visual qualification and non-zero rotation/CropBox validation remain open.
+
+## 10. Adversarial review amendments — 2026-12-06
+
+The following clarifications close design gaps found in the pre-implementation review. They refine the existing solution set; they do not authorize production implementation or expand SD-18 into a semantic layout engine.
+
+### 10.1 PyMuPDF API semantics and capture requirements
+
+The API names in §2 are valid for the inspected PyMuPDF 2.2 / MuPDF 1.28.6 evidence baseline, but their outputs must not be treated as interchangeable inventories:
+
+- `Page.get_text("dict")` exposes text blocks, spans and image blocks; `"rawdict"` exposes character-level text detail; `"words"` is a word-oriented projection. These are alternative extraction views over the same page, not independent source atoms. Preserve the capture mode, flags and relevant options with each observation.
+- `Page.get_texttrace()` and `Page.get_bboxlog()` provide paint/display-list-oriented evidence. The `seqno` / bbox-log index describes appearance construction order, not human reading order. The bbox log reports paint-event bounding boxes and types; it is not a complete inventory of semantic regions or a replacement for text, image and drawing observations.
+- `Page.get_drawings(extended=True)` includes clipping and group path records (the `extended` option was added in PyMuPDF 1.22.0). Preserve the record type and path items. Clip/group records are context, not automatically visible content regions; path bboxes alone do not establish visible extents or semantic grouping.
+- `Page.get_image_info()` is occurrence-oriented. Requesting `xrefs=True` also requests hash computation and can be materially more expensive; an xref of zero is a valid outcome for inline or unidentifiable image occurrences. `Page.get_images(full=True)` is resource-oriented and can include resources that are not visibly painted. `Page.get_image_rects()` may return multiple placements for one resource. Do not equate resource count, occurrence count, placement count or logical figure count.
+- Where paint sequence matters, correlate only documented sequence identifiers (for example, `get_bboxlog()` indexes with drawing/text-trace `seqno` where exposed). Do not infer a universal sequence number for image metadata if that field is absent.
+- `Page.get_pixmap()` is a rendered visual view, not a source observation. Preserve matrix/DPI, colorspace, alpha, clip and annotation-rendering options used for each qualification render.
+
+The pinned runtime is authoritative for availability and shape. Before relying on any field or method, record the actual runtime version and verify the field against a captured fixture. Current online documentation may describe newer additions and must not silently expand the pinned API contract.
+
+### 10.2 Coordinate-frame correction and explicit transform chain
+
+The coordinate-frame rule in S1 is mandatory for every observation type, not only text. In PyMuPDF, most page-method geometry is in the unrotated MuPDF page coordinate system; `Page.rect` and `Page.bound()` reflect page rotation. The PDF-to-MuPDF `Page.transformation_matrix`, page `rotation_matrix`, and inverse `derotation_matrix` serve different transformations and must not be substituted for one another.
+
+For every comparison or visual overlay, identify the source frame and destination frame and record the complete transform chain. In particular:
+- PDF user space to MuPDF page space uses `Page.transformation_matrix` (and its inverse for the reverse direction);
+- unrotated page space to rotated display space uses `Page.rotation_matrix`;
+- rotated display space back to unrotated page space uses `Page.derotation_matrix`;
+- page-space geometry to pixmap pixels additionally uses the render scale/DPI and any render clip/origin offset.
+
+A pixmap has pixel dimensions, not an implicit page-space origin. A crop render therefore needs its clip origin and scale retained when mapping pixel findings back to page geometry. Do not apply the page rotation twice. Preserve the original API coordinates even when a transformed overlay is more convenient.
+
+### 10.3 Additional page-layout cases and failure controls
+
+The initial seven fixtures are all single-page and rotation-zero. They do not establish multi-page page-frame consistency, crop offsets, or all page layout forms. Add explicit qualification cases for:
+- landscape pages, 90/180/270-degree rotation, non-zero MediaBox origins, CropBox offsets, and pages whose MediaBox/CropBox dimensions differ;
+- pages containing clipped, hidden, overpainted, optional-content-layer or transparency-group drawing content;
+- text with non-horizontal writing direction, vertical writing mode, rotated spans, and mixed orientation;
+- repeated image resources with multiple placements, inline images, soft masks, image clipping and image occurrences whose xref is zero;
+- vector-only figures, shading, clipping paths, nested transparency groups, and a single logical graphic composed of many paths;
+- annotations/widgets overlapping content, while keeping page-content paint evidence distinct from annotation appearance;
+- full-width figures/tables interrupting multi-column text, text wrapping around a figure, sidebars, marginalia, and columns with unequal heights;
+- blank pages, pages with no extractable text, image-only/scanned pages, and pages where capture of one modality fails while others remain available.
+
+A page-region inventory must distinguish: observed source content; observed but visually occluded/non-displayed paint; annotation/widget overlays; and unavailable/unobserved modalities where the capture profile can establish that distinction. Do not classify absence from one extractor as source absence.
+
+### 10.4 Region-map completeness and student-facing fidelity
+
+The page map is a spatial aid to reconstruction, not a replacement for the original material. It must not discard source observations merely because they are not assigned a confident semantic role. Every captured source observation relevant to the declared page inventory must remain either associated with one or more region candidates or explicitly accounted for as unassigned, excluded by a documented rule, unavailable, or unresolved. Apply SD-21/SD-22 disposition semantics; do not create a second accounting system.
+
+For the student experience:
+- preserve source order and original component locations when a region is rendered or reflowed;
+- do not turn whitespace envelopes into content or hide content that falls inside a coarse union bbox;
+- retain the ability to inspect the original page/crop for a region whose reconstructed spatial grouping is uncertain;
+- do not silently suppress repeated page furniture or overlapping source elements from the evidence inventory;
+- keep page-local region identity distinct from any cross-page identity proposed by SD-19.
+
+### 10.5 Revised qualification gates
+
+Before SD-18 behavior is described as qualified, the evidence must include at least one multi-page source, non-zero rotation, CropBox/MediaBox offset, clipped/overpainted vector content, rotated text, multi-column interruption by a full-width object, and a modality-incomplete page. Assertions must compare original source observations, transformed geometry and rendered appearance using independently established expected coordinates and component membership.
+
+The current seven-page examples remain useful design evidence only. No visual qualification, non-zero-rotation validation, or end-to-end student presentation test is claimed by this amendment.
+
