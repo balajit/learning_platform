@@ -147,3 +147,85 @@ SD-09 owns display equation region/layout relationships only.
 - [Rotated text geometry](https://pymupdf.readthedocs.io/en/latest/recipes-text.html)
 
 Repository dependency is `pymupdf>=1.28.0`; confirm the resolved version before implementation.
+
+
+## 11. Adversarial review — display placement, line grouping and learning context
+
+### 11.1 Separate display placement from recognition outcome
+
+Display placement and mathematical recognition are independent claims. A source region can be visibly laid out as display notation while its symbols or structure remain ambiguous, unsupported or image-backed. Conversely, a structurally recognized expression may be inline.
+
+Retain the current high-evidence rules for promoting a region to a recognized display equation, but also permit an unresolved display-layout candidate when geometry/source layout supports separate presentation and SD-05 reports PATTERN_ONLY, AMBIGUOUS, PARTIALLY_RECOGNIZED, UNSUPPORTED or INSUFFICIENT_EVIDENCE. This candidate records placement only; it must not upgrade the notation-recognition outcome or assert that the content is a valid equation.
+
+Do not require every display region to contain an equals sign. Displayed scientific notation may be a chemical reaction, formula, inequality, matrix, symbolic definition, aligned derivation or other configured notation. Use “display notation region” for the layout concept and retain “equation” only when the source content supports that label.
+
+### 11.2 Direction-aware grouping and hard ownership boundaries
+
+All line and anchor comparisons must use the local writing-direction basis and the owning page region/column. Do not assume that reading order is top-to-bottom then left-to-right, or that increasing x identifies the right-hand equation label. Preserve page rotation, line dir/wmode, source reading order and original bboxes.
+
+A display region may be embedded within a larger bounded owner, such as a worked-problem step or table cell. Keep the equation/notation within that owner. Never group across columns, separate table cells, unrelated paragraphs, headings or captions merely because the vertical gap is small. A visual line boundary is not itself proof of a new equation; a paragraph/owner boundary is stronger evidence.
+
+Use the established PD-02/03 reading sequence as the order authority. PyMuPDF sort=True is only coordinate-based sorting; it is not a substitute for reading-order reconstruction.
+
+### 11.3 Distinguish continuation, derivation and neighboring content
+
+The grouping decision must preserve these different teaching structures:
+
+- **One multi-line expression:** one expression continues across lines, with its component sequence and line membership retained.
+- **Aligned derivation:** multiple complete equations are distinct steps linked in source order; alignment does not merge them into one expression.
+- **Equation system:** multiple related expressions are grouped only when delimiters, braces, explicit source structure or strong layout evidence establish system membership.
+- **Independent display expressions:** remain separate when no relationship is established.
+- **Explanatory annotations:** prose, labels, units, conditions or diagram callouts remain separate source elements linked only when the source establishes their relationship.
+
+A line ending with an operator or beginning with an operand is supporting evidence, not proof by itself. Preserve both grouping alternatives when the source cannot decide.
+
+### 11.4 Equation numbers and cross-page relationships
+
+An equation label/number is a separate source element. Same-band alignment, parentheses and sequence context may support association, but do not absorb it into the expression or confuse it with a numeric operand, footnote, citation, section number or prose reference. Do not require sequential numbering; source numbering may be sparse, restarted or absent.
+
+A textual reference such as “see Equation (4)” remains text unless the PDF supplies an actual link/annotation target. Do not create a hyperlink or reference target from matching number text.
+
+Cross-page continuation and references are owned by PD-19. SD-09 may emit a page-local candidate endpoint with exact source/region references and unresolved continuation status; it must not join pages or infer a continuation without the PD-19 relationship evidence.
+
+### 11.5 PyMuPDF evidence and capture limitations
+
+- Use dict/rawdict line/span/character geometry, direction and writing mode as source observations. Retain the extraction options and do not treat sort=True as the canonical reading sequence.
+- Text trace and drawing records may expose seqno; Page.get_bboxlog() supplies the page paint sequence whose item index corresponds to those seqno values. Use this to investigate overpainting/visibility, not to infer equation grouping.
+- Page.get_drawings(extended=True) / get_cdrawings(extended=True) may expose clip/group hierarchy. Preserve clipping and grouping context for rules, arrows and graphical equation components.
+- A displayed formula embedded as an image, unknown glyph or unsupported vector construction remains an image/graphic-backed display candidate. Do not claim its mathematical content has been reconstructed from its bbox.
+- Do not assume all visible text is represented by RAWDICT or that a missing extracted token is absent from the source. Preserve the source rendering/evidence gap for qualification.
+
+### 11.6 Learning-material scope and validation fixtures
+
+The layout must preserve how the material teaches, not merely detect centered text. In worked examples, keep the question, diagram, sign convention, calculation, units and answer together. In derivations, preserve step order and the distinction between special cases and general equations. In reference tables, retain the cell/row owner rather than reclassifying a cell formula as a page-level display equation.
+
+Use the selected repository PDFs as adversarial source examples, including e_equations.pdf, bigler_p314.pdf, a2_p09.pdf, chem_p12.pdf, a2_p19.pdf and t_quantities.pdf. Their independent English descriptions are useful references but are not fully adjudicated golden oracles; visual review against the original PDFs is required before strict expected-result assertions are claimed.
+
+### 11.7 Required/deferred boundary
+
+**Required now:** detect and preserve display placement separately from notation recognition; retain ordered lines, alignment anchors, labels, continuation/derivation alternatives and owner boundaries; preserve source geometry and exact source references; keep unresolved/unsupported visual content visible.
+
+**Deferred:** automatic semantic interpretation of derivations, equation solving, proof validation, scientific correctness checking, OCR/vision reconstruction of image-only equations, and cross-page joining (owned by PD-19). Reconsider only against a concrete learning workflow and independently established source expectations.
+
+### 11.8 Additional adversarial acceptance cases
+
+- A centered heading, short variable or caption that is not a display equation.
+- A display formula/reaction/inequality without an equals sign.
+- A display candidate whose notation recognition is ambiguous or unsupported: placement is retained without upgrading recognition.
+- A left-aligned equation, rotated display, vertical writing or right-to-left layout.
+- Two unrelated equations close vertically versus a multi-line equation with a large line gap.
+- A multi-step aligned derivation versus a single expression continued across lines.
+- An equation system with a brace/delimiter and independently numbered neighboring equations.
+- Equation number, footnote, citation, section number and right-side numeric operand in the same vertical band.
+- A display equation inside a table cell or worked-problem step: no grouping across its owner.
+- A display region ending at the page boundary: emit a PD-19 handoff candidate, not an invented cross-page continuation.
+- A path/image/glyph partially clipped or covered by later paint: preserve the evidence and unresolved state.
+
+### 11.9 PyMuPDF API references
+
+- [Page.get_text and extraction options](https://pymupdf.readthedocs.io/en/latest/page.html)
+- [TextPage / RAWDICT line, span and character fields](https://pymupdf.readthedocs.io/en/latest/textpage.html)
+- [Text trace and bboxlog sequence behavior](https://pymupdf.readthedocs.io/en/latest/functions.html)
+- [Extended drawing extraction and clipping/group records](https://pymupdf.readthedocs.io/en/latest/recipes-drawing-and-graphics.html)
+
+These APIs expose source observations and paint/layout evidence; equation grouping and teaching relationships remain derived claims that require explicit source support.
