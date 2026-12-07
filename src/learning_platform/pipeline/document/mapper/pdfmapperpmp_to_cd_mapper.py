@@ -32,6 +32,7 @@ from learning_platform.models.v1.document import (
     CanonicalDocument,
     DocumentNode,
     NativeObjectRecord,
+    OrderSequence,
     PageGeometry,
     PageRecord,
     ReadingOrder,
@@ -79,6 +80,22 @@ def _rect(value: object) -> tuple[float, float, float, float] | None:
         return result if len(result) == 4 else None  # type: ignore[return-value]
     except (TypeError, ValueError, IndexError, KeyError):
         return None
+
+
+def _rect_contains(outer: tuple[float, float, float, float],
+                   inner: tuple[float, float, float, float],
+                   tolerance: float = 0.5) -> bool:
+    return (
+        inner[0] >= outer[0] - tolerance
+        and inner[1] >= outer[1] - tolerance
+        and inner[2] <= outer[2] + tolerance
+        and inner[3] <= outer[3] + tolerance
+    )
+
+
+def _rect_intersects(a: tuple[float, float, float, float],
+                     b: tuple[float, float, float, float]) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
 def _bounds(value: object) -> SpatialBounds | None:
@@ -202,6 +219,7 @@ class PdfMapperPmpToCdMapper:
         pages: list[PageRecord] = []
         native: list[NativeObjectRecord] = []
         diagnostics: list[str] = []
+        page_order_sequences: list[OrderSequence] = []
         metadata_raw = _mapping(_read(document, "metadata", {}))
         page_count = int(_read(document, "page_count", 0) or 0)
         if page_count == 0:
@@ -238,7 +256,22 @@ class PdfMapperPmpToCdMapper:
             except Exception as exc:
                 diagnostics.append(f"page {page_number} text capture failed: {type(exc).__name__}")
                 text_dict = {}
-            for block_index, block in enumerate(_sequence(_mapping(text_dict).get("blocks"))):
+            text_blocks = _sequence(_mapping(text_dict).get("blocks"))
+            claimed_blocks, table_nodes = self._map_tables(
+                page, page_number, text_blocks, native, diagnostics
+            )
+            emitted_table_ids: set[UUID] = set()
+            page_source_order: list[UUID] = []
+
+            for block_index, block in enumerate(text_blocks):
+                if block_index in claimed_blocks:
+                    table_node = claimed_blocks[block_index]
+                    if table_node.id not in emitted_table_ids:
+                        nodes.append(table_node)
+                        page_source_order.append(table_node.id)
+                        emitted_table_ids.add(table_node.id)
+                    continue
+
                 data = _mapping(block)
                 block_type = data.get("type", 0)
                 source_address = _source(self.document_id, page_number, "text_block", block_index)
@@ -248,7 +281,6 @@ class PdfMapperPmpToCdMapper:
                         continue
                 elif block_type == 1:
                     box = _rect(data.get("bbox"))
-                    content = None
                     image_bytes = data.get("image")
                     image_meta = {
                         "extension": data.get("ext"),
@@ -286,15 +318,34 @@ class PdfMapperPmpToCdMapper:
                     sequence=len(nodes),
                     bounds=_bounds(box),
                     source_addresses=[source_address],
-                    metadata={"provider": "pymupdf", "native_block_index": block_index},
+                    metadata={"provider": "pymupdf", "native_block_index": block_index,
+                              "sequence_semantics": "native_page_block_enumeration"},
                 )
                 nodes.append(node)
+                page_source_order.append(node.id)
 
-            self._map_tables(page, page_number, nodes, native, diagnostics)
+            # A table with no uniquely owned text blocks remains a region
+            # candidate; do not invent its position in the native text sequence.
+            for table_node in table_nodes:
+                if table_node.id not in emitted_table_ids:
+                    nodes.append(table_node)
+
+            if page_source_order:
+                page_order_sequences.append(OrderSequence(
+                    sequence_id=f"page-{page_number}-pymupdf-block-order",
+                    scope="page",
+                    page_number=page_number,
+                    node_ids=page_source_order,
+                    origin="pymupdf_get_text_dict_block_order",
+                    status="source_order",
+                    evidence={"api": "Page.get_text('dict')",
+                              "meaning": "provider block enumeration; not verified visual reading order"},
+                ))
+
             self._map_words(page, page_number, native, diagnostics)
             self._map_raw_characters(page, page_number, native, diagnostics)
             self._map_images(page, page_number, native, diagnostics)
-            self._map_links(page, page_number, nodes, diagnostics)
+            self._map_links(page, page_number, native, diagnostics)
             self._map_annotations(page, page_number, native, diagnostics)
             self._map_widgets(page, page_number, native, diagnostics)
             self._map_drawings(page, page_number, native, diagnostics)
@@ -319,55 +370,176 @@ class PdfMapperPmpToCdMapper:
             pages=pages,
             roots=roots,
             nodes=nodes,
-            reading_order=ReadingOrder(root_ids=roots, node_ids=[node.id for node in nodes]),
+            reading_order=ReadingOrder(root_ids=roots, node_ids=[], sequences=page_order_sequences,
+                                       status="not_established"),
             native_objects=native,
             diagnostics=diagnostics,
         )
 
-    def _map_tables(self, page: object, page_number: int, nodes: list[DocumentNode],
-                    native: list[NativeObjectRecord], diagnostics: list[str]) -> None:
+    def _map_tables(
+        self,
+        page: object,
+        page_number: int,
+        text_blocks: list[Any],
+        native: list[NativeObjectRecord],
+        diagnostics: list[str],
+    ) -> tuple[dict[int, DocumentNode], list[DocumentNode]]:
+        """Reconcile text-block ownership against supported native cell geometry.
+
+        Table.extract() is retained as a provider projection only. Canonical cell
+        text comes from original page text blocks uniquely contained by one cell.
+        Ambiguous/cross-cell blocks remain ordinary page content and are reported.
+        """
         finder = _read(page, "find_tables")
         if not callable(finder):
-            return
+            return {}, []
         try:
             found = finder()
             tables = _sequence(_read(found, "tables", found))
         except Exception as exc:
             diagnostics.append(f"page {page_number} table detection failed: {type(exc).__name__}")
-            return
+            return {}, []
+
+        candidates: list[dict[str, Any]] = []
         for table_index, table in enumerate(tables):
             source = _source(self.document_id, page_number, "table", table_index)
+            bbox = _rect(_read(table, "bbox"))
             try:
-                extracted = table.extract()
-                rows: list[TableRow] = []
-                for row in _sequence(extracted):
-                    cells = [
-                        CanTableCell(content=[TextRun(text=str(value or ""))] if value else [])
-                        for value in _sequence(row)
-                    ]
-                    rows.append(TableRow(cells=cells))
-                bbox = _rect(_read(table, "bbox"))
-                node = DocumentNode(
-                    id=_node_id(source),
-                    content=TableBlock(
-                        rows=rows,
-                        row_count=len(rows),
-                        column_count=max((len(row.cells) for row in rows), default=0),
-                        metadata={"provider": "pymupdf", "table_index": table_index},
-                    ),
-                    page_number=page_number,
-                    sequence=len(nodes),
-                    bounds=_bounds(bbox),
-                    source_addresses=[source],
-                )
-                nodes.append(node)
+                extracted = _sequence(table.extract())
             except Exception as exc:
-                native.append(NativeObjectRecord(
-                    kind="table_extraction_failure", page_number=page_number,
-                    source_address=source, bounds=_bounds(_read(table, "bbox")),
-                    payload={"error_type": type(exc).__name__},
-                    disposition="extraction_failed",
-                ))
+                extracted = []
+                diagnostics.append(
+                    f"page {page_number} table candidate {table_index} text projection failed: "
+                    f"{type(exc).__name__}"
+                )
+            native_rows = _sequence(_read(table, "rows"))
+            cell_bounds: list[list[tuple[float, float, float, float] | None]] = []
+            row_count = max(len(native_rows), len(extracted))
+            for row_index in range(row_count):
+                row_obj = native_rows[row_index] if row_index < len(native_rows) else None
+                row_cells = _sequence(_read(row_obj, "cells"))
+                extracted_row = _sequence(extracted[row_index]) if row_index < len(extracted) else []
+                width = max(len(row_cells), len(extracted_row))
+                cell_bounds.append([
+                    _rect(row_cells[col]) if col < len(row_cells) else None
+                    for col in range(width)
+                ])
+            candidates.append({
+                "table_index": table_index,
+                "table": table,
+                "source": source,
+                "bbox": bbox,
+                "extracted": extracted,
+                "cell_bounds": cell_bounds,
+                "assignments": {},
+            })
+
+        claimed: dict[int, tuple[int, int, int]] = {}
+        for block_index, block in enumerate(text_blocks):
+            data = _mapping(block)
+            if data.get("type", 0) != 0:
+                continue
+            block_box = _rect(data.get("bbox"))
+            if block_box is None:
+                continue
+            owners: list[tuple[int, int, int]] = []
+            intersects_table = False
+            for candidate in candidates:
+                table_box = candidate["bbox"]
+                if table_box and _rect_intersects(table_box, block_box):
+                    intersects_table = True
+                for row_index, row_cells in enumerate(candidate["cell_bounds"]):
+                    for col_index, cell_box in enumerate(row_cells):
+                        if cell_box and _rect_contains(cell_box, block_box):
+                            owners.append((candidate["table_index"], row_index, col_index))
+            if len(owners) == 1:
+                table_index, row_index, col_index = owners[0]
+                claimed[block_index] = (table_index, row_index, col_index)
+                candidates[table_index]["assignments"].setdefault((row_index, col_index), []).append(block_index)
+            elif owners or intersects_table:
+                diagnostics.append(
+                    f"page {page_number} text block {block_index} intersects a table candidate "
+                    "but has no unique full-cell owner; retained as ordinary content"
+                )
+
+        claimed_node_by_block: dict[int, DocumentNode] = {}
+        table_nodes: list[DocumentNode] = []
+        for candidate in candidates:
+            table_index = candidate["table_index"]
+            source = candidate["source"]
+            rows: list[TableRow] = []
+            source_addresses = [source]
+            assignments = candidate["assignments"]
+            for row_index, row_cells in enumerate(candidate["cell_bounds"]):
+                cells: list[CanTableCell] = []
+                for col_index, cell_box in enumerate(row_cells):
+                    block_indices = sorted(assignments.get((row_index, col_index), []))
+                    cell_runs: list[TextRun] = []
+                    for block_index in block_indices:
+                        content, _ = _text_block_content(_mapping(text_blocks[block_index]))
+                        cell_runs.extend(content.text.runs)
+                        source_addresses.append(
+                            _source(self.document_id, page_number, "text_block", block_index)
+                        )
+                    cells.append(CanTableCell(
+                        content=cell_runs,
+                        metadata={
+                            "cell_bounds": list(cell_box) if cell_box else None,
+                            "geometry_available": cell_box is not None,
+                            "source_block_indices": block_indices,
+                            "content_origin": "original_page_text_blocks",
+                        },
+                    ))
+                rows.append(TableRow(cells=cells))
+
+            # Preserve Table.extract() exactly as an observation, never as a
+            # second canonical text source.
+            native.append(NativeObjectRecord(
+                kind="table_text_projection",
+                page_number=page_number,
+                source_address=_source(self.document_id, page_number, "table_text_projection", table_index),
+                bounds=_bounds(candidate["bbox"]),
+                payload={
+                    "table_candidate_index": table_index,
+                    "rows": _safe_payload(candidate["extracted"]),
+                    "semantics": "provider_projection_not_canonical_cell_content",
+                },
+                disposition="retained_as_source_observation",
+            ))
+            first_block = min(
+                (idx for cell_indices in assignments.values() for idx in cell_indices),
+                default=None,
+            )
+            node = DocumentNode(
+                id=_node_id(source),
+                content=TableBlock(
+                    rows=rows,
+                    row_count=len(rows),
+                    column_count=max((len(row.cells) for row in rows), default=0),
+                    metadata={
+                        "provider": "pymupdf",
+                        "table_index": table_index,
+                        "cell_content_source": "uniquely_contained_page_text_blocks",
+                        "native_text_projection_is_observation_only": True,
+                    },
+                ),
+                page_number=page_number,
+                sequence=0,
+                bounds=_bounds(candidate["bbox"]),
+                source_addresses=source_addresses,
+                metadata={
+                    "provider": "pymupdf",
+                    "native_table_index": table_index,
+                    "native_block_order_anchor": first_block,
+                    "sequence_semantics": "structural_table_candidate_not_visual_reading_order",
+                },
+            )
+            table_nodes.append(node)
+            for cell_indices in assignments.values():
+                for block_index in cell_indices:
+                    claimed_node_by_block[block_index] = node
+
+        return claimed_node_by_block, table_nodes
 
     def _map_words(self, page: object, page_number: int, native: list[NativeObjectRecord],
                    diagnostics: list[str]) -> None:
@@ -470,8 +642,13 @@ class PdfMapperPmpToCdMapper:
                     bounds=_bounds(rect), payload={"xref": xref, "resource_index": index},
                 ))
 
-    def _map_links(self, page: object, page_number: int, nodes: list[DocumentNode],
-                   diagnostics: list[str]) -> None:
+    def _map_links(
+        self,
+        page: object,
+        page_number: int,
+        native: list[NativeObjectRecord],
+        diagnostics: list[str],
+    ) -> None:
         getter = _read(page, "get_links")
         if not callable(getter):
             return
@@ -480,27 +657,23 @@ class PdfMapperPmpToCdMapper:
         except Exception as exc:
             diagnostics.append(f"page {page_number} link inventory failed: {type(exc).__name__}")
             return
-        from learning_platform.models.document import Link
         for index, raw in enumerate(links):
             data = _mapping(raw)
             source = _source(self.document_id, page_number, "link", index)
-            kind = "external" if data.get("uri") else "page"
-            target_page = int(data.get("page", -1)) + 1 if isinstance(data.get("page"), int) and data.get("page", -1) >= 0 else 0
-            node = DocumentNode(
-                id=_node_id(source),
-                content=Link(
-                    link_type=kind,
-                    url=str(data.get("uri") or ""),
-                    page_number=target_page,
-                    text=StyledText(runs=[TextRun(text=str(data.get("uri") or data.get("nameddest") or ""))]),
-                    metadata={"link_kind": data.get("kind"), "named_destination": data.get("nameddest")},
-                ),
+            native.append(NativeObjectRecord(
+                kind="link",
                 page_number=page_number,
-                sequence=len(nodes),
+                source_address=source,
                 bounds=_bounds(data.get("from")),
-                source_addresses=[source],
-            )
-            nodes.append(node)
+                payload={
+                    "link_kind": data.get("kind"),
+                    "uri": data.get("uri"),
+                    "target_page_zero_based": data.get("page"),
+                    "named_destination": data.get("nameddest"),
+                    "source_payload": _safe_payload(data),
+                },
+                disposition="retained_as_source_observation",
+            ))
 
     def _map_annotations(self, page: object, page_number: int, native: list[NativeObjectRecord],
                          diagnostics: list[str]) -> None:

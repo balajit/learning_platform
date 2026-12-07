@@ -82,12 +82,32 @@ class NativeObjectRecord(BaseModel):
     disposition: str = "retained_as_source_observation"
 
 
+class OrderSequence(BaseModel):
+    """An ordered sequence with explicit scope and evidence origin.
+
+    Source/extraction order is not interchangeable with reconstructed reading
+    order. Multiple page/region sequences may coexist without forcing a total
+    document traversal.
+    """
+
+    sequence_id: str
+    scope: str
+    page_number: int | None = None
+    region_id: str | None = None
+    node_ids: list[UUID] = Field(default_factory=list)
+    origin: str
+    status: str = "source_order"
+    evidence: dict[str, Any] = Field(default_factory=dict)
+
+
 class ReadingOrder(BaseModel):
-    """Explicit order of roots and, where supplied, node IDs."""
+    """Separate source-order sequences from any established reading order."""
 
     root_ids: list[UUID] = Field(default_factory=list)
+    # Populated only when a document-wide reading order has been established.
     node_ids: list[UUID] = Field(default_factory=list)
-    status: str = "source_order"
+    sequences: list[OrderSequence] = Field(default_factory=list)
+    status: str = "not_established"
 
 
 class CanonicalDocumentV1(BaseModel):
@@ -142,6 +162,19 @@ class CanonicalDocumentV1(BaseModel):
             visit(root_id)
         if len(visited) != len(self.nodes):
             raise ValueError("Every canonical node must be reachable from exactly one root")
+        if len(set(self.reading_order.node_ids)) != len(self.reading_order.node_ids):
+            raise ValueError("A reading-order sequence cannot contain duplicate node IDs")
+        for node_id in self.reading_order.node_ids:
+            if node_id not in by_id:
+                raise ValueError(f"reading order references missing node {node_id}")
+        for sequence in self.reading_order.sequences:
+            if len(set(sequence.node_ids)) != len(sequence.node_ids):
+                raise ValueError(f"order sequence {sequence.sequence_id} contains duplicate node IDs")
+            for node_id in sequence.node_ids:
+                if node_id not in by_id:
+                    raise ValueError(
+                        f"order sequence {sequence.sequence_id} references missing node {node_id}"
+                    )
         return self
 
 
