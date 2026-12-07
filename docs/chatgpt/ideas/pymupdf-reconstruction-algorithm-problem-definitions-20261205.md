@@ -414,7 +414,7 @@ Establish how page geometry and text/graphic positioning contribute to reading o
 | Scope | Relationships and continuity across page regions and pages for paragraphs, tables, figures, equations, headings, and references. |
 | Out of scope | Assuming continuity solely from adjacency or position without source evidence. |
 | Dependencies | To be identified during investigation. |
-| Status | Not investigated |
+| Status | Solution design complete; source-case qualification and student-navigation behavioral validation remain open |
 
 #### Problem definition
 
