@@ -127,7 +127,7 @@ Use labelled positive and negative examples; report precision/recall by class an
 
 ## 6. Dependencies and ownership
 
-PD-00 owns coordinate transformations; PD-01 owns character identity; PD-03/04 own grouping and geometry; PD-05 supplies mathematical/scientific candidate-region and notation-family context and consumes neutral script relations; PD-07 consumes script relations for expression construction; PD-20/21 own ambiguity and provenance.
+PD-00 owns coordinate transformations; PD-01 owns character identity; PD-03/04 own grouping and geometry; SD-06 detects neutral script-position and base-attachment evidence without requiring SD-05 classification; SD-05 consumes those neutral relations when recognizing notation productions; SD-07 consumes them when reconstructing expression structure; PD-20/21 own ambiguity and provenance.
 
 SD-06 owns typographic script-position detection and base attachment. It does not infer the full expression tree.
 
@@ -138,3 +138,51 @@ SD-06 owns typographic script-position detection and base attachment. It does no
 - [Text trace fields and explicit absence of superscript flag](https://pymupdf.readthedocs.io/en/latest/functions.html)
 
 Repository dependency is `pymupdf>=1.28.0`; confirm the resolved version and behavior before implementation.
+
+
+## 8. Adversarial review — native flags, writing direction and attachment safety
+
+### 8.1 Exact PyMuPDF source of the superscript flag
+
+The native superscript indication is the TextPage span flag bit, exposed as PyMuPDF's TEXT_FONT_SUPERSCRIPT constant in the span flags field. It is available from dict/rawdict span records; it is not a per-character RAWDICT flag and must not be copied onto each character as though independently observed. Preserve the exact span reference and the original integer flags value.
+
+The get_texttrace() span flags are a different low-level set and do not carry the TextPage superscript bit. Do not read TEXT_FONT_SUPERSCRIPT from text-trace flags. Text trace remains useful for glyph identity, paint sequence, visibility and direction diagnostics, with its own source identity.
+
+### 8.2 Writing mode and bidirectional text
+
+The local coordinate basis must account for both line direction and writing mode:
+
+- Retain each TextPage line's dir and wmode. Do not assume wmode=0 or that the writing progression is always left-to-right.
+- Use the local writing progression and its normal to measure script displacement and adjacency. For vertical writing, the baseline/attachment axes must follow the vertical writing mode rather than treating x as the universal baseline axis.
+- For bidirectional runs, preserve the logical source sequence from the reading-order owner and retain text-trace bidi information where available. Geometric left/right proximity alone must not reverse token order or determine the base.
+- If the effective progression axis or bidi relationship cannot be established, preserve the measured placement and return unresolved attachment rather than guessing.
+
+Rotated text with a reliable direction remains eligible for normalized geometry. A direction vector that is missing, inconsistent or insufficient to establish progression is an abstention case.
+
+### 8.3 Attachment is a source relation, not a mathematical interpretation
+
+The base search must remain independent of SD-05 recognition. It may use line grouping, local baseline clusters, writing direction, source order, script geometry and hard source boundaries. A later SD-05 production can interpret an established neutral attachment as an exponent, index, chemical atom count, charge, isotope or another configured role.
+
+Do not use “mathematical region” as a prerequisite for detecting the position relation: that would create a dependency cycle and would miss scripts in scientific notation before region recognition. Conversely, do not let a positional relation alone classify the containing text as mathematics.
+
+When a script is attached to a multi-character base, preserve the exact base-group membership and alternatives. When a subscript/superscript is positioned relative to an entire formula, identifier or grouped expression, do not silently attach it to the nearest single glyph. A source-supported multi-character base is a first-class attachment candidate.
+
+### 8.4 Negative cases and limits
+
+Add explicit validation for:
+
+- Native superscript flag present on a span containing a footnote/reference marker: preserve the native span flag, but do not label it an exponent.
+- Superscript-looking text in a heading, ordinal, citation, table header or ordinary prose.
+- Vertical writing and rotated writing with non-horizontal progression.
+- Right-to-left and mixed-direction text where visual order differs from logical reading order.
+- Adjacent multi-character bases with competing attachment candidates.
+- A script attached to a grouped base, formula or multi-character identifier.
+- RAWDICT and text-trace observations with different grouping, spaces and cardinality: no positional join by array index.
+- Missing or contradictory direction/baseline evidence: emit unresolved position/attachment with measured source geometry.
+
+### 8.5 PyMuPDF API references
+
+- [TextPage span flags, line direction/wmode and RAWDICT character fields](https://pymupdf.readthedocs.io/en/latest/textpage.html)
+- [Text trace fields, bidi and differences from TextPage extraction](https://pymupdf.readthedocs.io/en/latest/functions.html)
+
+These are observation APIs. They do not expose a general native subscript classifier or decide the semantic role of a raised/lowered character.
