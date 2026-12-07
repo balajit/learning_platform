@@ -847,6 +847,7 @@ The central next deliverable is the **PDF table capability and limitation matrix
 
 - **2026-12-06:** Added PDF table construction taxonomy, the central capability/limitation matrix, stage ownership, construction-to-canonical architecture, PyMuPDF 2.2 version assessment and upgrade policy, and risk-based qualification strategy.
 - **2026-12-06:** Reconciled the version decision with the current development branch's `pymupdf>=2.2,<2.3` constraint and locked 2.2 runtime. Added empirical results from seven 2.2 focused artifacts, including layout serializer disagreements, layout-gated versus pure-line/union behavior, over-merge/false-positive cases, and refinement risks. CAP-03 and CAP-04 moved to IN_PROGRESS; qualification remains open.
+- **2026-12-07:** Adversarial review corrected the matched 1.28.2/2.2 evidence status and union comparison, clarified targeted glyph/visibility evidence, and restated the capture contract around preservation of student learning material and explicit qualification boundaries.
 
 ## 21. PyMuPDF 2.2 focused-run analysis — 2026-12-06
 
@@ -903,5 +904,32 @@ The matched 1.28.2/2.2 comparison is now recorded in SD-10 §9.15. The 1.28.2 v2
 
 **Current conclusion:** PyMuPDF 2.2 provides valuable structured layout views and a useful layout-gated table candidate path, while pure-line and union attempts can recover components that layout gating misses. Neither path is complete or safe as an autonomous classifier. Keep source-native observations and SD-10 adjudication authoritative; use the 2.2 outputs as competing, provenance-bearing hypotheses.
 
+
+
+## 22. Adversarial review — capture fidelity and API evidence boundaries (2026-12-07)
+
+This is a learning-material capture contract. Preserve the original instructional information that students need to read and study, including prose, examples, equations, diagrams, tables, labels, captions, page context, and source-provided navigation. Do not turn this into a mandate to model every PDF feature or every decorative paint operation. A facet is required when it carries source content, affects interpretation/presentation, or is needed to establish that relevant content was not silently omitted; otherwise retain the existing profile boundary and defer it.
+
+### 22.1 Review finding SD11-R1 — reconcile the version evidence
+
+The previous §21.6 wording incorrectly treated the absence of a v3 path as proof that no matched 1.28.2 comparison existed. The v2 1.28.2 exploration artifacts and v4 2.2 focused artifacts do provide a seven-document comparison of shared attempts, as documented in SD-10 §9.15. The comparison is deliberately bounded: it establishes exact agreement for the captured common pure-line materialized outputs on those seven pages, not complete parity across all configurations, the corpus, release-note fixes, or performance. CAP-03 therefore remains IN_PROGRESS for full-corpus coverage, targeted release-fix cases (including opaque white fill/stroke and decimal-point behavior), and performance/resource comparison—not because the seven-page matched comparison is absent. This correction supersedes the stale v3-path statement.
+
+### 22.2 Review finding SD11-R2 — distinguish glyph text from glyph identity
+
+Rawdict character values and geometry are the primary source text observation, but a Unicode character emitted by MuPDF is not necessarily the original PDF character code or a complete glyph identity. For a concrete ambiguous-glyph case—such as missing/incorrect ToUnicode mapping, private-use mapping, Type 3 glyphs, duplicate/overprinted text, or disagreement between extracted text and rendered appearance—retain a targeted `Page.get_texttrace()` observation (including available glyph IDs, font/resource context, rendering sequence and geometry) and, where needed, compare it with the source font resources and a rendered crop. Keep this diagnostic evidence linked to the original rawdict character/span; it must not become a second competing text inventory or a global duplicate pass. If the available APIs still do not establish the character, preserve the source glyph/rendering evidence and an unresolved character result rather than guessing. This is a conditional evidence path for demonstrated ambiguity, not a requirement to capture texttrace for every page.
+
+### 22.3 Review finding SD11-R3 — visibility and appearance are not identical to extraction
+
+Raw text, drawing paths, image placements, annotation/widget data, and layout serializers describe different aspects of a PDF. Extractable text may be invisible, clipped, overprinted, or hidden by optional-content state; a captured drawing path may be clipped, transparent, or covered; an image resource may have no visible placement. Conversely, rendering can show content that is not represented by a native text or drawing observation. Preserve the separate evidence roles already defined in §§3 and 7. Use targeted rendering and trace/clip/layer evidence when visibility materially changes what the student should see. Do not infer that every captured object is visible, or that a missing native observation proves visual absence. Do not make rendering every page or capturing every optional-content catalog object a default requirement absent a demonstrated need.
+
+### 22.4 Review finding SD11-R4 — page geometry and content context
+
+The coordinate contract must retain MediaBox, CropBox, unrotated page-space observations, the PDF-to-MuPDF transformation, and page rotation/derotation matrices as separate facts. A rotated-page screenshot or `Page.rect` cannot be used directly against unrotated text/drawing/table bboxes. The current seven table fixtures all have page rotation zero; they do not qualify non-zero rotations, non-zero MediaBox origins, CropBox offsets, or clipping behavior. Those remain explicit qualification cases, not reasons to add a generalized transform engine. The original PDF remains the authority when the rendered study page and native observations disagree.
+
+### 22.5 Review finding SD11-R5 — resource and failure boundaries
+
+The design already separates image resources from placements, source-native objects from ordinary text, and observed/empty/unsupported/failed outcomes. Preserve those distinctions while keeping resource limits practical for student materials: large image payloads, embedded files, malformed resources, and OCR must have explicit limits and outcomes. A limit or unsupported API must not silently erase the corresponding source occurrence; retain enough metadata, location, and failure reason to identify what could not be captured. Do not require broad embedded-file payload capture unless the learning workflow actually consumes those attachments.
+
+**Disposition:** The capture API and flag design is complete at the design level for the declared source facets, versioned behavior, coordinate contracts, and bounded diagnostics. The version comparison and full source-to-canonical behavioral qualification remain open as explicitly recorded. This review authorizes no runtime implementation, test, OCR expansion, or dependency change.
 
 - **2026-12-07:** Adversarial review corrected the matched 1.28.2/2.2 evidence status and union comparison, clarified targeted glyph/visibility evidence, and restated the capture contract around preservation of student learning material and explicit qualification boundaries.
