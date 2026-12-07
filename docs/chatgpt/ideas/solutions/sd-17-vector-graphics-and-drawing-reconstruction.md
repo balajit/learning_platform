@@ -344,3 +344,42 @@ These deferrals do not permit discarding unsupported paint operations or claimin
 ## 10. Change history
 
 - **2026-12-06:** Initial solution design based on PyMuPDF 2.2 / MuPDF 1.28.6 full-profile artifacts. Established primitive geometry and style preservation, separate clip/group context, paint-log reconciliation, fill-shade coverage limitation, and ownership boundaries for table, figure, mathematical, and page-layout consumers.
+
+
+## 11. Adversarial review — complete paint accounting and faithful display
+
+The primitive-preservation rules are necessary but do not by themselves establish complete vector/graphic reconstruction. PyMuPDF exposes detailed path records and a broader paint-event view; those views have different coverage. The design must preserve the difference rather than treating a successful get_drawings() call as a complete page-graphics inventory.
+
+### 11.1 Maintain a page paint ledger beyond drawing paths
+
+For every page, reconcile the extended drawing records with the bbox log and retain every unmatched or unsupported paint event. The ledger must distinguish at least fill-path, stroke-path, fill-shade, fill-image, fill-text, and any additional event types returned by the installed PyMuPDF version. Do not assume that this observed list is exhaustive for every PDF or future version.
+
+The chemistry fixture's two fill-shade events are a concrete counterexample to equating drawing-path coverage with graphical-paint coverage. A bbox-log event may identify the existence, sequence, and approximate extent of a shading operation without exposing enough data to reconstruct its full gradient/pattern geometry or color behavior. Preserve the event and mark its detailed reconstruction unavailable; do not fabricate a path from its bbox.
+
+### 11.2 Treat correlation as evidence, not positional coincidence
+
+Correlate drawing records and paint-log events using the fields actually exposed by the API and the observed fixture behavior. Do not assume that list indices, seqno values, bbox equality, or event order are universally interchangeable identifiers. Establish the mapping for each capture/version and preserve ambiguous, one-to-many, and unmatched cases. Count agreement across the seven fixtures is a regression observation, not a universal API guarantee.
+
+### 11.3 Preserve the full paint context needed for appearance
+
+Clipping and transparency-group records are not visible primitives, but they may determine whether and how a path contributes to the rendered page. Preserve nesting level, layer, scissor/clip geometry, isolation, knockout, blend mode, opacity, and the association to affected paint where the source exposes them. If the API does not establish which later operations a clip/group affects, retain the ordered context and mark the association uncertain rather than applying an invented scope.
+
+A path's geometric bbox and its visible painted extent are distinct. Preserve both where available. Do not discard a path because it is fully or partly clipped in one view; it remains a source observation even if it contributes no visible pixels in that state.
+
+### 11.4 Keep unsupported paint operations visible to downstream consumers
+
+A complete page representation must not silently omit non-path paint operations simply because SD-17 cannot reconstruct them as editable vector primitives. Retain their page, event type, sequence, bbox, layer, capture status, and exact unsupported reason. This allows the student-facing page render to preserve the original appearance while the structured vector view honestly reports a coverage gap.
+
+Where source rendering is the only faithful way to show a shading, pattern, transparency effect, or unsupported operator, use the original page/region rendering as a display fallback. Keep it distinct from reconstructed vector geometry and do not claim that the fallback is an editable vector reconstruction.
+
+### 11.5 Do not alter instructional graphics for convenience
+
+Do not simplify curves, merge repeated marks, remove decorative-looking strokes, change colors, flatten transparency against a guessed background, or reinterpret arrows and symbols to make a diagram easier to render. Such changes can alter the meaning of a student's scientific or mathematical material. A derived simplification, if ever required by a separate consumer, must remain separate from the source-fidelity representation and carry its own transformation record and visual qualification.
+
+### 11.6 Additional qualification cases
+
+Add explicit checks for fill-shade events, unsupported paint types, partially/fully clipped paths, nested clip/group contexts, non-default layers, transparency/knockout, repeated-looking paths, and a page whose original appearance is preserved only by rendering fallback. Verify that the paint ledger accounts for every returned event, that unmatched events remain visible as gaps, and that the student-facing output does not silently lose or alter the source graphic.
+
+## 12. Change history
+
+- **2026-12-06:** Adversarial review added page-wide paint accounting beyond get_drawings(), cautious event correlation, preservation of clip/group scope uncertainty, unsupported-operation fallback, and explicit student-facing graphic fidelity constraints.
