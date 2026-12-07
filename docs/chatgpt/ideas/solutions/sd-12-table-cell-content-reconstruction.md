@@ -148,8 +148,9 @@ For each source observation, retain:
 2. Compose text into lines, paragraphs, lists, labels, and other established groups using PD-02–PD-04. Keep original extraction order distinct from any derived cell reading order.
 3. Preserve mathematical/scientific content as the structured result and source relationships supplied by PD-05–PD-09. Do not replace formulas with their native flattened strings or infer mathematical meaning from cell position.
 4. Preserve images, vector marks, and figures through their source references and owning structures. A text-only native extraction cannot represent these modalities completely.
-5. Preserve meaningful appearance where it carries source information, including color, fill, stroke, line style, and spatial placement. Do not treat every drawing as content: table rules and cell backgrounds retain their structural/appearance roles.
-6. Preserve mixed ordering. Where text and graphics form one compound item, record the supported relationship among their source observations; do not create a false sequence by sorting all objects solely by their top-left coordinates or content-stream sequence number.
+5. Preserve source-provided links, annotations, and form widgets as distinct native objects. Associate one with a cell only when its source rectangle or explicit target/relationship supports that association. Retain link destinations, annotation content/appearance, and widget field/value/options where available; do not flatten them into cell text or discard them as decoration. They may carry a reference, teacher note, exercise instruction, or interactive learning content.
+6. Preserve meaningful appearance where it carries source information, including color, fill, stroke, line style, and spatial placement. Do not treat every drawing as content: table rules and cell backgrounds retain their structural/appearance roles.
+7. Preserve mixed ordering. Where text and graphics form one compound item, record the supported relationship among their source observations; do not create a false sequence by sorting all objects solely by their top-left coordinates or content-stream sequence number.
 7. Preserve multiple independent content groups within one cell. A cell may contain a heading, explanatory prose, an equation, a list, and a figure; do not flatten them into one undifferentiated string.
 8. Retain unresolved and unassigned observations alongside the supported content. A cell with some assigned content and some unresolved source observations is partial, not complete.
 
@@ -216,6 +217,7 @@ Every captured source observation within a logical table region must be accounte
 | Lists or repeated records in one cell | Preserve item boundaries and sequence; do not turn line breaks into unrelated cells. |
 | Vector symbol or diagram inside a cell | Preserve drawing path observations and supported grouping; distinguish content from table rules and backgrounds. |
 | Image inside a cell | Preserve each image placement and its resource reference/transform; do not infer its meaning from the resource identifier. |
+| Link, annotation, or form widget inside/overlapping a cell | Preserve it as a separate native object with its destination, content, field data and geometry; associate it with the cell only when source evidence supports the relationship. Do not turn annotation text or widget values into ordinary source prose. |
 | Color or fill carries meaning | Preserve source paint attributes and cell appearance separately from text content. |
 | Empty native extraction with visible graphics | Do not classify as empty; associate graphics/images where supported. |
 | Empty visual cell | Require supported geometry and adequate examination of relevant modalities before declaring observed empty. |
@@ -336,7 +338,24 @@ A matching extracted string or rendered Markdown table is not sufficient evidenc
 
 These deferrals do not permit loss of source observations or silent promotion of incomplete content to complete.
 
+
+### 8.1 Adversarial review — instructional completeness and bounded cell ownership (2026-12-07)
+
+This solution exists to preserve the material a student is expected to study. A cell may contain more than a string: explanatory prose, worked examples, equations, lists, symbols, diagrams, images, meaningful appearance, or source-provided navigation. Preserve these source-backed elements and their relationships, but do not manufacture a semantic interpretation merely to make a table look regular. The smallest sufficient result is the original evidence plus supported cell ownership and a usable within-cell grouping/order; unresolved content remains visible as unresolved.
+
+**Review finding SD12-R1 — native interactive objects were not explicit in the cell-content contract.** SD-11 captures links, annotations and widgets, but SD-12's modality inventory did not explicitly say how they participate in cell ownership and completeness. The S2 behavior and difficult-case matrix now require preserving these as separate native objects and associating them only where their own geometry or explicit relationship supports it. This protects links to referenced material, annotations/teacher notes, and interactive exercise fields without merging them into ordinary cell prose.
+
+**Review finding SD12-R2 — do not over-require visual review.** Visual evidence is necessary when it is the only available way to resolve material image/vector content, appearance, glyph ambiguity, or a disputed boundary/relationship. It is not a universal prerequisite for every ordinary text-only cell when the captured source modalities and ownership evidence are otherwise sufficient. Cell completeness is bounded by the modalities relevant to that cell and the declared capture coverage; an unavailable or failed relevant modality still prevents a complete disposition.
+
+**Review finding SD12-R3 — preserve context without inventing cell content.** A table's title, caption, external header, footnote, axis/group label, and explanatory prose may be essential to learning while remaining outside the cell grid. SD-12 must preserve their source identity and the relationship established by the owning PD-16/PD-18/PD-19 rules, not copy them into cells or drop them because they fall outside the table bbox. Cross-page continuation remains with PD-19.
+
+**Review finding SD12-R4 — cell order is not the whole study sequence.** Preserve the distinction among native extraction order, cell-local reading order, row/column topology, and the table's position in page/document reading order. A rotated component changes the spatial comparison frame, not native page geometry or native row/column indices. When independent cell groups have no supported total sequence, retain the groups rather than forcing a false linear order.
+
+**Disposition:** SD-12 now explicitly covers ordinary and mixed instructional content, links/annotations/widgets, source-supported cell ownership, contextual relationships, modality-aware completeness, and abstention. It remains dependent on SD-10 boundary/region evidence and SD-11 capture coverage. Source-specific visual review and end-to-end student-facing qualification remain open; this design update does not claim those activities have been performed or authorize runtime implementation.
+
 ## 9. Change history
 
 - **2026-12-05:** Initial proposal covering native cell-text preservation, source-element association, mixed content, and open questions.
 - **2026-12-06:** Completed the solution decisions for unique cell ownership, character-level partitioning, vector/image content, merged/shared cells, cell-local ordering, modality completeness, native/source discrepancy accounting, and explicit abstention. Added source-grounded 1.28.2 examples and version/evidence limitations.
+
+- **2026-12-07:** Adversarial review added explicit handling for links, annotations and form widgets; clarified modality-aware visual evidence, instructional context, and the distinction between cell-local and document reading order.
