@@ -92,8 +92,6 @@ Reuse existing geometry and provenance contracts where sufficient. This SD does 
 
 Validation must include ordinary aligned text, varied font sizes, vertical displacement, rotated pages and unavailable geometry. Numeric proximity alone is not proof of semantic correctness.
 
-## 6. Open questions
-
 ## 6. Decisions and bounded deferrals
 
 1. Direct PyMuPDF page text geometry is expressed in MuPDF page coordinates: origin at the top-left, x increasing rightward and y increasing downward. It is not automatically rotated to match the displayed `Page.rect` on a rotated page.
