@@ -348,3 +348,36 @@ These deferrals do not permit inventing captions, repairing source identifiers, 
 ## 10. Change history
 
 - **2026-12-06:** Initial solution design based on PyMuPDF 2.2 / MuPDF 1.28.6 artifacts and independent source descriptions. Established distinct roles for titles, captions, panel markers, internal labels, legends, credits, and prose references; evidence-backed many-to-many associations; and explicit ambiguity/abstention.
+
+
+## 11. Adversarial review — reference integrity and student navigation
+
+This design preserves caption and label relationships, but the learning platform also needs a strict distinction between a source-provided PDF navigation target and a relationship inferred from text/layout. Students may use the latter for context, but it must never be presented as though the PDF itself contained a link.
+
+### 11.1 Preserve source text and source links independently
+
+Retain the original caption, label, panel marker, legend, and prose-reference text with its exact character/span identity, punctuation, line sequence, geometry, and source address. A role assessment or normalized lookup key is a derived aid; it must not replace or rewrite the source string. Do not correct figure numbering, spelling, capitalization, abbreviations, or apparent cross-reference mistakes in the source record.
+
+For PDF links and annotations, preserve the original annotation identity, rectangle, subtype, action kind, URI or destination data, named destination where exposed, and page target. Distinguish URI links, internal GoTo destinations, named destinations, and non-navigation annotations. A link annotation near a caption is not automatically a link to that figure; resolve its actual target and retain unresolved or unsupported actions.
+
+### 11.2 Do not manufacture source hyperlinks
+
+Text such as “see Figure 3” is a source prose reference, not proof that the PDF contains a clickable link. If the learning interface later offers navigation based on a reconstructed relationship, represent that as a platform-derived navigation affordance with its own provenance and confidence. Never label it or archive it as a source PDF hyperlink. A missing source link does not invalidate a supported textual reference, and a source link does not by itself prove the semantic caption/figure association.
+
+### 11.3 Preserve relationships across the student's reading sequence
+
+A caption or reference may occur before or after the figure, in another column, in a worked-example statement, or on a different page. Preserve the owning text reading sequence and page context; do not reorder paragraphs or move captions beside figures to make the layout appear simpler. Where a cross-page target is involved, retain the source reference and target evidence and defer continuity adjudication to PD-19 rather than inventing a local association.
+
+For student presentation, a supported caption remains associated with its figure without losing its original source position. The interface may expose a relationship/navigation aid, but the source-order projection and original text remain recoverable. An unresolved caption/reference remains visible in context and must not be silently omitted.
+
+### 11.4 Do not overstate text extraction coverage
+
+The listed text APIs expose different projections. Raw character/span observations, word extraction, text blocks, text trace, links, and annotations are not interchangeable. Preserve the original observation from its owning text capture and record the derivation used for role matching. If a caption is split, outlined as vector paths, image-rendered, or absent from extractable text, do not synthesize its Unicode text from a nearby visual guess. Retain the visual evidence and mark text content/role unavailable or unresolved; any OCR-derived text would be a separate derived observation with explicit provenance.
+
+### 11.5 Additional qualification cases
+
+Add tests for URI links, internal page destinations, named destinations, annotations whose rectangles overlap but whose targets differ, text references without links, links without clear captions, reused figure numbers, multi-column captions, cross-page references, and source numbering errors. Verify that original text and link targets survive persistence/reload and that platform-generated navigation is distinguishable from source-provided navigation.
+
+## 12. Change history
+
+- **2026-12-06:** Adversarial review separated source PDF links from text-derived/platform navigation, clarified link/annotation target preservation, strengthened cross-page and reading-sequence handling, and prevented unsupported OCR/text reconstruction from being represented as source text.
