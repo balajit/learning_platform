@@ -833,7 +833,7 @@ The central next deliverable is the **PDF table capability and limitation matrix
 |---|---|---|---|
 | CAP-01 | Inventory existing PDF corpus and map pages/regions to §14 construction families and existing tests | Existing owner direction / derived requirement | NOT_STARTED |
 | CAP-02 | Establish independent expected source-region inventory, including non-table lookalikes and missed candidates | Existing SD-10 decision | IN_PROGRESS (seven-document inventory plus 2.2 candidate/layout comparison; full corpus mapping and visual adjudication outstanding) |
-| CAP-03 | Execute controlled 1.28.2-versus-2.2 behavior and performance comparison | Derived from owner-authorized version assessment | IN_PROGRESS (2.2 run captured; matching 1.28.2 run, targeted fix verification and performance comparison outstanding) |
+| CAP-03 | Execute controlled 1.28.2-versus-2.2 behavior and performance comparison | Derived from owner-authorized version assessment | IN_PROGRESS (matched seven-page shared-attempt comparison recorded; full-corpus coverage, targeted release-fix verification and performance/resource comparison outstanding) |
 | CAP-04 | Qualify 2.2 layout/table outputs against immutable native observations and SD-10 boundary evidence | Derived requirement | IN_PROGRESS (seven focused outputs analyzed; source-visual boundary, topology and content-ownership qualification outstanding) |
 | CAP-05 | Map construction families to actual pipeline specialists, CanonicalDocument fields and explicit abstention behavior | Derived requirement | NOT_STARTED |
 | CAP-06 | Execute EC-09 real-PDF scan-to-emit behavioral qualification for claimed supported families | Existing decision | NOT_STARTED |
@@ -871,7 +871,7 @@ The owner supplied commit [`780ac0f7ff0b93fb245b00eb496bd09bd7ca2992`](https://g
 | `t_periodic` | 1 | 2 | 2 | 1 | Layout-gated returns main 18×7 grid only; pure lines/union also return detached 14×2 component. `to_json()` table view is 18×2, not the 18×7 `find_tables()` grid. |
 | `t_quantities` | 1 | 0 | 0 | 1 | Layout-gated returns 39×8; `to_json()` reports 40×5; pure lines/union return none. Layout analysis contributes candidate coverage that line-only detection misses. |
 
-Totals across these pages: five layout-gated `find_tables()` candidates, nine pure-line candidates, and nine union candidates. These are raw candidate counts, not precision/recall scores. `union=True` is not a simple copy of the pure-line result: it changes A2 page 9 segmentation and recovers the detached periodic-table component. It still admits the Bigler/equations false positives.
+Totals across these pages: five layout-gated `find_tables()` candidates, nine pure-line candidates, and nine union candidates. These are raw candidate counts, not precision/recall scores. In this matched sample, `union=True` preserves the pure-line candidate count, bounds, and row/column dimensions on all seven pages, although the flattened `Table.cells` sequence differs for some pages. Relative to the layout-gated default, union exposes components that the default misses; it does not add candidates relative to pure lines in this sample. It still admits the Bigler/equations false positives.
 
 ### 21.3 Refinement is a hypothesis, not a correction
 
@@ -899,7 +899,9 @@ The 2.2 run changes the engineering interpretation of the matrix (§15), not the
 
 The current repository state at the supplied artifact commit is `pymupdf>=2.2,<2.3` in `pyproject.toml` and PyMuPDF 2.2 in `uv.lock`. The artifacts report MuPDF 1.28.6. This is the current development baseline, not proof of full platform qualification.
 
-No matching 1.28.2 table-exploration artifacts were found at `artifacts/pymupdf-table-exploration-v3/` (the attempted fetch returned 404). The historical 1.28.2 SD-10 source-observation corpus is not a substitute for running the same candidate probe under 1.28.2. Therefore CAP-03 remains IN_PROGRESS. CAP-04 also remains IN_PROGRESS because independent visual boundary adjudication, content-to-cell ownership and EC-09 are not demonstrated by these candidate artifacts.
+The matched 1.28.2/2.2 comparison is now recorded in SD-10 §9.15. The 1.28.2 v2 exploration artifacts and 2.2 focused v4 artifacts share seven source PDFs; the common pure-line outputs match across the materialized fields listed there. The two probe matrices are not identical, so this is a comparison of shared attempts, not a full same-script/version parity qualification. CAP-03 remains IN_PROGRESS for full-corpus coverage, targeted release-fix cases (including opaque white fill/stroke and decimal-point behavior), and performance/resource comparison—not because the seven-page matched comparison is absent. CAP-04 remains IN_PROGRESS because independent visual boundary adjudication, content-to-cell ownership and EC-09 are not demonstrated by candidate artifacts.
 
 **Current conclusion:** PyMuPDF 2.2 provides valuable structured layout views and a useful layout-gated table candidate path, while pure-line and union attempts can recover components that layout gating misses. Neither path is complete or safe as an autonomous classifier. Keep source-native observations and SD-10 adjudication authoritative; use the 2.2 outputs as competing, provenance-bearing hypotheses.
 
+
+- **2026-12-07:** Adversarial review corrected the matched 1.28.2/2.2 evidence status and union comparison, clarified targeted glyph/visibility evidence, and restated the capture contract around preservation of student learning material and explicit qualification boundaries.
