@@ -475,10 +475,9 @@ class PdfMapperPmpToCdMapper:
                                 "relation": relation,
                             })
                 if intersects_table or cell_relations:
+                    block_source = _source(self.document_id, page_number, "text_block", block_index)
                     ownership_candidates.append({
-                        "source_address": _safe_payload(
-                            _source(self.document_id, page_number, "text_block", block_index)
-                        ),
+                        "source_address": block_source.model_dump(mode="json"),
                         "block_index": block_index,
                         "block_bounds": list(block_box),
                         "candidate_cell_relations": cell_relations,
