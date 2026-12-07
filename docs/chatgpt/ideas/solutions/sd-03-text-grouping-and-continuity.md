@@ -91,8 +91,6 @@ Reuse existing canonical text and provenance contracts where sufficient. This SD
 
 Validation must include ordinary prose, formatted spans, wrapped lines, multi-code-point sequences, and ambiguous boundaries. Output fluency is not proof of source fidelity.
 
-## 6. Open questions
-
 ## 6. Decisions and bounded deferrals
 
 1. The immutable text baseline is the exact span/character value and order returned by PyMuPDF under recorded extraction flags. Grouping is a separate interpretation and may not mutate that baseline.
