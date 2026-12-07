@@ -321,3 +321,44 @@ These deferrals do not permit loss of the original payload, silent colorspace co
 ## 10. Change history
 
 - **2026-12-06:** Initial solution design based on PyMuPDF 2.2 / MuPDF 1.28.6 artifacts. Separated occurrence, resource, encoded payload, decoded pixels, masks, and previews; recorded xref-zero and repeated-placement behavior, CMYK serialization failure, mask-composition failures, and the exploration script's raw-payload capture limitation.
+
+
+## 11. Adversarial review — payload proof and student-visible image fidelity
+
+The source representation design is strong, but the supplied evidence collector did not retain the byte payloads it claimed to observe. This is a material qualification gap, not a minor archival detail. The learning platform must be able to reproduce the student's original instructional image rather than relying on a transient preview or an unverified metadata record.
+
+### 11.1 Raw payload capture is an open acceptance gate
+
+The existing artifact serialization converts byte strings to metadata before the later payload-writing step. Consequently, the current seven-page artifacts do not prove that exact bytes from Document.extract_image() or Page.get_text("dict") image blocks were persisted. Keep this status explicitly unqualified until a separate capture demonstrates all of the following:
+
+1. Capture the actual returned byte sequence before any recursive JSON-safe conversion.
+2. Persist it as a binary asset without text encoding, normalization, recompression, or format conversion.
+3. Compute a digest and byte length over the exact persisted bytes.
+4. Reload the asset and compare its bytes and digest with the captured API result.
+5. Retain the API, source resource/occurrence identity, page, and extraction outcome that produced it.
+
+Metadata, an `available` status, an image preview, or a digest copied from occurrence metadata is not proof of raw-payload persistence. Do not mark payload archival complete until byte-for-byte round-trip evidence exists.
+
+### 11.2 Keep occurrence and resource extraction paths independent
+
+For xref-zero occurrences, the text-dictionary image block is a possible payload source, not a guaranteed one-to-one match. Correlate using page, occurrence order, geometry, dimensions, and available digest evidence; retain ambiguity or mismatch. Do not substitute a nearby positive xref or assume that a block payload is the same encoded representation as Document.extract_image().
+
+For positive xrefs, preserve the resource payload once where appropriate while retaining every occurrence-to-resource relationship. A shared payload must not collapse repeated placements or their independent transforms. Resource rows, resource aliases, and page/Form resource context remain source observations even when a deduplicated payload asset is used.
+
+### 11.3 Separate source appearance from preview suitability
+
+The student-facing image must preserve the source appearance, including transparency, color, orientation, clipping, and placement. A preview conversion is acceptable only as a derived display asset whose source payload and conversion provenance remain available. If the original colorspace or mask cannot be faithfully displayed by the selected preview path, expose the limitation and retain the original PDF/image evidence; do not silently substitute a distorted preview.
+
+Mask dimensions that differ from the color image are not by themselves permission to resize or discard the mask. Preserve both resources and their source relationship. A composite is only a derived result when its alignment and composition semantics are established. If not, the original page rendering remains the faithful student-facing fallback.
+
+### 11.4 Preserve image availability as separate facets
+
+Track at least resource-addressability, encoded-payload availability, decoded-pixel availability, mask availability, preview-conversion availability, and page-render visibility independently. One failure must not erase successful evidence in another facet. An image may be displayable in the original page render while its extracted payload is unavailable; conversely, payload extraction may succeed while a particular preview conversion fails.
+
+### 11.5 Additional qualification cases
+
+Add byte-for-byte capture/reload tests for resource extraction and text-dictionary image-block payloads, including xref-zero cases; CMYK and indexed colorspaces; soft masks with mismatched dimensions; existing alpha plus soft mask; repeated resource placements; and a source image whose preview conversion fails. Include a student-view comparison proving that the selected display asset has not changed the source's visible content or silently lost transparency/color information.
+
+## 12. Change history
+
+- **2026-12-06:** Adversarial review elevated raw image-byte capture and byte-for-byte reload to an explicit qualification gate; clarified xref-zero correlation, independent representation availability, and source-faithful student display/fallback requirements.
