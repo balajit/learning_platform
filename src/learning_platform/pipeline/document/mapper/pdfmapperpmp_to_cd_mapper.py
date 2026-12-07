@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 from uuid import UUID, uuid5
 
@@ -233,7 +233,6 @@ class PdfMapperPmpToCdMapper:
                     source_address=page_source,
                 )
             )
-            page_nodes: list[DocumentNode] = []
             try:
                 text_dict = page.get_text("dict")
             except Exception as exc:
@@ -289,7 +288,6 @@ class PdfMapperPmpToCdMapper:
                     source_addresses=[source_address],
                     metadata={"provider": "pymupdf", "native_block_index": block_index},
                 )
-                page_nodes.append(node)
                 nodes.append(node)
 
             self._map_tables(page, page_number, nodes, native, diagnostics)
