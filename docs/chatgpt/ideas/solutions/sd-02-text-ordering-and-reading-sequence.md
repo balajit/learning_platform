@@ -91,8 +91,6 @@ Reuse existing canonical ordering and provenance contracts where sufficient. Do 
 
 Validation must include correct PyMuPDF layout output, deliberately conflicting order, multi-region pages, and ambiguous cases. A visually plausible sequence alone is not proof.
 
-## 6. Open questions
-
 ## 6. Decisions and bounded deferrals
 
 1. The authoritative source order is the direct PyMuPDF page observation order (`rawdict`, `sort=False`) plus the immutable page/source addresses. A derived student reading order is separate and may be based on the layout analysis and corroborating visual evidence.
