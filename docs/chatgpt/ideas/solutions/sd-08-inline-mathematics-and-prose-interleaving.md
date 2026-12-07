@@ -137,3 +137,66 @@ SD-08 owns insertion of mathematical/scientific notation segments into prose seq
 - [Text geometry and rotated text](https://pymupdf.readthedocs.io/en/latest/recipes-text.html)
 
 Repository dependency is `pymupdf>=1.28.0`; confirm the resolved version before implementation.
+
+
+## 8. Adversarial review — paragraph continuity, ownership and exact interleaving
+
+### 8.1 The interleaving unit is a logical content owner, not one visual line
+
+Inline mathematics may begin on one line and continue on the next because of ordinary line wrapping. Therefore, the “smallest enclosing ... text line” in Section 2.1 is a geometric observation, not a required reconstruction boundary. The processing unit is the smallest established logical owner that contains the candidate—normally a paragraph or sentence sequence, and in other contexts a table cell, list item, caption or other bounded content unit.
+
+Keep the original line/span/character hierarchy and line-break observations. Use PD-02/03's established reading sequence to create the logical stream; do not join lines solely because their bboxes are close, and do not split a paragraph solely because a line ends. A line break can be a layout wrap, an intentional equation break or a real content boundary; the owning context and source evidence decide.
+
+### 8.2 Preserve source order separately from presentation order
+
+Retain the native extraction sequence and the reconstructed reading sequence as distinct evidence. PyMuPDF sort=True is a coordinate-based convenience, not an authoritative human reading order; for dict/rawdict it sorts blocks by coordinates and cannot resolve all columns, sidebars, rotated content or mixed layouts.
+
+Use the established logical order from PD-02/03. For rotated, vertical, right-to-left or bidirectional text, use the owning sequence and local writing direction rather than assuming increasing x means next. If the order is unresolved, keep alternative sequence relationships and do not create a single definitive mixed-content stream.
+
+### 8.3 Exact source ownership and non-contiguous components
+
+An inline notation region can contain components that are not contiguous in the raw text stream: a drawn fraction bar, vector accent, image-backed symbol, script, or condition attached to a reaction arrow. The notation node must retain references to all supported components and their physical positions without pretending they were contiguous text characters.
+
+Apply the following ownership rules:
+
+- Every source text atom is emitted once in the enclosing mixed sequence or explicitly accounted for as unresolved/unassigned. Nested expression nodes may reference those atoms but do not acquire duplicate sequence ownership.
+- A non-text graphic is emitted/retained as its own positioned source atom and may be linked into the notation node through an explicit component relationship.
+- If two candidate notation regions claim the same source atom, preserve the conflict and alternatives; do not let traversal order choose an owner.
+- If a candidate has no exact source mapping, it cannot consume prose. Retain it as unresolved with its candidate source references.
+- Keep whitespace and punctuation evidence distinct from notation tokens until ownership is established. Do not create or delete spaces to make the expression render plausibly.
+
+### 8.4 Preserve context in all bounded learning-material owners
+
+The mixed-content behavior is not limited to body paragraphs. Reuse the same bounded interleaving rules where applicable inside:
+
+- a table cell, without crossing cell ownership or flattening its internal rich content;
+- a list item or worked-problem step, keeping the prompt, explanatory prose and equation in their original order;
+- a figure caption or nearby explanatory paragraph, without absorbing the figure's labels into prose;
+- a multi-line paragraph, preserving the logical sentence sequence across visual line wraps.
+
+This is context-aware use of one interleaving capability, not a mandate for a universal recursive content engine. The enclosing owner and allowed child relationships must already be established by the relevant source structure.
+
+### 8.5 Required/deferred boundary
+
+**Required now:** preserve exact prose and notation source atoms; preserve order and ownership; link non-contiguous graphic/script components; keep uncertainty visible; maintain paragraph/cell/caption/problem context; pass through a verified native mixed-content representation without needless reconstruction.
+
+**Deferred:** sentence-level semantic rewriting, paraphrasing, grammar correction, LaTeX generation as a substitute for source evidence, automatic OCR/vision interpretation and semantic explanation of equations. These are not required to faithfully interleave the material.
+
+### 8.6 Additional adversarial acceptance cases
+
+- One inline expression wraps across two or more text lines inside a paragraph.
+- Two equations occur on separate lines in the same paragraph with explanatory prose between them.
+- A script, vector accent or fraction bar is represented by a separate span/path and is non-contiguous in extracted text.
+- Two overlapping math candidates compete for one token or punctuation atom.
+- Right-to-left, bidirectional, vertical and rotated text with logical order differing from simple x/y sorting.
+- Inline math in a table cell, list item, caption or worked-problem explanation; no content crosses its owner boundary.
+- Framework-provided mixed content already preserves source references and ordering: pass it through unchanged rather than reconstructing or duplicating it.
+- Candidate boundary includes a word or sentence punctuation but evidence is insufficient: preserve both alternatives and do not silently consume the prose.
+
+### 8.7 PyMuPDF API references
+
+- [Page.get_text sorting, clipping and extraction options](https://pymupdf.readthedocs.io/en/latest/page.html)
+- [TextPage hierarchy, line direction/wmode and RAWDICT](https://pymupdf.readthedocs.io/en/latest/textpage.html)
+- [Text trace ordering and character-stream limitations](https://pymupdf.readthedocs.io/en/latest/functions.html)
+
+The interleaving algorithm consumes the established source sequence; PyMuPDF's extraction order alone is not the final reading-order decision.
