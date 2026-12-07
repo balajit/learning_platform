@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from typing import Any
 from uuid import UUID, uuid5
 
@@ -18,10 +18,7 @@ from learning_platform.models.document import (
     BoundingBox,
     CanTableCell,
     FontInfo,
-    HeadingLevel,
-    HorizontalAlignment,
     InlineStyle,
-    ListStyle,
     Paragraph,
     PositionedLine,
     StyledText,
@@ -53,7 +50,9 @@ def _read(value: object, name: str, default: Any = None) -> Any:
 
 
 def _sequence(value: object) -> list[Any]:
-    if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+    if isinstance(value, (str, bytes, bytearray, Mapping)) or value is None:
+        return []
+    if isinstance(value, Iterable):
         return list(value)
     return []
 
@@ -193,6 +192,8 @@ class PdfMapperPmpToCdMapper:
     """Deterministic adapter for a PyMuPDF Document-like object."""
 
     def __init__(self, *, document_id: str | None = None, source: str = "") -> None:
+        if not document_id and not source:
+            raise ValueError("document_id or a stable source identifier is required")
         self.document_id = document_id or hashlib.sha256(source.encode()).hexdigest()[:32]
         self.source = source
 
