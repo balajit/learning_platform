@@ -1,15 +1,14 @@
 """Map directly observable PyMuPDF structures into CanonicalDocument v1.
 
-This adapter intentionally does not perform semantic layout reconstruction.
-Text blocks remain paragraphs; images remain figures; detected tables retain
-their native grid; links and outlines are mapped as links/TOC entries. Drawings,
-annotations and widgets without a matching canonical content type remain typed
-source observations rather than being guessed into content.
+This adapter preserves source observations and provider extraction order without
+claiming that enumeration is verified visual reading order. Text blocks remain
+the authoritative canonical text projection; table candidates and links remain
+native observations until their structural ownership is supported. Images and
+outlines retain their existing canonical representations.
 """
 from __future__ import annotations
 
 import hashlib
-import json
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 from uuid import UUID, uuid5
@@ -77,6 +76,16 @@ def _rect(value: object) -> tuple[float, float, float, float] | None:
         return result if len(result) == 4 else None  # type: ignore[return-value]
     except (TypeError, ValueError, IndexError, KeyError):
         return None
+
+
+def _rects_match(
+    left: tuple[float, float, float, float] | None,
+    right: tuple[float, float, float, float] | None,
+    tolerance: float = 0.5,
+) -> bool:
+    return left is not None and right is not None and all(
+        abs(a - b) <= tolerance for a, b in zip(left, right)
+    )
 
 
 def _rect_contains(outer: tuple[float, float, float, float],
@@ -265,6 +274,10 @@ class PdfMapperPmpToCdMapper:
                 len(rawdict_blocks) == len(text_blocks)
                 and all(
                     _mapping(raw_block).get("type", 0) == _mapping(dict_block).get("type", 0)
+                    and _rects_match(
+                        _rect(_mapping(raw_block).get("bbox")),
+                        _rect(_mapping(dict_block).get("bbox")),
+                    )
                     for raw_block, dict_block in zip(rawdict_blocks, text_blocks)
                 )
             )
