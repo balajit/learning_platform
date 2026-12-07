@@ -400,3 +400,63 @@ The output is a recognition/evidence structure, not a normalized mathematical ex
 6. **Upstream evidence contracts:** define the minimal stable neutral attachment and geometry-observation records required from SD-06/SD-07. Their absence must not create a circular dependency or trigger duplicate reconstruction in SD-05.
 
 No parser library, numeric threshold, grammar coverage level or production behavior is selected by this design alone. Those require prototype evidence and explicit implementation planning.
+
+
+## 14. Adversarial review — source fidelity, PyMuPDF behavior and learning use
+
+This section closes the review findings for the current learning-material scope. The objective is to preserve what the source teaches, including notation and its relationship to explanatory prose. The recognizer is not a document-understanding or mathematical-reasoning engine.
+
+### 14.1 Capture facts are not interchangeable
+
+The input contract must retain the exact PyMuPDF capture mode and options that produced each observation. In particular:
+
+- Capture Page.get_text("rawdict", sort=False) as the character-level TextPage hierarchy. Retain the accompanying dict span/line context from the same capture configuration. Do not treat a later sorted extraction as the original sequence.
+- PyMuPDF's sort=True is a coordinate-based reordering option, not a guarantee of human reading order. For dict/rawdict, sorting is at block level; it must not replace the established reading-order evidence from PD-02/03.
+- Record extraction flags, clipping/clip rectangle, page boxes, rotation and coordinate frame. Extraction flags affect whitespace and ligature handling. The default clip is the page's visible region; content outside that region is not evidence of absence. Do not silently compare captures made with different options.
+- Preserve raw Unicode, glyph-related evidence and the original source atoms. PyMuPDF RAWDICT character records include c, origin, bbox and, in supported versions, synthetic; do not normalize, expand, case-fold or otherwise rewrite those observations in this recognizer.
+- Treat get_texttrace() as a separate low-level diagnostic stream. Its span/character grouping and sequence are not one-to-one with RAWDICT; its character tuples do not provide ordinary generated spaces. Correlate it only through explicit source/geometry evidence, never by assuming equal indices or cardinality.
+
+The selected repository fixtures include equations, physics notation, chemistry, quantities/units and reference tables. The English source descriptions are independent reading references, but the repository README explicitly identifies transcription gaps and says they are not yet fully adjudicated golden oracles. They are useful review examples, not strict expected output until checked against the PDFs.
+
+### 14.2 Do not assume a native mathematical parser
+
+PyMuPDF exposes text, geometry, drawing, image and diagnostic observations; it does not provide a general mathematical/scientific AST or a semantic equation recognizer. “Framework-supplied structure” in this design means only a separately verified upstream source/contract marker whose producer and evidence are named. It must not imply a PyMuPDF math-structure API. In the absence of such a verified marker, recognition starts from source observations and configured grammar productions.
+
+A formula rendered as an image, vector glyphs with unknown identity, or a Type 3/custom glyph whose Unicode identity is unresolved must remain a source-backed unresolved/unsupported candidate. Do not invent tokens from a nearby caption or a plausible mathematical reading. Image interpretation/OCR and glyph identity belong to their separately scoped capabilities.
+
+### 14.3 Preserve the teaching unit, not just a parse interval
+
+A recognized notation region must retain its surrounding learning context. Examples include:
+
+- The distinction between average and final velocity in a derivation, and the transition from a special case (starting from rest) to the general equation.
+- Signs, vector decorations, units and direction in a worked force problem.
+- Chemical formula subscripts, reaction arrows, phase markers and any attached conditions.
+- Quantity/unit pairs and the relationship between an equation and the sentence that introduces or explains it.
+
+The parse interval is not permission to detach an expression from its paragraph, question, worked example, table cell, caption or figure. SD-08/09 and the owning structural context preserve those relationships. Do not infer that a symbol's mathematical meaning is taught by its notation alone.
+
+### 14.4 Minimal required/deferred boundary
+
+**Required now:** preserve capture configuration and original atoms; retain lexical and parse alternatives; distinguish recognized, pattern-only, ambiguous, partial and unsupported notation; retain exact source mapping and surrounding-context references; make limit exhaustion explicit.
+
+**Deferred:** mathematical evaluation, dimensional validation, chemical balancing, scientific fact checking, semantic variable resolution, image OCR/vision-based formula reconstruction, and broad automatic interpretation of arbitrary notation. Reconsider only when a concrete learning workflow requires one of these capabilities and its source evidence and expected behavior are defined.
+
+### 14.5 Additional adversarial acceptance cases
+
+Add these to the existing validation inventory:
+
+- Same PDF captured with different ligature/whitespace flags or clip rectangles: capture configurations are distinguishable and source atoms are not silently merged.
+- sort=False versus sort=True on multi-column or mixed-layout pages: neither is mislabeled as authoritative reading order.
+- RAWDICT versus text-trace character cardinality, spaces and order differ: no index-based source mapping is fabricated.
+- Superscript-flagged span used as a footnote, and raised text in prose: no mathematical role is asserted without a grammar production and source context.
+- Image-only or custom-glyph equation: source image/glyph evidence is retained and recognition remains explicitly unresolved.
+- Same notation inside a paragraph, worked example, table cell, caption and figure: the owning learning context is retained.
+- A recognized equation whose source is visibly inconsistent or malformed: transcribe/recognize what is present; do not silently repair it.
+
+### 14.6 PyMuPDF API references
+
+- [Page.get_text and extraction options](https://pymupdf.readthedocs.io/en/latest/page.html)
+- [TextPage / RAWDICT hierarchy and character fields](https://pymupdf.readthedocs.io/en/latest/textpage.html)
+- [Text trace behavior and limitations](https://pymupdf.readthedocs.io/en/latest/functions.html)
+
+These API references describe observation capabilities, not a guarantee that every PDF encodes its content in extractable text.
