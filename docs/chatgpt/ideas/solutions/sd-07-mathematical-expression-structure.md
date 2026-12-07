@@ -180,3 +180,74 @@ SD-07 Phase 1 owns candidate-agnostic geometric evidence; SD-05 owns mathematica
 - [Page drawing and image APIs](https://pymupdf.readthedocs.io/en/latest/page.html)
 
 Repository dependency is `pymupdf>=1.28.0`; confirm the resolved version before implementation.
+
+
+## 8. Adversarial review — drawing fidelity, detector limits and source context
+
+### 8.1 PyMuPDF drawing observations and paint order
+
+The drawing input contract must retain the actual API and options used:
+
+- Page.get_drawings() returns path dictionaries that may group multiple drawing commands sharing paint properties. A path is not necessarily one visible symbol or one semantic object.
+- Page.get_drawings(extended=True), or Page.get_cdrawings(extended=True) where the optimized tuple representation is selected, can expose clip and group records and their hierarchy level. Preserve those records and their scope; do not treat a clipped path as an ordinary fully visible mark.
+- Drawing records expose seqno and may expose layer, stroke/fill properties, opacity, width, items and bounds. Preserve the properties that affect whether a mark is visible and how it is composed.
+- Page.get_bboxlog() provides the page appearance command sequence. Its item index corresponds to seqno values in get_drawings() and get_texttrace(). Use this only for the documented paint-order/overlap relationship. It does not supply semantic ownership or guarantee that every geometric overlap means occlusion.
+- Text trace and RAWDICT are different extraction streams. Do not align them or drawing records by list index. Correlate through documented seqno where applicable, source geometry and explicit capture provenance.
+
+The default drawing output does not provide a complete semantic picture of every painted object. A missing path, clipped path, optional-content layer, shading or image must not be converted into a confident negative structural result. Preserve unavailable or uncertain evidence.
+
+### 8.2 Detector order is dependency-driven, not a destructive pipeline
+
+The detector letters in Section 2.3 describe a useful inventory, not a mandatory irreversible order. Pairing delimiters and establishing local containment may be needed before determining fraction/radical scope; nested structures may require bottom-up candidate evaluation. The processing rules are:
+
+1. Preserve the complete primitive inventory before structural classification.
+2. Establish neutral geometry and containment alternatives.
+3. Generate local structure candidates without consuming or deleting source components.
+4. Resolve nested candidates only when containment and component ownership are supported.
+5. Retain incompatible candidates and their evidence when no explicit rule resolves them.
+
+A path may contribute distinct subsegments to multiple structures only when the extracted path items demonstrate those separate segments. One undifferentiated path must not be duplicated into incompatible roles.
+
+### 8.3 Multi-line and bounded-context structures
+
+A mathematical structure can span multiple text lines, contain components above/below a baseline, or be embedded inside a paragraph, table cell, caption or figure. A line boundary is not automatically a hard structure boundary. Conversely, page, column, cell and owner boundaries must not be crossed merely because two components are close.
+
+Use the owning source region and its established boundaries. Cross-line composition is allowed only when local geometry and structural continuity support it. Cross-column or cross-page composition requires explicit upstream relationship evidence and must not be inferred from proximity. In a table cell, expression components remain owned by that cell; do not absorb neighboring cells or table rules into the expression.
+
+### 8.4 Detector-specific false-positive controls
+
+- **Fractions:** distinguish a bar from table rules, underlines, minus signs, fraction glyphs, borders and page furniture. A text glyph representing a slash may be a linear division operator rather than a stacked fraction.
+- **Radicals:** require evidence for the radical sign and radicand scope; a check mark or overline is not enough.
+- **Delimiters:** preserve unmatched and crossed delimiters; do not force a balanced parse to repair source notation.
+- **Matrices/arrays:** repeated alignment can be a table, tabular prose, list or equation system. Require the appropriate owner/context and preserve irregular/empty positions only when visually established.
+- **Large operators:** distinguish a limit from an adjacent footnote, annotation, exponent or unrelated text.
+- **Vector accents/arrows:** distinguish accents from implication/reaction arrows, leaders, diagram arrows and decorative marks. A chemical reaction arrow belongs to the reaction sequence, not to a nearby species as a vector accent.
+- **Operator sequencing:** preserve the source sequence and unresolved precedence; do not let geometric proximity invent multiplication, grouping or operand binding.
+
+No detector may use a successful render or a plausible mathematical result as evidence that its source component assignment is correct.
+
+### 8.5 Required/deferred boundary
+
+**Required now:** preserve all source text/path/image observations; use drawing paint and clipping evidence where available; keep candidate-agnostic and candidate-bound phases acyclic; record every component assignment, rejected alternative and unresolved scope; preserve owner boundaries and resource limits.
+
+**Deferred:** full reconstruction of arbitrary image-only formulae, OCR/vision, chemical bond-line structures, general piecewise/tensor notation, symbolic algebra and mathematical validation. Add only when a concrete learning-material fixture and expected behavior justify the capability.
+
+### 8.6 Additional adversarial acceptance cases
+
+- A fraction-like bar that is a table rule, underline, minus sign or clipped drawing.
+- A path composed of multiple commands where only one subsegment participates in a symbol.
+- Nested clips/groups, optional-content layers, transparent/covered paths and text covered by later paint operations.
+- RAWDICT, text-trace, drawing and bboxlog streams with different grouping/cardinality; only documented sequence relationships may be used.
+- Multi-line numerator/denominator, radical scope crossing a baseline, and a matrix embedded within prose or a table cell.
+- A chemical reaction arrow with conditions above/below it versus an ordinary vector/implication arrow.
+- A matrix-like alignment that is actually a table or prose columns.
+- Missing image payload, shading or unknown glyph identity: retain the source reference and report structural reconstruction as unavailable/partial.
+
+### 8.7 PyMuPDF API references
+
+- [Page.get_drawings / get_cdrawings, extended clipping and groups](https://pymupdf.readthedocs.io/en/latest/page.html)
+- [Page.get_bboxlog and sequence-number correspondence](https://pymupdf.readthedocs.io/en/latest/functions.html)
+- [TextPage / RAWDICT and text trace distinctions](https://pymupdf.readthedocs.io/en/latest/textpage.html)
+- [Drawing and graphics extraction](https://pymupdf.readthedocs.io/en/latest/recipes-drawing-and-graphics.html)
+
+The API supplies geometry and paint instructions, not mathematical object labels.
