@@ -2,7 +2,7 @@
 
 > **Solution Design — adversarially reviewed 2026-12-06**
 >
-> This SD defines the reader behavior needed to retain and use text geometry beyond the selected document framework's native output. It does not define a general-purpose typography or geometric reconstruction engine.
+> This SD defines the reader behavior needed to retain and use text geometry beyond PyMuPDF's native extraction and layout output. It does not define a general-purpose typography or geometric reconstruction engine.
 
 ## Design status
 
@@ -22,13 +22,13 @@ PyMuPDF 2.2 direct page extraction is the source of character/span/line geometry
 
 A coordinate difference is evidence; a semantic conclusion is an interpretation. Vertical displacement or font-size difference alone does not prove superscript, subscript, footnote, heading, or other semantic role.
 
-## 2. Framework input used by this design
+## 2. PyMuPDF input used by this design
 
 Use `Page.get_text("rawdict", sort=False)` for character origins/bboxes and line direction/writing mode; use `dict` where span geometry and font metrics suffice. Use `Page.get_texttrace()` only for targeted low-level glyph/paint diagnostics. Use `pymupdf.recover_char_quad()`, `recover_span_quad()` and `recover_line_quad()` when oriented geometry is required. Treat `Document.to_json()` layout boxes as a separate derived geometry layer. Do not calculate redundant features when the native measurement already answers the question.
 
 ## 3. Required handling
 
-### UC-01 — Framework geometry is sufficient
+### UC-01 — PyMuPDF geometry is sufficient
 
 **Why special handling is not needed:** The direct PyMuPDF observation exposes the required bounds and coordinate context.
 
@@ -83,7 +83,7 @@ Reuse existing geometry and provenance contracts where sufficient. This SD does 
 
 | Requirement | Test evidence |
 |---|---|
-| Framework geometry passes through | Native bounds and coordinate context are retained. |
+| PyMuPDF geometry passes through | Native bounds and coordinate context are retained. |
 | Coordinate systems are not mixed | Comparisons across page frames/rotations require a verified transform. |
 | Relative geometry is reproducible | Derived alignment/displacement follows from preserved source measurements. |
 | Semantic roles are not guessed | Superscript/subscript or other roles remain unresolved when geometry is insufficient. |
