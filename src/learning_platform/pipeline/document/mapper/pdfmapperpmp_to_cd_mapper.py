@@ -254,6 +254,30 @@ class PdfMapperPmpToCdMapper:
                 diagnostics.append(f"page {page_number} text capture failed: {type(exc).__name__}")
                 text_dict = {}
             text_blocks = _sequence(_mapping(text_dict).get("blocks"))
+            try:
+                rawdict_blocks = _sequence(_mapping(page.get_text("rawdict")).get("blocks"))
+            except Exception as exc:
+                rawdict_blocks = []
+                diagnostics.append(
+                    f"page {page_number} rawdict block-order capture failed: {type(exc).__name__}"
+                )
+            rawdict_alignment = (
+                len(rawdict_blocks) == len(text_blocks)
+                and all(
+                    _mapping(raw_block).get("type", 0) == _mapping(dict_block).get("type", 0)
+                    for raw_block, dict_block in zip(rawdict_blocks, text_blocks)
+                )
+            )
+            for raw_index, raw_block in enumerate(rawdict_blocks):
+                raw_data = _mapping(raw_block)
+                native.append(NativeObjectRecord(
+                    kind="rawdict_block_order",
+                    page_number=page_number,
+                    source_address=_source(self.document_id, page_number, "rawdict_block", raw_index),
+                    bounds=_bounds(raw_data.get("bbox")),
+                    payload={"block_index": raw_index, "block_type": raw_data.get("type", 0)},
+                    disposition="retained_as_source_observation",
+                ))
             self._map_tables(page, page_number, text_blocks, native, diagnostics)
             page_source_order: list[UUID] = []
 
@@ -305,7 +329,7 @@ class PdfMapperPmpToCdMapper:
                     bounds=_bounds(box),
                     source_addresses=[source_address],
                     metadata={"provider": "pymupdf", "native_block_index": block_index,
-                              "sequence_semantics": "native_page_block_enumeration"},
+                              "sequence_semantics": "inventory_emission_index_not_reading_order"},
                 )
                 nodes.append(node)
                 page_source_order.append(node.id)
@@ -316,10 +340,17 @@ class PdfMapperPmpToCdMapper:
                     scope="page",
                     page_number=page_number,
                     node_ids=page_source_order,
-                    origin="pymupdf_get_text_dict_block_order",
+                    origin=("pymupdf_rawdict_block_order" if rawdict_alignment
+                            else "pymupdf_dict_block_order_alignment_unverified"),
                     status="source_order",
-                    evidence={"api": "Page.get_text('dict')",
-                              "meaning": "provider block enumeration; not verified visual reading order"},
+                    evidence={
+                        "authoritative_api": "Page.get_text('rawdict')" if rawdict_alignment
+                                             else "Page.get_text('dict')",
+                        "dict_block_count": len(text_blocks),
+                        "rawdict_block_count": len(rawdict_blocks),
+                        "block_index_alignment": rawdict_alignment,
+                        "meaning": "provider extraction sequence; not verified visual reading order",
+                    },
                 ))
 
             self._map_words(page, page_number, native, diagnostics)

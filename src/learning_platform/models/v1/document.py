@@ -162,8 +162,13 @@ class CanonicalDocumentV1(BaseModel):
             visit(root_id)
         if len(visited) != len(self.nodes):
             raise ValueError("Every canonical node must be reachable from exactly one root")
+        if self.reading_order.root_ids != self.roots:
+            raise ValueError("reading_order.root_ids must preserve the canonical root sequence")
         if len(set(self.reading_order.node_ids)) != len(self.reading_order.node_ids):
             raise ValueError("A reading-order sequence cannot contain duplicate node IDs")
+        sequence_ids = [sequence.sequence_id for sequence in self.reading_order.sequences]
+        if len(set(sequence_ids)) != len(sequence_ids):
+            raise ValueError("Order sequence IDs must be unique")
         for node_id in self.reading_order.node_ids:
             if node_id not in by_id:
                 raise ValueError(f"reading order references missing node {node_id}")
