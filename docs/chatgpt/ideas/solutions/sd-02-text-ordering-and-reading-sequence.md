@@ -2,7 +2,7 @@
 
 > **Solution Design — adversarially reviewed 2026-12-06**
 >
-> This SD defines the reader behavior needed to preserve and establish text reading order beyond the selected document framework's native ordering. It does not define a new general-purpose PDF layout engine or authorize implementation.
+> This SD defines the reader behavior needed to preserve and establish text reading order beyond PyMuPDF's native extraction and layout ordering. It does not define a new general-purpose PDF layout engine or authorize implementation.
 
 ## Design status
 
@@ -22,13 +22,13 @@ PyMuPDF 2.2 provides two distinct levels of evidence: direct page text observati
 
 A coordinate difference is evidence; a semantic conclusion is an interpretation. Spatial position alone does not establish reading order in every layout.
 
-## 2. Framework input used by this design
+## 2. PyMuPDF input used by this design
 
 Use `Page.get_text("rawdict", sort=False)` as the direct page observation and retain its block/line/span/character order and source references. Use `Page.get_text("dict", sort=False)` or `Page.get_text("words", sort=False)` only as complementary views. Where the PyMuPDF 2.2 layout module is used, preserve `Document.to_json()` output (including page box class, bounds, text position and order) as a distinct interpretation. `Document.to_markdown()` / `to_text()` are derived presentation outputs, not substitutes for source observations.
 
 ## 3. Required handling
 
-### UC-01 — Framework order is consistent with page reading order
+### UC-01 — PyMuPDF order is consistent with page reading order
 
 **Why special handling is not needed:** The captured PyMuPDF sequence and/or layout result is consistent with the visually verified sequence for this page.
 
@@ -50,11 +50,11 @@ Use `Page.get_text("rawdict", sort=False)` as the direct page observation and re
 
 **Required behavior:** Preserve observed region boundaries and layout-derived relationships as distinct evidence. Use geometry to identify a possible ordering conflict; do not infer semantic attachment from proximity alone. Unresolved relationships remain explicit.
 
-**Priority:** B — targeted handling where the framework output is insufficient.
+**Priority:** B — targeted handling where PyMuPDF output is insufficient.
 
-### UC-04 — Native extraction order conflicts with framework order or visible reading order
+### UC-04 — Native extraction order conflicts with layout-derived or visible reading order
 
-**Why special handling is needed:** PDF content-stream order, PyMuPDF extraction order, framework order, and human reading order are not necessarily identical.
+**Why special handling is needed:** PDF content-stream order, PyMuPDF raw extraction order, PyMuPDF layout-derived order, and human reading order are not necessarily identical.
 
 **Required behavior:** Preserve the original rawdict extraction order, text-trace paint order where captured, and layout-derived order as separate sequences. Record any reader-applied reorder as a separate, traceable transformation with its basis. Do not overwrite source order or claim visual order without sufficient evidence.
 
@@ -82,14 +82,14 @@ Reuse existing canonical ordering and provenance contracts where sufficient. Do 
 
 | Requirement | Test evidence |
 |---|---|
-| Ordinary order passes through | Framework order is preserved when it agrees with the source reading sequence. |
+| Ordinary order passes through | The raw extraction and/or layout-derived order is preserved when it agrees with the visually verified source reading sequence. |
 | Columns are not interleaved | Independent columns remain in their established region order. |
 | Region boundaries survive | Sidebars, figure-associated text and other regions are not flattened without evidence. |
 | Reordering is auditable | Derived order retains original order, source references and reason. |
 | Ambiguity is preserved | Conflicting or insufficient evidence does not produce an asserted global order. |
 | Source fidelity remains | Every ordered element remains traceable to its original page observation. |
 
-Validation must include correct framework output, deliberately conflicting order, multi-region pages, and ambiguous cases. A visually plausible sequence alone is not proof.
+Validation must include correct PyMuPDF layout output, deliberately conflicting order, multi-region pages, and ambiguous cases. A visually plausible sequence alone is not proof.
 
 ## 6. Open questions
 
