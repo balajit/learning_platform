@@ -66,6 +66,40 @@ def test_pages_from_rows_preserves_all_content_types() -> None:
     assert types == ["Paragraph", "Heading"]
 
 
+def test_pages_from_rows_flattens_duplicate_nested_nodes_once() -> None:
+    from types import SimpleNamespace
+
+    from learning_platform.models.document import (
+        DocumentNode,
+        Heading,
+        HeadingLevel,
+        Paragraph,
+        StyledText,
+        TextRun,
+    )
+    from learning_platform.pipeline.pagewise.nodes import pages_from_rows
+
+    child = DocumentNode(
+        content=Paragraph(text=StyledText(runs=[TextRun(text="nested text")]))
+    ).model_dump(mode="json")
+    parent = DocumentNode(
+        content=Heading(
+            text=StyledText(runs=[TextRun(text="Parent")]),
+            level=HeadingLevel.SECTION,
+        ),
+        children=[DocumentNode.model_validate(child)],
+    ).model_dump(mode="json")
+
+    pages = pages_from_rows([SimpleNamespace(page_no=1, nodes_json=[parent, child])])
+
+    assert [type(node.content).__name__ for node in pages[0].nodes] == [
+        "Heading",
+        "Paragraph",
+    ]
+    assert len({node.id for node in pages[0].nodes}) == 2
+    assert all(not node.children for node in pages[0].nodes)
+
+
 def test_run_batch_maps_pages_and_skips_unknown(tmp_path) -> None:
     import pymupdf
 
@@ -344,14 +378,28 @@ async def test_attach_completed_units(session_factory, albert_pdf) -> None:
 
         n = await attach_completed_units(session, proc.id, proc.document_id)
         await session.commit()
-        assert n == 0
+        assert n == 1
+        assert proc.document_id is not None
+        from learning_platform.infrastructure.persistence.repositories.document import (
+            DocumentRepository,
+        )
         from learning_platform.infrastructure.persistence.repositories.processing_run import (
             ProcessingRunRepository,
         )
 
-        assert (
-            await ProcessingRunRepository(session).find_current_pointer(proc.document_id) is None
+        pointer = await ProcessingRunRepository(session).find_current_pointer(proc.document_id)
+        assert pointer is not None
+        snapshot = await DocumentRepository(session).find_source_snapshot_by_run(
+            proc.document_id, pointer.processing_run_id
         )
+        assert snapshot is not None and snapshot.source_archive_id
+        from learning_platform.pipeline.document.extraction import load_extraction_archive
+        from learning_platform.pipeline.document.structure import _archive_path
+
+        archive = load_extraction_archive(
+            _archive_path(str(albert_pdf), snapshot.source_archive_id)
+        )
+        assert archive.archive_id == snapshot.source_archive_id
 
 
 def test_flatten_nodes_empties_children() -> None:

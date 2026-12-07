@@ -9,7 +9,7 @@ to ASCII minus.
 import re
 from pathlib import Path
 
-import fitz
+import pymupdf as fitz
 
 from learning_platform.pipeline.document import segment as segment_mod
 from learning_platform.pipeline.document.detect import detect_page

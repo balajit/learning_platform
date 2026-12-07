@@ -95,7 +95,15 @@ class GraphScopeResolver:
             if any(pred != node for pred in graph.predecessors(node)):
                 continue
             pk_columns = sorted(
-                {edge_data["parent_pk"] for _, _, edge_data in graph.out_edges(node, data=True)}
+                {
+                    column
+                    for _, _, edge_data in graph.out_edges(node, data=True)
+                    for column in (
+                        edge_data["parent_pk"]
+                        if isinstance(edge_data["parent_pk"], list)
+                        else [edge_data["parent_pk"]]
+                    )
+                }
             )
             seed_column = pk_columns[0] if pk_columns else "id"
             start_ids = await self._distinct_values(session, node, seed_column)

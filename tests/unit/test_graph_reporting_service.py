@@ -239,7 +239,8 @@ async def test_report_all_entries_paginates_tables(graph_service, graph_session)
         if page.next_cursor is None:
             break
         cursor = page.next_cursor
-        assert page_index < 20
+        root_count = len(graph_service._full_service.graph.nodes)
+        assert page_index <= max(1, (root_count + 2) // 3)
 
     assert len(collected) >= 5
     assert "lp_documents" in collected
@@ -452,11 +453,14 @@ async def test_scope_resolver_global_seeds_root_tables(graph_service, graph_sess
     start_tables = {seed.start_table for seed in seeds}
     # Roots have no incoming lp_ edges.
     assert "lp_documents" in start_tables
-    assert "lp_courses" in start_tables
+    assert "lp_principal" in start_tables
+    assert "lp_courses" not in start_tables
     # DocumentProcess is now a child of ProcessingRun through its provenance FK.
     assert "lp_document_process" not in start_tables
+    from learning_platform.infrastructure.persistence.models import Base
+
     for seed in seeds:
-        assert seed.start_column in {"id", "document_id", "abs_path"}
+        assert seed.start_column in Base.metadata.tables[seed.start_table].columns
 
 
 async def test_fetch_full_tree_context_passthrough(graph_service, graph_session) -> None:

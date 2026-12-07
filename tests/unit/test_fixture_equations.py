@@ -6,7 +6,7 @@ No test in this file may reach outside the repo.
 
 from pathlib import Path
 
-import fitz
+import pymupdf as fitz
 
 from learning_platform.pipeline.document import segment as segment_mod
 from learning_platform.pipeline.document.detect import detect_page

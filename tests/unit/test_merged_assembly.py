@@ -812,7 +812,7 @@ def test_unresolved_entries_reference_real_bars():
 def _prose_head_spans():
     """Exact p0069 line: 'The equation' (LiberationSans word span) + math
     spans, typed equation-set. Same ink the page path holds."""
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document import segment as _seg
     from learning_platform.pipeline.document.detect import detect_page

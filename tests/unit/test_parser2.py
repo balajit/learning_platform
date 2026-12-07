@@ -60,7 +60,7 @@ def _bridge_node(
 class TestOverlapRatio:
     def test_returns_zero_for_no_overlap(self) -> None:
         try:
-            import fitz
+            import pymupdf as fitz
 
             result = compute_bbox_overlap_ratio([0, 0, 10, 10], fitz.Rect(20, 20, 30, 30))
             assert result == 0.0
@@ -69,7 +69,7 @@ class TestOverlapRatio:
 
     def test_returns_one_for_identical_boxes(self) -> None:
         try:
-            import fitz
+            import pymupdf as fitz
 
             result = compute_bbox_overlap_ratio([1, 2, 9, 12], fitz.Rect(1, 2, 9, 12))
             assert result == pytest.approx(1.0)
@@ -150,7 +150,7 @@ class TestBridgeTreeBuilding:
     def test_extract_fitz_fallback_images_adds_missing_picture(self) -> None:
         from unittest.mock import MagicMock  # noqa: PLC0415
 
-        import fitz  # noqa: PLC0415
+        import pymupdf as fitz  # noqa: PLC0415
 
         merger = DoclingPyMuPDFMerger.__new__(DoclingPyMuPDFMerger)
         merger.fitz_doc = [MagicMock()]
@@ -184,7 +184,7 @@ class TestBridgeTreeBuilding:
     def test_extract_fitz_fallback_images_skips_covered_picture(self) -> None:
         from unittest.mock import MagicMock  # noqa: PLC0415
 
-        import fitz  # noqa: PLC0415
+        import pymupdf as fitz  # noqa: PLC0415
 
         merger = DoclingPyMuPDFMerger.__new__(DoclingPyMuPDFMerger)
         merger.fitz_doc = [MagicMock()]
@@ -1595,7 +1595,7 @@ class TestProseLatexDetection:
 
 class TestQueryStyleMajorityVote:
     def test_dominant_span_wins_over_inline_fragment(self) -> None:
-        import fitz
+        import pymupdf as fitz
 
         from learning_platform.stages.parser2.docling_pymupdf_merger import (
             PageStyleCache,

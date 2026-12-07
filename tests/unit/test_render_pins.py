@@ -8,7 +8,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-import fitz
+import pymupdf as fitz
 
 from learning_platform.pipeline.document.detect import detect_page
 from learning_platform.pipeline.document.emit import emit_nodes

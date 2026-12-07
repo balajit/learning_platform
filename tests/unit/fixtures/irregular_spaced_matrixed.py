@@ -88,7 +88,7 @@ def row_ids(col: int) -> list[str]:
 def make_pdf(path) -> str:
     """Materialize the fixture as an unruled two-column PDF (no dividers —
     the matrixed venue: alignment must come from the ink, not ruling)."""
-    import fitz
+    import pymupdf as fitz
 
     doc = fitz.open()
     page = doc.new_page(width=PAGE[0], height=PAGE[1])

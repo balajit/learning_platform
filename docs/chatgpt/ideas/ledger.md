@@ -783,3 +783,250 @@ Review delta: `docs/chatgpt/reviews/learning_platform_phaseA_a1_a3_review_delta_
 **PA-12 qualification:** Last-administrator demotion protection is implemented and validated. No in-repository first-administrator bootstrap operation exists; there is no automatic or self-service administrator grant. Initial administrator provisioning is an external trusted operational responsibility and must happen atomically before an organization is used. If the owner requires LP to implement that operation, reopen PA-12 and the certification decision.
 
 **Phase B remains NOT AUTHORIZED / NOT STARTED.** Resource-parented upload, processing/reprocessing orchestration, publication, and ResourceRevision writes remain excluded.
+
+## 2026-12-05 — CanonicalDocument readiness must include scan-to-emit behavior and EC-09
+
+**Context:** The owner clarified that the ongoing PyMuPDF entry-point, table-cell, paragraph, equation, recursion and specialization discussion is part of finalizing CanonicalDocument requirements. It is not a separate architecture exercise. The existing scan-to-emit pipeline is materially better than the earlier DocLoop/parser2 attempt, but it remains insufficiently accurate and generic across all relevant situations.
+
+### Owner-confirmed direction
+
+- Preserve PDF layout extraction accuracy from PyMuPDF as a non-negotiable baseline.
+- The initial PyMuPDF capture supplies the immutable source template/mould; do not perform a second capture pass solely to create it.
+- Preserve what PyMuPDF tells the application and captures: original source addresses, full-length span observations, character boundaries/locations and geometry. Do not couple canonical domain types to PyMuPDF classes.
+- Keep immutable source observations separate from the pipeline's evolving working interpretation. Source address and current/logical location are distinct; the detailed schema is not yet decided.
+- Final emission is constrained by the source mould. Any change in structure, order or placement must be justified and traceable.
+- PyMuPDF structural observations establish processing entry points and ownership, not infallible semantic labels.
+- Apply a common processing model with context-aware specialization: bounded table cells, paragraphs and other relevant units can invoke applicable content recognition while retaining specialized table/math/figure/list ownership.
+- Delegation and recursion must be explicitly bounded, with permitted nesting, ownership, resource/depth limits and termination conditions.
+- A paragraph containing inline equations remains a paragraph with ordered mixed content and retained mathematical identity. A paragraph without equations remains a paragraph with a different content composition.
+- Existing rich table-cell processing must be preserved. Equation handling is already inadequate and is materially worse inside table cells. Reconcile table-cell math with general mathematical recognition without losing cell ownership or topology.
+- The earlier Docling adoption/layout mismatch and unsuccessful DocLoop/parser2 history are recorded as owner-reported context; do not infer parser2 root causes without further source/history evidence.
+
+### Required readiness tracks
+
+1. **Track A — Canonical contract readiness:** identity, ordered roots/hierarchy, typed content, provenance, source dispositions, schema/snapshot integrity, persistence/reload and consumer compatibility.
+2. **Track B — Scan-to-emit readiness:** source mould, structural entry points, ownership, segmentation/detection/resolution/verification/emission, context-specific math/table/paragraph behavior, source reconciliation and real-PDF behavioral evidence.
+
+Canonical snapshot integrity remains necessary but cannot alone establish readiness. Both tracks must be sufficiently defined and demonstrated for the capability profile before a production implementation increment is proposed.
+
+### Entry criteria
+
+EC-01 through EC-08 cover source fidelity, processing boundaries, common bounded specialization, mathematical fidelity, table fidelity, canonical representation, provenance/accountability and real-PDF regression qualification.
+
+**EC-09 — Complete behavioral test evidence** is mandatory. Tests must prove observable behavior and invariants across the complete relevant workflow. For PDF-to-CanonicalDocument, representative actual PDFs must traverse the relevant production path and assertions must compare content, structure, layout, reading order, semantic relationships, cell/paragraph ownership and persistence/reload outcomes against independently established source expectations. Node counts/types, method calls, successful returns, seam tests, test quantity and coverage are not sufficient proof of whole-pipeline correctness.
+
+Existing tests are not to be discarded wholesale. Classify them as unit/mechanics, component/contract, workflow/integration, end-to-end behavioral or regression evidence. Seam tests remain useful for isolation and diagnosis, but do not close end-to-end requirements. The root `AGENTS.md` §4.3 now makes this a mandatory behavior for all coding agents.
+
+### Evidence and status
+
+- Static source inspection confirms general math grouping excludes table-owned lines in `resolve.py`, while table-cell equation classification/grouping/reconstruction is implemented through separate helpers in `emit.py`.
+- `_block_runs()` preserves mixed style runs and inline math-related metadata; `Paragraph` is an existing canonical type.
+- `CanTableCell.content` is typed as `list[TextRun]`; this alone does not prove content loss. Trace actual emitted data through canonical validation, persistence and reload.
+- Existing math reconstruction is substantial, but prior equation reviews record residual domain-specific and qualification concerns. Do not equate LaTeX emission with mathematical correctness.
+- The new processing gap review records PG-01–PG-06 and source references: `docs/chatgpt/reviews/canonical-document-processing-gap-review-20261205.md`.
+- Contract entry criteria: `docs/chatgpt/designs/canonical-document-contract-v1.md` §21.
+- Revised system impact and two-track plan: `docs/chatgpt/implementation/canonical-document-v1-impact-analysis.md` §11.
+- No tests were executed in this documentation review. No production code, tests, migrations, APIs or runtime behavior were changed or authorized.
+
+**Disposition:** DESIGN / QUALIFICATION REQUIREMENTS RECORDED; IMPLEMENTATION NOT AUTHORIZED. Next work is a source-to-canonical fixture/evidence matrix, including trusted expected transcriptions, actual workflow assertions and historical regression reconciliation. Then present a bounded implementation plan for owner approval.
+
+## 2026-12-05 — Use the existing PDF corpus for EC-08/EC-09 qualification
+
+**Owner correction:** A substantial PDF corpus already exists under `tests/unit/fixtures/pdfs/`. The next step is not to find or create representative PDFs from scratch. Inventory and map the existing corpus and its tests first.
+
+Static repository-tree inspection on the chores branch found 316 PDFs: 69 directly under the fixture directory and 247 source-page PDFs under `m6_source_pages_20261130/`. The associated generated equation corpus is referenced by `test_generated_equation_corpus.py`, whose assertions specify 1,601 records across 211 source IDs and a 247-page manifest. These are artifact/count facts, not proof that every PDF is exercised or correct.
+
+Initial test inspection found relevant coverage across extraction, equation, prose/math, table topology, table equations, synthesized table E2E, canonical reload and pipeline workflow tests. Important distinctions emerged:
+- `test_document_extraction.py` provides strong extraction/geometry/source-reference contract evidence.
+- `test_fixture_equations.py` and `test_fixture_prose_math.py` exercise real fixtures through segment/detect/resolve/emit helpers, but need assessment for full runner-to-canonical behavior and semantic assertions.
+- `test_a2_p16_table_row_integrity.py` and `test_table_x_equations.py` assert real-PDF table/cell behavior; trace their output through canonical persistence and reload.
+- `test_equation_production_integration.py` includes public emit behavior and a native-PDF canonical JSON reload path, but some source content is synthesized.
+- `test_document_pipeline_real_pdf.py` exercises an actual PDF upload/status path, but key orchestrator processing assertions use mocks.
+- `test_generated_equation_corpus.py` verifies corpus/manifest integrity; it does not itself prove PDF-to-canonical behavior.
+
+These are initial static classifications, not final verdicts. No tests were run. See processing gap review §9 for the inventory and next-step matrix.
+
+**Revised next step:** enumerate existing PDFs and manifests; map each fixture to tests, source pages/regions, pipeline path, expected-result provenance and assertion level; identify unexercised fixtures and missing behavioral assertions; select a representative qualification subset from the existing corpus. Add or generate a fixture only when a concrete missing source case is demonstrated. Do not presume existing tests are inadequate, and do not rewrite them wholesale.
+
+**Disposition:** EC-08/EC-09 qualification proceeds from the existing corpus. Implementation remains unauthorized.
+
+
+## 2026-12-06 — SD-10 adversarial evidence review
+
+**Scope:** PyMuPDF-native table candidate detection and source-supported boundary evidence for the seven selected PDF fixtures. Repository branch: `chore/canonical-document-docs-baseline`. PyMuPDF/MuPDF version in the committed observation and exploration artifacts: 1.28.2.
+
+**Evidence:** `docs/chatgpt/ideas/solutions/sd-10-adversarial-evidence-review-20261206.md`; amended design: `docs/chatgpt/ideas/solutions/sd-10-table-detection-and-boundary-reconstruction.md` §§9–10. Source PDFs and observations: `docs/chatgpt/testdata/`; native exploration: `artifacts/pymupdf-table-exploration-v2/`.
+
+### Source inventory recorded
+
+- `a2_p09.pdf`: four genuine tables (M, N, O, P).
+- `a2_p19.pdf`: three genuine tables (JJ, KK, LL).
+- `t_quantities.pdf`: one genuine table (C).
+- `t_periodic.pdf`: one structured periodic-table chart represented by two spatially separated grid components.
+- `e_equations.pdf`, `bigler_p314.pdf`, and `chem_p12.pdf`: no semantic tables; their alternate/default candidates include false positives.
+
+The default `find_tables()` attempt finds the four `a2_p09` tables, Table LL, and both periodic-chart grid components; misses Tables JJ and KK and Table C; and returns false-positive framed-panel candidates on `e_equations` and `bigler_p314`. The `text` strategy returns a page-wide candidate on all seven pages. Mixed strategies also produce false positives and over-merged candidates. See the review document for exact candidate/source bounds and strategy comparisons.
+
+### Recommendation / finding entries
+
+- **SD10-R01 — HIGH / OPEN:** Establish an independent source-table inventory before candidate precision/recall adjudication. Native candidates are not a completeness census; the default attempt misses three genuine conventional tables.
+- **SD10-R02 — HIGH / DESIGN AMENDED; SOURCE ADJUDICATION OPEN:** Define `BOUNDARY_SUPPORTED` per edge, with recorded source coordinates and evidence type. Candidate bbox, cell count, extraction text, and regularity are not independent boundary support.
+- **SD10-R03 — HIGH / DESIGN AMENDED:** Include image-placement rectangles in candidate-boundary coverage checks. Table O and Table C contain image placements within table regions; text/drawing-only comparison is incomplete.
+- **SD10-R04 — MEDIUM / DESIGN RESOLVED; VISUAL CONFIRMATION OPEN:** Represent one logical table/chart as evidence-linked page-local region components, each independently bounded. Do not force components into a whitespace-spanning rectangle or split them into unrelated logical entities.
+- **SD10-R05 — HIGH / DESIGN AMENDED:** Classify native attempts as baseline, alternate, derived, or parameter probe. Paths reuse, union, refinement, aliases, and explicit-default probes are not independent confirmations. Alternate strategies require a source-observation reason.
+- **SD10-R06 — HIGH / OPEN:** Adjudicate the three default false negatives: Tables JJ and KK on `a2_p19`, and Table C on `t_quantities`. Preserve the partial JJ candidate and over-merged KK/LL candidate as such.
+- **SD10-R07 — MEDIUM / DESIGN RESOLVED; VISUAL QUALIFICATION OPEN:** Orientation-aware solution is specified. The page is portrait with rotation 0, but chart-area text directions are approximately (0, -1), and the main grid is 18 page-axis bands by seven columns. Preserve page-space evidence and use a component-local frame to reconcile conventional seven-period/eighteen-group semantics and the detached series. The original PDF still requires visual review before correcting the source description or claiming fixture qualification.
+- **SD10-R08 — MEDIUM / DESIGN AMENDED:** Keep table-region boundary adjudication separate from row/column/cell topology. Refinement changes topology substantially on Tables N and LL and the periodic chart without changing the native outer bboxes; PD-11 owns topology.
+- **SD10-R09 — HIGH / OPEN:** Render the original PDFs for targeted visual adjudication of unresolved boundaries, particularly Table JJ's lower/right edge, Table KK's unruled outer edge, and the periodic chart's full grouping. The current review inspected structured observation bundles but did not render the original PDFs.
+- **SD10-R10 — MEDIUM / DESIGN AMENDED:** Keep title/caption/axis-label association separate from the data-grid bbox (PD-16/PD-18). A candidate's inclusion or exclusion of a title does not by itself prove a grid-boundary defect.
+
+### Disposition and qualification
+
+The SD-10 design has been amended to incorporate the source-inventory, per-edge evidence, image-placement, discontiguous-region, attempt-provenance, caption/grid, and abstention requirements. The review is source-observation-level evidence, not visual closure: the seven original PDFs were not rendered during this review. No production pipeline source was inspected, no production code or tests were changed, and no tests were run.
+
+**Disposition:** SD-10 SOLUTIONING COMPLETE for boundary evidence rules, component-local orientation, discontiguous region sets, image-placement coverage, attempt provenance, and abstention. Source-specific visual adjudication remains open for Table JJ, Table KK, and the periodic chart; source inventory/recall adjudication and production implementation qualification remain outstanding. Implementation is not authorized.
+
+
+## 2026-12-06 — SD-10 boundary solution completed
+
+The SD-10 solution design now closes the previously underspecified boundary rules:
+- Each page-local component has independent edge support; the logical entity is not assigned a whitespace-spanning bbox.
+- Rotated content uses an evidence-derived component-local frame (origin and orthogonal basis) mapped to immutable page coordinates. Page rotation is distinct from component orientation; all transformed rectangle corners are retained as polygons.
+- Discontiguous components belong to one logical table/chart only when labels, sequence, visual conventions, or other source observations support that association.
+- Boundary support is per component and per edge. Missing support, orientation ambiguity, or uncertain component association requires explicit abstention.
+- Native baseline/alternate/derived attempts remain provenance-bearing algorithm outputs, never independent source observations.
+
+Periodic-chart orientation is resolved at the design level from structured observations (portrait page, rotation 0, chart text direction approximately (0, -1), page-axis grid 18-by-7, detached 14-by-2 component). The chart-local frame reconciles this with the conventional seven-period/eighteen-group interpretation. This does not claim that the original page has been visually adjudicated.
+
+The remaining SD-10 items are source-evidence qualification, not open design questions: independently adjudicate source inventory/recall; visually settle Table JJ and Table KK outer edges and the periodic chart grouping/transcription; then validate any separately authorized implementation. See the updated SD-10 design §§7, 9.10–9.13 and adversarial review §§7–9.
+
+**Disposition:** SD-10 SOLUTIONING COMPLETE; SOURCE VISUAL QUALIFICATION PARTIAL/OPEN; IMPLEMENTATION NOT AUTHORIZED.
+
+
+## 2026-12-06 — SD-10 / SD-11 combined capture-to-evidence solution completed
+
+**Solution artifact:** `docs/chatgpt/ideas/solutions/SD-11-pymupdf-capture-api-and-flags.md` §12  
+**Reconciled design:** `docs/chatgpt/ideas/solutions/sd-10-table-detection-and-boundary-reconstruction.md` §§9.10–9.13  
+**Evidence review:** `docs/chatgpt/ideas/solutions/sd-10-adversarial-evidence-review-20261206.md`
+
+The combined design now specifies one immutable PyMuPDF source capture and a traceable hand-off into SD-10 boundary adjudication and the existing specialist pipeline. It resolves the interface between:
+- immutable page-space coordinates, page rotation, and evidence-derived component-local orientation frames;
+- logical table/chart entities and one-or-more discontiguous page-local region components;
+- per-component/per-edge support records referencing original drawing, text, and image-placement observations;
+- native baseline/alternate/derived/parameter-probe attempt provenance and independent source inventory;
+- explicit conflict/abstention, source-review dispositions, and ownership boundaries with PD-11/12/16/17/18/19/20–22;
+- capture/archive/reload and complete scan-to-emit behavioral qualification.
+
+The periodic-chart example is specified as one logical chart with two page-space components, interpreted through its local orientation and explicit labels/sequence. No whitespace-spanning source boundary is introduced. Candidate bboxes and detector agreement are not independent boundary evidence.
+
+**Qualification remains separate from solutioning:** the seven-document SD-10 review did not render the original PDFs. Table JJ's lower/right boundary, Table KK's unruled outer boundary, and the periodic chart's full visual grouping/transcription remain open visual-adjudication items. Implementation, tests, dependency changes, OCR expansion, and runtime changes remain unauthorized. The combined design adds SD11-AC-10 through SD11-AC-16 to the existing SD11-AC-01 through SD11-AC-09 and preserves EC-09 end-to-end qualification.
+
+**Disposition:** SD-10 / SD-11 SOLUTIONING COMPLETE; SOURCE VISUAL QUALIFICATION PARTIAL/OPEN; IMPLEMENTATION NOT AUTHORIZED.
+
+
+## 2026-12-06 — PDF table capability taxonomy, matrix, and PyMuPDF 2.2 assessment
+
+**Solution artifact:** `docs/chatgpt/ideas/solutions/SD-11-pymupdf-capture-api-and-flags.md` §§14–20.
+
+The SD-11 solution now includes the broader architecture requested for table capability engineering:
+- A construction taxonomy spanning ruled, partially ruled, borderless, fill-defined, hybrid, raster, mixed native/raster, glyph-outline, merged/irregular, rotated, discontiguous, multi-panel, cross-page, nested, matrix/chart, form/report, tagged and adversarial PDFs.
+- Cross-cutting dimensions and explicit non-table lookalikes, avoiding a naïve full Cartesian fixture matrix.
+- **The capability and limitation matrix as the central next deliverable**, mapping each construction family to the 1.28.2 observation baseline, PyMuPDF 2.2 capabilities, residual limitations and platform disposition.
+- A stage-owned architecture from PDF construction and immutable observations through layout candidates, independent source inventory, SD-10 boundary/orientation adjudication, PD-11 topology, PD-12 content ownership, semantic interpretation, source reconciliation and CanonicalDocument emission.
+- A version assessment of PyMuPDF 2.0, 2.1 and 2.2. PyMuPDF 2.2 is recommended as the qualification target because of integrated layout/structured outputs and table-specific correctness fixes. The 1.28.2 SD-10 observation corpus remains the comparison baseline.
+- A controlled version-comparison and risk-based qualification plan using the existing real PDF corpus plus narrowly designed synthetic cases.
+
+**Version decision:** Recommend qualifying PyMuPDF 2.2 before promoting it. No pyproject.toml or runtime dependency change was made; the open-ended `pymupdf>=1.28.0` declaration remains unchanged pending compatibility, performance and EC-09 behavioral evidence.
+
+**Outstanding qualification:** CAP-01 through CAP-06 are recorded in SD-11 §19. The matrix is an engineering design baseline, not evidence that every construction family is implemented or qualified. Source-specific SD-10 visual adjudication remains open as previously recorded.
+
+**Disposition:** CAPABILITY ARCHITECTURE / MATRIX DOCUMENTED; VERSION TARGET RECOMMENDED; QUALIFICATION OPEN; IMPLEMENTATION AND DEPENDENCY CHANGE NOT AUTHORIZED.
+
+## 2026-12-06 — PyMuPDF 2.2 focused-run analysis reconciled into SD-10 / SD-11
+
+**Evidence commit:** [`780ac0f7ff0b93fb245b00eb496bd09bd7ca2992`](https://github.com/balajit/learning_platform/commit/780ac0f7ff0b93fb245b00eb496bd09bd7ca2992) — seven artifacts under `artifacts/pymupdf-table-exploration-v4/`.
+**Updated solutions:** `docs/chatgpt/ideas/solutions/sd-10-table-detection-and-boundary-reconstruction.md` §9.14; `docs/chatgpt/ideas/solutions/SD-11-pymupdf-capture-api-and-flags.md` §§15, 17, 19, 21.
+
+The seven one-page artifacts were generated with PyMuPDF 2.2 / MuPDF 1.28.6, Python 3.13.15, macOS 27.2.1 arm64. Each includes six `find_tables()` attempts plus `Document.to_json()` and `Document.to_markdown(page_chunks=True)` output; OCR was disabled. All 42 table attempts and 14 layout serializer calls completed successfully.
+
+**Empirical findings:**
+- Layout-gated `find_tables()` returned five candidates across the seven pages; pure line detection returned nine; `union=True` returned nine. These are candidate counts, not recall/precision scores.
+- Layout gating found Table C on `t_quantities` where pure lines found none, and avoided page-wide false-positive 1×2 candidates on Bigler/equations. Pure lines/union recovered additional A2 page 9 and detached periodic-chart candidates, but also produced those false positives.
+- A2 page 19 produced a single page-spanning candidate over the JJ/KK/LL area in layout mode, while pure lines/union returned only LL. `to_json()` and `find_tables()` disagreed on table dimensions.
+- The periodic chart produced an 18×7 main component in `find_tables()` and a detached 14×2 component only in pure-line/union modes; `to_json()` described the main region as 18×2. `refine=True` changed the grids to 19×14 and 20×4 and its extraction preview contained damaged element strings.
+- A2 page 9 showed different segmentation among layout-gated, pure-line/union, `to_json()` and `to_markdown()` outputs. `to_json()` classified one region as picture and merged adjacent source tables into one layout table; the Markdown page boxes classified a different set of regions as tables.
+- Bigler and equations confirmed that pure-line/union paths can produce large false-positive tables on prose/formula pages. `to_json()` and `to_markdown()` also disagreed on formula-versus-table classification.
+- These results reinforce that layout analysis, `find_tables`, union, refine, and Markdown/JSON layout serializers are derived algorithmic projections. They are not independent source evidence and must not be treated as votes or semantic proof.
+
+**Version-state correction:** The repository at the supplied artifact commit already declares `pymupdf>=2.2,<2.3` in `pyproject.toml` and locks PyMuPDF 2.2 in `uv.lock`. This supersedes the earlier SD-11 note that the dependency declaration remained at `>=1.28.0`. The original 1.28.2 SD-10 source-observation artifacts remain historical; no matching 1.28.2 table-exploration bundle was found at the prior v3 artifact path, so a same-script version delta is not yet established.
+
+**Qualification inventory:**
+- CAP-01 — NOT_STARTED: full repository PDF corpus taxonomy mapping remains outstanding.
+- CAP-02 — IN_PROGRESS: seven-document source inventory and 2.2 candidate/layout comparison exist; full corpus mapping and visual source adjudication remain.
+- CAP-03 — IN_PROGRESS: 2.2 run captured; same-script 1.28.2 comparison, targeted 2.2 fix verification and performance measurements remain.
+- CAP-04 — IN_PROGRESS: seven focused 2.2 outputs analyzed; independent boundary, topology and content-ownership qualification remains.
+- CAP-05 — NOT_STARTED: construction-to-specialist/CanonicalDocument mapping remains.
+- CAP-06 — NOT_STARTED: EC-09 real-PDF scan-to-emit behavioral qualification remains.
+
+**Disposition:** Initial PyMuPDF 2.2 focused-run evidence captured and analyzed; SD-10/SD-11 design updated. Qualification remains OPEN. No runtime pipeline implementation or dependency change was made in this documentation update. The exploration script was separately authorized and updated earlier.
+**Follow-up editorial verification:** SD-10 commit [`e9dfa389fdf5d67ee464a00715b2453390379dd9`](https://github.com/balajit/learning_platform/commit/e9dfa389fdf5d67ee464a00715b2453390379dd9) corrected the procedure numbering and consolidated the 2.2 `use_layout` / `union` explanation. SD-11 commit [`42da388c3f1e86f229c0d03ce76bcc32eb28cb34`](https://github.com/balajit/learning_platform/commit/42da388c3f1e86f229c0d03ce76bcc32eb28cb34) kept the T03/T04 construction classification explicitly unconfirmed pending source geometry and added official links for JSON/Markdown layout contracts.
+
+**Final document-order/wording checks:** SD-11 history is placed before §21 in commit [`1241c1243624b6bb8ff7a6e252dd813312290ad8`](https://github.com/balajit/learning_platform/commit/1241c1243624b6bb8ff7a6e252dd813312290ad8); SD-10's repeated union explanation was consolidated in commit [`8c89d5237ae8e70146b935fc591910d2fed0da97`](https://github.com/balajit/learning_platform/commit/8c89d5237ae8e70146b935fc591910d2fed0da97).
+
+## 2026-12-06 — SD-18 page layout and spatial organization solution completed
+
+**Evidence reviewed:** `pymupdf-image-exploration-v1` focused/full records committed in `56de1d8141e29d35353b303b5386eaca59440404`, seven independent source descriptions, PD-18, the current solution template, and SD-10–SD-17.
+
+**Existing image/figure solution state:** SD-13–SD-17 were already present on the branch and their documented API findings align with the committed image-exploration records. They distinguish image occurrences/resources, preserve xref-zero and repeated placements, separate clip/group records from painted paths, and record the observed mask/colorspace conversion limitations. They were not recreated.
+
+**New solution:** `docs/chatgpt/ideas/solutions/sd-18-page-layout-and-spatial-organization.md`.
+
+The design establishes:
+- immutable page-frame and coordinate interpretation, including separate MediaBox/CropBox, page rotation, and derived transforms;
+- page-local region inventories that consume SD-10–SD-17 ownership evidence rather than duplicating table/figure detection;
+- component-preserving, nested, overlapping, and discontiguous regions;
+- spatial relationships distinct from semantic attachment and text reading order;
+- bounded region-local re-examination with explicit abstention;
+- lifecycle participation, source-grounded examples, validation requirements, and explicit scope deferrals.
+
+**Evidence boundary:** All seven image-exploration pages report page rotation zero; non-zero rotation and CropBox-offset behavior remain unqualified. Visual source adjudication remains required for material region boundaries. Validation in SD-18 is designed, not executed.
+
+**Disposition:** SD-18 solution design complete; visual and coordinate-edge qualification remains open. No production implementation or runtime behavior was changed.
+
+
+## 2026-12-06 — Graph-associated data and duplicate table emission boundary
+
+**Review finding:** The existing SD-13–SD-18 designs preserve chart/figure components and table cell content, but did not explicitly distinguish a graph-internal data grid from a separate table that happens to be near or related to a graph. Without this distinction, the same data could be emitted twice, or a genuinely independent table could be suppressed.
+
+**Design updates:**
+- SD-15 §3.9 now defines graph-data association for (1) visibly integrated chart data grids, (2) separate source tables associated with a graph, and (3) underlying non-visible embedded chart data objects.
+- Graph data remains structured and traceable to source observations/cells, while a supported graph-internal grid is represented as a graph component and is not emitted a second time as an independent table.
+- Separate tables remain independently representable even when values overlap with a graph.
+- SD-12 retains ownership of source-backed cell content and explicitly defers the graph association and output-projection decision to SD-15/document output. No source observations or cell content are deleted.
+- Explicit unresolved, conflicting, partial, and unavailable outcomes prevent unsupported suppression or fabricated datasets.
+
+**Evidence limitation:** The seven existing fixtures do not include a qualified graph with an integrated data grid or a PDF with confirmed recoverable embedded chart-workbook data. This is a solution-design contract requiring dedicated source cases and visual/source-object validation. PyMuPDF observations of plotted paths and labels must not be mistaken for access to the original workbook dataset.
+
+**Disposition:** Graph-associated data handling is now explicitly designed across SD-15 and SD-12. Source-case qualification remains open; no runtime implementation was changed.
+
+
+## 2026-12-06 — SD-20 structural ambiguity and confidence solution completed
+
+**Solution artifact:** `docs/chatgpt/ideas/solutions/sd-20-structural-ambiguity-and-confidence.md`.
+
+**Investigation:** Reviewed PD-20 and its boundaries with PD-00–PD-19, PD-21, PD-22, and the existing SD-10–SD-18 solution architecture. Researched PDF Association guidance on PDF/Tagged PDF and logical structure, W3C reading-order guidance, recent 2026 work on conformal prediction and hallucination-aware selective OCR, and the OmniDocBench document-parsing benchmark.
+
+**Design decisions:**
+- Uncertainty is claim-level and scoped to the smallest affected observation, relation, component, region, page, or cross-page relationship; it propagates only through dependent claims.
+- Direct source observations, visual adjudication, structural source facts, derived API projections, inferred relationships, external references, and review decisions have distinct evidence roles.
+- Correlated API/model outputs are not independent votes. Evidence derivation and dependency must be recorded before combining signals.
+- Alternatives, conflicting evidence, partial support, missing modalities, and non-exhaustive candidate spaces are first-class states; a forced single winner is prohibited when the evidence does not establish one.
+- Qualitative evidence levels are not probability bands. Numeric confidence is permitted only for an explicit claim type and a representative, source-disjoint calibration/evaluation population.
+- Candidate ranking, probability of correctness, acceptance thresholds, completeness, and operational disposition remain distinct.
+- The design defines local uncertainty propagation, partial-structure composition, review packets, risk-aware abstention, and validation metrics for accepted correctness, selective risk/coverage, critical errors, omissions, alternative recall, calibration, and provenance.
+- Conformal prediction and learned confidence models remain optional future techniques, not current requirements.
+- The claim-assessment dispositions are explicitly mapped to Canonical Document Contract v1 §9; existing source disposition and provenance contracts are reused rather than introducing a parallel canonical uncertainty/status model.
+
+**Evidence limitation:** The current seven-page PyMuPDF 2.2 evidence set demonstrates conflicting derived projections and the need to preserve alternatives, but it does not provide adjudicated claim-level labels or a representative calibration corpus. No numeric confidence, thresholds, calibration quality, or measured abstention performance is claimed. The validation plan is designed, not executed.
+
+**Disposition:** SD-20 solution design complete; empirical calibration and source-case qualification remain open. No production implementation or runtime behavior was changed.

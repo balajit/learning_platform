@@ -26,7 +26,11 @@ ALEMBIC = [
 def _run(*args, database_url):
     env = dict(os.environ, DATABASE_URL=database_url)
     completed = subprocess.run(
-        [*ALEMBIC, *args], cwd=ROOT, env=env, capture_output=True, text=True,
+        [*ALEMBIC, *args],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
         timeout=600,
     )
     assert completed.returncode == 0, (
@@ -69,10 +73,20 @@ def _seed_legacy(engine):
                 " :owner, :now)"
             ),
             [
-                {"id": course_owned.hex, "title": "Mechanics",
-                 "description": "d", "owner": 42, "now": now},
-                {"id": course_orphan.hex, "title": "Orphan",
-                 "description": "d", "owner": None, "now": now},
+                {
+                    "id": course_owned.hex,
+                    "title": "Mechanics",
+                    "description": "d",
+                    "owner": 42,
+                    "now": now,
+                },
+                {
+                    "id": course_orphan.hex,
+                    "title": "Orphan",
+                    "description": "d",
+                    "owner": None,
+                    "now": now,
+                },
             ],
         )
         session.execute(
@@ -81,10 +95,20 @@ def _seed_legacy(engine):
                 " VALUES (:id, :source, :title, :owner, :now)"
             ),
             [
-                {"id": doc_owned.hex, "source": "s1",
-                 "title": "Owned Doc", "owner": "owner1", "now": now},
-                {"id": doc_legacy.hex, "source": "s2",
-                 "title": "Legacy Doc", "owner": None, "now": now},
+                {
+                    "id": doc_owned.hex,
+                    "source": "s1",
+                    "title": "Owned Doc",
+                    "owner": "owner1",
+                    "now": now,
+                },
+                {
+                    "id": doc_legacy.hex,
+                    "source": "s2",
+                    "title": "Legacy Doc",
+                    "owner": None,
+                    "now": now,
+                },
             ],
         )
         session.execute(
@@ -101,8 +125,7 @@ def _seed_legacy(engine):
                 " processing_run_id, source, title, source_digest, created_at)"
                 " VALUES (:id, :doc, :run, 's', 't', 'd', :now)"
             ),
-            {"id": snapshot_id.hex, "doc": doc_owned.hex, "run": run_id.hex,
-             "now": now},
+            {"id": snapshot_id.hex, "doc": doc_owned.hex, "run": run_id.hex, "now": now},
         )
         session.execute(
             text(
@@ -117,8 +140,13 @@ def _seed_legacy(engine):
                 " processing_run_id, canonical_source_snapshot_id, selected_at)"
                 " VALUES (:id, :doc, :run, :snap, :now)"
             ),
-            {"id": artifact_id.hex, "doc": doc_owned.hex,
-             "run": run_id.hex, "snap": snapshot_id.hex, "now": now},
+            {
+                "id": artifact_id.hex,
+                "doc": doc_owned.hex,
+                "run": run_id.hex,
+                "snap": snapshot_id.hex,
+                "now": now,
+            },
         )
         session.commit()
     return {
@@ -132,8 +160,6 @@ def _seed_legacy(engine):
 
 def _row_tuples(connection, sql):
     return [tuple(row) for row in connection.execute(text(sql))]
-
-
 
 
 def _seed_legacy_document_process(engine, ids):
@@ -163,6 +189,7 @@ def _seed_legacy_document_process(engine, ids):
         session.commit()
     return process_id
 
+
 def _assert_seeded_authorization_catalog(connection):
     assert connection.execute(text("SELECT count(*) FROM lp_permission")).scalar() == 15
     assert connection.execute(text("SELECT count(*) FROM lp_role")).scalar() == 2
@@ -172,10 +199,7 @@ def _assert_seeded_authorization_catalog(connection):
     instructor_permissions = {
         row[0]
         for row in connection.execute(
-            text(
-                "SELECT permission_key FROM lp_role_permission "
-                "WHERE role_key = 'instructor'"
-            )
+            text("SELECT permission_key FROM lp_role_permission WHERE role_key = 'instructor'")
         )
     }
     assert instructor_permissions == {
@@ -221,8 +245,7 @@ def _assert_legacy_graph(connection, ids):
     run_hex, snap_hex = ids["run"].hex, ids["snapshot"].hex
     assert _row_tuples(
         connection,
-        "SELECT id, document_id, run_sequence, status"
-        " FROM lp_document_processing_run",
+        "SELECT id, document_id, run_sequence, status FROM lp_document_processing_run",
     ) == [(run_hex, doc_owned.hex, 1, "published")]
     assert _row_tuples(
         connection,
@@ -239,8 +262,6 @@ def _assert_legacy_graph(connection, ids):
         " canonical_source_snapshot_id"
         " FROM lp_document_processing_run_artifact",
     ) == [(ids["artifact"].hex, doc_owned.hex, run_hex, snap_hex)]
-
-
 
 
 def _seed_legacy_resource_association(engine, ids):
@@ -298,7 +319,6 @@ def _assert_legacy_resource_association(connection, ids):
     ).one() == (None, None, None)
 
 
-
 def test_lp032_upgrade_downgrade_reupgrade_preserves_legacy_queue_rows(tmp_path):
     database_url = f"sqlite+aiosqlite:///{tmp_path / 'lp032.db'}"
     sync_url = f"sqlite:///{tmp_path / 'lp032.db'}"
@@ -314,15 +334,18 @@ def test_lp032_upgrade_downgrade_reupgrade_preserves_legacy_queue_rows(tmp_path)
     # deliberate destructive boundary that removes the individual-owner field.
     _run("upgrade", "lp028", database_url=database_url)
     with engine.connect() as connection:
-        course_columns = {column["name"] for column in inspect(connection).get_columns("lp_courses")}
+        course_columns = {
+            column["name"] for column in inspect(connection).get_columns("lp_courses")
+        }
         assert {"owner_id", "organization_id"} <= course_columns
         assert _row_tuples(
             connection,
             "SELECT title, owner_id FROM lp_courses ORDER BY title",
         ) == [("Mechanics", 42), ("Orphan", None)]
-        assert connection.execute(
-            text("SELECT version_num FROM alembic_version_lp")
-        ).scalar() == "lp028"
+        assert (
+            connection.execute(text("SELECT version_num FROM alembic_version_lp")).scalar()
+            == "lp028"
+        )
 
     _run("upgrade", "lp031", database_url=database_url)
     ids["process"] = _seed_legacy_document_process(engine, ids)
@@ -330,12 +353,11 @@ def test_lp032_upgrade_downgrade_reupgrade_preserves_legacy_queue_rows(tmp_path)
     with engine.connect() as connection:
         view_definition_before_lp032 = connection.execute(
             text(
-                "SELECT sql FROM sqlite_master "
-                "WHERE type = 'view' AND name = 'v_document_health'"
+                "SELECT sql FROM sqlite_master WHERE type = 'view' AND name = 'v_document_health'"
             )
         ).scalar_one_or_none()
 
-    _run("upgrade", "head", database_url=database_url)
+    _run("upgrade", "lp032", database_url=database_url)
     with engine.connect() as connection:
         assert inspect(connection).has_table("lp_learning_resource")
         assert inspect(connection).has_table("lp_resource_revision")
@@ -351,9 +373,7 @@ def test_lp032_upgrade_downgrade_reupgrade_preserves_legacy_queue_rows(tmp_path)
         } <= process_columns
         process_checks = {
             constraint["name"]
-            for constraint in inspect(connection).get_check_constraints(
-                "lp_document_process"
-            )
+            for constraint in inspect(connection).get_check_constraints("lp_document_process")
         }
         assert {
             "ck_lp_document_process_resource_fields",
@@ -371,9 +391,7 @@ def test_lp032_upgrade_downgrade_reupgrade_preserves_legacy_queue_rows(tmp_path)
         } <= process_foreign_keys
         process_unique = {
             constraint["name"]
-            for constraint in inspect(connection).get_unique_constraints(
-                "lp_document_process"
-            )
+            for constraint in inspect(connection).get_unique_constraints("lp_document_process")
         }
         assert "uq_lp_document_process_resource_idempotency" in process_unique
         process_row = connection.execute(
@@ -398,8 +416,7 @@ def test_lp032_upgrade_downgrade_reupgrade_preserves_legacy_queue_rows(tmp_path)
         assert set(inspect(connection).get_view_names()) >= views_before_lp032
         view_definition_after_lp032 = connection.execute(
             text(
-                "SELECT sql FROM sqlite_master "
-                "WHERE type = 'view' AND name = 'v_document_health'"
+                "SELECT sql FROM sqlite_master WHERE type = 'view' AND name = 'v_document_health'"
             )
         ).scalar_one_or_none()
         assert view_definition_after_lp032 == view_definition_before_lp032
@@ -410,14 +427,29 @@ def test_lp032_upgrade_downgrade_reupgrade_preserves_legacy_queue_rows(tmp_path)
         assert inspect(connection).has_table("lp_external_identity")
         assert inspect(connection).has_table("lp_organization")
         assert inspect(connection).has_table("lp_organization_membership")
-        assert "updated_by_principal_id" in {column["name"] for column in inspect(connection).get_columns("lp_organization")}
-        course_columns = {column["name"] for column in inspect(connection).get_columns("lp_courses")}
+        assert "updated_by_principal_id" in {
+            column["name"] for column in inspect(connection).get_columns("lp_organization")
+        }
+        course_columns = {
+            column["name"] for column in inspect(connection).get_columns("lp_courses")
+        }
         assert "organization_id" in course_columns
         assert "owner_id" not in course_columns
-        assert "organization_id" in {column["name"] for column in inspect(connection).get_columns("lp_learning_resource")}
-        assert "created_by_principal_id" in {column["name"] for column in inspect(connection).get_columns("lp_learning_resource")}
-        association_columns = {column["name"] for column in inspect(connection).get_columns("lp_course_learning_resource")}
-        assert {"organization_id", "created_by_principal_id", "updated_by_principal_id"} <= association_columns
+        assert "organization_id" in {
+            column["name"] for column in inspect(connection).get_columns("lp_learning_resource")
+        }
+        assert "created_by_principal_id" in {
+            column["name"] for column in inspect(connection).get_columns("lp_learning_resource")
+        }
+        association_columns = {
+            column["name"]
+            for column in inspect(connection).get_columns("lp_course_learning_resource")
+        }
+        assert {
+            "organization_id",
+            "created_by_principal_id",
+            "updated_by_principal_id",
+        } <= association_columns
         assert inspect(connection).has_table("lp_permission")
         assert inspect(connection).has_table("lp_role")
         assert inspect(connection).has_table("lp_role_permission")
@@ -425,24 +457,35 @@ def test_lp032_upgrade_downgrade_reupgrade_preserves_legacy_queue_rows(tmp_path)
         assert inspect(connection).has_table("lp_group_membership")
         assert inspect(connection).has_table("lp_group_role_assignment")
         assert inspect(connection).has_table("lp_member_role_assignment")
-        assert "created_by_principal_id" in {column["name"] for column in inspect(connection).get_columns("lp_group")}
-        assert "created_by_principal_id" in {column["name"] for column in inspect(connection).get_columns("lp_group_membership")}
-        assert "updated_by_principal_id" in {column["name"] for column in inspect(connection).get_columns("lp_group_membership")}
+        assert "created_by_principal_id" in {
+            column["name"] for column in inspect(connection).get_columns("lp_group")
+        }
+        assert "created_by_principal_id" in {
+            column["name"] for column in inspect(connection).get_columns("lp_group_membership")
+        }
+        assert "updated_by_principal_id" in {
+            column["name"] for column in inspect(connection).get_columns("lp_group_membership")
+        }
         _assert_legacy_graph(connection, ids)
         _assert_legacy_resource_association(connection, ids)
         _assert_seeded_authorization_catalog(connection)
-        assert connection.execute(
-            text("SELECT count(*) FROM lp_learning_resource")
-        ).scalar() == 1
-        assert connection.execute(
-            text("SELECT count(*) FROM lp_courses WHERE subject IS NULL")
-        ).scalar() == 2
-        assert connection.execute(
-            text("SELECT count(*) FROM lp_courses WHERE organization_id IS NOT NULL")
-        ).scalar() == 0
-        assert connection.execute(
-            text("SELECT version_num FROM alembic_version_lp")
-        ).scalar() == "lp032"
+        assert connection.execute(text("SELECT count(*) FROM lp_learning_resource")).scalar() == 1
+        assert (
+            connection.execute(
+                text("SELECT count(*) FROM lp_courses WHERE subject IS NULL")
+            ).scalar()
+            == 2
+        )
+        assert (
+            connection.execute(
+                text("SELECT count(*) FROM lp_courses WHERE organization_id IS NOT NULL")
+            ).scalar()
+            == 0
+        )
+        assert (
+            connection.execute(text("SELECT version_num FROM alembic_version_lp")).scalar()
+            == "lp032"
+        )
 
     _run("downgrade", "lp013", database_url=database_url)
     with engine.connect() as connection:
@@ -463,16 +506,23 @@ def test_lp032_upgrade_downgrade_reupgrade_preserves_legacy_queue_rows(tmp_path)
         assert not inspect(connection).has_table("lp_group_role_assignment")
         assert not inspect(connection).has_table("lp_member_role_assignment")
         _assert_legacy_graph(connection, ids)
-        course_columns = {column["name"] for column in inspect(connection).get_columns("lp_courses")}
+        course_columns = {
+            column["name"] for column in inspect(connection).get_columns("lp_courses")
+        }
         assert "owner_id" in course_columns
-        assert connection.execute(text("SELECT count(*) FROM lp_courses WHERE owner_id IS NOT NULL")).scalar() == 0
-        assert connection.execute(
-            text("SELECT version_num FROM alembic_version_lp")
-        ).scalar() == "lp013"
+        assert (
+            connection.execute(
+                text("SELECT count(*) FROM lp_courses WHERE owner_id IS NOT NULL")
+            ).scalar()
+            == 0
+        )
+        assert (
+            connection.execute(text("SELECT version_num FROM alembic_version_lp")).scalar()
+            == "lp013"
+        )
         if inspect(connection).has_table("lp_document_process"):
             downgraded_process_columns = {
-                column["name"]
-                for column in inspect(connection).get_columns("lp_document_process")
+                column["name"] for column in inspect(connection).get_columns("lp_document_process")
             }
             assert {
                 "resource_id",
@@ -482,7 +532,7 @@ def test_lp032_upgrade_downgrade_reupgrade_preserves_legacy_queue_rows(tmp_path)
                 "request_fingerprint_sha256",
             }.isdisjoint(downgraded_process_columns)
 
-    _run("upgrade", "head", database_url=database_url)
+    _run("upgrade", "lp032", database_url=database_url)
     with engine.connect() as connection:
         assert inspect(connection).has_table("lp_learning_resource")
         assert inspect(connection).has_table("lp_auth_session")
@@ -492,11 +542,14 @@ def test_lp032_upgrade_downgrade_reupgrade_preserves_legacy_queue_rows(tmp_path)
         assert inspect(connection).has_table("lp_organization")
         assert inspect(connection).has_table("lp_organization_membership")
         _assert_legacy_graph(connection, ids)
-        assert "owner_id" not in {column["name"] for column in inspect(connection).get_columns("lp_courses")}
+        assert "owner_id" not in {
+            column["name"] for column in inspect(connection).get_columns("lp_courses")
+        }
         _assert_seeded_authorization_catalog(connection)
-        assert connection.execute(
-            text("SELECT version_num FROM alembic_version_lp")
-        ).scalar() == "lp032"
+        assert (
+            connection.execute(text("SELECT version_num FROM alembic_version_lp")).scalar()
+            == "lp032"
+        )
         assert connection.execute(text("SELECT count(*) FROM lp_courses")).scalar() == 2
         process_columns = {
             column["name"] for column in inspect(connection).get_columns("lp_document_process")

@@ -10,7 +10,7 @@ footer text (y>735) — all vector-outlined, zero native text.
 
 from pathlib import Path
 
-import fitz
+import pymupdf as fitz
 import pytest
 
 FIX = Path(__file__).parent / "fixtures" / "pdfs"
