@@ -22,7 +22,7 @@ import glob
 import os
 from pathlib import Path
 
-import fitz
+import pymupdf as fitz
 from pydantic import ValidationError
 
 from learning_platform.models.document import DocumentNode

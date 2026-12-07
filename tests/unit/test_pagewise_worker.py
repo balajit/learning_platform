@@ -82,7 +82,7 @@ async def test_prescan_partitions_every_document_page_by_max_pages(
     session_factory,
     tmp_path,
 ) -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.infrastructure.persistence.models.document_process import (
         DocumentProcessRow,

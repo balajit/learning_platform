@@ -12,7 +12,7 @@ import sys
 sys.path.insert(0, "src")
 sys.path.insert(0, "tests/unit")
 
-import fitz  # noqa: E402
+import pymupdf as fitz  # noqa: E402
 from a2_helpers import FIX  # noqa: E402
 
 from learning_platform.pipeline.document.detect import detect_page  # noqa: E402

@@ -42,9 +42,12 @@ async def attach_completed_units(
     from learning_platform.infrastructure.persistence.repositories.processing_run import (
         ProcessingRunRepository,
     )
-    from learning_platform.models.document import CanonicalDocument
+    from learning_platform.models.document import CanonicalDocument, DocumentMetadata
     from learning_platform.models.page_context import PageContext
-    from learning_platform.pipeline.document.structure import _stage_pagewise_run
+    from learning_platform.pipeline.document.structure import (
+        _archive_binding,
+        _stage_pagewise_run,
+    )
     from learning_platform.pipeline.document.units import stabilize_unit_ids
     from learning_platform.pipeline.pagewise.images import hydrate_figures
     from learning_platform.pipeline.pagewise.nodes import pages_from_rows
@@ -67,8 +70,10 @@ async def attach_completed_units(
 
     builder = unit_builder or LearningUnitBuilder()
     all_pages: list[PageContext] = []
+    page_rows: list[object] = []
     for unit in sorted(ready, key=lambda u: u.seq):
         rows = await page_repo.find_by_unit(unit.id)
+        page_rows.extend(rows)
         all_pages.extend(pages_from_rows(rows))
     learning_units = builder.build_pages(all_pages)  # type: ignore[union-attr]
     if not learning_units:
@@ -77,7 +82,20 @@ async def attach_completed_units(
     nodes = [n for p in all_pages for n in p.nodes]
     stabilize_unit_ids(learning_units, document_id)
     title = process.abs_path.rsplit("/", 1)[-1] or process.abs_path
-    document = CanonicalDocument(source=process.abs_path, title=title, nodes=nodes)
+    extraction_binding, archive = _archive_binding(
+        process.abs_path,
+        document_id,
+        page_rows,
+        [],
+    )
+    if extraction_binding is None or archive is None:
+        raise ValueError("Pagewise attach could not establish an ExtractionArchive")
+    document = CanonicalDocument(
+        source=process.abs_path,
+        title=title,
+        metadata=DocumentMetadata(title=title, extraction=extraction_binding),
+        nodes=nodes,
+    )
     document = document.model_copy(update={"id": document_id})
     (
         processing_run_id,
@@ -91,6 +109,7 @@ async def attach_completed_units(
         document_id,
         document,
         learning_units,
+        source_archive_id=archive.archive_id,
     )
     await hydrate_figures(
         session,

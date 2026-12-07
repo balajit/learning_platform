@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 
-import fitz
+import pymupdf as fitz
 
 sys.path.insert(0, "src")
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 
 def _pdf_with_text(path, lines):
-    import fitz
+    import pymupdf as fitz
 
     doc = fitz.open()
     page = doc.new_page(width=612, height=792)
@@ -147,7 +147,7 @@ def test_document_fidelity_report_classifies_missing_canonical_page(tmp_path) ->
 
     pdf = str(tmp_path / "missing.pdf")
     _pdf_with_text(pdf, ["First page."])
-    import fitz
+    import pymupdf as fitz
 
     doc = fitz.open(pdf)
     doc.new_page(width=612, height=792)

@@ -10,7 +10,7 @@ never coordinates.
 import sys
 from pathlib import Path
 
-import fitz
+import pymupdf as fitz
 
 FIX = Path(__file__).parent / "fixtures" / "pdfs"
 ROOT = Path(__file__).parent.parent.parent

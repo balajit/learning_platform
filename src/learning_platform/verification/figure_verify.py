@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import re
 
-import fitz
+import pymupdf as fitz
 
 from learning_platform.pipeline.document.markers import is_glyph_image
 from learning_platform.verification.checks import _fold

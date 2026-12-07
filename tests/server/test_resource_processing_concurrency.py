@@ -49,10 +49,10 @@ async def session_factory():
         current_revision = await connection.scalar(
             text("SELECT version_num FROM alembic_version_lp")
         )
-    if current_revision != "lp032":
+    if current_revision != "lp033":
         raise RuntimeError(
             "PostgreSQL B4 constraint/concurrency tests require the migration-created "
-            f"lp032 schema; found {current_revision!r}"
+            f"lp033 schema; found {current_revision!r}"
         )
     factory = async_sessionmaker(engine, expire_on_commit=False)
     try:
@@ -182,14 +182,14 @@ async def test_concurrent_same_resource_key_returns_one_durable_acceptance(
 
     async with session_factory() as session:
         process_count = await session.scalar(
-            select(func.count()).select_from(DocumentProcessRow).where(
-                DocumentProcessRow.resource_id == resource_id
-            )
+            select(func.count())
+            .select_from(DocumentProcessRow)
+            .where(DocumentProcessRow.resource_id == resource_id)
         )
         run_count = await session.scalar(
-            select(func.count()).select_from(DocumentProcessingRunRow).where(
-                DocumentProcessingRunRow.id == results[0][1]
-            )
+            select(func.count())
+            .select_from(DocumentProcessingRunRow)
+            .where(DocumentProcessingRunRow.id == results[0][1])
         )
         assert process_count == 1
         assert run_count == 1
@@ -228,7 +228,9 @@ async def test_concurrent_distinct_keys_cannot_create_two_active_resource_runs(
 
     async with session_factory() as session:
         active_count = await session.scalar(
-            select(func.count()).select_from(DocumentProcessRow).where(
+            select(func.count())
+            .select_from(DocumentProcessRow)
+            .where(
                 DocumentProcessRow.resource_id == resource_id,
                 DocumentProcessRow.status.in_({"pending", "processing"}),
             )
@@ -323,9 +325,7 @@ async def test_concurrent_same_key_resource_retry_returns_one_new_attempt(
     async with session_factory() as session:
         processes = (
             await session.scalars(
-                select(DocumentProcessRow).where(
-                    DocumentProcessRow.resource_id == resource_id
-                )
+                select(DocumentProcessRow).where(DocumentProcessRow.resource_id == resource_id)
             )
         ).all()
         runs = (
@@ -391,7 +391,9 @@ async def test_concurrent_distinct_resource_retry_keys_allow_only_one_active_att
 
     async with session_factory() as session:
         active_count = await session.scalar(
-            select(func.count()).select_from(DocumentProcessRow).where(
+            select(func.count())
+            .select_from(DocumentProcessRow)
+            .where(
                 DocumentProcessRow.resource_id == resource_id,
                 DocumentProcessRow.status.in_({"pending", "processing"}),
             )
@@ -477,7 +479,11 @@ async def test_concurrent_pollers_claim_one_resource_process(session_factory, tm
         ("request_fingerprint_sha256", None, "ck_lp_document_process_resource_fields"),
         ("resource_operation", "retry", "ck_lp_document_process_resource_operation"),
         ("idempotency_key_sha256", "bad", "ck_lp_document_process_resource_key_digest"),
-        ("request_fingerprint_sha256", "bad", "ck_lp_document_process_resource_fingerprint_digest"),
+        (
+            "request_fingerprint_sha256",
+            "bad",
+            "ck_lp_document_process_resource_fingerprint_digest",
+        ),
         ("resource_id", uuid4(), "fk_lp_document_process_resource_organization"),
     ],
 )

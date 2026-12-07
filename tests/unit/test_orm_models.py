@@ -108,6 +108,7 @@ class TestBase:
             "lp_principal",
             "lp_quiz_questions",
             "lp_resource_revision",
+            "lp_resource_source_upload",
             "lp_reviewer_page_result",
             "lp_reviewer_run",
             "lp_role",
@@ -120,7 +121,7 @@ class TestBase:
         assert table_names == expected
 
     def test_total_table_count(self) -> None:
-        assert len(Base.metadata.tables) == 67
+        assert len(Base.metadata.tables) == 68
 
 
 class TestCourseRow:

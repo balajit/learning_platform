@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
+
 
 def flatten_nodes(nodes: list[dict]) -> list[dict]:
     """Flatten nested node trees to a top-level list (children emptied).
@@ -56,9 +58,12 @@ def pages_from_rows(rows: list) -> list:
     by_page: dict[int, list] = {}
     for prow in sorted(rows, key=lambda r: r.page_no):
         nodes = []
-        for entry in prow.nodes_json or []:
-            if not isinstance(entry, dict) or "content" not in entry:
-                continue
+        entries = [
+            deepcopy(entry)
+            for entry in prow.nodes_json or []
+            if isinstance(entry, dict) and "content" in entry
+        ]
+        for entry in flatten_nodes(entries):
             try:
                 nodes.append(DocumentNode.model_validate(entry))
             except Exception:  # noqa: BLE001 — skip corrupt node dicts

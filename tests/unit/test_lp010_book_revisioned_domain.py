@@ -213,10 +213,10 @@ def _ordered_lp_migrations() -> list[dict[str, object]]:
         if migration["down_revision"] is not None
     }
     heads = set(by_revision) - parent_revisions
-    assert heads == {"lp013"}
+    assert heads == {"lp033"}
 
     descending: list[dict[str, object]] = []
-    current: str | None = "lp013"
+    current: str | None = "lp033"
     while current is not None:
         migration = by_revision[current]
         descending.append(migration)
@@ -329,9 +329,14 @@ def test_full_lp_chain_upgrades_fresh_sqlite_schema_with_core_parent_stubs() -> 
                 index["name"]: index
                 for index in inspector.get_indexes("lp_book_readiness_assessment")
             }
-            assert assessment_indexes["uq_lp_book_readiness_assessment_legacy_plan_key"]["unique"] == 1
             assert (
-                assessment_indexes["uq_lp_book_readiness_assessment_legacy_missing_plan_key"]["unique"]
+                assessment_indexes["uq_lp_book_readiness_assessment_legacy_plan_key"]["unique"]
+                == 1
+            )
+            assert (
+                assessment_indexes["uq_lp_book_readiness_assessment_legacy_missing_plan_key"][
+                    "unique"
+                ]
                 == 1
             )
 

@@ -7,7 +7,7 @@
 - Page-border boxes hug all four edges and are never data.
 """
 
-import fitz
+import pymupdf as fitz
 
 from learning_platform.pipeline.document import tables as tables_mod
 
@@ -396,12 +396,17 @@ def test_table_discovery_budget_is_measured_per_strategy() -> None:
 
     assert regions == []
     assert calls == [
-        {"horizontal_strategy": "lines_strict", "vertical_strategy": "lines_strict"},
+        {
+            "horizontal_strategy": "lines_strict",
+            "vertical_strategy": "lines_strict",
+            "use_layout": False,
+        },
         {
             "vertical_strategy": "text",
             "horizontal_strategy": "text",
             "min_words_vertical": 3,
             "min_words_horizontal": 1,
+            "use_layout": False,
         },
     ]
     assert observations == []

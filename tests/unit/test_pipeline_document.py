@@ -5,7 +5,7 @@ from __future__ import annotations
 
 def _doc_with(lines, width=612.0, height=792.0):
     """lines: (text, size) or ("GAP", points) to force a vertical break."""
-    import fitz
+    import pymupdf as fitz
 
     doc = fitz.open()
     page = doc.new_page(width=width, height=height)
@@ -85,7 +85,7 @@ def test_segment_sub_bullets_leveled() -> None:
 
 
 def test_segment_full_width_title_reads_first() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.segment import segment_page
 
@@ -118,7 +118,7 @@ def test_runner_segments_and_marks_stubs_degraded(tmp_path) -> None:
     """A document with no teachable units is not published as a ready Book."""
     import asyncio
 
-    import fitz
+    import pymupdf as fitz
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
     from learning_platform.infrastructure.persistence.models.base import Base
@@ -130,8 +130,7 @@ def test_runner_segments_and_marks_stubs_degraded(tmp_path) -> None:
     pdf = str(tmp_path / "doc.pdf")
     doc = fitz.open()
     page = doc.new_page(width=612, height=792)
-    page.insert_text((72.0, 72.0), "Pipeline", fontsize=18)
-    page.insert_text((72.0, 110.0), "- first", fontsize=12)
+    page.insert_text((72.0, 72.0), "Page 1", fontsize=12)
     doc.save(pdf)
     doc.close()
 
@@ -153,7 +152,7 @@ def test_runner_segments_and_marks_stubs_degraded(tmp_path) -> None:
             assert summary["units_total"] >= 1
             assert summary["units_complete"] == summary["units_total"]
             assert summary["units_failed"] == 0
-            assert summary["attached"] == 0
+            assert summary["attached"] == 1
             from learning_platform.infrastructure.persistence.repositories.document_units import (
                 DocumentPageRepository,
                 DocumentUnitRepository,
@@ -171,7 +170,12 @@ def test_runner_segments_and_marks_stubs_degraded(tmp_path) -> None:
                 assert row.nodes_json["layout"]["page_no"] == row.page_no
                 assert row.nodes_json["extraction"]["page_number"] == row.page_no
                 assert row.nodes_json["extraction"]["text_blocks"]
+                from sqlalchemy import select
+
                 from learning_platform.core.source_identity import document_id_for_path
+                from learning_platform.infrastructure.persistence.models.book_readiness_assessment import (
+                    BookReadinessAssessmentRow,
+                )
                 from learning_platform.infrastructure.persistence.repositories.document import (
                     DocumentRepository,
                 )
@@ -181,12 +185,21 @@ def test_runner_segments_and_marks_stubs_degraded(tmp_path) -> None:
 
                 doc_id = document_id_for_path(pdf)
                 runs = ProcessingRunRepository(session)
-                assert await runs.find_current_pointer(doc_id) is None
+                pointer = await runs.find_current_pointer(doc_id)
+                assert pointer is not None and pointer.processing_run_id == run_id
                 assert run_id is not None
-                assert (
-                    await DocumentRepository(session).find_source_snapshot_by_run(doc_id, run_id)
-                    is None
+                snapshot = await DocumentRepository(session).find_source_snapshot_by_run(
+                    doc_id, run_id
                 )
+                assert snapshot is not None and snapshot.source_archive_id
+                assessment = await session.scalar(
+                    select(BookReadinessAssessmentRow).where(
+                        BookReadinessAssessmentRow.processing_run_id == run_id
+                    )
+                )
+                assert assessment is not None
+                assert assessment.learning_readiness != "ready"
+                assert assessment.publication_status != "published"
         finally:
             await eng.dispose()
 
@@ -195,14 +208,13 @@ def test_runner_segments_and_marks_stubs_degraded(tmp_path) -> None:
 
 def test_runner_ocr_region_limit_below_exact_and_over(tmp_path, monkeypatch) -> None:
     import asyncio
-    import uuid
 
-    import fitz
+    import pymupdf as fitz
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
     from learning_platform.infrastructure.persistence.models.base import Base
-    from learning_platform.infrastructure.persistence.models.document_process import (
-        DocumentProcessRow,
+    from learning_platform.infrastructure.persistence.repositories.document_process import (
+        DocumentProcessRepository,
     )
     from learning_platform.infrastructure.persistence.repositories.document_units import (
         DocumentPageRepository,
@@ -259,17 +271,13 @@ def test_runner_ocr_region_limit_below_exact_and_over(tmp_path, monkeypatch) -> 
             async with engine.begin() as connection:
                 await connection.run_sync(Base.metadata.create_all)
             factory = async_sessionmaker(engine, expire_on_commit=False)
-            process_id = uuid.uuid4()
             async with factory() as session:
-                session.add(
-                    DocumentProcessRow(
-                        id=process_id,
-                        source="ocr-limit.pdf",
-                        abs_path=pdf,
-                        run_mode="default",
-                    )
+                process = await DocumentProcessRepository(session).create_entry(
+                    source="ocr-limit.pdf",
+                    abs_path=pdf,
                 )
                 await session.commit()
+                process_id = process.id
             await run_pipeline(
                 process_id,
                 pdf,
@@ -305,7 +313,7 @@ def test_runner_ocr_region_limit_below_exact_and_over(tmp_path, monkeypatch) -> 
 
 
 def test_detect_marks_math_and_confirms_grids() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document import detect as det_mod
     from learning_platform.pipeline.document.segment import segment_page
@@ -331,7 +339,7 @@ def test_detect_marks_math_and_confirms_grids() -> None:
 
 
 def test_resolve_attaches_labels_keeps_math() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.detect import detect_page
     from learning_platform.pipeline.document.models import BlockKind
@@ -361,7 +369,7 @@ def test_resolve_attaches_labels_keeps_math() -> None:
 
 
 def test_resolve_merges_wrapped_headings() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.models import BlockKind
     from learning_platform.pipeline.document.resolve import resolve_page
@@ -384,7 +392,7 @@ def test_resolve_merges_wrapped_headings() -> None:
 
 
 def test_resolve_splits_bullet_runs_and_math() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.detect import detect_page
     from learning_platform.pipeline.document.models import BlockKind
@@ -409,7 +417,7 @@ def test_resolve_splits_bullet_runs_and_math() -> None:
 
 
 def test_resolve_drops_margin_page_numbers() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.resolve import resolve_page
     from learning_platform.pipeline.document.segment import segment_page
@@ -428,7 +436,7 @@ def test_resolve_drops_margin_page_numbers() -> None:
 
 
 def test_emit_groups_and_types() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.emit import emit_nodes
     from learning_platform.pipeline.document.resolve import resolve_page
@@ -467,7 +475,7 @@ class _StubOcr:
 
 def _textless_page_with_image(text_lines, width=612.0, height=792.0):
     """Render text in one doc, embed as image in another: no text layer."""
-    import fitz
+    import pymupdf as fitz
 
     src = fitz.open()
     sp = src.new_page(width=width, height=200)
@@ -485,7 +493,7 @@ def _textless_page_with_image(text_lines, width=612.0, height=792.0):
 
 
 def test_ocr_skipped_when_native_text_exists() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.detect import detect_page
     from learning_platform.pipeline.document.segment import segment_page
@@ -559,7 +567,7 @@ def test_ocr_recovers_textless_page() -> None:
 
 
 def test_ocr_two_image_page_resolves_distinct_occurrences_and_resources() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.detect import detect_page
     from learning_platform.pipeline.document.extraction import capture_page
@@ -886,7 +894,7 @@ def test_ocr_admission_refusal_skips_default_factory_and_renderer(monkeypatch) -
 
 
 def test_partial_native_coverage_never_promotes_to_native_only() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.detect import _ocr_textless_pages
     from learning_platform.pipeline.document.models import (
@@ -935,7 +943,7 @@ def test_partial_native_coverage_never_promotes_to_native_only() -> None:
 
 
 def test_complete_and_invalid_native_coverage_follow_decision_table() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.detect import _ocr_textless_pages
     from learning_platform.pipeline.document.models import (
@@ -1025,6 +1033,8 @@ def test_complete_and_invalid_native_coverage_follow_decision_table() -> None:
 def test_live_torch_ocr_smoke() -> None:
     import os
 
+    import pymupdf
+
     if os.environ.get("V3_LIVE_OCR") != "1":
         import pytest
 
@@ -1033,7 +1043,7 @@ def test_live_torch_ocr_smoke() -> None:
 
     doc, page = _textless_page_with_image(["Hello OCR World 123"])
     try:
-        pix = page.get_pixmap(matrix=__import__("fitz").Matrix(2, 2))
+        pix = page.get_pixmap(matrix=pymupdf.Matrix(2, 2))
         lines = TorchRapidOcrProvider().ocr_region(pix.tobytes("png"))
     finally:
         doc.close()
@@ -1053,7 +1063,7 @@ def test_numbered_bullets_require_short_markers() -> None:
 
 
 def test_art_blocks_dedup_near_identical_rects() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.models import BlockKind
     from learning_platform.pipeline.document.segment import segment_page
@@ -1076,7 +1086,7 @@ def test_art_blocks_dedup_near_identical_rects() -> None:
 
 
 def test_long_bold_line_is_heading() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.models import BlockKind
     from learning_platform.pipeline.document.resolve import resolve_page
@@ -1308,7 +1318,7 @@ def test_table_discovery_budget_covers_capture_runner_repair_and_reuse(
     from types import SimpleNamespace
     from uuid import uuid4
 
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document import tables as tables_module
     from learning_platform.pipeline.document.extraction import capture_page
@@ -1499,7 +1509,7 @@ def test_worker_archive_path_preserves_provider_failure_as_non_certified(tmp_pat
 
 
 def test_table_lattice_emits_table_node() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.detect import detect_page
     from learning_platform.pipeline.document.emit import emit_nodes
@@ -1535,7 +1545,7 @@ def test_real_pdf_table_candidate_lineage_reaches_canonical_emission(
     tmp_path,
     monkeypatch,
 ) -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document import tables as tables_module
     from learning_platform.pipeline.document.emit import emit_nodes
@@ -1620,7 +1630,7 @@ def test_pua_bullet_markers() -> None:
 
 
 def test_math_groups_merge_and_gate_on_relation() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.detect import detect_page
     from learning_platform.pipeline.document.models import BlockKind
@@ -1708,7 +1718,7 @@ def test_diagonal_strike_marks_cancellation() -> None:
     short (fractions of the page's own median line height), so rules and
     underlines never qualify.
     """
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.segment import segment_page
 
@@ -2065,7 +2075,7 @@ def test_merge_keeps_wrapped_tail_equation() -> None:
     '= vo + v = d/2' judges by its first real relation (leading dangling
     '=' ignored for the verdict only) instead of demoting to prose.
     """
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.detect import detect_page
     from learning_platform.pipeline.document.models import BlockKind
@@ -2087,7 +2097,7 @@ def test_merge_keeps_wrapped_tail_equation() -> None:
 
 
 def test_emit_list_preserves_sublevels() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.detect import detect_page
     from learning_platform.pipeline.document.emit import emit_nodes
@@ -2113,7 +2123,7 @@ def test_emit_list_preserves_sublevels() -> None:
 
 
 def test_emit_side_by_side_row_and_columns() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.detect import detect_page
     from learning_platform.pipeline.document.emit import emit_nodes
@@ -2148,7 +2158,7 @@ def test_emit_side_by_side_row_and_columns() -> None:
 
 
 def test_emit_stacked_blocks_share_no_row() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.detect import detect_page
     from learning_platform.pipeline.document.emit import emit_nodes
@@ -2491,7 +2501,7 @@ def test_pua_hygiene_symbol_decodes_text_drops() -> None:
 
 
 def test_segment_never_emits_raw_pua() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.emit import emit_nodes
     from learning_platform.pipeline.document.resolve import resolve_page
@@ -2611,7 +2621,7 @@ def test_stub_lines_break_blocks() -> None:
     # canary for cross-document cache pollution (batteries run a fresh
     # subprocess per page for exactly this reason). Production fix, if
     # ever warranted, is keying the cache by document, not silencing this.
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.segment import segment_page
 
@@ -2633,7 +2643,7 @@ def test_stub_lines_break_blocks() -> None:
 
 
 def test_heading_merge_requires_evidence() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.models import BlockKind
     from learning_platform.pipeline.document.resolve import resolve_page
@@ -2654,7 +2664,7 @@ def test_heading_merge_requires_evidence() -> None:
 
 
 def test_identical_headings_dedupe() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.models import BlockKind
     from learning_platform.pipeline.document.resolve import resolve_page
@@ -2689,7 +2699,7 @@ def test_bogus_equations_demoted() -> None:
 
 
 def test_operator_led_line_flagged_math() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.detect import detect_page
     from learning_platform.pipeline.document.segment import segment_page
@@ -2765,7 +2775,7 @@ def test_label_flow_exclusivity_consumes_dupes() -> None:
 
 
 def test_rail_band_dropped() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.resolve import resolve_page
     from learning_platform.pipeline.document.segment import segment_page
@@ -2931,7 +2941,7 @@ def test_chrome_stashed_not_dropped_and_not_emitted() -> None:
     (kept in the canonical layout), and emit_nodes skips them, so served
     nodes start at the title and end at body content.
     """
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.detect import detect_page
     from learning_platform.pipeline.document.emit import emit_nodes
@@ -3074,7 +3084,7 @@ def test_dotted_code_wrap_is_not_a_bullet() -> None:
 
 def test_resolve_splits_term_heads_and_rejoins_code_wraps() -> None:
     """Coordinate + font joins: wraps rejoin, term heads stand alone."""
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.models import BlockKind
     from learning_platform.pipeline.document.resolve import resolve_page
@@ -3106,7 +3116,7 @@ def test_resolve_splits_term_heads_and_rejoins_code_wraps() -> None:
 
 def test_span_color_is_display_only() -> None:
     """Native color populates Span.color and run styles; never gates logic."""
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document import emit as emit_mod
     from learning_platform.pipeline.document.segment import _span_hex_color, segment_page
@@ -3197,7 +3207,7 @@ def test_emit_genuine_stacked_half_stays_fraction() -> None:
 
 def _spans_page_with_rule(text_lines, rule_ys, width=612.0, height=792.0):
     """Synthetic page: text lines plus thin drawn horizontal rules."""
-    import fitz
+    import pymupdf as fitz
 
     doc = fitz.open()
     page = doc.new_page(width=width, height=height)
@@ -4371,7 +4381,7 @@ def test_paragraph_lines_carry_placement() -> None:
 
 
 def _two_page_doc(title_top, body1, body2, title_y=60.0, title_size=18.0):
-    import fitz
+    import pymupdf as fitz
 
     doc = fitz.open()
     for body in (body1, body2):
@@ -4441,7 +4451,7 @@ def test_body_repeats_never_furniture() -> None:
 
 def test_unique_top_title_survives_finalize() -> None:
     """A top-band title with no repeat is kept (single-page safety)."""
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.segment import (
         clear_furniture_cache,
@@ -4467,7 +4477,7 @@ def test_unique_top_title_survives_finalize() -> None:
 
 
 def test_repeating_masthead_matches_normalized_x_across_page_sizes() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.segment import (
         clear_furniture_cache,
@@ -4500,7 +4510,7 @@ def test_repeating_masthead_matches_normalized_x_across_page_sizes() -> None:
 
 def test_section_label_survives_top_band() -> None:
     """A short colon label before dotted entries is content, not furniture."""
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.segment import (
         clear_furniture_cache,
@@ -4613,7 +4623,7 @@ def test_typography_calibration_preserves_source_precision() -> None:
 
 
 def test_segment_page_accepts_doc_units() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.extraction import capture_page
     from learning_platform.pipeline.document.segment import segment_page
@@ -4645,7 +4655,7 @@ def test_segment_page_accepts_doc_units() -> None:
 
 
 def _synth_doc(path, pages):
-    import fitz
+    import pymupdf as fitz
 
     doc = fitz.open()
     for size, nlines in pages:
@@ -4704,7 +4714,7 @@ def test_tree_splits_fused_middle_dots() -> None:
 
 
 def test_measure_document_units_sparse_or_missing() -> None:
-    import fitz
+    import pymupdf as fitz
 
     from learning_platform.pipeline.document.runner import measure_document_units
 
@@ -4727,7 +4737,7 @@ def test_measure_document_units_sparse_or_missing() -> None:
 
 def _rule_probe_page(draw_items):
     """Minimal page double exposing vector items as PyMuPDF shapes."""
-    import fitz
+    import pymupdf as fitz
 
     class _Pt:
         def __init__(self, x, y):

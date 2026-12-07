@@ -78,7 +78,7 @@ class PixelGlyphRecovery:
         if admit is None or anchor is None:
             return None
         try:
-            import fitz
+            import pymupdf as fitz
         except ImportError:
             return None
         try:
