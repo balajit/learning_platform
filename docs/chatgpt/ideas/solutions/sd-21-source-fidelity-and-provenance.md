@@ -258,3 +258,79 @@ PD-21 is satisfied at the design level when Learning Platform can preserve the o
 The smallest sufficient solution is the existing immutable extraction archive and source template, stable source references, existing transformation records, canonical evidence bindings, source dispositions and a focused set of triage checks.
 
 **Keep the student's source material. Keep the evidence needed to explain what happened to it. Do not build a forensic provenance platform around it.**
+
+
+## 11. Adversarial review addendum — PyMuPDF capture and source-reference boundaries
+
+**Review date:** 2026-12-06  
+**Review disposition:** Revised; implementation remains unauthorized.
+
+The preservation model is intentionally small and appropriate for learning material. The key gap to close before implementation is precision about what PyMuPDF actually exposes, which observations are distinct, and what a source reference can honestly locate. The following clarifications supplement §§2–5.
+
+### 11.1 Preserve the original PDF and the initial API observations as different things
+
+There are two related preservation layers:
+
+1. **Original source:** retain the original PDF bytes (or a stable source object) and its digest. This is the ultimate visual/source reference.
+2. **Initial capture evidence:** retain the immutable outputs and capture outcomes actually produced by the one authorized PyMuPDF capture, including the exact API family, parameters/flags, version and coordinate context.
+
+The capture archive is not a byte-for-byte copy of every PDF content-stream operator. PyMuPDF's extracted records are observations exposed by the library. Do not describe them as the complete PDF object graph or as a lossless decoding of every PDF operator. If a later defect requires evidence not exposed by the initial capture, record the gap and use the original PDF for a separately authorized, versioned investigation; do not silently mutate or retroactively redefine the original capture.
+
+### 11.2 PyMuPDF observation families to preserve when included in the capture profile
+
+| API family | Source observation to retain | Important limitation for provenance |
+|---|---|---|
+| `Page.get_text("rawdict")` / TextPage raw-dict | Text blocks, lines, spans and character-level values/geometry/style exposed by the selected flags | Character records are extraction observations, not PDF object IDs; sorting and clipping alter the returned view |
+| `Page.get_texttrace()` | Low-level text trace, character/glyph codes, font/style/geometry and paint sequence | Trace sequence and glyph IDs are extraction-scoped; they are not durable cross-document identities |
+| `Page.get_bboxlog()` | Ordered paint-operation category and bounding box; optional-content layer name where available | Sequence index is meaningful in the corresponding capture/version; it does not identify every underlying PDF object |
+| `Page.get_drawings(extended=True)` | Vector path items, style, bounds, sequence and exposed grouping/clip/layer information | A path is not automatically a semantic figure component or table boundary |
+| `Page.find_tables()` | Table candidates, candidate bounds, rows/cells and extraction results if the capture uses them | Candidate topology is derived interpretation, not immutable source truth |
+| `Page.get_image_info()` | Each displayed image occurrence and its geometry/transform and optional digest/xref data | An occurrence is distinct from its underlying image resource; xref may be unavailable or zero |
+| `Page.get_images(full=True)` / `Document.get_page_images()` | Referenced image resources and referencer information | May include resources not actually displayed; preserve separately from displayed occurrences |
+| `Page.get_fonts()` / `Document.get_page_fonts(full=True)` and `Document.extract_font()` | Referenced font resources, referencers and available extracted font-program bytes/metadata | Resource lists may be supersets of actual uses; font bytes can be unavailable or empty |
+| `Page.get_links()`, `Page.annots()`, `Page.widgets()` | Link, annotation and widget observations, including available destinations, bounds and properties | These are distinct source facets; a page's text extraction does not account for them |
+| `Document.get_toc()`, `Document.get_page_labels()` | Outline entries, destinations and page-label definitions | These are source navigation metadata, not proof of visible heading hierarchy or complete index coverage |
+| `Document.to_json()`, `to_markdown()`, `to_text()`, `to_chunks()` | Exact higher-level derived outputs if used during initial capture | Preserve as derived observations with their configuration/version; never substitute them for lower-level evidence |
+
+The capture profile declares which families were actually collected. This table is not an instruction to call every API or to add a second capture pass. If a family was not collected, the archive must say so; a missing record must not be presented as a captured empty result.
+
+### 11.3 Source references must be honest about locator strength
+
+A stable `SourceReference` is an address within one extraction, not a claim that PyMuPDF returned a permanent PDF object identifier for every element.
+
+- Use native xref/referencer values only for APIs that actually expose them, and retain their scope (document, page, resource, XObject).
+- For character, span, path, image-occurrence or table-candidate observations without native object IDs, use a deterministic extraction-scoped locator based on the captured family and occurrence/sequence context. Retain the original geometry and relevant API sequence/index.
+- Do not use bbox alone as identity: distinct overprinted objects can share or overlap bounds.
+- Do not use a resource xref as the identity of every occurrence that displays that resource.
+- Do not treat a glyph ID as a stable identity outside its font/resource context.
+- Preserve original page number and coordinate basis separately from later logical owner, reading order or relocated region.
+- If the API cannot disambiguate two observations, preserve both with distinct capture occurrence identities where available, or record the locator ambiguity. Do not invent an object address.
+
+### 11.4 Capture configuration and rendering context
+
+For every captured page/family, retain enough context to reproduce the meaning of the observation: PyMuPDF and MuPDF versions; API and output mode; extraction flags; clip/sort options; OCR language and settings if OCR is part of the declared profile; page rotation/CropBox/MediaBox and coordinate transform; optional-content configuration where relevant; and render DPI/colorspace/annotation visibility for visual references.
+
+In particular:
+- `Page.get_text(sort=True)` is a coordinate-based ordering option, not proof of human reading order.
+- `Page.get_pixmap(annots=...)` changes whether annotations appear in the reference render; record the setting rather than treating the render as context-free.
+- Optional-content layers can change visible content. Preserve the effective layer configuration when a render or observation depends on it.
+- Clipping, flags and OCR settings can change what the API returns. An empty result under one configuration is not proof of source absence.
+
+### 11.5 Minimal source-preservation regression cases
+
+The existing §8 test requirements should explicitly cover:
+1. One displayed image resource used multiple times: resource identity remains shared while each placement remains separately addressable.
+2. Referenced-but-not-displayed image/font resources: they are not mislabeled as visible occurrences or actual text uses.
+3. Overprinted/covered text and drawing paths: original observations remain retrievable even if the rendered result obscures them.
+4. Rotated pages, non-default CropBox and clipped extraction: source geometry and coordinate transform survive reload.
+5. Same bbox for distinct observations: source locators do not collapse them.
+6. Text trace glyph/code disagreement with raw-dict Unicode: both captured facts and their API provenance remain available.
+7. TOC, page labels, links, annotations and widgets: non-text navigation/interaction evidence survives independently of text extraction.
+8. Capture warnings, empty outputs, unavailable APIs and page-level failures: outcome is retained and is not rewritten as observed absence.
+9. Serialization/archive reload: exact captured values, source locators, API context, assets and digests remain stable.
+
+**References:** [PyMuPDF Page API](https://pymupdf.readthedocs.io/en/latest/page.html), [TextPage API](https://pymupdf.readthedocs.io/en/latest/textpage.html), [Document API](https://pymupdf.readthedocs.io/en/latest/document.html), [PyMuPDF functions](https://pymupdf.readthedocs.io/en/latest/functions.html), [PyMuPDF change log](https://pymupdf.readthedocs.io/en/latest/changes.html). Documentation checked 2026-12-06; the exact repository-pinned PyMuPDF/MuPDF build and its focused fixtures govern qualification.
+
+### 11.6 Review completion
+
+The source-preservation contract now distinguishes original PDF bytes from PyMuPDF's initial observations, resource identity from page occurrence, and native PDF locators from extraction-scoped locators. This prevents overclaiming that the archive is a complete PDF object graph while preserving a simple, practical path to diagnose content loss.
