@@ -474,7 +474,7 @@ Preserve original character information, geometry, ordering, and source addresse
 | Scope | Assessment of preserved source information and explicit identification of information that cannot be represented, recovered, or established. |
 | Out of scope | Concealing information loss or presenting unsupported reconstruction as complete. |
 | Dependencies | To be identified during investigation. |
-| Status | Not investigated |
+| Status | Solution design complete; real-PDF behavioral qualification remains open |
 
 #### Problem definition
 
