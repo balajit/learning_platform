@@ -514,3 +514,90 @@ Validation is **designed, not executed**. Representative source-case qualificati
 6. Project — [Canonical Document Contract v1](../../designs/canonical-document-contract-v1.md), especially §§5, 7–10 and 21.
 
 API behavior must be verified against the exact PyMuPDF/MuPDF version pinned by this repository. Documentation describes available API concepts, not proof that every field is exposed by the project's capture version.
+
+## 16. Adversarial review amendments — 2026-12-06
+
+The following amendments close pre-implementation gaps in API interpretation, source-item accounting, content-family coverage and student-facing fidelity. They refine the existing typed-contract approach; they do not introduce a generic relationship graph or authorize implementation.
+
+### 16.1 PyMuPDF navigation API semantics and exact capture
+
+The API inventory in §4 is directionally correct but needs the following exact distinctions. Verify every method and field against the pinned PyMuPDF 2.2 / MuPDF 1.28.6 runtime before treating it as an available capture contract.
+
+**Document outline / bookmarks**
+- Use `Document.get_toc(simple=False)` when destination details are required. The returned entries include hierarchy level, title, a page value, and a destination dictionary. The list entry's page value is 1-based; the destination dictionary's `page` for internal GoTo destinations is 0-based. A page value of `-1` indicates no in-document page target (including no destination or an outside-document target); inspect the destination kind and fields rather than guessing which case applies.
+- Preserve the entry order and level exactly. Preserve destination kind, filename/remote target, target page, target point, zoom, named-destination name, xref, and supported appearance/collapse properties when exposed. Do not treat the simplified TOC page field as the complete destination.
+- The outline is a linked hierarchy, not proof of printed TOC content or of the complete semantic section hierarchy. An outline entry without a target remains a useful non-navigable label.
+
+**Page links and annotation inventories**
+- Use `Page.get_links()` or `Page.links()` as the authoritative PyMuPDF page-link enumeration. `Page.links()` is an iterator over the same link dictionaries and can filter by link kind.
+- Do not rely on `Page.annots()` to enumerate link annotations: PyMuPDF exposes links, ordinary annotations and form widgets through separate APIs/iterators. Use `Page.get_links()` for link details, `Page.annots()` for ordinary annotation objects, and `Page.widgets()` for form fields.
+- Where complete source-level accounting of entries in a PDF page's `/Annots` array is required, reconcile the typed iterators with `Page.annot_xrefs()` (and `Page.annot_names()` where useful). The xref/type inventory includes annotation, widget and link entries; it is a cross-check, not a substitute for the typed link dictionaries. Keep link, annotation and widget dispositions separate.
+- Preserve each link's source page, `from` hot-spot rectangle, kind, xref/identity where exposed, original URI or filename, target page, target point and zoom where applicable. A hot-spot rectangle is source geometry; it is not the target geometry.
+- Do not assume every link dictionary has every target field. Fields vary by link kind. Keep absent, empty, malformed, unsupported and unresolved distinct. Never coerce a remote GoTo or launch action into an internal page link or ordinary web URL.
+
+**Page labels and page identity**
+- `Document.get_page_labels()` returns the page-label rule definitions, not the resolved label for every page. `Page.get_label()` returns the resolved label for a page. `Document.get_page_numbers(label)` returns all matching zero-based page indexes; labels are not guaranteed unique. Do not use `only_one=True` unless uniqueness is independently established.
+- Preserve the label definitions and resolved per-page labels separately from physical zero-based page index, source-page identity and student display numbering. A missing label is not permission to synthesize a printed page number.
+
+These APIs were introduced in PyMuPDF versions earlier than the inspected runtime (for example, page-label APIs in 1.18.x and extended drawing observations in 1.22.x); that history does not replace verification of the actual pinned package. The runtime's observed output shape and behavior are authoritative.
+
+### 16.2 Native navigation completeness and malformed-source handling
+
+The source navigation inventory must not depend only on successfully normalized API results. For every page, reconcile:
+1. the `/Annots` entry inventory where available;
+2. link dictionaries returned by `get_links()`;
+3. ordinary annotation objects returned by `annots()`;
+4. widget objects returned by `widgets()`;
+5. document outline entries returned by `get_toc(simple=False)`;
+6. page-label rule definitions and resolved labels.
+
+A discrepancy between these views is itself a capture finding. Preserve the available native locator and failure reason; do not silently omit an object because one high-level accessor could not normalize it. Keep document-level outline inventory independent from page-level link/annotation inventory. A link annotation and its displayed text are two source facets and must not be double-counted as the same terminal text atom.
+
+Add explicit cases for duplicate or repeated link annotations, overlapping link hot spots, links covering image/vector regions, invisible or zero-area hot spots, malformed dictionaries, named destinations that cannot be resolved, target pages outside the captured page set, remote targets, launch actions, empty URI targets, encrypted/restricted documents, and pages whose link inventory is unavailable. Verify that duplicate targets do not cause distinct source annotations to be deduplicated.
+
+### 16.3 Content-family continuity coverage
+
+The current family-specific sections cover paragraphs, tables, figures, equations, headings and notes. Add the following cases to the continuity decision inventory, using the owning reconstruction solution and evidence rather than a universal adjacency heuristic:
+
+- ordered and unordered lists whose items or nested levels cross a page/column boundary;
+- code, pseudocode, command examples and preformatted blocks where indentation and line breaks are meaningful;
+- worked examples, problem statements, solution steps, proofs, definitions, theorems, exercises and answer keys that continue across regions;
+- callouts, sidebars, boxed notes, warnings and marginal annotations that are visually detached from their anchor text;
+- multi-column flow interrupted by a full-width figure/table, including text that resumes in a later column or below the spanning object;
+- a row/cell or long cell content split across pages, and a table fragment that begins/ends mid-row;
+- captions, legends, subfigure labels and equation labels placed on a different region/page from the associated object;
+- repeated running headers/footers and page numbers that resemble content but are page furniture;
+- scanned/OCR pages where reading order, word boundaries or line continuity are uncertain.
+
+For each family, preserve the original page/region fragment boundaries even when a single logical item is established. Do not merge different content families merely because they share geometry or numbering. If the current canonical vocabulary cannot represent the verified logical item with its multiple original locations, record a precise contract gap and preserve the separate fragments until that gap is approved and closed.
+
+### 16.4 Exact source text and transformations at boundaries
+
+Continuity reconstruction must not silently normalize source content:
+- Preserve visible hyphens, soft hyphens, line-end hyphenation, punctuation, whitespace evidence, capitalization, equation labels and list markers in the source observations.
+- Do not remove a line-end hyphen or join a split word merely because the next page begins with a plausible suffix. Distinguish a printed hyphen from a line-break hyphenation candidate and from a Unicode soft hyphen using the captured character evidence and visual source where necessary.
+- If a student-readable logical text view joins or dehyphenates fragments, retain the original fragments and record the exact reversible transformation, its inputs/outputs and supporting evidence under SD-21. The derived display text must not replace the source text.
+- Preserve repeated table headers and page furniture as source observations even if a presentation projection chooses not to repeat them in a compact view. Presentation suppression is not source deletion.
+- Keep page breaks, column breaks and region boundaries available as source-location facts; do not insert invented punctuation, spaces, list markers or continuation labels to make the content appear smoother.
+
+### 16.5 Target resolution and student interaction boundaries
+
+A resolved target must retain both the original PDF destination and the canonical page/location mapping. Mapping is a separate decision from capture:
+- validate target page index bounds against the captured document page inventory;
+- validate any destination point/zoom in the coordinate frame expected by the viewer, applying the documented page transform exactly once;
+- preserve page-only destinations as page-only;
+- distinguish a target outside the captured PDF from an invalid in-range target and from a destination kind unsupported by the viewer;
+- do not execute PDF launch actions, open local file paths, fetch remote documents or auto-open external URIs during extraction;
+- let the student-facing consumer apply its explicit external-navigation policy and present the destination safely;
+- retain a stable referring location so the student can return to the exact source context after navigation.
+
+The student experience is a learning-material reader, not a PDF action executor. Navigation convenience must never alter the canonical content, source order, page identity, source target or unresolved disposition.
+
+### 16.6 Additional qualification gates
+
+Before SD-19 is described as qualified, end-to-end fixtures must include (a) a PDF with nested and untargeted outline items, (b) each supported link kind including malformed/unsupported cases, (c) repeated/non-unique page labels, (d) printed TOC/index content that disagrees with the PDF outline, (e) cross-page cases from each required content family above, and (f) a viewer round-trip that navigates to a verified destination and restores the referring location.
+
+Assertions must compare original source objects and exact text/geometry, not only link counts, page counts, or successful navigation calls. They must verify source-to-canonical binding, all original locations, content preservation, target resolution precision, explicit failure dispositions, serialization/reload and Book/student presentation. The existing seven-page SD-18 corpus and designed SD-19 fixtures do not yet constitute this qualification evidence.
+
+No real-PDF behavioral qualification or student-navigation test is claimed by this amendment.
+
