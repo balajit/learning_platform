@@ -303,3 +303,88 @@ The simplest reliable way to prevent information loss is to preserve the initial
 **The system must never claim “100% complete” because the output looks complete. It may claim completeness only for a declared profile when source coverage, evidence preservation, identity-level accounting, canonical projection and required behavioral qualification all pass. Where evidence is missing or interpretation is unsupported, the honest and useful result is an explicit, source-linked limitation—not silent information loss.**
 
 Validation status is **designed, not executed**. Implementation and real-PDF behavioral qualification remain outstanding.
+
+
+## 14. Adversarial review addendum — PyMuPDF coverage and information-loss accounting
+
+**Review date:** 2026-12-06  
+**Review disposition:** Revised; implementation remains unauthorized.
+
+The existing reconciliation model is sound, but an implementation could still report completeness after collecting only the easiest text/layout outputs. Completeness must be tied to a declared capture profile and the actual PyMuPDF observation families collected. An empty API result, a successful page parse, or a high-level Markdown/JSON output is not a complete inventory.
+
+### 14.1 Capture-profile coverage matrix
+
+For each expected page and each applicable family, record the exact outcome of the initial capture. Use the existing page/facet coverage and outcome contracts; this is a coverage checklist, not a new universal object schema.
+
+| Evidence family | PyMuPDF APIs that may contribute | Completeness trap to prevent |
+|---|---|---|
+| Page/source context | `Document.page_count`, page boxes/rotation/transformation properties, metadata, page labels | A page count does not prove every page was successfully observed; PDF page index and printed page label differ |
+| Text and characters | `Page.get_text("rawdict")`, `Page.get_texttrace()`, TextPage extraction modes | Plain text or Markdown can omit character-level geometry/style and may reorder text |
+| Paint order / visibility | `Page.get_bboxlog()`, `Page.get_texttrace()`, `Page.get_drawings()` sequence information | Text can be hidden, overprinted or clipped; a text record does not prove visible presentation |
+| Tables | `Page.find_tables()`, layout JSON/Markdown where enabled, text and drawing observations | No candidate is not proof of no borderless/irregular table; a candidate is not proof of valid topology |
+| Images | `Page.get_image_info()`, `Page.get_images(full=True)`, `Document.get_page_images()`, image extraction APIs | Referenced resources and displayed occurrences are different inventories; repeated placements must not collapse |
+| Vector graphics | `Page.get_drawings(extended=True)`, drawing-related raw-dict output when enabled | A missing vector block may mean the relevant collection flag/path was not enabled; paths are not semantic diagram objects |
+| Fonts and glyphs | `Page.get_fonts()`, `Document.get_page_fonts(full=True)`, `Document.extract_font()`, `Page.get_texttrace()` | Referenced font resources can be unused; missing font bytes or Unicode mapping does not prove missing visible text |
+| Links/navigation | `Page.get_links()`, `Document.get_toc()`, `Document.get_page_labels()` | Text extraction does not account for links, destinations, outline entries or printed/logical page labels |
+| Annotations/forms | `Page.annots()`, `Page.widgets()`, `Document.get_form_fields()` | Annotation and widget content may be separate from page text and may or may not appear in a render |
+| Embedded/optional content | `Document.embfile_names()` / related embedded-file APIs; `Document.get_layers()`, `get_ocgs()` and page object APIs where relevant | Embedded files and optional-content layers are separate facets; inactive layer content may be absent from the default visible rendering |
+| Higher-level layout views | `Document.to_json()`, `to_markdown()`, `to_text()`, `to_chunks()` | These are derived projections and cannot replace family-specific source inventories or independent validation |
+
+Only families included in the declared learning-material capture profile are mandatory for that profile. However, the profile must be explicit and stable for a run; it cannot be retroactively narrowed because a family was difficult to capture. When the capture profile excludes a family, the exclusion and its reason remain visible. When a family is applicable but unsupported/unavailable, that is not `absent`.
+
+### 14.2 Distinguish resources, occurrences and semantic owners
+
+The inventory rules must preserve these cardinality distinctions:
+
+- **Images:** one image resource may have zero, one or many displayed occurrences. `get_images()` / `get_page_images()` list referenced resources; `get_image_info()` reports displayed image occurrences. Account for the resource and each occurrence under separate family rules.
+- **Fonts:** a page font-resource list may be a superset of actual text uses. Use text spans/traces to account for actual use occurrences; do not count each resource as visible text or infer that a resource is used merely because it is referenced.
+- **Text:** preserve the canonical contract's terminal text atom as the authoritative text accounting unit. Raw-dict character/span/line projections and text-trace records are supporting observations, not extra independent terminal content owners.
+- **Drawings:** distinguish path/paint observations from the semantic components they may support. Multiple path records can compose one diagram component, and one path may have no learning-semantic role.
+- **Navigation and annotations:** account for links, outline items, annotations, widgets and page labels separately from ordinary text content. Do not merge them into text counts.
+- **Tables:** table candidates, topology and cell text are related evidence. Apply the table-specific ownership/cardinality contract; do not count candidate rows/cells and their text projections as duplicate source atoms.
+
+### 14.3 Rules for negative and incomplete results
+
+An empty list is evidence of absence only when the relevant API family was executed successfully with qualified settings and the source profile establishes that the API is capable of detecting the feature in that case.
+
+- Empty `find_tables()`: not evidence that no table exists.
+- Empty `get_images()`: not evidence that no visible image exists if inline images, unsupported display constructs or capture limitations are possible.
+- Empty `get_image_info()`: not proof that no image-like visual content exists; vector drawings and rasterized page content are different families.
+- Empty `get_text()`: not proof that a region contains no text; it may be image-only, clipped, hidden, unsupported or affected by font mapping.
+- Empty `get_page_fonts()`: not proof that visible text has no font resource or that text is absent.
+- Empty TOC/outline: not proof that the document has no logical sections or index-like content.
+- No annotations/widgets: valid absence only after the applicable page inspection completed successfully.
+- Missing API output, raised exception, unsupported format, incomplete page, unavailable font/image buffer or uncollected optional-content layer: record the specific failure/unavailable/unknown state, never `absent`.
+
+The same principle applies to high-level `to_json()`, `to_markdown()` and `to_chunks()`: missing content in a derived projection is a projection gap until source-family evidence establishes whether the content was absent, not observed or lost.
+
+### 14.4 Required completeness tests for PyMuPDF behavior
+
+Extend §9's fixture matrix with these source-backed cases:
+
+1. A referenced image resource that is not displayed, plus a displayed inline image whose xref cannot be resolved.
+2. One image resource displayed multiple times with different transforms, including repeated/overlapping placements.
+3. A referenced-but-unused font and a font used by text; missing/non-embedded font program; Type 3 or outlined lettering where applicable.
+4. Hidden/ignored text, overprinted text, text covered by a later image/path, and text whose visual appearance differs from extracted Unicode.
+5. A borderless table, adjacent tables, a false/zero-cell table candidate, merged cells, and multi-line/rich cell content.
+6. A diagram composed from vector paths, raster images and separate labels, including a label whose association remains unresolved.
+7. A PDF with links, outline entries, page labels, annotations and widgets, verifying that these facets are counted independently of text.
+8. Optional-content layers with content hidden in the default view, plus renders with annotation visibility both enabled and disabled where relevant.
+9. A rotated page and non-default CropBox with clipped text/image extraction, verifying coordinate and coverage declarations.
+10. A page/family API failure and a page that was never captured, verifying that neither becomes an empty successful inventory.
+11. A high-level layout output that omits or changes source content while the lower-level evidence remains present.
+12. Serialization/reload and downstream Book projection, verifying that every final disposition and target remains identity-resolved.
+
+For each test, assert source identity and occurrence-level reconciliation, not just aggregate counts. Independently inspect the original page when visibility, clipping, ordering or semantic ownership is part of the expected result.
+
+### 14.5 Profile-relative certification guard
+
+A completeness result must identify the exact capture profile/version, PyMuPDF/MuPDF build, API families/parameters used, pages successfully observed, and uncollected/failed/unavailable facets. Certification may claim only the facets that the profile actually requires and that have passed the corresponding evidence, projection and behavioral checks.
+
+A profile with text-only capture cannot certify complete preservation of figures, drawings, links, annotations, widgets or other non-text learning information. A profile that collects every listed API still cannot claim semantic correctness without the independent real-PDF qualification required by EC-08/EC-09.
+
+**References:** [PyMuPDF Page API](https://pymupdf.readthedocs.io/en/latest/page.html), [TextPage API](https://pymupdf.readthedocs.io/en/latest/textpage.html), [Document API](https://pymupdf.readthedocs.io/en/latest/document.html), [Functions and paint-order APIs](https://pymupdf.readthedocs.io/en/latest/functions.html), [PyMuPDF change log](https://pymupdf.readthedocs.io/en/latest/changes.html). Documentation checked 2026-12-06; exact pinned-version behavior and the declared capture profile govern qualification.
+
+### 14.6 Review completion
+
+The completeness contract now makes API-family coverage explicit, separates resources from occurrences and semantic ownership, and blocks false absence claims from empty or unavailable API results. It remains deliberately profile-relative and reuses the canonical inventory, disposition and certification mechanisms rather than introducing another completeness engine.
