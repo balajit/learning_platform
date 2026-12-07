@@ -368,6 +368,8 @@ class PdfMapperPmpToCdMapper:
 
             self._map_words(page, page_number, native, diagnostics)
             self._map_raw_characters(page, page_number, native, diagnostics)
+            self._map_text_trace_order(page, page_number, native, diagnostics)
+            self._map_paint_order(page, page_number, native, diagnostics)
             self._map_images(page, page_number, native, diagnostics)
             self._map_links(page, page_number, native, diagnostics)
             self._map_annotations(page, page_number, native, diagnostics)
@@ -495,6 +497,9 @@ class PdfMapperPmpToCdMapper:
                         [list(cell) if cell else None for cell in row]
                         for row in cell_bounds
                     ],
+                    "candidate_row_count": len(cell_bounds),
+                    "candidate_column_counts": [len(row) for row in cell_bounds],
+                    "candidate_cell_order_origin": "pymupdf_table_rows_then_row_cells",
                     "native_text_projection": _safe_payload(extracted),
                     "text_ownership_candidates": ownership_candidates,
                     "topology_status": "native_candidate_not_adjudicated",
@@ -571,6 +576,76 @@ class PdfMapperPmpToCdMapper:
                                 "flags": span_data.get("flags"),
                             },
                         ))
+
+    def _map_text_trace_order(
+        self,
+        page: object,
+        page_number: int,
+        native: list[NativeObjectRecord],
+        diagnostics: list[str],
+    ) -> None:
+        """Preserve text paint-run order separately from extraction/reading order."""
+        getter = _read(page, "get_texttrace")
+        if not callable(getter):
+            return
+        try:
+            traces = _sequence(getter())
+        except Exception as exc:
+            diagnostics.append(f"page {page_number} text-trace capture failed: {type(exc).__name__}")
+            return
+        for index, trace in enumerate(traces):
+            data = _mapping(trace)
+            chars = _sequence(data.get("chars"))
+            native.append(NativeObjectRecord(
+                kind="text_trace_paint_order",
+                page_number=page_number,
+                source_address=_source(self.document_id, page_number, "text_trace", index),
+                bounds=_bounds(data.get("bbox")),
+                payload={
+                    "trace_index": index,
+                    "paint_sequence_number": data.get("seqno"),
+                    "character_observation_count": len(chars),
+                    "font": data.get("font"),
+                    "size": data.get("size"),
+                    "writing_mode": data.get("wmode"),
+                    "direction": _safe_payload(data.get("dir")),
+                },
+                disposition="retained_as_source_observation",
+            ))
+
+    def _map_paint_order(
+        self,
+        page: object,
+        page_number: int,
+        native: list[NativeObjectRecord],
+        diagnostics: list[str],
+    ) -> None:
+        """Preserve bbox-log paint-operation order without treating it as reading order."""
+        getter = _read(page, "get_bboxlog")
+        if not callable(getter):
+            return
+        try:
+            operations = _sequence(getter())
+        except Exception as exc:
+            diagnostics.append(f"page {page_number} paint-order capture failed: {type(exc).__name__}")
+            return
+        for index, operation in enumerate(operations):
+            values = _sequence(operation)
+            object_type = values[0] if values else None
+            bounds = _rect(values[1]) if len(values) > 1 else None
+            layer = values[2] if len(values) > 2 else None
+            native.append(NativeObjectRecord(
+                kind="paint_operation_order",
+                page_number=page_number,
+                source_address=_source(self.document_id, page_number, "paint_operation", index),
+                bounds=_bounds(bounds),
+                payload={
+                    "paint_index": index,
+                    "object_type": object_type,
+                    "layer": layer,
+                },
+                disposition="retained_as_source_observation",
+            ))
 
     def _map_images(self, page: object, page_number: int, native: list[NativeObjectRecord],
                     diagnostics: list[str]) -> None:
