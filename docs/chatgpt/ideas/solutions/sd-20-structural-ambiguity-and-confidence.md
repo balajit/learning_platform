@@ -621,3 +621,62 @@ The existing seven-page PyMuPDF 2.2 evidence set supports the need to preserve c
 
 - **2026-12-06:** Initial solution design. Established claim-level ambiguity, evidence classes and dependency, alternatives, qualitative confidence semantics, calibrated numeric confidence constraints, conflict handling, dependency-local propagation, abstention/review dispositions, lifecycle integration, validation requirements, research basis, and explicit qualification gaps.
 - **2026-12-06:** Reconciled claim-assessment dispositions and the conceptual record with Canonical Document Contract v1 §9–§10; reused existing provenance/disposition contracts rather than introducing a parallel source-status or evidence model.
+
+
+## 17. Adversarial review addendum — PyMuPDF API evidence boundaries
+
+**Review date:** 2026-12-06  
+**Review disposition:** Revised; implementation remains unauthorized.
+
+The design correctly separates source observations, derived candidates, claims, and confidence. The main implementation risk is treating a convenient PyMuPDF result as if it were either an independent source observation or a semantic decision. The following API boundaries are mandatory when applying this design.
+
+### 17.1 API outputs and the claims they can support
+
+| PyMuPDF API / observation | Useful evidence | It does not establish by itself |
+|---|---|---|
+| `Page.get_text("rawdict")` / TextPage raw-dict extraction | Character-level Unicode text, character boxes/origins and span/line/block context | Glyph identity beyond the returned character value, semantic roles, or human reading order |
+| `Page.get_texttrace()` | Low-level text trace, character codes/glyph IDs, font/style/geometry details and paint sequence (`seqno`) | A universally correct Unicode transcription or paragraph/equation semantics |
+| `Page.get_bboxlog()` | Ordered paint-operation bounding boxes and object categories; can expose later paint that overlaps earlier content | Exact object identity, semantic ownership, or a complete content inventory |
+| `Page.get_drawings(extended=True)` | Vector paths, drawing properties, grouping/clip/layer context where exposed | Diagram meaning, connector semantics, or whether a path is a table border |
+| `Page.find_tables()` | Table candidates, candidate boundaries and cell topology | Proof that a candidate is a table, that no borderless table exists when none is returned, or that adjacent candidates should be merged |
+| `Page.get_image_info()` | Image display occurrences and their placement/transform metadata | A complete image-resource inventory or semantic figure grouping |
+| `Page.get_images(full=True)` / `Document.get_page_images()` | Page-referenced image resources and referencer information | Images actually painted on the page; referenced resources can be unused |
+| `Page.get_fonts()` / `Document.get_page_fonts(full=True)` | Referenced font resources and their page/XObject referencers | Actual font-use occurrences; the resource list can be a superset of fonts used |
+| `Page.get_links()`, `Page.annots()`, `Page.widgets()` | Explicit link, annotation and widget records, destinations and bounds where exposed | Completeness of all visible labels or correctness of a relationship inferred from proximity |
+| `Document.get_toc()`, `Document.get_page_labels()` | Source-provided outline entries and page-label definitions | A complete or correct semantic section hierarchy; TOC entries can be missing, stale or incorrectly targeted |
+| `Document.to_json()`, `to_markdown()`, `to_text()`, `to_chunks()` | Convenient higher-level layout, reading-order and content candidates | Independent corroboration of lower-level APIs, lossless source capture, or authoritative canonical structure |
+
+API results derived from a common TextPage, layout engine, display list or shared source feature must be recorded as correlated evidence. Agreement between raw-dict text, Markdown, JSON and chunks is not four independent votes. A new API or output format does not become independent merely because it has a different method name.
+
+### 17.2 Claim-specific API use
+
+- **Character identity:** compare raw-dict character values with `get_texttrace()` glyph/code evidence and the original rendered crop. Keep Unicode value, glyph ID and visual appearance distinct. Do not use a glyph ID as a cross-font character identity.
+- **Visibility and occlusion:** use `get_bboxlog()` paint order and matching `seqno` values from text traces/drawings to identify possible covering or hidden content. Treat overlap as a review signal, not proof that text is invisible or irrelevant.
+- **Tables and layout:** use `find_tables()` and layout outputs to generate candidates; check against source geometry, text ownership, drawing paths and the original page. A no-table result is not negative evidence unless the capture/inspection profile is qualified for that table family.
+- **Figures and diagrams:** distinguish image resources, displayed image occurrences, vector paths and text labels. Proximity and common page location do not establish component ownership.
+- **Navigation:** preserve TOC, page labels and link destinations as source-provided facts, while separately validating destination resolution and visible heading correspondence.
+- **Tagged structure:** where the supported PyMuPDF API surface does not expose the required logical structure or marked-content relationship, record that capability gap. Do not infer that the PDF is untagged or unstructured from the absence of a high-level result; any lower-level xref inspection must be separately qualified and must not be described as a complete tagged-PDF parser.
+
+### 17.3 Additional ambiguity cases
+
+| API-specific case | Required disposition |
+|---|---|
+| Raw text order differs from `sort=True`, Markdown, or `to_chunks()` | Preserve source order and candidate reading orders; PD-02 owns the decision |
+| `get_texttrace()` reports a glyph/code that disagrees with extracted Unicode | Preserve both observations and visual crop; do not silently substitute one |
+| `get_bboxlog()` indicates overlap or later paint | Record possible occlusion and inspect the original render; do not delete covered observations |
+| `find_tables()` returns zero-cell, overlapping or merged candidates | Preserve the candidate anomaly and source geometry; do not promote invalid topology |
+| `get_images()` lists a resource absent from `get_image_info()` | Treat as referenced-but-not-observed-as-displayed, not as a missing visible image |
+| TOC/link target is invalid or points to an unexpected region | Preserve the source link/outline and record the resolution discrepancy |
+| An API is absent, unsupported, errors, or changes between pinned versions | Record unavailable/failed capability and version; do not convert it to observed absence |
+
+### 17.4 Required API qualification
+
+Before an API result is used as a decision signal, qualify its behavior against the exact PyMuPDF/MuPDF version and the relevant source fixture. Record the API name, parameters/flags, coordinate frame, output family, version, warnings/errors and known shared derivation. Test rotated pages, CropBox offsets, clipping, hidden/overprinted text, optional-content layers, nested Form XObjects, repeated image placements, malformed tables and mixed text/vector figures.
+
+The current design's qualitative evidence levels and abstention rules remain unchanged. These API observations refine the evidence available to an owning problem; they do not create a universal confidence score or a second source-of-truth model.
+
+**References:** [Page API](https://pymupdf.readthedocs.io/en/latest/page.html), [TextPage API](https://pymupdf.readthedocs.io/en/latest/textpage.html), [Document API](https://pymupdf.readthedocs.io/en/latest/document.html), [Functions and low-level trace APIs](https://pymupdf.readthedocs.io/en/latest/functions.html), [PyMuPDF change log](https://pymupdf.readthedocs.io/en/latest/changes.html). API documentation was checked 2026-12-06; the repository-pinned version remains the qualification authority.
+
+### 17.5 Review completion
+
+The design now explicitly prevents API-name counting, candidate-to-fact promotion, false negative evidence from empty API results, and conflation of resource inventories with visible occurrences. The review does not claim that every listed API has been exercised against the complete source corpus; that remains version-pinned qualification work.
