@@ -65,18 +65,18 @@ A character record may state what PyMuPDF reported. A glyph correspondence or se
 
 ## 2. PyMuPDF input used by this design
 
-Use the framework's existing extraction capabilities. Do not implement a second PDF text or font parser.
+Use PyMuPDF's existing extraction capabilities. Do not implement a second PDF text or font parser.
 
 | PyMuPDF capability | Use |
 |---|---|
 | `Page.get_text("rawdict", sort=False, flags=...)` | Primary character-level observation. Retains block/line/span hierarchy; each character provides `c`, `origin`, `bbox`, and (in the supported modern API) `synthetic`. The containing span supplies font/size/color/flags and the line supplies `dir` and `wmode`. Preserve the exact flags and output without sorting or normalization as the baseline. |
 | `Page.get_text("dict", sort=False, flags=...)` | Parallel span-level text and formatting view. Use to compare the span string with the ordered character values and retain formatting metadata; it is not a replacement for rawdict. |
 | `Page.get_texttrace()` | Optional, independently preserved diagnostic. It exposes per-character tuples containing Unicode, font-relative glyph ID, origin and bbox, plus span `seqno`, `dir`, `wmode`, `bidi`, `type`, `opacity`, `layer`, font and size. It is not a one-to-one replacement for rawdict: it has no block/line hierarchy and does not synthesize missing spaces. |
-| Original PDF and rendering | Targeted investigation only when framework observations do not answer a material question. |
+| Original PDF and rendering | Targeted investigation only when PyMuPDF observations do not answer a material question. |
 
 PyMuPDF's raw character record reports the character value selected by MuPDF's text extraction, not a complete identity chain from PDF character code through CID and font glyph. The extraction flags matter: the default flag set includes `TEXT_USE_CID_FOR_UNKNOWN_UNICODE`, and `TEXT_PRESERVE_LIGATURES` / `TEXT_PRESERVE_WHITESPACE` affect the returned values. Preserve the actual flag set; do not assume every `c` is an unambiguous Unicode mapping from the PDF. The reader does not reconstruct the PDF character-code/CID/font-glyph chain as a normal processing step.
 
-Framework references:
+PyMuPDF API references:
 - [PyMuPDF TextPage / RAWDICT](https://pymupdf.readthedocs.io/en/latest/textpage.html)
 - [PyMuPDF get_texttrace](https://pymupdf.readthedocs.io/en/latest/functions.html)
 
@@ -88,7 +88,7 @@ The following are reader use cases, not separate PDF-processing engines.
 
 **Why special handling is not needed:** PyMuPDF already extracts ordinary text and provides its character and span structure.
 
-**Required behavior:** Preserve the extracted sequence and source references. Do not add character-level reconstruction or re-tokenization where the framework output is sufficient.
+**Required behavior:** Preserve the extracted sequence and source references. Do not add character-level reconstruction or re-tokenization where PyMuPDF output is sufficient.
 
 **Priority:** Pass-through.
 
@@ -122,7 +122,7 @@ Examples include replacement characters, control values, private-use values, and
 
 **Why special handling is needed:** A visible symbol may be drawn as vector geometry or contained in an image rather than emitted as a text character.
 
-**Required behavior:** Do not fabricate a character record. Preserve or reference the framework's drawing/image evidence and leave reconstruction to the owning graphics, figure, OCR, or mathematical problem.
+**Required behavior:** Do not fabricate a character record. Preserve or reference PyMuPDF drawing/image evidence and leave reconstruction to the owning graphics, figure, OCR, or mathematical problem.
 
 **Priority:** A — do not invent text; detailed graphical reconstruction is outside SD-01.
 
@@ -240,3 +240,4 @@ Use independently inspected PDFs and rendered page regions as expected evidence.
 | Date | Change |
 |---|---|
 | 2026-12-05 | Recreated SD-01 as a reader-focused design. Removed corpus examples, exploratory statistics, generic lifecycle/process descriptions, and PDF-engineering work not required by the initial reader. Retained the original Problem Context and Evidence Boundary section. |
+| 2026-12-06 | Adversarially reviewed PyMuPDF 2.2 character, text-trace, extraction-flag and glyph-evidence behavior; clarified source-preservation and targeted-diagnostic boundaries. |
