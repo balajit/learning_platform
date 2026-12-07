@@ -514,3 +514,28 @@ For every problem definition:
 6. Develop and validate an algorithm only after the evidence and problem boundaries are understood.
 
 **The objective is not to make the parser produce a plausible document. It is to establish how faithfully a parser can reconstruct the source document from the evidence actually available.**
+
+
+### PD-24 — Student-Facing Presentation Fidelity and Safe Degradation
+
+#### 1. Problem identification and scope
+
+| Field | Purpose / Value |
+|---|---|
+| Problem ID | PD-24 |
+| Problem name | Student-Facing Presentation Fidelity and Safe Degradation |
+| Problem statement | Determine how reconstructed PDF content is presented to a student without changing, obscuring, or silently omitting the material supplied by the student. Establish how structured reading, source-page viewing, source navigation, responsive presentation, and explicit fallback work together when reconstruction is incomplete or uncertain. |
+| Scope | Student-facing presentation of reconstructed source material; relationship between structured reading and original page appearance; source-page and region navigation; preservation of supported content, order, layout relationships, tables, equations, figures and captions; responsive reflow that does not change source facts; explicit presentation of incomplete or unsupported regions; separation of source-derived content from future generated learning aids. |
+| Out of scope | PDF extraction algorithms and confidence calibration (PD-00–PD-23); generating or authoring pedagogical content; changing or correcting the student's source material; a general-purpose document authoring, collaboration, or annotation system; pixel-identical rendering across devices. |
+| Dependencies | PD-00–PD-23 for source observations and reconstructed content; Canonical Document Contract v1 for canonical structure and source evidence; student-facing product requirements for concrete interaction and accessibility acceptance criteria. |
+| Status | Solution design complete; student-interface implementation and representative-PDF behavioral qualification remain open |
+
+#### Problem definition
+
+Determine how reconstructed PDF content is presented to a student without changing, obscuring, or silently omitting the material supplied by the student.
+
+Establish how structured reading, source-page viewing, source navigation, responsive presentation, and explicit fallback work together when reconstruction is incomplete or uncertain.
+
+The supplied document remains authoritative. Structured reading is a presentation of reconstructed source content, not a replacement source. When a region cannot be presented reliably in structured form, the student must still be able to study it in the original page view. Future summaries, explanations, flashcards, questions, or other learning aids must remain distinct from source-derived material and must not be inserted into or represented as original document content.
+
+**Solution design:** [SD-24 — Student-Facing, Source-Faithful Document Presentation](solutions/SD-24-student-facing-source-faithful-presentation-20261207.md).
