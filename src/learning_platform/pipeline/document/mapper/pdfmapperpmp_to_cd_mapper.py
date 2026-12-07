@@ -293,6 +293,8 @@ class PdfMapperPmpToCdMapper:
                 nodes.append(node)
 
             self._map_tables(page, page_number, nodes, native, diagnostics)
+            self._map_words(page, page_number, native, diagnostics)
+            self._map_raw_characters(page, page_number, native, diagnostics)
             self._map_images(page, page_number, native, diagnostics)
             self._map_links(page, page_number, nodes, diagnostics)
             self._map_annotations(page, page_number, native, diagnostics)
@@ -368,6 +370,72 @@ class PdfMapperPmpToCdMapper:
                     payload={"error_type": type(exc).__name__},
                     disposition="extraction_failed",
                 ))
+
+    def _map_words(self, page: object, page_number: int, native: list[NativeObjectRecord],
+                   diagnostics: list[str]) -> None:
+        getter = _read(page, "get_text")
+        if not callable(getter):
+            return
+        try:
+            words = _sequence(getter("words"))
+        except Exception as exc:
+            diagnostics.append(f"page {page_number} word inventory failed: {type(exc).__name__}")
+            return
+        for index, word in enumerate(words):
+            values = _sequence(word)
+            if len(values) < 5:
+                continue
+            try:
+                block_no = int(values[5]) if len(values) > 5 else -1
+                line_no = int(values[6]) if len(values) > 6 else -1
+                word_no = int(values[7]) if len(values) > 7 else index
+            except (TypeError, ValueError):
+                block_no = line_no = -1
+                word_no = index
+            native.append(NativeObjectRecord(
+                kind="word",
+                page_number=page_number,
+                source_address=_source(self.document_id, page_number, "word",
+                                       max(block_no, 0), max(line_no, 0), max(word_no, 0)),
+                bounds=_bounds(values[:4]),
+                payload={"text": str(values[4] or ""), "block_index": block_no,
+                         "line_index": line_no, "word_index": word_no},
+            ))
+
+    def _map_raw_characters(self, page: object, page_number: int,
+                            native: list[NativeObjectRecord],
+                            diagnostics: list[str]) -> None:
+        getter = _read(page, "get_text")
+        if not callable(getter):
+            return
+        try:
+            raw = _mapping(getter("rawdict"))
+        except Exception as exc:
+            diagnostics.append(f"page {page_number} character inventory failed: {type(exc).__name__}")
+            return
+        for block_index, block in enumerate(_sequence(raw.get("blocks"))):
+            block_data = _mapping(block)
+            if block_data.get("type", 0) != 0:
+                continue
+            for line_index, line in enumerate(_sequence(block_data.get("lines"))):
+                for span_index, span in enumerate(_sequence(_mapping(line).get("spans"))):
+                    span_data = _mapping(span)
+                    for char_index, character in enumerate(_sequence(span_data.get("chars"))):
+                        char_data = _mapping(character)
+                        native.append(NativeObjectRecord(
+                            kind="character",
+                            page_number=page_number,
+                            source_address=_source(self.document_id, page_number, "character",
+                                                   block_index, line_index, span_index, char_index),
+                            bounds=_bounds(char_data.get("bbox")),
+                            payload={
+                                "character": str(char_data.get("c") or ""),
+                                "origin": _safe_payload(char_data.get("origin")),
+                                "font": span_data.get("font"),
+                                "size": span_data.get("size"),
+                                "flags": span_data.get("flags"),
+                            },
+                        ))
 
     def _map_images(self, page: object, page_number: int, native: list[NativeObjectRecord],
                     diagnostics: list[str]) -> None:
