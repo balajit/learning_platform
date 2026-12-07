@@ -380,3 +380,46 @@ These deferrals do not permit flattening the source figure, losing component ide
 
 - **2026-12-06:** Initial solution design based on PyMuPDF 2.2 / MuPDF 1.28.6 artifacts and the independent fixture descriptions. Established modality-preserving components, evidence-backed grouping, panels/subfigures, embedded text, connector relationships, table/math ownership boundaries, and explicit partial/unresolved composition outcomes.
 - **2026-12-06:** Added graph-data association, distinction between graph-internal data grids and independent tables, non-duplicative output requirements, and explicit evidence/qualification limitations.
+
+
+## 11. Adversarial review — composition fidelity and instructional context
+
+The composition model correctly distinguishes a figure from its component observations. The following requirements make that distinction operational for a learning platform: preserve the student's original visual explanation and its relationship to the surrounding instructional sequence, including when the internal structure is only partly understood.
+
+### 11.1 A composition is an overlay on source evidence, not a replacement
+
+The original page observations remain authoritative. A figure composition is a derived relationship view over those observations; it must not consume, rewrite, or relocate the underlying text, image, drawing, or annotation records. Every component keeps its original page, source address, geometry, sequence, and modality. A component may participate in more than one supported relationship without being duplicated as a new source object.
+
+If a composition cannot be reconstructed completely, preserve the known components and the unresolved membership. Do not drop the entire figure, substitute an empty placeholder, or flatten it into a single opaque image merely because one connector, panel boundary, or label is uncertain.
+
+### 11.2 Preserve visible and pedagogical grouping separately
+
+Distinguish:
+
+- source-visible grouping, established by enclosure, alignment, connector, shared panel structure, or other visual evidence;
+- instructional association, such as a diagram explaining a worked step, example, question, or paragraph;
+- semantic interpretation, such as what a scientific process or physical force means.
+
+The first two may be represented when source evidence supports them. The third must not be invented by the reconstruction. In particular, do not infer scientific correctness, causal direction, or the meaning of a symbol from visual arrangement alone.
+
+### 11.3 Student-facing composition rules
+
+The student view must preserve the original figure's placement in the lesson flow and retain all visible components, labels, legends, arrows, annotations, panels, and meaningful whitespace. Do not reorder panels, move detached labels next to a guessed target, remove repeated symbols, crop a diagram to its largest image, or redraw a cleaner figure as a substitute. Any enhanced or simplified rendering is a separate optional learning aid and must remain distinguishable from the source representation; it is not part of this reconstruction design.
+
+A vector-only chart or diagram must remain presentable even when no raster image exists. A mixed figure must preserve both raster and vector contributions. If a source render is the only faithful complete representation, retain it as the display fallback while keeping all available structured observations and their unresolved states.
+
+### 11.4 Bound shared, overlapping, and reused components
+
+A component can be shared by multiple panels, overlap another component, or be reused by reference. Preserve one source identity and represent the supported many-to-many relationships explicitly. Do not force a tree by cloning shared components or by assigning each component to its nearest panel. When overlapping membership cannot be resolved, preserve both alternatives and the original geometry.
+
+### 11.5 Graph data and table ownership qualification
+
+The graph/data-grid decision added earlier is a presentation projection, not deletion or loss of the source table observations. Preserve the original table/cell evidence, source order, values, missing cells, and cell provenance whether the grid is classified as graph-internal or independently table-owned. Only a supported graph-internal relationship may suppress duplicate standalone table presentation. If classification is partial or conflicting, preserve the grid and both alternatives; do not silently hide it from the student.
+
+### 11.6 Additional qualification cases
+
+Add end-to-end source comparisons for a vector-only diagram, a mixed figure with repeated image placements, shared components across panels, overlapping connectors, detached labels, an incomplete/ambiguous composition, a figure embedded in a worked example, and a chart with both integrated and adjacent independent data tables. Verify component coverage, original placement, reading sequence, and student-visible fidelity, not only component counts or successful serialization.
+
+## 12. Change history
+
+- **2026-12-06:** Adversarial review clarified composition as a non-destructive overlay, separated visible grouping from instructional association and semantic interpretation, strengthened student-view fidelity, and made graph/table ambiguity non-destructive.
