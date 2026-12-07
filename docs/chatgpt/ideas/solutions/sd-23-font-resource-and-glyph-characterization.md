@@ -69,11 +69,11 @@ A font resource can be shared across pages or referenced indirectly. The same re
 
 ## 4. PyMuPDF evidence characterization
 
-The following describes relevant documented API behavior as a design input. Exact availability and output must be verified against the project's pinned PyMuPDF/MuPDF version and the existing capture implementation before any production change. Documentation for PyMuPDF 2.2 is not proof that every field exists in every earlier release.
+The repository currently declares `pymupdf>=2.2,<2.3` and `uv.lock` resolves PyMuPDF `2.2`. The API inventory below is therefore written against the pinned 2.2 line. Confirm the installed runtime's exact PyMuPDF and MuPDF versions from the extraction manifest before relying on a field. Do not use documentation for a different release as proof of availability; retain runtime capability checks and explicit unsupported/failed coverage.
 
 ### 4.1 Page font resource inventory
 
-The PDF-specific page-font inventory exposes resource-level information such as:
+Use `Document.get_page_fonts(page_number_zero_based, full=True)` or the `Page.get_fonts(full=True)` wrapper for the PDF-specific page-font inventory. The full form includes the referencer xref. Each returned tuple contains `(xref, ext, type, basefont, name, encoding, referencer)` in the documented API. The inventory exposes resource-level information such as:
 - font object xref;
 - file extension/type;
 - PDF base font name;
@@ -87,7 +87,7 @@ Resource names and font names returned through different extraction APIs may dif
 
 ### 4.2 Font program extraction
 
-The font extraction API can return font metadata and bytes for extractable embedded programs. It can also return an empty content buffer for fonts that are not embedded or are not extractable through that API. Type 3 and base fonts are important examples where a conventional font binary is not returned.
+Use `Document.extract_font(xref)` for a resource xref obtained from the PDF font inventory. The documented result contains a basename, extension, font type and font bytes. The font extraction API can return font metadata and bytes for extractable embedded programs. It can also return an empty content buffer for fonts that are not embedded or are not extractable through that API. Type 3 and base fonts are important examples where a conventional font binary is not returned.
 
 An empty buffer is not evidence that the source uses no font, nor that the text is missing. It is an explicit resource/program availability condition.
 
@@ -101,7 +101,7 @@ The extracted basename is descriptive metadata, not a safe or authoritative file
 
 ### 4.3 Text span and character observations
 
-Text extraction in structured and raw forms can expose useful presentation evidence at span/character level, including where supported:
+Use `Page.get_text("dict")` / `Page.get_text("rawdict")` for the block-line-span hierarchy and `Page.get_texttrace()` for lower-level paint/text trace evidence. Structured/raw extraction can expose useful presentation evidence at span/character level, including where supported:
 - font name and font size;
 - font flags such as bold, italic, serif and monospaced hints;
 - character flags such as underline, strikeout, filled, stroked and clipped;
@@ -112,7 +112,7 @@ Text extraction in structured and raw forms can expose useful presentation evide
 - character origin/baseline;
 - per-character Unicode value.
 
-The low-level text trace can additionally expose a font-dependent glyph ID for each character observation, text rendering type, line width, paint sequence number and optional-content layer. This is valuable for relating text appearance to other page paint operations and detecting possible occlusion.
+The low-level text trace can additionally expose a font-dependent glyph ID for each character observation, text rendering type, line width, paint sequence number and optional-content layer. The trace character tuple includes the provider's Unicode value, glyph ID, origin and bbox; trace span fields include font/style and paint context. This is valuable for relating text appearance to other page paint operations and detecting possible occlusion. It is not a raw PDF content-stream decoder: it does not by itself expose every original character code, CID, Encoding CMap, ToUnicode CMap entry, text-showing operator or exact PDF font resource xref.
 
 Important limitations:
 - a glyph ID is meaningful only in the context of its font program/resource;
@@ -127,7 +127,7 @@ Capture must preserve the values actually returned, their source location, provi
 
 ### 4.4 Font metrics and glyph utilities
 
-Font-level information can include glyph count, glyph names, glyph advances, glyph bounding boxes, supported Unicode code points, ascender/descender and general font flags.
+PyMuPDF's `Font` abstraction exposes font-level information such as glyph count, glyph names, glyph advances, glyph bounding boxes, supported Unicode code points, ascender/descender and general font flags. These are MuPDF font-object utilities, not a direct API for interrogating the exact PDF page resource or recovering its original encoding/CMap.
 
 These utilities are useful for characterization and consistency checks. They do not prove that a particular PDF text occurrence used the same in-memory font object or that its placement can be reconstructed from font metrics alone. The PyMuPDF Font abstraction is a MuPDF font object and is not itself a complete record of the PDF page's font resource use.
 
@@ -402,6 +402,123 @@ The minimum defensible approach is to keep font resources, font programs, mappin
 
 Validation is **designed, not executed**. Pinned-version API characterization, representative real-PDF qualification and student-presentation behavioral validation remain open.
  
+
+## 13. Adversarial review findings and implementation clarifications
+
+This section records the adversarial review against the repository state on 2026-12-06. It distinguishes the intended solution from capabilities that exist today. The review is not evidence that any new capture or presentation behavior has been implemented or qualified.
+
+### 13.1 Current implementation gap: the font evidence path is not captured yet
+
+The current extraction path in `src/learning_platform/pipeline/document/extraction/capture.py` captures `Page.get_text("rawdict")`, `Page.get_text("dict")`, words, images, drawings, links, annotations and widgets. It constructs `RawCharacter` and `TextRunAtom` observations. The current models retain text, raw/normalized/display text, font name, size, span/character geometry, direction, flags, color, character flags, alpha, ascender and descender.
+
+The current capture path does **not** call or persist:
+- `Page.get_fonts(full=True)` / `Document.get_page_fonts(..., full=True)` for the font resource inventory;
+- `Page.get_texttrace()` for glyph IDs and the additional paint/trace evidence;
+- `Document.extract_font(xref)` for extractable embedded font-program bytes;
+- a source-backed mapping inventory for Encoding/CMap, ToUnicode, CID or original PDF character-code evidence.
+
+The current `RawCharacter` has no glyph-ID field. The current `TextRunAtom` has no font-resource reference or glyph trace collection. A font name on a text span is not an adequate substitute for those missing relationships. The current capture's rendering metadata is also a selected subset of span properties, not a complete raw text-trace record.
+
+**Required design consequence:** treat these as explicit capability gaps to close in the approved implementation increment. Do not describe the current archive as already containing the PD-23 font-resource, glyph-ID or font-program evidence. Until implemented, report the facet as unsupported/not captured (or failed when an attempted capture fails), not as observed and complete. The existing text and geometry observations remain useful and must not be discarded while this gap is closed.
+
+### 13.2 Current archive asset boundary: font programs need an explicit archive path
+
+The existing `ArchiveAsset` and `AssetReference` abstractions provide a suitable starting point for content-addressed binary assets. However, the current `build_extraction_archive()` externalization logic only processes `RawImageResource` payloads and the current media-type helper is image-specific. It does not currently externalize font-program bytes.
+
+**Required design consequence:** extend the existing archive asset mechanism for font-program payloads; do not claim that font bytes are already archived and do not create a parallel font asset store. The extension must:
+- retain a typed relationship from each font-program asset to the exact source-scoped font-resource observation;
+- store bytes outside canonical content nodes and outside repeated per-character records;
+- calculate and verify SHA-256 and byte size on write and reload;
+- deduplicate identical payload bytes by digest without merging distinct PDF font-resource identities;
+- retain original resource metadata and explicit unavailable/not-extractable outcomes when there are no bytes;
+- enforce configured per-resource and aggregate byte/count limits before retaining payloads;
+- preserve archive determinism, immutable-write behavior and backward compatibility for existing image assets.
+
+A digest identifies bytes, not a font resource, font family, license or rendering equivalence. Do not use a digest match to collapse source resource identity or occurrence relationships.
+
+### 13.3 Font-resource-to-text-use association is a real unresolved seam
+
+The page font inventory is a resource inventory and may be a superset of actual use. Its referencer xref can help identify a page or Form XObject resource context, but it is not a per-glyph font-resource identifier. Text extraction and text trace expose font names and glyph IDs, but a name-only join is not proof of the PDF resource association. Subset-prefix differences and font-name lookup behavior make that join especially unsafe.
+
+**Required design consequence:** record resource inventory and text/glyph-use inventory independently until a direct, source-backed association can be established. Association states must distinguish at least `resolved`, `unresolved`, `not captured`, and `not applicable`. If multiple resource candidates remain, retain the candidates and ambiguity rather than selecting one by name. A later low-level content-stream/CMap investigation is justified only by a concrete fixture whose required learning content cannot otherwise be preserved. Do not build a general PDF parser as part of this increment.
+
+### 13.4 Preserve source Unicode before compatibility normalization or decoding
+
+The existing extraction helper applies NFKC normalization and may apply font-specific or private-use decoding to produce a display selection. It retains `raw_text` and records transformations, which is valuable, but the display value can differ materially from the source Unicode sequence. Compatibility normalization can change superscript/subscript characters, mathematical alphanumeric symbols, ligatures, Roman numerals, enclosed forms and other characters that may carry meaning in learning material. Private-use cleanup can remove values that are not understood.
+
+**Required design consequence:**
+- The exact provider-returned Unicode sequence remains immutable source evidence.
+- A normalized or decoded value is a derived alternative with its own transformation and mapping status; it never overwrites or substitutes for the raw value in the archive.
+- Do not treat NFKC as a universally safe canonical text representation. Choose normalization per demonstrated need and preserve distinctions required by mathematics, chemistry, physics, language, units and symbol vocabulary.
+- Never silently remove an unknown private-use value, U+FFFD, or other unmapped character from the only student-visible representation. Preserve its source position and unresolved status; use the source page/crop as a visual aid when the text cannot yet be rendered reliably.
+- A known font-specific mapping must identify the exact mapping rule and source evidence. A font-name heuristic or visual guess is not sufficient proof.
+- Tests must compare raw source sequence, derived text, and final student-visible content separately.
+
+The student-facing view should prefer readable, accessible text when its meaning is established. When it is not established, retain the unresolved mark and source reference rather than presenting a plausible but incorrect substitute.
+
+### 13.5 Trace capture and version-specific behavior must be qualified
+
+The project resolves PyMuPDF 2.2 in `uv.lock`, while the current capture path does not call `get_texttrace()`. The trace and rawdict are complementary: rawdict supplies the text hierarchy and per-character Unicode/geometry; text trace supplies low-level glyph IDs and paint-order evidence, but does not reproduce the complete TextPage hierarchy. The trace's character sequence does not insert extraction-generated spaces and must not be treated as a ready-made paragraph or reading-order result.
+
+**Required design consequence:** capture trace observations as a separate evidence facet and reconcile them to rawdict observations only with explicit, testable source-position/geometry/order rules. Do not replace rawdict with text trace or concatenate the two as duplicate characters. Preserve their provider version, page, coordinate system, trace/span/character indices and raw returned values. Exercise rotated/vertical text, bidirectional text, repeated glyphs, spaces, clipped/transparent text, overlapping later paint, optional-content layers and multi-line spans where trace characters can share a span despite differing origins.
+
+Use the exact locked PyMuPDF 2.2 runtime for the first implementation qualification. If the supported dependency range is widened later, qualify each supported version or explicitly gate unavailable fields. Do not infer API availability from a latest-documentation page alone.
+
+### 13.6 Rendering is a source reference, not a font reconstruction shortcut
+
+The original PDF page rendering is the visual authority for what the student supplied. A browser fallback font, a reconstructed glyph outline or a style token is not the source rendering. The original PDF must remain retrievable by its source identity and digest for the lifetime required by the learning material and its provenance. A page render or crop is a derived QA/presentation asset and must record its source PDF digest, page number, rendering engine/version, matrix or DPI, colorspace, alpha/background and annotation/optional-content settings.
+
+Do not render and store every page again merely to create a second copy of the source. Prefer rendering from the retained original PDF when needed; persist selected page/crop assets only when they serve a concrete student or review need. If the original PDF is not retained or cannot be retrieved, report that limitation explicitly; a digest alone cannot recreate it.
+
+### 13.7 Font embedding, licensing and safe handling
+
+Embedded font bytes are source evidence, not automatically redistributable web fonts. The capture/archive path may preserve source bytes for internal fidelity and audit subject to the platform's source-retention and security rules, but student delivery must separately establish embedding permissions and applicable license restrictions. Never serve an extracted font binary to a browser solely because it was embedded in the PDF.
+
+Treat font files as untrusted input. Do not install them into the host OS, register them globally, execute font tooling without resource limits, or trust embedded filenames as paths. Any later inspection or browser-serving pipeline must be sandboxed, bounded and permission-aware. If safe/authorized use is not established, use an available fallback and retain the source-render reference; do not alter source text.
+
+### 13.8 Learning-material-specific acceptance cases
+
+The fixture list in §9.3 is broad but needs explicit assertions for cases where typographic differences change the taught content. Include independently reviewed examples of:
+- vector notation versus scalar notation, including arrow/bold-italic conventions;
+- superscript/subscript in powers, indices, isotopes, chemical formulae and units;
+- Greek letters and visually similar Latin/Greek symbols;
+- minus sign, hyphen, en/em dash, multiplication dot/cross and decimal punctuation;
+- prime, double-prime, degree, delta, phi, theta, mu and other symbols used in equations;
+- ligatures and multi-character glyphs without losing the original character sequence;
+- font-specific symbol encodings and private-use values, including unknown mappings;
+- bold/italic/underline/color distinctions that carry instructional meaning;
+- labels and values embedded in tables, diagrams and figure annotations;
+- text that is present in extraction but visually hidden/occluded, and visible lettering that is outlines or raster images rather than extractable text.
+
+For every such fixture, expected source text and intended learning interpretation must be reviewed independently. Do not silently correct apparent source errors. Preserve the source value, and if an editorial correction is later offered, present it as a separate, clearly identified learning aid rather than a mutation of the source.
+
+### 13.9 Revised implementation sequence and release gates
+
+1. **Baseline and compatibility:** record the actual PyMuPDF/MuPDF runtime; add API characterization tests for the exact locked version without changing the source PDF.
+2. **Capture:** add page font-resource inventory, font-use/glyph trace and explicit coverage outcomes while preserving existing rawdict/dict/word evidence.
+3. **Association:** establish only demonstrable resource/use relationships; retain unresolved associations without name-based guessing.
+4. **Font assets:** extend the existing archive asset mechanism with bounded font-program extraction, content digest verification and reload tests.
+5. **Projection:** retain source text and map only verified, meaningful typographic distinctions into existing canonical styled content. Keep source paint/geometry evidence separate from semantic role.
+6. **Student presentation:** validate fallback, symbol coverage, accessibility and source-reference behavior in the actual student rendering path.
+7. **Qualification:** run real-PDF workflow and end-to-end tests with independently reviewed expectations, including persistence/reload and Book/student consumption where in scope.
+
+Do not claim SD-23 complete for implementation readiness merely because metadata fields or unit tests exist. The relevant facet must pass EC-08/EC-09 behavioral qualification. Until then, the implementation must expose the gap and preserve source evidence rather than silently degrading the student's material.
+
+### 13.10 Review disposition
+
+| Finding | Disposition |
+|---|---|
+| Font resource inventory, text trace and font program extraction are not present in current capture | Added explicit capture gap and required bounded implementation sequence |
+| Existing archive asset builder externalizes images only | Added explicit requirement to extend the existing content-addressed archive asset path |
+| Font name does not prove resource-to-use association | Added unresolved association state and prohibition on name-only joins |
+| Raw Unicode can be transformed by NFKC/private-use/font-specific decoding | Added source-first and no-silent-loss rules for student-facing content |
+| Trace/rawdict APIs are complementary and version-sensitive | Added pinned 2.2 API characterization and evidence reconciliation requirements |
+| Source render cannot be regenerated from a digest alone | Added original-PDF retention/retrieval requirement and derived-render provenance |
+| Embedded fonts may have licensing/security restrictions | Added separation of source retention from browser delivery and safe handling requirements |
+| Typography can encode scientific and mathematical meaning | Added domain-specific fixture and behavioral assertions |
+
+**Review outcome:** SD-23 is revised to close the identified design omissions. The design remains unimplemented and unqualified until the stated capture, archive, association, student-presentation and EC-08/EC-09 gates are executed.
+
 ## References
 
 1. PyMuPDF — [Document.get_page_fonts()](https://pymupdf.readthedocs.io/en/latest/document.html#get-page-fonts) and [Document.extract_font()](https://pymupdf.readthedocs.io/en/latest/document.html#extract-font): resource inventory, referencer information and font program availability.
