@@ -296,3 +296,52 @@ These deferrals do not permit dropping captured observations, collapsing repeate
 ## 9. Change history
 
 - **2026-12-06:** Initial solution design based on the PyMuPDF 2.2 / MuPDF 1.28.6 focused and full exploration artifacts for seven source pages. Established occurrence/resource separation, xref-zero handling, vector-only and mixed region support, duplicate-placement safeguards, component-preserving geometry, and explicit treatment of mask/conversion failures.
+
+
+## 10. Adversarial review — visibility, source coverage, and learning presentation
+
+The following clarifications close gaps found when testing the design against the complete student-facing objective: retain the original instructional material and its visual relationships. This is source reconstruction, not document redrafting or semantic figure interpretation.
+
+### 10.1 Distinguish resource presence, occurrence, paint, and visible contribution
+
+An occurrence record establishes a placement observation, not necessarily that the complete occurrence is visible in the final page appearance. A placement may be clipped, partly outside the page, covered by later paint, constrained by a transparency group, or affected by optional-content/layer state. Preserve these as separate facts:
+
+- resource exists;
+- occurrence/placement exists;
+- corresponding paint event is or is not correlated;
+- visible extent after applicable clipping, occlusion, and page bounds;
+- appearance in the selected source/rendering state.
+
+Do not discard an occurrence because its visible area is small or zero in one rendering state. Retain the source record and explain the visibility outcome. Conversely, do not present the full occurrence bbox as though all of it were visibly painted.
+
+### 10.2 Keep candidate geometry honest
+
+The axis-aligned bbox and a union envelope are convenient spatial indexes, not exact figure outlines. For rotated, skewed, clipped, partially off-page, or discontiguous content, retain the original component geometry and transforms and record the visible/rendered extent separately. A region envelope must never cause blank gaps or unrelated material inside the envelope to be treated as figure content.
+
+Where a figure includes a detached key, legend, callout, or label, preserve it as a separate candidate component until SD-15/SD-16 establish its relationship. Do not enlarge the region merely to make a visually tidy rectangle.
+
+### 10.3 Page paint and optional-content context
+
+Capture the relevant page paint sequence and layer/optional-content context exposed by the source APIs. A layer-disabled rendering and a layer-enabled rendering may differ; do not treat one selected render as the only source truth. If the capture does not establish the active optional-content state or the visibility of a component, mark that facet unknown rather than silently omitting it.
+
+Page.get_bboxlog() is corroborating paint-order/bbox evidence. It does not provide the full clipping, occlusion, or semantic membership explanation. Reconcile it with occurrence and drawing observations and retain unmatched events.
+
+### 10.4 Student-facing preservation rule
+
+The learning projection must retain the source figure at its original instructional position and preserve the relationship to the surrounding explanation, worked example, question, table, and page sequence. Region identification must not:
+
+- replace a source figure with a generated interpretation;
+- detach a diagram from the sentence or exercise that explains it;
+- crop away labels, arrows, legends, or visual context merely to obtain a tighter image;
+- reorder components to create a cleaner presentation;
+- hide a component because its role or membership is unresolved.
+
+An unresolved candidate remains available with its source context. The student-facing view may disclose that reconstruction is incomplete, but must not fabricate a replacement.
+
+### 10.5 Additional qualification cases
+
+Add explicit fixtures/assertions for clipped and partly occluded images, occurrences outside page bounds, optional-content/layer variants, rotated/skewed placements, discontiguous figure components with detached legends, and a graphic embedded within a table cell or worked exercise. Compare the reconstructed student view with the original page render and verify that all source observations remain traceable even when not displayed as standalone figure regions.
+
+## 11. Change history
+
+- **2026-12-06:** Adversarial review added explicit occurrence-versus-visible-paint distinctions, clipping/occlusion/layer-state handling, honest geometry for discontiguous regions, and student-facing source-context preservation requirements.
