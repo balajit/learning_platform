@@ -2,7 +2,7 @@
 
 > **Solution Design — adversarially reviewed 2026-12-06**
 >
-> This SD defines the reader behavior needed to preserve text grouping and continuity beyond the selected document framework's native output. It does not define a tokenizer, language parser, or general-purpose text-layout engine.
+> This SD defines the reader behavior needed to preserve text grouping and continuity beyond PyMuPDF's native extraction and layout output. It does not define a tokenizer, language parser, or general-purpose text-layout engine.
 
 ## Design status
 
@@ -22,17 +22,17 @@ PyMuPDF 2.2 provides direct text observations through `Page.get_text("dict"/"raw
 
 A visual gap is evidence, not proof of a word or paragraph boundary. Likewise, adjacent extraction elements are not necessarily continuous text.
 
-## 2. Framework input used by this design
+## 2. PyMuPDF input used by this design
 
 Use `Page.get_text("rawdict", sort=False)` and `Page.get_text("dict", sort=False)` for the direct block/line/span hierarchy and character/span values. `Page.get_text("words", sort=False)` is a supplementary word-and-bbox view, not a full-fidelity text source. Use PyMuPDF 2.2 layout JSON/Markdown output as a separate grouping hypothesis where useful. Do not rebuild ordinary grouping when the layout result is supported by source observations; do not mistake a layout label for proof of semantic grouping.
 
 ## 3. Required handling
 
-### UC-01 — Framework provides ordinary word and paragraph grouping
+### UC-01 — PyMuPDF provides usable ordinary text grouping
 
 **Why special handling is not needed:** The direct TextPage hierarchy and/or PyMuPDF layout output already supplies a grouping that is supported by the source page.
 
-**Required behavior:** Preserve the grouping and sequence with source references. Do not re-tokenize or reconstruct spaces from coordinates when the framework output is sufficient.
+**Required behavior:** Preserve the grouping and sequence with source references. Do not re-tokenize or reconstruct spaces from coordinates when PyMuPDF output is sufficient.
 
 **Priority:** A — pass-through.
 
@@ -40,7 +40,7 @@ Use `Page.get_text("rawdict", sort=False)` and `Page.get_text("dict", sort=False
 
 **Why special handling is needed:** A word or sentence may be represented by multiple spans or lines because of formatting, line wrapping, or provider segmentation.
 
-**Required behavior:** Preserve the source elements and use framework grouping/continuation relationships where available. Join elements only when the framework or corroborating source evidence establishes continuity. Keep the original segmentation traceable.
+**Required behavior:** Preserve the source elements and use PyMuPDF's observed grouping and layout-derived continuation relationships where available. Join elements only when PyMuPDF layout output or corroborating source evidence establishes continuity. Keep the original segmentation traceable.
 
 **Priority:** A — prevent accidental loss of continuity.
 
@@ -48,7 +48,7 @@ Use `Page.get_text("rawdict", sort=False)` and `Page.get_text("dict", sort=False
 
 **Why special handling is needed:** Typography, justification, columns, inline objects and formatting can create gaps that do not correspond to semantic boundaries.
 
-**Required behavior:** Do not insert spaces, split words, or start paragraphs solely from a fixed geometric gap. Prefer framework grouping; otherwise preserve separate elements and mark the boundary unresolved.
+**Required behavior:** Do not insert spaces, split words, or start paragraphs solely from a fixed geometric gap. Prefer source-backed PyMuPDF layout grouping; otherwise preserve separate elements and mark the boundary unresolved.
 
 **Priority:** A — avoid invented boundaries.
 
@@ -56,9 +56,9 @@ Use `Page.get_text("rawdict", sort=False)` and `Page.get_text("dict", sort=False
 
 **Why special handling is needed:** A line break may be a wrap rather than a paragraph boundary; multiple Unicode values may represent one perceived character; and a paragraph may continue across page or region boundaries.
 
-**Required behavior:** Use the observed block/line structure and layout-derived paragraph/continuation relationships where available. Keep line and paragraph boundaries distinct. Preserve raw Unicode sequences as required by SD-01; grapheme grouping must not alter source text. Cross-page continuity is only established when supported by the framework or explicit evidence.
+**Required behavior:** Use the observed block/line structure and layout-derived paragraph/continuation relationships where available. Keep line and paragraph boundaries distinct. Preserve raw Unicode sequences as required by SD-01; grapheme grouping must not alter source text. Cross-page continuity is only established when supported by PyMuPDF layout output or explicit evidence.
 
-**Priority:** B — targeted handling where framework grouping is insufficient.
+**Priority:** B — targeted handling where PyMuPDF grouping is insufficient.
 
 ### 3.1 ABC delivery priority
 
@@ -72,7 +72,7 @@ Use `Page.get_text("rawdict", sort=False)` and `Page.get_text("dict", sort=False
 
 - Preserve the direct PyMuPDF TextPage hierarchy and any layout-derived grouping as separate, linked evidence.
 - Preserve source text and source references for every grouped element.
-- Keep line, word, sentence and paragraph boundaries distinct where the framework provides them.
+- Keep line, word, sentence and paragraph boundaries distinct where PyMuPDF provides them.
 - Represent a derived join or split separately and record its source elements and reason.
 - Do not force unresolved boundaries into a single text string.
 
@@ -82,8 +82,8 @@ Reuse existing canonical text and provenance contracts where sufficient. This SD
 
 | Requirement | Test evidence |
 |---|---|
-| Ordinary grouping passes through | Framework word/paragraph structure is preserved unchanged. |
-| Split text remains recoverable | Elements joined by the framework or supported evidence retain their original source references. |
+| Ordinary grouping passes through | PyMuPDF word/paragraph grouping is preserved unchanged where it is supported by the source. |
+| Split text remains recoverable | Elements joined by PyMuPDF layout evidence or other supported source evidence retain their original source references. |
 | No unsupported spaces are added | Gaps and formatting differences do not create invented separators. |
 | No unsupported boundaries are introduced | Wrapped lines and continuous text are not split into false paragraphs. |
 | Raw character sequence survives | Grouping does not alter the raw text established by SD-01. |
