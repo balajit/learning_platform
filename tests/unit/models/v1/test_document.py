@@ -269,3 +269,39 @@ def test_rejects_table_of_contents_entry_with_missing_target() -> None:
 
     with pytest.raises(ValidationError, match="references missing target"):
         _document([toc, entry], [toc])
+
+
+
+def test_table_cell_can_own_direct_inline_content_without_paragraph_wrapper() -> None:
+    table = _element(ElementType.TABLE)
+    row = _element(ElementType.TABLE_ROW, parent_id=table.id)
+    cell = _element(ElementType.TABLE_CELL, parent_id=row.id)
+    text = _element(
+        ElementType.TEXT_SEGMENT,
+        parent_id=cell.id,
+        payload=TextSegmentPayload(text="x = "),
+    )
+    equation = _element(
+        ElementType.EQUATION,
+        parent_id=cell.id,
+        payload=EquationPayload(latex="2", display=False),
+    )
+    listing = _element(ElementType.LIST, parent_id=cell.id)
+    item = _element(ElementType.LIST_ITEM, parent_id=listing.id)
+    item_text = _element(
+        ElementType.TEXT_SEGMENT,
+        parent_id=item.id,
+        payload=TextSegmentPayload(text="An item"),
+    )
+    table.child_ids = [row.id]
+    row.child_ids = [cell.id]
+    cell.child_ids = [text.id, equation.id, listing.id]
+    listing.child_ids = [item.id]
+    item.child_ids = [item_text.id]
+
+    document = _document(
+        [table, row, cell, text, equation, listing, item, item_text],
+        [table],
+    )
+
+    assert document.nodes[2].child_ids == [text.id, equation.id, listing.id]
