@@ -1,5 +1,7 @@
 # 20 — Pipeline V1 P4: Specialist Vertical Slices and Page-to-Document Projection
 
+> **Decision update — 2026-12-08:** P4 has two distinct activities. First, build and independently test all required specialists, including a specialist-probe/selection component that identifies which specialists are applicable to a page/document from captured evidence. These tests establish that each specialist works in isolation; they do not substitute for end-to-end pipeline qualification. Second, build the first integrated vertical slice using text flow and paragraphs, then use tables as the first complex specialist. Specialists are newly implemented under `pipeline/v1/specialists/`; do not copy existing implementations wholesale or modify `pipeline/document/`. Inspect existing logic and selectively recreate sound algorithms. OCR is excluded. The probe must be evidence-driven, explain its selection, and permit multiple specialists to apply to the same page/region where appropriate; it must not force one exclusive page type. 
+
 **Status:** Detailed implementation design — gated on P0–P3  
 **Depends on:** Parts 15–19 and existing Phases 2–5 designs (Parts 10–13)  
 **Scope:** Deliver each content family as a complete source-to-canonical vertical slice, not as an isolated recognizer.
