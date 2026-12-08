@@ -1,12 +1,12 @@
 # Canonical Document Contract v1
 
-**Status:** Proposed v1 design baseline — adversarial review complete; implementation approval required  
+**Status:** Evolving V1 implementation contract — source-baseline and stage-snapshot decision recorded 2026-12-08  
 **Version:** 1.0  
 **Repository:** `balajit/learning_platform`  
 **Source inspection branch:** `intg/main_with_content_model`  
 **Inspected HEAD:** `95eaaddfa32cf3b1ecac9aeff5d12a8beac2c776`  
-**Owner authorization:** Evolve the V1 canonical model and its unit tests  
-**Implementation authorization:** Limited to the V1 model contract and unit tests; the pipeline and downstream integrations remain gated
+**Owner authorization:** Evolve the V1 canonical model, direct PyMuPDF baseline mapper, and focused certification tests  
+**Implementation authorization:** The V1 model and direct mapper/baseline are authorized; specialist stage implementations and downstream integrations remain separately gated
 
 ## 0.1. Authoritative model decision — 2026-12-08
 
@@ -91,7 +91,7 @@ A later stage cannot erase an earlier finding by overwriting its input.
 
 ## 1. Purpose and governing direction
 
-This document defines the proposed production contract for the Learning Platform's canonical document representation. It formalizes the boundary between captured source evidence, format-specific interpretation, verified canonical content, and downstream Book projection.
+This document defines the evolving V1 contract for the Learning Platform's canonical document representation. The authoritative 2026-12-08 decisions in §§0.1–0.2 supersede conflicting historical descriptions below. The contract covers the source-grounded PyMuPDF baseline, immutable stage-specific canonical snapshots, evidence-aware reconciliation, and (in a later phase) downstream Book projection.
 
 The contract formalizes the target canonical document model by strengthening the existing production model. It does not introduce a second canonical document tree or replace the existing PDF specialist pipeline.
 
@@ -104,7 +104,7 @@ The governing separation is:
 5. **Reconciliation and certification** account for source evidence and validate the emitted canonical representation.
 6. **Book projection** consumes the canonical representation while retaining source disposition and provenance.
 
-For PDF, the existing PyMuPDF capture and specialist stages remain authoritative. The canonical contract is the destination and consumer boundary, not a replacement for those specialists.
+For PDF V1, the direct PyMuPDF mapper creates the source-grounded canonical baseline. Specialist stages produce separate canonical snapshots using the same contract; they do not mutate the baseline or share one mutable canonical tree. Historical sections describing the former pipeline remain reference material where they conflict with §§0.1–0.2.
 
 ### 1.1 Existing production contracts to preserve
 
