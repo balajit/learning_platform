@@ -1,5 +1,7 @@
 # 18 — Pipeline V1 P2: Source Observation Inventory and Terminal Accounting
 
+> **Decision update — 2026-12-08:** P2 is implemented only in the new V1 pipeline. Existing inventory/completeness code is reference material, not code to copy or modify. Recreate only sound accounting ideas against V1 contracts. The objective is evidence-based certification that the canonical output represents captured source content without loss or malformed representation/data; uncertainty and unavailable capabilities must remain explicit rather than being counted as success. 
+
 **Status:** Detailed implementation design — gated on P0/P1  
 **Depends on:** Parts 14–17  
 **Existing owner:** `pipeline/document/completeness.py` and extraction evidence models
