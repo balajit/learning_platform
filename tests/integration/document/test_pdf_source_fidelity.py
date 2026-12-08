@@ -871,3 +871,54 @@ def test_all_pdf_outlines_are_fully_reconciled(source_pdf_case: dict[str, Any]) 
         f"{case['filename']}: full source outline metadata was not retained"
     )
     assert toc.metadata["source_api"] == "Document.get_toc(simple=False)"
+
+
+def test_non_text_dict_blocks_are_preserved_as_native_observations(
+    source_pdf_case: dict[str, Any],
+) -> None:
+    case = source_pdf_case
+    actual_by_kind: dict[str, list[Any]] = {}
+    for record in case["canonical"].native_objects:
+        actual_by_kind.setdefault(record.kind, []).append(record)
+
+    expected_by_kind: dict[str, list[dict[str, Any]]] = {}
+    with pymupdf.open(stream=case["source_bytes"], filetype="pdf") as source_document:
+        for page_index, page in enumerate(source_document):
+            for block_index, block in enumerate(page.get_text("dict").get("blocks", [])):
+                block_type = block.get("type", 0)
+                if block_type in (0, 1):
+                    continue
+                kind = f"pymupdf_text_dict_block_{block_type}"
+                expected_by_kind.setdefault(kind, []).append({
+                    "page": page_index + 1,
+                    "position": (block_index,),
+                    "bbox": _bbox_tuple(block.get("bbox")),
+                    "payload": _source_payload(block),
+                })
+
+    actual_kinds = {
+        kind for kind in actual_by_kind if kind.startswith("pymupdf_text_dict_block_")
+    }
+    assert actual_kinds == set(expected_by_kind), (
+        f"{case['filename']}: provider-specific block type inventory differs"
+    )
+    for kind, expected_records in expected_by_kind.items():
+        actual_records = actual_by_kind[kind]
+        assert len(actual_records) == len(expected_records)
+        actual_index = {
+            (record.page_number, record.source_address.native_position): record
+            for record in actual_records
+        }
+        for expected_record in expected_records:
+            key = (expected_record["page"], expected_record["position"])
+            assert key in actual_index, f"{case['filename']}: missing {kind} {key}"
+            record = actual_index[key]
+            assert record.payload == expected_record["payload"]
+            if expected_record["bbox"] is not None:
+                assert record.bounds is not None
+                assert (
+                    record.bounds.x0,
+                    record.bounds.y0,
+                    record.bounds.x1,
+                    record.bounds.y1,
+                ) == expected_record["bbox"]
