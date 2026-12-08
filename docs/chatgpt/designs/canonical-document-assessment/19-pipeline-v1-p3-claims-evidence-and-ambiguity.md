@@ -27,7 +27,7 @@ Do not persist every low-level heuristic score as a claim. Low-level features ma
 ## 3. Proposed target files
 
 ```text
-pipeline/v1/pdf/claims/
+pipeline/v1/contracts/claim_contracts.py and pipeline/v1/integrity/claim_evidence_index.py
   claim_contracts.py
   evidence_reference.py
   claim_assessment.py
@@ -35,7 +35,7 @@ pipeline/v1/pdf/claims/
   dependency_graph.py
   review_packet.py
   claim_validator.py
-pipeline/v1/pdf/integrity/
+pipeline/v1/integrity/
   evidence_independence.py
   claim_scope_propagation.py
 ```
