@@ -30,6 +30,7 @@ The formal Canonical Document Contract v1 has now been produced at [canonical-do
 | 05 | Persistence, artifact selection, readiness, publication | infrastructure/persistence/repositories/; services/book_studyplan_integrity.py |
 | 06 | Canonical type inventory, target architecture and bounded implementation sequence | CanonicalDocument, DocumentNode, evidence and Book boundary |
 | 07 | Consumer contracts and deferred integration seams | API read projections, Book mapping, StudyPlan/readiness and Resource publication |
+| 08 | PyMuPDF mapper integration impact, pipeline gaps and test design | pipeline/document/mapper; pipeline/document/emit.py; pipeline/document/structure.py; parser2 adapter |
 
 ## Current end-to-end behavior (source trace, not target design)
 
