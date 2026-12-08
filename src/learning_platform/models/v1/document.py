@@ -62,7 +62,8 @@ class EquationPayload(BaseModel):
 
 class TablePayload(BaseModel):
     type: Literal["table"] = "table"
-    caption: str | None = None
+    layout: Literal["grid", "irregular", "unknown"] = "unknown"
+    header_row_count: int | None = Field(default=None, ge=0)
 
 
 class TableRowPayload(BaseModel):
@@ -220,6 +221,16 @@ class DocumentElement(BaseModel):
 
     @model_validator(mode="after")
     def validate_payload_type(self) -> "DocumentElement":
+        required_payload_types = {
+            ElementType.TEXT_SEGMENT,
+            ElementType.LINK,
+            ElementType.EQUATION,
+            ElementType.IMAGE,
+            ElementType.CODE_BLOCK,
+            ElementType.REFERENCE,
+        }
+        if self.type in required_payload_types and self.payload is None:
+            raise ValueError(f"{self.type.value} requires a typed payload")
         if self.payload is not None and self.payload.type != self.type.value:
             raise ValueError(
                 f"element type {self.type.value!r} does not match "
@@ -247,7 +258,7 @@ _ALLOWED_CHILDREN: dict[ElementType, set[ElementType]] = {
     ElementType.LIST: {ElementType.LIST_ITEM},
     ElementType.LIST_ITEM: _BLOCK | {ElementType.SECTION},
     ElementType.FIGURE: {ElementType.IMAGE, ElementType.CAPTION},
-    ElementType.NOTE: _INLINE,
+    ElementType.NOTE: _BLOCK | _INLINE,
     ElementType.CALLOUT: _BLOCK | _INLINE,
 }
 
@@ -328,6 +339,19 @@ class CanonicalDocument(BaseModel):
                     raise ValueError(f"parent/child mismatch for element {child_id}")
                 if child.type not in _ALLOWED_CHILDREN.get(element.type, set()):
                     raise ValueError(f"{element.type.value} cannot contain {child.type.value}")
+                if child.type is ElementType.EQUATION and isinstance(
+                    child.payload, EquationPayload
+                ):
+                    if element.type in {
+                        ElementType.PARAGRAPH, ElementType.HEADING, ElementType.CAPTION,
+                        ElementType.LINK, ElementType.NOTE,
+                    } and child.payload.display:
+                        raise ValueError("display equations cannot be inline children")
+                    if element.type in {
+                        ElementType.SECTION, ElementType.TABLE_CELL, ElementType.LIST_ITEM,
+                        ElementType.CALLOUT,
+                    } and not child.payload.display:
+                        raise ValueError("inline equations must be owned by an inline container")
             if element.parent_id is not None:
                 parent = by_id.get(element.parent_id)
                 if parent is None or element.id not in parent.child_ids:
