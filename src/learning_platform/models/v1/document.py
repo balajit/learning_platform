@@ -28,8 +28,19 @@ class ElementType(StrEnum):
     LIST_ITEM = "list_item"
     FIGURE = "figure"
     IMAGE = "image"
+    GRAPHIC = "graphic"
     CAPTION = "caption"
     CODE_BLOCK = "code_block"
+    DEFINITION = "definition"
+    EXERCISE = "exercise"
+    QUESTION = "question"
+    QUESTION_OPTION = "question_option"
+    FORM_AREA = "form_area"
+    FORM_FIELD = "form_field"
+    LINED_FIELD_GROUP = "lined_field_group"
+    TABLE_OF_CONTENTS = "table_of_contents"
+    TOC_ENTRY = "toc_entry"
+    METADATA_BLOCK = "metadata_block"
     NOTE = "note"
     CALLOUT = "callout"
     REFERENCE = "reference"
@@ -103,6 +114,70 @@ class ImagePayload(BaseModel):
     media_type: str | None = None
 
 
+class GraphicPayload(BaseModel):
+    type: Literal["graphic"] = "graphic"
+    graphic_kind: Literal["vector", "chart", "diagram", "shape", "unknown"] = "unknown"
+    resource_id: str | None = None
+    description: str | None = None
+
+
+class DefinitionPayload(BaseModel):
+    type: Literal["definition"] = "definition"
+    term: str
+
+
+class ExercisePayload(BaseModel):
+    type: Literal["exercise"] = "exercise"
+    exercise_kind: str = "unknown"
+    title: str | None = None
+
+
+class QuestionPayload(BaseModel):
+    type: Literal["question"] = "question"
+    question_kind: str = "unknown"
+
+
+class QuestionOptionPayload(BaseModel):
+    type: Literal["question_option"] = "question_option"
+    label: str | None = None
+
+
+class FormAreaPayload(BaseModel):
+    type: Literal["form_area"] = "form_area"
+    label: str | None = None
+
+
+class FormFieldPayload(BaseModel):
+    type: Literal["form_field"] = "form_field"
+    field_kind: Literal["text", "checkbox", "radio", "signature", "unknown"] = "unknown"
+    label: str | None = None
+    value: str | None = None
+
+
+class LinedFieldGroupPayload(BaseModel):
+    type: Literal["lined_field_group"] = "lined_field_group"
+    label: str | None = None
+
+
+class TableOfContentsPayload(BaseModel):
+    type: Literal["table_of_contents"] = "table_of_contents"
+    title: str | None = None
+
+
+class TocEntryPayload(BaseModel):
+    type: Literal["toc_entry"] = "toc_entry"
+    label: str
+    page_number: int | None = Field(default=None, ge=1)
+    target_element_id: UUID | None = None
+
+
+class MetadataBlockPayload(BaseModel):
+    type: Literal["metadata_block"] = "metadata_block"
+    key: str | None = None
+    value: str | None = None
+    entries: dict[str, str] = Field(default_factory=dict)
+
+
 class CodeBlockPayload(BaseModel):
     type: Literal["code_block"] = "code_block"
     code: str
@@ -145,6 +220,17 @@ ElementPayload = Annotated[
     | ListItemPayload
     | HeadingPayload
     | ImagePayload
+    | GraphicPayload
+    | DefinitionPayload
+    | ExercisePayload
+    | QuestionPayload
+    | QuestionOptionPayload
+    | FormAreaPayload
+    | FormFieldPayload
+    | LinedFieldGroupPayload
+    | TableOfContentsPayload
+    | TocEntryPayload
+    | MetadataBlockPayload
     | CodeBlockPayload
     | NotePayload
     | CalloutPayload
@@ -269,7 +355,14 @@ class DocumentElement(BaseModel):
             ElementType.LINK,
             ElementType.EQUATION,
             ElementType.IMAGE,
+            ElementType.GRAPHIC,
             ElementType.CODE_BLOCK,
+            ElementType.DEFINITION,
+            ElementType.EXERCISE,
+            ElementType.QUESTION,
+            ElementType.FORM_FIELD,
+            ElementType.TOC_ENTRY,
+            ElementType.METADATA_BLOCK,
             ElementType.REFERENCE,
         }
         if self.type in required_payload_types and self.payload is None:
@@ -285,8 +378,11 @@ class DocumentElement(BaseModel):
 _INLINE = {ElementType.TEXT_SEGMENT, ElementType.LINK, ElementType.EQUATION}
 _BLOCK = {
     ElementType.HEADING, ElementType.PARAGRAPH, ElementType.TABLE, ElementType.LIST,
-    ElementType.FIGURE, ElementType.EQUATION, ElementType.CODE_BLOCK, ElementType.NOTE,
-    ElementType.CALLOUT, ElementType.REFERENCE, ElementType.PAGE_BREAK,
+    ElementType.FIGURE, ElementType.EQUATION, ElementType.CODE_BLOCK,
+    ElementType.DEFINITION, ElementType.EXERCISE, ElementType.QUESTION,
+    ElementType.FORM_AREA, ElementType.LINED_FIELD_GROUP, ElementType.TABLE_OF_CONTENTS,
+    ElementType.METADATA_BLOCK, ElementType.NOTE, ElementType.CALLOUT,
+    ElementType.REFERENCE, ElementType.PAGE_BREAK,
     ElementType.PAGE_HEADER, ElementType.PAGE_FOOTER,
 }
 _ALLOWED_CHILDREN: dict[ElementType, set[ElementType]] = {
@@ -300,7 +396,15 @@ _ALLOWED_CHILDREN: dict[ElementType, set[ElementType]] = {
     ElementType.TABLE_CELL: _BLOCK | {ElementType.SECTION},
     ElementType.LIST: {ElementType.LIST_ITEM},
     ElementType.LIST_ITEM: _BLOCK | {ElementType.SECTION},
-    ElementType.FIGURE: {ElementType.IMAGE, ElementType.CAPTION},
+    ElementType.FIGURE: {ElementType.IMAGE, ElementType.GRAPHIC, ElementType.CAPTION},
+    ElementType.DEFINITION: _BLOCK | _INLINE,
+    ElementType.EXERCISE: _BLOCK,
+    ElementType.QUESTION: _BLOCK | {ElementType.QUESTION_OPTION},
+    ElementType.QUESTION_OPTION: _BLOCK,
+    ElementType.FORM_AREA: _BLOCK | {ElementType.FORM_FIELD, ElementType.LINED_FIELD_GROUP},
+    ElementType.FORM_FIELD: _INLINE,
+    ElementType.LINED_FIELD_GROUP: {ElementType.FORM_FIELD},
+    ElementType.TABLE_OF_CONTENTS: {ElementType.TOC_ENTRY},
     ElementType.NOTE: _BLOCK | _INLINE,
     ElementType.CALLOUT: _BLOCK | _INLINE,
 }
