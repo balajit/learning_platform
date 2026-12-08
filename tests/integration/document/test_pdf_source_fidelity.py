@@ -835,3 +835,39 @@ def test_page_geometry_document_metadata_and_image_blocks_are_preserved(
             assert actual_image_positions == expected_image_positions, (
                 f"{case['filename']}: image block inventory mismatch on page {page_number}"
             )
+
+
+def test_all_pdf_outlines_are_fully_reconciled(source_pdf_case: dict[str, Any]) -> None:
+    case = source_pdf_case
+    source_toc = case["source_toc"]
+    canonical_toc_nodes = [
+        node.content
+        for node in case["canonical"].nodes
+        if isinstance(node.content, TableOfContents)
+    ]
+    if not source_toc:
+        assert canonical_toc_nodes == [], (
+            f"{case['filename']}: mapper emitted a TOC absent from source"
+        )
+        return
+
+    assert len(canonical_toc_nodes) == 1, (
+        f"{case['filename']}: expected exactly one canonical outline node"
+    )
+    toc = canonical_toc_nodes[0]
+    expected_entries = [
+        (str(row[1] or ""), int(row[2] or 0), max(int(row[0] or 1) - 1, 0))
+        for row in source_toc
+        if len(row) >= 3
+    ]
+    actual_entries = [
+        (entry.label, entry.page_number, entry.indent_level)
+        for entry in toc.entries
+    ]
+    assert actual_entries == expected_entries, (
+        f"{case['filename']}: outline labels, destinations, or hierarchy differ"
+    )
+    assert toc.metadata["source_entries"] == _source_payload(source_toc), (
+        f"{case['filename']}: full source outline metadata was not retained"
+    )
+    assert toc.metadata["source_api"] == "Document.get_toc(simple=False)"
