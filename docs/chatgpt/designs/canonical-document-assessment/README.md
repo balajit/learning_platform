@@ -8,7 +8,7 @@
 
 This design defines a new, independently implemented PDF-to-CanonicalDocument pipeline under `src/learning_platform/pipeline/v1/`. Its scope ends when a canonical document has passed the agreed quality gates. Application integration, Book projection, learning intelligence, knowledge management and downstream workflows are a later phase and are not part of this implementation plan.
 
-There is no production version to migrate. The existing `pipeline/document/` implementation must remain untouched until V1 has passed full validation. Do not copy existing modules wholesale or create compatibility shims. Inspect existing code as reference material, selectively borrow sound algorithms, and recreate them against V1-owned contracts. The existing V1 canonical model under `models/v1` is the contract to qualify and evolve; the container/content composition is deliberately an open design decision pending focused review of that model. OCR is out of scope.
+There is no production version to migrate. The existing `pipeline/document/` implementation must remain untouched until V1 has passed full validation. Do not copy existing modules wholesale or create compatibility shims. Inspect existing code as reference material, selectively borrow sound algorithms, and recreate them against V1-owned contracts. The existing V1 canonical model under `models/v1` is the contract to qualify and evolve. Its container/content composition is now resolved: one typed element hierarchy with V1-owned typed payloads, structural containers, ordered child ownership, and explicit semantic relationship validation. The entity is named `CanonicalDocument`; the version is represented by the schema and namespace, not the entity name. OCR is out of scope.
 
 The governing approach is **existing types first**:
 
@@ -19,7 +19,7 @@ The governing approach is **existing types first**:
 
 The target architecture qualifies and evolves the existing V1 CanonicalDocument model and its content types. It does not introduce a second canonical document tree. Learning intelligence and knowledge management are explicitly deferred; the old DocumentLoop stage chain and its resume/checkpoint model are not part of this design.
 
-The formal Canonical Document Contract v1 at [canonical-document-contract-v1.md](../canonical-document-contract-v1.md) is an input to the V1 review, not a frozen answer to every model question. In particular, the container/content composition must be reviewed against the actual `models/v1/document.py` implementation and discussed before that part of the contract is finalized.
+The formal Canonical Document Contract v1 at [canonical-document-contract-v1.md](../canonical-document-contract-v1.md) is being evolved alongside the V1 implementation. The 2026-12-08 decision update in that contract and the current `models/v1/document.py` define the typed element hierarchy; historical sections below are reference material where they conflict with the update.
 
 ## Read this assessment in order
 
@@ -157,5 +157,5 @@ The proposed formal contract is recorded in [canonical-document-contract-v1.md](
 - Concurrency is hybrid and stage-specific, enabled where measured efficiency justifies it.
 - Detailed diagnostic artifacts are opt-in and page-targetable; math and tables require particularly rich traceability.
 - Certification demonstrates source accounting and faithful, structurally valid canonical representation without loss or malformed data.
-- The canonical container/content composition remains an explicit open decision. Review `models/v1/document.py` and discuss the container's responsibility, top-level content roots, node hierarchy and typed content payloads before finalizing the model.
+- The canonical container/content composition is resolved in the V1 model: typed structural and content-bearing elements share one ordered hierarchy; semantic parent-child rules are validated.
 - Application integration starts only after the PDF-to-canonical pipeline is fully qualified.
