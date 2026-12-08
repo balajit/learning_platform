@@ -11,7 +11,7 @@
 
 ## 1. Objective
 
-Apply the shared source identity, inventory, claim and transformation contracts to one content family at a time. A vertical slice is complete only when immutable source evidence and the original PyMuPDF baseline become a specialist's own immutable stage-specific CanonicalDocument snapshot, the snapshot is compared with the baseline, survives serialization/reload, and reconciles to source accounting.
+Apply the shared source identity, inventory, claim and transformation contracts to one content family at a time. A vertical slice is complete when its specialist produces qualified intermediate results from immutable source evidence and baseline A, contributes them to B through the shared builder, and the resulting B passes direct baseline reconciliation, serialization/reload and source accounting.
 
 Do not implement every shared framework feature before proving a useful content family. Do not declare a specialist complete merely because it emits a plausible structure.
 
@@ -27,7 +27,7 @@ For each family:
 7. run domain-specific page gates;
 8. apply the specialist result to the single pipeline CanonicalDocument B through the shared builder;
 9. compare that snapshot directly with the original PyMuPDF baseline and reconcile exact source identities;
-10. serialize/reload and validate the stage-specific canonical output;
+10. validate the intermediate result and, at the pipeline boundary, serialize/reload B;
 11. qualify against independently adjudicated fixtures.
 
 ## 3. Proposed target package layout
@@ -117,7 +117,7 @@ Specialists contribute scoped intermediate artifacts to the one pipeline-produce
 - material claims carry evidence and uncertainty;
 - transformations retain exact input/output lineage;
 - local order is not misrepresented as global order;
-- stage-specific canonical graph invariants pass;
+- the shared CanonicalDocument B graph invariants pass;
 - each specialist snapshot reconciles to the original baseline within its declared scope;
 - global assembly emits a new CanonicalDocument snapshot and reconciles cross-page boundaries against the same baseline;
 - reconciliation and archive reload pass;
