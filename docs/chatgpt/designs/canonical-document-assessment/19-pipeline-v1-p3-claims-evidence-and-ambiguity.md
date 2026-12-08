@@ -1,5 +1,8 @@
 # 19 — Pipeline V1 P3: Claims, Evidence, Alternatives and Ambiguity
 
+> **Architecture decision update — 2026-12-08 (authoritative):** This design follows the two-CanonicalDocument model: direct PyMuPDF mapping produces immutable baseline A; all pipeline specialists collectively construct one specialized CanonicalDocument B. Specialists produce intermediate stage artifacts, not separate CanonicalDocuments. The mapper/builder is a dumb construction utility (setters/getters); interpretation and reconstruction belong to specialists. Structural hierarchy, reading order and spatial position are independent. A's original evidence and positions are never overwritten. B may enrich and reorganize but must remain traceable to A. Failed/uncertain transformations remain explicit. Final reconciliation is B directly against A. This decision supersedes conflicting stage-snapshot language below. Keep the model minimal; defer broader semantic/spatial frameworks until concrete specialist needs arise.
+
+
 > **Decision update — 2026-12-08:** P3 is a V1-owned contract and implementation effort. Existing claim/provenance logic may be inspected for ideas but must not be copied wholesale or changed in place. Claims, evidence, alternatives and transformations must support the central acceptance objective: no unaccounted source loss and no malformed canonical representation or data. 
 
 **Status:** Detailed implementation design — gated on P0–P2  
