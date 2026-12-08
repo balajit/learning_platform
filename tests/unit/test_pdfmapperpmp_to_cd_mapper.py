@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 from types import SimpleNamespace
-from typing import Any
 from uuid import UUID
 
 import pytest
@@ -17,8 +16,6 @@ import pymupdf
 from learning_platform.models.document import Figure, Paragraph, TableOfContents
 from learning_platform.models.v1.document import (
     CanonicalDocumentV1,
-    OrderSequence,
-    ReadingOrder,
     SourceAddress,
 )
 from learning_platform.pipeline.document.mapper import (
