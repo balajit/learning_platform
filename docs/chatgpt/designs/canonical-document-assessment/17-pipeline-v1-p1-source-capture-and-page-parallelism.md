@@ -1,5 +1,7 @@
 # 17 — Pipeline V1 P1: Source Identity, Immutable Capture and Page Parallelism
 
+> **Decision update — 2026-12-08:** P1 belongs entirely to the new `pipeline/v1/` implementation. Do not copy the existing capture/archive implementation wholesale or modify its current modules. Inspect it for proven ideas and recreate the required behavior using V1-owned contracts. One immutable capture archive remains authoritative for captured source evidence. OCR is out of scope; scanned/image-only pages retain their captured image/resource evidence and receive an explicit unavailable/unsupported text-extraction outcome. Parallelism is hybrid and stage-specific: keep stages sequential where coordination or PyMuPDF ownership makes that safer, and parallelize only measured independent work. Do not prescribe process-per-page as a universal rule. 
+
 **Status:** Detailed implementation design — gated on P0 approval  
 **Depends on:** Parts 14–16  
 **Primary existing code:** `pipeline/document/extraction/capture.py`, `extraction/models.py`, `extraction/archive.py`, `pipeline/document/runner.py`
