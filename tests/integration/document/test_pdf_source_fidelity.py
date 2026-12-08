@@ -550,3 +550,192 @@ def test_table_candidates_preserve_every_cell_and_extracted_value(
             assert (
                 record.bounds.x0, record.bounds.y0, record.bounds.x1, record.bounds.y1
             ) == expected_bbox
+
+
+def _source_payload(value: Any) -> Any:
+    """Independent JSON-safe projection for PyMuPDF tuples, points, and rectangles."""
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, dict):
+        return {str(key): _source_payload(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_source_payload(item) for item in value]
+    if all(hasattr(value, attr) for attr in ("x0", "y0", "x1", "y1")):
+        return [float(value.x0), float(value.y0), float(value.x1), float(value.y1)]
+    if hasattr(value, "x") and hasattr(value, "y"):
+        return [float(value.x), float(value.y)]
+    if isinstance(value, (bytes, bytearray)):
+        return {
+            "byte_length": len(value),
+            "sha256": hashlib.sha256(value).hexdigest(),
+        }
+    return {"provider_type": type(value).__name__, "representation": str(value)[:500]}
+
+
+def test_every_remaining_native_pdf_object_is_reconciled(
+    source_pdf_case: dict[str, Any],
+) -> None:
+    """Reconcile paint, image, link, annotation, widget, and drawing evidence."""
+    case = source_pdf_case
+    actual_by_kind: dict[str, list[Any]] = {}
+    for record in case["canonical"].native_objects:
+        actual_by_kind.setdefault(record.kind, []).append(record)
+
+    expected: dict[str, list[dict[str, Any]]] = {
+        kind: [] for kind in (
+            "text_trace_paint_order",
+            "paint_operation_order",
+            "image_resource",
+            "image_occurrence",
+            "link",
+            "annotation",
+            "widget",
+            "drawing",
+        )
+    }
+
+    with pymupdf.open(stream=case["source_bytes"], filetype="pdf") as source_document:
+        for page_index, page in enumerate(source_document):
+            page_number = page_index + 1
+
+            for index, trace in enumerate(page.get_texttrace()):
+                data = dict(trace)
+                expected["text_trace_paint_order"].append({
+                    "page": page_number,
+                    "position": (index,),
+                    "bbox": _bbox_tuple(data.get("bbox")),
+                    "payload": {
+                        "trace_index": index,
+                        "paint_sequence_number": data.get("seqno"),
+                        "character_observation_count": len(data.get("chars", [])),
+                        "font": data.get("font"),
+                        "size": data.get("size"),
+                        "writing_mode": data.get("wmode"),
+                        "direction": _source_payload(data.get("dir")),
+                    },
+                })
+
+            for index, operation in enumerate(page.get_bboxlog()):
+                values = list(operation)
+                expected["paint_operation_order"].append({
+                    "page": page_number,
+                    "position": (index,),
+                    "bbox": _bbox_tuple(values[1]) if len(values) > 1 else None,
+                    "payload": {
+                        "paint_index": index,
+                        "object_type": values[0] if values else None,
+                        "layer": values[2] if len(values) > 2 else None,
+                    },
+                })
+
+            for index, image in enumerate(page.get_images(full=True)):
+                values = list(image)
+                xref = int(values[0]) if values and isinstance(values[0], (int, float)) else None
+                expected["image_resource"].append({
+                    "page": page_number,
+                    "position": (index,),
+                    "bbox": None,
+                    "payload": {
+                        "xref": xref,
+                        "raw_image_tuple": _source_payload(values),
+                    },
+                })
+                rects = page.get_image_rects(xref) if xref is not None else []
+                for occurrence_index, rect in enumerate(rects):
+                    expected["image_occurrence"].append({
+                        "page": page_number,
+                        "position": (index, occurrence_index),
+                        "bbox": _bbox_tuple(rect),
+                        "payload": {"xref": xref, "resource_index": index},
+                    })
+
+            for index, link in enumerate(page.get_links()):
+                data = dict(link)
+                expected["link"].append({
+                    "page": page_number,
+                    "position": (index,),
+                    "bbox": _bbox_tuple(data.get("from")),
+                    "payload": {
+                        "link_kind": data.get("kind"),
+                        "uri": data.get("uri"),
+                        "target_page_zero_based": data.get("page"),
+                        "named_destination": data.get("nameddest"),
+                        "source_payload": _source_payload(data),
+                    },
+                })
+
+            annotations_getter = getattr(page, "annots", None)
+            annotations = list(annotations_getter() or []) if callable(annotations_getter) else []
+            for index, annotation in enumerate(annotations):
+                expected["annotation"].append({
+                    "page": page_number,
+                    "position": (index,),
+                    "bbox": _bbox_tuple(annotation.rect),
+                    "payload": {
+                        "type": annotation.type,
+                        "info": _source_payload(annotation.info),
+                        "flags": annotation.flags,
+                    },
+                })
+
+            widgets_getter = getattr(page, "widgets", None)
+            widgets = list(widgets_getter() or []) if callable(widgets_getter) else []
+            for index, widget in enumerate(widgets):
+                expected["widget"].append({
+                    "page": page_number,
+                    "position": (index,),
+                    "bbox": _bbox_tuple(widget.rect),
+                    "payload": {
+                        "field_name": widget.field_name,
+                        "field_value": _source_payload(widget.field_value),
+                        "field_type": _source_payload(widget.field_type),
+                        "field_flags": widget.field_flags,
+                    },
+                })
+
+            for index, drawing in enumerate(page.get_drawings()):
+                data = dict(drawing)
+                expected["drawing"].append({
+                    "page": page_number,
+                    "position": (index,),
+                    "bbox": _bbox_tuple(data.get("rect")),
+                    "payload": _source_payload(data),
+                })
+
+    for kind, expected_records in expected.items():
+        actual_records = actual_by_kind.get(kind, [])
+        assert len(actual_records) == len(expected_records), (
+            f"{case['filename']}: {kind} count mismatch "
+            f"(source={len(expected_records)}, canonical={len(actual_records)})"
+        )
+        actual_index = {
+            (record.page_number, record.source_address.native_position): record
+            for record in actual_records
+        }
+        assert len(actual_index) == len(actual_records), (
+            f"{case['filename']}: duplicate source address for {kind}"
+        )
+        for source_record in expected_records:
+            key = (source_record["page"], source_record["position"])
+            assert key in actual_index, f"{case['filename']}: missing {kind} {key}"
+            canonical_record = actual_index[key]
+            assert canonical_record.payload == source_record["payload"], (
+                f"{case['filename']}: {kind} payload mismatch at {key}"
+            )
+            source_bbox = source_record["bbox"]
+            if source_bbox is None:
+                assert canonical_record.bounds is None, (
+                    f"{case['filename']}: unexpected {kind} bounds at {key}"
+                )
+            else:
+                assert canonical_record.bounds is not None
+                assert (
+                    canonical_record.bounds.x0,
+                    canonical_record.bounds.y0,
+                    canonical_record.bounds.x1,
+                    canonical_record.bounds.y1,
+                ) == source_bbox, f"{case['filename']}: {kind} bounds mismatch at {key}"
+
+    case["report"]["source"]["native_object_inventory"] = {
+        kind: len(records) for kind, records in expected.items()
+    }
