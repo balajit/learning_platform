@@ -696,6 +696,93 @@ def test_mapper_records_page_load_failures_without_failing_other_pages() -> None
     assert any("page 1 could not be loaded" in item for item in mapped.diagnostics)
 
 
+
+
+def test_public_model_and_mapper_package_exports_are_available() -> None:
+    from learning_platform.models.v1 import (
+        CanonicalDocument,
+        CanonicalDocumentV1,
+        DocumentNode,
+        DocumentNodeV1,
+        NativeObjectRecord as ExportedNativeObjectRecord,
+        OrderSequence,
+        PageGeometry,
+        PageRecord,
+        ReadingOrder,
+        SourceAddress as ExportedSourceAddress,
+        SpatialBounds,
+    )
+    from learning_platform.pipeline.document.mapper import (
+        PdfMapperPmpToCdMapper as ExportedMapper,
+        map_pymupdf_document as exported_map_function,
+    )
+
+    assert CanonicalDocument is CanonicalDocumentV1
+    assert DocumentNode is DocumentNodeV1
+    assert ExportedNativeObjectRecord is NativeObjectRecord
+    assert ExportedSourceAddress is SourceAddress
+    assert all(
+        value is not None
+        for value in (
+            OrderSequence,
+            PageGeometry,
+            PageRecord,
+            ReadingOrder,
+            SpatialBounds,
+            ExportedMapper,
+            exported_map_function,
+        )
+    )
+
+
+def test_page_rotation_and_media_crop_geometry_are_preserved() -> None:
+    document = _new_document()
+    page = document[0]
+    page.set_rotation(90)
+    page.insert_text((40, 60), "Rotated page geometry", fontsize=12)
+    try:
+        mapped = map_pymupdf_document(document, document_id="rotated-page")
+    finally:
+        document.close()
+
+    geometry = mapped.pages[0].geometry
+    assert geometry.rotation == 90
+    assert geometry.width == pytest.approx(595)
+    assert geometry.height == pytest.approx(420)
+    assert geometry.media_box is not None
+    assert geometry.crop_box is not None
+
+
+def test_unknown_text_dictionary_block_is_preserved_as_native_observation() -> None:
+    class UnknownBlockPage(PageProxy):
+        def get_text(self, option: str = "text", *args: Any, **kwargs: Any) -> Any:
+            result = super().get_text(option, *args, **kwargs)
+            if option == "dict":
+                return {
+                    **result,
+                    "blocks": [
+                        *result["blocks"],
+                        {"type": 42, "bbox": (250, 250, 300, 280), "provider_marker": "opaque"},
+                    ],
+                }
+            return result
+
+    document = _new_document()
+    page = document[0]
+    page.insert_text((40, 60), "Known text remains", fontsize=12)
+    proxy = DocumentProxy(document, [UnknownBlockPage(page)])
+    try:
+        mapped = map_pymupdf_document(proxy, document_id="unknown-block")
+    finally:
+        document.close()
+
+    unknown = _native(mapped, "pymupdf_text_dict_block_42")
+    assert len(unknown) == 1
+    assert unknown[0].payload["provider_marker"] == "opaque"
+    assert unknown[0].bounds is not None
+    assert _plain_text(mapped) == ["Known text remains"]
+    assert mapped.reading_order.sequences[0].evidence["block_index_alignment"] is False
+
 @pytest.mark.parametrize(
     "fixture_name",
     [
