@@ -116,7 +116,7 @@ SOURCE BYTES + PROCESSING REQUEST
                 [Immutable canonical snapshot]
                             |
                             v
-                [Book projection / student navigation]
+                [CanonicalDocument output — pipeline boundary]
 ```
 
 The specialist branches may execute concurrently when they read the same immutable evidence and write disjoint typed result namespaces. They must not mutate shared page layouts or make competing canonical IDs. A coordinator merges their results deterministically.
@@ -139,7 +139,7 @@ Names in this table are **logical contract names**. They may map onto existing t
 | Canonical assembly | accepted page results + global context + relationships | one canonical document envelope | sole canonical ID/hierarchy owner | deterministic root/node inventory, explicit order, no duplicate canonical identity |
 | Reconciliation | archive + declared inventories + canonical projection | identity-level completeness report/findings | read-only | every declared terminal accounting item receives exactly one valid terminal disposition |
 | Certification | canonical snapshot + reconciliation + profile | per-capability certification result | read-only | required profile gates pass; unsupported/unavailable facets stay explicit |
-| Publication | certified snapshot + run identity | immutable snapshot reference + consumer projection | append-only / compare-and-swap at existing publication boundary | reload/digest parity; Book does not silently discard required distinctions |
+| Canonical output | certified canonical document + run identity | deterministic serialized CanonicalDocument and quality result | immutable output; source archive unchanged | reload/digest parity; source bindings and structural invariants validate |
 
 ### 4.1 Minimum page-result envelope
 
@@ -169,7 +169,7 @@ Every transformation is explicit, versioned, and traceable to exact inputs and o
 | Cross-page composition | document resolver | continued table, paragraph, derivation, figure | preserve fragments and per-page bounds; explicit join claim and transformation |
 | Link resolution | relationship resolver | PDF destination to page/region; TOC entry to candidate target | original action/destination retained; resolved endpoint plus resolution evidence |
 | Canonical projection | builder | specialist result to typed node and hierarchy | exact canonical target IDs and source bindings |
-| Book projection | downstream consumer | canonical hierarchy into BookRevision | mapping manifest and loss report; no silent structural collapse |
+
 
 A normalization step may improve search/display text, but it must not overwrite the source text representation. Geometry aggregation must not replace the original component geometry. A join does not erase the original page fragments.
 
@@ -195,7 +195,7 @@ A normalization step may improve search/display text, but it must not overwrite 
 6. Match printed TOC/index entries to headings/page labels as *candidate relationships*. Promote only with explicit evidence and profile policy; never treat matching page numbers as proof by themselves.
 7. Establish canonical hierarchy and reading-order sequences. Physical page order is a constraint/evidence source, not a universal semantic order.
 8. Reconcile all source inventories and certify per capability.
-9. Publish a canonical snapshot and produce a Book projection with a mapping/loss manifest.
+9. Produce the validated CanonicalDocument and its quality/reconciliation result. Application integration is a subsequent phase.
 
 ### 6.3 Page furniture is a disposition, not deletion
 
@@ -257,11 +257,11 @@ Gate outcomes should be `pass`, `pass_with_findings`, `blocked`, `unsupported`, 
 
 ### 9.3 Worker isolation and determinism
 
-Use bounded process workers for PyMuPDF operations as the default candidate, with each worker opening its own document handle from the verified source copy/bytes. Do not pass live `fitz.Document` or `Page` objects between processes or share mutable provider objects. Verify the exact pinned PyMuPDF/MuPDF version and concurrency guarantees during P0; if the supported runtime requires a different execution model, record that decision. Workers receive immutable page IDs/ranges and return serializable page evidence. The coordinator sorts results by stable page identity before archive assembly.
+Use a hybrid, stage-specific execution model. Keep capture and coordination sequential where that simplifies PyMuPDF document ownership or preserves deterministic archive construction. Parallelize only independent, sufficiently expensive stages after profiling. If a stage uses process isolation, each worker owns its document handle and receives/returns serializable data; never share live `fitz.Document` or `Page` objects. P0 records the concurrency choice and evidence for each parallelized stage. The coordinator merges outputs deterministically by stable source identity.
 
 Bound concurrency by CPU, memory, source size, image payload and configured extraction limits. Avoid one process per page for large books. Support cancellation, timeout, worker crash isolation, retry with the same processing identity where deterministic, and explicit failed page outcomes. Do not publish a partial result as complete.
 
-## 10. Learning-ready canonical organization
+## 10. Canonical content coverage
 
 The canonical representation must preserve source structure before it can support learning. At minimum it should express:
 - document metadata and ordered content roots;
@@ -478,29 +478,13 @@ The V1 pipeline must return serializable results and immutable artifact referenc
 
 P6 should first prove whether existing run provenance/detail fields and the current artifact/snapshot rows can reference the required immutable archive and derived artifact manifests. Prefer **no schema change** if existing fields and content-addressed artifact storage meet the reload/query requirements. If a gap is demonstrated, make the smallest additive change to the existing row/repository pair and migration. Do not introduce a parallel repository family or generic artifact table by default. Book projection remains in the existing Book/application consumer path; it is not a pipeline persistence responsibility.
 
-### 11.4 Transitional import and migration policy
+## 11.4 Existing implementation boundary
 
-The final V1-owned implementation should live under `pipeline/v1`, but moving current code wholesale in one step would create avoidable compatibility risk. During staged migration:
-- V1 code may call existing capture/archive/specialist modules through narrow adapters.
-- Existing imports under `pipeline/document` remain valid until callers and tests are migrated.
-- When a module is moved, leave a deprecated re-export at its old import path for the agreed compatibility window.
-- Do not create two writers for the same archive, page result, canonical document or completeness report.
-- Remove compatibility shims only after repository-wide import search, tests and runtime entry-point checks prove no supported consumer depends on them.
+The existing `pipeline/document/` implementation is not a migration source to be moved or adapted during V1 development. It remains untouched until V1 passes full validation. P0 inspects it and its tests to understand prior decisions and identify useful algorithms. V1 implementations are recreated under `pipeline/v1/` against V1-owned contracts; selectively borrow a sound algorithm only after review, never copy a module wholesale. No compatibility re-exports or dual active implementations are planned. Replacement/retirement of the old pipeline is a separate step after V1 acceptance.
 
-This layout preserves the existing project boundaries while giving V1 one coherent home. It is a target architecture, not authorization to move files or change persistence schema before P0 confirms ownership and impact.
+## 12. Canonical output contract
 
-## 12. Canonical output and Book consumer contract
-
-The canonical document is the source-faithful structural model. Book is a downstream pedagogical/presentation projection. It must consume canonical roots, section hierarchy, content family nodes, relationships and source dispositions. It must not rebuild document structure from page numbers or flatten content in a way that loses table cells, equations, figure labels, footnotes, section membership or unresolved links.
-
-For each projection, produce a deterministic mapping manifest:
-- canonical node ID → Book entity/section/content target(s);
-- source disposition and transformation references;
-- relationships preserved, projected, intentionally omitted or unsupported;
-- any loss/flattening reason;
-- consumer schema/profile version.
-
-A Book projection can be useful even when some optional source facets are unresolved, but it must expose those limitations. LearningUnit generation, concept extraction, objectives and StudyPlan generation are separate downstream processes; do not fold them into PDF canonicalization.
+The pipeline output is one validated, deterministic `CanonicalDocument` under the qualified `models/v1` contract, accompanied by the source archive reference and reconciliation/quality result. The pipeline does not create Book revisions, LearningUnits, concepts, objectives or StudyPlans. Those consumers may be integrated only after this pipeline has passed its offline qualification gates.
 
 ## 13. Cross-cutting invariants
 
@@ -527,20 +511,19 @@ Follow Part 14 P0–P7. The order is intentionally not the old Phase 2 → 3 →
 - P2 and P3 establish minimum accounting and claim contracts before qualified specialist output.
 - P4 proves one vertical capability end-to-end; then adds remaining families one at a time.
 - P5 completes document-wide reconciliation and certification.
-- P6 integrates snapshot persistence and Book projection.
-- P7 qualifies corpus coverage and staged rollout.
+- P6 validates canonical-output persistence/reload and optional diagnostic artifacts.
+- P7 qualifies the pipeline against an independently adjudicated offline corpus.
 
 SD-18 page context can be pulled forward when page specialists need region context; SD-19 global relationships follow stable endpoints. Do not wait for all content families before proving one vertical slice, and do not build a universal framework without a working slice.
 
 ## 15. Open decisions for P0
 
-- Confirm the approved ownership split between V1-owned modules under `pipeline/v1/` and legacy/reusable modules that remain temporarily under `pipeline/document/`; do not create a `pdf/` subpackage.
-- Which current capture, mapper, completeness and table contracts are reusable without semantic change.
-- Exact PyMuPDF/MuPDF concurrency model for the pinned runtime and deployment environment.
-- Canonical V1 content union and relationship schema qualification.
-- Persistence location and lifecycle for page results, claim assessments and document-context artifacts.
-- Which profile(s) define minimum student-ready certification for books, guides, course packs and slide-like PDFs.
-- Whether native TOC/outline metadata and printed TOC matching have separate qualification profiles.
-- Pilot corpus and first vertical slice (table candidate only; choose from corpus evidence).
+- Review `models/v1/document.py` and decide the canonical document container/content composition; this is intentionally deferred for focused discussion.
+- Define V1-owned content types and the boundary between container, nodes, typed content payloads and relationships.
+- Inspect existing extraction, specialist and completeness logic for ideas worth selectively recreating; do not modify or copy modules from `pipeline/document/`.
+- Choose hybrid concurrency independently for each stage based on measured cost and ownership constraints.
+- Define the evidence-driven specialist probe and how multiple specialists can apply to one page/region.
+- Define opt-in page-targeted diagnostic artifact capture, including detailed math/table traces and retention limits.
+- Select fixtures and acceptance criteria for text-first integrated flow, followed by tables.
 
 **Approval rule:** this blueprint is an architectural target, not an implementation ticket. Each proposed contract and path must be confirmed against repository source and tests during P0.
