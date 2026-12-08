@@ -52,71 +52,88 @@ The implementation model is in `src/learning_platform/models/v1/document.py`.
 The `v1` package namespace and `schema_version` preserve contract-version
 identity without including a version suffix in the domain entity name.
 
-## 0.2. Source baseline and stage-specific canonical documents — 2026-12-08
+## 0.2. Two-document architecture and reconciliation — 2026-12-08
 
-The direct PyMuPDF mapper creates the **source-grounded baseline
-`CanonicalDocument`**. This is a first-class canonical output, not merely an
-adapter result or disposable intermediate. It records the direct source
-projection and preserves the evidence exposed by the mapper: source addresses,
-native observations, text and span facts, geometry, resource/occurrence
-observations, provider order, links, annotations, widgets, drawings, outline
-entries, and capture limitations/diagnostics. "All evidence" means all evidence
-captured and represented by the declared mapper contract; it must not imply that
-PyMuPDF exposes every fact encoded in the PDF or that unsupported facts were
-captured.
+Each PDF produces exactly two canonical documents under the V1 workflow:
 
-Pipeline stages produce their **own immutable, stage-specific
-`CanonicalDocument` snapshots** using the same V1 domain contract. A stage
-snapshot is not a mutation of the source baseline and is not a competing
-canonical schema. It is a specialized projection/reconstruction of the same
-logical source document, with explicit stage identity, input artifact lineage,
-scope/coverage, transformations and findings recorded in the run artifact
-envelope/manifest. A page- or family-scoped result must declare that scope so
-absence outside its coverage is never treated as source loss.
+- **Canonical A — baseline:** the direct PyMuPDF mapper builds this immutable,
+  source-grounded representation. It preserves the source observations and
+  evidence exposed by the declared mapper contract, including original
+  positions, structural observations and ordering evidence. It is the reference
+  for validation, not a semantic reconstruction.
+- **Canonical B — specialized output:** the pipeline stages collectively build
+  one specialized CanonicalDocument. Specialists interpret and reconstruct
+  content; they do not each emit another CanonicalDocument. Intermediate
+  specialist results, claims, evidence, diagnostics and transformation records
+  are stage artifacts, not additional canonical documents.
 
-The source-grounded baseline is the reference mould for reconciliation. Each
-specialized snapshot is compared against it for source-evidence coverage,
-content fidelity, structural ownership, geometry, ordering, provenance and
-explicitly unresolved/unavailable outcomes. Comparison is evidence- and
-transformation-aware, not byte-for-byte or node-for-node equality: legitimate
-grouping, splitting, normalization and reconstruction may change the canonical
-shape while retaining traceable lineage to the baseline. The baseline remains
-immutable and available for every comparison and reprocessing attempt.
+The mapper/builder is a construction utility only: setters and getters for
+canonical elements, payloads, relationships, ordering and source references.
+It does not interpret PyMuPDF structures, select element types, infer
+relationships, reconstruct content, or assess quality. The direct mapping
+workflow and specialist workflows use the same builder operations. Specialists
+own interpretation and decide what to construct. Canonical-to-canonical
+construction/update operations are permitted where PyMuPDF has no equivalent
+for a richer canonical structure.
 
-Downstream stages may consume a prior qualified stage snapshot plus the
-unchanged baseline and archive references, but every stage output remains a
-new immutable snapshot and is reconciled directly to the original baseline.
-A later stage cannot erase an earlier finding by overwriting its input.
+Canonical A and B share the same source identity and immutable capture
+evidence. A is never mutated by pipeline processing. B may group, split,
+reclassify, organize and enrich content, but must preserve traceability to A's
+source evidence and original positions. A failed, uncertain or unsupported
+transformation must remain explicit and must not silently discard or overwrite
+the evidence it could not transform.
 
-Admission, capture and inventory stages may emit their own typed evidence
-artifacts without emitting a CanonicalDocument. Every interpretation,
-specialist reconstruction, document-context or assembly stage that claims to
-produce canonical content must emit a new CanonicalDocument snapshot. This
-distinguishes raw-evidence infrastructure from canonical-producing stages
-without weakening the rule that each specialized canonical output is a
-first-class, independently reconcilable document.
+B is reconciled directly against A. Reconciliation is evidence- and
+transformation-aware, not node-for-node equality: B need not reproduce A's
+element boundaries or tree shape. It must account for A's relevant evidence,
+preserve original spatial and ordering references, and justify reconstructed
+structure and contextual relationships. A previous specialist result may be
+used as an input to a dependent stage, but it is an intermediate artifact; it
+does not replace A as the reconciliation reference or create another
+CanonicalDocument.
 
-Identity rules:
+### Minimal order and position invariants
 
-- `CanonicalDocument.document_id` identifies the logical source document and
-  remains stable across the baseline and its stage-specific snapshots.
-- A stage snapshot has its own immutable artifact/snapshot identity outside the
-  domain `document_id`. The `CanonicalStageArtifact` manifest records that
-  identity together with stage name/version, run/config identity, input
-  snapshot references, scope/coverage, output digest, transformations and
-  findings.
-- Element IDs are deterministic within a declared snapshot identity and source
-  lineage. Structural projections may split, merge, wrap or reclassify elements;
-  reconciliation must use source addresses and explicit transformation lineage,
-  not assume node-for-node identity across snapshots.
-- A stage output may be partial by declared page/family scope. Only the covered
-  source inventory is eligible for loss/coverage conclusions; uncovered source
-  families are not silently treated as absent or complete.
+The following dimensions are independent and must not be collapsed:
 
+1. **Structural hierarchy:** typed elements, containment, parent/child
+   relationships and ordered children.
+2. **Reading order:** the sequence in which source/document content is
+   encountered. Preserve source ordering evidence separately from any
+   specialist-established logical reading order.
+3. **Spatial position:** original page identity and coordinates. B may have
+   aggregate geometry for reconstructed elements, but it must not overwrite
+   A's original positions or lose links to the source occurrences.
+
+Essential contextual/semantic relationships must be representable where
+needed—for example, an equation associated with its surrounding explanation,
+or a figure associated with its caption and surrounding discussion. Do not
+introduce a comprehensive semantic taxonomy or advanced relationship graph
+now; add only the typed relationships required by concrete specialist cases.
+
+The baseline mapper must preserve what it observes without claiming that
+provider enumeration is necessarily logical reading order. Specialists may
+establish richer reading order and semantic relationships, but those decisions
+must remain traceable to A and must not silently invalidate its original
+evidence.
+
+### Identity and artifact rules
+
+- CanonicalDocument.document_id identifies the logical PDF document and is
+  shared by A and B.
+- A and B have distinct immutable artifact identities outside document_id.
+- Specialist stage artifacts record their producer/version, inputs, scope,
+  findings and transformations. They do not carry a stage-specific
+  CanonicalDocument identity.
+- Canonical element identity is stable within its owning document artifact.
+  Cross-document correspondence between A and B is established through source
+  addresses and explicit transformation lineage, not assumed node-ID equality.
+- The final pipeline output is B. It is reconciled directly against A and
+  certified against the declared capability profile.
 
 ## 1. Purpose and governing direction
 
-This document defines the evolving V1 contract for the Learning Platform's canonical document representation. The authoritative 2026-12-08 decisions in §§0.1–0.2 supersede conflicting historical descriptions below. The contract covers the source-grounded PyMuPDF baseline, immutable stage-specific canonical snapshots, evidence-aware reconciliation, and (in a later phase) downstream Book projection.
+This document defines the evolving V1 contract for the Learning Platform's canonical document representation. The authoritative 2026-12-08 decisions in §§0.1–0.2 supersede conflicting historical descriptions below. The PDF V1 contract produces one direct-mapped baseline (A) and one pipeline-produced specialized document (B), with evidence-aware B-to-A reconciliation. Downstream Book projection is outside the current scope.
 
 The contract formalizes the target canonical document model by strengthening the existing production model. It does not introduce a second canonical document tree or replace the existing PDF specialist pipeline.
 
@@ -129,7 +146,7 @@ The governing separation is:
 5. **Reconciliation and certification** account for source evidence and validate the emitted canonical representation.
 6. **Book projection** consumes the canonical representation while retaining source disposition and provenance.
 
-For PDF V1, the direct PyMuPDF mapper creates the source-grounded canonical baseline. Specialist stages produce separate canonical snapshots using the same contract; they do not mutate the baseline or share one mutable canonical tree. Historical sections describing the former pipeline remain reference material where they conflict with §§0.1–0.2.
+For PDF V1, the direct PyMuPDF mapper creates baseline A. The specialist pipeline collectively builds one specialized CanonicalDocument B using the same builder and V1 contract; specialist stages do not each produce CanonicalDocuments. Historical sections describing other snapshot patterns remain reference material where they conflict with §§0.1–0.2.
 
 ### 1.1 Existing production contracts to preserve
 
