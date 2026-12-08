@@ -37,8 +37,17 @@ The formal Canonical Document Contract v1 has now been produced at [canonical-do
 | 12 | Pipeline V1 Phase 4: evidence-first mathematical and scientific notation reconstruction | SD-05 notation recognition; SD-06 script position/attachment; SD-07 expression geometry/structure; SD-08 inline prose interleaving; SD-09 display layout, alignment and labels |
 | 13 | Pipeline V1 Phase 5: page layout and cross-region relationships | SD-18 page frames, region inventory and spatial organization; SD-19 cross-region/cross-page continuity, native PDF navigation, destinations and page labels |
 | 14 | Pipeline V1 cross-cutting integrity design (Phase 6 document): structural ambiguity, source fidelity and completeness | SD-20 claim-level ambiguity, evidence and abstention; SD-21 immutable source provenance and transformations; SD-22 inventory reconciliation and profile-relative certification; staged P0–P7 implementation sequence applied before and across Phases 2–5 |
+| 15 | Pipeline V1 end-to-end blueprint | PyMuPDF-to-canonical stage graph, page/document scopes, hand-off contracts, transformations, quality gates, parallel execution, global context and Book boundary |
+| 16 | P0 baseline audit and stage contracts | Repository trace, typed stage interfaces, DAG, transformation registry, quality gates, fixture/archetype matrix and parallelism decisions |
+| 17 | P1 source identity, immutable capture and page parallelism | Verified source identity, PyMuPDF worker isolation, page work manifest, archive merge/reload and capture gates |
+| 18 | P2 source observation inventory and terminal accounting | Observation versus terminal accounting units, family cardinality, coverage states and identity-level dispositions |
+| 19 | P3 claims, evidence and ambiguity | Material claim contract, alternatives, evidence independence, dependency scope, abstention and review |
+| 20 | P4 specialist vertical slices | Text, tables, figures/graphics, notation and page-region specialists through canonical projection and reconciliation |
+| 21 | P5 document context, relationships and certification | Running furniture, page roles, chapter/unit boundaries, TOC/index/native links, cross-page continuity, global order and final assembly |
+| 22 | P6 persistence and Book integration | Immutable artifacts, canonical snapshot reload, Book projection/loss manifest, compatibility and publication |
+| 23 | P7 corpus qualification and rollout | Adjudicated corpus, capability/profile metrics, staged rollout, rollback and reprocessing |
 
-**Implementation sequencing note:** Part 14 is a cross-cutting integrity design, not a final implementation stage after Parts 10–13. Its revised P0–P7 sequence establishes source identity, inventory and claim contracts before specialist vertical slices, then applies SD-20–22 capability by capability. Phase 5 SD-18 spatial context may be pulled forward where needed; SD-19 relationships follow stable endpoint identities. See Part 14 §§10, 18.
+**Implementation sequencing note:** Parts 15–23 turn the P0–P7 sequence in Part 14 into an actionable blueprint and phase-by-phase design. Part 15 is the end-to-end pipeline blueprint; Part 16 defines P0; Parts 17–23 define P1–P7. This sequence is not "finish all content families, then add integrity": source identity, inventory and claim contracts precede qualified specialist output, and SD-20–22 apply capability by capability. SD-18 page context may be pulled forward when needed; SD-19 global relationships follow stable endpoint identities. P4 is delivered as complete vertical slices; P5 performs the document-wide assembly and reconciliation.
 
 ## Current end-to-end behavior (source trace, not target design)
 
