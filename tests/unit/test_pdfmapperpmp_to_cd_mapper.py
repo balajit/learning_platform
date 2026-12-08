@@ -7,8 +7,9 @@ PDF geometry alone (table candidate topology and provider failures).
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from types import SimpleNamespace
-from typing import Any, Callable
+from typing import Any
 from uuid import UUID
 
 import pymupdf
@@ -328,11 +329,14 @@ def test_maps_embedded_image_content_and_resource_occurrence_provenance() -> Non
     assert figures[0].format
     assert figures[0].metadata["source_image"]["sha256"]
     assert figures[0].metadata["source_image"]["byte_length"] > 0
-    assert _native(mapped, "image_resource")
+    resources = _native(mapped, "image_resource")
+    assert len(resources) == 1
     occurrences = _native(mapped, "image_occurrence")
     assert len(occurrences) == 1
     assert occurrences[0].bounds is not None
     assert occurrences[0].payload["xref"] > 0
+    assert resources[0].payload["xref"] == occurrences[0].payload["xref"]
+    assert resources[0].disposition == "retained_as_source_observation"
 
 
 def test_image_resource_without_confirmed_placement_is_not_fabricated_as_figure() -> None:
@@ -365,7 +369,13 @@ def test_maps_links_as_native_observations_not_duplicate_content_nodes() -> None
         "from": pymupdf.Rect(40, 42, 190, 65),
         "uri": "https://example.org/reference",
     })
+    pdf_bytes = document.tobytes()
+    document.close()
+    document = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
+        provider_links = document[0].get_links()
+        assert len(provider_links) == 1
+        assert provider_links[0]["uri"] == "https://example.org/reference"
         mapped = map_pymupdf_document(document, document_id="link-fixture")
     finally:
         document.close()
@@ -581,6 +591,8 @@ def test_document_json_round_trip_preserves_all_mapped_evidence() -> None:
     serialized = mapped.model_dump_json()
     restored = CanonicalDocumentV1.model_validate_json(serialized)
 
+    assert mapped.model_dump(mode="json") == restored.model_dump(mode="json")
+    assert mapped.nodes[0].content.text.runs[0].metadata["origin"] == [40.0, 60.0]
     assert restored == mapped
     assert restored.reading_order.status == "not_established"
     assert restored.native_objects
@@ -704,16 +716,22 @@ def test_public_model_and_mapper_package_exports_are_available() -> None:
         CanonicalDocumentV1,
         DocumentNode,
         DocumentNodeV1,
-        NativeObjectRecord as ExportedNativeObjectRecord,
         OrderSequence,
         PageGeometry,
         PageRecord,
         ReadingOrder,
-        SourceAddress as ExportedSourceAddress,
         SpatialBounds,
+    )
+    from learning_platform.models.v1 import (
+        NativeObjectRecord as ExportedNativeObjectRecord,
+    )
+    from learning_platform.models.v1 import (
+        SourceAddress as ExportedSourceAddress,
     )
     from learning_platform.pipeline.document.mapper import (
         PdfMapperPmpToCdMapper as ExportedMapper,
+    )
+    from learning_platform.pipeline.document.mapper import (
         map_pymupdf_document as exported_map_function,
     )
 

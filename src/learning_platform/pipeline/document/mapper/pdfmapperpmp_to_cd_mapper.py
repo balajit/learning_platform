@@ -679,13 +679,13 @@ class PdfMapperPmpToCdMapper:
                         rects = _sequence(get_rects(xref))
                     except Exception:
                         rects = []
-            if not rects:
-                native.append(NativeObjectRecord(
-                    kind="image_resource", page_number=page_number,
-                    source_address=_source(self.document_id, page_number, "image_resource", index),
-                    payload={"xref": xref, "raw_image_tuple": _safe_payload(values)},
-                    disposition="resource_without_confirmed_placement",
-                ))
+            native.append(NativeObjectRecord(
+                kind="image_resource", page_number=page_number,
+                source_address=_source(self.document_id, page_number, "image_resource", index),
+                payload={"xref": xref, "raw_image_tuple": _safe_payload(values)},
+                disposition=("retained_as_source_observation" if rects
+                             else "resource_without_confirmed_placement"),
+            ))
             for occurrence_index, rect in enumerate(rects):
                 native.append(NativeObjectRecord(
                     kind="image_occurrence", page_number=page_number,
