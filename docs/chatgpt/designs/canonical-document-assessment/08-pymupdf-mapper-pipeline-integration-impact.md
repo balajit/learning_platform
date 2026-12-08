@@ -1,4 +1,6 @@
-# 08 — PyMuPDF Mapper Integration: Pipeline Impact and Test Design
+# 08 — PyMuPDF Mapper Integration: Legacy Pipeline Impact (Superseded)
+
+> **Superseded for target architecture:** This document records the earlier proposal to integrate the mapper into the legacy pagewise pipeline. That approach is no longer the target. The approved design direction is the independent, source-first Pipeline V1 described in [09 — PDF Pipeline V1](09-pipeline-v1-independent-architecture.md). Do not implement the legacy emitter/attachment integration sequence below as the V1 architecture. This document remains useful only as a record of the legacy construction paths and test inventory.
 
 **Status:** Design proposal / implementation planning  
 **Inspected branch:** `feat/dev_canonical_model_impl`  
