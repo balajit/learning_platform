@@ -353,3 +353,224 @@ def test_mapper_records_page_load_failure_and_continues() -> None:
     assert [p.page_number for p in mapped.pages] == [2]
     assert _paragraph_texts(mapped) == ["Second page loaded"]
     assert any("page 1 could not be loaded" in x for x in mapped.diagnostics)
+
+
+
+def test_mapper_source_identity_is_repeatable() -> None:
+    first = PdfMapperPmpToCdMapper(source="course/unit-1.pdf")
+    same = PdfMapperPmpToCdMapper(source="course/unit-1.pdf")
+    different = PdfMapperPmpToCdMapper(source="course/unit-2.pdf")
+    assert first.document_id == same.document_id
+    assert first.document_id != different.document_id
+    assert len(first.document_id) == 32
+
+
+def test_image_resource_without_confirmed_placement_is_not_promoted_to_figure() -> None:
+    class ImageOnlyPage(PageProxy):
+        def get_images(self, full: bool = True) -> list[tuple[Any, ...]]:
+            return [(42, 0, 8, 8, 8, "DeviceRGB", "", "Im1", "FlateDecode", 0)]
+
+        def get_image_rects(self, xref: int) -> list[object]:
+            return []
+
+    document = _new_document()
+    document[0].insert_text((40, 60), "Image resource test", fontsize=12)
+    proxy = DocumentProxy(document, [ImageOnlyPage(document[0])])
+    try:
+        mapped = map_pymupdf_document(proxy, document_id="unplaced-image")
+    finally:
+        document.close()
+    assert _native(mapped, "image_resource")
+    assert not _native(mapped, "image_occurrence")
+    assert not any(e.type is ElementType.FIGURE for e in mapped.nodes)
+
+
+def test_links_remain_native_observations_without_duplicate_text() -> None:
+    document = _new_document()
+    page = document[0]
+    page.insert_text((40, 60), "Read the linked reference", fontsize=12)
+    page.insert_link({
+        "kind": pymupdf.LINK_URI,
+        "from": pymupdf.Rect(40, 42, 190, 65),
+        "uri": "https://example.org/reference",
+    })
+    pdf_bytes = document.tobytes()
+    document.close()
+    document = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        mapped = map_pymupdf_document(document, document_id="link-fixture")
+    finally:
+        document.close()
+    links = _native(mapped, "link")
+    assert len(links) == 1
+    assert links[0].payload["uri"] == "https://example.org/reference"
+    assert links[0].bounds is not None
+    assert _paragraph_texts(mapped) == ["Read the linked reference"]
+
+
+def test_table_extraction_failure_is_diagnostic_and_non_destructive() -> None:
+    class BrokenTable:
+        bbox = (10, 10, 300, 200)
+        rows: list[Any] = []
+
+        def extract(self) -> list[list[str]]:
+            raise RuntimeError("provider table extraction failed")
+
+    document = _new_document()
+    page = document[0]
+    page.insert_text((40, 60), "Keep original source text", fontsize=12)
+    proxy = DocumentProxy(document, [PageProxy(page, tables=[BrokenTable()])])
+    try:
+        mapped = map_pymupdf_document(proxy, document_id="table-extract-failure")
+    finally:
+        document.close()
+    candidates = _native(mapped, "table_candidate")
+    assert len(candidates) == 1
+    assert candidates[0].payload["native_text_projection"] == []
+    assert any("table candidate 0 text projection failed" in x for x in mapped.diagnostics)
+    assert _paragraph_texts(mapped) == ["Keep original source text"]
+
+
+def test_table_detection_failure_is_diagnostic_and_text_survives() -> None:
+    document = _new_document()
+    page = document[0]
+    page.insert_text((40, 60), "Source text survives table detector failure", fontsize=12)
+    proxy = DocumentProxy(document, [PageProxy(page, tables=RuntimeError("detector failed"))])
+    try:
+        mapped = map_pymupdf_document(proxy, document_id="table-detection-failure")
+    finally:
+        document.close()
+    assert not _native(mapped, "table_candidate")
+    assert _paragraph_texts(mapped) == ["Source text survives table detector failure"]
+    assert any("table detection failed" in x for x in mapped.diagnostics)
+
+
+def test_drawings_annotations_and_widgets_remain_source_observations() -> None:
+    document = _new_document()
+    page = document[0]
+    page.draw_rect(pymupdf.Rect(40, 80, 180, 150), color=(0, 0, 0), width=1)
+    page.add_text_annot((60, 100), "Teacher annotation")
+    widget = pymupdf.Widget()
+    widget.field_name = "student_answer"
+    widget.field_label = "Student answer"
+    widget.field_type = pymupdf.PDF_WIDGET_TYPE_TEXT
+    widget.field_value = "42"
+    widget.rect = pymupdf.Rect(40, 180, 220, 210)
+    page.add_widget(widget)
+    try:
+        mapped = map_pymupdf_document(document, document_id="native-families")
+    finally:
+        document.close()
+    assert _native(mapped, "drawing")
+    annotations = _native(mapped, "annotation")
+    assert annotations and annotations[0].payload["info"]["content"] == "Teacher annotation"
+    widgets = _native(mapped, "widget")
+    assert len(widgets) == 1
+    assert widgets[0].payload["field_name"] == "student_answer"
+    assert widgets[0].payload["field_value"] == "42"
+
+
+def test_native_source_addresses_are_unique_and_json_serializable() -> None:
+    document = _new_document()
+    document[0].insert_text((40, 60), "Source address uniqueness", fontsize=12)
+    document[0].draw_line((30, 90), (200, 90), color=(0, 0, 0))
+    try:
+        mapped = map_pymupdf_document(document, document_id="unique-addresses")
+    finally:
+        document.close()
+    addresses = [item.source_address.stable_id for item in mapped.native_objects]
+    addresses.extend(
+        address.stable_id for element in mapped.nodes for address in element.source_addresses
+    )
+    assert len(addresses) == len(set(addresses))
+    for item in mapped.native_objects:
+        json.dumps(item.model_dump(mode="json"))
+        assert isinstance(item.source_address, SourceAddress)
+
+
+def test_page_rotation_and_media_crop_geometry_are_preserved() -> None:
+    document = _new_document()
+    page = document[0]
+    page.set_rotation(90)
+    page.insert_text((40, 60), "Rotated page geometry", fontsize=12)
+    try:
+        mapped = map_pymupdf_document(document, document_id="rotated-page")
+    finally:
+        document.close()
+    geometry = mapped.pages[0].geometry
+    assert geometry.rotation == 90
+    assert geometry.width == pytest.approx(595)
+    assert geometry.height == pytest.approx(420)
+    assert geometry.media_box is not None
+    assert geometry.crop_box is not None
+
+
+def test_unknown_text_dictionary_blocks_are_retained_as_native_evidence() -> None:
+    class UnknownBlockPage(PageProxy):
+        def get_text(self, option: str = "text", *args: Any, **kwargs: Any) -> Any:
+            result = super().get_text(option, *args, **kwargs)
+            if option == "dict":
+                return {
+                    **result,
+                    "blocks": [
+                        *result["blocks"],
+                        {"type": 42, "bbox": (250, 250, 300, 280), "provider_marker": "opaque"},
+                    ],
+                }
+            return result
+
+    document = _new_document()
+    page = document[0]
+    page.insert_text((40, 60), "Known text remains", fontsize=12)
+    proxy = DocumentProxy(document, [UnknownBlockPage(page)])
+    try:
+        mapped = map_pymupdf_document(proxy, document_id="unknown-block")
+    finally:
+        document.close()
+    unknown = _native(mapped, "pymupdf_text_dict_block_42")
+    assert len(unknown) == 1
+    assert unknown[0].payload["provider_marker"] == "opaque"
+    assert unknown[0].bounds is not None
+    assert _paragraph_texts(mapped) == ["Known text remains"]
+    assert mapped.reading_order.sequences[0].evidence["block_index_alignment"] is False
+
+
+@pytest.mark.parametrize(
+    "fixture_name",
+    [
+        "source_table_01.pdf", "source_table_02.pdf", "source_table_03.pdf",
+        "source_table_04.pdf", "source_table_05.pdf", "source_table_06.pdf",
+        "synth_dense_cell.pdf", "synth_lattice_three_col.pdf", "synth_picture_cell.pdf",
+        "synth_radical_cell.pdf", "synth_separator_column.pdf",
+        "synth_shaded_banner_no_table.pdf", "synth_split_pair_columns.pdf",
+        "synth_stacked_fraction_vinculum.pdf", "synth_two_lane_cell_order.pdf",
+        "synth_wide_box_cell.pdf", "table_x_stacked_equations.pdf",
+    ],
+)
+def test_table_and_layout_corpus_preserves_source_text_without_table_duplication(
+    fixture_name: str,
+) -> None:
+    from pathlib import Path
+
+    fixture = Path(__file__).parents[3] / "fixtures" / "pdfs" / fixture_name
+    assert fixture.is_file(), f"Missing committed source fixture: {fixture}"
+    source = pymupdf.open(fixture)
+    try:
+        mapped = map_pymupdf_document(
+            source, document_id=f"corpus:{fixture_name}", source=str(fixture)
+        )
+    finally:
+        source.close()
+    assert mapped.pages
+    assert mapped.metadata.page_count == len(mapped.pages)
+    assert mapped.reading_order.node_ids == []
+    assert mapped.reading_order.status == "not_established"
+    assert all(s.status == "source_order" for s in mapped.reading_order.sequences)
+    assert not any(e.type is ElementType.TABLE for e in mapped.nodes)
+    for candidate in _native(mapped, "table_candidate"):
+        assert candidate.disposition == "unresolved_candidate"
+        assert candidate.payload["content_ownership_status"] == "unresolved"
+        assert candidate.payload["canonical_text_policy"].startswith("original_page_text_blocks")
+    assert len({e.id for e in mapped.nodes}) == len(mapped.nodes)
+    assert set(mapped.roots) == {e.id for e in mapped.nodes if e.parent_id is None}
+    assert all(e.source_addresses for e in mapped.nodes)
