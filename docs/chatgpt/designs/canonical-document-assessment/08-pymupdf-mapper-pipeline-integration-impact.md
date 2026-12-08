@@ -1,5 +1,7 @@
 # 08 — PyMuPDF Mapper Integration: Legacy Pipeline Impact (Superseded)
 
+> **Implementation status update — 2026-12-08:** This document is a historical assessment. The PyMuPDF source mapper was subsequently adopted as part of Pipeline V1, moved to `src/learning_platform/pipeline/v1/mapper/pdfmapperpmp_to_cd_mapper.py`, and adapted to emit the V1 `CanonicalDocument` element graph. References below to its former `pipeline/document/mapper/` location and legacy content model describe the historical state at the time of this assessment; they are not current package guidance.
+
 > **Superseded for target architecture:** This document records the earlier proposal to integrate the mapper into the legacy pagewise pipeline. That approach is no longer the target. The approved design direction is the independent, source-first Pipeline V1 described in [09 — PDF Pipeline V1](09-pipeline-v1-independent-architecture.md). Do not implement the legacy emitter/attachment integration sequence below as the V1 architecture. This document remains useful only as a record of the legacy construction paths and test inventory.
 
 **Status:** Design proposal / implementation planning  
