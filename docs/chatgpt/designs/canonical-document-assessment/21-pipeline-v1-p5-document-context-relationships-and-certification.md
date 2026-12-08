@@ -1,5 +1,7 @@
 # 21 — Pipeline V1 P5: Document Context, Global Relationships, Reconciliation and Certification
 
+> **Decision update — 2026-12-08:** P5 is limited to document-context reconstruction needed to produce and validate CanonicalDocument. No Book projection, student navigation, application integration or downstream learning workflow is included. Recreate required logic under V1 contracts; leave existing pipeline modules untouched until V1 has passed full validation. Certification means demonstrating that captured source content is accounted for and represented in the canonical output without loss, malformed structure or corrupted data, with explicit unresolved/unavailable outcomes where proof is not possible. 
+
 **Status:** Detailed implementation design — gated on P1–P4  
 **Depends on:** Parts 15–20 and SD-18/SD-19/SD-22  
 **Scope:** Document-wide preprocessing/post-processing, section hierarchy, page furniture, TOC/link resolution, cross-page continuity and final quality certification.
