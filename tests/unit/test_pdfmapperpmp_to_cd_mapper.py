@@ -8,14 +8,16 @@ from __future__ import annotations
 
 import json
 from types import SimpleNamespace
+from typing import Any, Callable
 from uuid import UUID
 
-import pytest
 import pymupdf
+import pytest
 
 from learning_platform.models.document import Figure, Paragraph, TableOfContents
 from learning_platform.models.v1.document import (
     CanonicalDocumentV1,
+    NativeObjectRecord,
     SourceAddress,
 )
 from learning_platform.pipeline.document.mapper import (
@@ -31,11 +33,11 @@ def _new_document(*, pages: int = 1) -> pymupdf.Document:
     return document
 
 
-def _native(document, kind: str):
+def _native(document: CanonicalDocumentV1, kind: str) -> list[NativeObjectRecord]:
     return [record for record in document.native_objects if record.kind == kind]
 
 
-def _plain_text(document) -> list[str]:
+def _plain_text(document: CanonicalDocumentV1) -> list[str]:
     result: list[str] = []
     for node in document.nodes:
         content = node.content
@@ -47,12 +49,12 @@ def _plain_text(document) -> list[str]:
 class PageProxy:
     """Delegate to a real PyMuPDF page while overriding selected provider APIs."""
 
-    def __init__(self, page, *, tables=None, rawdict_transform=None):
+    def __init__(self, page: object, *, tables: list[object] | Exception | None = None, rawdict_transform: Callable[[dict[str, Any]], dict[str, Any]] | None = None) -> None:
         self._page = page
         self._tables = tables
         self._rawdict_transform = rawdict_transform
 
-    def __getattr__(self, name):
+    def __getattr__(self, name: str) -> Any:
         return getattr(self._page, name)
 
     def find_tables(self):
@@ -60,7 +62,7 @@ class PageProxy:
             raise self._tables
         return SimpleNamespace(tables=self._tables or [])
 
-    def get_text(self, option="text", *args, **kwargs):
+    def get_text(self, option: str = "text", *args: Any, **kwargs: Any) -> Any:
         result = self._page.get_text(option, *args, **kwargs)
         if option == "rawdict" and self._rawdict_transform is not None:
             return self._rawdict_transform(result)
@@ -68,20 +70,20 @@ class PageProxy:
 
 
 class DocumentProxy:
-    def __init__(self, document, page_proxies):
+    def __init__(self, document: object, page_proxies: list[PageProxy]) -> None:
         self._document = document
         self._page_proxies = page_proxies
         self.metadata = document.metadata
         self.page_count = len(page_proxies)
 
-    def load_page(self, index):
+    def load_page(self, index: int) -> PageProxy:
         return self._page_proxies[index]
 
-    def get_toc(self):
+    def get_toc(self) -> list[list[Any]]:
         return self._document.get_toc()
 
 
-def _table_for_text_blocks(blocks):
+def _table_for_text_blocks(blocks: list[dict[str, Any]]) -> SimpleNamespace:
     text_blocks = [block for block in blocks if block.get("type") == 0]
     assert len(text_blocks) >= 2
     first = text_blocks[0]["bbox"]
@@ -107,12 +109,12 @@ def _table_for_text_blocks(blocks):
     return table
 
 
-def test_mapper_requires_stable_document_identity():
+def test_mapper_requires_stable_document_identity() -> None:
     with pytest.raises(ValueError, match="document_id or a stable source"):
         PdfMapperPmpToCdMapper()
 
 
-def test_mapper_accepts_document_id_or_derives_repeatable_source_identity():
+def test_mapper_accepts_document_id_or_derives_repeatable_source_identity() -> None:
     mapper = PdfMapperPmpToCdMapper(source="course/unit-1.pdf")
     same = PdfMapperPmpToCdMapper(source="course/unit-1.pdf")
     different = PdfMapperPmpToCdMapper(source="course/unit-2.pdf")
@@ -122,7 +124,7 @@ def test_mapper_accepts_document_id_or_derives_repeatable_source_identity():
     assert len(mapper.document_id) == 32
 
 
-def test_empty_pdf_maps_to_valid_empty_canonical_document():
+def test_empty_pdf_maps_to_valid_empty_canonical_document() -> None:
     document = pymupdf.open()
     try:
         mapped = map_pymupdf_document(document, document_id="empty-pdf")
@@ -137,7 +139,7 @@ def test_empty_pdf_maps_to_valid_empty_canonical_document():
     assert mapped.reading_order.status == "not_established"
 
 
-def test_maps_metadata_page_geometry_and_source_addresses():
+def test_maps_metadata_page_geometry_and_source_addresses() -> None:
     document = _new_document()
     page = document[0]
     page.insert_text((40, 60), "Metadata and geometry", fontsize=13)
@@ -171,7 +173,7 @@ def test_maps_metadata_page_geometry_and_source_addresses():
     assert mapped.nodes[0].source_addresses[0].provider == "pymupdf"
 
 
-def test_maps_text_runs_lines_styles_and_geometry_without_rewriting_text():
+def test_maps_text_runs_lines_styles_and_geometry_without_rewriting_text() -> None:
     document = _new_document()
     page = document[0]
     page.insert_text((40, 60), "Regular source text", fontsize=12, fontname="helv")
@@ -196,7 +198,7 @@ def test_maps_text_runs_lines_styles_and_geometry_without_rewriting_text():
     assert paragraphs[0].lines[0].bbox.height > 0
 
 
-def test_text_block_nodes_have_deterministic_ids_and_native_source_positions():
+def test_text_block_nodes_have_deterministic_ids_and_native_source_positions() -> None:
     def map_once():
         doc = _new_document()
         doc[0].insert_text((40, 60), "Stable identity", fontsize=12)
@@ -216,7 +218,7 @@ def test_text_block_nodes_have_deterministic_ids_and_native_source_positions():
     assert first.nodes[0].source_addresses[0].native_position == (0,)
 
 
-def test_page_source_order_is_scoped_and_not_claimed_as_reading_order():
+def test_page_source_order_is_scoped_and_not_claimed_as_reading_order() -> None:
     document = _new_document(pages=2)
     document[0].insert_text((40, 60), "Page one first", fontsize=12)
     document[0].insert_text((40, 100), "Page one second", fontsize=12)
@@ -241,7 +243,7 @@ def test_page_source_order_is_scoped_and_not_claimed_as_reading_order():
         assert all(node_id in mapped.roots for node_id in sequence.node_ids)
 
 
-def test_rawdict_alignment_is_verified_only_when_count_type_and_geometry_match():
+def test_rawdict_alignment_is_verified_only_when_count_type_and_geometry_match() -> None:
     document = _new_document()
     document[0].insert_text((40, 60), "Aligned one", fontsize=12)
     document[0].insert_text((40, 100), "Aligned two", fontsize=12)
@@ -256,7 +258,7 @@ def test_rawdict_alignment_is_verified_only_when_count_type_and_geometry_match()
     assert sequence.evidence["authoritative_api"] == "Page.get_text('rawdict')"
 
 
-def test_rawdict_misalignment_is_explicit_and_does_not_become_reading_order():
+def test_rawdict_misalignment_is_explicit_and_does_not_become_reading_order() -> None:
     document = _new_document()
     page = document[0]
     page.insert_text((40, 60), "First block", fontsize=12)
@@ -280,7 +282,7 @@ def test_rawdict_misalignment_is_explicit_and_does_not_become_reading_order():
     assert len(original["blocks"]) == len(sequence.node_ids)
 
 
-def test_raw_character_word_text_trace_and_paint_observations_are_preserved():
+def test_raw_character_word_text_trace_and_paint_observations_are_preserved() -> None:
     document = _new_document()
     page = document[0]
     page.insert_text((40, 60), "Character evidence", fontsize=12)
@@ -306,7 +308,7 @@ def test_raw_character_word_text_trace_and_paint_observations_are_preserved():
     assert all(item.disposition == "retained_as_source_observation" for item in text_traces)
 
 
-def test_maps_embedded_image_content_and_resource_occurrence_provenance():
+def test_maps_embedded_image_content_and_resource_occurrence_provenance() -> None:
     document = _new_document()
     pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 8, 8), False)
     pixmap.clear_with(255)
@@ -331,12 +333,12 @@ def test_maps_embedded_image_content_and_resource_occurrence_provenance():
     assert occurrences[0].payload["xref"] > 0
 
 
-def test_image_resource_without_confirmed_placement_is_not_fabricated_as_figure():
+def test_image_resource_without_confirmed_placement_is_not_fabricated_as_figure() -> None:
     class ImageOnlyPage(PageProxy):
-        def get_images(self, full=True):
+        def get_images(self, full: bool = True) -> list[tuple[Any, ...]]:
             return [(42, 0, 8, 8, 8, "DeviceRGB", "", "Im1", "FlateDecode", 0)]
 
-        def get_image_rects(self, xref):
+        def get_image_rects(self, xref: int) -> list[object]:
             return []
 
     document = _new_document()
@@ -352,7 +354,7 @@ def test_image_resource_without_confirmed_placement_is_not_fabricated_as_figure(
     assert not any(isinstance(node.content, Figure) for node in mapped.nodes)
 
 
-def test_maps_links_as_native_observations_not_duplicate_content_nodes():
+def test_maps_links_as_native_observations_not_duplicate_content_nodes() -> None:
     document = _new_document()
     page = document[0]
     page.insert_text((40, 60), "Read the linked reference", fontsize=12)
@@ -374,7 +376,7 @@ def test_maps_links_as_native_observations_not_duplicate_content_nodes():
     assert "Read the linked reference" in _plain_text(mapped)[0]
 
 
-def test_maps_document_outline_as_a_toc_content_node():
+def test_maps_document_outline_as_a_toc_content_node() -> None:
     document = _new_document(pages=2)
     document.set_toc([[1, "Chapter One", 1], [2, "Section 1.1", 2]])
     try:
@@ -391,7 +393,7 @@ def test_maps_document_outline_as_a_toc_content_node():
     assert toc_nodes[0].metadata["provider"] == "pymupdf"
 
 
-def test_table_candidate_keeps_topology_and_text_ownership_unresolved_without_duplication():
+def test_table_candidate_keeps_topology_and_text_ownership_unresolved_without_duplication() -> None:
     document = _new_document()
     page = document[0]
     page.insert_text((40, 60), "alpha cell text", fontsize=12)
@@ -430,7 +432,7 @@ def test_table_candidate_keeps_topology_and_text_ownership_unresolved_without_du
     assert not any(content.type == "table" for content in (node.content for node in mapped.nodes))
 
 
-def test_table_candidate_retains_blocks_that_intersect_table_but_not_a_cell():
+def test_table_candidate_retains_blocks_that_intersect_table_but_not_a_cell() -> None:
     document = _new_document()
     page = document[0]
     page.insert_text((40, 60), "inside one", fontsize=12)
@@ -464,12 +466,12 @@ def test_table_candidate_retains_blocks_that_intersect_table_but_not_a_cell():
                for item in unresolved_region_block)
 
 
-def test_table_candidate_extraction_failure_is_diagnostic_and_non_destructive():
+def test_table_candidate_extraction_failure_is_diagnostic_and_non_destructive() -> None:
     class BrokenTable:
         bbox = (10, 10, 300, 200)
         rows = []
 
-        def extract(self):
+        def extract(self) -> list[list[str]]:
             raise RuntimeError("provider table extraction failed")
 
     document = _new_document()
@@ -487,7 +489,7 @@ def test_table_candidate_extraction_failure_is_diagnostic_and_non_destructive():
     assert _plain_text(mapped) == ["Keep original source text"]
 
 
-def test_table_detection_failure_is_diagnostic_and_text_survives():
+def test_table_detection_failure_is_diagnostic_and_text_survives() -> None:
     document = _new_document()
     page = document[0]
     page.insert_text((40, 60), "Source text survives table detector failure", fontsize=12)
@@ -502,7 +504,7 @@ def test_table_detection_failure_is_diagnostic_and_text_survives():
     assert any("table detection failed" in item for item in mapped.diagnostics)
 
 
-def test_maps_drawings_and_annotations_as_source_observations():
+def test_maps_drawings_and_annotations_as_source_observations() -> None:
     document = _new_document()
     page = document[0]
     page.draw_rect(pymupdf.Rect(40, 80, 180, 150), color=(0, 0, 0), width=1)
@@ -521,7 +523,7 @@ def test_maps_drawings_and_annotations_as_source_observations():
     assert annotations[0].payload["info"]["content"] == "Teacher annotation"
 
 
-def test_maps_form_widgets_with_field_identity_and_value():
+def test_maps_form_widgets_with_field_identity_and_value() -> None:
     document = _new_document()
     page = document[0]
     widget = pymupdf.Widget()
@@ -543,7 +545,7 @@ def test_maps_form_widgets_with_field_identity_and_value():
     assert widgets[0].bounds is not None
 
 
-def test_native_source_addresses_are_unique_and_json_serializable():
+def test_native_source_addresses_are_unique_and_json_serializable() -> None:
     document = _new_document()
     page = document[0]
     page.insert_text((40, 60), "Source address uniqueness", fontsize=12)
@@ -564,7 +566,7 @@ def test_native_source_addresses_are_unique_and_json_serializable():
         assert isinstance(item.source_address, SourceAddress)
 
 
-def test_document_json_round_trip_preserves_all_mapped_evidence():
+def test_document_json_round_trip_preserves_all_mapped_evidence() -> None:
     document = _new_document()
     page = document[0]
     page.insert_text((40, 60), "Round trip content", fontsize=12)
@@ -585,7 +587,7 @@ def test_document_json_round_trip_preserves_all_mapped_evidence():
     )
 
 
-def test_model_rejects_duplicate_node_ids_and_inconsistent_roots():
+def test_model_rejects_duplicate_node_ids_and_inconsistent_roots() -> None:
     document = _new_document()
     document[0].insert_text((40, 60), "Graph invariant", fontsize=12)
     try:
@@ -604,7 +606,7 @@ def test_model_rejects_duplicate_node_ids_and_inconsistent_roots():
         CanonicalDocumentV1.model_validate(payload)
 
 
-def test_model_rejects_order_sequence_references_to_missing_nodes():
+def test_model_rejects_order_sequence_references_to_missing_nodes() -> None:
     document = _new_document()
     document[0].insert_text((40, 60), "Order reference invariant", fontsize=12)
     try:
@@ -618,7 +620,7 @@ def test_model_rejects_order_sequence_references_to_missing_nodes():
         CanonicalDocumentV1.model_validate(payload)
 
 
-def test_model_rejects_duplicate_order_sequence_ids():
+def test_model_rejects_duplicate_order_sequence_ids() -> None:
     document = _new_document(pages=2)
     document[0].insert_text((40, 60), "First page", fontsize=12)
     document[1].insert_text((40, 60), "Second page", fontsize=12)
@@ -635,18 +637,18 @@ def test_model_rejects_duplicate_order_sequence_ids():
         CanonicalDocumentV1.model_validate(payload)
 
 
-def test_mapper_recovers_from_optional_provider_api_failures():
+def test_mapper_recovers_from_optional_provider_api_failures() -> None:
     class FaultyPage(PageProxy):
-        def get_texttrace(self):
+        def get_texttrace(self) -> Any:
             raise RuntimeError("trace unavailable")
 
-        def get_bboxlog(self):
+        def get_bboxlog(self) -> Any:
             raise RuntimeError("bboxlog unavailable")
 
-        def get_links(self):
+        def get_links(self) -> Any:
             raise RuntimeError("links unavailable")
 
-        def get_drawings(self):
+        def get_drawings(self) -> Any:
             raise RuntimeError("drawings unavailable")
 
     document = _new_document()
@@ -665,17 +667,17 @@ def test_mapper_recovers_from_optional_provider_api_failures():
     assert any("drawing inventory failed" in item for item in mapped.diagnostics)
 
 
-def test_mapper_records_page_load_failures_without_failing_other_pages():
+def test_mapper_records_page_load_failures_without_failing_other_pages() -> None:
     class PartialDocument:
         metadata = {"title": "Partial load"}
         page_count = 2
 
-        def load_page(self, index):
+        def load_page(self, index: int) -> object:
             if index == 0:
                 raise RuntimeError("page is unavailable")
             return page
 
-        def get_toc(self):
+        def get_toc(self) -> list[list[Any]]:
             return []
 
     document = _new_document()
@@ -715,8 +717,8 @@ def test_mapper_records_page_load_failures_without_failing_other_pages():
     ],
 )
 def test_real_table_and_layout_corpus_preserves_source_text_without_table_duplication(
-    fixture_name,
-):
+    fixture_name: str,
+) -> None:
     from pathlib import Path
 
     fixture = Path(__file__).parent / "fixtures" / "pdfs" / fixture_name
