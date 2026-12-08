@@ -795,6 +795,7 @@ class PdfMapperPmpToCdMapper:
             return
         elements.append(DocumentElement(
             id=toc_id, type=ElementType.TABLE_OF_CONTENTS,
+            payload=TableOfContentsPayload(title=None),
             child_ids=[entry.id for entry in entries], sequence=len(elements),
             source_addresses=[source],
             metadata={
