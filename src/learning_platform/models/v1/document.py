@@ -393,9 +393,9 @@ _ALLOWED_CHILDREN: dict[ElementType, set[ElementType]] = {
     ElementType.LINK: {ElementType.TEXT_SEGMENT},
     ElementType.TABLE: {ElementType.TABLE_ROW, ElementType.CAPTION},
     ElementType.TABLE_ROW: {ElementType.TABLE_CELL},
-    ElementType.TABLE_CELL: _BLOCK | {ElementType.SECTION},
+    ElementType.TABLE_CELL: _BLOCK | _INLINE | {ElementType.SECTION},
     ElementType.LIST: {ElementType.LIST_ITEM},
-    ElementType.LIST_ITEM: _BLOCK | {ElementType.SECTION},
+    ElementType.LIST_ITEM: _BLOCK | _INLINE | {ElementType.SECTION},
     ElementType.FIGURE: {ElementType.IMAGE, ElementType.GRAPHIC, ElementType.CAPTION},
     ElementType.DEFINITION: _BLOCK | _INLINE,
     ElementType.EXERCISE: _BLOCK,
@@ -510,9 +510,7 @@ class CanonicalDocument(BaseModel):
                         ElementType.LINK,
                     } and child.payload.display:
                         raise ValueError("display equations cannot be inline children")
-                    if element.type in {
-                        ElementType.SECTION, ElementType.TABLE_CELL, ElementType.LIST_ITEM,
-                    } and not child.payload.display:
+                    if element.type is ElementType.SECTION and not child.payload.display:
                         raise ValueError("inline equations must be owned by an inline container")
             if element.parent_id is not None:
                 parent = by_id.get(element.parent_id)
