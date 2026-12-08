@@ -88,6 +88,14 @@ unchanged baseline and archive references, but every stage output remains a
 new immutable snapshot and is reconciled directly to the original baseline.
 A later stage cannot erase an earlier finding by overwriting its input.
 
+Admission, capture and inventory stages may emit their own typed evidence
+artifacts without emitting a CanonicalDocument. Every interpretation,
+specialist reconstruction, document-context or assembly stage that claims to
+produce canonical content must emit a new CanonicalDocument snapshot. This
+distinguishes raw-evidence infrastructure from canonical-producing stages
+without weakening the rule that each specialized canonical output is a
+first-class, independently reconcilable document.
+
 Identity rules:
 
 - `CanonicalDocument.document_id` identifies the logical source document and
