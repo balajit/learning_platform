@@ -787,7 +787,13 @@ class PdfMapperPmpToCdMapper:
         if not callable(getter):
             return
         try:
-            toc = _sequence(getter())
+            # The extended form includes provider destination details (xref,
+            # destination point, zoom, URI, etc.). Keep those observations in
+            # metadata while projecting the stable label/page/hierarchy fields.
+            try:
+                toc = _sequence(getter(simple=False))
+            except TypeError:
+                toc = _sequence(getter())
         except Exception as exc:
             diagnostics.append(f"document outline capture failed: {type(exc).__name__}")
             return
@@ -805,7 +811,14 @@ class PdfMapperPmpToCdMapper:
                 ))
         node = DocumentNode(
             id=_node_id(source),
-            content=TableOfContents(entries=entries, metadata={"provider": "pymupdf"}),
+            content=TableOfContents(
+                entries=entries,
+                metadata={
+                    "provider": "pymupdf",
+                    "source_entries": _safe_payload(toc),
+                    "source_api": "Document.get_toc(simple=False)",
+                },
+            ),
             sequence=len(nodes),
             source_addresses=[source],
         )
