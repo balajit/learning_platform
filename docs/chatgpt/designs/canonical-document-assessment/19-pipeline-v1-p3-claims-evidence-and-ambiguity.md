@@ -1,5 +1,7 @@
 # 19 — Pipeline V1 P3: Claims, Evidence, Alternatives and Ambiguity
 
+> **Decision update — 2026-12-08:** P3 is a V1-owned contract and implementation effort. Existing claim/provenance logic may be inspected for ideas but must not be copied wholesale or changed in place. Claims, evidence, alternatives and transformations must support the central acceptance objective: no unaccounted source loss and no malformed canonical representation or data. 
+
 **Status:** Detailed implementation design — gated on P0–P2  
 **Depends on:** Parts 14–18  
 **Design authority:** SD-20; shared by every specialist owner
