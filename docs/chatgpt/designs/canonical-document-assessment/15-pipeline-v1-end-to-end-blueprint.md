@@ -532,7 +532,7 @@ SD-18 page context can be pulled forward when page specialists need region conte
 
 ## 15. Open decisions for P0
 
-- Whether the target package remains `pipeline/v1/pdf` or is nested under the existing `pipeline/document` boundary.
+- Confirm the approved ownership split between V1-owned modules under `pipeline/v1/` and legacy/reusable modules that remain temporarily under `pipeline/document/`; do not create a `pdf/` subpackage.
 - Which current capture, mapper, completeness and table contracts are reusable without semantic change.
 - Exact PyMuPDF/MuPDF concurrency model for the pinned runtime and deployment environment.
 - Canonical V1 content union and relationship schema qualification.
