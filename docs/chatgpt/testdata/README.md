@@ -26,7 +26,7 @@ Before using these descriptions as strict behavioral test expectations, review t
 
 ## Source-fidelity integration fixture
 
-`tests/integration/document/test_pdf_source_fidelity.py` maps each of the eight original PDFs directly from its checked-in bytes, verifies the source SHA-256 and byte length at the mapping boundary, reconciles provider-order text blocks with canonical paragraph content, and checks CanonicalDocument JSON round-tripping. It writes a machine-readable JSON fidelity report into pytest's temporary directory for each fixture.
+`tests/integration/document/test_pdf_source_fidelity.py` maps each of the eight original PDFs directly from its checked-in bytes and checks source identity, page geometry, document metadata, text block/line/span content and styling, word tuples, rawdict character records, embedded image blocks and fingerprints, table candidate row/column/cell geometry and extracted cell values, text-paint traces, paint-operation order, image resources/placements, links, annotations, widgets, drawings, and CanonicalDocument JSON round-tripping. These are per-object source-to-canonical assertions, not count-only inventory checks. The test writes a machine-readable JSON fidelity report into pytest's temporary directory for each fixture.
 
 The `00_Contents.pdf` case additionally checks that the PDF outline remains a `TableOfContents` node, that title/page/hierarchy order is preserved, and that extended PyMuPDF destination metadata is retained. Displayed PDF page destinations are not interpreted as physical page indices or linked to content nodes unless a later adjudication step establishes that relationship.
 
