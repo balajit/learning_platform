@@ -217,6 +217,8 @@ def _safe_payload(value: object) -> Any:
     rect = _rect(value)
     if rect is not None:
         return list(rect)
+    if hasattr(value, "x") and hasattr(value, "y"):
+        return [_number(_read(value, "x")), _number(_read(value, "y"))]
     if isinstance(value, (bytes, bytearray)):
         return {"byte_length": len(value), "sha256": hashlib.sha256(value).hexdigest()}
     return {"provider_type": type(value).__name__, "representation": str(value)[:500]}
