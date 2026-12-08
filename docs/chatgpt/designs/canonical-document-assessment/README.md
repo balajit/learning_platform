@@ -10,14 +10,14 @@ This design defines a new, independently implemented PDF-to-CanonicalDocument pi
 
 There is no production version to migrate. The existing `pipeline/document/` implementation must remain untouched until V1 has passed full validation. Do not copy existing modules wholesale or create compatibility shims. Inspect existing code as reference material, selectively borrow sound algorithms, and recreate them against V1-owned contracts. The existing V1 canonical model under `models/v1` is the contract to qualify and evolve. Its container/content composition is now resolved: one typed element hierarchy with V1-owned typed payloads, structural containers, ordered child ownership, and explicit semantic relationship validation. The entity is named `CanonicalDocument`; the version is represented by the schema and namespace, not the entity name. OCR is out of scope.
 
-The governing approach is **existing types first**:
+The governing approach is **V1-owned domain types, informed by existing semantics**:
 
-1. Preserve types that already represent the required domain concept.
-2. Extend or clean up an existing type when the missing capability belongs to that concept.
-3. Refactor responsibility when an existing type mixes unrelated concerns.
-4. Introduce a new type only where a genuinely separate identity, lifecycle, invariant, or relationship is required.
+1. Use existing models as reference material to understand domain concepts and proven behavior.
+2. Recreate the required concepts as V1-owned types when legacy shapes cannot express the required hierarchy or invariants.
+3. Keep structural ownership separate from typed content payloads while representing both in one element hierarchy.
+4. Introduce distinct types where a genuinely separate semantic role, identity, lifecycle, invariant, or relationship exists.
 
-The target architecture qualifies and evolves the existing V1 CanonicalDocument model and its content types. It does not introduce a second canonical document tree. Learning intelligence and knowledge management are explicitly deferred; the old DocumentLoop stage chain and its resume/checkpoint model are not part of this design.
+The target architecture evolves the existing V1 CanonicalDocument envelope and replaces its legacy content-payload dependency with V1-owned typed element and payload models. It does not introduce a second canonical document tree. Learning intelligence and knowledge management are explicitly deferred; the old DocumentLoop stage chain and its resume/checkpoint model are not part of this design.
 
 The formal Canonical Document Contract v1 at [canonical-document-contract-v1.md](../canonical-document-contract-v1.md) is being evolved alongside the V1 implementation. The 2026-12-08 decision update in that contract and the current `models/v1/document.py` define the typed element hierarchy; historical sections below are reference material where they conflict with the update.
 
@@ -142,7 +142,7 @@ See Parts 06–07 for the focused canonical/Book target, consumer contracts and 
 
 ## Formal Canonical Document Contract v1
 
-The proposed formal contract is recorded in [canonical-document-contract-v1.md](../canonical-document-contract-v1.md). It establishes CanonicalDocument as the logical root/container over an ordered forest of content nodes (rather than adding a synthetic DocumentNode), and specifies identity, hierarchy, typed content, relationships, provenance, dispositions, certification, snapshots, Book consumption and API projection. The contract identifies concrete gaps in nested list/table content, inline references, node identity, spatial coordinates, and validation. The adversarial review is complete at the design-baseline level; capability-specific gates remain explicit in §16 and §20. No production implementation is authorized.
+The proposed formal contract is recorded in [canonical-document-contract-v1.md](../canonical-document-contract-v1.md). It establishes CanonicalDocument as the logical root/container over an ordered forest of content nodes (rather than adding a synthetic DocumentNode), and specifies identity, hierarchy, typed content, relationships, provenance, dispositions, certification, snapshots, Book consumption and API projection. The contract identifies concrete gaps in nested list/table content, inline references, node identity, spatial coordinates, and validation. The adversarial review is complete at the design-baseline level; capability-specific gates remain explicit in §16 and §20. Model-contract evolution and its unit tests are authorized; full pipeline implementation and downstream integration remain separately gated.
 
 **V1 package-boundary note:** The target implementation layout is `src/learning_platform/pipeline/v1/` (not `pipeline/v1/pdf/`). V1 stage logic, contracts and intermediate artifacts belong there. SQLAlchemy `*Row` models and `*Repository` classes remain under `src/learning_platform/infrastructure/persistence/`; no `pipeline/v1/persistence/` package is proposed. See Part 15 §11 and Part 16 §4.
 
