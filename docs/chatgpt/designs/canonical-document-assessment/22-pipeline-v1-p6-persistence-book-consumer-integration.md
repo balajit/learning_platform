@@ -1,5 +1,7 @@
 # 22 — Pipeline V1 P6: Persistence, Snapshot Lifecycle and Book Consumer Integration
 
+> **Decision update — 2026-12-08 (supersedes the former Book-integration scope):** P6 is limited to canonical-output artifact persistence/reload only where needed to prove the PDF-to-CanonicalDocument pipeline. Book projection and application integration are a later phase and are out of scope. Keep persistence in the existing `infrastructure/persistence/` Row/Repository boundary; do not create `pipeline/v1/persistence/`. Prefer no schema changes, but make the smallest justified additive change if existing schema cannot store/retrieve required canonical output or page-associated diagnostic artifacts. Normal execution persists the source archive, final canonical output and required reconciliation/quality result. Detailed intermediate artifact capture is disabled by default but must be configurable per run and targetable to a particular page for triage, enabling all relevant stage artifacts for that page. Math and tables need especially rich diagnostic artifacts. Define retention/size controls and ensure diagnostic mode does not change canonical semantics. Pipeline stages must remain persistence-agnostic. 
+
 **Status:** Detailed implementation design — gated on P0–P5  
 **Depends on:** Parts 15–21 and Canonical Document Contract v1  
 **Scope:** Immutable derived artifacts, canonical snapshot write/reload, Book projection, compatibility and operational integration.
