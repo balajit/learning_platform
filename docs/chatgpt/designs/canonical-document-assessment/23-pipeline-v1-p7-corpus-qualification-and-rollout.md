@@ -8,7 +8,7 @@
 
 ## 1. Objective
 
-Demonstrate that Pipeline V1 produces a CanonicalDocument that accounts for captured PDF source content and represents it without data loss, malformed structure or corrupted data.
+Demonstrate that the direct PyMuPDF mapper produces a stable source-grounded baseline CanonicalDocument and that every specialist/document-context stage produces a stable stage-specific CanonicalDocument whose representation is reconciled against that original baseline without unexplained data loss, malformed structure or corruption.
 
 Successful execution is not sufficient. Qualification must establish that the source evidence was preserved, every applicable source item has an explainable disposition, canonical structures satisfy their invariants, and unsupported or ambiguous cases are reported honestly.
 
@@ -21,7 +21,8 @@ Evaluation tooling should live under `tests/` or a dedicated evaluation package,
 - adjudicated source inventories and acceptable alternatives;
 - evaluation runner;
 - family-specific metrics;
-- canonical structural and source-lineage assertions;
+- source-baseline-to-stage CanonicalDocument structural and source-lineage assertions;
+- stage scope/coverage, snapshot identity and baseline-comparison assertions;
 - regression report.
 
 Do not introduce production runtime abstractions solely to host evaluation fixtures.
@@ -56,11 +57,11 @@ Measure each capability independently. Required dimensions include:
 
 1. **Capture fidelity:** all supported source observations and assets are captured or have explicit failed/unavailable outcomes.
 2. **Source accounting:** every authoritative terminal accounting unit has exactly one valid terminal disposition under its family cardinality rules.
-3. **Content fidelity:** no source characters, tokens, image resources/occurrences, drawing components, table cells or other supported source items are silently lost or duplicated.
+3. **Content fidelity:** no source characters, tokens, image resources/occurrences, drawing components, table cells or other supported source items are silently lost or duplicated between the baseline and any stage snapshot.
 4. **Representation validity:** canonical nodes, typed content, container semantics, geometry, hierarchy, relationships and ordering satisfy the V1 contract.
 5. **Transformation integrity:** every normalization, grouping, split, join or projection has traceable inputs, outputs and lineage.
 6. **Ambiguity honesty:** competing interpretations, unsupported cases and unresolved claims remain explicit; no unsupported confidence or certainty is manufactured.
-7. **Serialization integrity:** canonical output and required artifacts reload with digest, identity and structural equivalence.
+7. **Serialization integrity:** baseline, stage-specific canonical snapshots, final output and required artifacts reload with digest, identity and structural equivalence.
 8. **Determinism:** same source and processing identity produce stable canonical identity/order/output, independent of worker completion order.
 9. **Diagnostic completeness:** targeted page triage captures the configured stage artifacts, especially for math and tables, without changing canonical results.
 
@@ -76,7 +77,7 @@ At minimum qualify:
 - page frames, regions, furniture and document hierarchy;
 - native navigation, cross-references and cross-page continuity;
 - source identity, inventory, transformations and reconciliation;
-- canonical graph validation and serialization/reload.
+- baseline and stage-specific canonical graph validation, evidence-aware reconciliation and serialization/reload.
 
 A capability may be certified only for the cases represented by its qualified fixtures and explicit profile. Do not claim general PDF support based on a small set of easy documents.
 
@@ -97,7 +98,7 @@ P7 exits when:
 - source accounting and canonical structural invariants pass;
 - no unreported source loss or malformed canonical data remains within the qualified scope;
 - unresolved/unsupported cases are explicit and measured;
-- archive and canonical reload integrity passes;
+- archive, source-baseline, stage-snapshot and final-canonical reload integrity passes;
 - hybrid execution produces deterministic canonical output;
 - page-targeted diagnostic capture is validated for math and tables;
 - known limitations, excluded OCR capability and supported document profiles are documented.
