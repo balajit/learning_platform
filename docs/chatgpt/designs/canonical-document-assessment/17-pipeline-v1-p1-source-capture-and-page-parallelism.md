@@ -23,22 +23,22 @@ P1 should extend these contracts only when P0 identifies missing source facts. I
 ## 3. Proposed target files
 
 ```text
-pipeline/v1/pdf/admission/
+pipeline/v1/admission/
   source_admission.py
   source_identity.py
   processing_limits.py
-pipeline/v1/pdf/capture/
+pipeline/v1/capture/pymupdf/ and pipeline/v1/capture/
   pymupdf_document_session.py
   page_capture_worker.py
   page_capture_coordinator.py
   capture_archive_builder.py
   capture_result_merger.py
-pipeline/v1/pdf/contracts/
+pipeline/v1/contracts/ and pipeline/v1/application/
   page_work_item.py
   capture_run_contract.py
 ```
 
-Existing capture/archive files remain authoritative candidates. If no package move is needed, keep them in `pipeline/document/extraction` and introduce only a thin V1 orchestration adapter. Do not duplicate capture logic.
+Existing capture/archive files remain authoritative candidates. The target V1 ownership is `pipeline/v1/capture/`; P0 must decide whether to move them with compatibility re-exports or initially call them through a thin V1 adapter. Do not duplicate capture logic or leave two active archive writers.
 
 ## 4. Data flow
 
