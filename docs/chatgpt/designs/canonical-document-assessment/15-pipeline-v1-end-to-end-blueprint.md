@@ -46,15 +46,20 @@ SOURCE BYTES + PROCESSING REQUEST
 [Admission / identity / resource limits]                 DOCUMENT
              |                                            SCOPE
              v
-[One immutable PyMuPDF capture archive]
+[Verified source identity + PyMuPDF session]
              |
-             +---------------------+
-             |                     |
-             v                     v
-[Document/page inventory]   [Native navigation inventory]
+             +--------------------------------+
+             |                                |
+             v                                v
+[Direct PyMuPDF mapper]              [One immutable capture archive]
+             |                                |
+             v                                v
+[Immutable source-grounded             [Document/page inventory]
+ baseline CanonicalDocument]                    |
+             |                                  v
+             |                         [Page work manifest +
+             |                          bounded scheduler]
              |
-             v
-[Page work manifest + bounded scheduler]
              |
        +-----+-----------------------------------------------+
        |                     PAGE SCOPE                      |
@@ -73,17 +78,19 @@ SOURCE BYTES + PROCESSING REQUEST
        v                    v                     v
 [Text/flow specialist] [Table specialist] [Figure/graphic specialist]
        |                    |                     |
-       +--------------------+---------------------+
-                            |
-                 [Notation specialist]
-                            |
-                            v
-             [Page result + claims + lineage]
-                            |
-                   [Page quality gates]
-                            |
-                   immutable page results
-                            |
+       v                    v                     v
+[Text CanonicalDocument] [Table CanonicalDocument] [Figure CanonicalDocument]
+       |                    |                     |
+       +----------+---------+---------------------+
+                  | each specialist snapshot
+                  v
+        [Compare each snapshot with
+         source-grounded baseline]
+                  |
+          [Page quality gates]
+                  |
+       immutable scoped stage snapshots
+                  |
        +--------------------+---------------------+
        |            DOCUMENT SCOPE                 |
        v                                           v
@@ -104,23 +111,23 @@ SOURCE BYTES + PROCESSING REQUEST
                 - relationship endpoints
                             |
                             v
-                [Stage-specific CanonicalDocument]
+        [Document-context / relationship CanonicalDocument]
                             |
                             v
-                [Compare with immutable
-                 PyMuPDF baseline CanonicalDocument]
+             [Compare with immutable baseline]
                             |
                             v
-                [Structural + profile quality gates]
+        [Merge qualified specialist snapshots +
+          global structure into a new CanonicalDocument]
                             |
                             v
-                [Immutable stage snapshot + reconciliation]
+        [Compare assembled snapshot with baseline]
                             |
                             v
-          [Next stage consumes prior snapshot + baseline]
+           [Structural + profile quality gates]
                             |
                             v
-                 [Final qualified CanonicalDocument]
+             [Final qualified CanonicalDocument]
 ```
 
 The specialist branches may execute concurrently when they read the same immutable evidence and write disjoint typed result namespaces. Each branch/stage produces a separate immutable CanonicalDocument snapshot (or a scoped stage artifact that is assembled into that stage's snapshot); it must not mutate a shared canonical tree. A coordinator merges outputs deterministically within the stage snapshot. Stable element identity is scoped to the snapshot and source lineage, not assumed to be globally identical across different structural projections.
