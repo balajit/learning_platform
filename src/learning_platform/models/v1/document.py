@@ -474,6 +474,15 @@ class CanonicalDocument(BaseModel):
             raise ValueError("roots must contain every and only parentless element exactly once")
 
         for element in self.nodes:
+            if (
+                isinstance(element.payload, TocEntryPayload)
+                and element.payload.target_element_id is not None
+                and element.payload.target_element_id not in by_id
+            ):
+                raise ValueError(
+                    f"table-of-contents entry {element.id} references missing target "
+                    f"{element.payload.target_element_id}"
+                )
             if len(set(element.child_ids)) != len(element.child_ids):
                 raise ValueError(f"element {element.id} contains duplicate child IDs")
             if element.parent_id is None and element.type not in _BLOCK | {ElementType.SECTION}:
