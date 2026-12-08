@@ -1,5 +1,8 @@
 # 21 — Pipeline V1 P5: Document Context, Global Relationships, Reconciliation and Certification
 
+> **Architecture decision update — 2026-12-08 (authoritative):** This design follows the two-CanonicalDocument model: direct PyMuPDF mapping produces immutable baseline A; all pipeline specialists collectively construct one specialized CanonicalDocument B. Specialists produce intermediate stage artifacts, not separate CanonicalDocuments. The mapper/builder is a dumb construction utility (setters/getters); interpretation and reconstruction belong to specialists. Structural hierarchy, reading order and spatial position are independent. A's original evidence and positions are never overwritten. B may enrich and reorganize but must remain traceable to A. Failed/uncertain transformations remain explicit. Final reconciliation is B directly against A. This decision supersedes conflicting stage-snapshot language below. Keep the model minimal; defer broader semantic/spatial frameworks until concrete specialist needs arise.
+
+
 > **Decision update — 2026-12-08:** P5 is limited to document-context reconstruction needed to produce and validate CanonicalDocument. No Book projection, student navigation, application integration or downstream learning workflow is included. Recreate required logic under V1 contracts; leave existing pipeline modules untouched until V1 has passed full validation. Certification means demonstrating that captured source content is accounted for and represented in the canonical output without loss, malformed structure or corrupted data, with explicit unresolved/unavailable outcomes where proof is not possible. 
 
 **Status:** Detailed implementation design — gated on P1–P4  
@@ -8,7 +11,7 @@
 
 ## 1. Objective
 
-Turn independently processed page results and qualified specialist CanonicalDocument snapshots into a new immutable document-context CanonicalDocument snapshot. P5 owns decisions that require the complete page set: recurring furniture, page roles, chapter/unit boundaries, document-wide reading order, TOC and index matching, cross-page continuation, native navigation target resolution and final source reconciliation.
+Turn independently processed page results and qualified specialist CanonicalDocument snapshots into a updates to the single pipeline-produced CanonicalDocument B. P5 owns decisions that require the complete page set: recurring furniture, page roles, chapter/unit boundaries, document-wide reading order, TOC and index matching, cross-page continuation, native navigation target resolution and final source reconciliation.
 
 ## 2. Proposed target files
 
