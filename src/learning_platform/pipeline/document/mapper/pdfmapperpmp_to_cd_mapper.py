@@ -16,6 +16,7 @@ from uuid import UUID, uuid5
 from learning_platform.models.document import (
     BoundingBox,
     FontInfo,
+    Figure,
     InlineStyle,
     Paragraph,
     PositionedLine,
@@ -60,7 +61,7 @@ def _mapping(value: object) -> Mapping[str, Any]:
 
 def _number(value: object, default: float = 0.0) -> float:
     try:
-        return float(value)  # type: ignore[arg-type]
+        return float(value)
     except (TypeError, ValueError):
         return default
 
@@ -298,9 +299,10 @@ class PdfMapperPmpToCdMapper:
                 data = _mapping(block)
                 block_type = data.get("type", 0)
                 source_address = _source(self.document_id, page_number, "text_block", block_index)
+                node_content: Paragraph | Figure
                 if block_type == 0:
-                    content, box = _text_block_content(data)
-                    if not any(run.text for run in content.text.runs):
+                    node_content, box = _text_block_content(data)
+                    if not any(run.text for run in node_content.text.runs):
                         continue
                 elif block_type == 1:
                     box = _rect(data.get("bbox"))
@@ -316,8 +318,7 @@ class PdfMapperPmpToCdMapper:
                     if isinstance(image_bytes, (bytes, bytearray)):
                         image_meta["sha256"] = hashlib.sha256(image_bytes).hexdigest()
                         image_meta["byte_length"] = len(image_bytes)
-                    from learning_platform.models.document import Figure
-                    content = Figure(
+                    node_content = Figure(
                         width=_number(data.get("width")),
                         height=_number(data.get("height")),
                         format=str(data.get("ext") or ""),
@@ -336,7 +337,7 @@ class PdfMapperPmpToCdMapper:
                     continue
                 node = DocumentNode(
                     id=_node_id(source_address),
-                    content=content,
+                    content=node_content,
                     page_number=page_number,
                     sequence=len(nodes),
                     bounds=_bounds(box),
@@ -718,7 +719,8 @@ class PdfMapperPmpToCdMapper:
     def _map_annotations(self, page: object, page_number: int, native: list[NativeObjectRecord],
                          diagnostics: list[str]) -> None:
         try:
-            annotations = _sequence(page.annots()) if callable(_read(page, "annots")) else []
+            annots_getter = _read(page, "annots")
+            annotations = _sequence(annots_getter()) if callable(annots_getter) else []
             for index, annot in enumerate(annotations):
                 info = _read(annot, "info", {})
                 native.append(NativeObjectRecord(
@@ -734,7 +736,8 @@ class PdfMapperPmpToCdMapper:
     def _map_widgets(self, page: object, page_number: int, native: list[NativeObjectRecord],
                      diagnostics: list[str]) -> None:
         try:
-            widgets = _sequence(page.widgets()) if callable(_read(page, "widgets")) else []
+            widgets_getter = _read(page, "widgets")
+            widgets = _sequence(widgets_getter()) if callable(widgets_getter) else []
             for index, widget in enumerate(widgets):
                 native.append(NativeObjectRecord(
                     kind="widget", page_number=page_number,
