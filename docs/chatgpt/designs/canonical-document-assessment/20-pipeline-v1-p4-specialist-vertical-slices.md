@@ -1,5 +1,8 @@
 # 20 — Pipeline V1 P4: Specialist Vertical Slices and Page-to-Document Projection
 
+> **Architecture decision update — 2026-12-08 (authoritative):** This design follows the two-CanonicalDocument model: direct PyMuPDF mapping produces immutable baseline A; all pipeline specialists collectively construct one specialized CanonicalDocument B. Specialists produce intermediate stage artifacts, not separate CanonicalDocuments. The mapper/builder is a dumb construction utility (setters/getters); interpretation and reconstruction belong to specialists. Structural hierarchy, reading order and spatial position are independent. A's original evidence and positions are never overwritten. B may enrich and reorganize but must remain traceable to A. Failed/uncertain transformations remain explicit. Final reconciliation is B directly against A. This decision supersedes conflicting stage-snapshot language below. Keep the model minimal; defer broader semantic/spatial frameworks until concrete specialist needs arise.
+
+
 > **Decision update — 2026-12-08:** P4 has two distinct activities. First, build and independently test all required specialists, including a specialist-probe/selection component that identifies which specialists are applicable to a page/document from captured evidence. These tests establish that each specialist works in isolation; they do not substitute for end-to-end pipeline qualification. Second, build the first integrated vertical slice using text flow and paragraphs, then use tables as the first complex specialist. Specialists are newly implemented under `pipeline/v1/specialists/`; do not copy existing implementations wholesale or modify `pipeline/document/`. Inspect existing logic and selectively recreate sound algorithms. OCR is excluded. The probe must be evidence-driven, explain its selection, and permit multiple specialists to apply to the same page/region where appropriate; it must not force one exclusive page type. 
 
 **Status:** Detailed implementation design — gated on P0–P3  
@@ -22,7 +25,7 @@ For each family:
 5. define transformation and source binding rules;
 6. implement specialist reconstruction;
 7. run domain-specific page gates;
-8. project the specialist result into its own immutable CanonicalDocument snapshot under the shared V1 contract;
+8. apply the specialist result to the single pipeline CanonicalDocument B through the shared builder;
 9. compare that snapshot directly with the original PyMuPDF baseline and reconcile exact source identities;
 10. serialize/reload and validate the stage-specific canonical output;
 11. qualify against independently adjudicated fixtures.
@@ -102,7 +105,7 @@ Each page result is an immutable intermediate artifact and contains:
 - family accounting references;
 - findings and profile status.
 
-Each specialist stage emits its own immutable, scoped CanonicalDocument snapshot; it does not write into a shared canonical tree. The document-context/assembly stage receives the original baseline, qualified specialist snapshots, ordered page results and document context, then emits a new immutable CanonicalDocument snapshot with global hierarchy, roots, order sequences and relationship endpoints. The new snapshot is reconciled against the original baseline. Snapshot identity is distinct from the logical document_id, and cross-snapshot lineage is established through source addresses and explicit transformations rather than assuming identical node IDs.
+Specialists contribute scoped intermediate artifacts to the one pipeline-produced CanonicalDocument B through the shared builder. Document-context work adds only the global hierarchy, order and essential relationships required by the selected profile. B has its own artifact identity distinct from the logical document_id and is reconciled directly against baseline A using source addresses and explicit transformations.
 
 ## 7. Quality gates per vertical slice
 
