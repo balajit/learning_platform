@@ -322,7 +322,7 @@ def _assert_text_detail_is_preserved(
                     "font_char_flags": source_span.get("char_flags"),
                     "ascender": source_span.get("ascender"),
                     "descender": source_span.get("descender"),
-                    "origin": source_span.get("origin"),
+                    "origin": _source_payload(source_span.get("origin")),
                 }, f"{filename}: span metadata lost at {position}/{span_index}"
 
             assert len(paragraph.lines) == len(source_lines), (
@@ -755,6 +755,11 @@ def test_page_geometry_document_metadata_and_image_blocks_are_preserved(
         assert canonical.metadata.title == str(source_document.metadata.get("title") or "")
         assert canonical.metadata.author == str(source_document.metadata.get("author") or "")
         assert canonical.metadata.subject == str(source_document.metadata.get("subject") or "")
+        assert canonical.metadata.keywords == [
+            part.strip()
+            for part in str(source_document.metadata.get("keywords") or "").split(",")
+            if part.strip()
+        ]
         assert canonical.metadata.creation_date == str(
             source_document.metadata.get("creationDate") or ""
         )
