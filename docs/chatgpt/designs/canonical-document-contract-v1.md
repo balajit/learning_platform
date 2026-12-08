@@ -33,8 +33,10 @@ content payload, and the previously described downstream Book scope.
   `PARAGRAPH → inline elements`, and `LIST → LIST_ITEM`.
 - Paragraphs, headings, and captions own ordered inline elements such as text
   segments, links, and inline equations. Table cells and list items can own
-  heterogeneous block content, including paragraphs, lists, and display
-  equations.
+  heterogeneous block content and direct inline elements; for example, a cell
+  may directly contain text segments and inline equations alongside a list or
+  paragraph. A paragraph wrapper is available when the source has a meaningful
+  paragraph boundary, but is not mandatory for every cell text sequence.
 - Source evidence remains linked through the existing immutable capture
   archive/binding concepts. V1 owns its metadata and extraction-binding types;
   it does not import legacy content models to obtain them.
