@@ -20,7 +20,7 @@ from learning_platform.models.v1.document import (
     TableOfContentsPayload,
     TextSegmentPayload,
 )
-from learning_platform.pipeline.v1.capture.pymupdf import (
+from learning_platform.pipeline.v1.mapper import (
     PdfMapperPmpToCdMapper,
     map_pymupdf_document,
 )
