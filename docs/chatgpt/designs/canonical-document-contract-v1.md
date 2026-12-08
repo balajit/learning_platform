@@ -43,9 +43,10 @@ content payload, and the previously described downstream Book scope.
 - The current scope is PDF-to-`CanonicalDocument` only: capture, interpretation,
   reconstruction, assembly, validation, reconciliation, and canonical output.
   Book projection, APIs, and downstream learning workflows are separate work.
-- Existing `pipeline/document/` implementations remain untouched while the
-  new pipeline is built. They are not made compatible through legacy payload
-  shims; they will be replaced only after V1 qualification.
+- Existing `pipeline/document/` implementations remain reference-only and
+  untouched, except that the PyMuPDF-to-canonical mapper is explicitly V1 work
+  and is moved out to `pipeline/v1/mapper/`. No legacy payload shim is retained;
+  the remaining legacy pipeline is replaced only after V1 qualification.
 
 The implementation model is in `src/learning_platform/models/v1/document.py`.
 The `v1` package namespace and `schema_version` preserve contract-version
