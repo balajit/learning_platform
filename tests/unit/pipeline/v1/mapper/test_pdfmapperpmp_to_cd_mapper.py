@@ -162,6 +162,8 @@ def test_metadata_geometry_and_v1_text_graph_are_preserved() -> None:
     assert regular.style["font"]
     assert bold.style["bold"] is True
     assert paragraphs[0].metadata["line_geometry"]
+    assert paragraphs[0].metadata["projection_status"] == "provisional_source_text_block"
+    assert paragraphs[0].metadata["semantic_classification"] == "not_established"
 
 
 def test_page_source_order_references_roots_not_claimed_reading_order() -> None:
