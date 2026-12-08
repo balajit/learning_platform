@@ -1,6 +1,6 @@
 # 17 — Pipeline V1 P1: Source Identity, Immutable Capture and Page Parallelism
 
-> **Decision update — 2026-12-08:** P1 belongs entirely to the new `pipeline/v1/` implementation. Do not copy the existing capture/archive implementation wholesale or modify its current modules. Inspect it for proven ideas and recreate the required behavior using V1-owned contracts. One immutable capture archive remains authoritative for captured source evidence. OCR is out of scope; scanned/image-only pages retain their captured image/resource evidence and receive an explicit unavailable/unsupported text-extraction outcome. Parallelism is hybrid and stage-specific: keep stages sequential where coordination or PyMuPDF ownership makes that safer, and parallelize only measured independent work. Do not prescribe process-per-page as a universal rule. 
+> **Decision update — 2026-12-08:** P1 belongs entirely to the new `pipeline/v1/` implementation. Do not copy the existing capture/archive implementation wholesale or modify its legacy modules. Inspect them for proven ideas and recreate required behavior using V1-owned contracts. One immutable capture archive remains authoritative for raw captured source evidence and binary assets. Separately, the direct PyMuPDF mapper creates the immutable source-grounded baseline CanonicalDocument; it is not a disposable adapter and must preserve the observations exposed by its declared PyMuPDF mapping contract. P0/P1 must define shared source identity and evidence references so the baseline and archive corroborate one source without divergent capture facts. OCR is out of scope; scanned/image-only pages retain captured image/resource evidence and receive an explicit unavailable/unsupported text-extraction outcome. Parallelism is hybrid and stage-specific: keep stages sequential where coordination or PyMuPDF ownership makes that safer, and parallelize only measured independent work. Do not prescribe process-per-page as a universal rule. 
 
 **Status:** Detailed implementation design — gated on P0 approval  
 **Depends on:** Parts 14–16  
@@ -10,7 +10,7 @@
 
 Establish one verified source-processing identity and one immutable capture archive. Create a deterministic page-work boundary so independent pages can be processed concurrently without sharing live PyMuPDF objects or mutable state.
 
-P1 owns capture and archive correctness, not semantic layout, section detection, TOC interpretation or canonical node construction.
+P1 owns capture/archive correctness and the source identity/evidence hand-off to the direct PyMuPDF baseline mapper. The mapper's baseline output is a canonical projection, not a substitute for the raw-evidence archive. P1 does not own semantic layout, section detection, TOC interpretation or specialist reconstruction.
 
 ## 2. Existing code to inspect/reuse
 
@@ -18,7 +18,7 @@ P1 owns capture and archive correctness, not semantic layout, section detection,
 - `extraction/models.py`: `DocumentExtraction`, `PageExtraction`, source references, coordinate systems, inventories, coverage and outcomes.
 - `extraction/archive.py`: manifest, page outcomes, content-addressed image assets, digest validation, atomic write and reload.
 - `runner.py`: verified private source copy behavior and existing process/run lifecycle.
-- `mapper/pdfmapperpmp_to_cd_mapper.py`: direct PyMuPDF-to-V1 mapping; must not be confused with complete source capture.
+- `pipeline/v1/mapper/pdfmapperpmp_to_cd_mapper.py`: direct PyMuPDF-to-V1 baseline mapping. It preserves the source observations represented by its mapping contract and is the reference mould for all specialized CanonicalDocument outputs; it is distinct from the immutable raw-evidence archive.
 
 P1 should extend these contracts only when P0 identifies missing source facts. It must not create `ExtractionArchiveV2` solely to rename fields.
 
@@ -107,6 +107,6 @@ Use representative PDFs with stable expected source inventories; do not assert o
 
 ## 9. Exit criteria and non-goals
 
-P1 exits when one immutable archive can be created, reloaded and audited; every page outcome is explicit; page work is bounded and deterministic; source identity and provider/config versions are stable; no live PyMuPDF objects escape worker boundaries.
+P1 exits when one immutable archive can be created, reloaded and audited; the direct PyMuPDF baseline CanonicalDocument is deterministic and traceable to the same source identity; archive observations and baseline source addresses reconcile; every page outcome is explicit; page work is bounded and deterministic; source identity and provider/config versions are stable; no live PyMuPDF objects escape worker boundaries.
 
 P1 does not classify headers/footers, detect chapters, build tables/figures/equations, resolve TOC links, or create CanonicalDocument nodes.
