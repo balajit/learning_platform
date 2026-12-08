@@ -19,7 +19,7 @@ The governing approach is **existing types first**:
 
 The target architecture qualifies and evolves the existing V1 CanonicalDocument model and its content types. It does not introduce a second canonical document tree. Learning intelligence and knowledge management are explicitly deferred; the old DocumentLoop stage chain and its resume/checkpoint model are not part of this design.
 
-The formal Canonical Document Contract v1 has now been produced at [canonical-document-contract-v1.md](../canonical-document-contract-v1.md). It formalizes the existing evidence-to-layout-to-canonical boundary, document-root and hierarchy semantics, typed content, relationship classes, source-evidence and transformation provenance, serialization, and certification invariants. It is the proposed v1 design baseline after adversarial review; unresolved capability-specific gates are recorded in §16 and §20. It does not authorize implementation.
+The formal Canonical Document Contract v1 at [canonical-document-contract-v1.md](../canonical-document-contract-v1.md) is an input to the V1 review, not a frozen answer to every model question. In particular, the container/content composition must be reviewed against the actual `models/v1/document.py` implementation and discussed before that part of the contract is finalized.
 
 ## Read this assessment in order
 
@@ -51,7 +51,11 @@ The formal Canonical Document Contract v1 has now been produced at [canonical-do
 
 **Implementation sequencing note:** Parts 15–23 turn the P0–P7 sequence in Part 14 into an actionable blueprint and phase-by-phase design, updated by the confirmed 2026-12-08 scope decisions. Part 15 is the end-to-end pipeline blueprint; Part 16 defines P0; Parts 17–23 define P1–P7. This sequence is not "finish all content families, then add integrity": source identity, inventory and claim contracts precede qualified specialist output, and SD-20–22 apply capability by capability. SD-18 page context may be pulled forward when needed; SD-19 global relationships follow stable endpoint identities. P4 is delivered as complete vertical slices; P5 performs the document-wide assembly and reconciliation.
 
-## Current end-to-end behavior (source trace, not target design)
+## Historical current-state assessment (reference only; not the V1 target)
+
+The following Parts 01–14 and source traces document the prior implementation and its application integrations. They are retained as historical/reference material. They do not authorize modifying the existing pipeline during V1 development, and downstream Book/application behavior is outside the V1 pipeline scope.
+
+## Current end-to-end behavior (historical source trace, not target design)
 
 The following is the current queued PDF path. The learning-domain and StudyPlan work shown here is recorded only to expose present compatibility dependencies; it is not the future architecture:
 
@@ -153,5 +157,5 @@ The proposed formal contract is recorded in [canonical-document-contract-v1.md](
 - Concurrency is hybrid and stage-specific, enabled where measured efficiency justifies it.
 - Detailed diagnostic artifacts are opt-in and page-targetable; math and tables require particularly rich traceability.
 - Certification demonstrates source accounting and faithful, structurally valid canonical representation without loss or malformed data.
-- The canonical container/content composition remains open until the current V1 model is reviewed in detail.
+- The canonical container/content composition remains an explicit open decision. Review `models/v1/document.py` and discuss the container's responsibility, top-level content roots, node hierarchy and typed content payloads before finalizing the model.
 - Application integration starts only after the PDF-to-canonical pipeline is fully qualified.
