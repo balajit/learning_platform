@@ -57,7 +57,7 @@ class PageProxy:
     def __getattr__(self, name: str) -> Any:
         return getattr(self._page, name)
 
-    def find_tables(self):
+    def find_tables(self) -> Any:
         if isinstance(self._tables, Exception):
             raise self._tables
         return SimpleNamespace(tables=self._tables or [])
@@ -89,7 +89,9 @@ def _table_for_text_blocks(blocks: list[dict[str, Any]]) -> SimpleNamespace:
     first = text_blocks[0]["bbox"]
     second = text_blocks[1]["bbox"]
 
-    def expanded(box, pad=2.0):
+    def expanded(
+        box: tuple[float, float, float, float], pad: float = 2.0
+    ) -> tuple[float, float, float, float]:
         return (box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad)
 
     cell_a = expanded(first)
@@ -199,7 +201,7 @@ def test_maps_text_runs_lines_styles_and_geometry_without_rewriting_text() -> No
 
 
 def test_text_block_nodes_have_deterministic_ids_and_native_source_positions() -> None:
-    def map_once():
+    def map_once() -> CanonicalDocumentV1:
         doc = _new_document()
         doc[0].insert_text((40, 60), "Stable identity", fontsize=12)
         try:
@@ -265,7 +267,7 @@ def test_rawdict_misalignment_is_explicit_and_does_not_become_reading_order() ->
     page.insert_text((40, 100), "Second block", fontsize=12)
     original = page.get_text("rawdict")
 
-    def reverse_blocks(result):
+    def reverse_blocks(result: dict[str, Any]) -> dict[str, Any]:
         return {**result, "blocks": list(reversed(result["blocks"]))}
 
     proxy = DocumentProxy(document, [PageProxy(page, rawdict_transform=reverse_blocks)])
