@@ -8,7 +8,7 @@
 
 ## 1. Objective
 
-Prove that a qualified V1 run can persist and reload its canonical output without changing meaning, losing source bindings, or corrupting structure. Provide a controlled diagnostic mode that can capture the complete relevant intermediate artifact chain for an individual page when triage is required.
+Prove that a qualified V1 run can persist and reload its source-grounded baseline and final canonical output without changing meaning, losing source bindings, or corrupting structure. Stage-specific CanonicalDocument snapshots and their baseline comparisons must also have explicit artifact identities and retention/replay semantics. Provide a controlled diagnostic mode that can capture the complete relevant intermediate artifact chain for an individual page when triage is required.
 
 This phase does not integrate Book, application APIs, downstream learning workflows, production publication or legacy pipeline replacement.
 
@@ -25,16 +25,18 @@ No new persistence subsystem is proposed. No schema change is the default. If a 
 Normal execution should persist the minimum durable evidence required to identify, validate and reload the result:
 
 - immutable source capture archive and manifest;
-- final CanonicalDocument snapshot;
+- original source-grounded baseline CanonicalDocument;
+- final qualified stage-specific CanonicalDocument snapshot;
+- per-stage artifact lineage and baseline-comparison results (at minimum their durable manifests/findings);
 - source archive identity and processing identity;
-- reconciliation/completeness result and quality-gate outcomes;
-- references/digests tying the canonical snapshot to its source archive and validation result.
+- final reconciliation/completeness result and quality-gate outcomes;
+- references/digests tying every retained snapshot to its source archive, input snapshot(s) and validation result.
 
 Do not persist every intermediate object by default. Avoid duplicating source archive evidence inside derived page artifacts or canonical nodes.
 
 ## 4. Targeted diagnostic artifact policy
 
-Diagnostic capture is opt-in and configurable for a run. It must support selecting a specific page (or bounded set of pages) and retaining all relevant serializable intermediate artifacts for that page across the stages that processed it.
+Diagnostic capture is opt-in and configurable for a run. It must support selecting a specific page (or bounded set of pages) and retaining all relevant serializable intermediate artifacts and stage-specific CanonicalDocument snapshots for that page across the stages that processed it. Normal retention policy must still preserve the original baseline and final qualified snapshot.
 
 The diagnostic chain may include:
 - page capture/evidence references and page-level inventory;
@@ -44,7 +46,8 @@ The diagnostic chain may include:
 - detailed math tokenization, script attachment, expression construction, inline/display composition and validation traces;
 - detailed table region detection, boundary/topology candidates, cell assignment and table validation traces;
 - page-level claims, evidence bindings, source dispositions and quality findings;
-- final page result and its canonical projection/bindings.
+- final page result and its canonical projection/bindings;
+- stage-specific CanonicalDocument snapshot and its source-baseline comparison.
 
 Math and tables are the highest-priority diagnostic families because their reconstruction has the greatest structural complexity. The implementation must define exactly which artifacts are retained for these families and ensure the trace is sufficient to explain a final result or failure.
 
@@ -66,7 +69,8 @@ Diagnostic mode must not alter specialist decisions, canonical output, IDs, orde
 - Serialize the qualified CanonicalDocument deterministically.
 - Include explicit schema and processing versions.
 - Preserve container/root semantics, typed content, relationships, ordering, source bindings and unresolved outcomes as defined by the approved V1 model.
-- Bind the snapshot to the exact immutable source archive and reconciliation result.
+- Bind every retained snapshot to the exact immutable source archive, logical document identity, producer stage, input snapshot references and its own baseline-reconciliation result.
+- Keep the logical `document_id` stable across snapshots; use a distinct artifact/snapshot identity for each stage output.
 - Compute and verify a digest over deterministic serialization.
 - Validate all referenced source/artifact identities on reload.
 - Reject malformed, mixed-version or dangling references.
@@ -79,12 +83,13 @@ Diagnostic mode must not alter specialist decisions, canonical output, IDs, orde
 3. Define a typed diagnostic artifact manifest and page-scoped selection policy.
 4. Add the smallest necessary persistence capability only if the existing contract cannot satisfy the required lookup/reload/retention behavior.
 5. Keep serialization and artifact production in V1; keep database interaction in the existing persistence/application boundary.
-6. Test normal mode and targeted diagnostic mode against the same source fixture and assert identical canonical output.
+6. Test normal mode and targeted diagnostic mode against the same source fixture and assert identical baseline, stage outputs, baseline comparisons and final canonical output.
 
 ## 8. Tests and exit criteria
 
 - deterministic canonical serialization and digest;
-- canonical snapshot write/reload equivalence;
+- baseline, stage-specific and final canonical snapshot write/reload equivalence;
+- stage artifact lineage and baseline-comparison reference integrity;
 - source archive and reconciliation reference integrity;
 - typed artifact manifest validation;
 - page-targeted diagnostic capture includes the complete configured stage trace;
