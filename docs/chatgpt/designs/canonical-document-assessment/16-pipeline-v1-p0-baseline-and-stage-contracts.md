@@ -1,0 +1,154 @@
+# 16 — Pipeline V1 P0: Baseline Audit, Pipeline Design and Stage Contracts
+
+**Status:** Detailed implementation-planning design — design only  
+**Depends on:** Parts 09, 14 and 15  
+**Outcome:** Approved pipeline blueprint, stage I/O contracts, transformation policy, quality-gate matrix, source-family accounting matrix and implementation backlog.
+
+## 1. Objective
+
+P0 turns the target architecture into an implementable contract. It is not a production coding phase. It inspects the current repository, resolves ownership and compatibility decisions, and freezes the interfaces that P1–P7 must implement.
+
+P0 must answer, with source and test references: what is already implemented, what is only partially implemented, what is a design proposal, and what is absent. No new abstraction is justified merely because a proposed file name exists in Part 15.
+
+## 2. Work packages
+
+### P0.1 — Repository baseline and behavior trace
+- Trace source admission and verified-byte handling.
+- Trace PyMuPDF document open/close lifecycle, page iteration, extraction, page-level errors and archive sealing.
+- Trace mapper input/output and identify which mapped fields are direct source observations versus derived projections.
+- Trace current page-layout pipeline, table and notation specialists, verification and repairs.
+- Trace canonical V1 builder, source bindings, reading order, completeness, snapshot persistence, Book projection and publication.
+- Trace existing tests and fixtures for malformed PDFs, rotated/cropped pages, multiple columns, links, outlines, page labels, page furniture, chapter starts, multi-page tables and equations.
+- Produce a compatibility matrix; do not rename/move existing modules in this phase.
+
+**Proposed files (planning artifacts, not production code):**
+- `docs/chatgpt/designs/canonical-document-assessment/16-pipeline-v1-p0-baseline-and-stage-contracts.md`
+- `docs/chatgpt/designs/canonical-document-assessment/15-pipeline-v1-end-to-end-blueprint.md`
+- `docs/chatgpt/designs/canonical-document-assessment/24-pipeline-v1-p0-repository-contract-inventory.md` (create only if the inventory cannot fit cleanly in this document)
+- `docs/chatgpt/designs/canonical-document-assessment/25-pipeline-v1-p0-decision-log.md` (decision log for approved/rejected alternatives)
+
+### P0.2 — Stage contract freeze
+Define typed, versioned boundaries for:
+1. `SourceAdmission`: exact source identity, digest, size, access policy and processing profile.
+2. `CaptureArchive`: existing `ExtractionArchive`/manifest/evidence/assets and page outcomes.
+3. `SourceObservationIndex`: stable source refs and family inventories, derived from the archive.
+4. `PageWorkItem`: archive ID, page extraction ID, page number, work profile and immutable context refs.
+5. `PageAnalysisResult`: page-local regions, specialist results, local order sequences, claims, bindings, transformations and findings.
+6. `DocumentContext`: page summaries, page-role hypotheses, furniture candidates, section candidates and navigation index.
+7. `RelationshipSet`: typed endpoints, relation kind, evidence, resolution and uncertainty.
+8. `CanonicalDocumentV1`: one canonical envelope with roots, node inventory, order sequences and typed relationships after contract qualification.
+9. `ReconciliationReport`: existing completeness report extended only where the formal contract shows a real gap.
+10. `CertificationResult`: profile-specific capability outcomes, not a single unqualified boolean.
+
+For each contract specify schema version, required/optional fields, immutable/mutable ownership, stable IDs, serialization, error semantics, retry behavior and producer/consumer.
+
+### P0.3 — Stage dependency and transformation registry
+Create a directed acyclic stage graph with declared input/output contract versions. Each stage declares:
+- source evidence it reads;
+- derived evidence it may produce;
+- claims it owns;
+- transformations it may apply;
+- source inventories it consumes/produces;
+- idempotency key and deterministic ordering;
+- quality gates and failure policy;
+- retry/replay behavior;
+- worker scope (page, document, or archive).
+
+No stage may mutate an upstream artifact. A repair creates a new versioned result with links to the original result and repair operation.
+
+### P0.4 — Quality-gate matrix
+Define mandatory gates and profile-scoped gates per stage. A gate has an ID, stage, invariant, inputs, finding codes, severity, pass/blocked semantics, and evidence required to clear it. Gates must not be implemented as scattered booleans or arbitrary score thresholds.
+
+### P0.5 — Document archetype and fixture matrix
+Include textbooks, training manuals, course notes, instructor guides, slide decks, workbooks, lab manuals, standards/specifications and scanned/hybrid PDFs. Include:
+- front matter and title pages;
+- copyright, preface, TOC and index;
+- running headers/footers and page numbers;
+- chapter/unit transitions and appendices;
+- multi-column layouts, sidebars and callouts;
+- tables split across pages;
+- figures with multi-panel labels/captions;
+- inline/display math, aligned derivations and chemistry notation;
+- footnotes/endnotes;
+- native outlines, internal links, remote links and malformed destinations;
+- printed TOC references with Roman/Arabic page labels and offsets;
+- blank, rotated, cropped, mixed-size and image-only pages.
+
+### P0.6 — Persistence and observability decisions
+Decide whether page results/context/claims are persisted as immutable run artifacts, recomputed from the archive, or both. Define retention and content-addressed storage policy. Reuse existing ProcessingRun/artifact and canonical snapshot lifecycle; do not add a new database subsystem without proving it is needed.
+
+Specify structured events and metrics for stage latency, queue depth, retries, page failures, memory/asset bytes, gate outcomes, unresolved claims, inventory coverage, relationship resolution and snapshot publication.
+
+## 3. Required design artifacts
+
+| Artifact | Must contain | Exit reviewer |
+|---|---|---|
+| Pipeline blueprint (Part 15) | stage graph, page/document scope, data flow, transforms, quality gates | architecture owner |
+| Current-state inventory | verified files/classes/tests and reuse/gap decisions | repository owner |
+| Contract catalog | schemas, ownership, versioning, error semantics | stage owners |
+| Stage dependency graph | DAG, barriers, retry and replay rules | orchestrator owner |
+| Quality gate catalog | gate IDs, severity, evidence and profile policy | verification owner |
+| Family accounting matrix | authoritative inventory and terminal unit/cardinality per source family | integrity owner |
+| Parallelism decision record | PyMuPDF worker isolation, memory limits and deterministic merge | runtime owner |
+| Document archetype corpus plan | representative fixture matrix and adjudication criteria | domain reviewer |
+| Decision log | accepted/rejected alternatives and unresolved issues | architecture owner |
+
+## 4. Proposed target code layout for later phases
+
+P0 must verify whether these files belong under `pipeline/v1/pdf` or should be adapted into existing `pipeline/document`. Do not create them during P0.
+
+- `application/document_pipeline.py`: public orchestration boundary.
+- `application/pipeline_plan.py`: stage DAG and dependencies.
+- `application/stage_protocols.py`: typed stage interfaces.
+- `application/run_context.py`: immutable run identity/configuration.
+- `contracts/stage_contracts.py`: hand-off schemas and versions.
+- `contracts/quality_gate_contracts.py`: gate/finding semantics.
+- `contracts/transformation_contracts.py`: input/output lineage.
+- `contracts/relationship_contracts.py`: typed endpoints and relation kinds.
+- `planning/document_archetype_profile.py`: required facet profile.
+- `planning/fixture_matrix.py`: corpus fixture declaration.
+- `observability/pipeline_events.py`: event and metric names.
+
+P0 should avoid a generic plugin framework unless at least two real producers/consumers need dynamic registration. Explicit typed protocols and a fixed DAG are preferred initially.
+
+## 5. Required stage contracts and transformation rules
+
+- Captured source evidence is immutable and authoritative for what the capture profile observed.
+- Normalized text, geometry, groups, region maps and semantic roles are derived views.
+- A source atom may feed multiple hypotheses, but its terminal disposition is reconciled under the family-specific accounting cardinality.
+- Every transformation identifies exact input refs, output refs, operation, reason, algorithm/version/config digest, coordinate effect and whether it changes order or content.
+- Every material interpretation claim identifies owner, scope, evidence refs, dependencies, alternatives, assessment and disposition.
+- A page worker cannot allocate canonical document IDs or resolve a document-wide section hierarchy.
+- A document resolver cannot fabricate missing source observations or erase page-level evidence.
+- Canonical assembly consumes qualified results; it does not rerun PDF extraction or perform specialist recognition.
+- Book projection must produce a mapping/loss manifest.
+
+## 6. P0 quality gates
+
+| Gate | Pass condition | Block condition |
+|---|---|---|
+| P0-G1 source trace | every target stage maps to real current behavior or explicit gap | invented or unverified capability |
+| P0-G2 contract ownership | one owner and one authoritative source for each artifact | duplicate archive/tree/inventory |
+| P0-G3 stage DAG | no cycles; dependencies and barriers explicit | hidden dependency or order-dependent result |
+| P0-G4 transformation lineage | every allowed transformation has input/output provenance | untraceable normalization/join |
+| P0-G5 accounting | family-specific inventory and terminal unit/cardinality defined | count-only or 1:1 assumption |
+| P0-G6 quality semantics | stage gates and severity/failure scope explicit | warning silently treated as pass |
+| P0-G7 parallelism | worker isolation, bounded resources and deterministic merge defined | shared mutable PyMuPDF handles |
+| P0-G8 global context | furniture, page roles, units, TOC/link resolution have evidence rules | page-local guess presented as document truth |
+| P0-G9 consumer | canonical → Book mapping/loss contract specified | Book silently flattens required structures |
+| P0-G10 rollout | compatibility, versioning and rollback plan exists | destructive migration assumed |
+
+## 7. Deliverables and exit criteria
+
+P0 is complete only when:
+- Parts 15 and 16 have no contradictory stage ownership;
+- current files and tests are mapped to the proposed architecture;
+- every hand-off has a typed contract or a deliberate reuse decision;
+- stage dependency DAG and transformation registry are reviewed;
+- quality gates and failure scopes are explicit;
+- page/document parallelism is supported by the pinned runtime decision;
+- document archetype/fixture corpus and first vertical-slice candidate are selected;
+- persistence ownership for page results, claims and context is decided;
+- unresolved decisions have an owner and due phase.
+
+No production code, model migrations, API changes, or behavior changes are included in P0.
