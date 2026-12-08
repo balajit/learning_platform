@@ -1,20 +1,156 @@
 """Versioned, format-neutral CanonicalDocument contract.
 
-The v1 envelope owns ordered roots and a flat node inventory. Provider-native
-objects are represented by typed source observations, never provider objects.
-Existing content payloads are reused to avoid a parallel content vocabulary.
+Canonical elements share one typed hierarchy. Structural containers own ordered
+children; content-bearing elements carry typed payloads; some elements do both.
 """
 from __future__ import annotations
 
-from typing import Any
+from enum import StrEnum
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from learning_platform.models.document import (
-    ContentBlock,
-    DocumentMetadata as ExistingDocumentMetadata,
-)
+
+class ElementType(StrEnum):
+    """Semantic and structural roles available in a canonical document."""
+
+    SECTION = "section"
+    HEADING = "heading"
+    PARAGRAPH = "paragraph"
+    TEXT_SEGMENT = "text_segment"
+    LINK = "link"
+    EQUATION = "equation"
+    TABLE = "table"
+    TABLE_ROW = "table_row"
+    TABLE_CELL = "table_cell"
+    LIST = "list"
+    LIST_ITEM = "list_item"
+    FIGURE = "figure"
+    IMAGE = "image"
+    CAPTION = "caption"
+    CODE_BLOCK = "code_block"
+    NOTE = "note"
+    CALLOUT = "callout"
+    REFERENCE = "reference"
+    PAGE_BREAK = "page_break"
+    PAGE_HEADER = "page_header"
+    PAGE_FOOTER = "page_footer"
+
+
+class TextSegmentPayload(BaseModel):
+    type: Literal["text_segment"] = "text_segment"
+    text: str
+    language: str | None = None
+    style: dict[str, Any] = Field(default_factory=dict)
+
+
+class LinkPayload(BaseModel):
+    type: Literal["link"] = "link"
+    target: str
+    target_kind: Literal["external", "internal", "page", "unknown"] = "external"
+
+
+class EquationPayload(BaseModel):
+    type: Literal["equation"] = "equation"
+    latex: str | None = None
+    mathml: str | None = None
+    plain_text: str | None = None
+    display: bool = False
+    label: str | None = None
+
+
+class TablePayload(BaseModel):
+    type: Literal["table"] = "table"
+    caption: str | None = None
+
+
+class TableRowPayload(BaseModel):
+    type: Literal["table_row"] = "table_row"
+    is_header: bool = False
+
+
+class TableCellPayload(BaseModel):
+    type: Literal["table_cell"] = "table_cell"
+    row_span: int = Field(default=1, ge=1)
+    column_span: int = Field(default=1, ge=1)
+    is_header: bool = False
+    horizontal_alignment: Literal["left", "center", "right", "justify"] | None = None
+    vertical_alignment: Literal["top", "middle", "bottom"] | None = None
+
+
+class ListPayload(BaseModel):
+    type: Literal["list"] = "list"
+    style: Literal["bullet", "numbered", "alpha", "roman", "checkbox", "unknown"] = "unknown"
+    start: int | None = None
+
+
+class ListItemPayload(BaseModel):
+    type: Literal["list_item"] = "list_item"
+    marker: str | None = None
+
+
+class HeadingPayload(BaseModel):
+    type: Literal["heading"] = "heading"
+    level: int | None = Field(default=None, ge=1)
+
+
+class ImagePayload(BaseModel):
+    type: Literal["image"] = "image"
+    resource_id: str | None = None
+    alt_text: str | None = None
+    media_type: str | None = None
+
+
+class CodeBlockPayload(BaseModel):
+    type: Literal["code_block"] = "code_block"
+    code: str
+    language: str | None = None
+
+
+class NotePayload(BaseModel):
+    type: Literal["note"] = "note"
+    text: str | None = None
+    category: Literal["info", "tip", "warning", "danger", "unknown"] = "unknown"
+
+
+class CalloutPayload(BaseModel):
+    type: Literal["callout"] = "callout"
+    title: str | None = None
+    category: Literal["example", "non_example", "reminder", "unknown"] = "unknown"
+
+
+class ReferencePayload(BaseModel):
+    type: Literal["reference"] = "reference"
+    label: str | None = None
+    target: str | None = None
+    reference_kind: Literal["bibliographic", "cross_reference", "unknown"] = "unknown"
+
+
+class PageMarkerPayload(BaseModel):
+    type: Literal["page_break", "page_header", "page_footer"]
+    text: str | None = None
+    page_number: int | None = Field(default=None, ge=1)
+
+
+ElementPayload = Annotated[
+    TextSegmentPayload
+    | LinkPayload
+    | EquationPayload
+    | TablePayload
+    | TableRowPayload
+    | TableCellPayload
+    | ListPayload
+    | ListItemPayload
+    | HeadingPayload
+    | ImagePayload
+    | CodeBlockPayload
+    | NotePayload
+    | CalloutPayload
+    | ReferencePayload
+    | PageMarkerPayload,
+    Field(discriminator="type"),
+]
 
 
 class SourceAddress(BaseModel):
@@ -51,28 +187,79 @@ class SpatialBounds(BaseModel):
     coordinate_space: str = "mupdf-top-left-y-down"
 
 
-class DocumentNodeV1(BaseModel):
-    """One canonical content node; containment is expressed by node IDs."""
+class DocumentMetadata(BaseModel):
+    """Format-neutral metadata about the source document."""
+
+    title: str = ""
+    author: str = ""
+    subject: str = ""
+    keywords: list[str] = Field(default_factory=list)
+    creation_date: str = ""
+    modification_date: str = ""
+    language: str = ""
+    page_count: int = 0
+    file_size: int = 0
+    file_type: str = ""
+    checksum: str = ""
+    custom: dict[str, Any] = Field(default_factory=dict)
+
+
+class DocumentElement(BaseModel):
+    """One typed canonical element in the document hierarchy."""
 
     id: UUID
+    type: ElementType
     parent_id: UUID | None = None
     child_ids: list[UUID] = Field(default_factory=list)
-    content: ContentBlock
-    page_number: int | None = None
+    payload: ElementPayload | None = None
+    page_number: int | None = Field(default=None, ge=1)
     sequence: int = 0
     bounds: SpatialBounds | None = None
     source_addresses: list[SourceAddress] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
+    @model_validator(mode="after")
+    def validate_payload_type(self) -> "DocumentElement":
+        if self.payload is not None and self.payload.type != self.type.value:
+            raise ValueError(
+                f"element type {self.type.value!r} does not match "
+                f"payload type {self.payload.type!r}"
+            )
+        return self
+
+
+_INLINE = {ElementType.TEXT_SEGMENT, ElementType.LINK, ElementType.EQUATION}
+_BLOCK = {
+    ElementType.HEADING, ElementType.PARAGRAPH, ElementType.TABLE, ElementType.LIST,
+    ElementType.FIGURE, ElementType.EQUATION, ElementType.CODE_BLOCK, ElementType.NOTE,
+    ElementType.CALLOUT, ElementType.REFERENCE, ElementType.PAGE_BREAK,
+    ElementType.PAGE_HEADER, ElementType.PAGE_FOOTER,
+}
+_ALLOWED_CHILDREN: dict[ElementType, set[ElementType]] = {
+    ElementType.SECTION: _BLOCK | {ElementType.SECTION},
+    ElementType.HEADING: _INLINE,
+    ElementType.PARAGRAPH: _INLINE,
+    ElementType.CAPTION: _INLINE,
+    ElementType.LINK: {ElementType.TEXT_SEGMENT},
+    ElementType.TABLE: {ElementType.TABLE_ROW, ElementType.CAPTION},
+    ElementType.TABLE_ROW: {ElementType.TABLE_CELL},
+    ElementType.TABLE_CELL: _BLOCK | {ElementType.SECTION},
+    ElementType.LIST: {ElementType.LIST_ITEM},
+    ElementType.LIST_ITEM: _BLOCK | {ElementType.SECTION},
+    ElementType.FIGURE: {ElementType.IMAGE, ElementType.CAPTION},
+    ElementType.NOTE: _INLINE,
+    ElementType.CALLOUT: _BLOCK | _INLINE,
+}
+
 
 class PageRecord(BaseModel):
-    page_number: int
+    page_number: int = Field(ge=1)
     geometry: PageGeometry
     source_address: SourceAddress
 
 
 class NativeObjectRecord(BaseModel):
-    """Typed inventory record for source facets not emitted as content nodes."""
+    """Inventory record for source facets not emitted as canonical elements."""
 
     kind: str
     page_number: int | None = None
@@ -83,12 +270,7 @@ class NativeObjectRecord(BaseModel):
 
 
 class OrderSequence(BaseModel):
-    """An ordered sequence with explicit scope and evidence origin.
-
-    Source/extraction order is not interchangeable with reconstructed reading
-    order. Multiple page/region sequences may coexist without forcing a total
-    document traversal.
-    """
+    """An ordered source or reconstructed sequence with explicit scope."""
 
     sequence_id: str
     scope: str
@@ -101,88 +283,96 @@ class OrderSequence(BaseModel):
 
 
 class ReadingOrder(BaseModel):
-    """Separate source-order sequences from any established reading order."""
+    """Separate source-order sequences from established reading order."""
 
     root_ids: list[UUID] = Field(default_factory=list)
-    # Populated only when a document-wide reading order has been established.
     node_ids: list[UUID] = Field(default_factory=list)
     sequences: list[OrderSequence] = Field(default_factory=list)
     status: str = "not_established"
 
 
-class CanonicalDocumentV1(BaseModel):
-    """Format-neutral canonical document envelope (schema v1)."""
+class CanonicalDocument(BaseModel):
+    """Format-neutral canonical document envelope; schema version is metadata."""
 
     schema_version: str = "1.0"
     document_id: str
     source: str = ""
-    metadata: ExistingDocumentMetadata = Field(default_factory=ExistingDocumentMetadata)
+    metadata: DocumentMetadata = Field(default_factory=DocumentMetadata)
     pages: list[PageRecord] = Field(default_factory=list)
     roots: list[UUID] = Field(default_factory=list)
-    nodes: list[DocumentNodeV1] = Field(default_factory=list)
+    nodes: list[DocumentElement] = Field(default_factory=list)
     reading_order: ReadingOrder = Field(default_factory=ReadingOrder)
     native_objects: list[NativeObjectRecord] = Field(default_factory=list)
     diagnostics: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def validate_node_graph(self) -> "CanonicalDocumentV1":
-        by_id = {node.id: node for node in self.nodes}
+    def validate_element_graph(self) -> "CanonicalDocument":
+        by_id = {element.id: element for element in self.nodes}
         if len(by_id) != len(self.nodes):
-            raise ValueError("Canonical node IDs must be unique")
-        expected_roots = [node.id for node in self.nodes if node.parent_id is None]
+            raise ValueError("Canonical element IDs must be unique")
+
+        expected_roots = [element.id for element in self.nodes if element.parent_id is None]
         if set(self.roots) != set(expected_roots) or len(self.roots) != len(expected_roots):
-            raise ValueError("roots must contain every and only parentless node exactly once")
-        for node in self.nodes:
-            for child_id in node.child_ids:
+            raise ValueError("roots must contain every and only parentless element exactly once")
+
+        for element in self.nodes:
+            if len(set(element.child_ids)) != len(element.child_ids):
+                raise ValueError(f"element {element.id} contains duplicate child IDs")
+            if element.parent_id is None and element.type not in _BLOCK | {ElementType.SECTION}:
+                raise ValueError(f"{element.type.value} cannot be a document root")
+            for child_id in element.child_ids:
                 child = by_id.get(child_id)
                 if child is None:
-                    raise ValueError(f"node {node.id} references missing child {child_id}")
-                if child.parent_id != node.id:
-                    raise ValueError(f"parent/child mismatch for node {child_id}")
-            if node.parent_id is not None:
-                parent = by_id.get(node.parent_id)
-                if parent is None or node.id not in parent.child_ids:
-                    raise ValueError(f"missing or inconsistent parent for node {node.id}")
+                    raise ValueError(f"element {element.id} references missing child {child_id}")
+                if child.parent_id != element.id:
+                    raise ValueError(f"parent/child mismatch for element {child_id}")
+                if child.type not in _ALLOWED_CHILDREN.get(element.type, set()):
+                    raise ValueError(f"{element.type.value} cannot contain {child.type.value}")
+            if element.parent_id is not None:
+                parent = by_id.get(element.parent_id)
+                if parent is None or element.id not in parent.child_ids:
+                    raise ValueError(f"missing or inconsistent parent for element {element.id}")
+
         visited: set[UUID] = set()
         active: set[UUID] = set()
 
-        def visit(node_id: UUID) -> None:
-            if node_id in active:
-                raise ValueError("Canonical node hierarchy contains a cycle")
-            if node_id in visited:
-                raise ValueError("Canonical node is reachable more than once")
-            active.add(node_id)
-            node = by_id[node_id]
-            for child_id in node.child_ids:
+        def visit(element_id: UUID) -> None:
+            if element_id in active:
+                raise ValueError("Canonical element hierarchy contains a cycle")
+            if element_id in visited:
+                raise ValueError("Canonical element is reachable more than once")
+            active.add(element_id)
+            for child_id in by_id[element_id].child_ids:
                 visit(child_id)
-            active.remove(node_id)
-            visited.add(node_id)
+            active.remove(element_id)
+            visited.add(element_id)
 
         for root_id in self.roots:
             visit(root_id)
         if len(visited) != len(self.nodes):
-            raise ValueError("Every canonical node must be reachable from exactly one root")
+            raise ValueError("Every canonical element must be reachable from exactly one root")
+
         if self.reading_order.root_ids != self.roots:
             raise ValueError("reading_order.root_ids must preserve the canonical root sequence")
         if len(set(self.reading_order.node_ids)) != len(self.reading_order.node_ids):
-            raise ValueError("A reading-order sequence cannot contain duplicate node IDs")
+            raise ValueError("A reading-order sequence cannot contain duplicate element IDs")
         sequence_ids = [sequence.sequence_id for sequence in self.reading_order.sequences]
         if len(set(sequence_ids)) != len(sequence_ids):
             raise ValueError("Order sequence IDs must be unique")
-        for node_id in self.reading_order.node_ids:
-            if node_id not in by_id:
-                raise ValueError(f"reading order references missing node {node_id}")
+        for element_id in self.reading_order.node_ids:
+            if element_id not in by_id:
+                raise ValueError(f"reading order references missing element {element_id}")
         for sequence in self.reading_order.sequences:
             if len(set(sequence.node_ids)) != len(sequence.node_ids):
-                raise ValueError(f"order sequence {sequence.sequence_id} contains duplicate node IDs")
-            for node_id in sequence.node_ids:
-                if node_id not in by_id:
+                raise ValueError(f"Order sequence {sequence.sequence_id} contains duplicate IDs")
+            for element_id in sequence.node_ids:
+                if element_id not in by_id:
                     raise ValueError(
-                        f"order sequence {sequence.sequence_id} references missing node {node_id}"
+                        f"Order sequence {sequence.sequence_id} references missing element "
+                        f"{element_id}"
                     )
         return self
 
 
-# Stable public aliases within the v1 namespace.
-CanonicalDocument = CanonicalDocumentV1
-DocumentNode = DocumentNodeV1
+# Compatibility name for callers that still use the graph-oriented term.
+DocumentNode = DocumentElement
