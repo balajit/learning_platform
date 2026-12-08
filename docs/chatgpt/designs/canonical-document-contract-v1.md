@@ -8,6 +8,48 @@
 **Owner authorization:** Produce the formal contract; design only  
 **Production implementation authorized:** No
 
+## 0.1. Authoritative model decision — 2026-12-08
+
+This decision supersedes conflicting historical proposals in this document about
+reusing the legacy `ContentBlock` vocabulary, requiring every node to carry a
+content payload, and the previously described downstream Book scope.
+
+- The canonical entity is named **`CanonicalDocument`**. Contract versioning is
+  carried by `schema_version` and the versioned Python namespace, not by suffixing
+  the entity name (there is no `CanonicalDocumentV1` entity).
+- The existing `models/v1` contract is evolved in place; no competing document
+  envelope or parallel hierarchy is introduced.
+- A canonical element has a stable identity, explicit `ElementType`, optional
+  parent identity, ordered child identities, typed optional payload, page/spatial
+  context, source addresses, and extensible metadata.
+- Containers are typed structural elements. They own ordered children and need
+  not carry a content payload. Content-bearing elements carry V1-owned typed
+  payloads. An element may be both a container and payload-bearing.
+- Container and content elements share one hierarchy. There is no separate
+  container tree and no requirement that every element be a legacy
+  `ContentBlock`.
+- Parent-child composition is explicit and validated. Examples include
+  `TABLE → TABLE_ROW → TABLE_CELL`, `TABLE_CELL → block elements`,
+  `PARAGRAPH → inline elements`, and `LIST → LIST_ITEM`.
+- Paragraphs, headings, and captions own ordered inline elements such as text
+  segments, links, and inline equations. Table cells and list items can own
+  heterogeneous block content, including paragraphs, lists, and display
+  equations.
+- Source evidence remains linked through the existing immutable capture
+  archive/binding concepts. V1 owns its metadata and extraction-binding types;
+  it does not import legacy content models to obtain them.
+- The current scope is PDF-to-`CanonicalDocument` only: capture, interpretation,
+  reconstruction, assembly, validation, reconciliation, and canonical output.
+  Book projection, APIs, and downstream learning workflows are separate work.
+- Existing `pipeline/document/` implementations remain untouched while the
+  new pipeline is built. They are not made compatible through legacy payload
+  shims; they will be replaced only after V1 qualification.
+
+The implementation model is in `src/learning_platform/models/v1/document.py`.
+The `v1` package namespace and `schema_version` preserve contract-version
+identity without including a version suffix in the domain entity name.
+
+
 ## 1. Purpose and governing direction
 
 This document defines the proposed production contract for the Learning Platform's canonical document representation. It formalizes the boundary between captured source evidence, format-specific interpretation, verified canonical content, and downstream Book projection.
