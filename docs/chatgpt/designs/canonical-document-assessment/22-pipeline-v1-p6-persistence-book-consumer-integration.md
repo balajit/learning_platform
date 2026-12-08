@@ -18,10 +18,12 @@ Persist the qualified output using the repository's existing run/artifact/snapsh
 
 P6 must re-verify exact current repository paths and contracts before changing persistence. Do not assume that design-level proposed names already exist.
 
+**Verified current persistence boundary:** `infrastructure/persistence/models/` contains `CanonicalDocumentRow`, `DocumentProcessingRunRow`, `DocumentProcessingRunArtifactRow` and `CanonicalSourceSnapshotRow`; `infrastructure/persistence/repositories/` contains `DocumentRepository` and `ProcessingRunRepository`. `pipeline/book_pipeline.py` already consumes a run-scoped canonical snapshot and persists Book revisions through repositories. V1 stages must not import ORM rows, repositories or `AsyncSession`. First attempt P6 with no schema changes; only add a column or extend an existing row/repository pair if artifact-manifest lookup, retention or reload requirements cannot be met by the current run/snapshot/artifact lifecycle.
+
 ## 3. Proposed target files
 
 ```text
-pipeline/v1/pdf/persistence/
+infrastructure/persistence/models/ and infrastructure/persistence/repositories/ (no pipeline-owned persistence package)
   canonical_snapshot_writer.py
   canonical_snapshot_loader.py
   derived_artifact_manifest.py
@@ -29,7 +31,7 @@ pipeline/v1/pdf/persistence/
   book_projection_adapter.py
   projection_mapping_manifest.py
   projection_loss_report.py
-pipeline/v1/pdf/compatibility/
+pipeline/v1/contracts/ (compatibility contracts and adapters are owned here; legacy import shims remain at their original paths)
   legacy_document_projection.py
   schema_compatibility.py
 ```
