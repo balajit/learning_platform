@@ -34,6 +34,7 @@ The formal Canonical Document Contract v1 has now been produced at [canonical-do
 | 09 | Independent PDF Pipeline V1 architecture and implementation plan | pipeline/v1; models/v1/document.py; PyMuPDF source mapper; source mould, interpretation, reconciliation and migration |
 | 10 | Pipeline V1 Phase 2: evidence-first table reconstruction | SD-10 region/boundary; SD-11 topology; SD-12 cell ownership, mixed content and completeness |
 | 11 | Pipeline V1 Phase 3: evidence-first figure, image, drawing and graph reconstruction | SD-13 image/figure regions; SD-14 image source representation; SD-15 composition; SD-16 captions/labels/references; SD-17 vector graphics and page paint |
+| 13 | Pipeline V1 Phase 5: page layout and cross-region relationships | SD-18 page frames, region inventory and spatial organization; SD-19 cross-region/cross-page continuity, native PDF navigation, destinations and page labels |
 | 12 | Pipeline V1 Phase 4: evidence-first mathematical and scientific notation reconstruction | SD-05 notation recognition; SD-06 script position/attachment; SD-07 expression geometry/structure; SD-08 inline prose interleaving; SD-09 display layout, alignment and labels |
 
 ## Current end-to-end behavior (source trace, not target design)
