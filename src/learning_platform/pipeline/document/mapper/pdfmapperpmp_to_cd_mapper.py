@@ -15,8 +15,8 @@ from uuid import UUID, uuid5
 
 from learning_platform.models.document import (
     BoundingBox,
-    FontInfo,
     Figure,
+    FontInfo,
     InlineStyle,
     Paragraph,
     PositionedLine,
