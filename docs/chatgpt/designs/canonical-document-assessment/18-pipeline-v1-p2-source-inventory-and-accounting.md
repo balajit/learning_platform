@@ -24,13 +24,13 @@ Do not equate these inventories and do not assume one source observation maps to
 ## 3. Proposed target files
 
 ```text
-pipeline/v1/pdf/inventory/
+pipeline/v1/inventory/
   source_observation_index.py
   family_inventory.py
   terminal_accounting_units.py
   inventory_cardinality.py
   inventory_validator.py
-pipeline/v1/pdf/integrity/
+pipeline/v1/integrity/
   source_disposition_mapper.py
   inventory_reconciliation.py
 ```
