@@ -41,9 +41,9 @@ Define typed, versioned boundaries for:
 5. `PageAnalysisResult`: page-local regions, specialist results, local order sequences, claims, bindings, transformations and findings.
 6. `DocumentContext`: page summaries, page-role hypotheses, furniture candidates, section candidates and navigation index.
 7. `RelationshipSet`: typed endpoints, relation kind, evidence, resolution and uncertainty.
-8. `CanonicalDocument`: the direct PyMuPDF source-grounded baseline and each immutable stage-specific snapshot, all using the same V1 roots, node inventory, order sequences and typed payload contract.
-9. `CanonicalStageArtifact`: artifact lineage envelope containing stage identity/version, input snapshot references, output CanonicalDocument reference, declared scope/coverage, transformation manifest, findings and digest.
-10. `ReconciliationReport`: evidence-aware comparison of each stage snapshot against the immutable original baseline; extend existing completeness concepts only where the formal contract shows a real gap.
+8. `CanonicalDocument`: the two canonical outputs only—direct-mapped baseline A and pipeline-produced specialized B—using the same V1 roots, node inventory, order sequences and typed payload contract.
+9. `SpecialistStageArtifact`: intermediate lineage envelope containing stage identity/version, input artifact references, scoped results, declared coverage, transformation manifest, findings and digest; it does not reference a stage-specific CanonicalDocument.
+10. `ReconciliationReport`: evidence-aware comparison of final B directly against immutable baseline A; extend existing completeness concepts only where the formal contract shows a real gap.
 11. `CertificationResult`: profile-specific capability outcomes, not a single unqualified boolean.
 
 For each contract specify schema version, required/optional fields, immutable/mutable ownership, stable IDs, serialization, error semantics, retry behavior and producer/consumer.
