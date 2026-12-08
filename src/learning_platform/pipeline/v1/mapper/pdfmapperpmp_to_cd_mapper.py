@@ -1,10 +1,11 @@
-"""Map directly observable PyMuPDF structures into the V1 CanonicalDocument graph.
+"""Build the immutable source-grounded CanonicalDocument baseline from PyMuPDF.
 
-This adapter preserves source observations and provider extraction order without
-claiming that enumeration is verified visual reading order. Text blocks remain
-the authoritative canonical text projection; table candidates and links remain
-native observations until their structural ownership is supported. Image blocks
-become typed figure/image elements, and outlines become a typed TOC hierarchy.
+This direct projection is the reference mould for later specialized
+CanonicalDocument snapshots. It preserves the source observations exposed by
+the mapper, their source addresses, native evidence, geometry and provider
+ordering without promoting unverified extraction order or semantic guesses.
+Specialist stages derive their own immutable canonical outputs and reconcile
+them against this baseline; they never mutate or replace it.
 """
 from __future__ import annotations
 
