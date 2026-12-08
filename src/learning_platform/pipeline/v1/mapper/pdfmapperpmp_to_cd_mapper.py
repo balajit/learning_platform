@@ -3,8 +3,8 @@
 This adapter preserves source observations and provider extraction order without
 claiming that enumeration is verified visual reading order. Text blocks remain
 the authoritative canonical text projection; table candidates and links remain
-native observations until their structural ownership is supported. Images and
-outlines retain their existing canonical representations.
+native observations until their structural ownership is supported. Image blocks
+become typed figure/image elements, and outlines become a typed TOC hierarchy.
 """
 from __future__ import annotations
 
