@@ -9,10 +9,14 @@ from learning_platform.models.v1.document import (
     ElementType,
     EquationPayload,
     ExtractionBinding,
+    GraphicPayload,
+    ImagePayload,
     ListPayload,
     ReadingOrder,
     TableCellPayload,
+    TableOfContentsPayload,
     TextSegmentPayload,
+    TocEntryPayload,
 )
 
 
@@ -197,3 +201,71 @@ def test_rejects_display_equation_inside_paragraph() -> None:
 
     with pytest.raises(ValidationError, match="display equations cannot be inline"):
         _document([paragraph, equation], [paragraph])
+
+
+
+def test_figure_can_group_raster_vector_and_caption_elements() -> None:
+    figure = _element(ElementType.FIGURE)
+    image = _element(
+        ElementType.IMAGE,
+        parent_id=figure.id,
+        payload=ImagePayload(resource_id="image-1", alt_text="A plotted curve"),
+    )
+    graphic = _element(
+        ElementType.GRAPHIC,
+        parent_id=figure.id,
+        payload=GraphicPayload(graphic_kind="vector", resource_id="vector-1"),
+    )
+    caption = _element(ElementType.CAPTION, parent_id=figure.id)
+    caption_text = _element(
+        ElementType.TEXT_SEGMENT,
+        parent_id=caption.id,
+        payload=TextSegmentPayload(text="Figure 1. Example curve"),
+    )
+    figure.child_ids = [image.id, graphic.id, caption.id]
+    caption.child_ids = [caption_text.id]
+
+    document = _document([figure, image, graphic, caption, caption_text], [figure])
+
+    assert document.nodes[0].child_ids == [image.id, graphic.id, caption.id]
+
+
+def test_table_of_contents_entry_can_reference_a_canonical_target() -> None:
+    paragraph = _element(ElementType.PARAGRAPH)
+    text = _element(
+        ElementType.TEXT_SEGMENT,
+        parent_id=paragraph.id,
+        payload=TextSegmentPayload(text="Chapter one"),
+    )
+    paragraph.child_ids = [text.id]
+    toc = _element(
+        ElementType.TABLE_OF_CONTENTS,
+        payload=TableOfContentsPayload(title="Contents"),
+    )
+    entry = _element(
+        ElementType.TOC_ENTRY,
+        parent_id=toc.id,
+        payload=TocEntryPayload(
+            label="Chapter one",
+            page_number=1,
+            target_element_id=paragraph.id,
+        ),
+    )
+    toc.child_ids = [entry.id]
+
+    document = _document([paragraph, text, toc, entry], [paragraph, toc])
+
+    assert document.nodes[3].payload.target_element_id == paragraph.id
+
+
+def test_rejects_table_of_contents_entry_with_missing_target() -> None:
+    toc = _element(ElementType.TABLE_OF_CONTENTS)
+    entry = _element(
+        ElementType.TOC_ENTRY,
+        parent_id=toc.id,
+        payload=TocEntryPayload(label="Missing target", target_element_id=uuid4()),
+    )
+    toc.child_ids = [entry.id]
+
+    with pytest.raises(ValidationError, match="references missing target"):
+        _document([toc, entry], [toc])
