@@ -24,7 +24,7 @@ For each family:
 7. run domain-specific page gates;
 8. project through the one canonical builder;
 9. reconcile exact source identities;
-10. serialize/reload and validate downstream Book projection;
+10. serialize/reload and validate canonical output;
 11. qualify against independently adjudicated fixtures.
 
 ## 3. Proposed target package layout
@@ -117,9 +117,11 @@ The document assembler receives the ordered set of page results plus document co
 - canonical graph invariants pass;
 - global assembly handles cross-page boundaries;
 - reconciliation and archive reload pass;
-- Book projection preserves the supported content distinction and emits loss findings.
+- Canonical serialization/reload preserves the supported content distinctions and source bindings.
 
 ## 8. Test strategy
+
+Before integrated assembly, build and independently test every specialist and the specialist probe. The probe consumes source/page/region evidence and returns a typed, explainable set of applicable specialists with reasons and uncertainty. It must allow multiple specialists to apply to the same page or region, avoid exclusive page classification, and be tested against positive, negative, ambiguous and overlapping cases. Probe decisions are hypotheses used to schedule specialists, not semantic proof.
 
 For every family use:
 - small hand-adjudicated unit fixtures;
@@ -128,7 +130,7 @@ For every family use:
 - malformed or unsupported source constructs;
 - multi-worker determinism tests;
 - golden source-to-canonical lineage assertions;
-- Book projection and reload tests.
+- Canonical serialization/reload tests.
 
 A golden test must assert identity/ownership/relationships, not only rendered text similarity. Use metamorphic tests: page worker completion order should not change canonical output; adding a repeated header page should not convert body content to furniture; changing page labels should not change physical page identity.
 
