@@ -26,7 +26,7 @@ For each family:
 6. implement specialist reconstruction;
 7. run domain-specific page gates;
 8. apply the specialist result to the single pipeline CanonicalDocument B through the shared builder;
-9. compare that snapshot directly with the original PyMuPDF baseline and reconcile exact source identities;
+9. contribute the specialist result to B and reconcile final B directly against baseline A;
 10. validate the intermediate result and, at the pipeline boundary, serialize/reload B;
 11. qualify against independently adjudicated fixtures.
 
@@ -118,8 +118,8 @@ Specialists contribute scoped intermediate artifacts to the one pipeline-produce
 - transformations retain exact input/output lineage;
 - local order is not misrepresented as global order;
 - the shared CanonicalDocument B graph invariants pass;
-- each specialist snapshot reconciles to the original baseline within its declared scope;
-- global assembly emits a new CanonicalDocument snapshot and reconciles cross-page boundaries against the same baseline;
+- final B reconciles to baseline A across the declared specialist coverage;
+- document-context stages enrich B and reconcile cross-page boundaries against baseline A;
 - reconciliation and archive reload pass;
 - Canonical serialization/reload preserves the supported content distinctions and source bindings.
 
