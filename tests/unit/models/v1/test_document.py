@@ -8,6 +8,7 @@ from learning_platform.models.v1.document import (
     DocumentElement,
     ElementType,
     EquationPayload,
+    ExtractionBinding,
     ListPayload,
     ReadingOrder,
     TableCellPayload,
@@ -169,12 +170,12 @@ def test_serialization_round_trip_preserves_element_types_and_extraction_binding
     )
     paragraph.child_ids = [text.id]
     document = _document([paragraph, text], [paragraph])
-    document.metadata.extraction = {
-        "manifest_id": "manifest-1",
-        "archive_id": "archive-1",
-        "source_sha256": "abc123",
-        "page_count": 1,
-    }
+    document.metadata.extraction = ExtractionBinding(
+        manifest_id="manifest-1",
+        archive_id="archive-1",
+        source_sha256="abc123",
+        page_count=1,
+    )
 
     restored = CanonicalDocument.model_validate_json(document.model_dump_json())
 
@@ -182,3 +183,17 @@ def test_serialization_round_trip_preserves_element_types_and_extraction_binding
     assert restored.nodes[1].payload == TextSegmentPayload(text="Canonical text")
     assert restored.metadata.extraction is not None
     assert restored.metadata.extraction.archive_id == "archive-1"
+
+
+
+def test_rejects_display_equation_inside_paragraph() -> None:
+    paragraph = _element(ElementType.PARAGRAPH)
+    equation = _element(
+        ElementType.EQUATION,
+        parent_id=paragraph.id,
+        payload=EquationPayload(latex="x^2", display=True),
+    )
+    paragraph.child_ids = [equation.id]
+
+    with pytest.raises(ValidationError, match="display equations cannot be inline"):
+        _document([paragraph, equation], [paragraph])
