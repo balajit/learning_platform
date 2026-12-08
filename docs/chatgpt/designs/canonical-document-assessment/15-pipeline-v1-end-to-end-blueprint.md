@@ -82,6 +82,11 @@ SOURCE BYTES + PROCESSING REQUEST
 [Text CanonicalDocument] [Table CanonicalDocument] [Figure CanonicalDocument]
        |                    |                     |
        +----------+---------+---------------------+
+                  |
+          [Notation specialist]
+                  |
+          [Notation CanonicalDocument]
+                  |
                   | each specialist snapshot
                   v
         [Compare each snapshot with
