@@ -238,3 +238,315 @@ def test_contents_pdf_preserves_outline_hierarchy_and_destinations(
         for node in case["canonical"].nodes
     )
     case["report"]["canonical"]["toc_entry_count"] = len(canonical_toc.entries)
+
+
+def _bbox_tuple(value: object) -> tuple[float, float, float, float] | None:
+    if value is None:
+        return None
+    try:
+        return tuple(float(part) for part in value[:4])  # type: ignore[index,return-value]
+    except (TypeError, ValueError, IndexError, KeyError):
+        return None
+
+
+def _assert_text_detail_is_preserved(
+    source_document: pymupdf.Document,
+    canonical: CanonicalDocumentV1,
+    filename: str,
+) -> dict[str, int]:
+    """Compare every emitted text block, line, span, and style field to PyMuPDF."""
+    nodes_by_source_position = {
+        (node.page_number, node.source_addresses[0].native_position[0]): node
+        for node in canonical.nodes
+        if isinstance(node.content, Paragraph)
+        and node.source_addresses
+        and node.source_addresses[0].element_type == "text_block"
+    }
+    expected_positions: set[tuple[int, int]] = set()
+    span_count = 0
+    line_count = 0
+
+    for page_index, page in enumerate(source_document):
+        page_number = page_index + 1
+        source_blocks = page.get_text("dict").get("blocks", [])
+        for block_index, block in enumerate(source_blocks):
+            if block.get("type", 0) != 0:
+                continue
+            source_lines = block.get("lines", [])
+            source_spans = [
+                span for line in source_lines for span in line.get("spans", [])
+            ]
+            if not any(str(span.get("text") or "") for span in source_spans):
+                continue
+
+            position = (page_number, block_index)
+            expected_positions.add(position)
+            assert position in nodes_by_source_position, (
+                f"{filename}: missing canonical text block at page/block {position}"
+            )
+            node = nodes_by_source_position[position]
+            paragraph = node.content
+            assert isinstance(paragraph, Paragraph)
+
+            source_bbox = _bbox_tuple(block.get("bbox"))
+            if source_bbox is not None:
+                assert node.bounds is not None
+                assert (
+                    node.bounds.x0, node.bounds.y0, node.bounds.x1, node.bounds.y1
+                ) == source_bbox, f"{filename}: text block bounds lost at {position}"
+
+            assert len(paragraph.text.runs) == len(source_spans), (
+                f"{filename}: span count mismatch at {position}"
+            )
+            for span_index, (source_span, run) in enumerate(
+                zip(source_spans, paragraph.text.runs, strict=True)
+            ):
+                span_count += 1
+                flags = int(source_span.get("flags") or 0)
+                source_color = source_span.get("color")
+                expected_color = (
+                    f"#{int(source_color):06x}"
+                    if isinstance(source_color, int) and source_color >= 0
+                    else ""
+                )
+                assert run.text == str(source_span.get("text") or ""), (
+                    f"{filename}: span text lost at {position}/{span_index}"
+                )
+                assert run.style.font.name == str(source_span.get("font") or "")
+                assert run.style.font.size == float(source_span.get("size") or 0)
+                assert run.style.font.is_bold is bool(flags & 16)
+                assert run.style.font.is_italic is bool(flags & 2)
+                assert run.style.font.color == expected_color
+                assert run.metadata == {
+                    "font_flags": flags,
+                    "font_char_flags": source_span.get("char_flags"),
+                    "ascender": source_span.get("ascender"),
+                    "descender": source_span.get("descender"),
+                    "origin": source_span.get("origin"),
+                }, f"{filename}: span metadata lost at {position}/{span_index}"
+
+            assert len(paragraph.lines) == len(source_lines), (
+                f"{filename}: line count mismatch at {position}"
+            )
+            for line_index, (source_line, canonical_line) in enumerate(
+                zip(source_lines, paragraph.lines, strict=True)
+            ):
+                line_count += 1
+                source_line_bbox = _bbox_tuple(source_line.get("bbox"))
+                assert source_line_bbox is not None
+                assert (
+                    canonical_line.bbox.x,
+                    canonical_line.bbox.y,
+                    canonical_line.bbox.x + canonical_line.bbox.width,
+                    canonical_line.bbox.y + canonical_line.bbox.height,
+                ) == source_line_bbox, (
+                    f"{filename}: line geometry lost at {position}/{line_index}"
+                )
+                source_line_spans = source_line.get("spans", [])
+                assert len(canonical_line.runs) == len(source_line_spans)
+                for source_span, canonical_run in zip(
+                    source_line_spans, canonical_line.runs, strict=True
+                ):
+                    assert canonical_run == {
+                        "text": str(source_span.get("text") or ""),
+                        "font": str(source_span.get("font") or ""),
+                        "size": float(source_span.get("size") or 0),
+                        "bold": bool(int(source_span.get("flags") or 0) & 16),
+                        "italic": bool(int(source_span.get("flags") or 0) & 2),
+                    }
+
+    assert set(nodes_by_source_position) == expected_positions, (
+        f"{filename}: canonical text block inventory contains missing or extra blocks"
+    )
+    return {
+        "text_blocks": len(expected_positions),
+        "text_lines": line_count,
+        "text_spans": span_count,
+    }
+
+
+def _assert_word_and_character_inventory(
+    source_document: pymupdf.Document,
+    canonical: CanonicalDocumentV1,
+    filename: str,
+) -> dict[str, int]:
+    """Assert every source word and rawdict character, including position and bbox."""
+    actual_by_kind: dict[str, list[Any]] = {}
+    for record in canonical.native_objects:
+        actual_by_kind.setdefault(record.kind, []).append(record)
+
+    expected_words: list[tuple[int, tuple[int, ...], tuple[float, ...], dict[str, Any]]] = []
+    expected_chars: list[tuple[int, tuple[int, ...], tuple[float, ...] | None, dict[str, Any]]] = []
+    expected_raw_blocks: list[tuple[int, tuple[int, ...], tuple[float, ...] | None, dict[str, Any]]] = []
+
+    for page_index, page in enumerate(source_document):
+        page_number = page_index + 1
+        for word_index, word in enumerate(page.get_text("words")):
+            if len(word) < 5:
+                pytest.fail(f"{filename}: malformed PyMuPDF word tuple {word!r}")
+            block_no = int(word[5]) if len(word) > 5 else -1
+            line_no = int(word[6]) if len(word) > 6 else -1
+            word_no = int(word[7]) if len(word) > 7 else word_index
+            expected_words.append((
+                page_number,
+                (max(block_no, 0), max(line_no, 0), max(word_no, 0)),
+                tuple(float(value) for value in word[:4]),
+                {
+                    "text": str(word[4] or ""),
+                    "block_index": block_no,
+                    "line_index": line_no,
+                    "word_index": word_no,
+                },
+            ))
+
+        raw_blocks = page.get_text("rawdict").get("blocks", [])
+        for block_index, block in enumerate(raw_blocks):
+            block_type = block.get("type", 0)
+            block_bbox = _bbox_tuple(block.get("bbox"))
+            expected_raw_blocks.append((
+                page_number,
+                (block_index,),
+                block_bbox,
+                {"block_index": block_index, "block_type": block_type},
+            ))
+            if block_type != 0:
+                continue
+            for line_index, line in enumerate(block.get("lines", [])):
+                for span_index, span in enumerate(line.get("spans", [])):
+                    for char_index, char in enumerate(span.get("chars", [])):
+                        expected_chars.append((
+                            page_number,
+                            (block_index, line_index, span_index, char_index),
+                            _bbox_tuple(char.get("bbox")),
+                            {
+                                "character": str(char.get("c") or ""),
+                                "origin": list(char.get("origin", ())),
+                                "font": span.get("font"),
+                                "size": span.get("size"),
+                                "flags": span.get("flags"),
+                            },
+                        ))
+
+    def assert_records(
+        kind: str,
+        expected: list[tuple[int, tuple[int, ...], Any, dict[str, Any]]],
+    ) -> None:
+        actual = actual_by_kind.get(kind, [])
+        assert len(actual) == len(expected), (
+            f"{filename}: {kind} inventory count differs: "
+            f"source={len(expected)} canonical={len(actual)}"
+        )
+        actual_index = {
+            (record.page_number, record.source_address.native_position): record
+            for record in actual
+        }
+        assert len(actual_index) == len(actual), f"{filename}: duplicate {kind} source address"
+        for page_number, position, bbox, payload in expected:
+            key = (page_number, position)
+            assert key in actual_index, f"{filename}: missing {kind} {key}"
+            record = actual_index[key]
+            assert record.payload == payload, f"{filename}: {kind} payload mismatch at {key}"
+            if bbox is None:
+                assert record.bounds is None, f"{filename}: unexpected {kind} bounds at {key}"
+            else:
+                assert record.bounds is not None
+                assert (
+                    record.bounds.x0, record.bounds.y0, record.bounds.x1, record.bounds.y1
+                ) == bbox, f"{filename}: {kind} bounds mismatch at {key}"
+
+    assert_records("word", expected_words)
+    assert_records("character", expected_chars)
+    assert_records("rawdict_block_order", expected_raw_blocks)
+    return {
+        "words": len(expected_words),
+        "characters": len(expected_chars),
+        "rawdict_blocks": len(expected_raw_blocks),
+    }
+
+
+def test_every_text_span_line_word_and_character_is_reconciled(
+    source_pdf_case: dict[str, Any],
+) -> None:
+    case = source_pdf_case
+    with pymupdf.open(stream=case["source_bytes"], filetype="pdf") as source_document:
+        text_inventory = _assert_text_detail_is_preserved(
+            source_document, case["canonical"], case["filename"]
+        )
+        token_inventory = _assert_word_and_character_inventory(
+            source_document, case["canonical"], case["filename"]
+        )
+
+    case["report"]["source"]["detail_inventory"] = {
+        **text_inventory,
+        **token_inventory,
+    }
+
+
+def test_table_candidates_preserve_every_cell_and_extracted_value(
+    source_pdf_case: dict[str, Any],
+) -> None:
+    case = source_pdf_case
+    canonical_tables = [
+        record for record in case["canonical"].native_objects
+        if record.kind == "table_candidate"
+    ]
+    expected_tables: list[dict[str, Any]] = []
+
+    with pymupdf.open(stream=case["source_bytes"], filetype="pdf") as source_document:
+        for page_index, page in enumerate(source_document):
+            finder = getattr(page, "find_tables", None)
+            if not callable(finder):
+                continue
+            found = finder()
+            tables = list(getattr(found, "tables", found) or [])
+            for table_index, table in enumerate(tables):
+                extracted = table.extract()
+                rows = list(getattr(table, "rows", []) or [])
+                row_count = max(len(rows), len(extracted))
+                cell_bounds: list[list[list[float] | None]] = []
+                for row_index in range(row_count):
+                    row_cells = list(getattr(rows[row_index], "cells", []) or []) if row_index < len(rows) else []
+                    extracted_row = list(extracted[row_index] or []) if row_index < len(extracted) else []
+                    width = max(len(row_cells), len(extracted_row))
+                    cell_bounds.append([
+                        list(_bbox_tuple(row_cells[col])) if col < len(row_cells) and _bbox_tuple(row_cells[col]) else None
+                        for col in range(width)
+                    ])
+                expected_tables.append({
+                    "page_number": page_index + 1,
+                    "position": (table_index,),
+                    "bbox": _bbox_tuple(getattr(table, "bbox", None)),
+                    "cell_bounds": cell_bounds,
+                    "extracted": extracted,
+                    "row_count": len(cell_bounds),
+                    "column_counts": [len(row) for row in cell_bounds],
+                })
+
+    assert len(canonical_tables) == len(expected_tables), (
+        f"{case['filename']}: table candidate inventory differs "
+        f"(source={len(expected_tables)}, canonical={len(canonical_tables)})"
+    )
+    actual_tables = {
+        (record.page_number, record.source_address.native_position): record
+        for record in canonical_tables
+    }
+    for expected in expected_tables:
+        key = (expected["page_number"], expected["position"])
+        assert key in actual_tables, f"{case['filename']}: missing table candidate {key}"
+        record = actual_tables[key]
+        payload = record.payload
+        assert payload["table_candidate_index"] == expected["position"][0]
+        assert payload["candidate_cell_bounds"] == expected["cell_bounds"], (
+            f"{case['filename']}: cell geometry mismatch at {key}"
+        )
+        assert payload["candidate_row_count"] == expected["row_count"]
+        assert payload["candidate_column_counts"] == expected["column_counts"]
+        assert payload["native_text_projection"] == expected["extracted"], (
+            f"{case['filename']}: table cell text/value mismatch at {key}"
+        )
+        expected_bbox = expected["bbox"]
+        if expected_bbox is not None:
+            assert record.bounds is not None
+            assert (
+                record.bounds.x0, record.bounds.y0, record.bounds.x1, record.bounds.y1
+            ) == expected_bbox
