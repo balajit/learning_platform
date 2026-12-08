@@ -11,7 +11,7 @@
 
 ## 1. Objective
 
-Turn independently processed page results and qualified specialist CanonicalDocument snapshots into a updates to the single pipeline-produced CanonicalDocument B. P5 owns decisions that require the complete page set: recurring furniture, page roles, chapter/unit boundaries, document-wide reading order, TOC and index matching, cross-page continuation, native navigation target resolution and final source reconciliation.
+Use independently processed page results and qualified specialist artifacts to construct and enrich the single pipeline-produced CanonicalDocument B. P5 owns decisions that require the complete page set: recurring furniture, page roles, chapter/unit boundaries, document-wide reading order, TOC and index matching, cross-page continuation, native navigation target resolution and final source reconciliation.
 
 ## 2. Proposed target files
 
@@ -139,15 +139,15 @@ Build scoped order sequences first. A document-wide total order is emitted only 
 
 ## 9. Final assembly and reconciliation
 
-Document-context canonical projection:
-1. freeze the original PyMuPDF baseline, accepted specialist CanonicalDocument snapshots, page results and DocumentContext versions;
-2. allocate snapshot-scoped canonical element IDs deterministically from source identity, source addresses and qualified projection role (do not expose provider xrefs as global IDs);
-3. construct ordered document roots and nested hierarchy in a new CanonicalDocument snapshot;
+Document-context construction of B:
+1. retain immutable baseline A, qualified specialist artifacts, page results and DocumentContext versions;
+2. allocate B element IDs deterministically from source identity, source addresses and qualified projection role (do not expose provider xrefs as global IDs);
+3. construct or update B's ordered document roots and nested hierarchy through the shared builder;
 4. attach multi-page source bindings and transformation lineage;
 5. project native and inferred relationships to canonical endpoints;
 6. add page/region order sequences and document order only where established;
 7. validate hierarchy, references and unique identity;
-8. compare the new snapshot directly with the original baseline and reconcile authoritative family inventories;
+8. reconcile final B directly against immutable baseline A and authoritative family inventories;
 9. evaluate profile-specific certification.
 
 Certification reports capture, preservation, projection, structural validation, reconciliation and certification separately. A failure in an optional graph/notation facet must not block otherwise certified text/table capability unless the selected profile declares it mandatory.
@@ -172,4 +172,4 @@ Use complete books with front matter, running headers, chapter starts, printed T
 
 ## 12. Exit criteria
 
-P5 exits when the same baseline, specialist snapshots and page results always yield the same document context and new canonical snapshot; TOC/native links resolve only when evidence permits; furniture is excluded from learning content without loss of source context; cross-page structures preserve provenance; and reconciliation/certification gates pass for the selected profile.
+P5 exits when the same baseline A, specialist artifacts and page results always yield the same document context and final B; TOC/native links resolve only when evidence permits; furniture is excluded from learning content without loss of source context; cross-page structures preserve provenance; and reconciliation/certification gates pass for the selected profile.
