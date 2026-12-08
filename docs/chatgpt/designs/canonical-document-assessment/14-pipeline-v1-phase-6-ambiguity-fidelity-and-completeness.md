@@ -701,6 +701,8 @@ Optional facets may be unavailable/unsupported only when the profile explicitly 
 
 The governing delivery unit is a **qualified vertical slice**: one declared capability/family traverses source capture/archive, authoritative inventory, specialist claims, ambiguity handling, transformations/bindings, canonical projection, reconciliation, persistence/reload and consumer validation. Do not build all generic infrastructure first and defer behavioral proof until the end.
 
+**Detailed implementation designs:** [Part 15 — end-to-end pipeline blueprint](15-pipeline-v1-end-to-end-blueprint.md); [P0](16-pipeline-v1-p0-baseline-and-stage-contracts.md); [P1](17-pipeline-v1-p1-source-capture-and-page-parallelism.md); [P2](18-pipeline-v1-p2-source-inventory-and-accounting.md); [P3](19-pipeline-v1-p3-claims-evidence-and-ambiguity.md); [P4](20-pipeline-v1-p4-specialist-vertical-slices.md); [P5](21-pipeline-v1-p5-document-context-relationships-and-certification.md); [P6](22-pipeline-v1-p6-persistence-book-consumer-integration.md); [P7](23-pipeline-v1-p7-corpus-qualification-and-rollout.md).
+
 ### P0 — Baseline audit and decision freeze (design/inspection only)
 
 **Purpose:** establish what already exists and prevent parallel contracts.
