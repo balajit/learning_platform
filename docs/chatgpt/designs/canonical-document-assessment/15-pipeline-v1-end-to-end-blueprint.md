@@ -104,19 +104,23 @@ SOURCE BYTES + PROCESSING REQUEST
                 - relationship endpoints
                             |
                             v
-                [Canonical document assembler]
+                [Stage-specific CanonicalDocument]
                             |
                             v
-                [Identity-level reconciliation]
+                [Compare with immutable
+                 PyMuPDF baseline CanonicalDocument]
                             |
                             v
                 [Structural + profile quality gates]
                             |
                             v
-                [Immutable canonical snapshot]
+                [Immutable stage snapshot + reconciliation]
                             |
                             v
-                [CanonicalDocument output — pipeline boundary]
+          [Next stage consumes prior snapshot + baseline]
+                            |
+                            v
+                 [Final qualified CanonicalDocument]
 ```
 
 The specialist branches may execute concurrently when they read the same immutable evidence and write disjoint typed result namespaces. They must not mutate shared page layouts or make competing canonical IDs. A coordinator merges their results deterministically.
@@ -136,10 +140,11 @@ Names in this table are **logical contract names**. They may map onto existing t
 | Page verification | family results + source inventory slice | page validation findings + eligible page result | may reject/flag, not repair source | geometry, topology, atom accounting, graph invariants, claim evidence |
 | Document context | all page summaries + archive-wide facts | page roles, section/unit candidates, repeated-furniture patterns, global indexes | derived context snapshot | stable page identities; hypotheses carry evidence and scope |
 | Relationship resolution | context + page results + navigation inventory | typed relationships and unresolved candidates | no endpoint mutation | endpoint exists, relation class is explicit, no invented target |
-| Canonical assembly | accepted page results + global context + relationships | one canonical document envelope | sole canonical ID/hierarchy owner | deterministic root/node inventory, explicit order, no duplicate canonical identity |
-| Reconciliation | archive + declared inventories + canonical projection | identity-level completeness report/findings | read-only | every declared terminal accounting item receives exactly one valid terminal disposition |
-| Certification | canonical snapshot + reconciliation + profile | per-capability certification result | read-only | required profile gates pass; unsupported/unavailable facets stay explicit |
-| Canonical output | certified canonical document + run identity | deterministic serialized CanonicalDocument and quality result | immutable output; source archive unchanged | reload/digest parity; source bindings and structural invariants validate |
+| Source baseline mapping | verified source + direct PyMuPDF observations | immutable source-grounded baseline CanonicalDocument | sole baseline producer; never mutated | all mapper-contract observations are represented or explicitly diagnosed; stable source identity and provenance |
+| Specialist stage projection | baseline + prior qualified stage snapshot + scoped evidence | new immutable stage-specific CanonicalDocument using the same V1 contract | creates a new snapshot; never mutates inputs | stage scope/coverage explicit; every derived element traces to baseline evidence or a declared transformation |
+| Baseline reconciliation | original baseline + stage CanonicalDocument + stage artifact manifest | evidence-aware comparison findings and family accounting | read-only | no unexplained loss, duplication, unsupported invention or malformed structure within declared scope |
+| Certification | stage CanonicalDocument + baseline reconciliation + profile | per-capability certification result | read-only | required profile gates pass; unsupported/unavailable facets stay explicit |
+| Canonical output | final qualified stage snapshot + run identity | deterministic serialized CanonicalDocument and quality result | immutable output; baseline and source archive unchanged | reload/digest parity; source bindings, stage lineage and structural invariants validate |
 
 ### 4.1 Minimum page-result envelope
 
@@ -489,24 +494,26 @@ The existing `pipeline/document/` implementation is not a migration source to be
 
 ## 12. Canonical output contract
 
-The pipeline output is one validated, deterministic `CanonicalDocument` under the qualified `models/v1` contract, accompanied by the source archive reference and reconciliation/quality result. The pipeline does not create Book revisions, LearningUnits, concepts, objectives or StudyPlans. Those consumers may be integrated only after this pipeline has passed its offline qualification gates.
+The pipeline retains the direct PyMuPDF source-grounded baseline `CanonicalDocument` and produces immutable stage-specific `CanonicalDocument` snapshots under the same qualified `models/v1` contract. The final pipeline output is the last qualified snapshot, accompanied by its stage lineage, baseline comparison, source archive reference and reconciliation/quality result. The pipeline does not create Book revisions, LearningUnits, concepts, objectives or StudyPlans. Those consumers may be integrated only after this pipeline has passed its offline qualification gates.
 
 ## 13. Cross-cutting invariants
 
 1. One immutable source archive per source-processing identity; no second capture pass for reconciliation.
-2. Page results are intermediate artifacts, never independent canonical documents.
-3. Source order, paint order, reading order, hierarchy and semantic relationships are separate.
-4. Source observations are never overwritten by normalized or inferred content.
-5. Every transformation records inputs, outputs, algorithm/version/configuration and scope.
-6. Every material claim has evidence, owner, scope, alternatives/disposition and dependency references.
-7. Every declared terminal accounting item has exactly one terminal disposition under its family cardinality rules.
-8. Repeated furniture is classified, not deleted.
-9. TOC and cross-reference matches remain candidates until endpoint resolution passes explicit gates.
-10. Canonical IDs/hierarchy are created only at document assembly; specialist IDs are not canonical IDs.
-11. All global relationships reference stable endpoints and retain unresolved outcomes.
-12. Partial success is explicit; no false document-wide certification.
-13. Deterministic ordering and stable identity do not depend on worker completion order.
-14. The source archive remains immutable and is sufficient to diagnose/reprocess a page result.
+2. The direct PyMuPDF mapper creates the immutable source-grounded baseline CanonicalDocument; it is never overwritten.
+3. Each specialist stage produces its own immutable, stage-specific CanonicalDocument snapshot under the same V1 contract; stage outputs are not mutations of a shared tree.
+4. Every stage snapshot declares its scope/coverage and is reconciled directly against the original baseline; a prior stage snapshot may be an additional input but never replaces the baseline.
+5. Source order, paint order, reading order, hierarchy and semantic relationships are separate.
+6. Source observations are never overwritten by normalized or inferred content.
+7. Every transformation records inputs, outputs, algorithm/version/configuration and scope.
+8. Every material claim has evidence, owner, scope, alternatives/disposition and dependency references.
+9. Every declared terminal accounting item has exactly one terminal disposition under its family cardinality rules.
+10. Repeated furniture is classified, not deleted.
+11. TOC and cross-reference matches remain candidates until endpoint resolution passes explicit gates.
+12. Identity and hierarchy are deterministic within each stage snapshot; lineage links corresponding elements across snapshots without conflating their snapshot identities.
+13. All global relationships reference stable endpoints and retain unresolved outcomes.
+14. Partial success is explicit; no false document-wide certification.
+15. Deterministic ordering and stable identity do not depend on worker completion order.
+16. The source archive and original baseline remain immutable and are sufficient to diagnose/reprocess any stage result.
 
 ## 14. Implementation sequence and approval gates
 
@@ -523,7 +530,7 @@ SD-18 page context can be pulled forward when page specialists need region conte
 
 ## 15. Open decisions for P0
 
-- Review `models/v1/document.py` and decide the canonical document container/content composition; this is intentionally deferred for focused discussion.
+- Qualify the source-baseline versus stage-specific CanonicalDocument artifact/lineage contract, including stable snapshot identity, stage scope/coverage and baseline comparison semantics.
 - Define V1-owned content types and the boundary between container, nodes, typed content payloads and relationships.
 - Inspect existing extraction, specialist and completeness logic for ideas worth selectively recreating; do not modify or copy modules from `pipeline/document/`.
 - Choose hybrid concurrency independently for each stage based on measured cost and ownership constraints.
