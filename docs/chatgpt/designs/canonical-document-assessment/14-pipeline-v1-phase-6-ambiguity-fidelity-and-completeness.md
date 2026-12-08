@@ -695,49 +695,134 @@ Certification requires, at minimum:
 
 Optional facets may be unavailable/unsupported only when the profile explicitly allows them. A profile must not silently downgrade a required facet. Certification means conformance to the declared evidence/projection profile; it does not mean semantic perfection.
 
-## 10. Implementation sequence (design proposal)
+## 10. Revised implementation phasing (adversarially reviewed)
 
-**6.0 — Contract and inventory audit**
-- Trace existing extraction evidence, archive, source reference, transformation, CompletenessReport and certification contracts.
-- Map every SD-20/21/22 concept to an existing type or document a precise gap.
-- Define authoritative terminal inventory units and cardinality for each in-scope evidence family.
-- Freeze terminology and mapping between claim assessment, source disposition and report statuses.
+**Important distinction:** “Phase 6” is the design-document sequence number, not an instruction to implement SD-20–22 after Phases 2–5. SD-20–22 are cross-cutting controls. Their minimum contracts must be established before specialist work relies on them, then completed incrementally with each capability. The implementation order below is therefore a dependency sequence across Pipeline V1, not a new monolithic pipeline stage.
 
-**6.1 — Source fidelity baseline**
-- Qualify source/extraction identity, digest, locator stability, capture profile and archive immutability.
-- Verify source observations/assets survive reload unchanged.
-- Establish deterministic source-to-canonical binding and transformation provenance.
-- Add explicit failure/coverage outcomes for all required capture facets.
+The governing delivery unit is a **qualified vertical slice**: one declared capability/family traverses source capture/archive, authoritative inventory, specialist claims, ambiguity handling, transformations/bindings, canonical projection, reconciliation, persistence/reload and consumer validation. Do not build all generic infrastructure first and defer behavioral proof until the end.
 
-**6.2 — Shared ambiguity contract**
-- Define typed claim/evidence/alternative/dependency/review semantics.
-- Integrate one content family at a time, starting with high-impact known ambiguities in Phases 2–5.
-- Preserve claim-local uncertainty and supported substructures.
-- Implement abstention and bounded review packet generation; no numeric confidence unless calibration gate passes.
+### P0 — Baseline audit and decision freeze (design/inspection only)
 
-**6.3 — Source inventory and coverage**
-- Build authoritative inventory from initial capture profile, not downstream recognized nodes.
-- Reconcile pages/facets and family-specific identities.
-- Add explicit checked-absent/not-observed/unavailable/failed/not-applicable distinctions.
-- Validate one terminal disposition per authoritative item.
+**Purpose:** establish what already exists and prevent parallel contracts.
 
-**6.4 — Canonical binding and transformation integration**
-- Ensure every source-backed canonical node resolves to exact archive and source references.
-- Record transformations with exact input/output and producer/configuration.
-- Validate ownership/cardinality, including text atoms, image resource/occurrence and table/figure families.
-- Reject unsupported lossy construction.
+- Trace the live source capture/archive, evidence identities, source references, transformations, coverage, source dispositions, CompletenessReport, interpretation artifacts, snapshot persistence and Book projection.
+- Map each SD-20/21/22 requirement to an existing type, invariant or verified gap. Record exact file/type ownership; do not infer implementation from the Canonical Document Contract prose alone.
+- Produce a source-family inventory matrix that distinguishes (a) immutable capture observations, (b) derived family-specific accounting units, and (c) canonical targets. Record cardinality separately for each relationship.
+- Freeze the meaning and mapping of claim assessments, source dispositions, coverage states and the five contract status dimensions.
+- Decide where claim/evidence/alternative records live and how they are versioned/reloaded. Do not put them in generic node metadata or create a new store without proving the existing artifact boundary cannot support them.
+- Select one pilot capability using source stability, user impact, representative fixtures and bounded implementation cost.
 
-**6.5 — Reconciliation and certification**
-- Reuse/extend CompletenessReport and contract-level statuses.
-- Implement identity-level reconciliation, target validation and profile gates.
-- Verify archive/asset digest, snapshot determinism, reload and Book projection.
-- Produce findings with earliest failing stage and source identity.
+**Exit gate:** no unresolved ownership conflict, no proposed parallel archive/disposition/completeness hierarchy, explicit identity/cardinality matrix, and an approved pilot scope. This phase creates no runtime changes.
 
-**6.6 — Cross-phase qualification**
-- Run representative and adversarial corpora across Phases 1–5.
-- Review false acceptance, false abstention, missed alternatives, source loss and unsupported outcomes.
-- Publish per-capability profile qualification evidence and explicit limitations.
-- Authorize rollout only after required gates pass.
+### P1 — Source identity and immutable capture foundation (SD-21; Phase 1)
+
+**Purpose:** make the evidence baseline trustworthy before interpreting it.
+
+- Qualify source-byte identity/digest, extraction/archive identity, capture profile, provider/runtime/configuration and page/facet outcomes.
+- Verify immutable observations and external assets survive archive reload with digest integrity.
+- Document locator strength and stability scope per source family; do not promise cross-run stable identity where the provider cannot guarantee it.
+- Separate source identity, extraction identity, observation identity and derived/canonical identity. Reprocessing the same PDF is a new extraction identity unless the existing contract explicitly defines otherwise.
+- Verify the source mould is created from the existing initial capture; no second PyMuPDF pass or mutable duplicate template.
+- Record capture coverage and failure states. A missing observation is not evidence of absence.
+
+**Exit gate:** a replayable, inspectable archive identity and capture profile; source references resolve within their declared scope; immutable source facts and assets validate after reload. This is an integrity gate, not a claim of PDF authenticity.
+
+### P2 — Minimum completeness/accounting substrate (SD-22 foundation)
+
+**Purpose:** establish the accounting baseline before specialists can silently narrow it.
+
+- Define the authoritative **capture-observation inventory** from Phase 1 evidence and coverage. It must include observations that downstream recognition may ignore or fail to classify.
+- Define family-specific **derived accounting inventories** only where the family has a meaningful terminal unit that is not identical to a capture observation (for example, image resource versus occurrence, table topology/cell ownership, or composed figure components). Each derivation must be deterministic or explicitly qualified, trace to the capture inventory, and retain unmatched/unknown items.
+- For each family, specify terminal unit, stable identity scope, ownership/cardinality, allowed disposition, and target constraints. Do not assume every family is one-source-item-to-one-node.
+- Reuse the existing source-disposition vocabulary and CompletenessReport concepts. Define explicit mappings; do not introduce a second enum or report.
+- Separate capture coverage from downstream classification and projection. Keep checked-absent, not-observed, unavailable, unsupported, failed and not-checked distinct.
+- Enforce one terminal disposition per declared terminal accounting item, while allowing family-specific many-to-many source bindings where justified. A single disposition does not imply a one-to-one source-to-node mapping.
+
+**Exit gate:** the pilot family has an authoritative inventory, complete coverage semantics and executable identity/cardinality reconciliation rules. Do not require every future family inventory to be fully designed before the pilot begins; require the shared rules and each family's matrix before that family is implemented.
+
+### P3 — Minimum ambiguity/evidence contract (SD-20 foundation)
+
+**Purpose:** make material specialist decisions explicit without building a universal resolver.
+
+- Define the smallest typed claim/evidence/alternative/dependency/review contract that the pilot requires, reusing existing interpretation concepts where possible.
+- Define “material claim” narrowly: a claim is material when it changes canonical identity, membership, boundary, topology, order, semantic role, source ownership, transcription/value, relationship, or a certification outcome. Low-level heuristic signals remain measurements/features unless they are relied on as claims.
+- Require owner, subject/scope, method/rule version, supporting and contradicting evidence references, dependency lineage, alternatives where relevant, qualitative assessment and claim disposition.
+- Distinguish claim disposition from source disposition. A claim can be abstained while its source observations remain preserved and receive their own terminal accounting outcome.
+- Track evidence dependencies sufficiently to identify correlated views; do not treat agreement between projections of the same upstream engine as independent corroboration.
+- Keep numeric confidence out of the baseline. Introduce it only for a named task/population after independent adjudication, calibration and drift monitoring are approved.
+- Define bounded review triggers and stopping rules; review is for material, resolvable uncertainty, not every tentative feature.
+
+**Exit gate:** the pilot's material claims are inspectable, locally scoped, traceable and capable of abstention. No claim framework is imposed on a specialist family until its claim types and acceptance owner are defined.
+
+### P4 — Capability-by-capability vertical slices (SD-20/21/22 applied together)
+
+**Purpose:** integrate the integrity rules at the point each specialist creates meaning.
+
+For each selected family, implement in this order:
+
+1. Declare the source observations and derived terminal inventory units the family consumes.
+2. Define the family-specific claim types, owner, alternatives and acceptance/abstention policy.
+3. Bind each claim and canonical result to exact source observations and transformation lineage.
+4. Project accepted/qualified content through the single canonical builder; preserve unsupported or unresolved evidence without fabricating structure.
+5. Reconcile every terminal inventory identity and validate target existence/cardinality.
+6. Prove deterministic serialization/reload and the relevant consumer projection for that slice.
+7. Run representative, ambiguous, negative, unsupported and corruption fixtures against independently established expectations.
+
+**Capability order and dependencies:**
+
+- **Pilot first:** select one bounded family at P0. Phase 2 tables are a reasonable candidate because topology and cell ownership expose the accounting problem sharply, but do not mandate tables if the actual fixture set or source inventory makes another family a safer first slice.
+- **Phase 5 SD-18 (page frames/region map):** implement as a shared spatial-context capability when its coordinate/frame contracts are needed by the pilot or specialist families. It must not claim semantic ownership or reading order. It may be delivered before or alongside Phases 2–4 even though its design document is numbered Phase 5.
+- **Phase 2 SD-10–12 (tables), Phase 3 SD-13–17 (figures/graphics), and Phase 4 SD-05–09 (notation):** integrate one family at a time using the same P2/P3 rules. Their internal specialist ordering remains governed by their own dependency designs; do not batch all recognition work and add provenance afterward.
+- **Phase 5 SD-19 (cross-region/cross-page relationships and navigation):** implement after the referenced endpoint identities and relevant SD-18 page context exist. Keep native PDF navigation capture distinct from inferred continuation/semantic relations.
+- A family is not “done” when it emits nodes. It is done only when its source accounting, claim outcomes, provenance, reconciliation, persistence/reload and consumer behavior pass together.
+
+**Exit gate per family:** its own source inventory/cardinality matrix, representative adjudicated corpus, exact reconciliation, no silent loss, persistence/reload evidence and profile-scoped limitations. A failure blocks that capability's qualification, not unrelated already-qualified families.
+
+### P5 — Cross-family reconciliation and profile-relative certification (SD-22)
+
+**Purpose:** certify only what the integrated evidence proves.
+
+- Reconcile capture inventory to family-specific accounting inventories, then to terminal dispositions and canonical targets. Preserve the identity-level chain; aggregate counts are diagnostics only.
+- Validate hierarchy, reading order, geometry, typed relationships and source-provided navigation independently of source accounting.
+- Keep the four conceptual completeness layers distinct from the five operational contract statuses. Define their mapping explicitly; do not collapse them into one boolean.
+- Define profile requirements per capability/facet. A required unresolved/failed/unavailable facet blocks certification for the affected profile/capability, not automatically every other document capability.
+- Preserve optional unavailable/unsupported facets visibly. Optionality must be declared in a versioned profile, not inferred after failure.
+- Emit findings with source identity, family, earliest failing stage, claim/target, disposition and remediation/review context.
+
+**Exit gate:** profile-specific certification is reproducible from the archived evidence and declared configuration; local failures do not erase unrelated valid output; no required item is missing, duplicated, foreign, unaccounted or bound to an invalid target.
+
+### P6 — Persistence, Book/API consumer and operational integration
+
+**Purpose:** ensure integrity survives real system boundaries.
+
+- Confirm the approved artifact boundary for claims, alternatives, transformations, dispositions, coverage and certification. Persist only what is needed for reproducibility, audit and downstream behavior; do not duplicate raw evidence in canonical nodes.
+- Version archive schema, canonical schema and certification profile independently.
+- Verify deterministic snapshot creation/reload, digest validation, historical-read behavior and Book projection. Keep canonical certification distinct from downstream Book-consumer qualification where the latter adds separate requirements.
+- Ensure consumers cannot silently flatten or drop unsupported/unresolved content and that user-facing projections do not expose internal evidence machinery unnecessarily.
+- Add bounded operational metrics for reconciliation failures, false acceptance/abstention, review backlog, archive integrity and profile outcomes. Avoid a universal confidence/completeness dashboard.
+- Define rollout, compatibility window, rollback and legacy-read retirement gates under the broader V1 migration plan.
+
+**Exit gate:** persisted and reloaded behavior matches the qualified vertical slice; consumer contracts are versioned and tested; operational signals and rollback are defined.
+
+### P7 — Corpus qualification and staged rollout
+
+- Expand the independently adjudicated corpus by capability, source population, provider/runtime version and relevant PDF characteristics.
+- Report false acceptance and false abstention separately, plus inventory omissions/duplicates, traceability failures, unsupported rates and profile blockers.
+- Keep qualification results scoped to the declared profile and corpus. Do not extrapolate from a small pilot to all PDFs or all content families.
+- Roll out one capability/profile at a time. Retain explicit non-claims and a route to reprocess from original source bytes when a new profile requires evidence the old archive did not capture.
+
+**Exit gate:** each rollout increment has a signed-off profile, corpus evidence, migration/rollback plan, operational thresholds and explicit unsupported populations.
+
+### Critical sequencing rules
+
+- P1 must precede any production specialist slice that relies on source identity or provenance.
+- P2 and P3 minimum contracts must be available before a family is allowed to emit qualified canonical output; they can mature incrementally per family.
+- Do not wait until all Phases 2–5 are implemented to add ambiguity/provenance/accounting.
+- Do not build a universal abstraction for every possible future family before validating one vertical slice.
+- SD-18 spatial context can be pulled forward where it is a real dependency; SD-19 relationships generally follow the availability of stable endpoint identities.
+- Reconciliation is continuous at each vertical-slice boundary; global profile certification is layered on after the relevant families integrate.
+- Book projection is a separate consumer qualification gate, not a substitute for canonical evidence reconciliation.
+
 
 ## 11. Testing and qualification strategy
 
@@ -899,39 +984,56 @@ Phase 6 strengthens independent V1 and the formal Canonical Document Contract. I
 
 ## 15. Acceptance gates and prioritized recommendations
 
-### Must be true before implementation
-1. A source/archive audit maps existing evidence and completeness types to SD-20–22; no parallel stores are proposed.
-2. Each material claim has a specialist owner and exact source evidence references.
-3. Claim assessment and canonical source disposition remain separate, with explicit mapping.
-4. Evidence dependency/independence is represented sufficiently to prevent correlated-vote confidence.
-5. The source mould is immutable and locators state their stability scope.
-6. Meaningful transformations retain exact inputs, outputs, producer/version and configuration.
-7. Every authoritative evidence family defines its terminal inventory unit and cardinality.
-8. Inventory reconciliation is identity-based and enforces one terminal disposition per item.
-9. Coverage distinguishes checked absence from not observed, unavailable, unsupported, failed and not checked.
-10. The five contract status dimensions and four completeness layers are mapped explicitly.
-11. Certification profiles declare mandatory/optional facets and cannot silently downgrade required capabilities.
-12. Snapshot reload and Book projection preserve content, bindings, dispositions and limitations.
-13. Representative independently adjudicated corpora exist for each claim type being qualified.
-14. No uncalibrated numeric confidence or universal completeness percentage is used as an acceptance gate.
+### Gates before the first production vertical slice
 
-### Recommended priority
-1. **First: source identity, immutable archive and locator qualification.** All later integrity depends on knowing exactly what was captured.
-2. **Second: authoritative inventory and disposition mapping.** Without this, “complete” is untestable.
-3. **Third: typed source-to-canonical binding and transformation provenance.** This makes every result diagnosable.
-4. **Fourth: claim-level ambiguity and abstention.** Integrate with the specialist owners rather than building a universal resolver.
-5. **Fifth: reconciliation and profile-relative certification.** Certify only the capabilities whose evidence and accounting are qualified.
-6. **Sixth: persistence, Book and operational reporting.** Validate that integrity survives the real consumer path.
+1. Source/archive audit maps the existing evidence, archive, binding, transformation and completeness contracts to SD-20–22; verified gaps are separated from documentation gaps.
+2. Source identity, extraction identity, observation identity and canonical identity are distinct and have declared stability scopes.
+3. Immutable source observations/assets and capture coverage survive archive reload with digest validation.
+4. The capture-observation inventory is authoritative and is not derived from successfully emitted canonical nodes.
+5. The pilot family has an explicit terminal accounting unit, identity/cardinality rules and disposition mapping.
+6. Material claims have named specialist owners, exact evidence references and a defined abstention policy.
+7. Claim disposition and source disposition remain separate.
+8. Evidence dependency lineage is sufficient to detect correlated observations.
+9. The persistence/artifact boundary for claims, transformations, dispositions and certification is decided; no generic metadata or second store is assumed.
+10. A representative pilot corpus and independently established expected results are approved.
 
-The principal engineering decision is to prioritize **evidence identity and accounting before algorithm sophistication**. Better heuristics cannot compensate for an untrustworthy source inventory or untraceable transformations.
+### Gates before each additional family is implemented
+
+1. Its source observations, derived accounting units and family-specific cardinality are documented.
+2. Its material claim types, owner, alternatives and acceptance/abstention policy are defined.
+3. Its transformations and exact source-to-canonical bindings are specified.
+4. Required capture facets and profile status mapping are explicit.
+5. Representative positive, negative, ambiguous, unsupported and failure fixtures are available.
+6. The family can be reconciled and reloaded without silent loss or duplicate/foreign ownership.
+
+### Gates before profile certification / rollout
+
+1. The four completeness layers and five contract status dimensions are mapped without collapsing their meanings.
+2. Identity-level reconciliation proves no missing, duplicate, foreign or unaccounted terminal items and validates target/cardinality rules.
+3. Required and optional facets are declared in a versioned profile; failures cannot silently downgrade requirements.
+4. Canonical structural validation, source accounting, persistence/reload and relevant consumer projection pass independently.
+5. Certification is scoped to a named capability/profile and supported corpus; semantic perfection is not claimed.
+6. False acceptance, false abstention, source-accounting failures and residual unsupported populations are reported separately.
+7. Historical archives are treated honestly: missing historical evidence is unknown/unavailable, not absent.
+
+### Prioritized recommendations
+
+1. **First: source identity and immutable archive qualification (P1).** All later integrity depends on knowing what was captured and under which profile.
+2. **Second: capture inventory and disposition/cardinality model (P2).** Without an authoritative accounting baseline, completeness is untestable.
+3. **Third: minimum claim/evidence/abstention contract (P3).** Make material specialist decisions inspectable without creating a universal resolver.
+4. **Fourth: one complete vertical slice (P4).** Prove the contracts against a real capability before generalizing them.
+5. **Fifth: cross-family reconciliation and profile certification (P5).** Certify only integrated, identity-accounted capabilities.
+6. **Sixth: persistence, consumer and rollout hardening (P6–P7).** Integrity must survive reload and actual downstream use.
+
+The principal engineering decision remains: prioritize **evidence identity and accounting before algorithm sophistication**, but do so in a vertical slice—not as a long infrastructure-only program.
 
 ## 16. Phase boundary and authorization
 
-Phase 6 completes the proposed cross-cutting integrity design for Pipeline V1. It governs how Phases 1–5 express uncertainty, preserve original source evidence, trace canonical transformations and prove completeness against declared capture/certification profiles.
+“Phase 6” is the sixth design artifact in the assessment sequence. It is **not** a recommendation to postpone SD-20–22 implementation until Phases 2–5 are complete. The revised P0–P7 sequence in §10 makes SD-20–22 foundational, then applies them incrementally to each specialist capability. Phase 5 is also split by dependency: SD-18 spatial context may be pulled forward; SD-19 relationships follow stable endpoint identities.
 
-It does not replace any specialist design or assert that every source ambiguity can be resolved. A correct result may preserve unresolved alternatives, abstain from a structural claim, or remain uncertified because a required facet was not captured.
+This document defines cross-cutting integrity policy and implementation sequencing. It does not replace domain specialists, require every ambiguity to be resolved, or imply that a single document-wide certification result captures all capability quality. A valid slice may preserve unresolved alternatives, abstain from a structural claim, or remain uncertified for a required facet while unrelated supported content remains available.
 
-**Design only.** This document does not authorize production code, model/mapper changes, tests, schema or persistence migrations, API changes, viewer behavior changes, operational rollout or runtime configuration. Implementation requires explicit approval of the contract-gap audit, source inventory/cardinality matrix, profile policy, first vertical slice and acceptance corpus.
+**Design only.** This document does not authorize production code, model/mapper changes, tests, schema or persistence migrations, API changes, viewer behavior changes, operational rollout or runtime configuration. Each P0–P7 implementation increment requires explicit approval of its scope, contract gaps, source-family inventory/cardinality matrix, profile requirements, representative acceptance corpus and migration/rollback impact.
 
 ## 17. Repository and solution sources reviewed
 
@@ -954,3 +1056,38 @@ It does not replace any specialist design or assert that every source ambiguity 
 - `src/learning_platform/models/v1/document.py`
 
 **Status note:** Design documentation only. No Pipeline V1 production modules, model code, mapper code, tests, migrations, persistence/API contracts or runtime configuration are created or changed by this deliverable.
+
+
+## 18. Adversarial review findings and design corrections
+
+The original Phase 6 proposal had a sound target architecture but its implementation sequence was not safe enough to hand to an implementation team. The following findings are the review disposition; the revised §10, §15 and §16 are normative where they differ from earlier wording.
+
+| Severity | Finding | Failure mode | Design correction |
+|---|---|---|---|
+| Critical | Cross-cutting controls were sequenced as a late Phase 6 | Phases 2–5 could emit nodes and transformations before source identity, ambiguity and accounting contracts exist; retrofitting provenance may be impossible | Establish minimum SD-20/21/22 contracts before the first specialist slice and integrate them per family |
+| Critical | “Authoritative inventory from initial capture” was underspecified | Some terminal units (for example table cells or composed figure components) are derived and cannot simply be enumerated as raw capture observations | Separate immutable capture-observation inventory from family-specific derived accounting inventories; require traceable derivation and explicit cardinality |
+| High | The plan did not define a first complete delivery unit | Teams could build broad generic abstractions without proving source-to-consumer behavior | Require one bounded vertical slice, chosen from real corpus evidence, through reconciliation and reload before generalization |
+| High | Claim volume/materiality was not bounded | Every heuristic feature could become a persisted claim, creating cost, noise and review overload | Define material claims by whether they affect canonical identity/structure/content/relationships or certification; keep low-level signals as features |
+| High | Persistence ownership for claim/evidence records was unresolved | Claims could be stuffed into node metadata, lost after reload, or trigger an unjustified second store | Audit and explicitly approve the existing artifact boundary before implementation; persist only reproducibility/audit requirements |
+| High | One global certification gate could over-block unrelated content | A failure in one required facet could make all valid document capabilities unusable | Certify per named profile/capability and preserve independent status dimensions; local failure blocks only the affected qualification scope |
+| High | Book projection was coupled too closely to canonical certification | A consumer-specific limitation could be misreported as failure of source capture or canonical reconciliation | Separate canonical evidence certification from downstream Book/API consumer qualification |
+| Medium | Phase 5 had mixed prerequisite and downstream work | SD-18 page frames/spatial context can be needed by Phases 2–4, while SD-19 relationships need stable endpoint identities | Permit SD-18 to move earlier/alongside specialist slices; implement SD-19 after endpoint identity and page context are available |
+| Medium | Exactly-one disposition could be misread as one-to-one mapping | Multiple source observations may legitimately support one node, and one resource may have multiple occurrences | Enforce one terminal disposition per declared accounting unit while keeping family-specific many-to-many bindings/cardinality explicit |
+| Medium | Locator and digest language could imply authenticity or cross-run identity | A content digest proves byte consistency, not provenance/authenticity; provider locators may be run-scoped | State integrity and identity scope precisely; never claim authenticity or global stability without a separate mechanism |
+| Medium | Test requirements were broad but not staged | Requiring a fully adjudicated corpus for every future claim type before any implementation would stall delivery | Require a pilot corpus before the first slice, then capability-specific fixtures and qualification gates before each family |
+| Medium | Deterministic replay was presented as a general expectation | Native library/runtime changes may make exact replay impossible even when the original evidence is preserved | Pin producer/configuration where possible; otherwise record nondeterminism and validate preserved evidence plus declared output tolerances |
+
+### Additional invariants made explicit
+
+1. **Inventory lineage:** capture observations are immutable; derived accounting inventories may be produced by specialist stages but must retain lineage to the capture inventory and cannot discard unmatched observations.
+2. **Cardinality is family-specific:** exactly-one terminal disposition applies to the declared terminal accounting unit, not to every source-to-node edge. Binding cardinality is a separate invariant.
+3. **No semantic inventory by hindsight:** final canonical nodes cannot define the source inventory. Specialist-derived units must be declared and reconciled against the original observations.
+4. **Claim persistence is an explicit architecture decision:** neither canonical node metadata nor a new database/store is the default. First prove whether existing versioned artifacts satisfy audit and reload requirements.
+5. **Certification is scoped:** source capture, canonical projection, structural validation, reconciliation, canonical certification and consumer qualification are related but distinct outcomes.
+6. **No authenticity overclaim:** digest and archive validation establish integrity relative to captured bytes/records, not legal provenance or authenticity of the supplied PDF.
+7. **Vertical-slice evidence is mandatory:** a green model/schema/seam suite cannot qualify a capability without representative source-to-canonical behavior and reload assertions.
+
+### Review conclusion
+
+**Disposition: revise and proceed with staged design, not implementation.** The target principles remain valid: one immutable source mould, specialist ownership, claim-local uncertainty, explicit abstention, identity-level accounting, exact provenance and profile-relative certification. The key correction is temporal and operational: introduce the shared minimum contracts early, then prove and extend them family by family. Do not build a monolithic Phase 6 subsystem after Phases 2–5, and do not block all future work on a speculative universal contract.
+
