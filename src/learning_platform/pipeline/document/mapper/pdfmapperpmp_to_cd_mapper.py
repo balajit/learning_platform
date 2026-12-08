@@ -75,7 +75,10 @@ def _rect(value: object) -> tuple[float, float, float, float] | None:
         if all(hasattr(value, key) for key in ("x0", "y0", "x1", "y1")):
             result = tuple(float(getattr(value, key)) for key in ("x0", "y0", "x1", "y1"))
         else:
-            coordinates = [_number(value[i], float("nan")) for i in range(4)]  # type: ignore[index]
+            raw_coordinates = _sequence(value)
+            if len(raw_coordinates) < 4:
+                return None
+            coordinates = [_number(raw_coordinates[i], float("nan")) for i in range(4)]
             if any(coordinate != coordinate for coordinate in coordinates):
                 return None
             result = tuple(coordinates)
