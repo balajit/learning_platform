@@ -1,6 +1,6 @@
 # 16 — Pipeline V1 P0: Baseline Audit, Pipeline Design and Stage Contracts
 
-> **Decision update — 2026-12-08:** P0 is a design and repository-inspection phase for the new V1 pipeline only. It must not edit, move, copy wholesale, or refactor `pipeline/document/`; that implementation remains untouched until V1 passes full validation. Inspect its logic and tests as reference material, selectively recreate sound algorithms under V1 contracts. No production migration, compatibility shims, Book/application integration or downstream workflow work is in scope. P0 must qualify/evolve the existing `models/v1` canonical contract and content types. The canonical container/content composition is an open decision: inspect the current V1 model and bring a concrete proposal for discussion before freezing it. OCR is excluded. Decide concurrency per stage based on actual work and measurement. Define opt-in, page-targetable diagnostic artifact capture, with detailed math/table traces. 
+> **Decision update — 2026-12-08:** P0 is a design and repository-inspection phase for the new V1 pipeline only. It must not edit or refactor the remaining legacy `pipeline/document/` implementation. The PyMuPDF-to-canonical mapper is the explicit exception: it is V1 work, has been relocated to `pipeline/v1/mapper/`, and creates the immutable source-grounded baseline CanonicalDocument directly from PyMuPDF observations. P0 inspects legacy logic and tests as reference material and selectively recreates sound algorithms under V1 contracts. No production migration, compatibility shims, Book/application integration or downstream workflow work is in scope. P0 must qualify/evolve the existing `models/v1` canonical contract and content types. The canonical container/content composition is resolved in the current V1 model. OCR is excluded. Decide concurrency per stage based on actual work and measurement. Define opt-in, page-targetable diagnostic artifact capture, with detailed math/table traces. Each specialist stage produces its own immutable stage-specific CanonicalDocument under the same contract and compares it against the source baseline. 
 
 **Status:** Detailed implementation-planning design — design only  
 **Depends on:** Parts 09, 14 and 15  
@@ -56,7 +56,7 @@ Create a directed acyclic stage graph with declared input/output contract versio
 - retry/replay behavior;
 - worker scope (page, document, or archive).
 
-No stage may mutate an upstream artifact. A repair creates a new versioned result with links to the original result and repair operation.
+No stage may mutate an upstream artifact. Each stage emits a new immutable CanonicalDocument snapshot plus its CanonicalStageArtifact lineage envelope. Every stage snapshot is compared directly with the original PyMuPDF baseline; a prior stage snapshot may also be an input. A repair creates a new versioned result with links to the original result and repair operation.
 
 ### P0.4 — Quality-gate matrix
 Define mandatory gates and profile-scoped gates per stage. A gate has an ID, stage, invariant, inputs, finding codes, severity, pass/blocked semantics, and evidence required to clear it. Gates must not be implemented as scattered booleans or arbitrary score thresholds.
