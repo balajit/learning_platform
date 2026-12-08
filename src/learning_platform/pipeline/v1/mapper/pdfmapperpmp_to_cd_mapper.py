@@ -191,6 +191,8 @@ def _text_block_elements(
         metadata={
             "provider": "pymupdf", "native_block_index": block_index,
             "provider_block_type": block.get("type", 0),
+            "projection_status": "provisional_source_text_block",
+            "semantic_classification": "not_established",
             "sequence_semantics": "inventory_emission_index_not_reading_order",
             "line_geometry": line_geometry,
         },
@@ -317,6 +319,8 @@ class PdfMapperPmpToCdMapper:
                         metadata={
                             "provider": "pymupdf", "native_block_index": block_index,
                             "source_image": image_meta, "xref": xref,
+                            "container_role": "source_image_wrapper",
+                            "semantic_classification": "not_established",
                         },
                     )
                     image = DocumentElement(
