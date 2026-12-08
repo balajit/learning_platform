@@ -739,3 +739,94 @@ def test_every_remaining_native_pdf_object_is_reconciled(
     case["report"]["source"]["native_object_inventory"] = {
         kind: len(records) for kind, records in expected.items()
     }
+
+
+def test_page_geometry_document_metadata_and_image_blocks_are_preserved(
+    source_pdf_case: dict[str, Any],
+) -> None:
+    from learning_platform.models.document import Figure
+
+    case = source_pdf_case
+    canonical = case["canonical"]
+    with pymupdf.open(stream=case["source_bytes"], filetype="pdf") as source_document:
+        assert canonical.metadata.custom["pymupdf_metadata"] == _source_payload(
+            source_document.metadata
+        )
+        assert canonical.metadata.title == str(source_document.metadata.get("title") or "")
+        assert canonical.metadata.author == str(source_document.metadata.get("author") or "")
+        assert canonical.metadata.subject == str(source_document.metadata.get("subject") or "")
+        assert canonical.metadata.creation_date == str(
+            source_document.metadata.get("creationDate") or ""
+        )
+        assert canonical.metadata.modification_date == str(
+            source_document.metadata.get("modDate") or ""
+        )
+
+        expected_pages = list(source_document)
+        assert len(canonical.pages) == len(expected_pages)
+        for page_index, (source_page, canonical_page) in enumerate(
+            zip(expected_pages, canonical.pages, strict=True)
+        ):
+            page_number = page_index + 1
+            rect = source_page.rect
+            assert canonical_page.geometry.width == float(rect.width)
+            assert canonical_page.geometry.height == float(rect.height)
+            assert canonical_page.geometry.rotation == int(source_page.rotation)
+            assert canonical_page.geometry.media_box == _bbox_tuple(source_page.mediabox)
+            assert canonical_page.geometry.crop_box == _bbox_tuple(source_page.cropbox)
+
+            source_blocks = source_page.get_text("dict").get("blocks", [])
+            expected_image_positions: set[int] = set()
+            for block_index, block in enumerate(source_blocks):
+                if block.get("type", 0) != 1:
+                    continue
+                expected_image_positions.add(block_index)
+                matching = [
+                    node for node in canonical.nodes
+                    if node.page_number == page_number
+                    and node.source_addresses
+                    and node.source_addresses[0].element_type == "text_block"
+                    and node.source_addresses[0].native_position == (block_index,)
+                ]
+                assert len(matching) == 1, (
+                    f"{case['filename']}: image block missing/duplicated at "
+                    f"page {page_number}, block {block_index}"
+                )
+                figure = matching[0].content
+                assert isinstance(figure, Figure)
+                assert figure.width == float(block.get("width") or 0)
+                assert figure.height == float(block.get("height") or 0)
+                assert figure.format == str(block.get("ext") or "")
+                assert figure.metadata["xref"] == block.get("number")
+                image_bytes = block.get("image")
+                assert isinstance(image_bytes, (bytes, bytearray))
+                source_image = figure.metadata["source_image"]
+                assert source_image == {
+                    "extension": block.get("ext"),
+                    "width": block.get("width"),
+                    "height": block.get("height"),
+                    "colorspace": block.get("colorspace"),
+                    "xres": block.get("xres"),
+                    "yres": block.get("yres"),
+                    "sha256": hashlib.sha256(image_bytes).hexdigest(),
+                    "byte_length": len(image_bytes),
+                }, f"{case['filename']}: image metadata/bytes fingerprint mismatch"
+                assert matching[0].bounds is not None
+                assert (
+                    matching[0].bounds.x0,
+                    matching[0].bounds.y0,
+                    matching[0].bounds.x1,
+                    matching[0].bounds.y1,
+                ) == _bbox_tuple(block.get("bbox"))
+
+            actual_image_positions = {
+                node.source_addresses[0].native_position[0]
+                for node in canonical.nodes
+                if node.page_number == page_number
+                and node.source_addresses
+                and node.source_addresses[0].element_type == "text_block"
+                and isinstance(node.content, Figure)
+            }
+            assert actual_image_positions == expected_image_positions, (
+                f"{case['filename']}: image block inventory mismatch on page {page_number}"
+            )
