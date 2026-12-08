@@ -169,7 +169,7 @@ def test_contents_pdf_preserves_outline_hierarchy_and_destinations(
     source_pdf_case: dict[str, Any],
 ) -> None:
     if source_pdf_case["filename"] != "00_Contents.pdf":
-        pytest.skip("TOC-specific assertions apply only to 00_Contents.pdf")
+        return
 
     case = source_pdf_case
     source_toc = case["source_toc"]
@@ -218,6 +218,16 @@ def test_contents_pdf_preserves_outline_hierarchy_and_destinations(
                     assert retained_destination.get(key) == source_destination[key], (
                         f"TOC destination field {key!r} lost at entry {index}"
                     )
+            if "to" in source_destination:
+                source_point = source_destination["to"]
+                expected_point = (
+                    [float(source_point.x), float(source_point.y)]
+                    if hasattr(source_point, "x") and hasattr(source_point, "y")
+                    else list(source_point)
+                )
+                assert retained_destination.get("to") == expected_point, (
+                    f"TOC destination coordinates lost at entry {index}"
+                )
 
     # The TOC remains a navigation structure, not ordinary page prose.
     assert not any(
