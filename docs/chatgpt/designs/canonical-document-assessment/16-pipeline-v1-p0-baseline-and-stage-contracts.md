@@ -1,5 +1,7 @@
 # 16 — Pipeline V1 P0: Baseline Audit, Pipeline Design and Stage Contracts
 
+> **Decision update — 2026-12-08:** P0 is a design and repository-inspection phase for the new V1 pipeline only. It must not edit, move, copy wholesale, or refactor `pipeline/document/`; that implementation remains untouched until V1 passes full validation. Inspect its logic and tests as reference material, selectively recreate sound algorithms under V1 contracts. No production migration, compatibility shims, Book/application integration or downstream workflow work is in scope. P0 must qualify/evolve the existing `models/v1` canonical contract and content types. The canonical container/content composition is an open decision: inspect the current V1 model and bring a concrete proposal for discussion before freezing it. OCR is excluded. Decide concurrency per stage based on actual work and measurement. Define opt-in, page-targetable diagnostic artifact capture, with detailed math/table traces. 
+
 **Status:** Detailed implementation-planning design — design only  
 **Depends on:** Parts 09, 14 and 15  
 **Outcome:** Approved pipeline blueprint, stage I/O contracts, transformation policy, quality-gate matrix, source-family accounting matrix and implementation backlog.
