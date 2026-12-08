@@ -31,7 +31,7 @@ The current branch contains:
 - completeness reconciliation in `pipeline/document/completeness.py`;
 - a legacy pagewise runner and downstream Book/persistence paths.
 
-The V1 envelope still imports the legacy `ContentBlock` union. The new design must not mistake the existence of the envelope for a fully qualified learning-content contract. The repository does not currently contain the proposed `pipeline/v1/pdf` package. All new paths below are target names, not claims about existing files.
+The V1 envelope still imports the legacy `ContentBlock` union. The new design must not mistake the existence of the envelope for a fully qualified learning-content contract. The repository does not yet contain the proposed `pipeline/v1` package. All paths in §11 are target names, not claims about existing files.
 
 **Reuse policy:** reuse the existing immutable extraction archive and capture facts; reuse specialist algorithms only after their contract is assessed; do not copy the legacy pagewise pipeline into a second implementation; do not create a second source archive, second canonical tree or duplicate completeness framework.
 
@@ -274,101 +274,218 @@ The canonical representation must preserve source structure before it can suppor
 
 Do not infer pedagogical meaning from typography alone. "Definition", "Example", "Exercise", "Learning objective" are semantic roles only when source wording, explicit labels or sufficiently qualified evidence supports them. The canonical source document is not itself a generated study plan, concept graph or lesson sequence. Those are downstream learning products and must consume the canonical structure with their own qualification.
 
-## 11. Proposed target package layout
+## 11. Proposed target package layout — aligned to this repository
 
-The following is a **proposed target layout**, not the current repository tree. P0 must reconcile it with the actual code and approved module ownership before implementation.
+The V1 pipeline's owned implementation belongs under **`src/learning_platform/pipeline/v1/`**. Do not create a second `pdf/` root beneath it and do not place database persistence code inside the pipeline package. The V1 pipeline is a versioned application/domain workflow; PyMuPDF is one source adapter within it.
+
+This is the target organization for V1-owned code. The names are proposed and must be reconciled with existing imports/tests during P0.
 
 ```text
-src/learning_platform/pipeline/v1/pdf/
-  __init__.py
-  application/
-    document_pipeline.py
-    pipeline_plan.py
-    run_context.py
-    stage_protocols.py
-    stage_registry.py
-  admission/
-    source_admission.py
-    source_identity.py
-    processing_limits.py
-  capture/
-    pymupdf_document_session.py
-    page_capture_worker.py
-    page_capture_coordinator.py
-    capture_archive_builder.py
-    capture_result_merger.py
-  inventory/
-    source_observation_index.py
-    family_inventory.py
-    terminal_accounting_units.py
-  normalization/
-    coordinate_normalizer.py
-    text_representation_normalizer.py
-    transformation_recorder.py
-  context/
-    document_feature_extractor.py
-    page_role_classifier.py
-    recurring_furniture_detector.py
-    section_boundary_detector.py
-    document_context_builder.py
-  page/
-    page_work_item.py
-    page_result.py
-    page_region_inventory.py
-    page_quality_gate.py
-  specialists/
-    text/
-      text_flow_analyzer.py
-      paragraph_composer.py
-      list_reconstructor.py
-    tables/
-      table_region_detector.py
-      table_topology_reconstructor.py
-      table_cell_content_assigner.py
-      table_quality_gate.py
-    figures/
-      image_resource_inventory.py
-      figure_composer.py
-      graphic_structure_analyzer.py
-      caption_reference_resolver.py
-    notation/
-      notation_tokenizer.py
-      script_attachment_analyzer.py
-      expression_structure_builder.py
-      inline_math_composer.py
-      display_math_composer.py
-  relationships/
-    native_outline_index.py
-    native_link_index.py
-    destination_resolver.py
-    printed_toc_candidate_matcher.py
-    cross_reference_candidate_matcher.py
-    cross_page_continuation_resolver.py
-    relationship_validator.py
-  structure/
-    document_section_assembler.py
-    canonical_id_allocator.py
-    canonical_document_assembler.py
-    reading_order_assembler.py
-  integrity/
-    claim_contracts.py
-    claim_evidence_index.py
-    source_binding_validator.py
-    transformation_validator.py
-    completeness_reconciler.py
-    certification_evaluator.py
-  persistence/
-    canonical_snapshot_writer.py
-    canonical_snapshot_loader.py
-    book_projection_adapter.py
-    projection_loss_report.py
-  observability/
-    pipeline_metrics.py
-    stage_events.py
-    failure_classifier.py
+src/learning_platform/pipeline/
+  v1/
+    __init__.py
+
+    application/
+      __init__.py
+      document_pipeline.py          # public V1 orchestration entry point
+      pipeline_plan.py              # stage DAG and dependency declarations
+      run_context.py                # immutable processing identity/config/profile
+      stage_executor.py             # stage execution, retries and barriers
+
+    contracts/
+      __init__.py
+      stage_contracts.py            # typed stage input/output protocols
+      source_contracts.py           # source identity and source references
+      capture_contracts.py          # document/page capture hand-off
+      page_contracts.py             # PageWorkItem and PageResult
+      document_contracts.py         # document-context and assembly inputs
+      transformation_contracts.py  # transformation input/output lineage
+      relationship_contracts.py     # typed endpoints and relation kinds
+      claim_contracts.py            # claims, evidence, alternatives
+      quality_contracts.py          # gate outcomes and findings
+      artifact_contracts.py         # immutable intermediate artifact references
+
+    admission/
+      __init__.py
+      source_admission.py
+      source_identity.py
+      processing_limits.py
+
+    capture/
+      __init__.py
+      pymupdf/
+        __init__.py
+        document_capture.py         # document-level PyMuPDF facts
+        page_capture.py             # page evidence capture
+        page_worker.py              # isolated worker entry point
+        capture_coordinator.py      # bounded scheduling and deterministic merge
+      extraction_models.py          # V1-owned capture contract (if migration approved)
+      archive.py                    # immutable archive build/load boundary
+
+    inventory/
+      __init__.py
+      source_observation_index.py
+      family_inventory.py
+      terminal_accounting_units.py
+
+    normalization/
+      __init__.py
+      coordinate_normalizer.py
+      text_representation_normalizer.py
+      transformation_recorder.py
+
+    page/
+      __init__.py
+      page_work_item.py
+      page_context.py
+      page_region_inventory.py
+      page_processor.py
+      page_result.py
+      page_quality_gate.py
+
+    context/
+      __init__.py
+      document_feature_extractor.py
+      page_role_classifier.py
+      recurring_furniture_classifier.py
+      section_boundary_detector.py
+      document_context_builder.py
+
+    specialists/
+      __init__.py
+      text/
+        __init__.py
+        text_flow_analyzer.py
+        paragraph_composer.py
+        list_reconstructor.py
+      tables/
+        __init__.py
+        table_region_detector.py
+        table_topology_reconstructor.py
+        table_cell_content_assigner.py
+        table_quality_gate.py
+      figures/
+        __init__.py
+        image_resource_inventory.py
+        figure_composer.py
+        graphic_structure_analyzer.py
+        caption_reference_resolver.py
+      notation/
+        __init__.py
+        notation_tokenizer.py
+        script_attachment_analyzer.py
+        expression_structure_builder.py
+        inline_math_composer.py
+        display_math_composer.py
+
+    relationships/
+      __init__.py
+      native_outline_index.py
+      native_link_index.py
+      destination_resolver.py
+      printed_toc_candidate_matcher.py
+      cross_reference_candidate_matcher.py
+      cross_page_continuation_resolver.py
+      relationship_validator.py
+
+    structure/
+      __init__.py
+      document_section_assembler.py
+      canonical_id_allocator.py
+      canonical_document_assembler.py
+      reading_order_assembler.py
+
+    integrity/
+      __init__.py
+      claim_evidence_index.py
+      source_binding_validator.py
+      transformation_validator.py
+      completeness_reconciler.py
+      certification_evaluator.py
+
+    profiles/
+      __init__.py
+      document_archetype_profile.py
+      quality_profile.py
+      fixture_matrix.py
+
+    observability/
+      __init__.py
+      pipeline_events.py
+      pipeline_metrics.py
+      failure_classifier.py
 ```
 
-The existing `pipeline/document/extraction`, archive, completeness and specialist modules are candidates for reuse/adaptation, not blindly copied into this tree. The implementation can retain existing locations if P0 determines that moving them would create unnecessary churn. File names describe data flow; avoid giant `utils.py`, `common.py`, `manager.py` or a monolithic `pipeline.py`.
+### 11.1 Ownership and dependency direction
+
+- `application/` owns orchestration, stage ordering, run-scoped context and barriers. It coordinates stages; it does not contain PDF parsing or SQL.
+- `contracts/` owns stable typed hand-offs. Stage implementations depend on contracts, not on each other's private models.
+- `admission/` owns source identity and resource policy before capture.
+- `capture/pymupdf/` owns the PyMuPDF adapter and page-worker boundary. Capture emits immutable source evidence; it does not create learning nodes.
+- `inventory/` and `integrity/` own evidence accounting and validation. They do not mutate captured source facts.
+- `normalization/` creates derived views and transformation records; it never overwrites archive evidence.
+- `page/` owns page-scoped work and result envelopes.
+- `context/`, `relationships/` and `structure/` own document-scoped reasoning and final assembly.
+- `specialists/` own family-specific reconstruction. Each specialist consumes typed page evidence and returns typed results/claims.
+- `profiles/` defines document archetypes, required capabilities and qualification fixtures.
+- `observability/` emits stage events/metrics and classifies failures; it does not become a second persistence system.
+
+Dependency direction is inward toward contracts and immutable evidence. Specialists must not import the application orchestrator, persistence repositories, SQLAlchemy models or Book ORM rows. The application/service boundary may coordinate pipeline execution with repository operations.
+
+### 11.2 Existing code: reuse first, move only with compatibility evidence
+
+The current implementation is not already located under `pipeline/v1`. Verified source paths include:
+
+- `pipeline/document/extraction/capture.py`, `extraction/models.py`, `extraction/archive.py` — existing PyMuPDF capture, evidence models and immutable archive.
+- `pipeline/document/mapper/pdfmapperpmp_to_cd_mapper.py` — current direct PyMuPDF-to-V1 mapper.
+- `pipeline/document/completeness.py` — current completeness/reconciliation implementation.
+- `pipeline/document/segment.py`, `detect.py`, `resolve.py`, `verify.py`, `structure.py`, `table_contracts.py`, `table_topology.py`, `table_builder.py` and math modules — existing specialist/legacy pipeline logic to assess individually.
+- `models/v1/document.py` — canonical V1 document contract.
+
+P0 must classify each module as **reuse in place behind a V1 adapter**, **move into the V1 package with compatibility re-exports**, **refactor behind a V1 contract**, or **retain as legacy-only**. Do not copy modules into V1 while leaving a second active implementation behind. A physical move requires import/dependency mapping, public API compatibility, test coverage and a migration commit plan.
+
+### 11.3 Persistence stays in the existing infrastructure boundary
+
+There is deliberately **no `pipeline/v1/persistence/` package**. The verified persistence organization is:
+
+```text
+src/learning_platform/infrastructure/persistence/
+  models/
+    base.py
+    document.py
+    document_process.py
+    processing_run.py
+    ...
+  repositories/
+    base.py
+    document.py
+    document_process.py
+    processing_run.py
+    ...
+  session.py
+  engine.py
+```
+
+The existing pattern is SQLAlchemy `*Row` models under `models/` plus `*Repository` classes under `repositories/`, built on `BaseRepository` and passed an explicit session. Relevant existing lifecycle elements include `DocumentProcessingRunRow`, `DocumentProcessingRunArtifactRow`, `CanonicalSourceSnapshotRow`, `CanonicalDocumentRow`, `DocumentRepository` and `ProcessingRunRepository`.
+
+The V1 pipeline must return serializable results and immutable artifact references; it must not import ORM rows, repositories, `AsyncSession` or session factories. The application/service layer owns the unit of work and calls the existing repositories to:
+1. create/transition a processing run;
+2. persist/select the canonical source snapshot with its source archive identity;
+3. select the run's canonical/Book artifacts;
+4. publish the selected run using the existing publication pointer.
+
+P6 should first prove whether existing run provenance/detail fields and the current artifact/snapshot rows can reference the required immutable archive and derived artifact manifests. Prefer **no schema change** if existing fields and content-addressed artifact storage meet the reload/query requirements. If a gap is demonstrated, make the smallest additive change to the existing row/repository pair and migration. Do not introduce a parallel repository family or generic artifact table by default. Book projection remains in the existing Book/application consumer path; it is not a pipeline persistence responsibility.
+
+### 11.4 Transitional import and migration policy
+
+The final V1-owned implementation should live under `pipeline/v1`, but moving current code wholesale in one step would create avoidable compatibility risk. During staged migration:
+- V1 code may call existing capture/archive/specialist modules through narrow adapters.
+- Existing imports under `pipeline/document` remain valid until callers and tests are migrated.
+- When a module is moved, leave a deprecated re-export at its old import path for the agreed compatibility window.
+- Do not create two writers for the same archive, page result, canonical document or completeness report.
+- Remove compatibility shims only after repository-wide import search, tests and runtime entry-point checks prove no supported consumer depends on them.
+
+This layout preserves the existing project boundaries while giving V1 one coherent home. It is a target architecture, not authorization to move files or change persistence schema before P0 confirms ownership and impact.
 
 ## 12. Canonical output and Book consumer contract
 
