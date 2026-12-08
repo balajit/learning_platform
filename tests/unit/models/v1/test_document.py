@@ -154,3 +154,31 @@ def test_rejects_inline_element_as_document_root() -> None:
 def test_rejects_non_positive_table_cell_spans() -> None:
     with pytest.raises(ValidationError):
         TableCellPayload(row_span=0)
+
+
+
+def test_serialization_round_trip_preserves_element_types_and_extraction_binding() -> None:
+    paragraph = _element(
+        ElementType.PARAGRAPH,
+        payload=None,
+    )
+    text = _element(
+        ElementType.TEXT_SEGMENT,
+        parent_id=paragraph.id,
+        payload=TextSegmentPayload(text="Canonical text"),
+    )
+    paragraph.child_ids = [text.id]
+    document = _document([paragraph, text], [paragraph])
+    document.metadata.extraction = {
+        "manifest_id": "manifest-1",
+        "archive_id": "archive-1",
+        "source_sha256": "abc123",
+        "page_count": 1,
+    }
+
+    restored = CanonicalDocument.model_validate_json(document.model_dump_json())
+
+    assert restored.nodes[0].type is ElementType.PARAGRAPH
+    assert restored.nodes[1].payload == TextSegmentPayload(text="Canonical text")
+    assert restored.metadata.extraction is not None
+    assert restored.metadata.extraction.archive_id == "archive-1"
