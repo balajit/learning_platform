@@ -5,8 +5,8 @@
 **Repository:** `balajit/learning_platform`  
 **Source inspection branch:** `intg/main_with_content_model`  
 **Inspected HEAD:** `95eaaddfa32cf3b1ecac9aeff5d12a8beac2c776`  
-**Owner authorization:** Produce the formal contract; design only  
-**Production implementation authorized:** No
+**Owner authorization:** Evolve the V1 canonical model and its unit tests  
+**Implementation authorization:** Limited to the V1 model contract and unit tests; the pipeline and downstream integrations remain gated
 
 ## 0.1. Authoritative model decision — 2026-12-08
 
