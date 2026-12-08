@@ -11,7 +11,7 @@ Prove that the pipeline performs reliably across the document archetypes it clai
 ## 2. Proposed target files
 
 ```text
-pipeline/v1/qualification/
+pipeline/v1/profiles/
   corpus_manifest.py
   fixture_loader.py
   adjudicated_truth.py
@@ -19,7 +19,7 @@ pipeline/v1/qualification/
   capability_metrics.py
   profile_qualification.py
   regression_report.py
-pipeline/v1/operations/
+pipeline/v1/observability/
   rollout_policy.py
   reprocessing_policy.py
   rollback_coordinator.py
