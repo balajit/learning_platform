@@ -27,7 +27,7 @@ This blueprint is deliberately source-first. PyMuPDF observations are not semant
 The current branch contains:
 - PyMuPDF capture and evidence models in `pipeline/document/extraction/capture.py` and `extraction/models.py`;
 - immutable archive construction/reload in `extraction/archive.py`;
-- the source-to-V1 mapper in `pipeline/document/mapper/pdfmapperpmp_to_cd_mapper.py`;
+- the V1 source-to-canonical mapper in `pipeline/v1/mapper/pdfmapperpmp_to_cd_mapper.py`;
 - existing page-layout specialist modules such as `segment.py`, `detect.py`, `resolve.py`, `verify.py`, table contracts/topology/builders and math helpers;
 - a current V1 envelope in `models/v1/document.py`, with roots, flat node inventory, page records, native objects and scoped reading-order sequences;
 - completeness reconciliation in `pipeline/document/completeness.py`;
@@ -280,6 +280,8 @@ Do not infer pedagogical meaning from typography alone. "Definition", "Example",
 
 The V1 pipeline's owned implementation belongs under **`src/learning_platform/pipeline/v1/`**. Do not create a second `pdf/` root beneath it and do not place database persistence code inside the pipeline package. The V1 pipeline is a versioned application/domain workflow; PyMuPDF is one source adapter within it.
 
+The PyMuPDF-to-canonical mapper is V1 work and belongs in `pipeline/v1/mapper/`, not `pipeline/document/`. Its current direct `fitz.Document` input is an adapter boundary, not the final capture contract: as immutable capture/archive contracts are implemented, the mapper should consume captured, serializable evidence rather than become a second independent source-capture path. It must emit only V1-owned `DocumentElement` and payload types.
+
 This is the target organization for V1-owned code. The names are proposed and must be reconciled with existing imports/tests during P0.
 
 ```text
@@ -329,6 +331,10 @@ src/learning_platform/pipeline/
       source_observation_index.py
       family_inventory.py
       terminal_accounting_units.py
+
+    mapping/
+      __init__.py
+      pdfmapperpmp_to_cd_mapper.py # typed PyMuPDF source-to-canonical projection
 
     normalization/
       __init__.py
@@ -439,7 +445,7 @@ Dependency direction is inward toward contracts and immutable evidence. Speciali
 The current implementation is not already located under `pipeline/v1`. Verified source paths include:
 
 - `pipeline/document/extraction/capture.py`, `extraction/models.py`, `extraction/archive.py` — existing PyMuPDF capture, evidence models and immutable archive.
-- `pipeline/document/mapper/pdfmapperpmp_to_cd_mapper.py` — current direct PyMuPDF-to-V1 mapper.
+- `pipeline/v1/mapper/pdfmapperpmp_to_cd_mapper.py` — V1-owned direct PyMuPDF-to-CanonicalDocument mapper (moved out of the legacy package).
 - `pipeline/document/completeness.py` — current completeness/reconciliation implementation.
 - `pipeline/document/segment.py`, `detect.py`, `resolve.py`, `verify.py`, `structure.py`, `table_contracts.py`, `table_topology.py`, `table_builder.py` and math modules — existing specialist/legacy pipeline logic to assess individually.
 - `models/v1/document.py` — canonical V1 document contract.
