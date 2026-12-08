@@ -1,121 +1,105 @@
 # 23 — Pipeline V1 P7: Offline Corpus Qualification and Acceptance
 
-> **Decision update — 2026-12-08 (supersedes production rollout language below):** P7 is offline corpus qualification and acceptance only. There is no production deployment, production migration, shadow rollout, feature-flag rollout or rollback plan in this phase. Acceptance proves that the pipeline accounts for captured source content and produces structurally valid, faithful canonical representations without data loss or malformed output. Qualification must be capability-specific and based on independently adjudicated fixtures, including text, tables, figures/images, notation, page layout, relationships, source accounting, serialization/reload and deterministic behavior where applicable. OCR is excluded; image-only/scanned content is assessed for evidence preservation, not OCR text recovery. The legacy implementation remains untouched until V1 has passed these gates; replacing it is a subsequent explicit activity. 
+> **Decision update — 2026-12-08:** P7 is offline corpus qualification only. There is no production deployment, production migration, shadow rollout, feature-flag rollout or rollback plan in this phase. The existing `pipeline/document/` remains untouched until V1 has passed full validation. OCR is excluded; image-only/scanned pages are evaluated for preservation of captured source evidence, not OCR text recovery.
 
 **Status:** Detailed implementation design — gated on P0–P6  
 **Depends on:** Parts 15–22  
-**Scope:** Independent adjudication, capability-specific quality measurement, profile qualification, staged deployment, rollback and reprocessing.
+**Scope:** Independently adjudicated fixtures, source-to-canonical fidelity, structural/data integrity, capability qualification and acceptance.
 
 ## 1. Objective
 
-Prove that the pipeline performs reliably across the document archetypes it claims to support. P7 is not a final smoke test and not a single accuracy score. It qualifies capabilities and document profiles separately, with explicit false-acceptance, abstention, source-accounting and operational measures.
+Demonstrate that Pipeline V1 produces a CanonicalDocument that accounts for captured PDF source content and represents it without data loss, malformed structure or corrupted data.
 
-## 2. Proposed target files
+Successful execution is not sufficient. Qualification must establish that the source evidence was preserved, every applicable source item has an explainable disposition, canonical structures satisfy their invariants, and unsupported or ambiguous cases are reported honestly.
 
-```text
-pipeline/v1/profiles/
-  corpus_manifest.py
-  fixture_loader.py
-  adjudicated_truth.py
-  evaluation_runner.py
-  capability_metrics.py
-  profile_qualification.py
-  regression_report.py
-pipeline/v1/observability/
-  rollout_policy.py
-  reprocessing_policy.py
-  rollback_coordinator.py
-  operational_readiness.py
-```
+There is no production rollout or legacy migration in P7. Replacing the existing pipeline is a separate activity after V1 passes the acceptance gates.
 
-Evaluation tooling may belong under `tests/` or a dedicated evaluation package depending on repository conventions; P0 must decide. Do not ship production runtime code just to hold test fixtures.
+## 2. Qualification tooling
+
+Evaluation tooling should live under `tests/` or a dedicated evaluation package, according to repository conventions. Candidate responsibilities include:
+- corpus manifest and fixture metadata;
+- adjudicated source inventories and acceptable alternatives;
+- evaluation runner;
+- family-specific metrics;
+- canonical structural and source-lineage assertions;
+- regression report.
+
+Do not introduce production runtime abstractions solely to host evaluation fixtures.
 
 ## 3. Corpus design
 
-Stratify by:
-- document type: textbook, guide, course pack, training manual, workbook, lab manual, slide deck, reference/specification;
-- PDF characteristics: born-digital, scanned, hybrid, tagged/untagged, encrypted, malformed;
-- page geometry: standard, mixed size, rotated, cropped, landscape, multi-column;
-- structure: front matter, TOC, index, chapters, appendices, references, exercises, solutions;
-- content family: text, tables, figures, vector diagrams, math, chemistry, links/outlines, footnotes;
-- complexity: single-page, multi-page continuation, nested/mixed content, ambiguous/contradictory evidence;
-- provider/runtime/configuration version.
+Build a corpus stratified by:
+- PDF type: born-digital, scanned/image-only, hybrid, tagged/untagged, encrypted and malformed;
+- page geometry: standard, mixed size, rotated, cropped, landscape and multi-column;
+- document structure: front matter, TOC, index, chapters, appendices, references and exercises;
+- content family: text, tables, figures, images, vector diagrams, mathematical/scientific notation, links/outlines and footnotes;
+- complexity: single-page, multi-page continuation, nested/mixed content, ambiguous and contradictory evidence;
+- processing profile and pinned runtime/configuration version.
 
-Each fixture has source digest, license/retention status, expected capability profile, adjudication version and known ambiguity. Keep training/tuning fixtures separate from held-out qualification fixtures.
+Each fixture records source digest, license/retention status, expected capability profile, adjudication version and known ambiguity. Keep development/tuning fixtures separate from held-out qualification fixtures.
+
+OCR is not evaluated as a capability. Scanned/image-only fixtures test capture fidelity, image/resource identity, geometry and honest text-unavailable outcomes.
 
 ## 4. Ground truth and adjudication
 
-- At least two independent reviewers for high-impact structure and navigation cases; adjudicate disagreements.
-- Store source-addressed expected inventories, relationships, section boundaries, furniture roles and acceptable alternatives.
-- Distinguish objectively observable source facts from semantic judgments.
-- Record unknown/ambiguous cases as ambiguous; do not force a single label.
+- Use independent reviewers for high-impact structural and source-ownership cases; adjudicate disagreements.
+- Store source-addressed expected inventories, relationships, region/component memberships, structure, ordering and acceptable alternatives.
+- Distinguish observable source facts from semantic interpretation.
+- Mark unknown/ambiguous cases as such; do not force a single expected answer.
 - Blind reviewers to system predictions where practical.
-- Re-adjudicate when schema or interpretation policy changes.
+- Re-adjudicate when the canonical schema or interpretation policy changes.
+- Preserve fixture provenance and reviewer decisions so qualification results are reproducible.
 
-## 5. Metrics
+## 5. Acceptance dimensions
 
-Report per capability and profile:
-- source observation capture coverage;
-- source-to-canonical disposition coverage;
-- false acceptance rate for material claims;
-- false rejection and abstention rate;
-- table topology/ownership correctness;
-- figure component/caption association correctness;
-- notation token/structure correctness;
-- furniture false suppression and missed-furniture rates;
-- section boundary precision/recall;
-- TOC/index/native link endpoint resolution precision and unresolved rate;
-- cross-page continuation precision/recall;
-- canonical graph validity and reading-order violations;
-- archive/canonical reload and digest failures;
-- latency, throughput, memory peak, worker failures and retry rate.
+Measure each capability independently. Required dimensions include:
 
-Do not collapse metrics into a universal confidence score. Optimize high-impact false acceptance separately from abstention.
+1. **Capture fidelity:** all supported source observations and assets are captured or have explicit failed/unavailable outcomes.
+2. **Source accounting:** every authoritative terminal accounting unit has exactly one valid terminal disposition under its family cardinality rules.
+3. **Content fidelity:** no source characters, tokens, image resources/occurrences, drawing components, table cells or other supported source items are silently lost or duplicated.
+4. **Representation validity:** canonical nodes, typed content, container semantics, geometry, hierarchy, relationships and ordering satisfy the V1 contract.
+5. **Transformation integrity:** every normalization, grouping, split, join or projection has traceable inputs, outputs and lineage.
+6. **Ambiguity honesty:** competing interpretations, unsupported cases and unresolved claims remain explicit; no unsupported confidence or certainty is manufactured.
+7. **Serialization integrity:** canonical output and required artifacts reload with digest, identity and structural equivalence.
+8. **Determinism:** same source and processing identity produce stable canonical identity/order/output, independent of worker completion order.
+9. **Diagnostic completeness:** targeted page triage captures the configured stage artifacts, especially for math and tables, without changing canonical results.
 
-## 6. Qualification profiles
+Report metrics per capability and document archetype. Do not collapse them into a universal score.
 
-Define explicit profiles such as:
-- text-first study guide;
-- structured textbook;
-- technical/scientific material;
-- table-rich workbook;
-- navigation-rich reference manual;
-- mixed-content course pack.
+## 6. Capability-specific qualification
 
-Each profile declares mandatory and optional facets, acceptable unresolved outcomes, minimum evidence coverage and consumer capabilities. A document can be certified for text structure but not for table topology or navigation. Store capability outcomes independently.
+At minimum qualify:
+- text atoms, text flow, paragraphs, lists and reading order;
+- table region, topology, positional slots and mixed cell ownership;
+- image resources, page occurrences, figures and vector graphics;
+- notation tokens, attachments, expression structures and display layout;
+- page frames, regions, furniture and document hierarchy;
+- native navigation, cross-references and cross-page continuity;
+- source identity, inventory, transformations and reconciliation;
+- canonical graph validation and serialization/reload.
 
-## 7. Rollout
+A capability may be certified only for the cases represented by its qualified fixtures and explicit profile. Do not claim general PDF support based on a small set of easy documents.
 
-1. Offline replay against frozen corpus.
-2. Shadow execution against real processing runs; no publication.
-3. Internal opt-in pilot with artifact inspection and failure triage.
-4. Limited profile-specific publication behind a feature/version gate.
-5. Gradual expansion by document archetype and provider/runtime profile.
-6. Legacy read-path retirement only after consumer compatibility and snapshot migration criteria pass.
+## 7. Failure and acceptance policy
 
-Use explicit rollout cohort, version pinning, error budgets and stop conditions. Never change output schema or quality semantics silently in place.
+- A source item may be unresolved or unsupported, but it cannot disappear from accounting.
+- A canonical output with malformed graph structure or dangling source bindings fails acceptance.
+- Material source loss or duplicated ownership fails the relevant capability.
+- An ambiguous interpretation may pass only when alternatives/uncertainty are preserved and the profile permits abstention.
+- A failed optional capability does not invalidate unrelated capabilities, but the document's overall qualification must accurately state the failed facet.
+- Thresholds must be agreed before held-out evaluation, not adjusted after observing results.
 
-## 8. Rollback and reprocessing
+## 8. Exit criteria
 
-- Keep immutable prior artifacts and published snapshot references.
-- Roll back by selecting a previously certified snapshot/run under existing publication controls; do not rewrite archive history.
-- New code/config/provider versions create new derived artifacts and processing identities.
-- Define whether reprocessing is opt-in, automatic on new upload, or scheduled by profile.
-- Preserve Book revisions and learner progress references; canonical reprocessing must not silently mutate downstream identities.
-- Quarantine documents that exceed resource budgets or trigger repeated failures.
+P7 exits when:
+- the held-out corpus and adjudication process are documented;
+- each claimed capability has explicit fixtures and acceptance thresholds;
+- source accounting and canonical structural invariants pass;
+- no unreported source loss or malformed canonical data remains within the qualified scope;
+- unresolved/unsupported cases are explicit and measured;
+- archive and canonical reload integrity passes;
+- hybrid execution produces deterministic canonical output;
+- page-targeted diagnostic capture is validated for math and tables;
+- known limitations, excluded OCR capability and supported document profiles are documented.
 
-## 9. Quality gates
-
-- Held-out corpus and adjudication process are independent from tuning.
-- Each profile's mandatory capabilities meet pre-agreed thresholds.
-- False acceptance for high-impact structural/navigation claims is bounded.
-- Abstention and unresolved findings are measured, not hidden.
-- Source inventory accounting and artifact integrity pass.
-- Multi-worker output is deterministic for the same processing identity.
-- Operational throughput and memory remain within declared budgets.
-- Rollback and reprocessing have been exercised in staging.
-- Consumer and publication contracts pass under production-like authorization.
-
-## 10. Exit criteria
-
-P7 exits only when every published profile has a named qualified corpus, adjudication method, measured capability results, operational limits, rollout policy and tested rollback/reprocessing plan. "Supports PDFs" is not an acceptable qualification statement.
+The deliverable is a qualified PDF-to-CanonicalDocument pipeline and its evidence-based acceptance report—not a production rollout.
