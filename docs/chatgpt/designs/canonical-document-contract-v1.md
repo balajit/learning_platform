@@ -88,6 +88,23 @@ unchanged baseline and archive references, but every stage output remains a
 new immutable snapshot and is reconciled directly to the original baseline.
 A later stage cannot erase an earlier finding by overwriting its input.
 
+Identity rules:
+
+- `CanonicalDocument.document_id` identifies the logical source document and
+  remains stable across the baseline and its stage-specific snapshots.
+- A stage snapshot has its own immutable artifact/snapshot identity outside the
+  domain `document_id`. The `CanonicalStageArtifact` manifest records that
+  identity together with stage name/version, run/config identity, input
+  snapshot references, scope/coverage, output digest, transformations and
+  findings.
+- Element IDs are deterministic within a declared snapshot identity and source
+  lineage. Structural projections may split, merge, wrap or reclassify elements;
+  reconciliation must use source addresses and explicit transformation lineage,
+  not assume node-for-node identity across snapshots.
+- A stage output may be partial by declared page/family scope. Only the covered
+  source inventory is eligible for loss/coverage conclusions; uncovered source
+  families are not silently treated as absent or complete.
+
 
 ## 1. Purpose and governing direction
 
