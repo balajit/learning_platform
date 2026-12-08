@@ -922,3 +922,32 @@ def test_non_text_dict_blocks_are_preserved_as_native_observations(
                     record.bounds.x1,
                     record.bounds.y1,
                 ) == expected_record["bbox"]
+
+
+def test_native_object_inventory_has_no_unqualified_kinds(
+    source_pdf_case: dict[str, Any],
+) -> None:
+    """Force every emitted native-object kind to have an explicit source assertion."""
+    known_kinds = {
+        "rawdict_block_order",
+        "table_candidate",
+        "word",
+        "character",
+        "text_trace_paint_order",
+        "paint_operation_order",
+        "image_resource",
+        "image_occurrence",
+        "link",
+        "annotation",
+        "widget",
+        "drawing",
+    }
+    actual_kinds = {record.kind for record in source_pdf_case["canonical"].native_objects}
+    provider_block_kinds = {
+        kind for kind in actual_kinds if kind.startswith("pymupdf_text_dict_block_")
+    }
+    unqualified = actual_kinds - known_kinds - provider_block_kinds
+    assert not unqualified, (
+        f"{source_pdf_case['filename']}: native object kinds lack explicit "
+        f"source-to-canonical assertions: {sorted(unqualified)}"
+    )
