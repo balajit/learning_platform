@@ -1,12 +1,14 @@
-# Canonical Document Architecture — Source-Traced Assessment
+# Canonical Document Architecture — Pipeline V1 Design
 
-**Status:** Source assessment and target-architecture recommendation v1.0  
+**Status:** Pipeline V1 architecture and implementation plan  
 **Source inspection branch:** intg/main_with_content_model  
-**Authorization:** Documentation and architecture assessment only. No production implementation, migration, test change, or runtime behavior change is authorized by this deliverable.
+**Scope:** New PDF-to-CanonicalDocument pipeline only. No production migration is required. Existing `pipeline/document/` remains untouched until V1 is fully validated.
 
 ## Purpose
 
-This assessment traces the existing PDF processing path through canonical document construction, current downstream artifact dependencies, Book assembly, readiness assessment, persistence, and ProcessingRun publication. The target design is limited to extraction/evidence, the canonical document model, Book projection, and their run/publication boundaries. Learning intelligence and knowledge management are deferred.
+This design defines a new, independently implemented PDF-to-CanonicalDocument pipeline under `src/learning_platform/pipeline/v1/`. Its scope ends when a canonical document has passed the agreed quality gates. Application integration, Book projection, learning intelligence, knowledge management and downstream workflows are a later phase and are not part of this implementation plan.
+
+There is no production version to migrate. The existing `pipeline/document/` implementation must remain untouched until V1 has passed full validation. Do not copy existing modules wholesale or create compatibility shims. Inspect existing code as reference material, selectively borrow sound algorithms, and recreate them against V1-owned contracts. The existing V1 canonical model under `models/v1` is the contract to qualify and evolve; the container/content composition is deliberately an open design decision pending focused review of that model. OCR is out of scope.
 
 The governing approach is **existing types first**:
 
@@ -15,7 +17,7 @@ The governing approach is **existing types first**:
 3. Refactor responsibility when an existing type mixes unrelated concerns.
 4. Introduce a new type only where a genuinely separate identity, lifecycle, invariant, or relationship is required.
 
-The target architecture formalizes and strengthens the existing production CanonicalDocument model. It does not introduce a second canonical document tree. Learning intelligence and knowledge management are explicitly deferred; the old DocumentLoop stage chain and its resume/checkpoint model are not part of this design.
+The target architecture qualifies and evolves the existing V1 CanonicalDocument model and its content types. It does not introduce a second canonical document tree. Learning intelligence and knowledge management are explicitly deferred; the old DocumentLoop stage chain and its resume/checkpoint model are not part of this design.
 
 The formal Canonical Document Contract v1 has now been produced at [canonical-document-contract-v1.md](../canonical-document-contract-v1.md). It formalizes the existing evidence-to-layout-to-canonical boundary, document-root and hierarchy semantics, typed content, relationship classes, source-evidence and transformation provenance, serialization, and certification invariants. It is the proposed v1 design baseline after adversarial review; unresolved capability-specific gates are recorded in §16 and §20. It does not authorize implementation.
 
@@ -44,10 +46,10 @@ The formal Canonical Document Contract v1 has now been produced at [canonical-do
 | 19 | P3 claims, evidence and ambiguity | Material claim contract, alternatives, evidence independence, dependency scope, abstention and review |
 | 20 | P4 specialist vertical slices | Text, tables, figures/graphics, notation and page-region specialists through canonical projection and reconciliation |
 | 21 | P5 document context, relationships and certification | Running furniture, page roles, chapter/unit boundaries, TOC/index/native links, cross-page continuity, global order and final assembly |
-| 22 | P6 persistence and Book integration | Immutable artifacts, canonical snapshot reload, Book projection/loss manifest, compatibility and publication |
-| 23 | P7 corpus qualification and rollout | Adjudicated corpus, capability/profile metrics, staged rollout, rollback and reprocessing |
+| 22 | P6 canonical output and diagnostic artifact persistence | Existing Row/Repository persistence boundary, canonical reload validation, optional page-targeted diagnostic artifacts |
+| 23 | P7 offline corpus qualification | Adjudicated corpus, capability metrics, source-to-canonical fidelity, structural validation and acceptance |
 
-**Implementation sequencing note:** Parts 15–23 turn the P0–P7 sequence in Part 14 into an actionable blueprint and phase-by-phase design. Part 15 is the end-to-end pipeline blueprint; Part 16 defines P0; Parts 17–23 define P1–P7. This sequence is not "finish all content families, then add integrity": source identity, inventory and claim contracts precede qualified specialist output, and SD-20–22 apply capability by capability. SD-18 page context may be pulled forward when needed; SD-19 global relationships follow stable endpoint identities. P4 is delivered as complete vertical slices; P5 performs the document-wide assembly and reconciliation.
+**Implementation sequencing note:** Parts 15–23 turn the P0–P7 sequence in Part 14 into an actionable blueprint and phase-by-phase design, updated by the confirmed 2026-12-08 scope decisions. Part 15 is the end-to-end pipeline blueprint; Part 16 defines P0; Parts 17–23 define P1–P7. This sequence is not "finish all content families, then add integrity": source identity, inventory and claim contracts precede qualified specialist output, and SD-20–22 apply capability by capability. SD-18 page context may be pulled forward when needed; SD-19 global relationships follow stable endpoint identities. P4 is delivered as complete vertical slices; P5 performs the document-wide assembly and reconciliation.
 
 ## Current end-to-end behavior (source trace, not target design)
 
@@ -123,9 +125,9 @@ This is a deferred dependency for the future learning-intelligence and knowledge
 
 ## Scope boundaries
 
-Included: PDF extraction/evidence, canonical document types, Book projection, and their persistence/publication contracts; current StudyPlan/readiness dependencies are documented only for compatibility. Current production behavior, target architecture, gaps, invariants, compatibility implications, and evidence required before implementation.
+Included: PDF admission, capture, immutable evidence archive, interpretation, specialists, document reconstruction, canonical assembly, validation, quality gates and canonical output. Existing persistence may be used for canonical/diagnostic artifacts where needed.
 
-Not included: production source changes or DDL-level migration design; replacing PDF specialists; implementing DOCX/HTML adapters; learner progress or student-specific StudyPlan state; changing publication authority or authorization.
+Not included: modifying or replacing the existing pipeline before V1 validation; production migration; OCR; Book/application integration; downstream learning workflows; DOCX/HTML adapters; learner progress or StudyPlan state.
 
 ## Evidence and confidence
 
@@ -139,3 +141,17 @@ See Parts 06–07 for the focused canonical/Book target, consumer contracts and 
 The proposed formal contract is recorded in [canonical-document-contract-v1.md](../canonical-document-contract-v1.md). It establishes CanonicalDocument as the logical root/container over an ordered forest of content nodes (rather than adding a synthetic DocumentNode), and specifies identity, hierarchy, typed content, relationships, provenance, dispositions, certification, snapshots, Book consumption and API projection. The contract identifies concrete gaps in nested list/table content, inline references, node identity, spatial coordinates, and validation. The adversarial review is complete at the design-baseline level; capability-specific gates remain explicit in §16 and §20. No production implementation is authorized.
 
 **V1 package-boundary note:** The target implementation layout is `src/learning_platform/pipeline/v1/` (not `pipeline/v1/pdf/`). V1 stage logic, contracts and intermediate artifacts belong there. SQLAlchemy `*Row` models and `*Repository` classes remain under `src/learning_platform/infrastructure/persistence/`; no `pipeline/v1/persistence/` package is proposed. See Part 15 §11 and Part 16 §4.
+
+
+## Confirmed implementation decisions (2026-12-08)
+
+- V1 is a new implementation. Existing `pipeline/document/` remains untouched until V1 passes full validation.
+- Existing code is inspected for ideas only; sound algorithms may be selectively recreated, but no wholesale copying.
+- One immutable capture archive is authoritative for source evidence.
+- OCR is excluded. Image-only/scanned pages retain captured evidence and an explicit text-extraction unavailable/unsupported outcome.
+- Specialists are built and tested individually, alongside an evidence-driven specialist probe. The first integrated vertical slice is text flow/paragraphs, followed by tables as the first complex specialist.
+- Concurrency is hybrid and stage-specific, enabled where measured efficiency justifies it.
+- Detailed diagnostic artifacts are opt-in and page-targetable; math and tables require particularly rich traceability.
+- Certification demonstrates source accounting and faithful, structurally valid canonical representation without loss or malformed data.
+- The canonical container/content composition remains open until the current V1 model is reviewed in detail.
+- Application integration starts only after the PDF-to-canonical pipeline is fully qualified.
