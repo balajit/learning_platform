@@ -1,125 +1,98 @@
 # 22 — Pipeline V1 P6: Canonical Output and Diagnostic Artifact Persistence
 
-> **Decision update — 2026-12-08 (supersedes the former Book-integration scope):** P6 is limited to canonical-output artifact persistence/reload only where needed to prove the PDF-to-CanonicalDocument pipeline. Book projection and application integration are a later phase and are out of scope. Keep persistence in the existing `infrastructure/persistence/` Row/Repository boundary; do not create `pipeline/v1/persistence/`. Prefer no schema changes, but make the smallest justified additive change if existing schema cannot store/retrieve required canonical output or page-associated diagnostic artifacts. Normal execution persists the source archive, final canonical output and required reconciliation/quality result. Detailed intermediate artifact capture is disabled by default but must be configurable per run and targetable to a particular page for triage, enabling all relevant stage artifacts for that page. Math and tables need especially rich diagnostic artifacts. Define retention/size controls and ensure diagnostic mode does not change canonical semantics. Pipeline stages must remain persistence-agnostic. 
+> **Decision update — 2026-12-08:** P6 is limited to persistence/reload needed to validate the PDF-to-CanonicalDocument pipeline. Book projection and application integration are a later phase. Keep persistence in the existing `infrastructure/persistence/` Row/Repository boundary; do not create `pipeline/v1/persistence/`. Prefer no schema changes, but make the smallest justified additive change if the existing schema cannot store/retrieve required canonical output or page-targeted diagnostic artifacts. Normal diagnostic capture is off by default. The pipeline must support enabling detailed artifacts for a selected page, with particularly rich traces for math and tables. Pipeline stages remain persistence-agnostic.
 
 **Status:** Detailed implementation design — gated on P0–P5  
-**Depends on:** Parts 15–21 and Canonical Document Contract v1  
-**Scope:** Immutable derived artifacts, canonical snapshot write/reload, Book projection, compatibility and operational integration.
+**Depends on:** Parts 15–21 and the qualified Canonical Document Contract v1  
+**Scope:** Canonical output serialization, persistence/reload validation, and optional diagnostic artifact persistence only.
 
 ## 1. Objective
 
-Persist the qualified output using the repository's existing run/artifact/snapshot lifecycle. Prove that a canonical document can be serialized, reloaded, reconciled and consumed by Book without losing required source structure. Do not introduce a new persistence subsystem or rewrite downstream learning-domain models in this phase.
+Prove that a qualified V1 run can persist and reload its canonical output without changing meaning, losing source bindings, or corrupting structure. Provide a controlled diagnostic mode that can capture the complete relevant intermediate artifact chain for an individual page when triage is required.
 
-## 2. Existing boundaries to inspect and reuse
+This phase does not integrate Book, application APIs, downstream learning workflows, production publication or legacy pipeline replacement.
 
-- `ExtractionArchive` and its manifest/assets for immutable captured evidence.
-- Existing CanonicalSourceSnapshot / DocumentProcessingRunArtifact / current-run selection lifecycle described in Parts 04–07 and Canonical Document Contract v1.
-- Existing canonical repository and digest validation tests.
-- Existing BookAssembler/BookRevision mapping boundary.
-- Current V1 envelope in `models/v1/document.py`, noting its reuse of legacy `ContentBlock` and generic native-object payload.
+## 2. Persistence boundary
 
-P6 must re-verify exact current repository paths and contracts before changing persistence. Do not assume that design-level proposed names already exist.
+Use the existing `infrastructure/persistence/models/` Row and `infrastructure/persistence/repositories/` Repository conventions. The pipeline itself returns serializable output/artifact references and must not import SQLAlchemy rows, repositories, `AsyncSession` or session factories.
 
-**Verified current persistence boundary:** `infrastructure/persistence/models/` contains `CanonicalDocumentRow`, `DocumentProcessingRunRow`, `DocumentProcessingRunArtifactRow` and `CanonicalSourceSnapshotRow`; `infrastructure/persistence/repositories/` contains `DocumentRepository` and `ProcessingRunRepository`. `pipeline/book_pipeline.py` already consumes a run-scoped canonical snapshot and persists Book revisions through repositories. V1 stages must not import ORM rows, repositories or `AsyncSession`. First attempt P6 with no schema changes; only add a column or extend an existing row/repository pair if artifact-manifest lookup, retention or reload requirements cannot be met by the current run/snapshot/artifact lifecycle.
+Existing persistence entities identified during repository inspection include `CanonicalDocumentRow`, `CanonicalSourceSnapshotRow`, `DocumentProcessingRunRow` and `DocumentProcessingRunArtifactRow`, with `DocumentRepository` and `ProcessingRunRepository`. Re-verify their exact current contracts during P0 before deciding whether changes are necessary.
 
-## 3. Proposed target files
+No new persistence subsystem is proposed. No schema change is the default. If a demonstrated requirement cannot be met by the existing rows/repositories/artifact storage, make the smallest additive change to the existing persistence model and repository pair.
 
-```text
-infrastructure/persistence/models/ and infrastructure/persistence/repositories/ (no pipeline-owned persistence package)
-  canonical_snapshot_writer.py
-  canonical_snapshot_loader.py
-  derived_artifact_manifest.py
-  artifact_retention_policy.py
-  book_projection_adapter.py
-  projection_mapping_manifest.py
-  projection_loss_report.py
-pipeline/v1/contracts/ (compatibility contracts and adapters are owned here; legacy import shims remain at their original paths)
-  legacy_document_projection.py
-  schema_compatibility.py
-```
+## 3. Normal execution artifact policy
 
-These may be thin adapters over existing repositories and Book services. No new database table is presumed. Any schema change requires a separate migration design and authorization.
+Normal execution should persist the minimum durable evidence required to identify, validate and reload the result:
 
-## 4. Artifact lifecycle
+- immutable source capture archive and manifest;
+- final CanonicalDocument snapshot;
+- source archive identity and processing identity;
+- reconciliation/completeness result and quality-gate outcomes;
+- references/digests tying the canonical snapshot to its source archive and validation result.
 
-Recommended immutable artifact set:
-- source archive (authoritative capture facts and assets);
-- page-result artifact(s) (derived specialist outputs, versioned by source archive + processing identity);
-- document-context/relationship artifact (global hypotheses and resolution);
-- claim/evidence artifact if P3 persistence decision selects separate storage;
-- canonical snapshot (the authoritative canonical content projection);
-- reconciliation/certification result;
-- Book projection manifest and BookRevision as existing downstream artifact.
+Do not persist every intermediate object by default. Avoid duplicating source archive evidence inside derived page artifacts or canonical nodes.
 
-Each artifact records source archive ID, schema version, pipeline code version, provider/runtime/configuration identity, profile, parent artifact IDs and content digest. Derived artifacts are replace-by-new-version, never in-place mutation.
+## 4. Targeted diagnostic artifact policy
 
-Persist only artifacts needed for deterministic replay, audit or downstream use. Avoid storing duplicate raw observations in page results/canonical nodes.
+Diagnostic capture is opt-in and configurable for a run. It must support selecting a specific page (or bounded set of pages) and retaining all relevant serializable intermediate artifacts for that page across the stages that processed it.
 
-## 5. Canonical snapshot contract
+The diagnostic chain may include:
+- page capture/evidence references and page-level inventory;
+- normalized coordinate/text views and transformation records;
+- specialist probe inputs, selected specialists and selection reasons;
+- specialist candidates, intermediate structures, alternatives and rejected hypotheses;
+- detailed math tokenization, script attachment, expression construction, inline/display composition and validation traces;
+- detailed table region detection, boundary/topology candidates, cell assignment and table validation traces;
+- page-level claims, evidence bindings, source dispositions and quality findings;
+- final page result and its canonical projection/bindings.
 
-- Write atomically and immutably.
-- Include explicit schema version and processing profile.
-- Include canonical roots, flat node inventory, reading-order sequences, relationships and source bindings required by the approved V1 contract.
-- Bind the snapshot to the exact source archive and reconciliation/certification result.
-- Compute digest over canonical deterministic serialization.
-- Verify digest and all referenced artifacts on reload.
-- Reject mixed artifact versions or dangling references.
-- Preserve unresolved/unsupported findings rather than silently dropping them.
+Math and tables are the highest-priority diagnostic families because their reconstruction has the greatest structural complexity. The implementation must define exactly which artifacts are retained for these families and ensure the trace is sufficient to explain a final result or failure.
 
-## 6. Book projection boundary
+Diagnostic mode must not alter specialist decisions, canonical output, IDs, ordering or certification. It changes observability/retention only.
 
-Book is a consumer projection, not a second canonicalizer. The adapter must:
-- traverse canonical roots and hierarchy using explicit order;
-- map supported canonical content families to BookRevision structures;
-- preserve section/unit hierarchy, tables, figures, equations, captions, footnotes and relationships where Book supports them;
-- maintain canonical-node → Book-target mappings;
-- retain page/source provenance and native navigation refs as permitted by Book contract;
-- report projected, transformed, omitted, unsupported and unresolved items;
-- never create a new source interpretation from raw PDF coordinates or page numbers.
+## 5. Resource, privacy and retention controls
 
-If Book cannot represent a canonical distinction, emit a loss report and either block a profile that requires that distinction or expose the limitation. Do not silently flatten a mixed-content table cell or discard an unresolved relationship.
+- Diagnostic mode is disabled by default.
+- Allow page-targeted activation without enabling full-document diagnostic capture.
+- Bound artifact size, page count, asset duplication and retention duration.
+- Reuse content-addressed archive assets rather than duplicating binary payloads.
+- Record artifact type, schema version, source archive ID, page identity, producer/stage version, configuration identity, parent artifact references and digest.
+- Keep source content and private paths out of routine logs; use stable IDs and bounded finding codes.
+- Define cleanup/retention behavior for diagnostic artifacts independently from the authoritative source archive and canonical snapshot.
+- If a diagnostic artifact is unavailable or truncated due to limits, record that explicitly; never imply a complete trace.
 
-## 7. Compatibility and migration
+## 6. Canonical snapshot contract
 
-- Do not dual-write two canonical authorities.
-- Treat legacy CanonicalDocument/PageLayout outputs as migration inputs or explicitly versioned compatibility projections.
-- Introduce V1 consumer support behind a versioned read boundary.
-- Read historical snapshots with their original schema/version semantics.
-- Reprocess source documents only under explicit run identity and publication policy.
-- Keep the existing current-run compare-and-swap publication boundary; do not publish partially assembled snapshots.
-- If a consumer cannot read V1, retain its old read path until the adapter and migration are tested; do not silently change its expected payload.
+- Serialize the qualified CanonicalDocument deterministically.
+- Include explicit schema and processing versions.
+- Preserve container/root semantics, typed content, relationships, ordering, source bindings and unresolved outcomes as defined by the approved V1 model.
+- Bind the snapshot to the exact immutable source archive and reconciliation result.
+- Compute and verify a digest over deterministic serialization.
+- Validate all referenced source/artifact identities on reload.
+- Reject malformed, mixed-version or dangling references.
+- Confirm reload equivalence at both structural and source-accounting levels.
 
-Any model/schema/API/database migration must be designed separately, with forward/backward compatibility, rollback and data backfill strategy.
+## 7. Minimal implementation approach
 
-## 8. Operational observability
+1. Inspect current Row/Repository contracts and existing artifact storage.
+2. Prove whether current persistence can store the canonical snapshot and source archive references.
+3. Define a typed diagnostic artifact manifest and page-scoped selection policy.
+4. Add the smallest necessary persistence capability only if the existing contract cannot satisfy the required lookup/reload/retention behavior.
+5. Keep serialization and artifact production in V1; keep database interaction in the existing persistence/application boundary.
+6. Test normal mode and targeted diagnostic mode against the same source fixture and assert identical canonical output.
 
-Capture:
-- archive/page-result/context/canonical artifact IDs and digests;
-- stage durations, queue depth and worker utilization;
-- page and family outcomes;
-- quality-gate pass/blocked/findings;
-- unresolved material claims and relationship counts;
-- inventory accounting coverage;
-- canonical reload/digest failures;
-- Book projection mapping/loss counts;
-- publication conflicts and rollback events.
+## 8. Tests and exit criteria
 
-Avoid logging extracted student/source content or external link payloads unnecessarily. Log stable IDs and bounded finding codes; protect sensitive documents and source paths.
+- deterministic canonical serialization and digest;
+- canonical snapshot write/reload equivalence;
+- source archive and reconciliation reference integrity;
+- typed artifact manifest validation;
+- page-targeted diagnostic capture includes the complete configured stage trace;
+- math/table traces expose intermediate candidates and final decisions;
+- diagnostic mode does not alter canonical output or certification;
+- artifact size/retention limits and cleanup behavior;
+- no persistence imports from pipeline stage modules;
+- existing Row/Repository conventions are followed;
+- any schema change is justified by a demonstrated gap and covered by tests.
 
-## 9. Quality gates and tests
-
-- deterministic canonical serialization and snapshot digest;
-- atomic write and immutable artifact behavior;
-- archive/context/page-result/canonical cross-reference validation;
-- load/reload equivalence;
-- historical snapshot compatibility;
-- Book mapping manifest completeness;
-- no unreported loss in projection;
-- no partial run publication;
-- expected-current-run concurrency behavior;
-- authorization/tenant isolation and private asset access;
-- rollback/retry after failed persistence or Book projection.
-
-## 10. Exit criteria
-
-P6 exits when the full artifact chain reloads successfully, canonical digest and source archive references validate, Book projection is deterministic and loss-reporting, historical consumers remain compatible, and publication occurs only after the selected certification profile passes.
+P6 exits when canonical output reloads without structural or data loss, source/reconciliation references validate, and targeted diagnostic capture is proven for at least one complex math page and one table page.
