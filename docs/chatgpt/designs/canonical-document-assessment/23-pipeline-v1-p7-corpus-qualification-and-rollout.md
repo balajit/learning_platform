@@ -1,4 +1,4 @@
-# 23 — Pipeline V1 P7: Corpus Qualification, Operational Readiness and Rollout
+# 23 — Pipeline V1 P7: Offline Corpus Qualification and Acceptance
 
 > **Decision update — 2026-12-08 (supersedes production rollout language below):** P7 is offline corpus qualification and acceptance only. There is no production deployment, production migration, shadow rollout, feature-flag rollout or rollback plan in this phase. Acceptance proves that the pipeline accounts for captured source content and produces structurally valid, faithful canonical representations without data loss or malformed output. Qualification must be capability-specific and based on independently adjudicated fixtures, including text, tables, figures/images, notation, page layout, relationships, source accounting, serialization/reload and deterministic behavior where applicable. OCR is excluded; image-only/scanned content is assessed for evidence preservation, not OCR text recovery. The legacy implementation remains untouched until V1 has passed these gates; replacing it is a subsequent explicit activity. 
 
