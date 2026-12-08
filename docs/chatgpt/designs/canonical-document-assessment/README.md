@@ -36,7 +36,9 @@ The formal Canonical Document Contract v1 has now been produced at [canonical-do
 | 11 | Pipeline V1 Phase 3: evidence-first figure, image, drawing and graph reconstruction | SD-13 image/figure regions; SD-14 image source representation; SD-15 composition; SD-16 captions/labels/references; SD-17 vector graphics and page paint |
 | 12 | Pipeline V1 Phase 4: evidence-first mathematical and scientific notation reconstruction | SD-05 notation recognition; SD-06 script position/attachment; SD-07 expression geometry/structure; SD-08 inline prose interleaving; SD-09 display layout, alignment and labels |
 | 13 | Pipeline V1 Phase 5: page layout and cross-region relationships | SD-18 page frames, region inventory and spatial organization; SD-19 cross-region/cross-page continuity, native PDF navigation, destinations and page labels |
-| 14 | Pipeline V1 Phase 6: structural ambiguity, source fidelity and completeness | SD-20 claim-level ambiguity, evidence and abstention; SD-21 immutable source provenance and transformations; SD-22 inventory reconciliation and profile-relative certification |
+| 14 | Pipeline V1 cross-cutting integrity design (Phase 6 document): structural ambiguity, source fidelity and completeness | SD-20 claim-level ambiguity, evidence and abstention; SD-21 immutable source provenance and transformations; SD-22 inventory reconciliation and profile-relative certification; staged P0–P7 implementation sequence applied before and across Phases 2–5 |
+
+**Implementation sequencing note:** Part 14 is a cross-cutting integrity design, not a final implementation stage after Parts 10–13. Its revised P0–P7 sequence establishes source identity, inventory and claim contracts before specialist vertical slices, then applies SD-20–22 capability by capability. Phase 5 SD-18 spatial context may be pulled forward where needed; SD-19 relationships follow stable endpoint identities. See Part 14 §§10, 18.
 
 ## Current end-to-end behavior (source trace, not target design)
 
