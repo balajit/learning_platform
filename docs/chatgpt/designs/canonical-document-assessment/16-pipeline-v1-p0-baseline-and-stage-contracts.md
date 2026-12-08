@@ -95,19 +95,30 @@ Specify structured events and metrics for stage latency, queue depth, retries, p
 
 ## 4. Proposed target code layout for later phases
 
-P0 must verify whether these files belong under `pipeline/v1/pdf` or should be adapted into existing `pipeline/document`. Do not create them during P0.
+All V1-owned pipeline code is organized under `src/learning_platform/pipeline/v1/`, as specified in Part 15 §11. There is no `pipeline/v1/pdf` subpackage and no pipeline-owned persistence package.
 
-- `application/document_pipeline.py`: public orchestration boundary.
-- `application/pipeline_plan.py`: stage DAG and dependencies.
-- `application/stage_protocols.py`: typed stage interfaces.
-- `application/run_context.py`: immutable run identity/configuration.
-- `contracts/stage_contracts.py`: hand-off schemas and versions.
-- `contracts/quality_gate_contracts.py`: gate/finding semantics.
-- `contracts/transformation_contracts.py`: input/output lineage.
-- `contracts/relationship_contracts.py`: typed endpoints and relation kinds.
-- `planning/document_archetype_profile.py`: required facet profile.
-- `planning/fixture_matrix.py`: corpus fixture declaration.
-- `observability/pipeline_events.py`: event and metric names.
+P0 must verify the proposed ownership and migration path against actual imports/tests. Do not create or move files during P0.
+
+| Concern | Target package/files | Contract responsibility |
+|---|---|---|
+| Orchestration | `application/document_pipeline.py`, `pipeline_plan.py`, `run_context.py`, `stage_executor.py` | Stage DAG, run identity, barriers, retries |
+| Stage hand-offs | `contracts/stage_contracts.py`, `capture_contracts.py`, `page_contracts.py`, `document_contracts.py` | Typed/versioned inputs and outputs |
+| Claims and transformations | `contracts/claim_contracts.py`, `transformation_contracts.py`, `relationship_contracts.py`, `quality_contracts.py` | Evidence, lineage, relationships and gate semantics |
+| Admission | `admission/source_admission.py`, `source_identity.py`, `processing_limits.py` | Verified source identity and bounded processing |
+| PyMuPDF capture | `capture/pymupdf/document_capture.py`, `page_capture.py`, `page_worker.py`, `capture_coordinator.py`; `capture/archive.py` | Immutable source evidence and deterministic page work |
+| Inventory and normalization | `inventory/*`, `normalization/*` | Source accounting and derived views |
+| Page work | `page/page_work_item.py`, `page_processor.py`, `page_result.py`, `page_quality_gate.py` | Page-scoped processing envelope and validation |
+| Global context | `context/*` | Page roles, recurring furniture and section candidates |
+| Specialists | `specialists/text/*`, `tables/*`, `figures/*`, `notation/*` | Family-specific reconstruction |
+| Relationships and structure | `relationships/*`, `structure/*` | TOC/link resolution, continuity, hierarchy and final assembly |
+| Integrity and qualification | `integrity/*`, `profiles/*` | Reconciliation, certification and document profiles |
+| Observability | `observability/*` | Stage events, metrics and failure classification |
+
+Existing code in `pipeline/document/extraction`, `pipeline/document/mapper`, `pipeline/document/completeness.py` and the current specialist modules is classified during P0 as reuse-in-place behind an adapter, move-with-compatibility-re-exports, refactor-behind-contract, or legacy-only. No duplicate active implementation is permitted.
+
+Persistence is outside this tree. The application/service boundary uses the existing `infrastructure/persistence/models/*Row` and `infrastructure/persistence/repositories/*Repository` pattern. In particular, P0 must inspect `DocumentProcessingRunRow`, `DocumentProcessingRunArtifactRow`, `CanonicalSourceSnapshotRow`, `DocumentRepository` and `ProcessingRunRepository`. P6 may propose only the smallest additive change after proving the existing run/artifact/snapshot lifecycle is insufficient.
+
+The Book consumer remains the existing `pipeline/book_pipeline.py` path, which reads the run-scoped canonical snapshot and learning-unit versions. V1 must not add a second Book assembler or move ORM/session handling into pipeline stages.
 
 P0 should avoid a generic plugin framework unless at least two real producers/consumers need dynamic registration. Explicit typed protocols and a fixed DAG are preferred initially.
 
