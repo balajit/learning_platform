@@ -17,9 +17,9 @@
 Build one document pipeline with two execution scopes:
 
 - **Page scope:** capture and interpret each physical page independently where possible. Work is bounded, source-addressed, restartable and parallelizable.
-- **Document scope:** infer document context, classify recurring page furniture without losing its source evidence, establish sections/units, resolve references and destinations, reconcile all source inventories, and produce a final qualified stage-specific CanonicalDocument snapshot.
+- **Document scope:** infer document context, classify recurring page furniture without losing its source evidence, establish sections/units, resolve references and destinations, reconcile all source inventories, and complete the single pipeline-produced CanonicalDocument B.
 
-The pipeline retains one immutable source-grounded baseline `CanonicalDocument` produced directly by the PyMuPDF mapper. All specialist stages collectively construct one specialized `CanonicalDocument` B under the same V1 contract. These are snapshots of the same logical source document with explicit stage scope/coverage (which may be page- or family-limited); they are not independent page-domain documents and not mutations of a shared tree. Every stage snapshot is compared with the original baseline; document-wide stages may additionally assemble global hierarchy, order and cross-page relationships.
+The pipeline retains immutable baseline CanonicalDocument A, produced directly by the PyMuPDF mapper. All specialist stages collectively construct one specialized CanonicalDocument B under the same V1 contract. Specialists may emit page/family-scoped intermediate artifacts, but not additional CanonicalDocuments. B is reconciled directly against A; document-wide work establishes the global hierarchy, reading order and required contextual relationships in B.
 
 **Core rule:** parallelize extraction and local interpretation; serialize decisions that require global context; then run independent validation and reconciliation before publication.
 
@@ -97,7 +97,7 @@ SOURCE BYTES + PROCESSING REQUEST
                   |
           [Page quality gates]
                   |
-       immutable scoped stage snapshots
+       scoped intermediate specialist artifacts
                   |
        +--------------------+---------------------+
        |            DOCUMENT SCOPE                 |
@@ -125,7 +125,7 @@ SOURCE BYTES + PROCESSING REQUEST
              [Compare with immutable baseline]
                             |
                             v
-        [Merge qualified specialist snapshots +
+        [Apply qualified specialist results to B +
           global structure into a new CanonicalDocument]
                             |
                             v
@@ -138,7 +138,7 @@ SOURCE BYTES + PROCESSING REQUEST
              [Final qualified CanonicalDocument]
 ```
 
-The specialist branches may execute concurrently when they read the same immutable evidence and write disjoint typed result namespaces. Each branch/stage produces scoped intermediate artifacts, not a CanonicalDocument. A deterministic coordinator applies qualified results through the shared builder to construct B; it does not create a CanonicalDocument per stage. A coordinator merges outputs deterministically within the stage snapshot. Stable element identity is scoped to the snapshot and source lineage, not assumed to be globally identical across different structural projections.
+The specialist branches may execute concurrently when they read the same immutable evidence and write disjoint typed result namespaces. Each branch/stage produces scoped intermediate artifacts, not a CanonicalDocument. A deterministic coordinator applies qualified results through the shared builder to construct B; it does not create a CanonicalDocument per stage. The coordinator applies outputs deterministically to B through the shared builder. Element correspondence between A and B is established through source addresses and explicit transformation lineage, not assumed node-ID equality.
 
 ## 4. Stage contracts and hand-off data
 
@@ -156,8 +156,8 @@ Names in this table are **logical contract names**. They may map onto existing t
 | Document context | all page summaries + archive-wide facts | page roles, section/unit candidates, repeated-furniture patterns, global indexes | derived context snapshot | stable page identities; hypotheses carry evidence and scope |
 | Relationship resolution | context + page results + navigation inventory | typed relationships and unresolved candidates | no endpoint mutation | endpoint exists, relation class is explicit, no invented target |
 | Source baseline mapping | verified source + direct PyMuPDF observations | immutable source-grounded baseline CanonicalDocument | sole baseline producer; never mutated | all mapper-contract observations are represented or explicitly diagnosed; stable source identity and provenance |
-| Specialist stage projection | baseline + prior qualified stage snapshot + scoped evidence | intermediate specialist result applied to B through the shared builder | creates a new snapshot; never mutates inputs | stage scope/coverage explicit; every derived element traces to baseline evidence or a declared transformation |
-| Document-context/assembly projection | original baseline + qualified specialist snapshots + page results + global context/relationships | updates to the single pipeline-produced CanonicalDocument B | creates a new snapshot; never mutates inputs | stable global hierarchy/order/relationships; all stage outputs retain lineage; direct baseline reconciliation passes |
+| Specialist stage projection | baseline + prior qualified stage snapshot + scoped evidence | intermediate specialist result applied to B through the shared builder | updates B without mutating A or overwriting original source evidence | stage scope/coverage explicit; every derived element traces to baseline evidence or a declared transformation |
+| Document-context/assembly projection | baseline A + qualified specialist artifacts + page results + global context/relationships | updates to the single pipeline-produced CanonicalDocument B | updates B without mutating A or overwriting original source evidence | stable global hierarchy/order/relationships; all stage outputs retain lineage; direct baseline reconciliation passes |
 | Baseline reconciliation | original baseline + stage CanonicalDocument + stage artifact manifest | evidence-aware comparison findings and family accounting | read-only | no unexplained loss, duplication, unsupported invention or malformed structure within declared scope |
 | Certification | final CanonicalDocument B + direct reconciliation against A + profile | per-capability certification result | read-only | required profile gates pass; unsupported/unavailable facets stay explicit |
 | Canonical output | final specialized CanonicalDocument B + run identity | deterministic serialized CanonicalDocument and quality result | immutable output; baseline and source archive unchanged | reload/digest parity; source bindings, stage lineage and structural invariants validate |
@@ -510,14 +510,14 @@ The existing `pipeline/document/` implementation is not a migration source to be
 
 ## 12. Canonical output contract
 
-The pipeline retains the direct PyMuPDF source-grounded baseline `CanonicalDocument` and produces immutable stage-specific `CanonicalDocument` snapshots under the same qualified `models/v1` contract. The final pipeline output is the last qualified snapshot, accompanied by its stage lineage, baseline comparison, source archive reference and reconciliation/quality result. The pipeline does not create Book revisions, LearningUnits, concepts, objectives or StudyPlans. Those consumers may be integrated only after this pipeline has passed its offline qualification gates.
+The pipeline produces exactly two canonical documents: direct-mapped baseline A and final specialized output B. Specialist stages produce intermediate artifacts and findings, not additional CanonicalDocuments. B is accompanied by its transformation lineage, baseline comparison, source archive reference and reconciliation/quality result. The pipeline does not create Book revisions, LearningUnits, concepts, objectives or StudyPlans. Those consumers may be integrated only after this pipeline has passed its offline qualification gates.
 
 ## 13. Cross-cutting invariants
 
 1. One immutable source archive per source-processing identity; no second capture pass for reconciliation.
 2. The direct PyMuPDF mapper creates the immutable source-grounded baseline CanonicalDocument; it is never overwritten.
-3. Each specialist stage produces its own immutable, stage-specific CanonicalDocument snapshot under the same V1 contract; stage outputs are not mutations of a shared tree.
-4. Every stage snapshot declares its scope/coverage and is reconciled directly against the original baseline; a prior stage snapshot may be an additional input but never replaces the baseline.
+3. All specialist stages contribute to one pipeline-produced CanonicalDocument B through the shared builder; intermediate stage results are artifacts, not additional CanonicalDocuments.
+4. Specialist artifacts declare scope/coverage. Dependent specialists may consume prior qualified artifacts, but final B is always reconciled directly against immutable baseline A.
 5. Source order, paint order, reading order, hierarchy and semantic relationships are separate.
 6. Source observations are never overwritten by normalized or inferred content.
 7. Every transformation records inputs, outputs, algorithm/version/configuration and scope.
@@ -525,7 +525,7 @@ The pipeline retains the direct PyMuPDF source-grounded baseline `CanonicalDocum
 9. Every declared terminal accounting item has exactly one terminal disposition under its family cardinality rules.
 10. Repeated furniture is classified, not deleted.
 11. TOC and cross-reference matches remain candidates until endpoint resolution passes explicit gates.
-12. Identity and hierarchy are deterministic within each stage snapshot; lineage links corresponding elements across snapshots without conflating their snapshot identities.
+12. A and B have distinct artifact identities; element correspondence is established through source addresses and explicit transformations.
 13. All global relationships reference stable endpoints and retain unresolved outcomes.
 14. Partial success is explicit; no false document-wide certification.
 15. Deterministic ordering and stable identity do not depend on worker completion order.
@@ -546,7 +546,7 @@ SD-18 page context can be pulled forward when page specialists need region conte
 
 ## 15. Open decisions for P0
 
-- Qualify the source-baseline versus stage-specific CanonicalDocument artifact/lineage contract, including stable snapshot identity, stage scope/coverage and baseline comparison semantics.
+- Qualify the A/B artifact identity, transformation lineage, scope/coverage and direct B-to-A reconciliation contract.
 - Define V1-owned content types and the boundary between container, nodes, typed content payloads and relationships.
 - Inspect existing extraction, specialist and completeness logic for ideas worth selectively recreating; do not modify or copy modules from `pipeline/document/`.
 - Choose hybrid concurrency independently for each stage based on measured cost and ownership constraints.
