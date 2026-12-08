@@ -17,9 +17,9 @@ The governing approach is **V1-owned domain types, informed by existing semantic
 3. Keep structural ownership separate from typed content payloads while representing both in one element hierarchy.
 4. Introduce distinct types where a genuinely separate semantic role, identity, lifecycle, invariant, or relationship exists.
 
-The target architecture evolves the existing V1 CanonicalDocument envelope and replaces its legacy content-payload dependency with V1-owned typed element and payload models. It does not introduce a second canonical document tree. Learning intelligence and knowledge management are explicitly deferred; the old DocumentLoop stage chain and its resume/checkpoint model are not part of this design.
+The direct PyMuPDF mapper creates an immutable source-grounded baseline CanonicalDocument. Each specialist stage produces its own immutable stage-specific CanonicalDocument snapshot using the same V1 contract; all are compared against the original baseline. The target architecture evolves the existing V1 CanonicalDocument envelope and replaces its legacy content-payload dependency with V1-owned typed element and payload models. It does not introduce a second canonical schema or a mutable shared tree. Learning intelligence and knowledge management are explicitly deferred; the old DocumentLoop stage chain and its resume/checkpoint model are not part of this design.
 
-The formal Canonical Document Contract v1 at [canonical-document-contract-v1.md](../canonical-document-contract-v1.md) is being evolved alongside the V1 implementation. The 2026-12-08 decision update in that contract and the current `models/v1/document.py` define the typed element hierarchy; historical sections below are reference material where they conflict with the update.
+The formal Canonical Document Contract v1 at [canonical-document-contract-v1.md](../canonical-document-contract-v1.md) records the source-baseline and stage-specific snapshot decision. The 2026-12-08 decision update in that contract and the current `models/v1/document.py` define the typed element hierarchy; historical sections below are reference material where they conflict with the update.
 
 ## Read this assessment in order
 
