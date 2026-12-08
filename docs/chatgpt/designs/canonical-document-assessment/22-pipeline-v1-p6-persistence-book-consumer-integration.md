@@ -8,7 +8,7 @@
 
 ## 1. Objective
 
-Prove that a qualified V1 run can persist and reload its source-grounded baseline and final canonical output without changing meaning, losing source bindings, or corrupting structure. Stage-specific CanonicalDocument snapshots and their baseline comparisons must also have explicit artifact identities and retention/replay semantics. Provide a controlled diagnostic mode that can capture the complete relevant intermediate artifact chain for an individual page when triage is required.
+Prove that a qualified V1 run can persist and reload its source-grounded baseline and final canonical output without changing meaning, losing source bindings, or corrupting structure. Baseline A, final B and the intermediate specialist artifacts must have explicit artifact identities and retention/replay semantics. Provide a controlled diagnostic mode that can capture the complete relevant intermediate artifact chain for an individual page when triage is required.
 
 This phase does not integrate Book, application APIs, downstream learning workflows, production publication or legacy pipeline replacement.
 
@@ -26,7 +26,7 @@ Normal execution should persist the minimum durable evidence required to identif
 
 - immutable source capture archive and manifest;
 - original source-grounded baseline CanonicalDocument;
-- final qualified stage-specific CanonicalDocument snapshot;
+- final specialized CanonicalDocument B;
 - per-stage artifact lineage and baseline-comparison results (at minimum their durable manifests/findings);
 - source archive identity and processing identity;
 - final reconciliation/completeness result and quality-gate outcomes;
@@ -36,7 +36,7 @@ Do not persist every intermediate object by default. Avoid duplicating source ar
 
 ## 4. Targeted diagnostic artifact policy
 
-Diagnostic capture is opt-in and configurable for a run. It must support selecting a specific page (or bounded set of pages) and retaining all relevant serializable intermediate artifacts and stage-specific CanonicalDocument snapshots for that page across the stages that processed it. Normal retention policy must still preserve the original baseline and final qualified snapshot.
+Diagnostic capture is opt-in and configurable for a run. It must support selecting a specific page (or bounded set of pages) and retaining all relevant serializable intermediate artifacts for that page across the stages that processed it, alongside the baseline A and final B. Normal retention policy must still preserve the original baseline and final qualified snapshot.
 
 The diagnostic chain may include:
 - page capture/evidence references and page-level inventory;
@@ -47,7 +47,7 @@ The diagnostic chain may include:
 - detailed table region detection, boundary/topology candidates, cell assignment and table validation traces;
 - page-level claims, evidence bindings, source dispositions and quality findings;
 - final page result and its canonical projection/bindings;
-- stage-specific CanonicalDocument snapshot and its source-baseline comparison.
+- specialist artifact and its contribution to final B's direct comparison against A.
 
 Math and tables are the highest-priority diagnostic families because their reconstruction has the greatest structural complexity. The implementation must define exactly which artifacts are retained for these families and ensure the trace is sufficient to explain a final result or failure.
 
