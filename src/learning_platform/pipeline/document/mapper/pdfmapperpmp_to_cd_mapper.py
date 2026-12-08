@@ -60,10 +60,12 @@ def _mapping(value: object) -> Mapping[str, Any]:
 
 
 def _number(value: object, default: float = 0.0) -> float:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return default
+    if isinstance(value, (int, float, str)):
+        try:
+            return float(value)
+        except ValueError:
+            return default
+    return default
 
 
 def _rect(value: object) -> tuple[float, float, float, float] | None:
@@ -73,8 +75,13 @@ def _rect(value: object) -> tuple[float, float, float, float] | None:
         if all(hasattr(value, key) for key in ("x0", "y0", "x1", "y1")):
             result = tuple(float(getattr(value, key)) for key in ("x0", "y0", "x1", "y1"))
         else:
-            result = tuple(float(value[i]) for i in range(4))  # type: ignore[index]
-        return result if len(result) == 4 else None  # type: ignore[return-value]
+            coordinates = [_number(value[i], float("nan")) for i in range(4)]  # type: ignore[index]
+            if any(coordinate != coordinate for coordinate in coordinates):
+                return None
+            result = tuple(coordinates)
+        if len(result) != 4:
+            return None
+        return (result[0], result[1], result[2], result[3])
     except (TypeError, ValueError, IndexError, KeyError):
         return None
 
