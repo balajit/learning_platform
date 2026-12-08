@@ -8,7 +8,7 @@
 
 ## 1. Objective
 
-Apply the shared source identity, inventory, claim and transformation contracts to one content family at a time. A vertical slice is complete only when immutable source evidence becomes a qualified page/document result, is projected into canonical nodes/relationships, survives reload, and reconciles to source accounting.
+Apply the shared source identity, inventory, claim and transformation contracts to one content family at a time. A vertical slice is complete only when immutable source evidence and the original PyMuPDF baseline become a specialist's own immutable stage-specific CanonicalDocument snapshot, the snapshot is compared with the baseline, survives serialization/reload, and reconciles to source accounting.
 
 Do not implement every shared framework feature before proving a useful content family. Do not declare a specialist complete merely because it emits a plausible structure.
 
@@ -22,9 +22,9 @@ For each family:
 5. define transformation and source binding rules;
 6. implement specialist reconstruction;
 7. run domain-specific page gates;
-8. project through the one canonical builder;
-9. reconcile exact source identities;
-10. serialize/reload and validate canonical output;
+8. project the specialist result into its own immutable CanonicalDocument snapshot under the shared V1 contract;
+9. compare that snapshot directly with the original PyMuPDF baseline and reconcile exact source identities;
+10. serialize/reload and validate the stage-specific canonical output;
 11. qualify against independently adjudicated fixtures.
 
 ## 3. Proposed target package layout
@@ -92,7 +92,7 @@ SD-18 page frames/region inventory may be introduced earlier as shared context. 
 
 ## 6. Page result and document assembly contract
 
-Each page result is immutable and contains:
+Each page result is an immutable intermediate artifact and contains:
 - page identity and geometry;
 - region inventory and component membership;
 - family outputs;
@@ -102,7 +102,7 @@ Each page result is immutable and contains:
 - family accounting references;
 - findings and profile status.
 
-The document assembler receives the ordered set of page results plus document context. It creates canonical IDs, section hierarchy, document roots, global order sequences and relationship endpoints. Page workers must not mutate canonical IDs or cross-page node membership.
+Each specialist stage emits its own immutable, scoped CanonicalDocument snapshot; it does not write into a shared canonical tree. The document-context/assembly stage receives the original baseline, qualified specialist snapshots, ordered page results and document context, then emits a new immutable CanonicalDocument snapshot with global hierarchy, roots, order sequences and relationship endpoints. The new snapshot is reconciled against the original baseline. Snapshot identity is distinct from the logical document_id, and cross-snapshot lineage is established through source addresses and explicit transformations rather than assuming identical node IDs.
 
 ## 7. Quality gates per vertical slice
 
@@ -114,8 +114,9 @@ The document assembler receives the ordered set of page results plus document co
 - material claims carry evidence and uncertainty;
 - transformations retain exact input/output lineage;
 - local order is not misrepresented as global order;
-- canonical graph invariants pass;
-- global assembly handles cross-page boundaries;
+- stage-specific canonical graph invariants pass;
+- each specialist snapshot reconciles to the original baseline within its declared scope;
+- global assembly emits a new CanonicalDocument snapshot and reconciles cross-page boundaries against the same baseline;
 - reconciliation and archive reload pass;
 - Canonical serialization/reload preserves the supported content distinctions and source bindings.
 
@@ -132,7 +133,7 @@ For every family use:
 - golden source-to-canonical lineage assertions;
 - Canonical serialization/reload tests.
 
-A golden test must assert identity/ownership/relationships, not only rendered text similarity. Use metamorphic tests: page worker completion order should not change canonical output; adding a repeated header page should not convert body content to furniture; changing page labels should not change physical page identity.
+A golden test must assert source-baseline-to-specialist identity/ownership/relationships, not only rendered text similarity. Use metamorphic tests: page worker completion order should not change canonical output; adding a repeated header page should not convert body content to furniture; changing page labels should not change physical page identity.
 
 ## 9. Exit criteria
 
