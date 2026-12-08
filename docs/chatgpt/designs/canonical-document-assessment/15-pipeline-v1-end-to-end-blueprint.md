@@ -434,7 +434,7 @@ src/learning_platform/pipeline/
 
 Dependency direction is inward toward contracts and immutable evidence. Specialists must not import the application orchestrator, persistence repositories, SQLAlchemy models or Book ORM rows. The application/service boundary may coordinate pipeline execution with repository operations.
 
-### 11.2 Existing code: reuse first, move only with compatibility evidence
+### 11.2 Existing code: inspect for ideas; recreate under V1
 
 The current implementation is not already located under `pipeline/v1`. Verified source paths include:
 
@@ -444,7 +444,7 @@ The current implementation is not already located under `pipeline/v1`. Verified 
 - `pipeline/document/segment.py`, `detect.py`, `resolve.py`, `verify.py`, `structure.py`, `table_contracts.py`, `table_topology.py`, `table_builder.py` and math modules — existing specialist/legacy pipeline logic to assess individually.
 - `models/v1/document.py` — canonical V1 document contract.
 
-P0 must classify each module as **reuse in place behind a V1 adapter**, **move into the V1 package with compatibility re-exports**, **refactor behind a V1 contract**, or **retain as legacy-only**. Do not copy modules into V1 while leaving a second active implementation behind. A physical move requires import/dependency mapping, public API compatibility, test coverage and a migration commit plan.
+P0 must classify existing logic as **useful algorithm to selectively recreate**, **useful concept but redesign required**, or **do not carry forward**. Do not modify, move, adapt or copy whole modules from `pipeline/document/` during V1 development. The old implementation remains intact until V1 has passed full qualification.
 
 ### 11.3 Persistence stays in the existing infrastructure boundary
 
@@ -473,10 +473,9 @@ The existing pattern is SQLAlchemy `*Row` models under `models/` plus `*Reposito
 The V1 pipeline must return serializable results and immutable artifact references; it must not import ORM rows, repositories, `AsyncSession` or session factories. The application/service layer owns the unit of work and calls the existing repositories to:
 1. create/transition a processing run;
 2. persist/select the canonical source snapshot with its source archive identity;
-3. select the run's canonical/Book artifacts;
-4. publish the selected run using the existing publication pointer.
+3. persist/retrieve the canonical output and any enabled diagnostic artifacts.
 
-P6 should first prove whether existing run provenance/detail fields and the current artifact/snapshot rows can reference the required immutable archive and derived artifact manifests. Prefer **no schema change** if existing fields and content-addressed artifact storage meet the reload/query requirements. If a gap is demonstrated, make the smallest additive change to the existing row/repository pair and migration. Do not introduce a parallel repository family or generic artifact table by default. Book projection remains in the existing Book/application consumer path; it is not a pipeline persistence responsibility.
+P6 should first prove whether existing run provenance/detail fields and the current artifact/snapshot rows can reference the required immutable archive and derived artifact manifests. Prefer **no schema change** if existing fields and content-addressed artifact storage meet the reload/query requirements. If a gap is demonstrated, make the smallest additive change to the existing row/repository pair and migration. Do not introduce a parallel repository family or generic artifact table by default. Book/application integration is explicitly deferred until after the PDF-to-canonical pipeline has passed its quality gates.
 
 ## 11.4 Existing implementation boundary
 
