@@ -42,103 +42,72 @@ The V1 envelope now owns its typed payload vocabulary and does not import the le
 
 ## 3. Logical architecture
 
+The same captured PDF/PyMuPDF source structures support two construction
+workflows. Both use the same canonical builder; the builder performs only
+construction and access operations. It does not interpret source structures.
+
 ```text
-SOURCE BYTES + PROCESSING REQUEST
-             |
-             v
-[Admission / identity / resource limits]                 DOCUMENT
-             |                                            SCOPE
-             v
-[Verified source identity + PyMuPDF session]
-             |
-             +--------------------------------+
-             |                                |
-             v                                v
-[Direct PyMuPDF mapper]              [One immutable capture archive]
-             |                                |
-             v                                v
-[Immutable source-grounded             [Document/page inventory]
- baseline CanonicalDocument]                    |
-             |                                  v
-             |                         [Page work manifest +
-             |                          bounded scheduler]
-             |
-             |
-       +-----+-----------------------------------------------+
-       |                     PAGE SCOPE                      |
-       |                                                     |
-       v                                                     v
-[Page evidence slice]                                  [Page frame]
-       |                                                     |
-       v                                                     v
-[Normalization / coordinate views / source index]            |
-       |                                                     |
-       v                                                     |
-[Page-local context + region candidates] <-------------------+
-       |
-       +--------------------+---------------------+
-       |                    |                     |
-       v                    v                     v
-[Text/flow specialist] [Table specialist] [Figure/graphic specialist]
-       |                    |                     |
-       v                    v                     v
-[Text CanonicalDocument] [Table CanonicalDocument] [Figure CanonicalDocument]
-       |                    |                     |
-       +----------+---------+---------------------+
-                  |
-          [Notation specialist]
-                  |
-          [Notation CanonicalDocument]
-                  |
-                  | each specialist snapshot
-                  v
-        [Compare each snapshot with
-         source-grounded baseline]
-                  |
-          [Page quality gates]
-                  |
-       scoped intermediate specialist artifacts
-                  |
-       +--------------------+---------------------+
-       |            DOCUMENT SCOPE                 |
-       v                                           v
-[Cross-page context]                         [Navigation resolver]
-- recurring furniture                         - PDF outlines
-- page roles                                  - native links
-- section/unit starts                         - destinations/labels
-- columns/sidebars                            - TOC/index candidates
-- continuation candidates                     - internal references
-       |                                           |
-       +--------------------+----------------------+
-                            |
-                            v
-                [Global structure resolver]
-                - chapter/section hierarchy
-                - document reading order
-                - cross-page joins and splits
-                - relationship endpoints
-                            |
-                            v
-        [Document-context / relationship CanonicalDocument]
-                            |
-                            v
-             [Compare with immutable baseline]
-                            |
-                            v
-        [Apply qualified specialist results to B +
-          global structure into a new CanonicalDocument]
-                            |
-                            v
-        [Compare assembled snapshot with baseline]
-                            |
-                            v
-           [Structural + profile quality gates]
-                            |
-                            v
-             [Final qualified CanonicalDocument]
+                         [Original PDF]
+                               |
+                    [PyMuPDF / immutable capture]
+                               |
+                +--------------+----------------+
+                |                               |
+                v                               v
+       [Direct mapping workflow]       [Pipeline specialist workflow]
+                |                               |
+       [Map observed source facts]      [Specialists inspect PyMuPDF
+                |                        structures and source evidence]
+                v                               |
+       [Shared canonical builder]               v
+                |                       [Interpretation, reconstruction,
+                v                        claims and intermediate results]
+       [CanonicalDocument A]                    |
+       [immutable baseline]                     v
+                                        [Shared canonical builder]
+                                                 ^
+                                                 |
+                                      [Canonical-to-canonical
+                                       builder operations where needed]
+                                                 |
+                                                 v
+                                      [CanonicalDocument B]
+                                      [single specialized output]
+                                                 |
+                                                 v
+                                      [Reconcile B directly against A]
+                                                 |
+                                                 v
+                                      [Structural, reading-order,
+                                       spatial and evidence gates]
+                                                 |
+                                                 v
+                                      [Qualified CanonicalDocument B]
 ```
 
-The specialist branches may execute concurrently when they read the same immutable evidence and write disjoint typed result namespaces. Each branch/stage produces scoped intermediate artifacts, not a CanonicalDocument. A deterministic coordinator applies qualified results through the shared builder to construct B; it does not create a CanonicalDocument per stage. The coordinator applies outputs deterministically to B through the shared builder. Element correspondence between A and B is established through source addresses and explicit transformation lineage, not assumed node-ID equality.
+A is the immutable direct-mapped baseline. B is the one specialized
+CanonicalDocument constructed by the pipeline. Text, table, figure, notation
+and document-context specialists do not produce separate CanonicalDocuments;
+they produce scoped intermediate results and contribute to B through the
+shared builder. A dependent specialist may consume an earlier specialist's
+qualified intermediate artifact. This does not change the single B output or
+the requirement that final B is reconciled directly against A.
+
+The builder's responsibilities are limited to creating and accessing canonical
+elements, setting payloads and properties, and establishing the requested
+relationships and ordering. It does not interpret PyMuPDF structures, select
+element types, infer meaning, reconstruct content, or assess quality.
+Specialists own those decisions. Where PyMuPDF has no equivalent for a richer
+canonical structure, a specialist may direct canonical-to-canonical
+construction through the same builder.
+
+Structural hierarchy, reading order and spatial position remain independent.
+The direct mapping workflow preserves observed source order and positions
+without claiming provider enumeration is necessarily logical reading order.
+B may establish richer hierarchy, reading order and essential contextual
+relationships, but must preserve traceability to A's original evidence and
+positions. A failed or uncertain transformation remains explicit; it does not
+discard or overwrite the source evidence.
 
 ## 4. Stage contracts and hand-off data
 
