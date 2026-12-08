@@ -374,6 +374,13 @@ class CanonicalDocument(BaseModel):
                 raise ValueError(f"element {element.id} contains duplicate child IDs")
             if element.parent_id is None and element.type not in _BLOCK | {ElementType.SECTION}:
                 raise ValueError(f"{element.type.value} cannot be a document root")
+            if (
+                element.parent_id is None
+                and element.type is ElementType.EQUATION
+                and isinstance(element.payload, EquationPayload)
+                and not element.payload.display
+            ):
+                raise ValueError("inline equations cannot be document roots")
             for child_id in element.child_ids:
                 child = by_id.get(child_id)
                 if child is None:
