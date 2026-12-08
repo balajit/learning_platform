@@ -28,25 +28,25 @@ For each family:
 ## 3. Proposed target package layout
 
 ```text
-pipeline/v1/pdf/specialists/text/
+pipeline/v1/specialists/text/
   text_flow_analyzer.py
   paragraph_composer.py
   list_reconstructor.py
   footnote_candidate_detector.py
-pipeline/v1/pdf/specialists/tables/
+pipeline/v1/specialists/tables/
   table_region_detector.py
   table_boundary_analyzer.py
   table_topology_reconstructor.py
   table_cell_content_assigner.py
   table_composer.py
   table_quality_gate.py
-pipeline/v1/pdf/specialists/figures/
+pipeline/v1/specialists/figures/
   image_resource_inventory.py
   image_occurrence_mapper.py
   vector_graphic_analyzer.py
   figure_composer.py
   caption_reference_resolver.py
-pipeline/v1/pdf/specialists/notation/
+pipeline/v1/specialists/notation/
   notation_tokenizer.py
   script_position_analyzer.py
   script_attachment_resolver.py
@@ -54,11 +54,11 @@ pipeline/v1/pdf/specialists/notation/
   expression_structure_builder.py
   inline_math_composer.py
   display_math_composer.py
-pipeline/v1/pdf/page/
+pipeline/v1/page/
   page_region_inventory.py
   page_order_assessor.py
   page_quality_gate.py
-pipeline/v1/pdf/structure/
+pipeline/v1/structure/
   page_result_merger.py
   document_section_assembler.py
   canonical_id_allocator.py
