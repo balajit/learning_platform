@@ -16,7 +16,7 @@ Build one document pipeline with two execution scopes:
 - **Page scope:** capture and interpret each physical page independently where possible. Work is bounded, source-addressed, restartable and parallelizable.
 - **Document scope:** infer document context, remove recurring page furniture from learning content without losing its source evidence, establish sections/units, resolve references and destinations, reconcile all source inventories, and assemble one canonical document.
 
-The output is one authoritative `CanonicalDocument`. It is not a list of independent page documents. Page results are immutable intermediate artifacts; document assembly owns final canonical identity, hierarchy, global order and cross-page relationships.
+The pipeline retains one immutable source-grounded baseline `CanonicalDocument` produced directly by the PyMuPDF mapper. Each specialist stage then produces its own immutable, stage-specific `CanonicalDocument` snapshot under the same V1 contract. These are full logical-document snapshots with explicit stage scope/coverage (which may be page- or family-limited), not independent page documents and not mutations of a shared tree. Every stage snapshot is compared with the original baseline; document-wide stages may additionally assemble global hierarchy, order and cross-page relationships.
 
 **Core rule:** parallelize extraction and local interpretation; serialize decisions that require global context; then run independent validation and reconciliation before publication.
 
@@ -123,7 +123,7 @@ SOURCE BYTES + PROCESSING REQUEST
                  [Final qualified CanonicalDocument]
 ```
 
-The specialist branches may execute concurrently when they read the same immutable evidence and write disjoint typed result namespaces. They must not mutate shared page layouts or make competing canonical IDs. A coordinator merges their results deterministically.
+The specialist branches may execute concurrently when they read the same immutable evidence and write disjoint typed result namespaces. Each branch/stage produces a separate immutable CanonicalDocument snapshot (or a scoped stage artifact that is assembled into that stage's snapshot); it must not mutate a shared canonical tree. A coordinator merges outputs deterministically within the stage snapshot. Stable element identity is scoped to the snapshot and source lineage, not assumed to be globally identical across different structural projections.
 
 ## 4. Stage contracts and hand-off data
 
@@ -285,7 +285,7 @@ Do not infer pedagogical meaning from typography alone. "Definition", "Example",
 
 The V1 pipeline's owned implementation belongs under **`src/learning_platform/pipeline/v1/`**. Do not create a second `pdf/` root beneath it and do not place database persistence code inside the pipeline package. The V1 pipeline is a versioned application/domain workflow; PyMuPDF is one source adapter within it.
 
-The PyMuPDF-to-canonical mapper is V1 work and belongs in `pipeline/v1/mapper/`, not `pipeline/document/`. Its current direct `fitz.Document` input is an adapter boundary, not the final capture contract: as immutable capture/archive contracts are implemented, the mapper should consume captured, serializable evidence rather than become a second independent source-capture path. It must emit only V1-owned `DocumentElement` and payload types.
+The PyMuPDF-to-canonical mapper is V1 work and belongs in `pipeline/v1/mapper/`, not `pipeline/document/`. Its direct `fitz.Document` input is intentional: it creates the source-grounded baseline CanonicalDocument by projecting the observations PyMuPDF exposes into V1-owned elements, payloads and native-evidence records. It is the reference mould for specialized stage outputs, not a disposable adapter. The immutable capture archive remains the authoritative raw-evidence/asset record; P0/P1 must define how mapper observations and archive evidence share source identities and avoid inconsistent duplicate capture. Do not replace this direct mapping role with a mapper that only consumes a later specialized result.
 
 This is the target organization for V1-owned code. The names are proposed and must be reconciled with existing imports/tests during P0.
 
