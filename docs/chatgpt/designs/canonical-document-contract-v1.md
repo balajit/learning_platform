@@ -52,6 +52,42 @@ The implementation model is in `src/learning_platform/models/v1/document.py`.
 The `v1` package namespace and `schema_version` preserve contract-version
 identity without including a version suffix in the domain entity name.
 
+## 0.2. Source baseline and stage-specific canonical documents — 2026-12-08
+
+The direct PyMuPDF mapper creates the **source-grounded baseline
+`CanonicalDocument`**. This is a first-class canonical output, not merely an
+adapter result or disposable intermediate. It records the direct source
+projection and preserves the evidence exposed by the mapper: source addresses,
+native observations, text and span facts, geometry, resource/occurrence
+observations, provider order, links, annotations, widgets, drawings, outline
+entries, and capture limitations/diagnostics. "All evidence" means all evidence
+captured and represented by the declared mapper contract; it must not imply that
+PyMuPDF exposes every fact encoded in the PDF or that unsupported facts were
+captured.
+
+Pipeline stages produce their **own immutable, stage-specific
+`CanonicalDocument` snapshots** using the same V1 domain contract. A stage
+snapshot is not a mutation of the source baseline and is not a competing
+canonical schema. It is a specialized projection/reconstruction of the same
+logical source document, with explicit stage identity, input artifact lineage,
+scope/coverage, transformations and findings recorded in the run artifact
+envelope/manifest. A page- or family-scoped result must declare that scope so
+absence outside its coverage is never treated as source loss.
+
+The source-grounded baseline is the reference mould for reconciliation. Each
+specialized snapshot is compared against it for source-evidence coverage,
+content fidelity, structural ownership, geometry, ordering, provenance and
+explicitly unresolved/unavailable outcomes. Comparison is evidence- and
+transformation-aware, not byte-for-byte or node-for-node equality: legitimate
+grouping, splitting, normalization and reconstruction may change the canonical
+shape while retaining traceable lineage to the baseline. The baseline remains
+immutable and available for every comparison and reprocessing attempt.
+
+Downstream stages may consume a prior qualified stage snapshot plus the
+unchanged baseline and archive references, but every stage output remains a
+new immutable snapshot and is reconciled directly to the original baseline.
+A later stage cannot erase an earlier finding by overwriting its input.
+
 
 ## 1. Purpose and governing direction
 
