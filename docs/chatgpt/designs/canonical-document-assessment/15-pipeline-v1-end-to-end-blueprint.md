@@ -14,7 +14,7 @@
 Build one document pipeline with two execution scopes:
 
 - **Page scope:** capture and interpret each physical page independently where possible. Work is bounded, source-addressed, restartable and parallelizable.
-- **Document scope:** infer document context, remove recurring page furniture from learning content without losing its source evidence, establish sections/units, resolve references and destinations, reconcile all source inventories, and assemble one canonical document.
+- **Document scope:** infer document context, classify recurring page furniture without losing its source evidence, establish sections/units, resolve references and destinations, reconcile all source inventories, and produce a final qualified stage-specific CanonicalDocument snapshot.
 
 The pipeline retains one immutable source-grounded baseline `CanonicalDocument` produced directly by the PyMuPDF mapper. Each specialist stage then produces its own immutable, stage-specific `CanonicalDocument` snapshot under the same V1 contract. These are full logical-document snapshots with explicit stage scope/coverage (which may be page- or family-limited), not independent page documents and not mutations of a shared tree. Every stage snapshot is compared with the original baseline; document-wide stages may additionally assemble global hierarchy, order and cross-page relationships.
 
