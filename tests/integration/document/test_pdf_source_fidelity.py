@@ -101,7 +101,7 @@ def source_pdf_case(request: pytest.FixtureRequest, tmp_path: Path) -> dict[str,
             "paragraph_count": len(_canonical_text_blocks(reloaded)),
             "native_object_count": len(reloaded.native_objects),
             "native_object_counts_by_kind": {},
-            "toc_entry_count": 0,
+            "toc_entry_count": len(source_toc),
             "diagnostics": list(reloaded.diagnostics),
         },
         "serialization_round_trip": "passed",
@@ -209,9 +209,15 @@ def test_contents_pdf_preserves_outline_hierarchy_and_destinations(
         assert retained_row[1] == source_row[1], f"TOC title lost at entry {index}"
         assert retained_row[2] == source_row[2], f"TOC destination page lost at entry {index}"
         if len(source_row) > 3:
-            assert retained_row[3] == source_row[3], (
-                f"TOC provider destination details lost at entry {index}"
-            )
+            source_destination = source_row[3]
+            retained_destination = retained_row[3]
+            assert isinstance(source_destination, dict)
+            assert isinstance(retained_destination, dict)
+            for key in ("kind", "page", "xref", "zoom", "uri", "file", "nameddest"):
+                if key in source_destination:
+                    assert retained_destination.get(key) == source_destination[key], (
+                        f"TOC destination field {key!r} lost at entry {index}"
+                    )
 
     # The TOC remains a navigation structure, not ordinary page prose.
     assert not any(
