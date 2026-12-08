@@ -11,13 +11,13 @@ Turn independently processed page results into one coherent, source-faithful doc
 ## 2. Proposed target files
 
 ```text
-pipeline/v1/pdf/context/
+pipeline/v1/context/
   document_feature_extractor.py
   page_role_classifier.py
   recurring_furniture_detector.py
   section_boundary_detector.py
   document_context_builder.py
-pipeline/v1/pdf/relationships/
+pipeline/v1/relationships/
   native_outline_index.py
   native_link_index.py
   destination_resolver.py
@@ -27,11 +27,11 @@ pipeline/v1/pdf/relationships/
   cross_reference_candidate_matcher.py
   cross_page_continuation_resolver.py
   relationship_validator.py
-pipeline/v1/pdf/structure/
+pipeline/v1/structure/
   document_section_assembler.py
   reading_order_assembler.py
   canonical_document_assembler.py
-pipeline/v1/pdf/integrity/
+pipeline/v1/integrity/
   completeness_reconciler.py
   certification_evaluator.py
 ```
