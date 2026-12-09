@@ -14,11 +14,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from learning_platform.models.v1.document import (
     CanonicalDocument,
     DocumentElement,
+    DocumentMetadata,
+    ElementType,
     ExtractionBinding,
     ExtractionCompleteness,
     ExtractionPageBinding,
-    DocumentMetadata,
-    ElementType,
     NativeObjectRecord,
     OrderSequence,
     PageElementInventory,
@@ -132,14 +132,20 @@ class CaptureObservationDocument(BaseModel):
 
 
 class ObservationMapping(BaseModel):
-    """Mapping disposition for one capture observation."""
+    """Mapping disposition and stable canonical target identities for one observation."""
 
     model_config = ConfigDict(frozen=True)
 
     source_reference_id: str
     disposition: str
-    canonical_element_ids: tuple[UUID, ...] = ()
+    canonical_target_ids: tuple[UUID, ...] = ()
     reason: str | None = None
+
+    @model_validator(mode="after")
+    def validate_mapped_targets(self) -> "ObservationMapping":
+        if self.disposition == "mapped" and not self.canonical_target_ids:
+            raise ValueError("mapped observations must identify at least one canonical target")
+        return self
 
 
 class BaselineMappingReport(BaseModel):
@@ -241,7 +247,7 @@ class PdfMapperPmpToCdMapper:
             mappings[source.stable_id] = ObservationMapping(
                 source_reference_id=source.stable_id,
                 disposition=disposition,
-                canonical_element_ids=tuple(target_ids),
+                canonical_target_ids=tuple(target_ids),
                 reason=reason,
             )
             for target in target_ids:
@@ -287,7 +293,14 @@ class PdfMapperPmpToCdMapper:
             page_element_inventories.append(PageElementInventory(
                 page_number=page.page_number, elements=page_inventory_items,
             ))
-            record(page.source_address, "mapped", [], "page geometry is represented by PageRecord")
+            page_origin_id = _stable_uuid(page.source_address)
+            page_records[-1] = page_records[-1].model_copy(update={"origin_id": page_origin_id})
+            record(
+                page.source_address,
+                "mapped",
+                [page_origin_id],
+                "page geometry and physical page identity are represented by PageRecord.origin_id",
+            )
 
             for block in page.text_blocks:
                 record(
@@ -324,13 +337,32 @@ class PdfMapperPmpToCdMapper:
                         "source observation is inventoried but has no typed projection in this mapper contract",
                     )
 
+        metadata_observation = next(
+            (
+                item for item in capture.document_native_objects
+                if item.kind == "document_metadata"
+            ),
+            None,
+        )
+        metadata_origin_id = (
+            _stable_uuid(metadata_observation.source_address)
+            if metadata_observation is not None else None
+        )
+        metadata = _metadata(
+            capture.metadata,
+            capture.expected_page_count,
+            capture.source_sha256,
+        )
+        if metadata_origin_id is not None:
+            metadata.origin_id = metadata_origin_id
+
         for observation in capture.document_native_objects:
             if observation.kind == "document_metadata":
                 record(
                     observation.source_address,
                     "mapped",
-                    [],
-                    "source metadata is projected into CanonicalDocument.metadata",
+                    [metadata_origin_id] if metadata_origin_id is not None else [],
+                    "source metadata fields are represented by DocumentMetadata.origin_id",
                 )
             else:
                 record(
@@ -379,7 +411,6 @@ class PdfMapperPmpToCdMapper:
             )
             for item in sorted(outcomes, key=lambda value: int(value["page_number"]))
         ]
-        metadata = _metadata(capture.metadata, capture.expected_page_count, capture.source_sha256)
         metadata.extraction = ExtractionBinding(
             manifest_id=capture.manifest_id or capture.archive_id,
             archive_id=capture.archive_id,

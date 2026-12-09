@@ -65,6 +65,10 @@ class CaptureProfile(BaseModel):
             raise ValueError("each facet must have exactly one required/optional/unsupported policy")
         if not self.api_calls:
             raise ValueError("capture profile must declare its PyMuPDF API calls")
+        if self.execution_mode == "sequential" and self.limits.max_workers != 1:
+            raise ValueError("sequential capture requires max_workers=1")
+        if self.execution_mode == "sequential" and self.limits.page_chunk_size != 1:
+            raise ValueError("sequential capture requires page_chunk_size=1")
         return self
 
 

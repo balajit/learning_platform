@@ -9,15 +9,17 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import multiprocessing
 import os
 import platform
-import resource
 import time
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from pathlib import Path
+from threading import Event, Thread
 from typing import Any
 
+import psutil
 import pymupdf
 
 
@@ -42,9 +44,54 @@ def _json_safe(value: Any) -> Any:
     return {"unavailable_type": type(value).__name__}
 
 
-def _peak_rss_bytes() -> int:
-    value = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
-    return value if platform.system() == "Darwin" else value * 1024
+class _ProcessTreeSampler:
+    """Sample simultaneous RSS for the benchmark parent and all child workers."""
+
+    def __init__(self, interval_seconds: float = 0.01) -> None:
+        self.interval_seconds = interval_seconds
+        self.peak_parent_rss_bytes = 0
+        self.peak_process_tree_rss_bytes = 0
+        self.max_sampled_child_rss_bytes = 0
+        self.max_concurrent_child_processes = 0
+        self._stop = Event()
+        self._thread = Thread(target=self._sample, name="benchmark-rss-sampler", daemon=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._thread.join()
+
+    def _sample(self) -> None:
+        parent = psutil.Process(os.getpid())
+        while not self._stop.is_set():
+            try:
+                parent_rss = parent.memory_info().rss
+                children = parent.children(recursive=True)
+                child_rss_values = []
+                for child in children:
+                    try:
+                        child_rss_values.append(child.memory_info().rss)
+                    except psutil.Error:
+                        continue
+                child_rss = sum(child_rss_values)
+                self.peak_parent_rss_bytes = max(self.peak_parent_rss_bytes, parent_rss)
+                self.peak_process_tree_rss_bytes = max(
+                    self.peak_process_tree_rss_bytes,
+                    parent_rss + child_rss,
+                )
+                self.max_sampled_child_rss_bytes = max(
+                    self.max_sampled_child_rss_bytes,
+                    max(child_rss_values, default=0),
+                )
+                self.max_concurrent_child_processes = max(
+                    self.max_concurrent_child_processes,
+                    len(child_rss_values),
+                )
+            except psutil.Error:
+                pass
+            self._stop.wait(self.interval_seconds)
 
 
 def _capture_chunk(args: tuple[str, tuple[int, ...], int]) -> dict[str, Any]:
@@ -178,8 +225,69 @@ def _capture_chunk(args: tuple[str, tuple[int, ...], int]) -> dict[str, Any]:
         "serialization_bytes": serialization_bytes,
         "worker_wall_seconds": time.perf_counter() - started,
         "worker_cpu_seconds": time.process_time() - cpu_started,
-        "worker_peak_rss_bytes": _peak_rss_bytes(),
     }
+
+
+def _capture_page_child(
+    source_path: str,
+    page_index: int,
+    flags: int,
+    connection: Any,
+) -> None:
+    """Run one benchmark page in a disposable process, matching production isolation."""
+    try:
+        connection.send(_capture_chunk((source_path, (page_index,), flags)))
+    except Exception as exc:
+        connection.send({"worker_error": f"{type(exc).__name__}: {exc}"})
+    finally:
+        connection.close()
+
+
+def _capture_isolated_page(
+    source_path: str,
+    page_index: int,
+    flags: int,
+    *,
+    timeout_seconds: float = 300.0,
+) -> dict[str, Any]:
+    context = multiprocessing.get_context("spawn")
+    receive_connection, send_connection = context.Pipe(duplex=False)
+    process = context.Process(
+        target=_capture_page_child,
+        args=(source_path, page_index, flags, send_connection),
+        name=f"benchmark-page-{page_index}",
+    )
+    process.start()
+    send_connection.close()
+    try:
+        if not receive_connection.poll(timeout_seconds):
+            process.terminate()
+            process.join(timeout=0.5)
+            if process.is_alive():
+                process.kill()
+                process.join(timeout=0.5)
+            raise TimeoutError(
+                f"isolated benchmark page {page_index} exceeded {timeout_seconds}s"
+            )
+        result = receive_connection.recv()
+        process.join(timeout=1.0)
+        if process.is_alive():
+            process.terminate()
+            process.join(timeout=0.5)
+        if process.exitcode != 0:
+            raise RuntimeError(
+                f"isolated benchmark page {page_index} exited with {process.exitcode}"
+            )
+        if "worker_error" in result:
+            raise RuntimeError(result["worker_error"])
+        return result
+    finally:
+        receive_connection.close()
+        if process.is_alive():
+            process.terminate()
+            process.join(timeout=0.5)
+        if process.pid is not None and not process.is_alive():
+            process.close()
 
 
 def _chunks(page_count: int, size: int) -> list[tuple[int, ...]]:
@@ -200,6 +308,9 @@ def _run_mode(
     with pymupdf.open(str(source_path)) as document:
         page_count = len(document)
     if mode == "sequential":
+        page_chunks = [(page_index,) for page_index in range(page_count)]
+        workers = 1
+    elif mode == "in-process":
         page_chunks = [tuple(range(page_count))]
         workers = 1
     else:
@@ -209,25 +320,37 @@ def _run_mode(
     started = time.perf_counter()
     parent_cpu_started = time.process_time()
     results: list[dict[str, Any]] = []
-
-    if mode == "sequential":
-        results = [_capture_chunk(arguments[0])] if arguments else []
-    else:
-        executor_type = ThreadPoolExecutor if mode == "thread" else ProcessPoolExecutor
-        with executor_type(max_workers=workers) as executor:
-            pending = set()
-            iterator = iter(arguments)
-            queue_limit = max(workers, workers * 2)
-            for _ in range(min(queue_limit, len(arguments))):
-                pending.add(executor.submit(_capture_chunk, next(iterator)))
-            while pending:
-                completed = next(as_completed(pending))
-                pending.remove(completed)
-                results.append(completed.result())
-                try:
+    max_in_flight_tasks = 0
+    sampler = _ProcessTreeSampler()
+    sampler.start()
+    try:
+        if mode == "sequential":
+            results = [
+                _capture_isolated_page(str(source_path), page_index, flags)
+                for page_index in range(page_count)
+            ]
+        elif mode == "in-process":
+            results = [_capture_chunk(arguments[0])] if arguments else []
+        else:
+            executor_type = ThreadPoolExecutor if mode == "thread" else ProcessPoolExecutor
+            with executor_type(max_workers=workers) as executor:
+                pending = set()
+                iterator = iter(arguments)
+                queue_limit = max(workers, workers * 2)
+                for _ in range(min(queue_limit, len(arguments))):
                     pending.add(executor.submit(_capture_chunk, next(iterator)))
-                except StopIteration:
-                    pass
+                max_in_flight_tasks = max(max_in_flight_tasks, len(pending))
+                while pending:
+                    completed = next(as_completed(pending))
+                    pending.remove(completed)
+                    results.append(completed.result())
+                    try:
+                        pending.add(executor.submit(_capture_chunk, next(iterator)))
+                        max_in_flight_tasks = max(max_in_flight_tasks, len(pending))
+                    except StopIteration:
+                        pass
+    finally:
+        sampler.stop()
 
     wall_seconds = time.perf_counter() - started
     parent_cpu_seconds = time.process_time() - parent_cpu_started
@@ -238,14 +361,24 @@ def _run_mode(
     total_pages = len(page_results)
     total_cpu = (
         parent_cpu_seconds
-        if mode in {"sequential", "thread"}
+        if mode in {"in-process", "thread"}
         else sum(item["worker_cpu_seconds"] for item in results)
     )
     return {
         "mode": mode,
         "workers": workers,
-        "page_chunk_size": chunk_size if mode != "sequential" else page_count,
-        "queue_limit": max(workers, workers * 2) if mode != "sequential" else 1,
+        "page_chunk_size": (
+            1 if mode == "sequential"
+            else page_count if mode == "in-process"
+            else chunk_size
+        ),
+        "queue_limit": max(workers, workers * 2) if mode not in {"sequential", "in-process"} else 1,
+        "max_in_flight_tasks": (
+            max_in_flight_tasks
+            if mode not in {"sequential", "in-process"}
+            else (1 if arguments else 0)
+        ),
+        "retry_count": 0,
         "wall_seconds": wall_seconds,
         "parent_cpu_seconds": parent_cpu_seconds,
         "worker_cpu_seconds_sum": total_cpu,
@@ -259,14 +392,16 @@ def _run_mode(
         "image_bytes": sum(item["image_bytes"] for item in results),
         "serialization_seconds": sum(item["serialization_seconds"] for item in results),
         "serialization_bytes": sum(item["serialization_bytes"] for item in results),
-        "parent_peak_rss_bytes": _peak_rss_bytes(),
-        "max_worker_peak_rss_bytes": max(
-            (item["worker_peak_rss_bytes"] for item in results),
-            default=0,
+        "parent_peak_rss_bytes": sampler.peak_parent_rss_bytes,
+        "peak_process_tree_rss_bytes": sampler.peak_process_tree_rss_bytes,
+        "max_sampled_child_rss_bytes": (
+            sampler.max_sampled_child_rss_bytes if mode in {"sequential", "process"} else None
         ),
-        "sum_worker_peak_rss_bytes_upper_bound": sum(
-            item["worker_peak_rss_bytes"] for item in results
+        "max_concurrent_child_processes": sampler.max_concurrent_child_processes,
+        "temporary_storage_bytes_estimate": sum(
+            item["serialization_bytes"] for item in results
         ),
+        "rss_sample_interval_seconds": sampler.interval_seconds,
         "page_results": page_results,
     }
 
@@ -284,7 +419,7 @@ def main() -> int:
     worker_counts = [int(value) for value in args.worker_counts.split(",")]
     chunk_sizes = [int(value) for value in args.chunk_sizes.split(",")]
     modes = [value.strip() for value in args.modes.split(",") if value.strip()]
-    invalid_modes = set(modes) - {"sequential", "thread", "process"}
+    invalid_modes = set(modes) - {"sequential", "in-process", "thread", "process"}
     if invalid_modes:
         parser.error(f"unsupported modes: {', '.join(sorted(invalid_modes))}")
     if any(value < 1 for value in worker_counts + chunk_sizes):

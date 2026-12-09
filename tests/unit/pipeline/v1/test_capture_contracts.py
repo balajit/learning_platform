@@ -27,11 +27,11 @@ def _limits() -> ProcessingLimits:
         max_page_seconds=10,
         max_worker_rss_bytes=1000000,
         max_total_rss_bytes=2000000,
-        max_workers=2,
+        max_workers=1,
         max_queue_depth=4,
         max_temp_storage_bytes=1000000,
         max_retries=1,
-        page_chunk_size=2,
+        page_chunk_size=1,
     )
 
 
@@ -79,6 +79,20 @@ def test_page_work_items_enforce_profile_page_limit() -> None:
             profile=_profile(),
             page_count=11,
         )
+
+
+def test_sequential_profile_rejects_multiple_configured_workers() -> None:
+    limits = _limits().model_dump()
+    limits["max_workers"] = 2
+    with pytest.raises(ValidationError, match="max_workers=1"):
+        _profile(limits=ProcessingLimits.model_validate(limits))
+
+
+def test_sequential_profile_rejects_multi_page_chunks() -> None:
+    limits = _limits().model_dump()
+    limits["page_chunk_size"] = 2
+    with pytest.raises(ValidationError, match="page_chunk_size=1"):
+        _profile(limits=ProcessingLimits.model_validate(limits))
 
 
 def test_capture_profile_rejects_ambiguous_facet_policy() -> None:

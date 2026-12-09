@@ -319,6 +319,7 @@ class ExtractionBinding(BaseModel):
 class DocumentMetadata(BaseModel):
     """Format-neutral metadata about the source document."""
 
+    origin_id: UUID | None = None
     title: str = ""
     author: str = ""
     subject: str = ""
@@ -414,6 +415,7 @@ class PageRecord(BaseModel):
     page_number: int = Field(ge=1)
     geometry: PageGeometry
     source_address: SourceAddress
+    origin_id: UUID | None = None
 
 
 class PageElementInventoryItem(BaseModel):

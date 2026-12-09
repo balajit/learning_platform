@@ -151,7 +151,9 @@ The direct mapper is an implementation of the capture-observation-to-canonical m
 
 ### Mapper input and output contract
 
-The mapper input is a versioned, serializable capture-observation contract containing document/source identity, capture profile/runtime identity, page outcomes and geometry, typed native observations, source references, and asset references. It is not a live PyMuPDF Document, Page, or provider object. The mapper output is a CanonicalDocument plus a mapping-fidelity report that records each in-contract observation's disposition and zero/one/many canonical targets, with reverse lookup from canonical elements to supporting observations.
+The mapper input is a versioned, serializable capture-observation contract containing document/source identity, capture profile/runtime identity, page outcomes and geometry, typed native observations, source references, and asset references. It is not a live PyMuPDF Document, Page, or provider object. The mapper output is a CanonicalDocument plus a mapping-fidelity report that records each in-contract observation's disposition and zero/one/many canonical targets, with reverse lookup from canonical targets to supporting observations.
+
+Non-element projection targets that directly represent captured source facts also receive deterministic origin IDs: PageRecord for physical-page identity/geometry and DocumentMetadata for document metadata. These IDs are canonical target identities, not DocumentElement IDs and do not create semantic content nodes. A mapped observation must name at least one canonical target ID; reverse lookup includes these envelope targets.
 
 The capture layer owns every PyMuPDF API call. A test adapter may construct the mapper input directly from fixture data. A production archive adapter may deserialize/validate the sealed archive and expose the same contract. Neither adapter may introduce a second extraction pass.
 

@@ -1,0 +1,389 @@
+"""Hard-deadline, resource-supervised isolation for one PyMuPDF page.
+
+The coordinator remains sequential, but each page runs in a disposable process.
+This lets the parent terminate a stuck/native PyMuPDF call without corrupting
+its own document session or sharing provider objects across a process boundary.
+RSS enforcement is sampled and supervisory; container/cgroup limits are still
+required where an absolute OS-enforced memory ceiling is mandatory.
+"""
+
+from __future__ import annotations
+
+import multiprocessing
+import os
+import time
+from pathlib import Path
+from threading import Event
+from typing import Any, Literal
+
+import psutil
+
+from learning_platform.pipeline.v1.capture.contracts import (
+    CapturedFacetOutcome,
+    CapturePageOutcome,
+    CaptureProfile,
+    PageCaptureResult,
+    PageWorkItem,
+)
+
+
+def _failure_result(
+    work_item: PageWorkItem,
+    profile: CaptureProfile,
+    *,
+    error_code: str,
+    reason: str,
+    status: Literal["failed", "unavailable"] = "failed",
+) -> PageCaptureResult:
+    facets = [
+        CapturedFacetOutcome(
+            facet=name,
+            status="unsupported" if name in profile.unsupported_facets else "unavailable",
+            detail=reason,
+        )
+        for name in sorted(
+            set(profile.required_facets)
+            | set(profile.optional_facets)
+            | set(profile.unsupported_facets)
+        )
+    ]
+    facets.append(CapturedFacetOutcome(
+        facet="page",
+        status="unavailable" if status == "unavailable" else "capture_failed",
+        detail=reason,
+    ))
+    failures: tuple[dict[str, Any], ...] = (
+        ()
+        if status == "unavailable"
+        else ({
+            "facet": "page",
+            "error": error_code,
+            "message": reason,
+        },)
+    )
+    return PageCaptureResult(
+        work_item=work_item,
+        outcome=CapturePageOutcome(
+            page_index=work_item.page_index,
+            status=status,
+            reason=f"{error_code}: {reason}",
+        ),
+        facets=tuple(facets),
+        failures=failures,
+    )
+
+
+def _capture_page_child(
+    source_path: str,
+    work_item_json: str,
+    profile_json: str,
+    connection: Any,
+) -> None:
+    """Open an independent document handle and return only serialized page data."""
+    from learning_platform.pipeline.v1.capture.pymupdf.page_capture import (
+        PyMuPDFPageCaptureWorker,
+    )
+
+    work_item = PageWorkItem.model_validate_json(work_item_json)
+    profile = CaptureProfile.model_validate_json(profile_json)
+    try:
+        import pymupdf
+
+        document = pymupdf.open(source_path)
+        try:
+            if bool(getattr(document, "needs_pass", False)):
+                raise ValueError("encrypted PDF requires a password; password capture is unsupported")
+            result = PyMuPDFPageCaptureWorker().capture_page(document, work_item, profile)
+        finally:
+            document.close()
+    except Exception as exc:
+        result = _failure_result(
+            work_item,
+            profile,
+            error_code="page_worker_exception",
+            reason=f"{type(exc).__name__}: {exc}",
+        )
+    try:
+        result_payload = result.model_dump_json().encode("utf-8")
+        finished_at_ns = str(time.monotonic_ns()).encode("ascii")
+        connection.send_bytes(finished_at_ns + b"\\n" + result_payload)
+    finally:
+        connection.close()
+
+
+def _memory_snapshot(
+    parent: psutil.Process,
+    worker_pid: int | None = None,
+) -> tuple[int, int, int]:
+    """Return parent RSS, all descendant RSS, and the selected worker RSS."""
+    parent_rss = parent.memory_info().rss
+    descendant_rss = 0
+    worker_rss = 0
+    worker_found = False
+    for child in parent.children(recursive=True):
+        try:
+            child_rss = child.memory_info().rss
+        except psutil.NoSuchProcess:
+            continue
+        descendant_rss += child_rss
+        if child.pid == worker_pid:
+            worker_rss = child_rss
+            worker_found = True
+    if worker_pid is not None and not worker_found:
+        try:
+            worker_rss = psutil.Process(worker_pid).memory_info().rss
+            descendant_rss += worker_rss
+        except psutil.NoSuchProcess:
+            pass
+    return parent_rss, descendant_rss, worker_rss
+
+
+def _stop_process(process: multiprocessing.Process) -> None:
+    if process.pid is None:
+        return
+    if process.is_alive():
+        process.terminate()
+    process.join(timeout=0.5)
+    if process.is_alive():
+        process.kill()
+        process.join(timeout=0.5)
+
+
+def capture_page_isolated(
+    source_path: str | os.PathLike[str],
+    work_item: PageWorkItem,
+    profile: CaptureProfile,
+    *,
+    cancellation: Event | None = None,
+    max_result_bytes: int | None = None,
+) -> PageCaptureResult:
+    """Capture one page under a hard wall-clock deadline and sampled RSS ceilings."""
+    if cancellation is not None and cancellation.is_set():
+        return _failure_result(
+            work_item,
+            profile,
+            error_code="page_capture_cancelled",
+            reason="capture cancelled before page worker started",
+            status="unavailable",
+        )
+    result_limit = (
+        profile.limits.max_temp_storage_bytes
+        if max_result_bytes is None else max_result_bytes
+    )
+    if result_limit <= 0:
+        return _failure_result(
+            work_item,
+            profile,
+            error_code="temp_storage_limit_exceeded",
+            reason="no temporary-storage budget remains for another page result",
+        )
+
+    try:
+        parent = psutil.Process(os.getpid())
+        parent_rss, descendant_rss, _ = _memory_snapshot(parent)
+    except psutil.Error as exc:
+        return _failure_result(
+            work_item,
+            profile,
+            error_code="resource_monitor_failed",
+            reason=f"unable to measure coordinator RSS: {type(exc).__name__}",
+        )
+    process_tree_rss = parent_rss + descendant_rss
+    if process_tree_rss >= profile.limits.max_total_rss_bytes:
+        return _failure_result(
+            work_item,
+            profile,
+            error_code="total_rss_limit_exceeded",
+            reason=(
+                "coordinator process-tree RSS already meets/exceeds max_total_rss_bytes "
+                f"({process_tree_rss} >= {profile.limits.max_total_rss_bytes})"
+            ),
+        )
+
+    # Leave room for JSON parsing and Pydantic object expansion in the parent.
+    transfer_headroom = max(
+        1,
+        (profile.limits.max_total_rss_bytes - process_tree_rss) // 4,
+    )
+    result_limit = min(result_limit, transfer_headroom)
+
+    context = multiprocessing.get_context("spawn")
+    receive_connection, send_connection = context.Pipe(duplex=False)
+    process = context.Process(
+        target=_capture_page_child,
+        args=(
+            str(Path(source_path)),
+            work_item.model_dump_json(),
+            profile.model_dump_json(),
+            send_connection,
+        ),
+        name=f"pymupdf-page-{work_item.page_index}",
+    )
+    deadline_ns = time.monotonic_ns() + int(
+        profile.limits.max_page_seconds * 1_000_000_000
+    )
+    try:
+        process.start()
+    except Exception as exc:
+        receive_connection.close()
+        send_connection.close()
+        return _failure_result(
+            work_item,
+            profile,
+            error_code="worker_start_failed",
+            reason=f"unable to start isolated page worker: {type(exc).__name__}: {exc}",
+        )
+    send_connection.close()
+
+    payload: bytes | None = None
+    failure_code: str | None = None
+    failure_reason: str | None = None
+    try:
+        while payload is None and failure_code is None:
+            if cancellation is not None and cancellation.is_set():
+                failure_code = "page_capture_cancelled"
+                failure_reason = "capture cancelled while page worker was running"
+                break
+            if process.pid is not None and process.is_alive():
+                try:
+                    parent_rss, descendant_rss, worker_rss = _memory_snapshot(
+                        parent, process.pid
+                    )
+                except psutil.NoSuchProcess:
+                    parent_rss, descendant_rss, worker_rss = _memory_snapshot(parent)
+                except psutil.Error as exc:
+                    failure_code = "resource_monitor_failed"
+                    failure_reason = f"unable to sample capture RSS: {type(exc).__name__}"
+                    break
+
+                if worker_rss > profile.limits.max_worker_rss_bytes:
+                    failure_code = "worker_rss_limit_exceeded"
+                    failure_reason = (
+                        f"worker RSS {worker_rss} exceeds "
+                        f"max_worker_rss_bytes {profile.limits.max_worker_rss_bytes}"
+                    )
+                    break
+                if parent_rss + descendant_rss > profile.limits.max_total_rss_bytes:
+                    failure_code = "total_rss_limit_exceeded"
+                    failure_reason = (
+                        f"coordinator process-tree RSS {parent_rss + descendant_rss} exceeds "
+                        f"max_total_rss_bytes {profile.limits.max_total_rss_bytes}"
+                    )
+                    break
+
+            if receive_connection.poll(0.02):
+                try:
+                    message = receive_connection.recv_bytes(maxlength=result_limit)
+                    finished_at_raw, result_payload = message.split(b"\\n", 1)
+                    finished_at_ns = int(finished_at_raw)
+                    if finished_at_ns > deadline_ns:
+                        failure_code = "page_time_limit_exceeded"
+                        failure_reason = (
+                            "isolated page worker completed after max_page_seconds "
+                            f"({profile.limits.max_page_seconds})"
+                        )
+                    else:
+                        payload = result_payload
+                except OSError:
+                    failure_code = "temp_storage_limit_exceeded"
+                    failure_reason = (
+                        "serialized page result exceeds the remaining temporary-storage "
+                        f"or transfer-memory budget ({result_limit} bytes)"
+                    )
+                except EOFError:
+                    failure_code = "page_worker_crashed"
+                    failure_reason = "isolated page worker closed its result pipe without evidence"
+                except (ValueError, TypeError):
+                    failure_code = "invalid_page_worker_result"
+                    failure_reason = "page worker returned a malformed completion envelope"
+                break
+            if time.monotonic_ns() >= deadline_ns:
+                failure_code = "page_time_limit_exceeded"
+                failure_reason = (
+                    "isolated page worker exceeded max_page_seconds "
+                    f"({profile.limits.max_page_seconds})"
+                )
+                break
+            if not process.is_alive():
+                if receive_connection.poll():
+                    continue
+                break
+
+        if failure_code is not None:
+            _stop_process(process)
+            return _failure_result(
+                work_item,
+                profile,
+                error_code=failure_code,
+                reason=failure_reason or failure_code,
+                status=(
+                    "unavailable"
+                    if failure_code == "page_capture_cancelled" else "failed"
+                ),
+            )
+
+        process.join(timeout=0.5)
+        if process.is_alive():
+            _stop_process(process)
+            return _failure_result(
+                work_item,
+                profile,
+                error_code="worker_exit_timeout",
+                reason="page worker sent a result but did not exit",
+            )
+        if payload is None:
+            return _failure_result(
+                work_item,
+                profile,
+                error_code="page_worker_crashed",
+                reason=f"isolated page worker exited without a result (exit={process.exitcode})",
+            )
+        if process.exitcode != 0:
+            return _failure_result(
+                work_item,
+                profile,
+                error_code="page_worker_crashed",
+                reason=f"isolated page worker exited abnormally (exit={process.exitcode})",
+            )
+        try:
+            result = PageCaptureResult.model_validate_json(payload)
+        except Exception as exc:
+            return _failure_result(
+                work_item,
+                profile,
+                error_code="invalid_page_worker_result",
+                reason=f"page worker returned invalid serialized evidence: {type(exc).__name__}",
+            )
+        if result.work_item.work_id != work_item.work_id:
+            return _failure_result(
+                work_item,
+                profile,
+                error_code="page_worker_identity_mismatch",
+                reason="page worker returned evidence for a different page work item",
+            )
+        try:
+            parent_rss, descendant_rss, _ = _memory_snapshot(parent)
+            if parent_rss + descendant_rss > profile.limits.max_total_rss_bytes:
+                return _failure_result(
+                    work_item,
+                    profile,
+                    error_code="total_rss_limit_exceeded",
+                    reason=(
+                        "coordinator process-tree RSS exceeded max_total_rss_bytes "
+                        "after result deserialization"
+                    ),
+                )
+        except psutil.Error as exc:
+            return _failure_result(
+                work_item,
+                profile,
+                error_code="resource_monitor_failed",
+                reason=f"unable to verify coordinator RSS after result: {type(exc).__name__}",
+            )
+        return result
+    finally:
+        receive_connection.close()
+        if process.is_alive():
+            _stop_process(process)
+        if process.pid is not None and not process.is_alive():
+            process.close()

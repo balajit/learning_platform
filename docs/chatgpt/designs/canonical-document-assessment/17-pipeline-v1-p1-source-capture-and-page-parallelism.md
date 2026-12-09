@@ -49,7 +49,7 @@ pipeline/v1/mapper/
   canonical_document_mould.py
 ```
 
-The capture coordinator is deliberately sequential in the current implementation. Parallel execution remains disabled until the P1 benchmark qualifies a safe and useful mode. These V1 modules own their contracts and behavior; do not duplicate capture logic or modify legacy modules.
+The capture coordinator remains sequential: it supervises one isolated page process at a time, so PyMuPDF handles never cross process boundaries and no parallel throughput is assumed. Each page process has a hard wall-clock deadline and sampled per-worker/parent-plus-worker RSS limits; exceeding a limit terminates the child and produces an explicit failed page outcome. Result-pipe bytes are bounded by the remaining temporary-storage budget, and the final archive's serialized manifest, evidence and assets are measured before publication. Native PyMuPDF APIs such as rawdict, get_drawings, get_images and extract_image materialize their return values before Python can inspect their sizes; these are therefore bounded by the isolated worker's RSS/deadline supervisor, while text/image/drawing-specific limits remain post-return guards. RSS sampling is an enforced supervisory ceiling, not an OS/cgroup hard memory reservation; production deployments requiring zero overshoot must additionally apply container/cgroup limits. Parallel execution remains disabled until the P1 benchmark qualifies a safe and useful mode. These V1 modules own their contracts and behavior; do not duplicate capture logic or modify legacy modules.
 
 ## 4. Data flow
 
@@ -72,9 +72,9 @@ A worker result must be plain serializable evidence, not a live provider object.
 
 ### 5.2 Scheduling and resource bounds
 
-- Bounded worker count based on CPU and estimated per-page memory.
+- Bounded worker count based on CPU and estimated per-page memory. P1 currently runs one isolated page process at a time; it does not enable parallel throughput.
 - Chunk pages rather than spawn one process per page.
-- Separate limits for page count, extracted text bytes, drawing count, image bytes, rendered pixel area, recursion/decompression and wall-clock time.
+- Separate limits for page count, extracted text bytes, drawing count, image bytes, rendered pixel area, recursion/decompression and wall-clock time. P1 enforces page wall-clock deadlines by terminating the isolated child, samples worker and parent-plus-worker RSS and terminates over-budget work, bounds the result pipe by remaining temporary-storage bytes, and checks exact serialized archive size before publication. Text, image, and drawing count/size checks still occur after the corresponding PyMuPDF API has returned; the child-process RSS/deadline supervisor bounds those materialization risks. Sampled RSS is not an OS-level reservation and can briefly overshoot between samples.
 - Backpressure when large image assets accumulate.
 - Per-page timeout, retry policy and cancellation.
 - A worker crash marks its assigned page(s) failed; sibling pages continue.
@@ -103,7 +103,7 @@ The exact schema must reuse existing `PageExtraction`, `DocumentExtraction` and 
 
 - Source digest matches the verified bytes; source size and page count are within profile limits.
 - The direct mapper consumes the sealed archive's exact typed observations; no second PDF open or independent PyMuPDF extraction pass is performed for A.
-- Every observation in the declared mapper contract has a mapping disposition and, when mapped, one or more canonical target origin IDs; excluded, unsupported and failed outcomes are explicit.
+- Every observation in the declared mapper contract has a mapping disposition and, when mapped, one or more canonical target origin IDs; excluded, unsupported and failed outcomes are explicit. PageRecord and DocumentMetadata projection targets have deterministic origin IDs, and reverse lookup resolves them to their source observations.
 - Origin IDs are deterministic for the same extraction and mapper contract; they do not depend on page-worker completion order.
 - Every page in the manifest has exactly one outcome.
 - Captured page extraction identity matches the source document and page index.
@@ -157,3 +157,18 @@ The mould calls the same mapper contract twice against the same sealed capture o
 ### 10.4 Independent mapper test boundary
 
 The mapper accepts a versioned serializable capture-observation input, not a live PyMuPDF Document. Unit tests construct that input from deterministic fixtures and invoke the mapper directly, without PyMuPDF, the pipeline runner, persistence or a database. Production uses an archive adapter that supplies the exact same input contract from the sealed archive. Adapter integration tests verify archive fidelity; mapper unit tests verify projection and mapping fidelity independently. The current mapper's live-document API is a replaceable implementation detail and must be refactored, not preserved for compatibility.
+
+
+## 11. P1 implementation and qualification status — 2026-12-09
+
+The V1 coordinator remains sequential but page capture now runs in one disposable child process at a time. The parent enforces a wall-clock page deadline, samples worker RSS and coordinator process-tree RSS, terminates work that exceeds those limits, bounds the serialized result pipe by remaining temporary-storage capacity, and measures the final serialized archive before publication. The archive retains a terminal page outcome and explicit facet states for timeout, cancellation, worker crash and resource-limit failures.
+
+The PyMuPDF return-value APIs do not expose a pre-allocation byte/count budget for rawdict, drawings, image resource lists or extracted image bytes. Their result-size checks therefore run immediately after those APIs return; the isolated process RSS/deadline supervisor is the bound on pathological native materialization. RSS is sampled and enforced by termination, but it is not an OS-level memory reservation and may briefly overshoot between samples. Deployments requiring a strict kernel-enforced ceiling must apply cgroup/container memory limits.
+
+Mapping fidelity now assigns deterministic origin IDs to the canonical PageRecord and DocumentMetadata projection targets. A mapped disposition is invalid unless it names at least one canonical target ID; reverse lookup covers these envelope targets as well as future canonical elements. No semantic content nodes, reading order or specialist reconstruction are inferred by P1.
+
+The capture profile pins TEXT_PRESERVE_WHITESPACE and TEXT_PRESERVE_LIGATURES, with unsorted native text and no normalization. A real-PDF repeated-whitespace assertion is authored. The current test does not yet establish glyph-level ligature preservation against an independently adjudicated ligature fixture.
+
+The benchmark now samples simultaneous parent-plus-child RSS and actual in-flight chunk count rather than summing process-lifetime high-water marks. Its sequential mode uses a disposable child process per page to match production isolation; thread/process modes remain comparative parallel experiments. It reports sampled child RSS, serialization/storage estimates and retry count. The representative corpus benchmark has not been rerun after these changes; sequential remains the only enabled production mode.
+
+**Qualification status:** implementation and regression tests are authored, but they are not verified until the updated test suite and benchmark are executed on the pinned PyMuPDF/MuPDF runtime and representative corpus. P1 must not be marked complete on the basis of source edits alone.

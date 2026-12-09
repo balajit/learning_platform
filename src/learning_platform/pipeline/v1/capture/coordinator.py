@@ -18,12 +18,11 @@ from learning_platform.pipeline.v1.capture.contracts import (
     CaptureEvidence,
     CapturePageOutcome,
     CaptureProfile,
-    PageCaptureResult,
     build_page_work_items,
 )
 from learning_platform.pipeline.v1.capture.merge import merge_page_results
 from learning_platform.pipeline.v1.capture.pymupdf.document_session import PyMuPDFDocumentSession
-from learning_platform.pipeline.v1.capture.pymupdf.page_capture import PyMuPDFPageCaptureWorker
+from learning_platform.pipeline.v1.capture.pymupdf.page_process import capture_page_isolated
 from learning_platform.pipeline.v1.capture.pymupdf.profile import pymupdf_runtime
 
 
@@ -59,37 +58,78 @@ def capture_pdf_to_archive(
         python_version=runtime.python_version,
         configuration=profile.model_dump(mode="json"),
     )
-    worker = PyMuPDFPageCaptureWorker()
-
     with PyMuPDFDocumentSession(source, profile) as session:
         page_count = session.page_count
+        document_id = session.document_id
+        source_name = session.source_name
         document_facts, document_native_objects, document_facets = session.capture_document_facts()
-        work_items = build_page_work_items(
-            capture_identity=capture_identity,
-            source_identity=source.identity,
-            profile=profile,
-            page_count=page_count,
-        )
-        results = []
-        for work_item in work_items:
-            if cancellation is not None and cancellation.is_set():
-                results.append(PageCaptureResult(
-                    work_item=work_item,
-                    outcome=CapturePageOutcome(
-                        page_index=work_item.page_index,
-                        status="unavailable",
-                        reason="capture cancelled before page work began",
-                    ),
-                ))
-                continue
 
-            result = worker.capture_page(session.document, work_item, profile)
-            attempt = 0
-            while result.outcome.status == "failed" and attempt < profile.limits.max_retries:
-                attempt += 1
-                retry_item = work_item.model_copy(update={"attempt": attempt})
-                result = worker.capture_page(session.document, retry_item, profile)
-            results.append(result)
+    work_items = build_page_work_items(
+        capture_identity=capture_identity,
+        source_identity=source.identity,
+        profile=profile,
+        page_count=page_count,
+    )
+    results = []
+    document_budget_evidence = CaptureEvidence(
+        mapper_input={
+            "document_native_objects": [
+                item.model_dump(mode="json") for item in document_native_objects
+            ]
+        },
+        document_observations=(document_facts,),
+        document_facets=document_facets,
+    )
+    result_bytes_used = len(document_budget_evidence.model_dump_json().encode("utf-8"))
+    for work_item in work_items:
+        if cancellation is not None and cancellation.is_set():
+            cancelled_result = capture_page_isolated(
+                source.path,
+                work_item,
+                profile,
+                cancellation=cancellation,
+                max_result_bytes=profile.limits.max_temp_storage_bytes - result_bytes_used,
+            )
+            result_bytes_used += len(cancelled_result.model_dump_json().encode("utf-8"))
+            results.append(cancelled_result)
+            continue
+
+        remaining_storage = profile.limits.max_temp_storage_bytes - result_bytes_used
+        result = capture_page_isolated(
+            source.path,
+            work_item,
+            profile,
+            cancellation=cancellation,
+            max_result_bytes=remaining_storage,
+        )
+        attempt = 0
+        non_retryable_errors = {
+            "page_time_limit_exceeded",
+            "worker_rss_limit_exceeded",
+            "total_rss_limit_exceeded",
+            "temp_storage_limit_exceeded",
+            "resource_monitor_failed",
+            "page_capture_cancelled",
+        }
+        while (
+            result.outcome.status == "failed"
+            and attempt < profile.limits.max_retries
+            and not any(
+                failure.get("error") in non_retryable_errors
+                for failure in result.failures
+            )
+        ):
+            attempt += 1
+            retry_item = work_item.model_copy(update={"attempt": attempt})
+            result = capture_page_isolated(
+                source.path,
+                retry_item,
+                profile,
+                cancellation=cancellation,
+                max_result_bytes=remaining_storage,
+            )
+        result_bytes_used += len(result.model_dump_json().encode("utf-8"))
+        results.append(result)
 
     ordered = merge_page_results(results, expected_page_count=page_count)
 
@@ -110,6 +150,11 @@ def capture_pdf_to_archive(
             diagnostics.extend(f"page {outcome.page_index + 1}: {failure}" for failure in failures)
 
         page_raw = dict(raw)
+        page_raw["page_outcome"] = outcome.model_dump(mode="json")
+        page_raw["facets"] = [
+            item.model_dump(mode="json") for item in result.facets
+        ]
+        page_raw["failures"] = list(failures)
         for payload in page_raw.pop("asset_payloads", []):
             digest = str(payload["sha256"])
             binary = base64.b64decode(payload["base64"], validate=True)
@@ -136,8 +181,8 @@ def capture_pdf_to_archive(
     )
     mapper_input = {
         "contract_version": "1.0",
-        "document_id": session.document_id,
-        "source": session.source_name,
+        "document_id": document_id,
+        "source": source_name,
         "source_sha256": source.identity.sha256,
         "source_size": source.identity.size_bytes,
         "archive_id": "",
@@ -170,16 +215,6 @@ def capture_pdf_to_archive(
         ),
         document_facets=document_facets,
     )
-    estimated_storage = (
-        sum(asset.reference.byte_size for asset in assets_by_digest.values())
-        + len(evidence.model_dump_json().encode("utf-8"))
-    )
-    if estimated_storage > profile.limits.max_temp_storage_bytes:
-        raise ValueError(
-            "capture evidence and assets exceed max_temp_storage_bytes "
-            f"({estimated_storage} > {profile.limits.max_temp_storage_bytes})"
-        )
-
     archive = build_capture_archive(
         capture_identity=capture_identity,
         source_identity=source.identity,
@@ -190,5 +225,16 @@ def capture_pdf_to_archive(
         evidence=evidence,
         assets=tuple(assets_by_digest[key] for key in sorted(assets_by_digest)),
     )
+    estimated_storage = (
+        len(archive.manifest_json().encode("utf-8"))
+        + len(archive.evidence_json().encode("utf-8"))
+        + sum(asset.reference.byte_size for asset in archive.assets)
+    )
+    if estimated_storage > profile.limits.max_temp_storage_bytes:
+        raise ValueError(
+            "capture evidence and assets exceed max_temp_storage_bytes "
+            f"({estimated_storage} > {profile.limits.max_temp_storage_bytes})"
+        )
+
     archive_path = archive.write(archive_directory)
     return CaptureRunResult(archive=archive, archive_path=archive_path)

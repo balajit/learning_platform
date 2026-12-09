@@ -51,6 +51,11 @@ def _capture(*, include_native: bool = True) -> CaptureObservationDocument:
         line_geometry=[{"line_index": 0, "bounds": [40.0, 50.0, 170.0, 66.0]}],
     )
     native_objects = []
+    document_metadata = NativeObjectRecord(
+        kind="document_metadata",
+        source_address=_address("document_metadata", None),
+        payload={"title": "Physics notes", "author": "Test", "keywords": "physics, mechanics"},
+    )
     source_elements = [block.source_address, *(span.source_address for span in spans), _address("drawing", 1, 0)]
     if include_native:
         native_objects.append(NativeObjectRecord(
@@ -65,6 +70,7 @@ def _capture(*, include_native: bool = True) -> CaptureObservationDocument:
         archive_id="archive-123", manifest_id="manifest-123", source_size=100,
         metadata={"title": "Physics notes", "author": "Test", "keywords": "physics, mechanics"},
         expected_page_count=1,
+        document_native_objects=[document_metadata],
         pages=[CapturedPage(
             page_number=1, geometry=PageGeometry(width=420, height=595),
             source_address=_address("page", 1), source_elements=source_elements,
@@ -93,6 +99,25 @@ def test_mapper_does_not_classify_provider_text_blocks_as_paragraphs() -> None:
     assert dispositions[_address("paint_operation", 1, 0).stable_id] == "unsupported_by_mapping_contract"
     assert dispositions[_address("drawing", 1, 0).stable_id] == "unsupported_by_mapping_contract"
     assert dispositions[_address("page", 1).stable_id] == "mapped"
+    page_mapping = next(
+        item for item in result.mapping_report.observations
+        if item.source_reference_id == _address("page", 1).stable_id
+    )
+    assert page_mapping.canonical_target_ids == (result.document.pages[0].origin_id,)
+    assert result.document.pages[0].origin_id is not None
+    assert result.document.metadata.origin_id is not None
+    metadata_mapping = next(
+        item for item in result.mapping_report.observations
+        if item.source_reference_id == _address("document_metadata", None).stable_id
+    )
+    assert metadata_mapping.disposition == "mapped"
+    assert metadata_mapping.canonical_target_ids == (result.document.metadata.origin_id,)
+    assert result.mapping_report.reverse_lookup[str(result.document.pages[0].origin_id)] == (
+        _address("page", 1).stable_id,
+    )
+    assert result.mapping_report.reverse_lookup[str(result.document.metadata.origin_id)] == (
+        _address("document_metadata", None).stable_id,
+    )
     assert result.document.native_objects == []
 
 
@@ -113,12 +138,21 @@ def test_page_element_inventory_tracks_construction_not_capture_completeness() -
 def test_mapping_report_accounts_for_every_typed_observation_and_reverse_lookup() -> None:
     result = map_capture_observations(_capture())
     page = _capture().pages[0]
-    expected = {page.source_address.stable_id, *(item.stable_id for item in page.source_elements)}
+    expected = {
+        page.source_address.stable_id,
+        *(item.stable_id for item in page.source_elements),
+        _address("document_metadata", None).stable_id,
+    }
 
     assert {item.source_reference_id for item in result.mapping_report.observations} == expected
     assert result.mapping_report.archive_id == "archive-123"
     assert result.mapping_report.source_sha256 == "a" * 64
-    assert result.mapping_report.reverse_lookup == {}
+    assert result.mapping_report.reverse_lookup[str(result.document.pages[0].origin_id)] == (
+        page.source_address.stable_id,
+    )
+    assert result.mapping_report.reverse_lookup[str(result.document.metadata.origin_id)] == (
+        _address("document_metadata", None).stable_id,
+    )
 
 
 def test_document_level_observations_are_included_in_mapping_fidelity() -> None:
@@ -126,7 +160,13 @@ def test_document_level_observations_are_included_in_mapping_fidelity() -> None:
         kind="document_outline", source_address=_address("outline", None, 0),
         payload={"title": "Chapter 1"},
     )
-    capture = _capture().model_copy(update={"document_native_objects": [document_observation]})
+    capture = _capture()
+    capture = capture.model_copy(update={
+        "document_native_objects": [
+            *capture.document_native_objects,
+            document_observation,
+        ]
+    })
     result = map_capture_observations(capture)
 
     assert any(
@@ -134,6 +174,12 @@ def test_document_level_observations_are_included_in_mapping_fidelity() -> None:
         and item.disposition == "unsupported_by_mapping_contract"
         for item in result.mapping_report.observations
     )
+    metadata_mapping = next(
+        item for item in result.mapping_report.observations
+        if item.source_reference_id == _address("document_metadata", None).stable_id
+    )
+    assert metadata_mapping.disposition == "mapped"
+    assert metadata_mapping.canonical_target_ids == (result.document.metadata.origin_id,)
     assert result.document.native_objects == []
 
 

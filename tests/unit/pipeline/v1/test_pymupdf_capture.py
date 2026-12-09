@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import multiprocessing
 from pathlib import Path
 
 import pymupdf
@@ -10,7 +11,10 @@ import pytest
 
 from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
 from learning_platform.pipeline.v1.capture.archive import load_capture_archive
+from learning_platform.pipeline.v1.capture.contracts import PageWorkItem
 from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
+from learning_platform.pipeline.v1.capture.pymupdf.document_session import PyMuPDFDocumentSession
+from learning_platform.pipeline.v1.capture.pymupdf.page_capture import PyMuPDFPageCaptureWorker
 from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
 from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
 from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import PdfMapperPmpToCdMapper
@@ -67,6 +71,28 @@ def _capture(source_path, tmp_path, *, image: bool = False, **limit_overrides: o
     )
 
 
+def test_native_profile_preserves_repeated_whitespace_and_pins_ligature_flag(tmp_path) -> None:
+    source = tmp_path / "whitespace.pdf"
+    _make_pdf(source, text="left  right")
+    result = _capture(source, tmp_path)
+    mapper_input = ArchiveToMapperAdapter().to_mapper_input(result.archive)
+    captured_text = [
+        span.text
+        for page in mapper_input.pages
+        for block in page.text_blocks
+        for span in block.spans
+    ]
+    profile = create_pymupdf_capture_profile(_limits())
+
+    assert "left  right" in captured_text
+    assert profile.text_flags == (
+        "TEXT_PRESERVE_WHITESPACE",
+        "TEXT_PRESERVE_LIGATURES",
+    )
+    assert profile.sort_text is False
+    assert profile.normalization_policy == "none"
+
+
 def test_pdf_capture_archives_native_text_geometry_and_drawing_evidence(tmp_path) -> None:
     source = tmp_path / "source.pdf"
     _make_pdf(source)
@@ -114,38 +140,100 @@ def test_pdf_capture_externalizes_image_bytes_and_verifies_asset_digest(tmp_path
     )
 
 
+def test_capture_preserves_provider_ligature_character_without_normalization(tmp_path, monkeypatch) -> None:
+    source = tmp_path / "ligature.pdf"
+    _make_pdf(source)
+    admitted = admit_source(
+        source,
+        staging_directory=tmp_path / "private-source",
+        limits=_limits(),
+    )
+    profile = create_pymupdf_capture_profile(_limits())
+    work_item = PageWorkItem(
+        capture_identity="b" * 64,
+        source_sha256=admitted.identity.sha256,
+        page_index=0,
+        profile_id=profile.profile_id,
+        profile_version=profile.profile_version,
+    )
+    observed_flags: list[int] = []
+
+    def provider_rawdict(*args, **kwargs):
+        observed_flags.append(kwargs["flags"])
+        return {
+            "blocks": [{
+                "type": 0,
+                "bbox": [40, 50, 70, 66],
+                "lines": [{
+                    "bbox": [40, 50, 70, 66],
+                    "dir": [1, 0],
+                    "wmode": 0,
+                    "spans": [{
+                        "bbox": [40, 50, 70, 66],
+                        "font": "Times-Roman",
+                        "size": 12,
+                        "flags": 0,
+                        "color": 0,
+                        "chars": [{
+                            "c": "ﬁ",
+                            "bbox": [40, 50, 70, 66],
+                            "origin": [40, 66],
+                        }],
+                    }],
+                }],
+            }],
+        }
+
+    monkeypatch.setattr(pymupdf.Page, "get_text", provider_rawdict)
+    with PyMuPDFDocumentSession(admitted, profile) as session:
+        result = PyMuPDFPageCaptureWorker().capture_page(
+            session.document, work_item, profile
+        )
+
+    assert result.mapper_page is not None
+    assert result.mapper_page.text_blocks[0].spans[0].text == "ﬁ"
+    assert observed_flags
+    assert observed_flags[0] & int(pymupdf.TEXT_PRESERVE_LIGATURES)
+    assert observed_flags[0] & int(pymupdf.TEXT_PRESERVE_WHITESPACE)
+
+
 def test_text_facet_failure_does_not_suppress_image_capture(tmp_path, monkeypatch) -> None:
     source = tmp_path / "text-failure-with-image.pdf"
     _make_pdf(source, image=True)
+    admitted = admit_source(
+        source,
+        staging_directory=tmp_path / "private-source",
+        limits=_limits(),
+    )
+    profile = create_pymupdf_capture_profile(_limits())
+    work_item = PageWorkItem(
+        capture_identity="a" * 64,
+        source_sha256=admitted.identity.sha256,
+        page_index=0,
+        profile_id=profile.profile_id,
+        profile_version=profile.profile_version,
+    )
 
     def fail_text(*args, **kwargs):
         raise RuntimeError("simulated text extraction failure")
 
     monkeypatch.setattr(pymupdf.Page, "get_text", fail_text)
-    result = _capture(source, tmp_path)
-    loaded = load_capture_archive(result.archive_path)
-    page_observation = loaded.evidence.page_observations[0]
-    facet_status = {
-        item["facet"]: item["status"]
-        for item in page_observation["facets"]
-    }
-    mapper_input = ArchiveToMapperAdapter().to_mapper_input(loaded)
+    with PyMuPDFDocumentSession(admitted, profile) as session:
+        result = PyMuPDFPageCaptureWorker().capture_page(
+            session.document, work_item, profile
+        )
 
-    assert loaded.manifest.page_outcomes[0].status == "failed"
-    assert loaded.assets
+    facet_status = {item.facet: item.status for item in result.facets}
+    assert result.outcome.status == "failed"
+    assert result.mapper_page is None
     assert facet_status["text"] == "capture_failed"
     assert facet_status["images"] == "observed"
-    assert mapper_input.capture_status == "failed"
-    assert mapper_input.pages == []
+    assert result.raw_observations["asset_payloads"]
     assert {
-        asset.reference.sha256 for asset in loaded.assets
+        item["sha256"] for item in result.raw_observations["asset_references"]
     } == {
-        item["sha256"] for item in page_observation["asset_references"]
+        item["sha256"] for item in result.raw_observations["asset_payloads"]
     }
-    assert all(
-        asset.reference.byte_size == len(asset.payload)
-        for asset in loaded.assets
-    )
 
 
 def test_image_only_page_is_captured_with_explicitly_unavailable_text(tmp_path) -> None:
@@ -209,6 +297,61 @@ def test_text_resource_limit_becomes_explicit_failed_page_outcome(tmp_path) -> N
     assert any("text_byte_limit_exceeded" in str(item) for item in mapper_input.diagnostics)
 
 
+def test_page_deadline_is_enforced_by_terminating_the_isolated_worker(tmp_path) -> None:
+    source = tmp_path / "deadline.pdf"
+    _make_pdf(source)
+    result = _capture(source, tmp_path, max_page_seconds=0.001)
+    outcome = result.archive.manifest.page_outcomes[0]
+
+    assert outcome.status == "failed"
+    assert "page_time_limit_exceeded" in (outcome.reason or "")
+    assert result.archive.evidence.page_observations[0]["page_outcome"]["status"] == "failed"
+    timeout_facets = {
+        item["facet"]: item["status"]
+        for item in result.archive.evidence.page_observations[0]["facets"]
+    }
+    assert timeout_facets["page"] == "capture_failed"
+    assert timeout_facets["text"] == "unavailable"
+    assert timeout_facets["images"] == "unavailable"
+    assert not any(
+        child.name.startswith("pymupdf-page-")
+        for child in multiprocessing.active_children()
+    )
+
+
+def test_worker_rss_budget_terminates_an_over_budget_worker(tmp_path) -> None:
+    source = tmp_path / "worker-rss.pdf"
+    _make_pdf(source)
+    result = _capture(source, tmp_path, max_worker_rss_bytes=1_000_000)
+    outcome = result.archive.manifest.page_outcomes[0]
+
+    assert outcome.status == "failed"
+    assert "worker_rss_limit_exceeded" in (outcome.reason or "")
+    assert result.archive.evidence.page_observations[0]["page_outcome"]["status"] == "failed"
+    rss_facets = {
+        item["facet"]: item["status"]
+        for item in result.archive.evidence.page_observations[0]["facets"]
+    }
+    assert rss_facets["page"] == "capture_failed"
+    assert rss_facets["text"] == "unavailable"
+
+
+def test_total_rss_budget_rejects_page_work_before_worker_start(tmp_path) -> None:
+    source = tmp_path / "total-rss.pdf"
+    _make_pdf(source)
+    result = _capture(
+        source,
+        tmp_path,
+        max_worker_rss_bytes=500_000,
+        max_total_rss_bytes=1_000_000,
+    )
+    outcome = result.archive.manifest.page_outcomes[0]
+
+    assert outcome.status == "failed"
+    assert "total_rss_limit_exceeded" in (outcome.reason or "")
+    assert result.archive.evidence.page_observations[0]["page_outcome"]["status"] == "failed"
+
+
 def test_capture_cancelled_before_page_work_records_unavailable_outcome(tmp_path) -> None:
     from threading import Event
 
@@ -232,6 +375,12 @@ def test_capture_cancelled_before_page_work_records_unavailable_outcome(tmp_path
 
     assert result.archive.manifest.page_outcomes[0].status == "unavailable"
     assert ArchiveToMapperAdapter().to_mapper_input(result.archive).capture_status == "failed"
+    cancelled_facets = {
+        item["facet"]: item["status"]
+        for item in result.archive.evidence.page_observations[0]["facets"]
+    }
+    assert cancelled_facets["page"] == "unavailable"
+    assert cancelled_facets["text"] == "unavailable"
 
 
 @pytest.mark.integration
@@ -280,9 +429,6 @@ def test_representative_18_page_pdf_preserves_page_and_source_observation_covera
     assert len(mapped.document.pages) == 18
     assert [item.page_number for item in mapped.document.pages] == list(range(1, 19))
     assert all(item.geometry.width > 0 and item.geometry.height > 0 for item in mapped.document.pages)
-    assert mapped.document.reading_order.status == "not_established"
-    assert mapped.document.nodes == []
-
     by_page = {page.page_number: page for page in mapper_input.pages}
     for page_number in (3, 10, 15):
         assert any(
@@ -311,6 +457,32 @@ def test_representative_18_page_pdf_preserves_page_and_source_observation_covera
         item.source_reference_id for item in mapped.mapping_report.observations
     }
     assert reported_source_refs == expected_source_refs
+    assert mapped.document.nodes == []
+    assert mapped.document.roots == []
+    assert mapped.document.reading_order.status == "not_established"
+    mapping_by_source = {
+        item.source_reference_id: item for item in mapped.mapping_report.observations
+    }
+    for page in mapped.document.pages:
+        page_mapping = mapping_by_source[page.source_address.stable_id]
+        assert page.origin_id is not None
+        assert page_mapping.disposition == "mapped"
+        assert page_mapping.canonical_target_ids == (page.origin_id,)
+        assert mapped.mapping_report.reverse_lookup[str(page.origin_id)] == (
+            page.source_address.stable_id,
+        )
+
+    metadata_observation = next(
+        item for item in mapper_input.document_native_objects
+        if item.kind == "document_metadata"
+    )
+    metadata_mapping = mapping_by_source[metadata_observation.source_address.stable_id]
+    assert mapped.document.metadata.origin_id is not None
+    assert metadata_mapping.disposition == "mapped"
+    assert metadata_mapping.canonical_target_ids == (mapped.document.metadata.origin_id,)
+    assert mapped.mapping_report.reverse_lookup[str(mapped.document.metadata.origin_id)] == (
+        metadata_observation.source_address.stable_id,
+    )
 
 
 @pytest.mark.integration
