@@ -3,33 +3,32 @@
 
 Architecture (zero semantic inference):
   1. Extraction Manifest (`*.layout-manifest.json`):
-     - Normalized observation archive (frozen `RawItem` records) with untouched
-       unrounded `observed_bbox` and `normalized_bbox`, full 64-char SHA-256
-       `document_version`, schema/PyMuPDF-scoped deterministic `observation_id`
-       and `uuid` (UUID5), `geometry_content_fingerprint`, execution `run_id`
-       (UUID4), `extraction_mode`, `ocr_requested` / `ocr_provenance`, and
-       API-local `api_sequence`. Pass `--include-raw-payloads` to also archive
-       full spans, raw drawings, texttrace, and bboxlog payloads.
+     - Normalized observation archive (shallowly frozen `RawItem` records;
+       deep-copied at serialization). Preserves untouched unrounded
+       `observed_bbox` and `normalized_bbox`, full 64-char SHA-256
+       `document_version`, full version-scoped `observation_id` and `uuid`
+       (UUID5), fuzzy `geometry_content_fingerprint` (matching hint only,
+       not a unique identity), execution `run_id` (UUID4), `extraction_mode`,
+       `ocr_requested` / `ocr_provenance`, and API-local `api_sequence`.
+       Table cells are first-class `RawItem`s in `table_cells` with explicit
+       `parent_table_observation_id`. Pass `--include-raw-payloads` to also
+       archive JSON-sanitized raw spans, drawings, texttrace, and bboxlog.
      - Explicit `ExtractionDiagnostic` records for every PyMuPDF API call
-       (including `"partial"` status when items were collected before an error).
+       (including `"partial"` status for partial page/item results).
   2. Spatial Representation (`*.spatial-grid.json`):
      - Derived CSS-Grid tracks (`col_tracks_pct`, `row_tracks_pct`) and per-item
        `GridPosition` (keyed by `observation_id`). Containment is enforced as a
        hard invariant (`quantized_bbox` always contains `observed_bbox` for
        in-bounds items; out-of-bounds items are flagged `containment_valid=False`).
      - Explicit pairwise `ObservationEdge` associations (`possible_duplicate`,
-       `contains`, `contained_by`, `overlaps`) with IoU & containment ratios,
-       computed via a 2D spatial hash index (no transitive union-find merging).
+       `contains`, `contained_by`, `overlaps`) across all observations
+       including `table_cells`, computed via a 2D spatial hash index.
   3. Visual Artifacts (`*.reconstructed.html` + `*_clips/*.png`):
-     - Supports `--html-mode preferred` (default) and `--html-mode all`
-       (all-observations inspection across every PyMuPDF API).
+     - Supports `--html-mode preferred` (default) and `--html-mode all`.
 
-Example:
-  uv run python pymupdf_layout_wrapper.py \\
-    tests/unit/fixtures/pdfs/AP_Physics_1_Review2.pdf \\
-    --pages 3,6,10,15,16 \\
-    --output-dir artifacts/pymupdf-wrapper-out \\
-    --emit-html --html-mode all
+Worker-level contract: `pymupdf.use_layout()` is process-global. This wrapper
+enforces a single configuration per process; do not call `pymupdf.use_layout()`
+directly elsewhere in the same process. Use separate processes for mixed configs.
 """
 from __future__ import annotations
 
@@ -47,7 +46,7 @@ from typing import Any
 import pymupdf
 
 
-SCHEMA_VERSION = "2.0.0"
+SCHEMA_VERSION = "2.1.0"
 BBox = tuple[float, float, float, float]
 _ACTIVE_PROCESS_LAYOUT_CONFIG: bool | None = None
 
@@ -93,14 +92,14 @@ class RawItem:
     uuid: str
     source_identity: str
     pymupdf_api: str
-    pymupdf_type: str  # native boxclass or native primitive (text, image, drawing_cluster, table)
-    extraction_mode: str  # native_layout | ocr_or_native_layout | native_pdf_text | native_image | native_vector_drawing | native_table_finder
+    pymupdf_type: str  # native boxclass or native primitive (text, image, drawing_cluster, table, table_cell)
+    extraction_mode: str
     ocr_requested: bool
     ocr_provenance: str  # "not_requested" | "requested_unverified_per_item" | "native_only_api"
     observed_bbox: BBox
     normalized_bbox: BBox
     api_sequence: int  # 1-based order local to this PyMuPDF API
-    geometry_content_fingerprint: str
+    geometry_content_fingerprint: str  # fuzzy matching hint only, never a unique identity
     text: str = ""
     raw_metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -115,6 +114,7 @@ class PageExtractionResult:
     image_occurrences: list[RawItem]
     drawing_clusters: list[RawItem]
     tables_found: list[RawItem]
+    table_cells: list[RawItem]
     diagnostics: list[ExtractionDiagnostic] = field(default_factory=list)
     counts: dict[str, int] = field(default_factory=dict)
     raw_streams: dict[str, Any] | None = None
@@ -135,6 +135,24 @@ class PageSpatialMap:
     geometry_validation: dict[str, Any]
 
 
+def _json_safe(obj: Any) -> Any:
+    """Convert PyMuPDF objects (e.g. Rect, Point, bytes) into JSON-serializable primitives."""
+    if obj is None or isinstance(obj, (bool, int, float, str)):
+        return obj
+    if isinstance(obj, dict):
+        return {str(k): _json_safe(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_json_safe(v) for v in obj]
+    if isinstance(obj, (bytes, bytearray)):
+        return obj.decode("utf-8", errors="replace")
+    if hasattr(obj, "__iter__"):
+        try:
+            return [_json_safe(v) for v in obj]
+        except Exception:
+            pass
+    return repr(obj)
+
+
 def compute_file_sha256(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as fh:
@@ -148,6 +166,7 @@ def make_geometry_content_fingerprint(
     bbox: BBox,
     text: str,
 ) -> str:
+    """Fuzzy matching hint only (16-hex SHA-256 of rounded bbox + text); never a unique identity."""
     norm_txt = " ".join(text.split())
     payload = f"{pymupdf_type}|{bbox[0]:.1f},{bbox[1]:.1f},{bbox[2]:.1f},{bbox[3]:.1f}|{norm_txt}"
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
@@ -159,9 +178,11 @@ def make_deterministic_ids(
     page_number: int,
     source_identity: str,
 ) -> tuple[str, str]:
-    obs_id = f"{document_version[:16]}:p{page_number}:{source_identity}"
-    namespaced_key = f"schema={SCHEMA_VERSION}|pymupdf={pymupdf_version}|{document_version}:p{page_number}:{source_identity}"
-    det_uuid = str(uuid.uuid5(uuid.NAMESPACE_URL, namespaced_key))
+    obs_id = (
+        f"schema={SCHEMA_VERSION}|pymupdf={pymupdf_version}|"
+        f"{document_version}:p{page_number}:{source_identity}"
+    )
+    det_uuid = str(uuid.uuid5(uuid.NAMESPACE_URL, obs_id))
     return obs_id, det_uuid
 
 
@@ -226,6 +247,9 @@ class PyMuPDFRawGridWrapper:
         grid_snap_tol: float = 6.0,
         table_snap_tol: float = 2.0,
         containment_eps: float = 1e-4,
+        association_iou_threshold: float = 0.35,
+        association_duplicate_iou_threshold: float = 0.75,
+        association_containment_threshold: float = 0.85,
     ) -> None:
         self.use_layout = use_layout
         self.use_ocr = use_ocr
@@ -233,6 +257,9 @@ class PyMuPDFRawGridWrapper:
         self.grid_snap_tol = grid_snap_tol
         self.table_snap_tol = table_snap_tol
         self.containment_eps = containment_eps
+        self.association_iou_threshold = association_iou_threshold
+        self.association_duplicate_iou_threshold = association_duplicate_iou_threshold
+        self.association_containment_threshold = association_containment_threshold
 
     @staticmethod
     def validate_selected_pages(pages: list[int] | None, total_pages: int) -> list[int]:
@@ -286,6 +313,7 @@ class PyMuPDFRawGridWrapper:
             "schema_layer": "extraction_manifest",
             "schema_version": SCHEMA_VERSION,
             "manifest_mode": "full_raw_archive" if self.include_raw_payloads else "normalized_observations",
+            "immutability_contract": "shallow_frozen_dataclasses_deep_copied_on_serialization",
             "run_id": run_id,
             "document_version": document_version,
             "source_pdf": str(pdf_path),
@@ -308,6 +336,11 @@ class PyMuPDFRawGridWrapper:
             "grid_snap_tol": self.grid_snap_tol,
             "table_snap_tol": self.table_snap_tol,
             "containment_eps": self.containment_eps,
+            "association_thresholds": {
+                "iou_threshold": self.association_iou_threshold,
+                "duplicate_iou_threshold": self.association_duplicate_iou_threshold,
+                "containment_threshold": self.association_containment_threshold,
+            },
             "pages": [asdict(ps) for ps in page_spatials],
         }
         return manifest, spatial_map
@@ -337,6 +370,15 @@ class PyMuPDFRawGridWrapper:
             pages_list = parsed.get("pages", [])
             by_page = {int(p.get("page_number", 1)) - 1: p for p in pages_list}
             total_boxes = sum(len(p.get("boxes", [])) for p in pages_list)
+            missing_pages = sorted(p + 1 for p in (set(selected) - set(by_page.keys())))
+            if missing_pages:
+                return by_page, ExtractionDiagnostic(
+                    operation="Document.to_json",
+                    status="partial",
+                    items_detected=total_boxes,
+                    partial_result=True,
+                    error=f"missing requested pages from Document.to_json(): {missing_pages}",
+                )
             return by_page, ExtractionDiagnostic(
                 operation="Document.to_json",
                 status="success",
@@ -373,12 +415,14 @@ class PyMuPDFRawGridWrapper:
                 b[3] / page_h if page_h else 0.0,
             )
 
-        # 1. PyMuPDF 2.2 Document.to_json() boxes
         to_json_items: list[RawItem] = []
+        all_table_cells: list[RawItem] = []
+        parent_cell_edges: list[ObservationEdge] = []
         table_grids: dict[str, dict[str, Any]] = {}
         to_json_mode = "ocr_or_native_layout" if self.use_ocr else "native_layout"
         to_json_ocr_prov = "requested_unverified_per_item" if self.use_ocr else "not_requested"
 
+        # 1. PyMuPDF 2.2 Document.to_json() boxes
         for b_idx, box in enumerate(to_json_page.get("boxes", [])):
             bbox: BBox = (
                 float(box["x0"]),
@@ -413,10 +457,15 @@ class PyMuPDFRawGridWrapper:
                 )
                 cells_2d = tbl.get("cells") or []
                 extract_2d = tbl.get("extract") or []
-                raw_cells, tbl_spatial, t_status, align_warn = self._extract_table_cells(
+                cell_items, tbl_spatial, t_status, align_warn, cell_stats = self._extract_table_cells(
                     cells_2d=cells_2d,
                     extract_2d=extract_2d,
                     table_bbox=tbl_bbox,
+                    parent_table_obs_id=obs_id,
+                    cell_api="Document.to_json.table_cell",
+                    extraction_mode=to_json_mode,
+                    ocr_requested=self.use_ocr,
+                    ocr_provenance=to_json_ocr_prov,
                     document_version=document_version,
                     pymupdf_version=pymupdf_version,
                     page_num=page_num,
@@ -431,17 +480,30 @@ class PyMuPDFRawGridWrapper:
                         ExtractionDiagnostic(
                             operation=f"Document.to_json.table:{src_id}",
                             status="fallback",
-                            items_detected=len(raw_cells),
+                            items_detected=len(cell_items),
                             partial_result=True,
                             error=align_warn,
                         )
                     )
+                all_table_cells.extend(cell_items)
+                parent_cell_edges.extend(
+                    self._build_parent_cell_edges(
+                        parent_obs_id=obs_id,
+                        parent_api="Document.to_json",
+                        parent_bbox=tbl_bbox,
+                        cell_items=cell_items,
+                        document_version=document_version,
+                        page_num=page_num,
+                        edge_offset=len(parent_cell_edges),
+                    )
+                )
                 table_meta = {
                     "table_row_count": tbl.get("row_count"),
                     "table_col_count": tbl.get("col_count"),
                     "table_text_status": t_status,
-                    "table_cells": raw_cells,
+                    "table_cell_observation_ids": [c.observation_id for c in cell_items],
                     "table_extract": extract_2d,
+                    **cell_stats,
                 }
                 table_grids[obs_id] = tbl_spatial
             else:
@@ -453,7 +515,7 @@ class PyMuPDFRawGridWrapper:
                 **table_meta,
             }
             if self.include_raw_payloads:
-                meta["raw_box_payload"] = box
+                meta["raw_box_payload"] = _json_safe(box)
 
             to_json_items.append(
                 RawItem(
@@ -498,7 +560,7 @@ class PyMuPDFRawGridWrapper:
                     "line_count": len(blk.get("lines", [])) if b_type == 0 else 0,
                 }
                 if self.include_raw_payloads:
-                    meta["raw_block_payload"] = blk
+                    meta["raw_block_payload"] = _json_safe(blk)
                 dict_items.append(
                     RawItem(
                         observation_id=obs_id,
@@ -584,7 +646,7 @@ class PyMuPDFRawGridWrapper:
                 )
             )
 
-        # 4a. page.get_drawings(extended=True) — isolated diagnostic
+        # 4a. page.get_drawings(extended=True)
         drawings: list[Any] = []
         get_drawings_ok = False
         try:
@@ -607,7 +669,7 @@ class PyMuPDFRawGridWrapper:
                 )
             )
 
-        # 4b. page.cluster_drawings() — isolated diagnostic
+        # 4b. page.cluster_drawings()
         cluster_items: list[RawItem] = []
         try:
             if get_drawings_ok:
@@ -687,10 +749,15 @@ class PyMuPDFRawGridWrapper:
                             error=extract_failed_err,
                         )
                     )
-                raw_cells, tbl_spatial, t_status, align_warn = self._extract_table_cells(
+                cell_items, tbl_spatial, t_status, align_warn, cell_stats = self._extract_table_cells(
                     cells_2d=cells_2d,
                     extract_2d=extract_2d,
                     table_bbox=bbox,
+                    parent_table_obs_id=obs_id,
+                    cell_api="page.find_tables.table_cell",
+                    extraction_mode="native_table_finder",
+                    ocr_requested=False,
+                    ocr_provenance="native_only_api",
                     document_version=document_version,
                     pymupdf_version=pymupdf_version,
                     page_num=page_num,
@@ -705,11 +772,23 @@ class PyMuPDFRawGridWrapper:
                         ExtractionDiagnostic(
                             operation=f"page.find_tables.align:{src_id}",
                             status="fallback",
-                            items_detected=len(raw_cells),
+                            items_detected=len(cell_items),
                             partial_result=True,
                             error=align_warn,
                         )
                     )
+                all_table_cells.extend(cell_items)
+                parent_cell_edges.extend(
+                    self._build_parent_cell_edges(
+                        parent_obs_id=obs_id,
+                        parent_api="page.find_tables",
+                        parent_bbox=bbox,
+                        cell_items=cell_items,
+                        document_version=document_version,
+                        page_num=page_num,
+                        edge_offset=len(parent_cell_edges),
+                    )
+                )
                 table_items.append(
                     RawItem(
                         observation_id=obs_id,
@@ -730,8 +809,9 @@ class PyMuPDFRawGridWrapper:
                             "row_count": getattr(tbl, "row_count", None),
                             "col_count": getattr(tbl, "col_count", None),
                             "table_text_status": t_status,
-                            "table_cells": raw_cells,
+                            "table_cell_observation_ids": [c.observation_id for c in cell_items],
                             "table_extract": extract_2d,
+                            **cell_stats,
                         },
                     )
                 )
@@ -755,15 +835,15 @@ class PyMuPDFRawGridWrapper:
                 )
             )
 
-        # Auxiliary streams (counts by default; full payloads if include_raw_payloads=True)
+        # Auxiliary streams
         text_trace_data, tt_count = self._safe_stream("page.get_texttrace", page.get_texttrace, diagnostics)
         bbox_log_data, bl_count = self._safe_stream(
             "page.get_bboxlog", lambda: page.get_bboxlog(layers=True), diagnostics
         )
 
-        # Derived Spatial Layer
+        # Derived Spatial Layer (all_items includes table_cells for cross-source graph)
         primary_items = to_json_items if to_json_items else (dict_items + image_items + cluster_items + table_items)
-        all_items = to_json_items + dict_items + image_items + cluster_items + table_items
+        all_items = to_json_items + dict_items + image_items + cluster_items + table_items + all_table_cells
         col_tracks, row_tracks, item_grid_positions, geom_validation = self._assign_grid_positions(
             primary_items,
             all_items,
@@ -772,13 +852,18 @@ class PyMuPDFRawGridWrapper:
             self.grid_snap_tol,
             self.containment_eps,
         )
-        obs_edges = self._build_observation_edges(
+        cross_edges = self._build_observation_edges(
             all_items=all_items,
             document_version=document_version,
             page_num=page_num,
             page_w=page_w,
             page_h=page_h,
+            iou_threshold=self.association_iou_threshold,
+            duplicate_iou_threshold=self.association_duplicate_iou_threshold,
+            containment_threshold=self.association_containment_threshold,
+            edge_offset=len(parent_cell_edges),
         )
+        obs_edges = parent_cell_edges + cross_edges
 
         failed_ops = sum(1 for d in diagnostics if d.status == "failed")
         partial_ops = sum(1 for d in diagnostics if d.status == "partial")
@@ -790,6 +875,7 @@ class PyMuPDFRawGridWrapper:
             "drawings_raw": len(drawings),
             "drawing_clusters": len(cluster_items),
             "find_tables": len(table_items),
+            "table_cells": len(all_table_cells),
             "text_trace": tt_count,
             "bbox_log": bl_count,
             "observation_edges": len(obs_edges),
@@ -802,9 +888,9 @@ class PyMuPDFRawGridWrapper:
         raw_streams = None
         if self.include_raw_payloads:
             raw_streams = {
-                "drawings_raw": drawings,
-                "text_trace": text_trace_data,
-                "bbox_log": bbox_log_data,
+                "drawings_raw": _json_safe(drawings),
+                "text_trace": _json_safe(text_trace_data),
+                "bbox_log": _json_safe(bbox_log_data),
             }
 
         extraction_result = PageExtractionResult(
@@ -816,6 +902,7 @@ class PyMuPDFRawGridWrapper:
             image_occurrences=image_items,
             drawing_clusters=cluster_items,
             tables_found=table_items,
+            table_cells=all_table_cells,
             diagnostics=diagnostics,
             counts=counts,
             raw_streams=raw_streams,
@@ -923,6 +1010,11 @@ class PyMuPDFRawGridWrapper:
         cells_2d: list[list[Any]],
         extract_2d: list[list[Any]],
         table_bbox: BBox,
+        parent_table_obs_id: str,
+        cell_api: str,
+        extraction_mode: str,
+        ocr_requested: bool,
+        ocr_provenance: str,
         document_version: str,
         pymupdf_version: str,
         page_num: int,
@@ -931,23 +1023,31 @@ class PyMuPDFRawGridWrapper:
         page_h: float,
         snap_tol: float,
         containment_eps: float,
-    ) -> tuple[list[dict[str, Any]], dict[str, Any], str, str | None]:
+    ) -> tuple[list[RawItem], dict[str, Any], str, str | None, dict[str, int]]:
         raw_cells: list[tuple[int, int, BBox, str]] = []
         align_warnings: list[str] = []
-        if extract_2d and len(extract_2d) != len(cells_2d):
+        has_extract = bool(extract_2d)
+
+        if has_extract and len(extract_2d) != len(cells_2d):
             align_warnings.append(f"extract row count ({len(extract_2d)}) != cells row count ({len(cells_2d)})")
 
         for r_idx, row in enumerate(cells_2d):
             if not isinstance(row, (list, tuple)):
                 continue
-            ext_row = extract_2d[r_idx] if r_idx < len(extract_2d) and isinstance(extract_2d[r_idx], (list, tuple)) else []
-            if ext_row and len(ext_row) != len(row):
-                align_warnings.append(f"row {r_idx}: extract cols ({len(ext_row)}) != cell cols ({len(row)})")
+            ext_row: list[Any] | tuple[Any, ...] | None = None
+            if has_extract:
+                if r_idx >= len(extract_2d) or not isinstance(extract_2d[r_idx], (list, tuple)):
+                    align_warnings.append(f"row {r_idx}: missing extraction row")
+                else:
+                    ext_row = extract_2d[r_idx]
+                    if len(ext_row) != len(row):
+                        align_warnings.append(f"row {r_idx}: extract cols ({len(ext_row)}) != cell cols ({len(row)})")
+
             for c_idx, rect in enumerate(row):
                 if rect is None or not isinstance(rect, (list, tuple)) or len(rect) != 4:
                     continue
                 cb: BBox = (float(rect[0]), float(rect[1]), float(rect[2]), float(rect[3]))
-                txt_raw = ext_row[c_idx] if c_idx < len(ext_row) else None
+                txt_raw = ext_row[c_idx] if (ext_row is not None and c_idx < len(ext_row)) else None
                 txt = str(txt_raw).strip() if txt_raw is not None else ""
                 raw_cells.append((r_idx, c_idx, cb, txt))
 
@@ -957,9 +1057,10 @@ class PyMuPDFRawGridWrapper:
                 {"col_tracks_pct": [100.0], "row_tracks_pct": [100.0], "cell_grid_positions": {}},
                 "no_cell_geometry",
                 "; ".join(align_warnings) if align_warnings else None,
+                {"non_empty_cell_count": 0, "empty_cell_count": 0},
             )
 
-        if not extract_2d:
+        if not has_extract:
             table_text_status = "geometry_only_text_unavailable"
             align_warnings.append("cell geometry present but extract_2d text array is empty")
         elif align_warnings:
@@ -978,32 +1079,48 @@ class PyMuPDFRawGridWrapper:
         col_tracks = [round((x_edges[i + 1] - x_edges[i]) / tw * 100.0, 2) for i in range(len(x_edges) - 1)]
         row_tracks = [round((y_edges[i + 1] - y_edges[i]) / th * 100.0, 2) for i in range(len(y_edges) - 1)]
 
-        cell_items: list[dict[str, Any]] = []
+        cell_items: list[RawItem] = []
         cell_grid_positions: dict[str, dict[str, Any]] = {}
-        for r_idx, c_idx, cb, txt in raw_cells:
+        non_empty = 0
+        for seq_idx, (r_idx, c_idx, cb, txt) in enumerate(raw_cells, start=1):
+            if txt:
+                non_empty += 1
             src_id = f"{source_prefix}:cell:{r_idx}:{c_idx}"
             obs_id, det_uuid = make_deterministic_ids(document_version, pymupdf_version, page_num, src_id)
             cell_items.append(
-                {
-                    "observation_id": obs_id,
-                    "uuid": det_uuid,
-                    "source_identity": src_id,
-                    "row_index": r_idx,
-                    "col_index": c_idx,
-                    "observed_bbox": cb,
-                    "normalized_bbox": (
+                RawItem(
+                    observation_id=obs_id,
+                    uuid=det_uuid,
+                    source_identity=src_id,
+                    pymupdf_api=cell_api,
+                    pymupdf_type="table_cell",
+                    extraction_mode=extraction_mode,
+                    ocr_requested=ocr_requested,
+                    ocr_provenance=ocr_provenance,
+                    observed_bbox=cb,
+                    normalized_bbox=(
                         cb[0] / page_w if page_w else 0.0,
                         cb[1] / page_h if page_h else 0.0,
                         cb[2] / page_w if page_w else 0.0,
                         cb[3] / page_h if page_h else 0.0,
                     ),
-                    "geometry_content_fingerprint": make_geometry_content_fingerprint("table_cell", cb, txt),
-                    "text": txt,
-                }
+                    api_sequence=seq_idx,
+                    geometry_content_fingerprint=make_geometry_content_fingerprint("table_cell", cb, txt),
+                    text=txt,
+                    raw_metadata={
+                        "parent_table_observation_id": parent_table_obs_id,
+                        "row_index": r_idx,
+                        "col_index": c_idx,
+                    },
+                )
             )
             gp = cls._make_grid_position(x_edges, y_edges, cb, containment_eps)
             cell_grid_positions[obs_id] = asdict(gp)
 
+        cell_stats = {
+            "non_empty_cell_count": non_empty,
+            "empty_cell_count": len(raw_cells) - non_empty,
+        }
         return (
             cell_items,
             {
@@ -1013,7 +1130,37 @@ class PyMuPDFRawGridWrapper:
             },
             table_text_status,
             align_msg,
+            cell_stats,
         )
+
+    @staticmethod
+    def _build_parent_cell_edges(
+        *,
+        parent_obs_id: str,
+        parent_api: str,
+        parent_bbox: BBox,
+        cell_items: list[RawItem],
+        document_version: str,
+        page_num: int,
+        edge_offset: int,
+    ) -> list[ObservationEdge]:
+        edges: list[ObservationEdge] = []
+        for idx, cell in enumerate(cell_items):
+            iou, parent_in_cell, cell_in_parent, _, _ = _bbox_metrics(parent_bbox, cell.observed_bbox)
+            edges.append(
+                ObservationEdge(
+                    edge_id=f"{document_version[:16]}:p{page_num}:edge:{edge_offset + idx}",
+                    source_observation_id=parent_obs_id,
+                    target_observation_id=cell.observation_id,
+                    source_api=parent_api,
+                    target_api=cell.pymupdf_api,
+                    relationship="contains",
+                    iou=round(iou, 4),
+                    source_in_target_ratio=round(parent_in_cell, 4),
+                    target_in_source_ratio=round(cell_in_parent, 4),
+                )
+            )
+        return edges
 
     @classmethod
     def _assign_grid_positions(
@@ -1066,9 +1213,10 @@ class PyMuPDFRawGridWrapper:
         page_num: int,
         page_w: float,
         page_h: float,
-        iou_threshold: float = 0.35,
-        duplicate_iou_threshold: float = 0.75,
-        containment_threshold: float = 0.85,
+        iou_threshold: float,
+        duplicate_iou_threshold: float,
+        containment_threshold: float,
+        edge_offset: int = 0,
     ) -> list[ObservationEdge]:
         """Spatial-hash-indexed pairwise cross-API associations (no transitive merging)."""
         n = len(all_items)
@@ -1089,7 +1237,7 @@ class PyMuPDFRawGridWrapper:
 
         seen_pairs: set[tuple[int, int]] = set()
         edges: list[ObservationEdge] = []
-        e_idx = 0
+        e_idx = edge_offset
 
         for idxs in buckets.values():
             if len(idxs) < 2:
@@ -1186,6 +1334,7 @@ def render_reconstructed_html(
                     items = all_obs
                     policy_note = "fallback all-API (to_json_boxes empty)"
 
+            cells_by_id = {c["observation_id"]: c for c in page.get("table_cells", [])}
             item_gps = sp["item_grid_positions"]
             table_grids = sp["table_grids"]
             cards: list[str] = []
@@ -1195,35 +1344,42 @@ def render_reconstructed_html(
                 gp = item_gps[obs_id]
                 ptype = it["pymupdf_type"]
                 meta = it.get("raw_metadata") or {}
-                table_cells = meta.get("table_cells") or []
+                cell_ids = meta.get("table_cell_observation_ids") or []
 
                 if ptype in {"picture", "image", "formula", "drawing_cluster"}:
-                    clip_name = f"p{p_num}_{it['source_identity'].replace(':', '_')}.png"
-                    clip_path = clips_dir / clip_name
-                    pix = pdf_page.get_pixmap(clip=pymupdf.Rect(*it["observed_bbox"]), dpi=144, alpha=False)
-                    pix.save(str(clip_path))
-                    rel_src = f"{clips_dir.name}/{clip_name}"
-                    body = f'<img class="visual-clip" src="{html.escape(rel_src)}" alt="{html.escape(ptype)}" />'
-                elif ptype == "table" and table_cells and obs_id in table_grids:
+                    bx0, by0, bx1, by1 = it["observed_bbox"]
+                    if bx1 > bx0 and by1 > by0:
+                        clip_name = f"p{p_num}_{it['source_identity'].replace(':', '_')}.png"
+                        clip_path = clips_dir / clip_name
+                        pix = pdf_page.get_pixmap(clip=pymupdf.Rect(*it["observed_bbox"]), dpi=144, alpha=False)
+                        pix.save(str(clip_path))
+                        rel_src = f"{clips_dir.name}/{clip_name}"
+                        body = f'<img class="visual-clip" src="{html.escape(rel_src)}" alt="{html.escape(ptype)}" />'
+                    else:
+                        body = f'<div class="content">[{html.escape(ptype)}: degenerate bbox]</div>'
+                elif ptype == "table" and cell_ids and obs_id in table_grids:
                     tg = table_grids[obs_id]
                     t_cols_css = " ".join(f"{w}fr" for w in (tg.get("col_tracks_pct") or [100.0]))
                     t_rows_css = " ".join("auto" for _ in (tg.get("row_tracks_pct") or [100.0]))
                     seen_bboxes: set[tuple[float, ...]] = set()
                     cell_divs: list[str] = []
-                    for cell in table_cells:
+                    for c_obs_id in cell_ids:
+                        cell = cells_by_id.get(c_obs_id)
+                        if not cell:
+                            continue
                         cb_key = tuple(round(v, 2) for v in cell["observed_bbox"])
                         if cb_key in seen_bboxes:
                             continue
                         seen_bboxes.add(cb_key)
-                        c_obs_id = cell["observation_id"]
+                        cmeta = cell.get("raw_metadata") or {}
                         cgp = tg["cell_grid_positions"][c_obs_id]
                         cell_text = html.escape(cell.get("text") or "")
                         cell_divs.append(
                             f'<div class="table-cell" '
                             f'data-observation-id="{html.escape(c_obs_id)}" '
                             f'data-uuid="{cell["uuid"]}" '
-                            f'data-row="{cell["row_index"]}" '
-                            f'data-col="{cell["col_index"]}" '
+                            f'data-row="{cmeta.get("row_index")}" '
+                            f'data-col="{cmeta.get("col_index")}" '
                             f'data-source="{html.escape(cell["source_identity"])}" '
                             f'style="grid-column: {cgp["grid_column"]}; grid-row: {cgp["grid_row"]};">'
                             f'{cell_text}</div>'
@@ -1239,6 +1395,7 @@ def render_reconstructed_html(
 
                 containment_ok = gp["containment_valid"]
                 grid_col_css = gp["grid_column"] if containment_ok else "1 / -1"
+                grid_row_css = gp["grid_row"] if containment_ok else "auto"
                 warn_cls = "" if containment_ok else " containment-invalid"
                 warn_tag = "" if containment_ok else " · [CONTAINMENT INVALID]"
 
@@ -1251,7 +1408,7 @@ def render_reconstructed_html(
                     f'data-pymupdf-type="{html.escape(ptype)}" '
                     f'data-source="{html.escape(it["source_identity"])}" '
                     f'data-containment-valid="{str(containment_ok).lower()}" '
-                    f'style="grid-column: {grid_col_css}; grid-row: {gp["grid_row"]};">'
+                    f'style="grid-column: {grid_col_css}; grid-row: {grid_row_css};">'
                     f'<span class="badge">#{it["api_sequence"]} · {html.escape(ptype)} · {html.escape(it["source_identity"])}{warn_tag}</span>'
                     f'{body}'
                     f'</div>'
@@ -1259,7 +1416,7 @@ def render_reconstructed_html(
 
             sections.append(
                 f'<section class="pdf-page" data-page="{p_num}">'
-                f'<h2>Page {p_num} ({len(items)} rendered · {policy_note} · {len(sp["observation_edges"])} cross-API edges)</h2>'
+                f'<h2>Page {p_num} ({len(items)} rendered · {policy_note} · {len(sp["observation_edges"])} edges)</h2>'
                 f'<div class="page-grid" style="grid-template-columns: {cols_css}; grid-template-rows: {rows_css};">'
                 + "\n".join(cards)
                 + "</div></section>"
@@ -1299,8 +1456,12 @@ def parse_pages(value: str, page_count: int) -> list[int]:
     selected: list[int] = []
     for token in value.split(","):
         token = token.strip()
+        if not token:
+            continue
         if "-" in token:
             first, last = map(int, token.split("-", 1))
+            if first > last:
+                raise ValueError(f"Invalid reversed page range '{token}' (start > end).")
             selected.extend(range(first - 1, last))
         else:
             selected.append(int(token) - 1)
