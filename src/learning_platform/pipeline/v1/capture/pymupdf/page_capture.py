@@ -1,0 +1,509 @@
+"""Isolated, serializable page observations captured from a live PyMuPDF session."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import math
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+import pymupdf
+
+from learning_platform.models.v1.document import (
+    NativeObjectRecord,
+    PageGeometry,
+    SourceAddress,
+    SpatialBounds,
+)
+from learning_platform.pipeline.v1.capture.contracts import (
+    CapturePageOutcome,
+    CaptureProfile,
+    CapturedFacetOutcome,
+    PageCaptureResult,
+    PageWorkItem,
+)
+from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import (
+    CapturedPage,
+    CapturedTextBlock,
+    CapturedTextSpan,
+)
+
+
+def _stable_address(
+    document_id: str,
+    page_number: int,
+    element_type: str,
+    *position: int,
+) -> SourceAddress:
+    native = tuple(position)
+    suffix = ".".join(str(item) for item in native) if native else "root"
+    return SourceAddress(
+        provider="pymupdf",
+        document_id=document_id,
+        page_number=page_number,
+        element_type=element_type,
+        native_position=native,
+        stable_id=f"pymupdf:{document_id}:{page_number}:{element_type}:{suffix}",
+    )
+
+
+def _finite_number(value: Any) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _box(value: Any) -> tuple[float, float, float, float] | None:
+    if value is None:
+        return None
+    try:
+        if all(hasattr(value, key) for key in ("x0", "y0", "x1", "y1")):
+            values = tuple(_finite_number(getattr(value, key)) for key in ("x0", "y0", "x1", "y1"))
+        else:
+            values = tuple(_finite_number(value[index]) for index in range(4))
+    except (TypeError, ValueError, IndexError, KeyError):
+        return None
+    if any(item is None for item in values):
+        return None
+    result = tuple(float(item) for item in values)
+    if result[2] < result[0] or result[3] < result[1]:
+        return None
+    return result
+
+
+def _spatial_bounds(value: Any) -> SpatialBounds | None:
+    box = _box(value)
+    if box is None:
+        return None
+    return SpatialBounds(x0=box[0], y0=box[1], x1=box[2], y1=box[3])
+
+
+def _json_safe(value: Any) -> Any:
+    if value is None or isinstance(value, (str, int, bool)):
+        return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, bytes):
+        return {"base64": base64.b64encode(value).decode("ascii")}
+    if isinstance(value, Mapping):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+        return [_json_safe(item) for item in value]
+    box = _box(value)
+    if box is not None:
+        return list(box)
+    if hasattr(value, "__iter__"):
+        try:
+            return [_json_safe(item) for item in value]
+        except TypeError:
+            pass
+    return {"unavailable_type": type(value).__name__}
+
+
+def _native_record(
+    *,
+    document_id: str,
+    page_number: int,
+    kind: str,
+    position: tuple[int, ...],
+    payload: dict[str, Any],
+    bounds: Any = None,
+) -> NativeObjectRecord:
+    return NativeObjectRecord(
+        kind=kind,
+        page_number=page_number,
+        source_address=_stable_address(document_id, page_number, kind, *position),
+        bounds=_spatial_bounds(bounds),
+        payload=payload,
+    )
+
+
+def _asset_record(payload: bytes, media_type: str | None) -> tuple[dict[str, Any], dict[str, Any]]:
+    digest = hashlib.sha256(payload).hexdigest()
+    return (
+        {
+            "sha256": digest,
+            "media_type": media_type,
+            "byte_size": len(payload),
+        },
+        {
+            "sha256": digest,
+            "media_type": media_type,
+            "byte_size": len(payload),
+            "base64": base64.b64encode(payload).decode("ascii"),
+        },
+    )
+
+
+class PyMuPDFPageCaptureWorker:
+    """Capture one page and return only Pydantic/JSON-compatible observations."""
+
+    def capture_page(
+        self,
+        document: Any,
+        work_item: PageWorkItem,
+        profile: CaptureProfile,
+    ) -> PageCaptureResult:
+        page_number = work_item.page_number
+        document_id = f"sha256:{work_item.source_sha256}"
+        facets: list[CapturedFacetOutcome] = []
+        failures: list[dict[str, Any]] = []
+        native_objects: list[NativeObjectRecord] = []
+        source_elements: list[SourceAddress] = []
+        assets: dict[str, dict[str, Any]] = {}
+        asset_payloads: dict[str, dict[str, Any]] = {}
+        raw_observations: dict[str, Any] = {}
+        text_blocks: list[CapturedTextBlock] = []
+
+        try:
+            page = document.load_page(work_item.page_index)
+            crop_box = _box(getattr(page, "cropbox", None))
+            media_box = _box(getattr(page, "mediabox", None))
+            page_rect = _box(getattr(page, "rect", None))
+            width = (crop_box[2] - crop_box[0]) if crop_box else (
+                page_rect[2] - page_rect[0] if page_rect else 0.0
+            )
+            height = (crop_box[3] - crop_box[1]) if crop_box else (
+                page_rect[3] - page_rect[1] if page_rect else 0.0
+            )
+            rotation = int(getattr(page, "rotation", 0) or 0) % 360
+            if width <= 0 or height <= 0:
+                raise ValueError("page geometry is unavailable or non-positive")
+            geometry = PageGeometry(
+                width=width,
+                height=height,
+                rotation=rotation,
+                coordinate_space="mupdf-top-left-y-down-unrotated",
+                media_box=media_box,
+                crop_box=crop_box,
+            )
+            page_address = _stable_address(document_id, page_number, "page")
+            facets.append(CapturedFacetOutcome(facet="geometry", status="observed"))
+            raw_observations["geometry"] = {
+                "page_rect_displayed": page_rect,
+                "media_box_pdf": media_box,
+                "crop_box_pdf": crop_box,
+                "rotation_degrees": rotation,
+                "text_coordinate_space": "mupdf-top-left-y-down-unrotated",
+            }
+
+            flags = 0
+            for flag_name in profile.text_flags:
+                flags |= int(getattr(pymupdf, flag_name))
+            try:
+                raw_text = page.get_text("rawdict", flags=flags, sort=profile.sort_text)
+                raw_observations["text_rawdict"] = _json_safe(raw_text)
+                blocks = raw_text.get("blocks", []) if isinstance(raw_text, Mapping) else []
+                for block_index, block in enumerate(blocks):
+                    if not isinstance(block, Mapping) or block.get("type", 0) != 0:
+                        continue
+                    block_address = _stable_address(
+                        document_id, page_number, "text_block", block_index
+                    )
+                    source_elements.append(block_address)
+                    spans: list[CapturedTextSpan] = []
+                    line_geometry: list[dict[str, Any]] = []
+                    for line_index, line in enumerate(block.get("lines", []) or []):
+                        line_geometry.append(
+                            {
+                                "line_index": line_index,
+                                "bounds": _json_safe(line.get("bbox")),
+                                "direction": _json_safe(line.get("dir")),
+                                "writing_mode": line.get("wmode"),
+                            }
+                        )
+                        for span_index, span in enumerate(line.get("spans", []) or []):
+                            chars = span.get("chars", []) or []
+                            text = str(span.get("text") or "".join(
+                                str(character.get("c") or "")
+                                for character in chars
+                                if isinstance(character, Mapping)
+                            ))
+                            span_address = _stable_address(
+                                document_id,
+                                page_number,
+                                "text_span",
+                                block_index,
+                                line_index,
+                                span_index,
+                            )
+                            source_elements.append(span_address)
+                            style = {
+                                key: _json_safe(value)
+                                for key, value in span.items()
+                                if key not in {"text", "chars", "bbox"}
+                            }
+                            spans.append(
+                                CapturedTextSpan(
+                                    source_address=span_address,
+                                    text=text,
+                                    bounds=_box(span.get("bbox")),
+                                    coordinate_space="mupdf-top-left-y-down-unrotated",
+                                    style=style,
+                                )
+                            )
+                    text_blocks.append(
+                        CapturedTextBlock(
+                            source_address=block_address,
+                            bounds=_box(block.get("bbox")),
+                            coordinate_space="mupdf-top-left-y-down-unrotated",
+                            spans=spans,
+                            line_geometry=line_geometry,
+                            native_block_type=int(block.get("type", 0)),
+                        )
+                    )
+                facets.append(
+                    CapturedFacetOutcome(
+                        facet="text",
+                        status="observed" if text_blocks else "checked_absent",
+                    )
+                )
+            except Exception as exc:
+                facets.append(
+                    CapturedFacetOutcome(facet="text", status="capture_failed", detail=type(exc).__name__)
+                )
+                failures.append({"facet": "text", "error": type(exc).__name__, "message": str(exc)})
+
+            try:
+                image_resources = list(page.get_images(full=True) or [])
+                resource_by_xref: dict[int, str] = {}
+                for resource_index, resource in enumerate(image_resources):
+                    xref = int(resource[0])
+                    try:
+                        extracted = document.extract_image(xref)
+                        image_bytes = extracted.get("image")
+                        if isinstance(image_bytes, bytes):
+                            reference, payload = _asset_record(
+                                image_bytes,
+                                f"image/{str(extracted.get('ext') or 'bin').lower()}",
+                            )
+                            assets[reference["sha256"]] = reference
+                            asset_payloads[reference["sha256"]] = payload
+                            resource_by_xref[xref] = reference["sha256"]
+                        else:
+                            resource_by_xref[xref] = ""
+                    except Exception as exc:
+                        failures.append(
+                            {"facet": "images", "resource_xref": xref, "error": type(exc).__name__}
+                        )
+                        resource_by_xref[xref] = ""
+                    native_objects.append(
+                        _native_record(
+                            document_id=document_id,
+                            page_number=page_number,
+                            kind="image_resource",
+                            position=(resource_index,),
+                            payload={
+                                "xref": xref,
+                                "resource": _json_safe(resource),
+                                "asset_sha256": resource_by_xref[xref] or None,
+                            },
+                        )
+                    )
+                image_occurrence_index = 0
+                for block_index, block in enumerate(blocks):
+                    if isinstance(block, Mapping) and block.get("type") == 1:
+                        image_bytes = block.get("image")
+                        asset_digest = None
+                        if isinstance(image_bytes, bytes):
+                            reference, payload = _asset_record(
+                                image_bytes,
+                                f"image/{str(block.get('ext') or 'bin').lower()}",
+                            )
+                            assets[reference["sha256"]] = reference
+                            asset_payloads[reference["sha256"]] = payload
+                            asset_digest = reference["sha256"]
+                        native_objects.append(
+                            _native_record(
+                                document_id=document_id,
+                                page_number=page_number,
+                                kind="image_occurrence",
+                                position=(image_occurrence_index,),
+                                payload={
+                                    "block_index": block_index,
+                                    "asset_sha256": asset_digest,
+                                    "width": block.get("width"),
+                                    "height": block.get("height"),
+                                    "transform": _json_safe(block.get("transform")),
+                                },
+                                bounds=block.get("bbox"),
+                            )
+                        )
+                        image_occurrence_index += 1
+                facets.append(
+                    CapturedFacetOutcome(
+                        facet="images",
+                        status="observed" if image_resources or image_occurrence_index else "checked_absent",
+                    )
+                )
+            except Exception as exc:
+                facets.append(
+                    CapturedFacetOutcome(facet="images", status="capture_failed", detail=type(exc).__name__)
+                )
+                failures.append({"facet": "images", "error": type(exc).__name__, "message": str(exc)})
+
+            try:
+                drawings = list(page.get_drawings() or [])
+                limit = profile.limits.max_drawings_per_page
+                for index, drawing in enumerate(drawings[:limit]):
+                    payload = _json_safe(drawing)
+                    native_objects.append(
+                        _native_record(
+                            document_id=document_id,
+                            page_number=page_number,
+                            kind="drawing",
+                            position=(index,),
+                            payload=payload if isinstance(payload, dict) else {"value": payload},
+                            bounds=drawing.get("rect") if isinstance(drawing, Mapping) else None,
+                        )
+                    )
+                status = "partial" if len(drawings) > limit else (
+                    "observed" if drawings else "checked_absent"
+                )
+                facets.append(CapturedFacetOutcome(facet="drawings", status=status))
+                if len(drawings) > limit:
+                    failures.append(
+                        {
+                            "facet": "drawings",
+                            "error": "resource_limit_exceeded",
+                            "observed": len(drawings),
+                            "limit": limit,
+                        }
+                    )
+            except Exception as exc:
+                facets.append(
+                    CapturedFacetOutcome(facet="drawings", status="capture_failed", detail=type(exc).__name__)
+                )
+                failures.append({"facet": "drawings", "error": type(exc).__name__, "message": str(exc)})
+
+            for facet, method_name, kind in (
+                ("links", "get_links", "link"),
+                ("annotations", "annots", "annotation"),
+                ("widgets", "widgets", "widget"),
+            ):
+                method = getattr(page, method_name, None)
+                if not callable(method):
+                    facets.append(CapturedFacetOutcome(facet=facet, status="unsupported"))
+                    continue
+                try:
+                    values = list(method() or [])
+                    for index, value in enumerate(values):
+                        if isinstance(value, Mapping):
+                            record = dict(value)
+                        else:
+                            record = {
+                                name: _json_safe(getattr(value, name))
+                                for name in (
+                                    "type", "xref", "rect", "info", "vertices", "colors",
+                                    "opacity", "flags", "field_name", "field_value",
+                                    "field_type", "field_flags",
+                                )
+                                if hasattr(value, name)
+                            }
+                        native_objects.append(
+                            _native_record(
+                                document_id=document_id,
+                                page_number=page_number,
+                                kind=kind,
+                                position=(index,),
+                                payload=record,
+                                bounds=record.get("rect"),
+                            )
+                        )
+                    facets.append(
+                        CapturedFacetOutcome(
+                            facet=facet,
+                            status="observed" if values else "checked_absent",
+                        )
+                    )
+                except Exception as exc:
+                    facets.append(
+                        CapturedFacetOutcome(facet=facet, status="capture_failed", detail=type(exc).__name__)
+                    )
+                    failures.append({"facet": facet, "error": type(exc).__name__, "message": str(exc)})
+
+            for facet, method_name in (("texttrace", "get_texttrace"), ("bboxlog", "get_bboxlog")):
+                method = getattr(page, method_name, None)
+                if not callable(method):
+                    facets.append(CapturedFacetOutcome(facet=facet, status="unsupported"))
+                    continue
+                try:
+                    values = list(method() or [])
+                    raw_observations[facet] = _json_safe(values)
+                    facets.append(
+                        CapturedFacetOutcome(
+                            facet=facet,
+                            status="observed" if values else "checked_absent",
+                        )
+                    )
+                except Exception as exc:
+                    facets.append(
+                        CapturedFacetOutcome(facet=facet, status="capture_failed", detail=type(exc).__name__)
+                    )
+                    failures.append({"facet": facet, "error": type(exc).__name__, "message": str(exc)})
+
+            for observation in native_objects:
+                source_elements.append(observation.source_address)
+
+            captured_page = CapturedPage(
+                page_number=page_number,
+                geometry=geometry,
+                source_address=page_address,
+                source_elements=source_elements,
+                text_blocks=text_blocks,
+                native_objects=native_objects,
+                outcome="captured",
+            )
+            raw_observations["asset_references"] = list(assets.values())
+            raw_observations["asset_payloads"] = list(asset_payloads.values())
+            raw_observations["provider_api_calls"] = list(profile.api_calls)
+            raw_observations["facets"] = [item.model_dump(mode="json") for item in facets]
+
+            required_failed = {
+                item.facet
+                for item in facets
+                if item.status in {"capture_failed", "unavailable", "unsupported"}
+            } & set(profile.required_facets)
+            if required_failed:
+                return PageCaptureResult(
+                    work_item=work_item,
+                    outcome=CapturePageOutcome(
+                        page_index=work_item.page_index,
+                        status="failed",
+                        reason=f"required capture facets failed: {', '.join(sorted(required_failed))}",
+                    ),
+                    raw_observations=raw_observations,
+                    facets=tuple(facets),
+                    asset_digests=tuple(sorted(assets)),
+                    failures=tuple(failures),
+                )
+
+            return PageCaptureResult(
+                work_item=work_item,
+                outcome=CapturePageOutcome(
+                    page_index=work_item.page_index,
+                    status="captured",
+                    extraction_id=work_item.work_id,
+                ),
+                mapper_page=captured_page.model_dump(mode="json"),
+                raw_observations=raw_observations,
+                facets=tuple(facets),
+                asset_digests=tuple(sorted(assets)),
+                failures=tuple(failures),
+            )
+        except Exception as exc:
+            return PageCaptureResult(
+                work_item=work_item,
+                outcome=CapturePageOutcome(
+                    page_index=work_item.page_index,
+                    status="failed",
+                    reason=f"{type(exc).__name__}: {exc}",
+                ),
+                raw_observations=raw_observations,
+                facets=tuple(facets),
+                asset_digests=tuple(sorted(assets)),
+                failures=tuple([*failures, {"error": type(exc).__name__, "message": str(exc)}]),
+            )
