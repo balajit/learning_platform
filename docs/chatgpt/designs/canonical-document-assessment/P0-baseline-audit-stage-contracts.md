@@ -191,16 +191,16 @@ These are the remaining issues this audit recommends bringing to an owner for ex
 
 ---
 
-## 8. Source-document inconsistencies to correct editorially
+## 8. Source-document inconsistencies and editorial corrections
 
-This audit found stale text inside the governing set. These are documentation consistency fixes, not architecture decisions to reopen:
+The following stale passages were identified in the governing set. These are documentation consistency fixes, not architecture decisions to reopen:
 
-1. **Part 14 decision-update paragraph:** its final sentence says canonical container/content composition remains open. README, Part 15's 2026-12-08 update, Part 16's update and the current V1 model say it is resolved. Replace that stale sentence with a reference to the resolved typed hierarchy.
-2. **Part 16 G9/G10:** Book-consumer mapping and production rollout/rollback gates conflict with the README/Part 15 scope updates. Mark them superseded/not applicable to V1 P0–P7, or rewrite the gate matrix to align with the stated scope.
-3. **Part 15 §11 proposed layout:** it still lists a `mapping/` location for the mapper while the actual V1 mapper is under `pipeline/v1/mapper/`; update the proposed tree/ownership note so it does not imply a second mapper package.
-4. **Part 17 §3:** the older "move-with-compatibility-re-exports" alternative conflicts with the authoritative no-compatibility-shim decision. Keep V1-owned recreation/adapter boundaries only; legacy modules remain untouched.
+1. **Part 14 decision-update paragraph — still needs correction:** its final sentence says canonical container/content composition remains open. README, Part 15's 2026-12-08 update, Part 16's update and the current V1 model say it is resolved. Replace that stale sentence with a reference to the resolved typed hierarchy.
+2. **Part 16 G9/G10 — still need correction:** Book-consumer mapping and production rollout/rollback gates conflict with the README/Part 15 scope updates. Mark them superseded/not applicable to V1 P0–P7, or rewrite the gate matrix to align with the stated scope.
+3. **Part 15 §11 mapper ownership/input — corrected:** the target tree now uses `mapper/` (matching the V1 mapper location), and the mapper consumes the exact typed observations from the sealed archive rather than a live `fitz.Document`. Capture owns PyMuPDF access/extraction; capture-to-A mapping fidelity is separately measured.
+4. **Part 17 §3 compatibility re-exports — corrected:** the older move-with-compatibility-re-exports alternative has been replaced with the approved V1-owned recreation/adapter boundary without compatibility re-exports or legacy-module edits.
 
-Parts 15–18 are updated alongside this audit to make the capture-to-A fidelity contract explicit. The remaining stale passages above are independent editorial cleanups and are not reopened by this change.
+Parts 15–18 and this audit have been updated together to make the capture-to-A fidelity contract explicit. The remaining editorial corrections are items 1 and 2; they are independent of the mapper/capture decision and are not reopened by this change.
 
 ---
 
