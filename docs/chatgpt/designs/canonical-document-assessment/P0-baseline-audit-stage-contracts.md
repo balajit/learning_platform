@@ -91,7 +91,7 @@ Part 18's distinction is binding:
 
 They are not interchangeable. Multiple observations may describe overlapping text; one resource may have many occurrences; multiple source atoms may form one canonical element; drawing/figure/table grouping may be many-to-many. Reconciliation is identity/lineage based, not count based. Each terminal unit receives exactly one terminal disposition under its declared family cardinality.
 
-The V1 implementation does not yet contain the source observation index, family inventory declarations, terminal accounting units or inventory reconciler. The legacy completeness implementation is reference material only. The eight coverage states in Part 18 (observed, absent, partial, failed, unsupported, unavailable, not applicable, not checked) must remain distinct.
+The V1 implementation does not yet contain the authoritative archive-derived source observation index, family inventory declarations, terminal accounting units or inventory reconciler. A separate lightweight `CanonicalDocument.page_element_inventory` tracks page-level source IDs, source types and pending/consumed construction status; it is not a substitute for the archive-derived inventory or terminal accounting. The legacy completeness implementation is reference material only. The eight coverage states in Part 18 (observed, absent, partial, failed, unsupported, unavailable, not applicable, not checked) must remain distinct.
 
 The Part 18 family matrix is the starting contract; exact terminal unit definitions/cardinalities are to be qualified by family in P2, not re-decided generically in P0.
 
