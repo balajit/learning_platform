@@ -122,7 +122,7 @@ Each content family owns its continuation logic:
 - footnotes/endnotes;
 - sidebars, examples, proofs and exercises.
 
-The global resolver coordinates candidates and records joins/splits. It does not apply generic adjacency rules. Preserve each page fragment, its geometry and source atoms; the composed canonical node binds all contributing fragments. A rejected join leaves separate nodes and an explicit unresolved relation.
+The global resolver coordinates candidates and records joins/splits. It does not apply generic adjacency rules. Preserve each page fragment, its geometry and source atoms; the composed canonical node binds all contributing fragments. A join creates a derived ID whose parent set contains every contributing fragment ID; a split creates distinct child IDs with stable discriminators. Later global transformations retain the complete page-local and document-wide lineage. A rejected join leaves separate nodes and an explicit unresolved relation.
 
 ## 8. Global reading order and hierarchy
 
@@ -141,7 +141,7 @@ Build scoped order sequences first. A document-wide total order is emitted only 
 
 Document-context construction of B:
 1. retain immutable baseline A, qualified specialist artifacts, page results and DocumentContext versions;
-2. allocate B element IDs deterministically from source identity, source addresses and qualified projection role (do not expose provider xrefs as global IDs);
+2. preserve A origin IDs for unchanged elements; for each changed, split, merged or newly composed B element, allocate a deterministic composite ID from the complete parent lineage, stage/operation version and stable output discriminator (do not expose provider xrefs as global IDs);
 3. construct or update B's ordered document roots and nested hierarchy through the shared builder;
 4. attach multi-page source bindings and transformation lineage;
 5. project native and inferred relationships to canonical endpoints;
@@ -159,7 +159,7 @@ Certification reports capture, preservation, projection, structural validation, 
 - chapter/unit boundary claims have evidence and alternatives;
 - TOC/index entries are not promoted to links without a resolved endpoint;
 - native outline/link targets preserve action kind, page label and coordinate view;
-- cross-page joins preserve fragment lineage and pass family-specific rules;
+- cross-page joins preserve every fragment's full lineage; split/join outputs have deterministic composite IDs and pass family-specific conservation/cardinality rules;
 - no relation points to a missing canonical node;
 - global order is not asserted from provider enumeration alone;
 - canonical roots, hierarchy and sequences validate;
