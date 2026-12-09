@@ -121,7 +121,7 @@ P0 must verify the proposed ownership and migration path against actual imports/
 | Integrity and qualification | `integrity/*`, `profiles/*` | Reconciliation, certification and document profiles |
 | Observability | `observability/*` | Stage events, metrics and failure classification |
 
-Existing code in `pipeline/document/extraction`, `pipeline/document/mapper`, `pipeline/document/completeness.py` and the current specialist modules is classified during P0 as reuse-in-place behind an adapter, move-with-compatibility-re-exports, refactor-behind-contract, or legacy-only. No duplicate active implementation is permitted.
+Existing code in `pipeline/document/extraction`, `pipeline/document/mapper`, `pipeline/document/completeness.py` and the current specialist modules is classified during P0 as reuse-in-place behind a V1-owned adapter, refactor-behind-contract, or legacy-only. Do not use compatibility re-exports or modify the legacy modules. No duplicate active implementation is permitted.
 
 Persistence is outside this tree. The application/service boundary uses the existing `infrastructure/persistence/models/*Row` and `infrastructure/persistence/repositories/*Repository` pattern. In particular, P0 must inspect `DocumentProcessingRunRow`, `DocumentProcessingRunArtifactRow`, `CanonicalSourceSnapshotRow`, `DocumentRepository` and `ProcessingRunRepository`. P6 may propose only the smallest additive change after proving the existing run/artifact/snapshot lifecycle is insufficient.
 
