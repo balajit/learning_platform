@@ -189,7 +189,7 @@ Ambiguity assessments and transformation records are derived artifacts. They ref
 
 A source observation is owned by the capture/archive contract. A domain claim is owned by the specialist that makes it. SD-20 owns how uncertainty is expressed, not the truth of the claim. SD-21 owns the fidelity/provenance invariants, not the source observation itself. SD-22 owns reconciliation/certification policy, not the interpretation of each content family.
 
-One observation may support multiple intermediate claims or candidate interpretations. That does not permit duplicate terminal ownership where the authoritative family inventory requires exactly one final disposition.
+One observation may support multiple intermediate claims or candidate interpretations. That does not permit duplicate terminal disposition where the authoritative family inventory requires exactly one disposition; that single disposition may reference multiple outputs when an explicit split and family-qualified conservation rule permit it.
 
 ### 4.4 No confidence laundering or completeness by consensus
 
