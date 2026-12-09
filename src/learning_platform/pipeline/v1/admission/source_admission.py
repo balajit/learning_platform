@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import stat
 import tempfile
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -99,9 +100,14 @@ def admit_source(
         normalized_expected = None
 
     directory = Path(staging_directory)
-    directory.mkdir(parents=True, exist_ok=True)
-    if not directory.is_dir():
-        raise SourceAdmissionError("staging_directory must be a directory")
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if directory.is_symlink() or not directory.is_dir():
+        raise SourceAdmissionError("staging_directory must be a private directory, not a symlink")
+    directory_mode = stat.S_IMODE(directory.stat().st_mode)
+    if directory_mode & 0o077:
+        raise SourceAdmissionError(
+            "staging_directory must be private (no group or other permissions)"
+        )
 
     original_filename, chunks = _source_chunks(source)
     descriptor, temporary_name = tempfile.mkstemp(prefix=".source-admission-", dir=directory)
