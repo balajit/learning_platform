@@ -683,47 +683,47 @@ The following are mandatory contract tests before production adoption.
 4. Split outputs receive distinct deterministic child IDs that retain the original ID and operation; merged outputs retain every parent lineage.
 5. Repeated stage transformations preserve the complete origin-to-output path, and Base64URL decoding reconstructs the canonical lineage DAG.
 6. Snapshot serialization/reload preserves all typed content, root ordering, child ordering, relationships and evidence references.
-5. Canonical schema version and extraction schema version are independently recorded.
-6. Binary assets are content-addressed and digest-verified; canonical JSON does not embed uncontrolled image payloads.
+7. Canonical schema version and extraction schema version are independently recorded.
+8. Binary assets are content-addressed and digest-verified; canonical JSON does not embed uncontrolled image payloads.
 
 ### Hierarchy and root
-7. Zero, one and multiple top-level content roots are valid when explicitly represented.
-8. Every node appears exactly once in the flat inventory and is reachable from exactly one top-level root.
-9. Parent/child links are reciprocal, single-parent and acyclic.
-10. Missing parents, orphan nodes, duplicate children, duplicate IDs and cycles fail validation.
-11. Root and sibling ordering is deterministic and independent of UUID values.
-12. The document container is not emitted as a source content node.
+9. Zero, one and multiple top-level content roots are valid when explicitly represented.
+10. Every node appears exactly once in the flat inventory and is reachable from exactly one top-level root.
+11. Parent/child links are reciprocal, single-parent and acyclic.
+12. Missing parents, orphan nodes, duplicate children, duplicate IDs and cycles fail validation.
+13. Root and sibling ordering is deterministic and independent of UUID values.
+14. The document container is not emitted as a source content node.
 
 ### Typed content
-13. Every node has exactly one valid discriminated ContentBlock.
-14. Nested list/table content preserves order, identity and provenance without flattening.
-15. Unsupported/unknown content retains evidence and an explicit disposition.
-16. Source-provided links/references preserve their source target information; no inferred or generated references are introduced.
-17. Figure caption relationships are consistent; image resource and occurrence identity are not conflated.
+15. Every node has exactly one valid discriminated ContentBlock.
+16. Nested list/table content preserves order, identity and provenance without flattening.
+17. Unsupported/unknown content retains evidence and an explicit disposition.
+18. Source-provided links/references preserve their source target information; no inferred or generated references are introduced.
+19. Figure caption relationships are consistent; image resource and occurrence identity are not conflated.
 
 ### Relationships and spatial data
-18. Hierarchy, reading order, semantic and spatial relationships validate independently.
-19. Reading-order sequences reject duplicate, missing and foreign node IDs.
-20. Semantic relationship kind, directionality and cardinality are enforced.
-21. Every spatial annotation declares its coordinate system, unit, origin, page/surface and transform context.
-22. Invalid or unknown coordinates are not silently defaulted to measured geometry.
+20. Hierarchy, reading order, semantic and spatial relationships validate independently.
+21. Reading-order sequences reject duplicate, missing and foreign node IDs.
+22. Semantic relationship kind, directionality and cardinality are enforced.
+23. Every spatial annotation declares its coordinate system, unit, origin, page/surface and transform context.
+24. Invalid or unknown coordinates are not silently defaulted to measured geometry.
 
 ### Evidence and certification
-23. Every required source atom has exactly one terminal disposition.
-24. Every represented source atom targets a node in the exact snapshot.
-25. Foreign, duplicate, missing or unaccounted source references block certification.
-26. Excluded outcomes require a named versioned policy.
-27. Unsupported, absent, unavailable, unresolved and failed remain distinct.
-28. Evidence/archive/asset digest mismatches block certification.
-29. A structurally valid tree with incomplete source reconciliation is not certified.
-30. Required failed or unresolved evidence blocks certification under the declared profile.
+25. Every required source atom has exactly one terminal disposition.
+26. Every represented source atom targets a node in the exact snapshot.
+27. Foreign, duplicate, missing or unaccounted source references block certification.
+28. Excluded outcomes require a named versioned policy.
+29. Unsupported, absent, unavailable, unresolved and failed remain distinct.
+30. Evidence/archive/asset digest mismatches block certification.
+31. A structurally valid tree with incomplete source reconciliation is not certified.
+32. Required failed or unresolved evidence blocks certification under the declared profile.
 
 ### Consumer and API behavior
-31. Book assembly receives all roots/nodes and preserves source disposition.
-32. No synthetic document container is mistaken for source content.
-33. Tree API projections expose all roots under the versioned contract.
-34. Image presence and total-node counts are computed across the entire document.
-35. Existing immutable snapshots and legacy API behavior remain unchanged until an approved migration.
+33. Book assembly receives all roots/nodes and preserves source disposition.
+34. No synthetic document container is mistaken for source content.
+35. Tree API projections expose all roots under the versioned contract.
+36. Image presence and total-node counts are computed across the entire document.
+37. Existing immutable snapshots and legacy API behavior remain unchanged until an approved migration.
 
 ## 16. Open decisions for adversarial design review
 
