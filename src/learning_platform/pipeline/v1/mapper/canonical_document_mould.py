@@ -22,6 +22,7 @@ class SealedCanonicalDocument:
     canonical_json: str
     sha256: str
     mapping_report_json: str
+    mapping_report_sha256: str
 
     def load_document(self) -> CanonicalDocument:
         """Return a fresh model graph; mutations cannot alter the sealed snapshot."""
@@ -31,7 +32,11 @@ class SealedCanonicalDocument:
         return BaselineMappingReport.model_validate_json(self.mapping_report_json)
 
     def verify(self) -> bool:
-        return hashlib.sha256(self.canonical_json.encode("utf-8")).hexdigest() == self.sha256
+        return (
+            hashlib.sha256(self.canonical_json.encode("utf-8")).hexdigest() == self.sha256
+            and hashlib.sha256(self.mapping_report_json.encode("utf-8")).hexdigest()
+            == self.mapping_report_sha256
+        )
 
 
 class CanonicalDocumentMould:
@@ -62,6 +67,7 @@ class CanonicalDocumentMould:
             canonical_json=canonical_json,
             sha256=hashlib.sha256(canonical_json.encode("utf-8")).hexdigest(),
             mapping_report_json=report_json,
+            mapping_report_sha256=hashlib.sha256(report_json.encode("utf-8")).hexdigest(),
         )
 
     def create_pipeline_document(self, capture: CaptureObservationDocument):
