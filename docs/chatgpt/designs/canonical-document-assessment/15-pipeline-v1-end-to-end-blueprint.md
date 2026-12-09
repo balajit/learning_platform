@@ -290,7 +290,7 @@ Do not infer pedagogical meaning from typography alone. "Definition", "Example",
 
 The V1 pipeline's owned implementation belongs under **`src/learning_platform/pipeline/v1/`**. Do not create a second `pdf/` root beneath it and do not place database persistence code inside the pipeline package. The V1 pipeline is a versioned application/domain workflow; PyMuPDF is one source adapter within it.
 
-The PyMuPDF-to-canonical mapper is V1 work and belongs in `pipeline/v1/mapper/`, not `pipeline/document/`. Its direct `fitz.Document` input is intentional: it creates the source-grounded baseline CanonicalDocument by projecting the observations PyMuPDF exposes into V1-owned elements, payloads and native-evidence records. It is the reference mould for specialized stage outputs, not a disposable adapter. The immutable capture archive remains the authoritative raw-evidence/asset record; P0/P1 must define how mapper observations and archive evidence share source identities and avoid inconsistent duplicate capture. Do not replace this direct mapping role with a mapper that only consumes a later specialized result.
+The direct PyMuPDF-observation-to-canonical mapper is V1 work and belongs in `pipeline/v1/mapper/`, not `pipeline/document/`. Its input is the exact typed observations in the sealed capture archive, not a live `fitz.Document`. Capture owns all PyMuPDF document access and extraction calls. The mapper projects the archive-backed observations into V1-owned elements, payloads and native-evidence records to create baseline A; it does not independently reopen the PDF or repeat extraction APIs. It is the reference mould for specialized stage outputs, not a disposable adapter. The immutable capture archive remains the authoritative raw-evidence/asset record. A separate capture-to-A mapping-fidelity report measures how each observation covered by the mapper contract is represented in A. Do not replace this direct mapping role with a mapper that only consumes a later specialized result.
 
 This is the target organization for V1-owned code. The names are proposed and must be reconciled with existing imports/tests during P0.
 
@@ -342,9 +342,9 @@ src/learning_platform/pipeline/
       family_inventory.py
       terminal_accounting_units.py
 
-    mapping/
+    mapper/
       __init__.py
-      pdfmapperpmp_to_cd_mapper.py # typed PyMuPDF source-to-canonical projection
+      pdfmapperpmp_to_cd_mapper.py # typed capture-observation-to-canonical projection
 
     normalization/
       __init__.py
