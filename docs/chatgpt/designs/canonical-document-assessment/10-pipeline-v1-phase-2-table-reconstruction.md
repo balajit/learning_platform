@@ -6,6 +6,9 @@
 **Solution inputs:** SD-10 Table Detection and Boundary Reconstruction; SD-11 Table Topology Reconstruction; SD-12 Table Cell Content Reconstruction  
 **Implementation authorization:** Not granted. This document does not start Phase 2 or modify production code.
 
+
+> **Cross-cutting identity rule:** Every canonical element entering baseline A receives an origin ID. Any meaningful family-specific transformation creates a new Base64URL composite ID carrying the complete lineage through all prior splits, joins, merges and other transformations. Split outputs require distinct stable child discriminators; merge outputs retain every parent lineage. Preserve the typed transformation records and source accounting rules. See Canonical Document Contract v1 §4.2.1 and Part 14 §6.5; family-specific designs must not define competing identity schemes.
+
 ---
 
 ## 1. Executive decision
