@@ -60,7 +60,7 @@ Each material claim includes:
 - alternatives and counter-evidence;
 - qualitative assessment and claim disposition;
 - unresolved/abstention/review reason;
-- canonical target refs when projected.
+- canonical target refs when projected; if the claim changes canonical content or structure, the affected output IDs and their complete parent lineage.
 
 Evidence classes distinguish direct source observation, structural/native source fact, visual/render evidence, derived observation, inferred relationship, external evidence and human review. A single PyMuPDF API projection is not independent corroboration of another projection derived from the same underlying provider call.
 
@@ -83,7 +83,7 @@ Evidence independence must be explicit enough to avoid confidence laundering: te
 - Generate bounded review packets only for material, actionable claims.
 - Review packets include crop/render references, source locators, alternatives, evidence summary, affected dependents and required decision.
 - Human review creates a new adjudication record; it does not rewrite the original machine claim.
-- A review outcome can trigger a new derived result version and reconciliation run.
+- A review outcome can trigger a new derived result version and reconciliation run. The new result receives derived element IDs linked to the prior result and the adjudication/repair operation; the prior IDs and artifacts remain immutable.
 
 ## 8. Quality gates
 
