@@ -548,3 +548,23 @@ SD-18 page context can be pulled forward when page specialists need region conte
 - Select fixtures and acceptance criteria for text-first integrated flow, followed by tables.
 
 **Approval rule:** this blueprint is an architectural target, not an implementation ticket. Each proposed contract and path must be confirmed against repository source and tests during P0.
+
+
+## 13. CanonicalDocumentMould: baseline and pipeline initialization
+
+The mapper is not fixed by its current implementation. The stable boundary is its versioned input/output contract. Capture is the only owner of PyMuPDF access and produces the sealed typed observation archive. The mapper consumes a serializable archive-backed observation view; it never opens the PDF or invokes PyMuPDF APIs.
+
+**CanonicalDocumentMould** invokes the established mapper and validates its output. It is used twice, independently, with the same sealed observation set and mapper contract:
+
+1. Create CanonicalDocument A, produce its mapping-fidelity report, validate it, and seal it.
+2. Create a distinct CanonicalDocument B from the same observations. B starts the specialist pipeline and may be transformed; A remains sealed and is the reconciliation reference.
+
+A and B are not created by sharing or copying mutable object graphs. The two mould invocations must produce equivalent initial canonical content, origin identities, source bindings and mapping-fidelity results, while retaining distinct artifact identities. B's later transformations derive new lineage-complete identities; they do not rewrite origin IDs or A.
+
+### Independent mapper execution and testing
+
+The mapper is a separately executable component. It accepts a versioned, serializable capture-observation input contract that can be supplied by (a) a production adapter reading the sealed archive or (b) deterministic fixture builders in unit tests. It does not require a live PyMuPDF document, pipeline orchestration, persistence, or a database. The fixture path exercises the same mapping implementation and schema validation as production; it is not a second mapper implementation.
+
+Required independent mapper tests cover: deterministic output for identical input and mapper version; stable origin IDs; source-reference preservation; typed element/page projection; explicit zero/one/many mapping dispositions; reverse observation-to-element and element-to-observation lookup; malformed/partial input outcomes; and independent object graphs for repeated mould invocations. Archive-adapter integration tests verify exact observation hand-off separately.
+
+The mould owns the lifecycle around mapper invocation: input validation, mapper version selection, output validation, mapping-fidelity report association, independent artifact identity, and A sealing. It does not perform semantic interpretation or specialist reconstruction.
