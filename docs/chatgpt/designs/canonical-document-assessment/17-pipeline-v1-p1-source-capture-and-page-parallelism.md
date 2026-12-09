@@ -5,7 +5,7 @@
 
 > **Decision update — 2026-12-09:** P1 belongs entirely to the new V1 implementation. Do not copy the existing capture/archive implementation wholesale or modify its legacy modules. Inspect them for proven ideas and recreate required behavior using V1-owned contracts. One immutable capture archive remains authoritative for raw captured source evidence and binary assets. The capture operation is the sole owner of PyMuPDF extraction calls. The direct mapper consumes the exact typed observations sealed in that archive; it must not independently reopen the PDF or repeat PyMuPDF extraction APIs. This makes A a measurable projection of one authoritative capture, rather than a second extraction run. The archive remains authoritative for observed facts; A is the direct-mapped baseline whose fidelity to the mapper-contract observations is independently reconciled. OCR is out of scope; scanned/image-only pages retain captured image/resource evidence and receive an explicit unavailable/unsupported text-extraction outcome. Parallelism is hybrid and stage-specific: keep stages sequential where coordination or PyMuPDF ownership makes that safer, and parallelize only measured independent work. Do not prescribe process-per-page as a universal rule. 
 
-**Status:** Detailed implementation design — gated on P0 approval  
+**Status:** P1 implementation in progress; P0 design/baseline phase complete  
 **Depends on:** Parts 14–16  
 **Primary existing code:** `pipeline/document/extraction/capture.py`, `extraction/models.py`, `extraction/archive.py`, `pipeline/document/runner.py`
 
@@ -25,25 +25,31 @@ P1 owns capture/archive correctness and the source identity/evidence hand-off to
 
 P1 should extend these contracts only when P0 identifies missing source facts. It must not create `ExtractionArchiveV2` solely to rename fields.
 
-## 3. Proposed target files
+## 3. V1 implementation paths
+
+The current P1 implementation is organized under these V1-owned paths:
 
 ```text
 pipeline/v1/admission/
   source_admission.py
   source_identity.py
   processing_limits.py
-pipeline/v1/capture/pymupdf/ and pipeline/v1/capture/
-  pymupdf_document_session.py
-  page_capture_worker.py
-  page_capture_coordinator.py
-  capture_archive_builder.py
-  capture_result_merger.py
-pipeline/v1/contracts/ and pipeline/v1/application/
-  page_work_item.py
-  capture_run_contract.py
+pipeline/v1/capture/
+  contracts.py
+  coordinator.py
+  merge.py
+  archive.py
+  pymupdf/
+    document_session.py
+    page_capture.py
+    profile.py
+pipeline/v1/mapper/
+  archive_adapter.py
+  pdfmapperpmp_to_cd_mapper.py
+  canonical_document_mould.py
 ```
 
-Existing capture/archive files remain authoritative candidates. The target V1 ownership is `pipeline/v1/capture/`; use the approved V1-owned recreation/adapter boundary without compatibility re-exports or legacy-module edits. Do not duplicate capture logic or leave two active archive writers.
+The capture coordinator is deliberately sequential in the current implementation. Parallel execution remains disabled until the P1 benchmark qualifies a safe and useful mode. These V1 modules own their contracts and behavior; do not duplicate capture logic or modify legacy modules.
 
 ## 4. Data flow
 
