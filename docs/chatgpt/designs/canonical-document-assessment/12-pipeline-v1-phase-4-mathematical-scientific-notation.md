@@ -5,6 +5,9 @@
 **Inputs:** SD-05 through SD-09; Pipeline V1 architecture (Part 09); Phase 2 table design (Part 10); Phase 3 figure/graphic design (Part 11)  
 **Scope:** Mathematical and scientific notation recognition, script positioning, expression geometry, inline prose interleaving, and display equation layout, including supported physics and chemistry notation.
 
+
+> **Cross-cutting identity rule:** Every canonical element entering baseline A receives an origin ID. Any meaningful family-specific transformation creates a new Base64URL composite ID carrying the complete lineage through all prior splits, joins, merges and other transformations. Split outputs require distinct stable child discriminators; merge outputs retain every parent lineage. Preserve the typed transformation records and source accounting rules. See Canonical Document Contract v1 §4.2.1 and Part 14 §6.5; family-specific designs must not define competing identity schemes.
+
 ---
 
 ## 1. Executive decision
