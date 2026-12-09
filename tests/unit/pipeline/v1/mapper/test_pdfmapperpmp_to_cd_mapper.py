@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import pytest
+from pydantic import ValidationError
 
 from learning_platform.models.v1.document import (
     CanonicalDocument,
@@ -94,6 +95,15 @@ def _capture(*, include_native: bool = True) -> CaptureObservationDocument:
             )
         ],
     )
+
+
+def test_page_source_inventory_must_include_typed_mapper_observations() -> None:
+    page = _capture().pages[0]
+    data = page.model_dump()
+    data["source_elements"] = [_address("drawing", 1, 0)]
+
+    with pytest.raises(ValidationError, match="must include every typed mapper observation"):
+        CapturedPage.model_validate(data)
 
 
 def test_mapper_is_independently_callable_without_pdf_or_pipeline_runtime() -> None:
