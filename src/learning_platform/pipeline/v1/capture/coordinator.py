@@ -18,11 +18,13 @@ from learning_platform.pipeline.v1.capture.contracts import (
     CaptureEvidence,
     CapturePageOutcome,
     CaptureProfile,
+    PageCaptureResult,
     build_page_work_items,
 )
 from learning_platform.pipeline.v1.capture.pymupdf.document_session import PyMuPDFDocumentSession
 from learning_platform.pipeline.v1.capture.pymupdf.page_capture import PyMuPDFPageCaptureWorker
 from learning_platform.pipeline.v1.capture.pymupdf.profile import pymupdf_runtime
+from learning_platform.pipeline.v1.capture.merge import merge_page_results
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,7 +63,7 @@ def capture_pdf_to_archive(
 
     with PyMuPDFDocumentSession(source, profile) as session:
         page_count = session.page_count
-        document_facts, document_native_objects = session.capture_document_facts()
+        document_facts, document_native_objects, document_facets = session.capture_document_facts()
         work_items = build_page_work_items(
             capture_identity=capture_identity,
             source_identity=source.identity,
@@ -71,17 +73,14 @@ def capture_pdf_to_archive(
         results = []
         for work_item in work_items:
             if cancellation is not None and cancellation.is_set():
-                results.append({
-                    "work_item": work_item,
-                    "outcome": CapturePageOutcome(
+                results.append(PageCaptureResult(
+                    work_item=work_item,
+                    outcome=CapturePageOutcome(
                         page_index=work_item.page_index,
                         status="unavailable",
                         reason="capture cancelled before page work began",
                     ),
-                    "mapper_page": None,
-                    "raw_observations": {},
-                    "failures": (),
-                })
+                ))
                 continue
 
             result = worker.capture_page(session.document, work_item, profile)
@@ -92,16 +91,7 @@ def capture_pdf_to_archive(
                 result = worker.capture_page(session.document, retry_item, profile)
             results.append(result)
 
-    ordered = sorted(
-        results,
-        key=lambda item: item["work_item"].page_index if isinstance(item, dict) else item.work_item.page_index,
-    )
-    indexes = [
-        item["work_item"].page_index if isinstance(item, dict) else item.work_item.page_index
-        for item in ordered
-    ]
-    if indexes != list(range(page_count)):
-        raise ValueError("page capture merge does not contain exactly one result per physical page")
+    ordered = merge_page_results(results, expected_page_count=page_count)
 
     page_outcomes: list[CapturePageOutcome] = []
     mapper_pages = []
@@ -111,12 +101,8 @@ def capture_pdf_to_archive(
     diagnostics: list[str] = []
 
     for result in ordered:
-        if isinstance(result, dict):
-            outcome, mapper_page = result["outcome"], result["mapper_page"]
-            raw, failures = result["raw_observations"], result["failures"]
-        else:
-            outcome, mapper_page = result.outcome, result.mapper_page
-            raw, failures = result.raw_observations, result.failures
+        outcome, mapper_page = result.outcome, result.mapper_page
+        raw, failures = result.raw_observations, result.failures
         page_outcomes.append(outcome)
         if mapper_page is not None:
             mapper_pages.append(mapper_page)
@@ -182,6 +168,7 @@ def capture_pdf_to_archive(
         asset_references=tuple(
             asset_references[key].model_dump(mode="json") for key in sorted(asset_references)
         ),
+        document_facets=document_facets,
     )
     estimated_storage = (
         sum(asset.reference.byte_size for asset in assets_by_digest.values())

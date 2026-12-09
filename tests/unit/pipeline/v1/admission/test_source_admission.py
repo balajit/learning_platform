@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from pydantic import ValidationError
@@ -90,6 +91,20 @@ def test_admission_reuses_identical_digest_copy_and_never_overwrites(tmp_path) -
 
     assert first.path == second.path
     assert first.path.read_bytes() == payload
+
+
+def test_concurrent_admission_of_same_source_publishes_one_verified_copy(tmp_path) -> None:
+    payload = b"same source under concurrent admission"
+
+    def admit():
+        return admit_source(payload, staging_directory=tmp_path, limits=_limits())
+
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        results = list(executor.map(lambda _: admit(), range(8)))
+
+    assert len({result.path for result in results}) == 1
+    assert results[0].path.read_bytes() == payload
+    assert results[0].path.stat().st_mode & 0o222 == 0
 
 
 def test_source_identity_capture_id_changes_with_profile_or_runtime() -> None:

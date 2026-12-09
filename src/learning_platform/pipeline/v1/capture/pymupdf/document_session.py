@@ -9,7 +9,10 @@ import pymupdf
 
 from learning_platform.models.v1.document import NativeObjectRecord, SourceAddress
 from learning_platform.pipeline.v1.admission.source_admission import AdmittedSource
-from learning_platform.pipeline.v1.capture.contracts import CaptureProfile
+from learning_platform.pipeline.v1.capture.contracts import (
+    CaptureProfile,
+    CapturedFacetOutcome,
+)
 
 
 class PyMuPDFDocumentSession:
@@ -55,9 +58,22 @@ class PyMuPDFDocumentSession:
     def source_name(self) -> str:
         return self._source.identity.original_filename or self._source.path.name
 
-    def capture_document_facts(self) -> tuple[dict[str, Any], tuple[NativeObjectRecord, ...]]:
+    def capture_document_facts(
+        self,
+    ) -> tuple[dict[str, Any], tuple[NativeObjectRecord, ...], tuple[CapturedFacetOutcome, ...]]:
         """Capture metadata and navigation as serializable document-level facts."""
-        metadata = dict(self.document.metadata or {})
+        facets: list[CapturedFacetOutcome] = []
+        try:
+            metadata = dict(self.document.metadata or {})
+            facets.append(CapturedFacetOutcome(
+                facet="metadata",
+                status="observed" if metadata else "checked_absent",
+            ))
+        except Exception as exc:
+            metadata = {}
+            facets.append(CapturedFacetOutcome(
+                facet="metadata", status="capture_failed", detail=type(exc).__name__
+            ))
         source = SourceAddress(
             provider="pymupdf",
             document_id=self.document_id,
@@ -78,6 +94,10 @@ class PyMuPDFDocumentSession:
         try:
             toc = self.document.get_toc(simple=True)
             observations["navigation"]["outline"] = toc
+            facets.append(CapturedFacetOutcome(
+                facet="navigation",
+                status="observed" if toc else "checked_absent",
+            ))
             native_objects.append(
                 NativeObjectRecord(
                     kind="document_outline",
@@ -94,17 +114,29 @@ class PyMuPDFDocumentSession:
             )
         except Exception as exc:  # provider facet failure remains explicit
             observations["navigation"]["outline_error"] = type(exc).__name__
+            facets.append(CapturedFacetOutcome(
+                facet="navigation", status="capture_failed", detail=type(exc).__name__
+            ))
 
         get_page_labels = getattr(self.document, "get_page_labels", None)
         if callable(get_page_labels):
             try:
-                observations["navigation"]["page_labels"] = get_page_labels()
+                labels = get_page_labels()
+                observations["navigation"]["page_labels"] = labels
+                facets.append(CapturedFacetOutcome(
+                    facet="page_labels",
+                    status="observed" if labels else "checked_absent",
+                ))
             except Exception as exc:
                 observations["navigation"]["page_labels_error"] = type(exc).__name__
+                facets.append(CapturedFacetOutcome(
+                    facet="page_labels", status="capture_failed", detail=type(exc).__name__
+                ))
         else:
             observations["navigation"]["page_labels_status"] = "unsupported"
+            facets.append(CapturedFacetOutcome(facet="page_labels", status="unsupported"))
 
-        return observations, tuple(native_objects)
+        return observations, tuple(native_objects), tuple(facets)
 
     def close(self) -> None:
         if self._document is not None:

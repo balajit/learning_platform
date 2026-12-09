@@ -159,6 +159,7 @@ class CaptureEvidence(BaseModel):
     document_observations: tuple[dict[str, Any], ...] = ()
     page_observations: tuple[dict[str, Any], ...] = ()
     asset_references: tuple[dict[str, Any], ...] = ()
+    document_facets: tuple[CapturedFacetOutcome, ...] = ()
 
 
 def build_page_work_items(

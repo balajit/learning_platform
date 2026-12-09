@@ -114,6 +114,21 @@ def test_archive_rejects_tampered_evidence_and_asset_bytes(tmp_path) -> None:
         load_capture_archive(destination)
 
 
+def test_archive_deduplicates_identical_asset_payloads() -> None:
+    binary = b"deduplicated"
+    digest = hashlib.sha256(binary).hexdigest()
+    reference = CaptureAssetReference(
+        sha256=digest,
+        relative_path=f"assets/{digest}",
+        byte_size=len(binary),
+        media_type="image/png",
+    )
+    asset = CaptureArchiveAsset(reference=reference, payload=binary)
+    archive = _archive(assets=(asset, asset))
+    assert len(archive.assets) == 1
+    assert len(archive.manifest.asset_references) == 1
+
+
 def test_archive_rejects_asset_path_traversal() -> None:
     digest = "a" * 64
     with pytest.raises(ValidationError):
