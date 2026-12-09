@@ -121,3 +121,33 @@ Use representative PDFs with stable expected source inventories; do not assert o
 P1 exits when one immutable archive can be created, reloaded and audited; the direct mapper creates deterministic A from that archive's exact typed observations without a second extraction pass; the capture-to-A mapping-fidelity report accounts for every observation in the declared mapper contract and supports lookup in both directions; archive observations and baseline source addresses reconcile; every page outcome is explicit; page work is bounded and deterministic; source identity and provider/config versions are stable; no live PyMuPDF objects escape worker boundaries.
 
 P1 does not classify headers/footers, detect chapters, build tables/figures/equations, resolve TOC links, or create CanonicalDocument nodes.
+
+
+## 10. U-03/U-04/U-05 implementation contracts
+
+### 10.1 Capture profile and PyMuPDF API/flag qualification (U-03)
+
+The capture profile must explicitly declare required, optional, unsupported and unavailable facets. It records exact PyMuPDF/MuPDF/Python versions, API calls, flags, sort settings, TextPage reuse policy, normalization policy and per-facet outcomes. The authoritative capture preserves unsorted native observations. Any geometrically sorted or text-normalized result is a separately labeled derived view.
+
+Candidate text flags for qualification:
+
+- TEXT_PRESERVE_WHITESPACE: qualify and enable if supported by the pinned runtime; retain original whitespace evidence.
+- TEXT_PRESERVE_LIGATURES: qualify and enable if supported; retain source ligature representation.
+- TEXT_PRESERVE_IMAGES: optional only as part of a text-page projection; it does not replace independent image resource and occurrence capture.
+- TEXT_DEHYPHENATE: do not apply to authoritative source text; it changes the observed text stream.
+- TEXT_INHIBIT_SPACES: do not apply to authoritative source text unless an explicitly separate diagnostic profile proves a need.
+- sort=True: never replace the unsorted observation. If captured, label it as a derived geometric ordering view.
+
+The exact flag availability, combinations and TextPage reuse behavior must be tested against the exact pinned PyMuPDF/MuPDF runtime. to_text, to_json and to_markdown, if captured, are derived API views with their own producer/API metadata, not substitutes for native typed observations. Image resources and occurrences, drawings/paint events, texttrace, bboxlog, fonts, annotations, widgets, links, page boxes and document navigation are separate capture facets with explicit outcomes. Do not assume a flag makes a facet complete.
+
+### 10.2 Resource/performance qualification (U-04)
+
+Benchmark sequential, thread and process execution with identical inputs/profile on text-heavy, image-heavy, vector-heavy, table-heavy and mixed documents. Vary worker count and page chunk size. Record CPU, wall time, throughput, peak RSS per worker and aggregate, temporary/archive disk, source/archive I/O, serialization time/bytes, image decoded bytes and pixel area, queue depth/backpressure, timeout/retry/crash counts and page failure rate. Use the results to set limits for PDF bytes, page count, page wall time, extracted text bytes, image dimensions/bytes/pixels, drawing count, worker RSS, aggregate RSS, workers, queue depth and temporary storage. Limits need documented safety headroom; no numerical budget or concurrency winner is assumed before the benchmark.
+
+### 10.3 CanonicalDocumentMould and A/B sealing (U-05)
+
+The mould calls the same mapper contract twice against the same sealed capture observations: first for A, then independently for B. Both invocations must yield equivalent initial content, origin IDs and mapping-fidelity reports. They must not share mutable nested objects. A is sealed immediately after validation; B is independently created and passed to the specialist pipeline. A's immutable serialized snapshot and digest are retained; B processing must not mutate A. The mould owns input/output validation, mapper version, artifact identity and sealing, but not PDF capture or specialist interpretation.
+
+### 10.4 Independent mapper test boundary
+
+The mapper accepts a versioned serializable capture-observation input, not a live PyMuPDF Document. Unit tests construct that input from deterministic fixtures and invoke the mapper directly, without PyMuPDF, the pipeline runner, persistence or a database. Production uses an archive adapter that supplies the exact same input contract from the sealed archive. Adapter integration tests verify archive fidelity; mapper unit tests verify projection and mapping fidelity independently. The current mapper's live-document API is a replaceable implementation detail and must be refactored, not preserved for compatibility.
