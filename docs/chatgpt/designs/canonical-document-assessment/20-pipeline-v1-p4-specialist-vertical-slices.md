@@ -22,7 +22,7 @@ For each family:
 2. define typed specialist input/output;
 3. identify page-local versus document-wide operations;
 4. define claims and alternatives;
-5. define transformation and source binding rules;
+5. define transformation and source binding rules, including deterministic origin/derived IDs, split-child discriminators and multi-parent merge lineage;
 6. implement specialist reconstruction;
 7. run domain-specific page gates;
 8. apply the specialist result to the single pipeline CanonicalDocument B through the shared builder;
@@ -115,7 +115,7 @@ Specialists contribute scoped intermediate artifacts to the one pipeline-produce
 - valid geometry and coordinate system;
 - typed structure and schema validation;
 - material claims carry evidence and uncertainty;
-- transformations retain exact input/output lineage;
+- transformations retain exact input/output lineage in both typed records and composite element IDs; split outputs are distinct and source-accounted, and merge outputs retain every parent;
 - local order is not misrepresented as global order;
 - the shared CanonicalDocument B graph invariants pass;
 - final B reconciles to baseline A across the declared specialist coverage;
@@ -133,7 +133,7 @@ For every family use:
 - page-boundary fixtures;
 - malformed or unsupported source constructs;
 - multi-worker determinism tests;
-- golden source-to-canonical lineage assertions;
+- golden source-to-canonical lineage assertions, including multi-stage split, merge and re-split paths;
 - Canonical serialization/reload tests.
 
 A golden test must assert source-baseline-to-specialist identity/ownership/relationships, not only rendered text similarity. Use metamorphic tests: page worker completion order should not change canonical output; adding a repeated header page should not convert body content to furniture; changing page labels should not change physical page identity.
