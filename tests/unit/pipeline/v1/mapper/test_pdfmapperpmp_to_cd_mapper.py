@@ -194,7 +194,9 @@ def test_mould_seals_document_and_report_and_creates_independent_working_b() -> 
     before_report = sealed_a.mapping_report_sha256
 
     working_b.document.page_element_inventory[0].elements[0].status = "consumed"
+    working_b.document.metadata.custom["mould_mutation"] = "B-only"
     working_b.mapping_report.reverse_lookup["mutated"] = ("source-ref",)
+    assert "mould_mutation" not in sealed_a.load_document().metadata.custom
     assert "mutated" not in sealed_a.load_mapping_report().reverse_lookup
     assert sealed_a.verify()
     assert sealed_a.sha256 == before_document
