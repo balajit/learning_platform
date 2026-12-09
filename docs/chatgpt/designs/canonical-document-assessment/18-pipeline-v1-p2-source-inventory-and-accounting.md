@@ -119,3 +119,12 @@ Build property-based tests for stable inventory generation, permutation invarian
 ## 10. Exit criteria
 
 P2 exits when the authoritative observation inventory can be rebuilt from the immutable archive, family-specific terminal units and cardinality are documented, and the existing completeness path can report exact identity-level outcomes without creating a second archive or second report system.
+
+
+## 9. Mapper origins and transformation lineage in terminal accounting
+
+The source observation inventory is created from the sealed capture archive, independently of the mapper. Every canonical element created by the baseline mapper receives a deterministic origin identity and is linked by the mapping-fidelity report to its supporting observation(s). Subsequent stages may split one element into multiple outputs, merge multiple parents into one output, or further transform prior outputs. Each output carries complete ancestry; merge lineage is multi-parent and operation order is retained.
+
+Terminal accounting remains defined by the family-specific terminal unit, not by the number of canonical elements. A split may produce multiple canonical outputs while the source terminal unit still receives one terminal disposition referencing all outputs and the transformation that partitions it. A merge may produce one output supported by multiple source terminal units; each source unit retains its own single terminal disposition pointing to that shared derived output. This prevents both false loss and double counting.
+
+The structured lineage records are authoritative for reconciliation. Encoded composite IDs provide deterministic identity and ancestry compactness; they do not replace source inventory, terminal dispositions, or transformation records.
