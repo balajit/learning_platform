@@ -147,9 +147,9 @@ Part 16 says P0 exits when the Parts 15/16 stage ownership is consistent; reposi
 | Page/document parallelism supported by pinned runtime decision | **Not yet evidenced** | Hybrid strategy and bounded resource policy are decided; actual thread/process choice needs pinned PyMuPDF/MuPDF benchmark evidence. |
 | Archetypes and first vertical slice selected | **Pass for P0** | Text flow/paragraphs first; tables first complex slice. Full independent adjudication/held-out corpus belongs to P7. |
 | Persistence ownership decided | **Pass for default policy** | Existing Row/Repository boundary; recompute intermediates; selected diagnostics opt-in and storage mechanism in P6. |
-| Unresolved decisions have owner and due phase | **Partial** | See §7; owners/phases are identified, but owner acceptance is still needed for the two P1 capture seams and runtime benchmark plan. |
+| Unresolved decisions have owner and due phase | **Partial** | See §7; identity/capture-profile details and the pinned-runtime benchmark still need owner acceptance. |
 
-**P0 is not yet demonstrably complete.** This is not because the architecture needs another approval round. It is because the audit has not yet frozen all typed hand-offs, resolved the mapper/capture evidence seam, documented the pinned-runtime benchmark plan, and mapped the required observability contract. The settled architectural decisions above are not being reopened.
+**P0 is not yet demonstrably complete.** This is not because the architecture needs another approval round. It is because the audit has not yet frozen all typed hand-offs, completed the remaining identity and capture-profile contracts, documented the pinned-runtime benchmark plan, and mapped the required observability contract. The settled architectural decisions above are not being reopened.
 
 ---
 
