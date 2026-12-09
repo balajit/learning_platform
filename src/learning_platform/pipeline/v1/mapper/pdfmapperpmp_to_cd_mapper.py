@@ -117,6 +117,7 @@ class CaptureObservationDocument(BaseModel):
     manifest_id: str = ""
     source_size: int = 0
     page_outcomes: list[dict[str, Any]] = Field(default_factory=list)
+    capture_status: str = "unknown"
     mapper_profile: str = "pymupdf-native-v1"
     metadata: dict[str, Any] = Field(default_factory=dict)
     expected_page_count: int = Field(ge=0)
@@ -334,9 +335,12 @@ class PdfMapperPmpToCdMapper:
             raise ValueError("capture page outcomes must account for every physical page")
         captured_count = sum(1 for item in outcomes if item["status"] == "captured")
         failed_count = sum(1 for item in outcomes if item["status"] == "failed")
-        extraction_status = "complete" if captured_count == capture.expected_page_count else (
+        inferred_status = "complete" if captured_count == capture.expected_page_count else (
             "failed" if captured_count == 0 else "partial"
         )
+        extraction_status = capture.capture_status if capture.capture_status in {
+            "complete", "partial", "failed"
+        } else inferred_status
         geometry_by_page = {item.page_number: item.geometry.model_dump(mode="json") for item in page_records}
         page_bindings = [
             ExtractionPageBinding(
