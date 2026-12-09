@@ -416,6 +416,21 @@ class PageRecord(BaseModel):
     source_address: SourceAddress
 
 
+class PageElementInventoryItem(BaseModel):
+    """Lightweight source-element entry used to track canonical construction."""
+
+    source_id: str = Field(min_length=1)
+    type: str = Field(min_length=1)
+    status: Literal["pending", "consumed"] = "pending"
+
+
+class PageElementInventory(BaseModel):
+    """Per-page source-element consumption inventory owned by CanonicalDocument."""
+
+    page_number: int = Field(ge=1)
+    elements: list[PageElementInventoryItem] = Field(default_factory=list)
+
+
 class NativeObjectRecord(BaseModel):
     """Inventory record for source facets not emitted as canonical elements."""
 
@@ -457,6 +472,7 @@ class CanonicalDocument(BaseModel):
     source: str = ""
     metadata: DocumentMetadata = Field(default_factory=DocumentMetadata)
     pages: list[PageRecord] = Field(default_factory=list)
+    page_element_inventory: list[PageElementInventory] = Field(default_factory=list)
     roots: list[UUID] = Field(default_factory=list)
     nodes: list[DocumentElement] = Field(default_factory=list)
     reading_order: ReadingOrder = Field(default_factory=ReadingOrder)
@@ -468,6 +484,24 @@ class CanonicalDocument(BaseModel):
         by_id = {element.id: element for element in self.nodes}
         if len(by_id) != len(self.nodes):
             raise ValueError("Canonical element IDs must be unique")
+
+        inventory_page_numbers = [page.page_number for page in self.page_element_inventory]
+        if len(set(inventory_page_numbers)) != len(inventory_page_numbers):
+            raise ValueError("Page element inventory page numbers must be unique")
+        known_page_numbers = {page.page_number for page in self.pages}
+        inventory_source_ids = [
+            item.source_id
+            for page_inventory in self.page_element_inventory
+            for item in page_inventory.elements
+        ]
+        if len(set(inventory_source_ids)) != len(inventory_source_ids):
+            raise ValueError("Page element inventory source IDs must be unique")
+        for page_inventory in self.page_element_inventory:
+            if page_inventory.page_number not in known_page_numbers:
+                raise ValueError(
+                    f"Page element inventory references unknown page "
+                    f"{page_inventory.page_number}"
+                )
 
         expected_roots = [element.id for element in self.nodes if element.parent_id is None]
         if set(self.roots) != set(expected_roots) or len(self.roots) != len(expected_roots):
