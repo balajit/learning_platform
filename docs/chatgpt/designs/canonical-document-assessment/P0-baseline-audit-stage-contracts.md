@@ -72,12 +72,13 @@ Verified gaps in current V1:
 
 - The mapper fallback document ID is derived from the source string, not SHA-256 of verified source bytes.
 - V1 `SourceAddress` has provider/document/page/element/native-position/stable-ID information but no explicit extraction ID/archive reference. Legacy `SourceReference` has an extraction ID; their identities are not interchangeable.
+- The current canonical mapper identity is source-address based, but the full origin-to-derived composite lineage identity (including deterministic split-child and multi-parent merge IDs) is not yet implemented.
 - The mapper does not populate the existing `ExtractionBinding` from an archive manifest.
 - The mapper re-queries PyMuPDF APIs through a live document rather than consuming the sealed archive's typed capture observations. This is a verified implementation gap against the clarified target contract.
 - Page-load failures become diagnostics; the canonical page inventory is not joined to an authoritative captured/failed/unavailable archive outcome.
 - Existing legacy capture calls rawdict, dict and words separately. The inspected capture does not persist all SD-required texttrace character/glyph evidence, bboxlog paint events, page font-resource/font-program evidence, or extended drawing clipping/group and non-path paint events. Mapper trace/paint summaries are not equivalent to full evidence capture.
 
-P1 must implement the Part 17 identity chain: exact verified source bytes; separate logical document, source content, run, archive, page extraction, source observation and canonical element identities; source-addressed page work; explicit per-page outcomes; immutable archive seal/reload; and traceable A-to-archive correspondence.
+P1 must implement the Part 17 identity chain: exact verified source bytes; separate logical document, source content, run, archive, page extraction, source observation and canonical element identities; deterministic origin IDs for every element in A; source-addressed page work; explicit per-page outcomes; immutable archive seal/reload; and traceable A-to-archive correspondence. Later stages must derive lineage-complete IDs for each transformed output.
 
 **Resolved target contract (not an open architecture choice):** The capture operation is the sole owner of PyMuPDF extraction. It seals one immutable archive containing the typed observations. The direct mapper consumes those exact archive-backed observations and produces A plus a mapping-fidelity report; it does not reopen the PDF or independently repeat PyMuPDF extraction calls. The source observation inventory is derived from the same archive. This establishes one authoritative observation set and makes capture-to-A mapping loss measurable. The current mapper's independent PyMuPDF API calls are a verified implementation gap to remove during P1, not an alternative design to preserve.
 
@@ -96,7 +97,7 @@ The Part 18 family matrix is the starting contract; exact terminal unit definiti
 
 ### 3.3 Claims, transformations and uncertainty — P3 / cross-cutting
 
-No V1 claim/alternative/assessment or transformation registry implementation exists yet. Part 14/SD-20/21/22 already decide the principles: claim-level evidence and alternatives, dependency-aware scope, qualitative assessment/abstention, exact input/output lineage, immutable source observations, identity-level reconciliation and profile-relative certification. Do not introduce a universal confidence scalar, correlated-API vote, second provenance graph or parallel completeness system.
+No V1 claim/alternative/assessment or transformation registry implementation exists yet. Part 14/SD-20/21/22 already decide the principles: claim-level evidence and alternatives, dependency-aware scope, qualitative assessment/abstention, exact input/output lineage, composite element IDs that retain every split/merge turn, immutable source observations, identity-level reconciliation and profile-relative certification. Do not introduce a universal confidence scalar, correlated-API vote, second provenance graph or parallel completeness system.
 
 ### 3.4 Specialists and canonical B — P4/P5
 
@@ -173,16 +174,17 @@ These are the remaining issues this audit recommends bringing to an owner for ex
 
 | ID | Unresolved issue | What must be decided/documented | Owner / due phase | Blocking effect |
 |---|---|---|---|---|
-| U-02 | **Identity field mapping** | Specify exact mapping and stable-ID inputs across logical document ID, verified-byte SHA-256, run ID, archive ID/evidence digest, page extraction ID, source ref, canonical element ID and stage artifact ID. Define physical page index and locator strength; populate/validate `ExtractionBinding`. | Contract owner / before P1 implementation | P1 blocker |
 | U-03 | **Capture-facet profile and PyMuPDF API use** | For each SD-required facet (texttrace chars/glyphs, bboxlog paint events, font resources/programs, extended drawings/clipping/groups/non-path paint, image/resource/occurrence details), decide required/optional/unsupported and coverage semantics against the pinned PyMuPDF/MuPDF version. Resolve explicit TextPage reuse/flags and whether `to_json`, `to_markdown`, `to_text` are captured as separately labeled derived interpretations. | Capture owner / P1 | P1 blocker for declared capture profile |
 | U-04 | **Pinned-runtime concurrency qualification** | Record exact PyMuPDF/MuPDF/Python versions and benchmark environment; compare isolated thread and process workers on representative text-, image-, drawing- and table-heavy PDFs; define bounded worker/queue/memory/asset budgets and deterministic merge acceptance. The architecture is hybrid; the runtime selection is not yet evidenced. | Runtime owner / P1 | P1 runtime policy |
 | U-05 | **Baseline A sealing mechanism** | Choose the concrete enforcement boundary (immutable serialized snapshot, defensive immutable view, frozen model graph or equivalent) and prove nested payloads cannot mutate after sealing. Preserve the already-settled rule that A is immutable. | Model/contract owner / P1 | P1 integrity blocker |
 | U-06 | **P0 observability contract** | Map Part 16 §2.6 required stage events/metrics to existing facilities or define the minimal V1-owned typed event/metric contract: latency, queue depth, retries, page failures, memory/asset bytes, gate outcomes, unresolved claims, inventory coverage, relationship resolution and snapshot publication. | Pipeline/application owner / P0 exit | P0 exit gap |
 
+**Resolved implementation direction — U-02 (element identity and transformation lineage):** Every element entering baseline A receives a deterministic origin ID. Each meaningful transformation at any later stage creates a new composite ID that carries the complete ancestry from the origin through every split, merge and subsequent operation. Split outputs have distinct stable child discriminators; merge outputs retain all parent lineages. The complete lineage DAG is canonically serialized and Base64URL-encoded (not replaced by a hash-only ID); structured transformation records remain available for query and validation. Run/process IDs remain provenance, not transformation identity inputs. The exact schema/serialization implementation and output-discriminator rules are P1/P0 contract implementation work, not an unresolved architecture choice.
+
 **Resolved implementation direction — U-01 (mapper ↔ capture):** A is mapped from the exact typed observations in the single sealed capture archive. Capture owns all PyMuPDF extraction calls; the mapper must not independently reopen the PDF or repeat extraction APIs. A is accompanied by a mapping-fidelity report that links each observation covered by the declared mapper contract to zero, one or multiple canonical elements and records explicit dispositions. The archive-derived source observation inventory remains separate. The implementation gap is to change the current mapper to consume archive-backed observations and to implement/test this mapping report. This is a P1 implementation requirement, not an owner decision.
 
 **Not unresolved / not requested for approval:**
-- Two CanonicalDocuments, one V1 model, dumb builder, immutable source evidence, capture-to-A mapping fidelity, direct B-to-A reconciliation, V1 isolation, OCR exclusion, deferred Book/migration, hybrid concurrency, and opt-in diagnostics are settled.
+- Two CanonicalDocuments, one V1 model, dumb builder, immutable source evidence, capture-to-A mapping fidelity, direct B-to-A reconciliation, lineage-complete element identity, V1 isolation, OCR exclusion, deferred Book/migration, hybrid concurrency, and opt-in diagnostics are settled.
 - The builder's minimal implementation is an assembly prerequisite for P4, not a reason to build it in P0.
 - P2's family matrix and identity-level accounting rules are established by Part 18. Exact family terminal-unit/cardinality qualification belongs to P2.
 - Text/paragraphs as the first integrated slice and tables as the first complex slice are already selected.
@@ -200,7 +202,7 @@ The following stale passages were identified in the governing set. These are doc
 3. **Part 15 §11 mapper ownership/input — corrected:** the target tree now uses `mapper/` (matching the V1 mapper location), and the mapper consumes the exact typed observations from the sealed archive rather than a live `fitz.Document`. Capture owns PyMuPDF access/extraction; capture-to-A mapping fidelity is separately measured.
 4. **Parts 16 §4 and 17 §3 compatibility re-exports — corrected:** the older move-with-compatibility-re-exports alternative has been removed. Both now specify V1-owned adapter/recreation boundaries without compatibility re-exports or legacy-module edits.
 
-Parts 15–18 and this audit have been updated together to make the capture-to-A fidelity contract explicit. The remaining editorial corrections are items 1 and 2; they are independent of the mapper/capture decision and are not reopened by this change.
+Parts 15–18 and this audit have been updated together to make the capture-to-A fidelity contract explicit. U-02 is now resolved as the lineage-complete identity contract; the implementation remains to be built and qualified. The remaining editorial corrections are items 1 and 2; they are independent of identity and mapper/capture decisions.
 
 ---
 
