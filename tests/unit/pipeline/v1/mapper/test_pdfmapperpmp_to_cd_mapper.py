@@ -12,6 +12,7 @@ from learning_platform.models.v1.document import (
     TextSegmentPayload,
 )
 from learning_platform.pipeline.v1.mapper import (
+    CanonicalDocumentMould,
     CaptureObservationDocument,
     CapturedPage,
     CapturedTextBlock,
@@ -155,3 +156,24 @@ def test_mapper_rejects_unsupported_capture_contract_version() -> None:
     capture = _capture().model_copy(update={"contract_version": "2.0"})
     with pytest.raises(ValueError, match="unsupported capture-observation contract"):
         map_capture_observations(capture)
+
+
+def test_mould_seals_a_and_creates_independent_working_b() -> None:
+    mould = CanonicalDocumentMould()
+    capture = _capture()
+    sealed_a = mould.create_sealed_baseline(capture)
+    working_b = mould.create_pipeline_document(capture)
+
+    assert sealed_a.verify()
+    a_document = sealed_a.load_document()
+    assert a_document.document_id == working_b.document.document_id
+    assert [node.id for node in a_document.nodes] == [node.id for node in working_b.document.nodes]
+    assert sealed_a.artifact_id
+    assert a_document is not working_b.document
+    assert a_document.nodes[0] is not working_b.document.nodes[0]
+
+    before = sealed_a.sha256
+    working_b.document.nodes[0].metadata["changed_in_b"] = True
+    reloaded_a = sealed_a.load_document()
+    assert "changed_in_b" not in reloaded_a.nodes[0].metadata
+    assert sealed_a.sha256 == before
