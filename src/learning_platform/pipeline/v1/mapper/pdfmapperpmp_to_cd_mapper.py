@@ -62,6 +62,7 @@ class CapturedPage(BaseModel):
     page_number: int = Field(ge=1)
     geometry: PageGeometry
     source_address: SourceAddress
+    source_elements: list[SourceAddress] = Field(default_factory=list)
     text_blocks: list[CapturedTextBlock] = Field(default_factory=list)
     native_objects: list[NativeObjectRecord] = Field(default_factory=list)
     outcome: str = "captured"
@@ -193,6 +194,8 @@ class PdfMapperPmpToCdMapper:
             page_inventory_items: list[PageElementInventoryItem] = []
 
             def add_inventory_item(source: SourceAddress) -> None:
+                if source.stable_id in inventory_by_source_id:
+                    return
                 item = PageElementInventoryItem(
                     source_id=source.stable_id,
                     type=source.element_type,
@@ -200,7 +203,10 @@ class PdfMapperPmpToCdMapper:
                 page_inventory_items.append(item)
                 inventory_by_source_id[source.stable_id] = item
 
-            add_inventory_item(page.source_address)
+            # The capture inventory is authoritative for page elements. Include
+            # any mapper-contract observations omitted by older fixture inputs.
+            for source in page.source_elements:
+                add_inventory_item(source)
             for source_block in page.text_blocks:
                 add_inventory_item(source_block.source_address)
                 for source_span in source_block.spans:
