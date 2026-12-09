@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from typing import Any
 from uuid import UUID, uuid5
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from learning_platform.models.v1.document import (
     CanonicalDocument,
@@ -66,6 +66,28 @@ class CapturedPage(BaseModel):
     text_blocks: list[CapturedTextBlock] = Field(default_factory=list)
     native_objects: list[NativeObjectRecord] = Field(default_factory=list)
     outcome: str = "captured"
+
+    @model_validator(mode="after")
+    def validate_source_elements(self) -> "CapturedPage":
+        declared_ids = [item.stable_id for item in self.source_elements]
+        if len(set(declared_ids)) != len(declared_ids):
+            raise ValueError("page source element IDs must be unique")
+        required_sources = [
+            source
+            for block in self.text_blocks
+            for source in (block.source_address, *(span.source_address for span in block.spans))
+        ] + [item.source_address for item in self.native_objects]
+        missing = sorted(
+            source.stable_id
+            for source in required_sources
+            if source.stable_id not in set(declared_ids)
+        )
+        if missing:
+            raise ValueError(
+                "page source_elements must include every typed mapper observation; "
+                f"missing: {', '.join(missing)}"
+            )
+        return self
 
 
 class CaptureObservationDocument(BaseModel):
