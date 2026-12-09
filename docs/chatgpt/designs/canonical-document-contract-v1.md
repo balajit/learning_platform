@@ -159,6 +159,18 @@ The capture layer owns every PyMuPDF API call. A test adapter may construct the 
 
 Sealing is a mould/output lifecycle boundary, not a special mapper mode. The mapper returns an independent mutable construction result; the mould validates it, creates the immutable snapshot/view and canonical digest, then exposes only the sealed A to comparison/diagnostic consumers. B receives a separate mould result. Deep immutability must cover nested payloads, metadata, lists and dictionaries; a shallow frozen outer model is insufficient. The canonical digest is verified before/after operations that claim not to modify A.
 
+## 0.4. CanonicalDocument-owned page element consumption inventory — 2026-12-09
+
+`CanonicalDocument` owns a lightweight `page_element_inventory` through composition. The inventory groups page-level source elements by page; each entry contains only:
+
+- `source_id` — exactly the corresponding `SourceAddress.stable_id`. It is not a new identity.
+- `type` — the source element type from the source address, not a semantic `ElementType` classification.
+- `status` — `pending` or `consumed`, indicating whether canonical construction has handled the source element.
+
+The mapper creates entries for page-level source elements present in its declared capture-observation input contract. It marks an entry `consumed` when that source element is handled during canonical construction, including when it is retained as a native observation or deliberately excluded. Entries not yet handled remain `pending`. Specialist processing may update the status as it consumes source elements.
+
+This is a construction-progress index, not a copy of source observations. It does not replace the authoritative archive-derived capture observation inventory, family-specific terminal accounting, or the mapper's mapping-fidelity report defined in Part 18. The full source evidence remains in the immutable capture archive. Individual canonical elements do not carry document or inventory references; the `CanonicalDocument` owns the inventory.
+
 ## 1. Purpose and governing direction
 
 This document defines the evolving V1 contract for the Learning Platform's canonical document representation. The authoritative 2026-12-08 decisions in §§0.1–0.2 supersede conflicting historical descriptions below. The PDF V1 contract produces one direct-mapped baseline (A) and one pipeline-produced specialized document (B), with evidence-aware B-to-A reconciliation. Downstream Book projection is outside the current scope.
