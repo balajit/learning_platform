@@ -156,8 +156,8 @@ P0 should avoid a generic plugin framework unless at least two real producers/co
 | P0-G6 quality semantics | stage gates and severity/failure scope explicit | warning silently treated as pass |
 | P0-G7 parallelism | worker isolation, bounded resources and deterministic merge defined | shared mutable PyMuPDF handles |
 | P0-G8 global context | furniture, page roles, units, TOC/link resolution have evidence rules | page-local guess presented as document truth |
-| P0-G9 consumer | canonical → Book mapping/loss contract specified | Book silently flattens required structures |
-| P0-G10 rollout | compatibility, versioning and rollback plan exists | destructive migration assumed |
+| P0-G9 consumer | **Superseded / OUT_OF_SCOPE for V1 P0–P7.** Book projection and application integration are explicitly deferred by the README and Part 15 scope decisions. | Do not add Book-consumer gates or projection code to V1. |
+| P0-G10 rollout | **Superseded / OUT_OF_SCOPE for V1 P0–P7.** Production migration, rollout and rollback are deferred until a separately authorized integration phase. | Do not add production rollout/migration work to V1. |
 
 ## 7. Deliverables and exit criteria
 
@@ -171,6 +171,8 @@ P0 is complete only when:
 - document archetype/fixture corpus and first vertical-slice candidate are selected;
 - persistence ownership for page results, claims and context is decided;
 - unresolved decisions have an owner and due phase.
+
+**Scope clarification:** P0-G9 and P0-G10 are retained here only as historical gate identifiers. They are not active P0 exit criteria for this V1 effort; the later README/Part 15 scope decisions supersede them.
 
 No production code, model migrations, API changes, or behavior changes are included in P0.
 
