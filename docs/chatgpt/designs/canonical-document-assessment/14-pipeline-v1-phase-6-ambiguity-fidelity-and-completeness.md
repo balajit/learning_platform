@@ -404,8 +404,8 @@ A transformation is a meaningful, auditable change from captured evidence to der
 Each meaningful transformation records:
 - transformation identity and type/reason;
 - algorithm and version;
-- exact input evidence references;
-- exact output value/derived evidence/canonical target;
+- exact input evidence references and parent element IDs;
+- exact output value/derived evidence/canonical target IDs and stable output discriminators;
 - relevant parameter/configuration digest;
 - order and source location implications;
 - diagnostics and claim assessment where relevant.
@@ -418,7 +418,7 @@ Examples include Unicode normalization, ligature expansion, whitespace insertion
 
 Every source-backed canonical node has a typed binding to the exact evidence archive and source references that support it. Many distinct source atoms may support one canonical node. Under the current v1 ownership contract, each terminal text source atom has exactly one final disposition and a represented atom resolves to one or more canonical target nodes when an explicit split transformation and family-qualified accounting rule permit it.
 
-A source observation may participate in multiple intermediate hypotheses. That does not authorize duplicate terminal ownership. A split must identify non-overlapping source ranges/portions (or another family-qualified partition), account for the complete source atom, and prevent accidental duplication or loss. A merge records every contributing parent. If output duplication is intentional rather than a partition, the transformation must declare that semantics explicitly and the accounting contract must prevent double-counting the source atom.
+A source observation may participate in multiple intermediate hypotheses. That does not authorize duplicate terminal disposition. A split must identify non-overlapping source ranges/portions (or another family-qualified partition), account for the complete source atom, and prevent accidental duplication or loss. A merge records every contributing parent. If output duplication is intentional rather than a partition, the transformation must declare that semantics explicitly and the accounting contract must prevent double-counting the source atom.
 
 Non-text families have their own inventory and cardinality contracts. Do not apply text-atom cardinality to image resources, image occurrences, drawings, links, annotations, widgets, table topology or page/facet coverage.
 
