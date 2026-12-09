@@ -12,6 +12,7 @@ from learning_platform.models.v1.document import (
     GraphicPayload,
     ImagePayload,
     ListPayload,
+    PageElementInventoryItem,
     ReadingOrder,
     TableCellPayload,
     TableOfContentsPayload,
@@ -44,6 +45,15 @@ def _document(elements: list[DocumentElement], roots: list[DocumentElement]) -> 
         nodes=elements,
         reading_order=ReadingOrder(root_ids=root_ids),
     )
+
+
+def test_page_element_inventory_items_default_to_pending() -> None:
+    item = PageElementInventoryItem(
+        source_id="pymupdf:doc-123:1:text_span:0.0.0",
+        type="text_span",
+    )
+
+    assert item.status == "pending"
 
 
 def test_table_cell_can_own_heterogeneous_block_content() -> None:
