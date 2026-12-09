@@ -1,8 +1,9 @@
 # P0 — Repository Baseline Audit and Exit Review
 
 **Status:** Repository baseline reviewed against the governing Pipeline V1 design. This document is an audit/cross-reference and P0 exit assessment; it does not replace Parts 14–18 or create a second architecture.  
-**Branch:** `feat/dev_canonical_model_impl`  
-**Audit baseline:** `7f9aa264b33f2f9aca6ccd6fbd25826470df9e8e` (P0 audit commit before this revision)  
+**Branch:** `feat/dev_canonical_model_impl_p1`  
+**Pre-P1 baseline:** `f0defbb9836c1b67eeca1e611383a04771100a2f`  
+**Implementation reviewed through:** `281837d32bd577810185654bd9966affebb15048`  
 **Audit date:** 2026-12-09  
 **Scope:** Repository facts and P0 readiness for the PDF-to-CanonicalDocument V1 pipeline.  
 **Governing documents:** `README.md`, Parts 14–18, and the existing Canonical Document Contract v1. Solution designs SD-01–SD-23 provide family-specific requirements.
@@ -35,9 +36,9 @@ These are source-derived decisions, not recommendations newly introduced by this
 | Area | Verified source | Actual current capability | Gap against Parts 15–18 |
 |---|---|---|---|
 | Canonical contract | `src/learning_platform/models/v1/document.py` | Typed element hierarchy/payload union, roots and child ownership, page/native-object records, source addresses, order sequences, extraction binding vocabulary and graph validation | Binding is not populated by mapper; object graph is mutable by default; page capture outcomes are not bound from an archive |
-| Direct mapper | `src/learning_platform/pipeline/v1/mapper/pdfmapperpmp_to_cd_mapper.py` | Pure projection from versioned `CaptureObservationDocument` input into CanonicalDocument plus `BaselineMappingReport`; deterministic source-address-based origin UUIDs; no PyMuPDF dependency; emits the document-owned page-element consumption inventory from explicit source addresses | Production archive adapter is not yet implemented; the observation input contract currently covers captured page geometry, text blocks/spans, native observation records and an explicit per-page source-element address list; full capture-facet mapping and complete Base64URL transformation lineage remain follow-on work |
-| V1 tests | `tests/unit/models/v1/test_document.py`; `tests/unit/pipeline/v1/mapper/test_pdfmapperpmp_to_cd_mapper.py` | Model invariants and mapper behavior | No end-to-end V1 capture/archive/mapper/inventory integration proof |
-| V1 package | `src/learning_platform/pipeline/v1/` | Mapper input contract, pure mapper, mapping report, and `CanonicalDocumentMould` with serialized/digest-sealed A | No production V1 archive adapter/capture coordinator, authoritative archive-derived source inventory, stage executor, claims, page result, specialists, document context, B assembly, reconciliation or certification |
+| Direct mapper | `src/learning_platform/pipeline/v1/mapper/pdfmapperpmp_to_cd_mapper.py`; `mapper/archive_adapter.py` | Pure projection from versioned `CaptureObservationDocument` into CanonicalDocument plus `BaselineMappingReport`; deterministic source-address-based origin UUIDs; no PyMuPDF dependency; `ArchiveToMapperAdapter` verifies the sealed archive and supplies its stored mapper input; page outcomes and extraction binding are populated | Mapper-contract observations have explicit forward dispositions and reverse lookup; text blocks/spans and raw native facets remain unsupported by the P1 mapping contract rather than being semantically classified; full family inventory/accounting belongs to P2 and transformation lineage is implemented by later specialist phases |
+| V1 tests | `tests/unit/models/v1/test_document.py`; `tests/unit/pipeline/v1/admission/`; `tests/unit/pipeline/v1/`; `tests/unit/pipeline/v1/mapper/` | Model, admission, capture contracts, archive/reload, adapter, merge, mapper and A/B mould tests; `test_pymupdf_capture.py` includes representative-PDF and mixed-geometry integration cases | Tests are authored but have not been executed in this session; no GitHub Actions run/status is recorded for the reviewed branch head |
+| V1 package | `src/learning_platform/pipeline/v1/admission/`, `capture/`, `capture/pymupdf/`, `mapper/` | Verified-byte source admission and identity; explicit processing limits; pinned PyMuPDF profile/runtime; document session; sequential page capture; deterministic merge; immutable content-addressed archive; archive-to-mapper adapter; pure mapper; sealed A and independent B mould | P1 has no parallel capture path yet; page-time and several memory/temporary-storage limits are detected after provider allocation rather than enforced as hard bounds; worker/aggregate RSS and queue budgets are not actively measured; performance qualification remains outstanding. P2–P7 stages are intentionally not implemented in P1 |
 
 The mapper preserves provider block order as source order, does not claim it is verified reading order, and retains table candidates unresolved rather than projecting duplicate table text. Those are correct baseline behaviors; they are not specialist reconstruction.
 
@@ -68,19 +69,25 @@ The run stores source/input digests and archive/provenance references; the canon
 
 ### 3.1 Admission, identity, capture and baseline A — P1
 
-Verified gaps in current V1:
+**Implemented on this branch:**
 
-- The mapper fallback document ID is derived from the source string, not SHA-256 of verified source bytes.
-- V1 `SourceAddress` has provider/document/page/element/native-position/stable-ID information but no explicit extraction ID/archive reference. Legacy `SourceReference` has an extraction ID; their identities are not interchangeable.
-- The mapper currently derives origin UUIDs from stable source addresses. The full Base64URL origin/derived composite lineage contract (including deterministic split-child and multi-parent merge IDs) is not yet implemented in the V1 element ID model.
-- The mapper does not populate the existing `ExtractionBinding` from an archive manifest.
-- The mapper re-queries PyMuPDF APIs through a live document rather than consuming the sealed archive's typed capture observations. This is a verified implementation gap against the clarified target contract.
-- Page-load failures become diagnostics; the canonical page inventory is not joined to an authoritative captured/failed/unavailable archive outcome.
-- Existing legacy capture calls rawdict, dict and words separately. The inspected capture does not persist all SD-required texttrace character/glyph evidence, bboxlog paint events, page font-resource/font-program evidence, or extended drawing clipping/group and non-path paint events. Mapper trace/paint summaries are not equivalent to full evidence capture.
+- `admit_source` copies the exact bytes read into a content-addressed, owner-only staging directory, enforces `max_source_bytes`, checks an optional expected SHA-256 and publishes the source copy without overwriting an existing digest path.
+- `SourceIdentity.capture_identity` binds the source digest/size to archive schema, profile ID/version, full profile configuration and exact Python/PyMuPDF/MuPDF versions. `CaptureManifest` recomputes and validates that identity during archive verification.
+- The PyMuPDF profile declares API calls, text flags, sorting/normalization policy, required/optional/unsupported facets and explicit resource limits. The current execution mode is sequential; parallel execution is not enabled before measurement.
+- `PageWorkItem` uses zero-based physical page indexes; the document session captures metadata/navigation and the page worker returns serializable observations without exposing live PyMuPDF objects.
+- The coordinator records one outcome per physical page, merges deterministically, externalizes content-addressed image assets and seals an immutable archive. Reload verifies evidence and asset digests.
+- `ArchiveToMapperAdapter` verifies the archive and supplies the stored versioned mapper input. The pure mapper creates A's source-grounded metadata/page representation and a mapping-fidelity report; it does not import PyMuPDF or reopen the source.
+- `CanonicalDocumentMould` independently invokes the mapper for sealed A and working B. Tests cover repeatability, mapping dispositions, archive identity, reverse lookup and nested A/B independence.
 
-P1 must implement the Part 17 identity chain: exact verified source bytes; separate logical document, source content, run, archive, page extraction, source observation and canonical element identities; deterministic origin IDs for every element in A; source-addressed page work; explicit per-page outcomes; immutable archive seal/reload; and traceable A-to-archive correspondence. Later stages must derive lineage-complete IDs for each transformed output.
+**Remaining P1 qualification gaps:**
 
-**Resolved target contract (not an open architecture choice):** The capture operation is the sole owner of PyMuPDF extraction. It seals one immutable archive containing the typed observations. The direct mapper consumes those exact archive-backed observations and produces A plus a mapping-fidelity report; it does not reopen the PDF or independently repeat PyMuPDF extraction calls. The source observation inventory is derived from the same archive. This establishes one authoritative observation set and makes capture-to-A mapping loss measurable. The current mapper's independent PyMuPDF API calls are a verified implementation gap to remove during P1, not an alternative design to preserve.
+- The profile checks the presence of required text flags, but exact API/flag behavior still needs execution against the pinned runtime and representative fixtures.
+- `max_page_seconds` is checked after page work returns, so it is a deadline detector rather than a hard interrupt. Text/image/drawing budgets can also be checked after PyMuPDF has materialized provider data; worker/aggregate RSS limits and queue depth are not actively enforced by the sequential coordinator.
+- The benchmark harness exists, but no sequential/thread/process benchmark has been run. Numeric resource budgets and a concurrency choice therefore remain unqualified.
+- Capture-facet coverage is limited to the declared P1 profile; full source-family inventories and terminal accounting are P2, not part of the canonical page-element construction inventory.
+- Tests are authored, including an 18-page representative PDF workflow, but execution evidence is still pending.
+
+**Resolved target contract (not an open architecture choice):** The capture operation is the sole owner of PyMuPDF extraction. It seals one immutable archive containing typed mapper observations and raw capture evidence. The direct mapper consumes the exact mapper input stored in that archive and produces A plus a mapping-fidelity report; it does not reopen the PDF or independently repeat PyMuPDF extraction calls. The authoritative source observation inventory is derived from the same archive in P2. The lightweight `CanonicalDocument.page_element_inventory` remains only a construction-progress view.
 
 ### 3.2 Observation inventory and terminal accounting — P2
 
