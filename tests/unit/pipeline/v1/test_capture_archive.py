@@ -149,6 +149,27 @@ def test_archive_rejects_tampered_evidence_and_asset_bytes(tmp_path) -> None:
         load_capture_archive(destination)
 
 
+def test_archive_rejects_tampered_asset_bytes_after_reload(tmp_path) -> None:
+    binary = b"original image bytes"
+    digest = hashlib.sha256(binary).hexdigest()
+    reference = CaptureAssetReference(
+        sha256=digest,
+        relative_path=f"assets/{digest}",
+        byte_size=len(binary),
+        media_type="image/png",
+    )
+    archive = _archive(assets=(CaptureArchiveAsset(reference=reference, payload=binary),))
+    destination = tmp_path / "capture-with-image"
+    archive.write(destination)
+
+    asset_path = destination / reference.relative_path
+    asset_path.chmod(0o600)
+    asset_path.write_bytes(b"tampered image bytes")
+
+    with pytest.raises(ValueError, match="asset digest"):
+        load_capture_archive(destination)
+
+
 def test_archive_deduplicates_identical_asset_payloads() -> None:
     binary = b"deduplicated"
     digest = hashlib.sha256(binary).hexdigest()
