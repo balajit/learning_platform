@@ -87,8 +87,12 @@ def public_api(obj: Any) -> dict[str, Any]:
             member = getattr(obj, name)
             if callable(member):
                 result[name] = signature(obj, name)
-            else:
+            elif isinstance(member, (str, int, float, bool, type(None), bytes, dict, list, tuple)):
                 result[name] = {"status": "PROPERTY", "value": safe(member)}
+            else:
+                # Avoid recursively walking linked PyMuPDF objects such as
+                # Page.parent -> Document -> pages -> Page.
+                result[name] = {"status": "PROPERTY", "type": type(member).__name__}
         except Exception as exc:
             result[name] = {"status": "ACCESS_FAILED", "error": f"{type(exc).__name__}: {exc}"}
     return result
@@ -143,7 +147,6 @@ def page_probe(page: Any, profile: str) -> dict[str, Any]:
         )
 
     # TextPage-independent APIs and their output are kept distinct.
-    result["text"]["text_page"] = probe(lambda: page.get_textpage())
     result["text"]["search_api_signature"] = signature(page, "search_for")
 
     # Resource inventories and displayed occurrences are not interchangeable.
