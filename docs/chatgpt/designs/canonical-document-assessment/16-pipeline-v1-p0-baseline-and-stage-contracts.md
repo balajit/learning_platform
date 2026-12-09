@@ -86,6 +86,8 @@ Decide whether page results/context/claims are persisted as immutable run artifa
 
 Specify structured events and metrics for stage latency, queue depth, retries, page failures, memory/asset bytes, gate outcomes, unresolved claims, inventory coverage, relationship resolution and snapshot publication.
 
+**Minimal observability contract decision:** use Python standard-library structured logging with stable key/value fields supplied by each stage; do not add a telemetry backend or a generic observability service in V1. Each stage emits start, completion and failure events with stage ID/version, run or capture identity, outcome, elapsed time and a stable failure code; page-scoped events also identify the physical page index. Stage-owned typed results expose the counters and measurements meaningful to that stage (capture attempts, page/facet outcomes, bytes, queue and memory measurements; later claim, inventory, gate and relationship outcomes). The application boundary records canonical snapshot selection/publication. Metrics remain stage-result/operational evidence, not a second persisted artifact hierarchy. This contract is extended by each phase only when its measurements become available; no speculative fields are added to unrelated stages.
+
 ## 3. Required design artifacts
 
 | Artifact | Must contain | Exit reviewer |
