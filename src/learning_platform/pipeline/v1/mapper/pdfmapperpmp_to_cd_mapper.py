@@ -14,6 +14,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from learning_platform.models.v1.document import (
     CanonicalDocument,
     DocumentElement,
+    ExtractionBinding,
+    ExtractionCompleteness,
+    ExtractionPageBinding,
     DocumentMetadata,
     ElementType,
     NativeObjectRecord,
@@ -111,6 +114,9 @@ class CaptureObservationDocument(BaseModel):
     source: str = ""
     source_sha256: str
     archive_id: str
+    manifest_id: str = ""
+    source_size: int = 0
+    page_outcomes: list[dict[str, Any]] = Field(default_factory=list)
     mapper_profile: str = "pymupdf-native-v1"
     metadata: dict[str, Any] = Field(default_factory=dict)
     expected_page_count: int = Field(ge=0)
@@ -188,16 +194,23 @@ class PdfMapperPmpToCdMapper:
     mapper_version = "1.0"
 
     def map_document(self, capture: CaptureObservationDocument) -> BaselineMappingResult:
+        """Project only source facts with a direct, non-semantic canonical equivalent.
+
+        Raw text blocks/spans remain explicit unsupported observations here: turning a
+        provider block into a paragraph would classify content before the specialist
+        pipeline has established text flow and semantic structure.
+        """
         if capture.contract_version != "1.0":
             raise ValueError(f"unsupported capture-observation contract: {capture.contract_version}")
         if not capture.document_id or not capture.source_sha256 or not capture.archive_id:
             raise ValueError("document_id, source_sha256 and archive_id are required")
+        if len(capture.source_sha256) != 64 or any(ch not in "0123456789abcdef" for ch in capture.source_sha256.lower()):
+            raise ValueError("source_sha256 must be a 64-character hexadecimal digest")
         if len(capture.pages) > capture.expected_page_count:
             raise ValueError("captured page count exceeds expected page count")
 
         elements: list[DocumentElement] = []
         page_records: list[PageRecord] = []
-        page_sequences: list[OrderSequence] = []
         mappings: dict[str, ObservationMapping] = {}
         reverse: dict[str, list[str]] = {}
         inventory_by_source_id: dict[str, PageElementInventoryItem] = {}
@@ -205,142 +218,165 @@ class PdfMapperPmpToCdMapper:
         native = list(capture.document_native_objects)
         diagnostics = list(capture.diagnostics)
 
-        def record(source: SourceAddress, disposition: str, targets: list[UUID], reason: str | None = None) -> None:
+        def record(
+            source: SourceAddress,
+            disposition: str,
+            targets: list[UUID] | None = None,
+            reason: str | None = None,
+        ) -> None:
+            target_ids = targets or []
+            if source.stable_id in mappings:
+                raise ValueError(f"duplicate capture observation identity: {source.stable_id}")
             inventory_item = inventory_by_source_id.get(source.stable_id)
-            if inventory_item is not None:
+            if inventory_item is not None and disposition in {
+                "mapped", "retained_as_native_observation"
+            }:
                 inventory_item.status = "consumed"
             mappings[source.stable_id] = ObservationMapping(
                 source_reference_id=source.stable_id,
                 disposition=disposition,
-                canonical_element_ids=tuple(targets),
+                canonical_element_ids=tuple(target_ids),
                 reason=reason,
             )
-            for target in targets:
+            for target in target_ids:
                 reverse.setdefault(str(target), []).append(source.stable_id)
 
         for page in sorted(capture.pages, key=lambda item: item.page_number):
+            if page.page_number > capture.expected_page_count:
+                raise ValueError(f"page {page.page_number} exceeds expected_page_count")
+            if page.geometry.width <= 0 or page.geometry.height <= 0:
+                diagnostics.append(f"page {page.page_number} has invalid non-positive geometry")
             page_records.append(PageRecord(
                 page_number=page.page_number,
                 geometry=page.geometry,
                 source_address=page.source_address,
             ))
-            page_inventory_items: list[PageElementInventoryItem] = []
 
+            page_inventory_items: list[PageElementInventoryItem] = []
             page_source_ids: set[str] = set()
 
             def add_inventory_item(source: SourceAddress) -> None:
                 if source.stable_id in page_source_ids:
                     return
                 if source.stable_id in inventory_by_source_id:
-                    raise ValueError(
-                        f"duplicate page element source ID: {source.stable_id}"
-                    )
-                item = PageElementInventoryItem(
-                    source_id=source.stable_id,
-                    type=source.element_type,
-                )
+                    raise ValueError(f"duplicate page element source ID: {source.stable_id}")
+                item = PageElementInventoryItem(source_id=source.stable_id, type=source.element_type)
                 page_inventory_items.append(item)
                 inventory_by_source_id[source.stable_id] = item
                 page_source_ids.add(source.stable_id)
 
-            # The capture inventory is authoritative for page elements. Include
-            # any mapper-contract observations omitted by older fixture inputs.
             for source in page.source_elements:
                 add_inventory_item(source)
-            for source_block in page.text_blocks:
-                add_inventory_item(source_block.source_address)
-                for source_span in source_block.spans:
-                    add_inventory_item(source_span.source_address)
-            for source_native_object in page.native_objects:
-                add_inventory_item(source_native_object.source_address)
+            for block in page.text_blocks:
+                add_inventory_item(block.source_address)
+                for span in block.spans:
+                    add_inventory_item(span.source_address)
+            for item in page.native_objects:
+                add_inventory_item(item.source_address)
 
             page_element_inventories.append(PageElementInventory(
-                page_number=page.page_number,
-                elements=page_inventory_items,
+                page_number=page.page_number, elements=page_inventory_items,
             ))
             record(page.source_address, "mapped", [], "page geometry is represented by PageRecord")
-            page_roots: list[UUID] = []
-            for block_index, block in enumerate(page.text_blocks):
-                block_id = _stable_uuid(block.source_address)
-                child_ids: list[UUID] = []
-                children: list[DocumentElement] = []
-                for span_index, span in enumerate(block.spans):
-                    if not span.text:
-                        record(span.source_address, "intentionally_excluded", [], "empty captured span")
-                        continue
-                    span_id = _stable_uuid(span.source_address)
-                    children.append(DocumentElement(
-                        id=span_id,
-                        type=ElementType.TEXT_SEGMENT,
-                        parent_id=block_id,
-                        payload=TextSegmentPayload(text=span.text, style=dict(span.style)),
-                        page_number=page.page_number,
-                        sequence=len(elements) + len(children) + 1,
-                        bounds=_bounds(span.bounds),
-                        source_addresses=[span.source_address],
-                        metadata={
-                            "capture_profile": capture.mapper_profile,
-                            "native_block_index": block_index,
-                            "native_span_index": span_index,
-                            "identity_kind": "origin",
-                        },
-                    ))
-                    child_ids.append(span_id)
-                    record(span.source_address, "mapped", [span_id])
-                if not child_ids:
-                    record(block.source_address, "intentionally_excluded", [], "block has no non-empty text spans")
-                    continue
-                paragraph = DocumentElement(
-                    id=block_id,
-                    type=ElementType.PARAGRAPH,
-                    child_ids=child_ids,
-                    page_number=page.page_number,
-                    sequence=len(elements),
-                    bounds=_bounds(block.bounds),
-                    source_addresses=[block.source_address],
-                    metadata={
-                        "capture_profile": capture.mapper_profile,
-                        "native_block_type": block.native_block_type,
-                        "line_geometry": [dict(line) for line in block.line_geometry],
-                        "projection_status": "source_text_block",
-                        "semantic_classification": "not_established",
-                        "identity_kind": "origin",
-                    },
+
+            for block in page.text_blocks:
+                record(
+                    block.source_address,
+                    "unsupported_by_mapping_contract",
+                    [],
+                    "a provider text block is not yet a canonical semantic paragraph; text-flow specialists own that decision",
                 )
-                elements.extend([paragraph, *children])
-                page_roots.append(block_id)
-                record(block.source_address, "mapped", [block_id])
+                for span in block.spans:
+                    if not span.text:
+                        record(span.source_address, "intentionally_excluded", [], "captured span contains no text")
+                    else:
+                        record(
+                            span.source_address,
+                            "unsupported_by_mapping_contract",
+                            [],
+                            "TEXT_SEGMENT is inline; creating a parent here would require semantic structure not established by the mapper",
+                        )
+
             for observation in page.native_objects:
                 native.append(observation)
-                record(observation.source_address, "retained_as_native_observation", [])
-            if page.outcome != "captured":
-                diagnostics.append(f"page {page.page_number} capture outcome: {page.outcome}")
-            if page_roots:
-                page_sequences.append(OrderSequence(
-                    sequence_id=f"page-{page.page_number}-capture-order",
-                    scope="page",
-                    page_number=page.page_number,
-                    node_ids=page_roots,
-                    origin="capture_observation_order",
-                    status="source_order",
-                    evidence={"meaning": "captured provider sequence; not asserted reading order"},
-                ))
+                record(
+                    observation.source_address,
+                    "retained_as_native_observation",
+                    [],
+                    "captured native facet remains source-grounded and is not semantically reconstructed in P1",
+                )
 
-        roots = [element.id for element in elements if element.parent_id is None]
+            for source in page.source_elements:
+                if source.stable_id not in mappings:
+                    record(
+                        source,
+                        "unsupported_by_mapping_contract",
+                        [],
+                        "source observation is inventoried but has no typed projection in this mapper contract",
+                    )
+
+        for observation in capture.document_native_objects:
+            record(
+                observation.source_address,
+                "retained_as_native_observation",
+                [],
+                "document-level source observation retained without semantic interpretation",
+            )
+
+        outcomes = capture.page_outcomes or [
+            {"page_number": page.page_number, "status": "captured"}
+            for page in capture.pages
+        ]
+        outcome_by_page = {int(item["page_number"]): item for item in outcomes}
+        if len(outcome_by_page) != len(outcomes):
+            raise ValueError("capture page outcomes contain duplicate physical page numbers")
+        if set(outcome_by_page) != set(range(1, capture.expected_page_count + 1)):
+            raise ValueError("capture page outcomes must account for every physical page")
+        captured_count = sum(1 for item in outcomes if item["status"] == "captured")
+        failed_count = sum(1 for item in outcomes if item["status"] == "failed")
+        extraction_status = "complete" if captured_count == capture.expected_page_count else (
+            "failed" if captured_count == 0 else "partial"
+        )
+        geometry_by_page = {item.page_number: item.geometry.model_dump(mode="json") for item in page_records}
+        page_bindings = [
+            ExtractionPageBinding(
+                page_number=int(item["page_number"]),
+                extraction_id=item.get("extraction_id"),
+                geometry=geometry_by_page.get(int(item["page_number"]), {}),
+                source_reference_count=len(next(
+                    (page.source_elements for page in capture.pages if page.page_number == int(item["page_number"])), []
+                )),
+                status=item["status"],
+            )
+            for item in sorted(outcomes, key=lambda value: int(value["page_number"]))
+        ]
+        metadata = _metadata(capture.metadata, capture.expected_page_count, capture.source_sha256)
+        metadata.extraction = ExtractionBinding(
+            manifest_id=capture.manifest_id or capture.archive_id,
+            archive_id=capture.archive_id,
+            source_sha256=capture.source_sha256,
+            source_size=capture.source_size,
+            extraction_schema_version=capture.contract_version,
+            extraction_status=extraction_status,
+            page_count=capture.expected_page_count,
+            page_geometries=page_bindings,
+            completeness=ExtractionCompleteness(
+                status=extraction_status,
+                expected_pages=capture.expected_page_count,
+                captured_pages=captured_count,
+                failed_pages=failed_count,
+            ),
+        )
+        roots: list[UUID] = []
         document = CanonicalDocument(
             document_id=capture.document_id,
             source=capture.source,
-            metadata=_metadata(capture.metadata, capture.expected_page_count, capture.source_sha256),
+            metadata=metadata,
             pages=page_records,
             page_element_inventory=page_element_inventories,
             roots=roots,
             nodes=elements,
-            reading_order=ReadingOrder(
-                root_ids=roots,
-                node_ids=[],
-                sequences=page_sequences,
-                status="not_established",
-            ),
+            reading_order=ReadingOrder(root_ids=roots, node_ids=[], status="not_established"),
             native_objects=native,
             diagnostics=diagnostics,
         )
