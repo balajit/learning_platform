@@ -114,7 +114,7 @@ No V1 text/table/figure/notation specialists, page gates, document-context resol
 
 The persistence ownership boundary and default recomputation policy are established above. The current database artifact-selection row is not sufficient evidence of a page-targeted diagnostic blob store; P6 must inspect the actual backing storage before adding anything.
 
-Part 16 §2.6 also calls for structured stage events and metrics (latency, queue depth, retries, page failures, memory/asset bytes, gate outcomes, unresolved claims, inventory coverage, relationship resolution and snapshot publication). The audit confirms the persistence boundary, but does not yet identify a complete existing V1 observability contract. This remains a P0 contract-definition gap unless the current observability facilities are explicitly mapped to those measures.
+Part 16 §2.6 now defines the minimal V1 observability contract: standard-library structured logging with stable stage/run/capture/page fields, stage-owned typed metrics, and application-boundary snapshot publication events. No existing telemetry backend or generic persisted event hierarchy is assumed. Each phase implements only its stage-relevant measurements; the policy is a P0 design deliverable, while metric emission is implemented alongside the corresponding phase.
 
 ---
 
@@ -122,12 +122,12 @@ Part 16 §2.6 also calls for structured stage events and metrics (latency, queue
 
 | Part 16 work package | Evidence in repository / design | Assessment |
 |---|---|---|
-| P0.1 Repository baseline and behavior trace | §§2–3 of this audit; current V1 model/mapper, legacy capture/archive/runner/specialists, persistence and tests traced | **Complete as a source audit**, subject to owner validation of any disputed trace |
-| P0.2 Typed stage contract freeze | Part 15 §4 and Part 16 §5 define logical contracts and required responsibilities; current V1 has model types but not the pipeline hand-off schemas | **Partial** — logical contract catalog exists; schema/version/required fields/ownership/error/retry/serialization details need a contract-by-contract freeze or explicit reuse decision |
-| P0.3 Stage DAG and transformation registry | Part 15 §§3–7 and Part 16 §§5–7 define DAG, barriers, transformations and lineage | **Design defined** — audit must ensure stage owners, failure scopes, idempotency/replay and input/output contract versions are captured in the implementation backlog |
-| P0.4 Quality-gate matrix | Part 15 and Part 16 gate requirements plus SD-20–22 integrity semantics | **Design defined, scope correction required** — Part 16 G9 Book-consumer and G10 rollout gates conflict with the later scope decisions in README/Part 15 and should not be treated as V1 P0 gates |
-| P0.5 Archetype/fixture matrix | 316 PDFs; A2 expected JSON; source-table and adversarial SD-10 sets; synthetic table cases; longer PDFs | **Partial** — useful corpus and first slice are selected; independently adjudicated/held-out coverage remains a P7 qualification task |
-| P0.6 Persistence and observability | Existing run/snapshot/repository boundary; normal intermediate recomputation; selected-page diagnostics opt-in | **Partial** — persistence policy is clear; structured event/metric ownership is not yet fully mapped; diagnostic backing store belongs to P6 |
+| P0.1 Repository baseline and behavior trace | §§2–3 of this audit; current V1 model/mapper, legacy capture/archive/runner/specialists, persistence and tests traced | **Complete as a source audit** |
+| P0.2 Typed stage contract freeze | Parts 15–23 define producer/consumer responsibilities and phase-specific contracts; P1 admission/capture/mapper boundaries are now typed and versioned | **Pass at design level** — phase-specific implementation schemas are frozen before their respective phase is built |
+| P0.3 Stage DAG and transformation registry | Part 15 §§3–7 and Part 16 §§5–7 define DAG, barriers, transformations and lineage | **Pass at design level** — phase-specific idempotency/replay details are completed with each stage implementation |
+| P0.4 Quality-gate matrix | Part 15/16 gates plus SD-20–22 integrity semantics; G9/G10 explicitly superseded | **Pass** — active G1–G8 align with V1 scope |
+| P0.5 Archetype/fixture matrix | 316 PDFs; A2 expected JSON; source-table and adversarial SD-10 sets; synthetic table cases; longer PDFs | **Pass as a P0 plan** — held-out adjudication and corpus qualification remain P7 |
+| P0.6 Persistence and observability | Existing run/snapshot/repository boundary; recomputation policy; Part 16 §2.6 minimal structured logging and stage-owned metrics | **Pass at policy level** — diagnostic backing-store mechanism belongs to P6 |
 
 ### 4.1 Quality-gate scope correction
 
