@@ -114,6 +114,27 @@ def test_pdf_capture_externalizes_image_bytes_and_verifies_asset_digest(tmp_path
     )
 
 
+def test_text_facet_failure_does_not_suppress_image_capture(tmp_path, monkeypatch) -> None:
+    source = tmp_path / "text-failure-with-image.pdf"
+    _make_pdf(source, image=True)
+
+    def fail_text(*args, **kwargs):
+        raise RuntimeError("simulated text extraction failure")
+
+    monkeypatch.setattr(pymupdf.Page, "get_text", fail_text)
+    result = _capture(source, tmp_path)
+    loaded = load_capture_archive(result.archive_path)
+    facet_status = {
+        item["facet"]: item["status"]
+        for item in loaded.evidence.page_observations[0]["facets"]
+    }
+
+    assert loaded.manifest.page_outcomes[0].status == "failed"
+    assert loaded.assets
+    assert facet_status["text"] == "capture_failed"
+    assert facet_status["images"] == "observed"
+
+
 def test_image_only_page_is_captured_with_explicitly_unavailable_text(tmp_path) -> None:
     source = tmp_path / "image-only.pdf"
     png = base64.b64decode(
