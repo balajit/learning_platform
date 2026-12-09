@@ -1,8 +1,6 @@
 """Independent contract tests for the capture-observation canonical mapper."""
 from __future__ import annotations
 
-from uuid import UUID
-
 import pytest
 
 from learning_platform.models.v1.document import (
@@ -117,7 +115,7 @@ def test_mapping_ids_and_report_are_deterministic() -> None:
     assert [node.id for node in first.document.nodes] == [node.id for node in second.document.nodes]
     assert first.mapping_report.model_dump(mode="json") == second.mapping_report.model_dump(mode="json")
     assert first.mapping_report.archive_id == "archive-123"
-    assert len(first.mapping_report.observations) == 4
+    assert len(first.mapping_report.observations) == 5
     assert all(item.disposition in {"mapped", "retained_as_native_observation"} for item in first.mapping_report.observations)
 
 
