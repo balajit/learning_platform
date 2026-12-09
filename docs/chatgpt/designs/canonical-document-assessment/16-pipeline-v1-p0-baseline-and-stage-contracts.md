@@ -43,7 +43,7 @@ Define typed, versioned boundaries for:
 7. `RelationshipSet`: typed endpoints, relation kind, evidence, resolution and uncertainty.
 8. `CanonicalDocument`: the two canonical outputs only—direct-mapped baseline A and pipeline-produced specialized B—using the same V1 roots, node inventory, order sequences and typed payload contract.
 9. `BaselineMappingReport`: mapping-fidelity record produced with A from the sealed capture archive. For every observation covered by the declared mapper contract, it records the source ref, mapping disposition and canonical target element refs (zero, one or many); it supports reverse lookup from each A element to its supporting capture observations. It is distinct from the archive-derived source observation inventory and from final A-to-B reconciliation.
-10. `SpecialistStageArtifact`: intermediate lineage envelope containing stage identity/version, input artifact references, scoped results, declared coverage, transformation manifest, findings and digest; it does not reference a stage-specific CanonicalDocument.
+10. `SpecialistStageArtifact`: intermediate lineage envelope containing stage identity/version, input artifact references, scoped results, declared coverage, transformation manifest, findings and digest; every derived element output carries a composite ID with its complete parent transformation lineage. It does not reference a stage-specific CanonicalDocument.
 11. `ReconciliationReport`: evidence-aware comparison of final B directly against immutable baseline A; extend existing completeness concepts only where the formal contract shows a real gap.
 12. `CertificationResult`: profile-specific capability outcomes, not a single unqualified boolean.
 
@@ -136,7 +136,7 @@ P0 should avoid a generic plugin framework unless at least two real producers/co
 - Capture-to-A mapping fidelity is evaluated separately from A-to-B pipeline reconciliation; neither is replaced by count-only comparison.
 - Normalized text, geometry, groups, region maps and semantic roles are derived views.
 - A source atom may feed multiple hypotheses, but its terminal disposition is reconciled under the family-specific accounting cardinality.
-- Every transformation identifies exact input refs, output refs, operation, reason, algorithm/version/config digest, coordinate effect and whether it changes order or content.
+- Every transformation identifies exact input refs, parent element IDs, output refs/child element IDs, stable output discriminators, operation, reason, algorithm/version/config digest, coordinate effect and whether it changes order or content. Composite output IDs preserve the complete lineage DAG; split and merge cardinality is explicit.
 - Every material interpretation claim identifies owner, scope, evidence refs, dependencies, alternatives, assessment and disposition.
 - A page worker cannot allocate canonical document IDs or resolve a document-wide section hierarchy.
 - A document resolver cannot fabricate missing source observations or erase page-level evidence.
@@ -151,7 +151,7 @@ P0 should avoid a generic plugin framework unless at least two real producers/co
 | P0-G1 source trace | every target stage maps to real current behavior or explicit gap | invented or unverified capability |
 | P0-G2 contract ownership | one owner and one authoritative source for each artifact | duplicate archive/tree/inventory |
 | P0-G3 stage DAG | no cycles; dependencies and barriers explicit | hidden dependency or order-dependent result |
-| P0-G4 transformation lineage | every allowed transformation has input/output provenance | untraceable normalization/join |
+| P0-G4 transformation lineage | every allowed transformation has input/output provenance and deterministic lineage-complete output IDs | untraceable normalization/join, split, merge or truncated ancestry |
 | P0-G5 accounting | family-specific inventory and terminal unit/cardinality defined | count-only or 1:1 assumption |
 | P0-G6 quality semantics | stage gates and severity/failure scope explicit | warning silently treated as pass |
 | P0-G7 parallelism | worker isolation, bounded resources and deterministic merge defined | shared mutable PyMuPDF handles |
