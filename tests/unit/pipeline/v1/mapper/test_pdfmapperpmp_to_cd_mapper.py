@@ -89,10 +89,10 @@ def test_mapper_does_not_classify_provider_text_blocks_as_paragraphs() -> None:
     dispositions = {item.source_reference_id: item.disposition for item in result.mapping_report.observations}
     assert dispositions[_address("text_block", 1, 0).stable_id] == "unsupported_by_mapping_contract"
     assert dispositions[_address("text_span", 1, 0, 0).stable_id] == "unsupported_by_mapping_contract"
-    assert dispositions[_address("paint_operation", 1, 0).stable_id] == "retained_as_native_observation"
+    assert dispositions[_address("paint_operation", 1, 0).stable_id] == "unsupported_by_mapping_contract"
     assert dispositions[_address("drawing", 1, 0).stable_id] == "unsupported_by_mapping_contract"
     assert dispositions[_address("page", 1).stable_id] == "mapped"
-    assert len(result.document.native_objects) == 1
+    assert result.document.native_objects == []
 
 
 def test_page_element_inventory_tracks_construction_not_capture_completeness() -> None:
@@ -105,7 +105,7 @@ def test_page_element_inventory_tracks_construction_not_capture_completeness() -
     assert by_id[_address("text_block", 1, 0).stable_id].status == "pending"
     assert by_id[_address("text_span", 1, 0, 0).stable_id].status == "pending"
     assert by_id[_address("drawing", 1, 0).stable_id].status == "pending"
-    assert by_id[_address("paint_operation", 1, 0).stable_id].status == "consumed"
+    assert by_id[_address("paint_operation", 1, 0).stable_id].status == "pending"
 
 
 def test_mapping_report_accounts_for_every_typed_observation_and_reverse_lookup() -> None:
@@ -129,10 +129,10 @@ def test_document_level_observations_are_included_in_mapping_fidelity() -> None:
 
     assert any(
         item.source_reference_id == document_observation.source_address.stable_id
-        and item.disposition == "retained_as_native_observation"
+        and item.disposition == "unsupported_by_mapping_contract"
         for item in result.mapping_report.observations
     )
-    assert result.document.native_objects[-1].kind == "document_outline"
+    assert result.document.native_objects == []
 
 
 def test_mapping_ids_and_report_are_deterministic() -> None:
