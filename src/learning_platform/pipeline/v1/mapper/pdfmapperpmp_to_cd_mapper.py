@@ -70,7 +70,8 @@ class CapturedPage(BaseModel):
     @model_validator(mode="after")
     def validate_source_elements(self) -> "CapturedPage":
         declared_ids = [item.stable_id for item in self.source_elements]
-        if len(set(declared_ids)) != len(declared_ids):
+        declared_id_set = set(declared_ids)
+        if len(declared_id_set) != len(declared_ids):
             raise ValueError("page source element IDs must be unique")
         required_sources = [
             source
@@ -80,7 +81,7 @@ class CapturedPage(BaseModel):
         missing = sorted(
             source.stable_id
             for source in required_sources
-            if source.stable_id not in set(declared_ids)
+            if source.stable_id not in declared_id_set
         )
         if missing:
             raise ValueError(
