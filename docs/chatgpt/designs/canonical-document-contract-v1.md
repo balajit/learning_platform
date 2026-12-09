@@ -125,9 +125,12 @@ evidence.
 - Specialist stage artifacts record their producer/version, inputs, scope,
   findings and transformations. They do not carry a stage-specific
   CanonicalDocument identity.
-- Canonical element identity is stable within its owning document artifact.
-  Cross-document correspondence between A and B is established through source
-  addresses and explicit transformation lineage, not assumed node-ID equality.
+- Every element entering baseline A receives an origin element ID. Every
+  meaningful transformation that creates or changes an element in B or a later
+  stage creates a new derived element ID carrying the complete transformation
+  lineage from its origin.
+- Cross-document correspondence between A and B is established through
+  origin IDs and explicit transformation lineage, not assumed node-ID equality.
 - The final pipeline output is B. It is reconciled directly against A and
   certified against the declared capability profile.
 
@@ -281,8 +284,39 @@ A canonical node ID is not a learning-unit identity, concept identity, source ob
 - Every parent, child, reading-order entry and relationship target refers to the exact node ID in that snapshot.
 - Node IDs must not be silently regenerated during serialization, reload, index rebuild or API projection.
 - Same-run retries that stage the same canonical result must reproduce the same node IDs and canonical payload digest.
-- Cross-run node identity continuity is **not** guaranteed by matching text, page position, geometry or UUID similarity. Any future cross-run correspondence requires a separate explicit lineage contract; it is not inferred by this document contract.
-- Deterministic identity generation should be based on stable run/extraction identity plus source reference and semantic emission role where possible. Random fallback IDs are not sufficient for idempotent same-run retries.
+- Cross-run node identity continuity is **not** inferred by matching text,
+  page position, geometry or UUID similarity. Origin IDs are extraction-scoped;
+  a new extraction creates a new origin identity unless an explicit
+  cross-extraction correspondence contract is introduced.
+- Within one extraction and its A-to-B processing lineage, deterministic
+  retries must reproduce origin and derived IDs. Run/process IDs and timestamps
+  are provenance, not element-lineage inputs.
+- Random fallback IDs are not sufficient for deterministic replay.
+
+### Transformation-lineage identity (normative)
+
+Every element entering baseline A receives an **origin element ID**. Every meaningful transformation that creates or changes a canonical element produces a **new derived element ID** whose composite value carries the complete ancestry from the origin through every subsequent stage.
+
+Use a versioned, deterministic composite format:
+
+```text
+ce1_<Base64URL(canonical UTF-8 serialization of the complete lineage DAG)>
+```
+
+The serialized value contains the origin descriptor (logical `document_id`, verified source digest, extraction identity, exact source-reference ID(s), canonical element type/role and stable origin discriminator), every transformation node in ancestry (stage/contract identity, operation type, algorithm/version, relevant configuration digest, parent lineage-node references and stable output discriminator), and the current output node.
+
+The serialization is canonical: fixed field names/order, normalized scalar values, deterministic ordering of unordered parent sets and deterministic topological ordering of the lineage DAG. Shared ancestry is represented once and referenced by stable internal node references; do not recursively embed the full parent ID string at every step.
+
+Rules:
+1. A pass-through that does not change the element preserves its ID. A meaningful content, structure, ownership or location transformation creates a new ID.
+2. A one-to-one transformation creates a child of its input ID. A split creates one child ID per output, all retaining the same parent and each carrying a distinct stable output discriminator. A merge creates one output whose parent set contains every contributing input ID. Later stages extend that lineage; they never replace or truncate it.
+3. Parent order is canonicalized only when the operation is commutative. When order affects meaning (for example, concatenating text fragments), preserve the declared input order.
+4. Output discriminators must be repeatable: prefer source ranges/locators or stable semantic output roles. Do not use random UUIDs, worker completion order or transient list positions. If an ordinal is unavoidable, assign it only after deterministic ordering by stable input/output facts.
+5. Reprocessing the same extraction with the same transformation contracts and outputs must reproduce the same IDs. Run/process IDs and timestamps remain provenance fields, not transformation identity inputs. A new extraction has its own extraction-scoped origin identity; do not claim cross-extraction equivalence without explicit correspondence.
+6. Encode the complete lineage, not only a hash of it. Base64URL is reversible encoding, not encryption; do not put raw text, filenames, private paths or secrets in the serialized identity. A digest may be stored as a separate index/lookup aid but is not a substitute for the composite ID.
+7. Retain typed transformation records and explicit parent/child references alongside the ID for querying, validation and diagnostics. The ID is not the only provenance store.
+
+The full lineage can grow as stages split and join elements. The canonical DAG serialization avoids repeating shared ancestors; if storage/index limits later require a compact lookup key, add a separate digest without discarding the full composite identity.
 
 ### 4.3 Document identity correction
 
@@ -483,16 +517,18 @@ For Canonical Document v1:
 
 ### 8.4 Transformation provenance
 
-A transformation is a deterministic, auditable change from captured evidence to derived content. It must identify:
-- transformation ID;
+A transformation is a deterministic, auditable change from captured evidence or prior derived elements to new derived content. It must identify:
+- transformation ID and derived output element ID(s);
 - transformation type and reason;
 - algorithm and version;
-- input evidence references;
-- output canonical node or derived evidence references;
+- exact input evidence references and parent element IDs;
+- exact output element IDs and their stable output discriminators;
 - relevant parameter/configuration digest;
 - confidence/diagnostics only when defined.
 
-Existing `TextTransformation` captures original and resulting text, reason, algorithm/version and optional confidence. The canonical contract references these records; it does not duplicate their payload as a second transformation log.
+A split has one parent and multiple child IDs; a merge has multiple parent IDs and one or more explicitly identified outputs. Each child retains the complete ancestry of its parent(s). A later transformation extends that ancestry. The transformation record and composite element ID must agree about inputs and outputs.
+
+Existing `TextTransformation` captures original and resulting text, reason, algorithm/version and optional confidence. Reuse and extend existing typed transformation records; do not create a competing transformation log or rely on the ID string as the only provenance record.
 
 ## 9. Source disposition and uncertainty
 
