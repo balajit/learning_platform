@@ -236,7 +236,11 @@ def _run_mode(
         key=lambda item: item["page_index"],
     )
     total_pages = len(page_results)
-    total_cpu = sum(item["worker_cpu_seconds"] for item in results)
+    total_cpu = (
+        parent_cpu_seconds
+        if mode in {"sequential", "thread"}
+        else sum(item["worker_cpu_seconds"] for item in results)
+    )
     return {
         "mode": mode,
         "workers": workers,
@@ -255,9 +259,13 @@ def _run_mode(
         "image_bytes": sum(item["image_bytes"] for item in results),
         "serialization_seconds": sum(item["serialization_seconds"] for item in results),
         "serialization_bytes": sum(item["serialization_bytes"] for item in results),
+        "parent_peak_rss_bytes": _peak_rss_bytes(),
         "max_worker_peak_rss_bytes": max(
             (item["worker_peak_rss_bytes"] for item in results),
             default=0,
+        ),
+        "sum_worker_peak_rss_bytes_upper_bound": sum(
+            item["worker_peak_rss_bytes"] for item in results
         ),
         "page_results": page_results,
     }
@@ -294,7 +302,11 @@ def main() -> int:
         path = Path(value).resolve()
         if not path.is_file():
             parser.error(f"PDF does not exist: {path}")
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        hasher = hashlib.sha256()
+        with path.open("rb") as source_stream:
+            while chunk := source_stream.read(1024 * 1024):
+                hasher.update(chunk)
+        digest = hasher.hexdigest()
         with pymupdf.open(str(path)) as document:
             page_count = len(document)
         report["runs"].append({

@@ -76,7 +76,13 @@ def _spatial_bounds(value: Any) -> SpatialBounds | None:
     box = _box(value)
     if box is None:
         return None
-    return SpatialBounds(x0=box[0], y0=box[1], x1=box[2], y1=box[3])
+    return SpatialBounds(
+        x0=box[0],
+        y0=box[1],
+        x1=box[2],
+        y1=box[3],
+        coordinate_space="mupdf-top-left-y-down-unrotated",
+    )
 
 
 def _json_safe(value: Any) -> Any:
@@ -148,8 +154,10 @@ class PyMuPDFPageCaptureWorker:
             image_bytes: bytes, media_type: str | None, width_value: Any = None, height_value: Any = None
         ) -> str | None:
             nonlocal image_bytes_total
-            width = int(width_value) if isinstance(width_value, (int, float)) else None
-            height = int(height_value) if isinstance(height_value, (int, float)) else None
+            width_number = _finite_number(width_value)
+            height_number = _finite_number(height_value)
+            width = int(width_number) if width_number is not None and width_number >= 0 else None
+            height = int(height_number) if height_number is not None and height_number >= 0 else None
             if width is not None and width > profile.limits.max_image_width:
                 failures.append({"facet": "images", "error": "image_width_limit_exceeded", "width": width})
                 return None
@@ -195,15 +203,16 @@ class PyMuPDFPageCaptureWorker:
                 height=height,
                 rotation=rotation,
                 coordinate_space="mupdf-top-left-y-down-unrotated",
-                media_box=media_box,
-                crop_box=crop_box,
             )
             page_address = _stable_address(document_id, page_number, "page")
             facets.append(CapturedFacetOutcome(facet="geometry", status="observed"))
             raw_observations["geometry"] = {
                 "page_rect_displayed": page_rect,
+                "page_rect_coordinate_space": "mupdf-top-left-y-down-displayed",
                 "media_box_pdf": media_box,
+                "media_box_coordinate_space": "pdf-bottom-left-y-up",
                 "crop_box_pdf": crop_box,
+                "crop_box_coordinate_space": "pdf-bottom-left-y-up",
                 "rotation_degrees": rotation,
                 "text_coordinate_space": "mupdf-top-left-y-down-unrotated",
             }
