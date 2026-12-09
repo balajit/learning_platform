@@ -139,7 +139,7 @@ These rules apply across capture, segmentation, detection, resolution, verificat
 2. **Never mutate source observations.** Segmentation, grouping, classification, specialization, correction and relocation operate on derived working data.
 3. **Keep both locations.** Preserve the original source address and geometry separately from the current logical PageLayout/canonical location.
 4. **Keep source and reconstructed order distinct.** Reconstructed reading order may differ from extraction order, but must not overwrite it.
-5. **Keep ownership traceable.** Every reconstructed source-backed element identifies the source observations from which it came. For text flow, follow the canonical contract's terminal `TextRunAtom` ownership and exactly-once disposition rule.
+5. **Keep ownership traceable.** Every reconstructed source-backed element identifies the source observations and parent element IDs from which it came. For text flow, each terminal `TextRunAtom` has exactly one disposition; an explicit split may point that disposition to multiple child IDs only when the child source portions form a complete, non-overlapping partition.
 6. **Record meaningful changes.** If content is joined, split, normalized, corrected, moved, excluded or left unresolved, preserve the source link and the reason/outcome using existing contracts.
 7. **Do not silently drop content.** If content cannot be interpreted or represented, retain the source evidence and use the applicable explicit disposition/failure outcome.
 8. **Keep evidence independent of interpretation.** A failed or incomplete PageLayout reconstruction must not destroy the source template or make capture evidence unavailable.
