@@ -131,33 +131,29 @@ Part 16 §2.6 also calls for structured stage events and metrics (latency, queue
 
 ### 4.1 Quality-gate scope correction
 
-The current Part 16 text still lists:
-- **P0-G9:** canonical-to-Book mapping/loss contract.
-- **P0-G10:** compatibility/versioning/rollback/rollout.
+Part 16 now explicitly marks P0-G9 (Book-consumer mapping) and P0-G10 (production rollout/rollback) as superseded and out of scope for V1 P0–P7. Part 14 and the README/Part 15 scope updates agree: Book/application integration and production migration/rollout are deferred. These are not active P0 gates, and no Book projection or rollout work should be added to P1.
 
-These conflict with the README and Part 15 decision updates that explicitly defer Book/application integration and production migration/rollout. For this V1 scope, G9/G10 are **not P0 exit gates**. Do not implement Book projection or rollout planning to satisfy them. The governing scope should be made consistent editorially in Part 16; this audit does not silently treat those old gates as active requirements.
-
-The remaining P0 gates G1–G8 remain applicable: verified source trace; single artifact ownership; acyclic DAG/barriers; transformation lineage; family accounting semantics; quality/failure semantics; bounded isolated worker design; and evidence-based global context.
+The active P0 gates G1–G8 remain: verified source trace; single artifact ownership; acyclic DAG/barriers; transformation lineage; family accounting semantics; quality/failure semantics; bounded isolated worker design; and evidence-based global context.
 
 ---
 
 ## 5. P0 exit assessment
 
-Part 16 says P0 exits when the Parts 15/16 stage ownership is consistent; repository files/tests are mapped; every hand-off has a typed contract or deliberate reuse decision; DAG/transformation registry and quality/failure semantics are reviewed; parallelism is supported by a pinned-runtime decision; fixture/archetype and first slice are selected; persistence ownership is decided; and unresolved decisions have owners/due phases.
+P0 is a design and repository-baseline phase. It establishes the architecture, scope, stage ownership, phase contracts, quality gates, fixture plan, persistence boundary and observability policy. Runtime/API behavior and performance qualification are P1 implementation/qualification activities; they do not require reopening the settled P0 architecture.
 
 | Exit criterion | Current assessment | Why |
 |---|---|---|
-| No contradictory stage ownership in Parts 15/16 | **Partial** | The two-document/builder/specialist ownership and capture-to-A hand-off are explicit. Part 16 G9/G10 still require scope correction; remaining field-level hand-offs are part of contract freeze. |
-| Current files/tests mapped | **Pass as audit** | §§2–3 map V1 and reference-only legacy areas; existing tests are inventoried. |
-| Each hand-off typed or deliberate reuse decision | **Partial** | Logical contracts exist; field-level schemas and explicit reuse decisions are not frozen for every boundary. |
-| DAG and transformation registry reviewed | **Pass at design level** | Part 15 §§3–7 and Part 16 §§5–7 define graph, barriers and lineage. Implementation-specific idempotency/failure details must be recorded before the corresponding stages are built. |
-| Quality gates/failure scopes explicit | **Partial** | G1–G8 and SD integrity rules provide the basis; Book/rollout G9/G10 must be removed from this scope; telemetry/failure ownership needs final mapping. |
-| Page/document parallelism supported by pinned runtime decision | **Not yet evidenced** | Hybrid strategy and bounded resource policy are decided; actual thread/process choice needs pinned PyMuPDF/MuPDF benchmark evidence. |
-| Archetypes and first vertical slice selected | **Pass for P0** | Text flow/paragraphs first; tables first complex slice. Full independent adjudication/held-out corpus belongs to P7. |
-| Persistence ownership decided | **Pass for default policy** | Existing Row/Repository boundary; recompute intermediates; selected diagnostics opt-in and storage mechanism in P6. |
-| Unresolved decisions have owner and due phase | **Partial** | See §7; identity/capture-profile details and the pinned-runtime benchmark still need owner acceptance. |
+| No contradictory stage ownership in Parts 14–16 | **Pass** | Two-document ownership, dumb mapper/builder, specialist ownership, capture-to-A hand-off and V1 scope are consistent. G9/G10 are explicitly superseded. |
+| Current files/tests mapped | **Pass** | §§2–3 map legacy reference-only areas and the current V1 implementation, including the new P1 admission/capture/archive/adapter/test paths. |
+| Each hand-off typed or deliberate reuse decision | **Pass at design level** | Parts 15–23 define producer/consumer responsibilities and phase boundaries; P1 admission/capture/mapper contracts are now versioned implementation types. Later phase-specific schemas are frozen before their respective implementation, not implemented speculatively in P1. |
+| DAG and transformation registry reviewed | **Pass at design level** | Part 15 §§3–7 and Part 16 §§5–7 define graph, barriers, lineage and failure ownership. |
+| Quality gates/failure scopes explicit | **Pass at design level** | Active G1–G8 and SD-20–22 integrity semantics are defined; Book/rollout gates are explicitly out of scope. |
+| Page/document parallelism supported by pinned-runtime decision | **Pass as an interim policy** | Current P1 capture is sequential and parallel modes remain disabled until measured; the benchmark/measurement itself is a P1 qualification item. |
+| Archetypes and first vertical slice selected | **Pass for P0** | Text flow/paragraphs first; tables first complex slice. Independent adjudication/held-out corpus remains P7. |
+| Persistence and observability ownership decided | **Pass at policy level** | Existing Row/Repository boundary and recomputation policy are retained; Part 16 §2.6 now defines minimal structured logging and stage-owned metrics without a new backend/artifact hierarchy. |
+| Unresolved decisions have owner and due phase | **Pass** | U-03/U-04/U-05 are explicitly P1 qualification tasks; U-06 is resolved by the Part 16 observability policy. |
 
-**P0 is not yet demonstrably complete.** This is not because the architecture needs another approval round. It is because the audit has not yet frozen all typed hand-offs, completed the remaining identity and capture-profile contracts, documented the pinned-runtime benchmark plan, and mapped the required observability contract. The settled architectural decisions above are not being reopened.
+**P0 closure:** P0 is complete as the architecture/baseline design phase. This does not imply P1 is complete: P1 runtime/API qualification, measured performance/resource budgets, and execution of its authored tests remain open and are tracked separately below.
 
 ---
 
@@ -175,41 +171,34 @@ No production code, model migrations, API changes, runtime behavior changes, leg
 
 ---
 
-## 7. Unresolved implementation decisions for owner discussion
+## 7. Remaining P1 qualification items
 
-These are the remaining issues this audit recommends bringing to an owner for explicit resolution before/within P1. U-01 (mapper ↔ capture) and U-02 (element identity and transformation lineage) are resolved target contracts and are recorded below; neither is an alternative-design question. The remaining items are implementation-contract details inside the agreed architecture, not requests to reconsider Parts 14–18.
+U-01 (mapper ↔ capture) and U-02 (element identity/lineage) are resolved target contracts. U-06 (observability policy) is resolved in Part 16 §2.6. The following are implementation/qualification work within the agreed P1 scope, not requests to reopen architecture.
 
-| ID | Unresolved issue | What must be decided/documented | Owner / due phase | Blocking effect |
+| ID | Item | Current evidence | Remaining action | Owner / phase |
 |---|---|---|---|---|
-| U-03 | **Capture profile qualification** | Candidate flags and required facets are specified in Part 17 §10.1. Remaining work is API/version availability and behavior qualification against the exact pinned PyMuPDF/MuPDF runtime, then freezing the profile and per-facet coverage. | Capture owner / P1 implementation | Profile qualification gate |
-| U-04 | **Runtime performance qualification** | Resource metrics, benchmark matrix and resource-limit dimensions are specified in Part 17 §10.2. Remaining work is to run benchmarks and derive numerical budgets; no concurrency winner or numeric limits are assumed. | Runtime owner / P1 implementation | Runtime/resource qualification gate |
-| U-05 | **CanonicalDocumentMould implementation** | The design is decided in Parts 15–17: same mapper contract invoked independently from the same sealed observations to create separate A and B; A is deeply sealed with digest; B has independent mutable ownership. Remaining work is implementation and mutation/repeatability tests. | Model/contract owner / P1 implementation | A integrity and independent B initialization gate |
-| U-06 | **P0 observability contract** | Map Part 16 §2.6 required stage events/metrics to existing facilities or define the minimal V1-owned typed event/metric contract: latency, queue depth, retries, page failures, memory/asset bytes, gate outcomes, unresolved claims, inventory coverage, relationship resolution and snapshot publication. | Pipeline/application owner / P0 exit | P0 exit gap |
+| U-03 | **Capture profile qualification** | V1 profile declares APIs, flags, sorting/normalization, required/optional/unsupported facets and runtime versions; profile creation checks required flag availability. | Execute behavior tests against the pinned PyMuPDF/MuPDF runtime and representative PDFs; preserve explicit per-facet outcomes. | Capture owner / P1 |
+| U-04 | **Runtime performance qualification** | The benchmark script compares sequential/thread/process modes, worker counts and chunk sizes and records CPU, wall time, throughput, RSS, serialization and source-facet counts. | Run the benchmark on representative text/image/vector/table/mixed PDFs; record results, measure resource headroom and derive numeric budgets. Until then, sequential remains the only enabled mode. | Runtime owner / P1 |
+| U-05 | **CanonicalDocumentMould qualification** | Mould independently invokes the mapper for A and B; A is serialized/digest-sealed; tests assert repeatability, report equality and nested object independence. | Execute the authored tests and add any regression coverage exposed by the run. | Model/contract owner / P1 |
 
-**Resolved implementation direction — U-02 (element identity and transformation lineage):** Every element entering baseline A receives a deterministic origin ID. Each meaningful transformation at any later stage creates a new composite ID that carries the complete ancestry from the origin through every split, merge and subsequent operation. Split outputs have distinct stable child discriminators; merge outputs retain all parent lineages. The complete lineage DAG is canonically serialized and Base64URL-encoded (not replaced by a hash-only ID); structured transformation records remain available for query and validation. Run/process IDs remain provenance, not transformation identity inputs. The exact schema/serialization implementation and output-discriminator rules are P1/P0 contract implementation work, not an unresolved architecture choice.
+**Resolved implementation direction — U-02 (element identity and transformation lineage):** Every element entering baseline A receives a deterministic origin ID. Each meaningful transformation at any later stage creates a new composite ID that carries the complete ancestry from the origin through every split, merge and subsequent operation. Split outputs have distinct stable child discriminators; merge outputs retain all parent lineages. The complete lineage DAG is canonically serialized and Base64URL-encoded (not replaced by a hash-only ID); structured transformation records remain available for query and validation. Run/process IDs remain provenance, not transformation identity inputs. Baseline origin IDs are implemented as deterministic UUID5 values derived from stable source addresses; lineage-complete derived IDs are required when specialist transformations are introduced.
 
-**Resolved implementation direction — U-01 (mapper ↔ capture):** A is mapped from the exact typed observations in the single sealed capture archive. Capture owns all PyMuPDF extraction calls; the mapper must not independently reopen the PDF or repeat extraction APIs. A is accompanied by a mapping-fidelity report that links each observation covered by the declared mapper contract to zero, one or multiple canonical elements and records explicit dispositions. The archive-derived source observation inventory remains separate. The implementation gap is to change the current mapper to consume archive-backed observations and to implement/test this mapping report. This is a P1 implementation requirement, not an owner decision.
+**Resolved implementation direction — U-01 (mapper ↔ capture):** A is mapped from the exact typed observations stored in the single sealed capture archive. Capture owns all PyMuPDF extraction calls; the mapper must not independently reopen the PDF or repeat extraction APIs. A is accompanied by a mapping-fidelity report with explicit dispositions and reverse lookup. ArchiveToMapperAdapter now verifies the archive and supplies the versioned mapper input; archive-derived source inventory and family terminal accounting remain P2 responsibilities.
 
-**Not unresolved / not requested for approval:**
-- Two CanonicalDocuments, one V1 model, dumb builder, immutable source evidence, capture-to-A mapping fidelity, direct B-to-A reconciliation, lineage-complete element identity, V1 isolation, OCR exclusion, deferred Book/migration, hybrid concurrency, and opt-in diagnostics are settled.
-- The builder's minimal implementation is an assembly prerequisite for P4, not a reason to build it in P0.
-- P2's family matrix and identity-level accounting rules are established by Part 18. Exact family terminal-unit/cardinality qualification belongs to P2.
-- Text/paragraphs as the first integrated slice and tables as the first complex slice are already selected.
-- P7 owns independent adjudication and held-out corpus qualification.
-- P6 owns the diagnostic backing-store decision after inspecting actual storage needs.
+**Resolved implementation direction — U-06 (observability):** Part 16 §2.6 specifies standard-library structured logging with stable stage/run/capture/page fields, stage-owned typed metrics, and application-boundary snapshot publication events. It explicitly avoids a new telemetry backend or generic persisted event hierarchy. Each phase implements only the measurements relevant to its stage.
 
 ---
 
-## 8. Source-document inconsistencies and editorial corrections
+## 8. Source-document consistency
 
-The following stale passages were identified in the governing set. These are documentation consistency fixes, not architecture decisions to reopen:
+The previously identified editorial inconsistencies are corrected in the governing branch:
 
-1. **Part 14 decision-update paragraph — still needs correction:** its final sentence says canonical container/content composition remains open. README, Part 15's 2026-12-08 update, Part 16's update and the current V1 model say it is resolved. Replace that stale sentence with a reference to the resolved typed hierarchy.
-2. **Part 16 G9/G10 — still need correction:** Book-consumer mapping and production rollout/rollback gates conflict with the README/Part 15 scope updates. Mark them superseded/not applicable to V1 P0–P7, or rewrite the gate matrix to align with the stated scope.
-3. **Part 15 §11 mapper ownership/input — corrected:** the target tree now uses `mapper/` (matching the V1 mapper location), and the mapper consumes the exact typed observations from the sealed archive rather than a live `fitz.Document`. Capture owns PyMuPDF access/extraction; capture-to-A mapping fidelity is separately measured.
-4. **Parts 16 §4 and 17 §3 compatibility re-exports — corrected:** the older move-with-compatibility-re-exports alternative has been removed. Both now specify V1-owned adapter/recreation boundaries without compatibility re-exports or legacy-module edits.
+1. Part 14 now states that canonical container/content composition is resolved in the V1 typed element hierarchy.
+2. Part 16 marks G9/G10 superseded and out of scope for V1 P0–P7.
+3. Part 15 mapper ownership/input specifies the archive-backed typed observations and capture-to-A fidelity.
+4. Parts 16 §4 and 17 §3 specify V1-owned adapter/recreation boundaries without compatibility re-exports or legacy-module edits.
 
-Parts 15–18 and this audit have been updated together to make the capture-to-A fidelity contract explicit. U-02 is now resolved as the lineage-complete identity contract; the implementation remains to be built and qualified. The remaining editorial corrections are items 1 and 2; they are independent of identity and mapper/capture decisions.
+The remaining P0 design gap for observability is resolved by the minimal policy in Part 16 §2.6. P0 is therefore closed as a design/baseline phase; P1 runtime and performance qualification remains open.
 
 ---
 
@@ -244,6 +233,8 @@ These are no longer open architecture choices. The implementation and empirical 
 - U-05: CanonicalDocumentMould independently invokes the same mapper for A and B from the same sealed observations. A is deeply sealed and digest-verified; B has an independent object graph. Mapper unit tests run directly on deterministic observation fixtures, without a live PDF or pipeline runtime.
 
 
-### Mapper and mould implementation update (2026-12-09)
+### Mapper, mould and P1 implementation update (2026-12-09)
 
-The live-PyMuPDF mapper was replaced with a pure mapper over `CaptureObservationDocument`. The mapper returns a CanonicalDocument and `BaselineMappingReport`; it can be invoked directly using deterministic in-memory fixtures. The new `CanonicalDocumentMould` independently invokes the mapper to create a serialized, digest-sealed A and a separate working B. Unit tests now exercise mapper determinism, source mapping, reverse lookup, and A/B object independence. This does not yet complete production integration: a V1 archive adapter must still translate the sealed archive's full typed observations into the mapper input contract, and the contract must be expanded/qualified for all required capture facets. The mapper currently uses UUID5 origin IDs; the lineage-complete Base64URL transformation identity remains a model/contract implementation gap.
+The live-PyMuPDF mapper has been replaced with a pure mapper over versioned CaptureObservationDocument input. ArchiveToMapperAdapter verifies the sealed archive and supplies the stored mapper input; the mapper returns CanonicalDocument A plus BaselineMappingReport without reopening the PDF or invoking PyMuPDF. CanonicalDocumentMould independently invokes the mapper to create digest-sealed A and working B. Unit and integration tests are authored for admission, capture profile/contracts, deterministic merge, archive write/reload/tamper detection, adapter fidelity, mapper dispositions/reverse lookup, and A/B independence. The 18-page representative PDF workflow is included. These tests have not yet been executed in this session; GitHub Actions has no recorded run/status for the reviewed branch head.
+
+P1 code review also identified and corrected source-staging permissions, capture-identity/configuration validation, image-only text-unavailable outcomes, partial image-capture reporting, and preservation of image evidence when text extraction fails. Remaining P1 qualification gaps are hard enforcement of page-time/memory/queue limits, exact pinned-runtime API behavior, measured performance budgets and test execution. The mapper uses deterministic UUID5 origin IDs; lineage-complete derived IDs are required when later specialist transformations are implemented.
