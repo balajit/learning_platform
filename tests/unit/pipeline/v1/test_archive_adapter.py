@@ -52,15 +52,26 @@ def _archive():
             "diagnostics": [],
         }
     )
+    source_identity = SourceIdentity(sha256="a" * 64, size_bytes=20)
+    runtime = CaptureRuntime(
+        python_version="3.12.0",
+        pymupdf_version="2.2.0",
+        mupdf_version="1.26.0",
+    )
+    capture_identity = source_identity.capture_identity(
+        capture_schema_version="1",
+        capture_profile_id=profile.profile_id,
+        capture_profile_version=profile.profile_version,
+        pymupdf_version=runtime.pymupdf_version,
+        mupdf_version=runtime.mupdf_version,
+        python_version=runtime.python_version,
+        configuration=profile.model_dump(mode="json"),
+    )
     return build_capture_archive(
-        capture_identity="b" * 64,
-        source_identity=SourceIdentity(sha256="a" * 64, size_bytes=20),
+        capture_identity=capture_identity,
+        source_identity=source_identity,
         profile=profile,
-        runtime=CaptureRuntime(
-            python_version="3.12.0",
-            pymupdf_version="2.2.0",
-            mupdf_version="1.26.0",
-        ),
+        runtime=runtime,
         expected_page_count=0,
         page_outcomes=(),
         evidence=evidence,

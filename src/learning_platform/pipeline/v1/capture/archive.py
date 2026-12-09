@@ -115,7 +115,8 @@ class CaptureArchive:
         return _canonical_json(self.evidence.model_dump(mode="json"))
 
     def verify(self) -> None:
-        """Verify evidence, asset identities and manifest references in memory."""
+        """Verify capture identity, evidence, assets and manifest references."""
+        CaptureManifest.model_validate(self.manifest.model_dump(mode="python"))
         evidence_bytes = self.evidence_json().encode("utf-8")
         if _sha256(evidence_bytes) != self.manifest.evidence_sha256:
             raise ValueError("evidence digest does not match capture manifest")
