@@ -88,6 +88,16 @@ class CapturedPage(BaseModel):
                 "page source_elements must include every typed mapper observation; "
                 f"missing: {', '.join(missing)}"
             )
+        foreign_page_sources = [
+            source.stable_id
+            for source in self.source_elements
+            if source.page_number != self.page_number
+        ]
+        if foreign_page_sources:
+            raise ValueError(
+                "page source_elements must reference the containing page; "
+                f"foreign: {', '.join(foreign_page_sources)}"
+            )
         return self
 
 
