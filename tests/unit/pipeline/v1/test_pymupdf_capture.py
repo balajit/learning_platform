@@ -114,6 +114,54 @@ def test_pdf_capture_externalizes_image_bytes_and_verifies_asset_digest(tmp_path
     )
 
 
+def test_image_only_page_is_captured_with_explicitly_unavailable_text(tmp_path) -> None:
+    source = tmp_path / "image-only.pdf"
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/kz8AAAAASUVORK5CYII="
+    )
+    document = pymupdf.open()
+    page = document.new_page(width=300, height=400)
+    page.insert_image(pymupdf.Rect(30, 30, 230, 230), stream=png)
+    document.save(source)
+    document.close()
+
+    result = _capture(source, tmp_path)
+    loaded = load_capture_archive(result.archive_path)
+    mapper_input = ArchiveToMapperAdapter().to_mapper_input(loaded)
+    facet_status = {
+        item["facet"]: item["status"]
+        for item in loaded.evidence.page_observations[0]["facets"]
+    }
+
+    assert loaded.manifest.page_outcomes[0].status == "captured"
+    assert len(mapper_input.pages) == 1
+    assert loaded.assets
+    assert facet_status["text"] == "unavailable"
+    assert facet_status["images"] == "observed"
+
+
+def test_image_resource_limit_is_reported_as_partial_image_capture(tmp_path) -> None:
+    source = tmp_path / "oversized-image.pdf"
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 4, 4), 0)
+    pixmap.clear_with(255)
+    document = pymupdf.open()
+    page = document.new_page(width=300, height=400)
+    page.insert_image(pymupdf.Rect(30, 30, 230, 230), stream=pixmap.tobytes("png"))
+    document.save(source)
+    document.close()
+
+    result = _capture(source, tmp_path, max_image_width=1)
+    loaded = load_capture_archive(result.archive_path)
+    facet_status = {
+        item["facet"]: item["status"]
+        for item in loaded.evidence.page_observations[0]["facets"]
+    }
+
+    assert loaded.manifest.page_outcomes[0].status == "captured"
+    assert facet_status["images"] == "partial"
+    assert not loaded.assets
+
+
 def test_text_resource_limit_becomes_explicit_failed_page_outcome(tmp_path) -> None:
     source = tmp_path / "over-limit.pdf"
     _make_pdf(source, text="This text exceeds the configured limit")
