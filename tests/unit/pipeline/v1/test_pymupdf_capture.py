@@ -124,15 +124,28 @@ def test_text_facet_failure_does_not_suppress_image_capture(tmp_path, monkeypatc
     monkeypatch.setattr(pymupdf.Page, "get_text", fail_text)
     result = _capture(source, tmp_path)
     loaded = load_capture_archive(result.archive_path)
+    page_observation = loaded.evidence.page_observations[0]
     facet_status = {
         item["facet"]: item["status"]
-        for item in loaded.evidence.page_observations[0]["facets"]
+        for item in page_observation["facets"]
     }
+    mapper_input = ArchiveToMapperAdapter().to_mapper_input(loaded)
 
     assert loaded.manifest.page_outcomes[0].status == "failed"
     assert loaded.assets
     assert facet_status["text"] == "capture_failed"
     assert facet_status["images"] == "observed"
+    assert mapper_input.capture_status == "failed"
+    assert mapper_input.pages == []
+    assert {
+        asset.reference.sha256 for asset in loaded.assets
+    } == {
+        item["sha256"] for item in page_observation["asset_references"]
+    }
+    assert all(
+        asset.reference.byte_size == len(asset.payload)
+        for asset in loaded.assets
+    )
 
 
 def test_image_only_page_is_captured_with_explicitly_unavailable_text(tmp_path) -> None:

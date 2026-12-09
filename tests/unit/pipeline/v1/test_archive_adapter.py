@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from learning_platform.pipeline.v1.admission import ProcessingLimits, SourceIdentity
 from learning_platform.pipeline.v1.capture.archive import build_capture_archive
 from learning_platform.pipeline.v1.capture.contracts import (
     CaptureEvidence,
-    CapturePageOutcome,
     CaptureProfile,
     CaptureRuntime,
 )
@@ -96,7 +97,7 @@ def test_archive_adapter_rejects_archive_identity_tampering() -> None:
     bad_evidence = archive.evidence.model_copy(
         update={"mapper_input": {"document_id": "doc-1", "source_sha256": "c" * 64}}
     )
-    bad_archive = archive.model_copy(update={"evidence": bad_evidence})
+    bad_archive = replace(archive, evidence=bad_evidence)
 
     with pytest.raises(ValueError, match="evidence digest"):
         ArchiveToMapperAdapter().to_mapper_input(bad_archive)

@@ -8,15 +8,15 @@ from learning_platform.models.v1.document import (
     CanonicalDocument,
     NativeObjectRecord,
     PageGeometry,
-    SpatialBounds,
     SourceAddress,
+    SpatialBounds,
 )
 from learning_platform.pipeline.v1.mapper import (
     CanonicalDocumentMould,
-    CaptureObservationDocument,
     CapturedPage,
     CapturedTextBlock,
     CapturedTextSpan,
+    CaptureObservationDocument,
     PdfMapperPmpToCdMapper,
     map_capture_observations,
 )
@@ -88,7 +88,8 @@ def test_mapper_does_not_classify_provider_text_blocks_as_paragraphs() -> None:
 
     dispositions = {item.source_reference_id: item.disposition for item in result.mapping_report.observations}
     assert dispositions[_address("text_block", 1, 0).stable_id] == "unsupported_by_mapping_contract"
-    assert dispositions[_address("text_span", 1, 0, 0).stable_id] == "unsupported_by_mapping_contract"
+    assert dispositions[_address("text_span", 1, 0, 0, 0).stable_id] == "unsupported_by_mapping_contract"
+    assert dispositions[_address("text_span", 1, 0, 1, 0).stable_id] == "unsupported_by_mapping_contract"
     assert dispositions[_address("paint_operation", 1, 0).stable_id] == "unsupported_by_mapping_contract"
     assert dispositions[_address("drawing", 1, 0).stable_id] == "unsupported_by_mapping_contract"
     assert dispositions[_address("page", 1).stable_id] == "mapped"
@@ -103,7 +104,8 @@ def test_page_element_inventory_tracks_construction_not_capture_completeness() -
     assert inventory.page_number == 1
     assert len(inventory.elements) == 5
     assert by_id[_address("text_block", 1, 0).stable_id].status == "pending"
-    assert by_id[_address("text_span", 1, 0, 0).stable_id].status == "pending"
+    assert by_id[_address("text_span", 1, 0, 0, 0).stable_id].status == "pending"
+    assert by_id[_address("text_span", 1, 0, 1, 0).stable_id].status == "pending"
     assert by_id[_address("drawing", 1, 0).stable_id].status == "pending"
     assert by_id[_address("paint_operation", 1, 0).stable_id].status == "pending"
 

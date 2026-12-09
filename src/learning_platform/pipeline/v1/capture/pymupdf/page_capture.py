@@ -18,9 +18,9 @@ from learning_platform.models.v1.document import (
     SpatialBounds,
 )
 from learning_platform.pipeline.v1.capture.contracts import (
+    CapturedFacetOutcome,
     CapturePageOutcome,
     CaptureProfile,
-    CapturedFacetOutcome,
     PageCaptureResult,
     PageWorkItem,
 )
@@ -57,19 +57,25 @@ def _box(value: Any) -> tuple[float, float, float, float] | None:
         return None
     try:
         if all(hasattr(value, key) for key in ("x0", "y0", "x1", "y1")):
-            values = tuple(_finite_number(getattr(value, key)) for key in ("x0", "y0", "x1", "y1"))
+            raw_x0, raw_y0, raw_x1, raw_y1 = (
+                getattr(value, key) for key in ("x0", "y0", "x1", "y1")
+            )
         else:
             if len(value) != 4:
                 return None
-            values = tuple(_finite_number(value[index]) for index in range(4))
+            raw_x0, raw_y0, raw_x1, raw_y1 = (value[index] for index in range(4))
     except (TypeError, ValueError, IndexError, KeyError):
         return None
-    if any(item is None for item in values):
+
+    x0 = _finite_number(raw_x0)
+    y0 = _finite_number(raw_y0)
+    x1 = _finite_number(raw_x1)
+    y1 = _finite_number(raw_y1)
+    if x0 is None or y0 is None or x1 is None or y1 is None:
         return None
-    result = tuple(float(item) for item in values)
-    if result[2] < result[0] or result[3] < result[1]:
+    if x1 < x0 or y1 < y0:
         return None
-    return result
+    return (x0, y0, x1, y1)
 
 
 def _spatial_bounds(value: Any) -> SpatialBounds | None:
@@ -306,7 +312,7 @@ class PyMuPDFPageCaptureWorker:
                 image_resources = list(page.get_images(full=True) or [])
                 for resource_index, resource in enumerate(image_resources):
                     xref = int(resource[0])
-                    asset_digest = ""
+                    asset_digest: str | None = ""
                     try:
                         extracted = document.extract_image(xref)
                         image_bytes = extracted.get("image")
@@ -335,9 +341,9 @@ class PyMuPDFPageCaptureWorker:
                 for block_index, block in enumerate(blocks):
                     if isinstance(block, Mapping) and block.get("type") == 1:
                         image_bytes = block.get("image")
-                        asset_digest = None
+                        occurrence_asset_digest: str | None = None
                         if isinstance(image_bytes, bytes):
-                            asset_digest = store_image_asset(
+                            occurrence_asset_digest = store_image_asset(
                                 image_bytes,
                                 f"image/{str(block.get('ext') or 'bin').lower()}",
                                 block.get("width"),
@@ -350,7 +356,7 @@ class PyMuPDFPageCaptureWorker:
                             position=(image_occurrence_index,),
                             payload={
                                 "block_index": block_index,
-                                "asset_sha256": asset_digest,
+                                "asset_sha256": occurrence_asset_digest,
                                 "width": block.get("width"),
                                 "height": block.get("height"),
                                 "transform": _json_safe(block.get("transform")),
@@ -373,9 +379,12 @@ class PyMuPDFPageCaptureWorker:
                     ),
                 ))
                 if not text_blocks and image_evidence_present:
-                    image_only_text_unavailable = True
-                    for facet_index, facet in enumerate(facets):
-                        if facet.facet == "text" and facet.status == "checked_absent":
+                    for facet_index, facet_outcome in enumerate(facets):
+                        if (
+                            facet_outcome.facet == "text"
+                            and facet_outcome.status == "checked_absent"
+                        ):
+                            image_only_text_unavailable = True
                             facets[facet_index] = CapturedFacetOutcome(
                                 facet="text",
                                 status="unavailable",
@@ -417,14 +426,14 @@ class PyMuPDFPageCaptureWorker:
                 ))
                 failures.append({"facet": "drawings", "error": type(exc).__name__, "message": str(exc)})
 
-            for facet, method_name, kind in (
+            for facet_name, method_name, kind in (
                 ("links", "get_links", "link"),
                 ("annotations", "annots", "annotation"),
                 ("widgets", "widgets", "widget"),
             ):
                 method = getattr(page, method_name, None)
                 if not callable(method):
-                    facets.append(CapturedFacetOutcome(facet=facet, status="unsupported"))
+                    facets.append(CapturedFacetOutcome(facet=facet_name, status="unsupported"))
                     continue
                 try:
                     values = list(method() or [])
@@ -450,30 +459,41 @@ class PyMuPDFPageCaptureWorker:
                             bounds=record.get("rect"),
                         ))
                     facets.append(CapturedFacetOutcome(
-                        facet=facet, status="observed" if values else "checked_absent"
+                        facet=facet_name, status="observed" if values else "checked_absent"
                     ))
                 except Exception as exc:
                     facets.append(CapturedFacetOutcome(
-                        facet=facet, status="capture_failed", detail=type(exc).__name__
+                        facet=facet_name, status="capture_failed", detail=type(exc).__name__
                     ))
-                    failures.append({"facet": facet, "error": type(exc).__name__, "message": str(exc)})
+                    failures.append({
+                        "facet": facet_name,
+                        "error": type(exc).__name__,
+                        "message": str(exc),
+                    })
 
-            for facet, method_name in (("texttrace", "get_texttrace"), ("bboxlog", "get_bboxlog")):
+            for facet_name, method_name in (
+                ("texttrace", "get_texttrace"),
+                ("bboxlog", "get_bboxlog"),
+            ):
                 method = getattr(page, method_name, None)
                 if not callable(method):
-                    facets.append(CapturedFacetOutcome(facet=facet, status="unsupported"))
+                    facets.append(CapturedFacetOutcome(facet=facet_name, status="unsupported"))
                     continue
                 try:
                     values = list(method() or [])
-                    raw_observations[facet] = _json_safe(values)
+                    raw_observations[facet_name] = _json_safe(values)
                     facets.append(CapturedFacetOutcome(
-                        facet=facet, status="observed" if values else "checked_absent"
+                        facet=facet_name, status="observed" if values else "checked_absent"
                     ))
                 except Exception as exc:
                     facets.append(CapturedFacetOutcome(
-                        facet=facet, status="capture_failed", detail=type(exc).__name__
+                        facet=facet_name, status="capture_failed", detail=type(exc).__name__
                     ))
-                    failures.append({"facet": facet, "error": type(exc).__name__, "message": str(exc)})
+                    failures.append({
+                        "facet": facet_name,
+                        "error": type(exc).__name__,
+                        "message": str(exc),
+                    })
 
             for observation in native_objects:
                 source_elements.append(observation.source_address)
