@@ -35,9 +35,9 @@ These are source-derived decisions, not recommendations newly introduced by this
 | Area | Verified source | Actual current capability | Gap against Parts 15–18 |
 |---|---|---|---|
 | Canonical contract | `src/learning_platform/models/v1/document.py` | Typed element hierarchy/payload union, roots and child ownership, page/native-object records, source addresses, order sequences, extraction binding vocabulary and graph validation | Binding is not populated by mapper; object graph is mutable by default; page capture outcomes are not bound from an archive |
-| Direct mapper | `src/learning_platform/pipeline/v1/mapper/pdfmapperpmp_to_cd_mapper.py` | Maps PyMuPDF observations into baseline-shaped CanonicalDocument: text, images, table candidates, words/chars, trace/paint summaries, resources/occurrences, links, annotations, widgets, drawings and outline | Reads a live PyMuPDF document itself; no sealed archive/capture contract hand-off; source identity fallback is locator-derived |
+| Direct mapper | `src/learning_platform/pipeline/v1/mapper/pdfmapperpmp_to_cd_mapper.py` | Pure projection from versioned `CaptureObservationDocument` input into CanonicalDocument plus `BaselineMappingReport`; deterministic source-address-based origin UUIDs; no PyMuPDF dependency | Production archive adapter is not yet implemented; the observation input contract currently covers captured page geometry, text blocks/spans and native observation records; full capture-facet mapping and complete Base64URL transformation lineage remain follow-on work |
 | V1 tests | `tests/unit/models/v1/test_document.py`; `tests/unit/pipeline/v1/mapper/test_pdfmapperpmp_to_cd_mapper.py` | Model invariants and mapper behavior | No end-to-end V1 capture/archive/mapper/inventory integration proof |
-| V1 package | `src/learning_platform/pipeline/v1/` | Package initializers and mapper | No V1 admission, capture coordinator/archive boundary, inventory, stage executor, claims, page result, specialists, document context, B assembly, reconciliation or certification |
+| V1 package | `src/learning_platform/pipeline/v1/` | Mapper input contract, pure mapper, mapping report, and `CanonicalDocumentMould` with serialized/digest-sealed A | No production V1 archive adapter/capture coordinator, inventory, stage executor, claims, page result, specialists, document context, B assembly, reconciliation or certification |
 
 The mapper preserves provider block order as source order, does not claim it is verified reading order, and retains table candidates unresolved rather than projecting duplicate table text. Those are correct baseline behaviors; they are not specialist reconstruction.
 
@@ -72,7 +72,7 @@ Verified gaps in current V1:
 
 - The mapper fallback document ID is derived from the source string, not SHA-256 of verified source bytes.
 - V1 `SourceAddress` has provider/document/page/element/native-position/stable-ID information but no explicit extraction ID/archive reference. Legacy `SourceReference` has an extraction ID; their identities are not interchangeable.
-- The current canonical mapper identity is source-address based, but the full origin-to-derived composite lineage identity (including deterministic split-child and multi-parent merge IDs) is not yet implemented.
+- The mapper currently derives origin UUIDs from stable source addresses. The full Base64URL origin/derived composite lineage contract (including deterministic split-child and multi-parent merge IDs) is not yet implemented in the V1 element ID model.
 - The mapper does not populate the existing `ExtractionBinding` from an archive manifest.
 - The mapper re-queries PyMuPDF APIs through a live document rather than consuming the sealed archive's typed capture observations. This is a verified implementation gap against the clarified target contract.
 - Page-load failures become diagnostics; the canonical page inventory is not joined to an authoritative captured/failed/unavailable archive outcome.
@@ -235,3 +235,8 @@ These are no longer open architecture choices. The implementation and empirical 
 - U-03: preserve authoritative unsorted/native observations; qualify whitespace and ligature preservation; do not dehyphenate or inhibit spaces in the authoritative profile; sorted output is a derived view; image/resource/occurrence and other non-text facets are captured explicitly. Exact flag/API semantics must be checked on the pinned runtime.
 - U-04: benchmark sequential, threads and processes; record CPU, per-worker/aggregate RSS, disk, I/O, serialization, image memory/pixels, queue/backpressure, throughput, latency and reliability; derive bounded resource limits from results.
 - U-05: CanonicalDocumentMould independently invokes the same mapper for A and B from the same sealed observations. A is deeply sealed and digest-verified; B has an independent object graph. Mapper unit tests run directly on deterministic observation fixtures, without a live PDF or pipeline runtime.
+
+
+### Mapper and mould implementation update (2026-12-09)
+
+The live-PyMuPDF mapper was replaced with a pure mapper over `CaptureObservationDocument`. The mapper returns a CanonicalDocument and `BaselineMappingReport`; it can be invoked directly using deterministic in-memory fixtures. The new `CanonicalDocumentMould` independently invokes the mapper to create a serialized, digest-sealed A and a separate working B. Unit tests now exercise mapper determinism, source mapping, reverse lookup, and A/B object independence. This does not yet complete production integration: a V1 archive adapter must still translate the sealed archive's full typed observations into the mapper input contract, and the contract must be expanded/qualified for all required capture facets. The mapper currently uses UUID5 origin IDs; the lineage-complete Base64URL transformation identity remains a model/contract implementation gap.
