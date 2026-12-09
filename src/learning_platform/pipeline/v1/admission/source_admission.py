@@ -100,8 +100,8 @@ def admit_source(
 
     directory = Path(staging_directory)
     directory.mkdir(parents=True, exist_ok=True)
-    if not directory.is_dir():
-        raise SourceAdmissionError("staging_directory must be a directory")
+    if not directory.is_dir() or directory.is_symlink():
+        raise SourceAdmissionError("staging_directory must be a real directory")
 
     original_filename, chunks = _source_chunks(source)
     descriptor, temporary_name = tempfile.mkstemp(prefix=".source-admission-", dir=directory)
@@ -141,6 +141,8 @@ def admit_source(
                 raise SourceAdmissionError(
                     "content-addressed staging destination exists with different bytes"
                 )
+            os.chmod(destination, 0o400)
+
         identity = SourceIdentity(
             sha256=source_sha256,
             size_bytes=size,

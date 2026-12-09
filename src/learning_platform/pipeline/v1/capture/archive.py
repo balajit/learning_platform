@@ -81,6 +81,8 @@ class CaptureManifest(BaseModel):
 
     @model_validator(mode="after")
     def validate_manifest(self) -> "CaptureManifest":
+        if any(character not in "0123456789abcdef" for character in self.capture_identity):
+            raise ValueError("capture_identity must be lowercase hexadecimal")
         indexes = [outcome.page_index for outcome in self.page_outcomes]
         expected = list(range(self.expected_page_count))
         if sorted(indexes) != expected:
@@ -123,6 +125,13 @@ class CaptureArchive:
         supplied = {item.reference.sha256: item for item in self.assets}
         if set(references) != set(supplied):
             raise ValueError("archive assets do not match manifest asset references")
+        evidence_references = {
+            str(item.get("sha256"))
+            for item in self.evidence.asset_references
+            if isinstance(item, dict)
+        }
+        if evidence_references != set(references):
+            raise ValueError("evidence asset references do not match capture manifest")
         for digest, asset in supplied.items():
             _validate_asset(asset)
             if references[digest] != asset.reference:
@@ -144,8 +153,9 @@ class CaptureArchive:
         except FileExistsError as exc:
             raise FileExistsError(f"archive publication is already in progress: {target}") from exc
 
-        temporary = Path(tempfile.mkdtemp(prefix=f".{target.name}-", dir=parent))
+        temporary: Path | None = None
         try:
+            temporary = Path(tempfile.mkdtemp(prefix=f".{target.name}-", dir=parent))
             with os.fdopen(lock_fd, "w", encoding="utf-8") as lock_stream:
                 lock_stream.write(self.manifest_id)
                 lock_stream.flush()
@@ -162,7 +172,8 @@ class CaptureArchive:
             os.rename(temporary, target)
             _fsync_directory(parent)
         except Exception:
-            shutil.rmtree(temporary, ignore_errors=True)
+            if temporary is not None:
+                shutil.rmtree(temporary, ignore_errors=True)
             raise
         finally:
             lock_path.unlink(missing_ok=True)

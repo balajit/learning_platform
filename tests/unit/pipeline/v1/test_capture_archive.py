@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 
 import pytest
+from pydantic import ValidationError
 
 from learning_platform.pipeline.v1.admission import ProcessingLimits, SourceIdentity
 from learning_platform.pipeline.v1.capture.archive import (
