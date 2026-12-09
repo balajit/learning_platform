@@ -316,6 +316,25 @@ Rules:
 6. Encode the complete lineage, not only a hash of it. Base64URL is reversible encoding, not encryption; do not put raw text, filenames, private paths or secrets in the serialized identity. A digest may be stored as a separate index/lookup aid but is not a substitute for the composite ID.
 7. Retain typed transformation records and explicit parent/child references alongside the ID for querying, validation and diagnostics. The ID is not the only provenance store.
 
+Illustrative lineage:
+
+```text
+origin element: T-ID1
+
+stage S1 / split:
+  child A: origin T-ID1 + operation split + output "text-fragment-01"
+  child B: origin T-ID1 + operation split + output "equation-fragment-02"
+
+stage S2 / normalize child B:
+  output: origin T-ID1 + S1 split/equation-fragment-02 + S2 normalize
+
+stage S3 / merge child A with another element T-ID2:
+  output parents: [T-ID1/S1/text-fragment-01, T-ID2]
+  output operation: S3 merge
+```
+
+The displayed paths are the decoded lineage meaning; each actual element ID is the versioned Base64URL encoding of its complete canonical lineage DAG. The merge output includes both parent histories, and a later transformation appends to that merged ancestry.
+
 The full lineage can grow as stages split and join elements. The canonical DAG serialization avoids repeating shared ancestors; if storage/index limits later require a compact lookup key, add a separate digest without discarding the full composite identity.
 
 ### 4.3 Document identity correction
