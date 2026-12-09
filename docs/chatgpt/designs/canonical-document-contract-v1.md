@@ -293,7 +293,7 @@ A canonical node ID is not a learning-unit identity, concept identity, source ob
   are provenance, not element-lineage inputs.
 - Random fallback IDs are not sufficient for deterministic replay.
 
-### Transformation-lineage identity (normative)
+### 4.2.1 Transformation-lineage identity (normative)
 
 Every element entering baseline A receives an **origin element ID**. Every meaningful transformation that creates or changes a canonical element produces a **new derived element ID** whose composite value carries the complete ancestry from the origin through every subsequent stage.
 
@@ -510,9 +510,10 @@ For Canonical Document v1:
 
 - Many distinct source atoms may support one canonical node.
 - Each terminal source atom has exactly one terminal disposition.
-- A represented source atom resolves to one canonical target node in the v1 ownership contract.
-- One source atom must not be assigned to multiple canonical nodes through duplicate flow rows.
-- If a future transformation legitimately splits one source atom into multiple independently represented canonical outputs, it must introduce an explicit transformation/output identity contract and conservation rule before such output can be certified. It must not bypass exactly-once source ownership.
+- A represented source atom may resolve to one or multiple canonical target nodes when an explicit, qualified split transformation defines those outputs.
+- Multiple targets must be represented by one disposition with distinct child IDs and stable output discriminators; they are not duplicate flow assignments.
+- A split must partition the source atom into non-overlapping, complete source portions (or another family-qualified partition) so no source content is lost or accidentally duplicated. Intentional duplication requires an explicit operation/disposition rule.
+- A merge output retains every contributing parent element ID and its lineage.
 - Non-text facets (image resources/occurrences, drawings, links, annotations, widgets, table topology, document metadata) have their own inventories and reconciliation rules; text-run cardinality must not be applied blindly to all evidence types.
 
 ### 8.4 Transformation provenance
@@ -679,7 +680,9 @@ The following are mandatory contract tests before production adoption.
 1. A canonical snapshot has one stable document ID, distinct from node IDs.
 2. Node IDs are unique; duplicate IDs fail closed.
 3. Same-run identical replay yields the same canonical digest and IDs.
-4. Snapshot serialization/reload preserves all typed content, root ordering, child ordering, relationships and evidence references.
+4. Split outputs receive distinct deterministic child IDs that retain the original ID and operation; merged outputs retain every parent lineage.
+5. Repeated stage transformations preserve the complete origin-to-output path, and Base64URL decoding reconstructs the canonical lineage DAG.
+6. Snapshot serialization/reload preserves all typed content, root ordering, child ordering, relationships and evidence references.
 5. Canonical schema version and extraction schema version are independently recorded.
 6. Binary assets are content-addressed and digest-verified; canonical JSON does not embed uncontrolled image payloads.
 
