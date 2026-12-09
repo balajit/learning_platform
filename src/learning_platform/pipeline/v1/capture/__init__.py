@@ -17,7 +17,6 @@ from learning_platform.pipeline.v1.capture.contracts import (
     PageWorkItem,
     build_page_work_items,
 )
-from learning_platform.pipeline.v1.capture.coordinator import CaptureRunResult, capture_pdf_to_archive
 
 __all__ = [
     "CaptureArchive",
@@ -27,12 +26,10 @@ __all__ = [
     "CaptureManifest",
     "CapturePageOutcome",
     "CaptureProfile",
-    "CaptureRunResult",
     "CaptureRuntime",
     "PageCaptureResult",
     "PageWorkItem",
     "build_capture_archive",
     "build_page_work_items",
-    "capture_pdf_to_archive",
     "load_capture_archive",
 ]

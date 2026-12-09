@@ -50,6 +50,7 @@ def create_pymupdf_capture_profile(
         api_calls=(
             "Document.metadata",
             "Document.get_toc",
+            "Document.get_page_labels",
             "Page.rect",
             "Page.mediabox",
             "Page.cropbox",
@@ -72,6 +73,7 @@ def create_pymupdf_capture_profile(
         optional_facets=(
             "metadata",
             "navigation",
+            "page_labels",
             "images",
             "drawings",
             "links",

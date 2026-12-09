@@ -51,7 +51,10 @@ def _profile() -> CaptureProfile:
 
 def _archive(*, assets: tuple[CaptureArchiveAsset, ...] = ()):
     payload = {"mapper_input": {"document_id": "doc-1", "source": "x.pdf"}, "page_observations": []}
-    asset_refs = tuple(asset.reference.model_dump(mode="json") for asset in assets)
+    asset_refs = tuple({
+        asset.reference.sha256: asset.reference.model_dump(mode="json")
+        for asset in assets
+    }.values())
     evidence = CaptureEvidence(
         mapper_input=payload["mapper_input"],
         page_observations=tuple(payload["page_observations"]),
