@@ -59,10 +59,10 @@ Measure each capability independently. Required dimensions include:
 2. **Source accounting:** every authoritative terminal accounting unit has exactly one valid terminal disposition under its family cardinality rules.
 3. **Content fidelity:** no source characters, tokens, image resources/occurrences, drawing components, table cells or other supported source items are silently lost or duplicated between baseline A and final B.
 4. **Representation validity:** canonical nodes, typed content, container semantics, geometry, hierarchy, relationships and ordering satisfy the V1 contract.
-5. **Transformation integrity:** every normalization, grouping, split, join or projection has traceable inputs, outputs and lineage.
+5. **Transformation integrity:** every normalization, grouping, split, join or projection has traceable inputs, outputs and lineage-complete composite IDs; split children are distinct, merge parents are all retained, and later stages preserve the entire path.
 6. **Ambiguity honesty:** competing interpretations, unsupported cases and unresolved claims remain explicit; no unsupported confidence or certainty is manufactured.
 7. **Serialization integrity:** baseline A, final B and required intermediate artifacts reload with digest, identity and structural equivalence.
-8. **Determinism:** same source and processing identity produce stable canonical identity/order/output, independent of worker completion order.
+8. **Determinism:** same source and processing identity produce stable origin/derived IDs, lineage DAG, order and output, independent of worker completion order.
 9. **Diagnostic completeness:** targeted page triage captures the configured stage artifacts, especially for math and tables, without changing canonical results.
 
 Report metrics per capability and document archetype. Do not collapse them into a universal score.
@@ -76,7 +76,7 @@ At minimum qualify:
 - notation tokens, attachments, expression structures and display layout;
 - page frames, regions, furniture and document hierarchy;
 - native navigation, cross-references and cross-page continuity;
-- source identity, inventory, transformations and reconciliation;
+- source identity, inventory, transformations and reconciliation, including split/merge lineage identity;
 - baseline A and final B graph validation, evidence-aware B-to-A reconciliation and serialization/reload.
 
 A capability may be certified only for the cases represented by its qualified fixtures and explicit profile. Do not claim general PDF support based on a small set of easy documents.
