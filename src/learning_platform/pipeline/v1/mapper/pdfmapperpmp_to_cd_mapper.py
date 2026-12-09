@@ -18,6 +18,8 @@ from learning_platform.models.v1.document import (
     ElementType,
     NativeObjectRecord,
     OrderSequence,
+    PageElementInventory,
+    PageElementInventoryItem,
     PageGeometry,
     PageRecord,
     ReadingOrder,
@@ -164,10 +166,15 @@ class PdfMapperPmpToCdMapper:
         page_sequences: list[OrderSequence] = []
         mappings: dict[str, ObservationMapping] = {}
         reverse: dict[str, list[str]] = {}
+        inventory_by_source_id: dict[str, PageElementInventoryItem] = {}
+        page_element_inventories: list[PageElementInventory] = []
         native = list(capture.document_native_objects)
         diagnostics = list(capture.diagnostics)
 
         def record(source: SourceAddress, disposition: str, targets: list[UUID], reason: str | None = None) -> None:
+            inventory_item = inventory_by_source_id.get(source.stable_id)
+            if inventory_item is not None:
+                inventory_item.status = "consumed"
             mappings[source.stable_id] = ObservationMapping(
                 source_reference_id=source.stable_id,
                 disposition=disposition,
@@ -182,6 +189,28 @@ class PdfMapperPmpToCdMapper:
                 page_number=page.page_number,
                 geometry=page.geometry,
                 source_address=page.source_address,
+            ))
+            page_inventory_items: list[PageElementInventoryItem] = []
+
+            def add_inventory_item(source: SourceAddress) -> None:
+                item = PageElementInventoryItem(
+                    source_id=source.stable_id,
+                    type=source.element_type,
+                )
+                page_inventory_items.append(item)
+                inventory_by_source_id[source.stable_id] = item
+
+            add_inventory_item(page.source_address)
+            for source_block in page.text_blocks:
+                add_inventory_item(source_block.source_address)
+                for source_span in source_block.spans:
+                    add_inventory_item(source_span.source_address)
+            for source_native_object in page.native_objects:
+                add_inventory_item(source_native_object.source_address)
+
+            page_element_inventories.append(PageElementInventory(
+                page_number=page.page_number,
+                elements=page_inventory_items,
             ))
             record(page.source_address, "mapped", [], "page geometry is represented by PageRecord")
             page_roots: list[UUID] = []
@@ -257,6 +286,7 @@ class PdfMapperPmpToCdMapper:
             source=capture.source,
             metadata=_metadata(capture.metadata, capture.expected_page_count, capture.source_sha256),
             pages=page_records,
+            page_element_inventory=page_element_inventories,
             roots=roots,
             nodes=elements,
             reading_order=ReadingOrder(
