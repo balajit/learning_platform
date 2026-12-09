@@ -5,8 +5,6 @@ Capture adapters own PyMuPDF and provide the versioned serializable input below.
 """
 from __future__ import annotations
 
-import hashlib
-import json
 from collections.abc import Mapping
 from typing import Any
 from uuid import UUID, uuid5
