@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import math
+import time
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -30,12 +31,7 @@ from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import (
 )
 
 
-def _stable_address(
-    document_id: str,
-    page_number: int,
-    element_type: str,
-    *position: int,
-) -> SourceAddress:
+def _stable_address(document_id: str, page_number: int, element_type: str, *position: int) -> SourceAddress:
     native = tuple(position)
     suffix = ".".join(str(item) for item in native) if native else "root"
     return SourceAddress(
@@ -63,6 +59,8 @@ def _box(value: Any) -> tuple[float, float, float, float] | None:
         if all(hasattr(value, key) for key in ("x0", "y0", "x1", "y1")):
             values = tuple(_finite_number(getattr(value, key)) for key in ("x0", "y0", "x1", "y1"))
         else:
+            if len(value) != 4:
+                return None
             values = tuple(_finite_number(value[index]) for index in range(4))
     except (TypeError, ValueError, IndexError, KeyError):
         return None
@@ -87,7 +85,7 @@ def _json_safe(value: Any) -> Any:
     if isinstance(value, float):
         return value if math.isfinite(value) else None
     if isinstance(value, bytes):
-        return {"base64": base64.b64encode(value).decode("ascii")}
+        return {"sha256": hashlib.sha256(value).hexdigest(), "byte_size": len(value)}
     if isinstance(value, Mapping):
         return {str(key): _json_safe(item) for key, item in value.items()}
     if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
@@ -104,13 +102,8 @@ def _json_safe(value: Any) -> Any:
 
 
 def _native_record(
-    *,
-    document_id: str,
-    page_number: int,
-    kind: str,
-    position: tuple[int, ...],
-    payload: dict[str, Any],
-    bounds: Any = None,
+    *, document_id: str, page_number: int, kind: str, position: tuple[int, ...],
+    payload: dict[str, Any], bounds: Any = None,
 ) -> NativeObjectRecord:
     return NativeObjectRecord(
         kind=kind,
@@ -124,11 +117,7 @@ def _native_record(
 def _asset_record(payload: bytes, media_type: str | None) -> tuple[dict[str, Any], dict[str, Any]]:
     digest = hashlib.sha256(payload).hexdigest()
     return (
-        {
-            "sha256": digest,
-            "media_type": media_type,
-            "byte_size": len(payload),
-        },
+        {"sha256": digest, "media_type": media_type, "byte_size": len(payload)},
         {
             "sha256": digest,
             "media_type": media_type,
@@ -141,12 +130,7 @@ def _asset_record(payload: bytes, media_type: str | None) -> tuple[dict[str, Any
 class PyMuPDFPageCaptureWorker:
     """Capture one page and return only Pydantic/JSON-compatible observations."""
 
-    def capture_page(
-        self,
-        document: Any,
-        work_item: PageWorkItem,
-        profile: CaptureProfile,
-    ) -> PageCaptureResult:
+    def capture_page(self, document: Any, work_item: PageWorkItem, profile: CaptureProfile) -> PageCaptureResult:
         page_number = work_item.page_number
         document_id = f"sha256:{work_item.source_sha256}"
         facets: list[CapturedFacetOutcome] = []
@@ -155,8 +139,42 @@ class PyMuPDFPageCaptureWorker:
         source_elements: list[SourceAddress] = []
         assets: dict[str, dict[str, Any]] = {}
         asset_payloads: dict[str, dict[str, Any]] = {}
+        image_bytes_total = 0
         raw_observations: dict[str, Any] = {}
         text_blocks: list[CapturedTextBlock] = []
+        page_started = time.monotonic()
+
+        def store_image_asset(
+            image_bytes: bytes, media_type: str | None, width_value: Any = None, height_value: Any = None
+        ) -> str | None:
+            nonlocal image_bytes_total
+            width = int(width_value) if isinstance(width_value, (int, float)) else None
+            height = int(height_value) if isinstance(height_value, (int, float)) else None
+            if width is not None and width > profile.limits.max_image_width:
+                failures.append({"facet": "images", "error": "image_width_limit_exceeded", "width": width})
+                return None
+            if height is not None and height > profile.limits.max_image_height:
+                failures.append({"facet": "images", "error": "image_height_limit_exceeded", "height": height})
+                return None
+            if width is not None and height is not None and width * height > profile.limits.max_image_pixels:
+                failures.append({"facet": "images", "error": "image_pixel_limit_exceeded", "pixels": width * height})
+                return None
+            digest = hashlib.sha256(image_bytes).hexdigest()
+            if digest in assets:
+                return digest
+            if image_bytes_total + len(image_bytes) > profile.limits.max_image_bytes:
+                failures.append({
+                    "facet": "images",
+                    "error": "image_byte_limit_exceeded",
+                    "configured": profile.limits.max_image_bytes,
+                    "observed": image_bytes_total + len(image_bytes),
+                })
+                return None
+            reference, payload = _asset_record(image_bytes, media_type)
+            image_bytes_total += len(image_bytes)
+            assets[digest] = reference
+            asset_payloads[digest] = payload
+            return digest
 
         try:
             page = document.load_page(work_item.page_index)
@@ -195,40 +213,30 @@ class PyMuPDFPageCaptureWorker:
                 flags |= int(getattr(pymupdf, flag_name))
             try:
                 raw_text = page.get_text("rawdict", flags=flags, sort=profile.sort_text)
-                raw_observations["text_rawdict"] = _json_safe(raw_text)
                 blocks = raw_text.get("blocks", []) if isinstance(raw_text, Mapping) else []
                 for block_index, block in enumerate(blocks):
                     if not isinstance(block, Mapping) or block.get("type", 0) != 0:
                         continue
-                    block_address = _stable_address(
-                        document_id, page_number, "text_block", block_index
-                    )
+                    block_address = _stable_address(document_id, page_number, "text_block", block_index)
                     source_elements.append(block_address)
                     spans: list[CapturedTextSpan] = []
                     line_geometry: list[dict[str, Any]] = []
                     for line_index, line in enumerate(block.get("lines", []) or []):
-                        line_geometry.append(
-                            {
-                                "line_index": line_index,
-                                "bounds": _json_safe(line.get("bbox")),
-                                "direction": _json_safe(line.get("dir")),
-                                "writing_mode": line.get("wmode"),
-                            }
-                        )
+                        line_geometry.append({
+                            "line_index": line_index,
+                            "bounds": _json_safe(line.get("bbox")),
+                            "direction": _json_safe(line.get("dir")),
+                            "writing_mode": line.get("wmode"),
+                        })
                         for span_index, span in enumerate(line.get("spans", []) or []):
                             chars = span.get("chars", []) or []
                             text = str(span.get("text") or "".join(
                                 str(character.get("c") or "")
-                                for character in chars
-                                if isinstance(character, Mapping)
+                                for character in chars if isinstance(character, Mapping)
                             ))
                             span_address = _stable_address(
-                                document_id,
-                                page_number,
-                                "text_span",
-                                block_index,
-                                line_index,
-                                span_index,
+                                document_id, page_number, "text_span",
+                                block_index, line_index, span_index,
                             )
                             source_elements.append(span_address)
                             style = {
@@ -236,113 +244,116 @@ class PyMuPDFPageCaptureWorker:
                                 for key, value in span.items()
                                 if key not in {"text", "chars", "bbox"}
                             }
-                            spans.append(
-                                CapturedTextSpan(
-                                    source_address=span_address,
-                                    text=text,
-                                    bounds=_box(span.get("bbox")),
-                                    coordinate_space="mupdf-top-left-y-down-unrotated",
-                                    style=style,
-                                )
-                            )
-                    text_blocks.append(
-                        CapturedTextBlock(
-                            source_address=block_address,
-                            bounds=_box(block.get("bbox")),
-                            coordinate_space="mupdf-top-left-y-down-unrotated",
-                            spans=spans,
-                            line_geometry=line_geometry,
-                            native_block_type=int(block.get("type", 0)),
-                        )
-                    )
-                facets.append(
-                    CapturedFacetOutcome(
+                            spans.append(CapturedTextSpan(
+                                source_address=span_address,
+                                text=text,
+                                bounds=_box(span.get("bbox")),
+                                coordinate_space="mupdf-top-left-y-down-unrotated",
+                                style=style,
+                            ))
+                    text_blocks.append(CapturedTextBlock(
+                        source_address=block_address,
+                        bounds=_box(block.get("bbox")),
+                        coordinate_space="mupdf-top-left-y-down-unrotated",
+                        spans=spans,
+                        line_geometry=line_geometry,
+                        native_block_type=int(block.get("type", 0)),
+                    ))
+                text_bytes = sum(
+                    len(span.text.encode("utf-8"))
+                    for block in text_blocks for span in block.spans
+                )
+                if text_bytes > profile.limits.max_text_bytes:
+                    source_elements.clear()
+                    text_blocks.clear()
+                    failures.append({
+                        "facet": "text",
+                        "error": "text_byte_limit_exceeded",
+                        "configured": profile.limits.max_text_bytes,
+                        "observed": text_bytes,
+                    })
+                    facets.append(CapturedFacetOutcome(
+                        facet="text",
+                        status="partial",
+                        detail="page text exceeded the configured byte budget",
+                    ))
+                else:
+                    raw_observations["text_rawdict"] = _json_safe(raw_text)
+                    facets.append(CapturedFacetOutcome(
                         facet="text",
                         status="observed" if text_blocks else "checked_absent",
-                    )
-                )
+                    ))
             except Exception as exc:
-                facets.append(
-                    CapturedFacetOutcome(facet="text", status="capture_failed", detail=type(exc).__name__)
-                )
+                facets.append(CapturedFacetOutcome(
+                    facet="text", status="capture_failed", detail=type(exc).__name__
+                ))
                 failures.append({"facet": "text", "error": type(exc).__name__, "message": str(exc)})
 
             try:
                 image_resources = list(page.get_images(full=True) or [])
-                resource_by_xref: dict[int, str] = {}
                 for resource_index, resource in enumerate(image_resources):
                     xref = int(resource[0])
+                    asset_digest = ""
                     try:
                         extracted = document.extract_image(xref)
                         image_bytes = extracted.get("image")
                         if isinstance(image_bytes, bytes):
-                            reference, payload = _asset_record(
+                            asset_digest = store_image_asset(
                                 image_bytes,
                                 f"image/{str(extracted.get('ext') or 'bin').lower()}",
-                            )
-                            assets[reference["sha256"]] = reference
-                            asset_payloads[reference["sha256"]] = payload
-                            resource_by_xref[xref] = reference["sha256"]
-                        else:
-                            resource_by_xref[xref] = ""
+                                extracted.get("width"),
+                                extracted.get("height"),
+                            ) or ""
                     except Exception as exc:
-                        failures.append(
-                            {"facet": "images", "resource_xref": xref, "error": type(exc).__name__}
-                        )
-                        resource_by_xref[xref] = ""
-                    native_objects.append(
-                        _native_record(
-                            document_id=document_id,
-                            page_number=page_number,
-                            kind="image_resource",
-                            position=(resource_index,),
-                            payload={
-                                "xref": xref,
-                                "resource": _json_safe(resource),
-                                "asset_sha256": resource_by_xref[xref] or None,
-                            },
-                        )
-                    )
+                        failures.append({
+                            "facet": "images", "resource_xref": xref, "error": type(exc).__name__
+                        })
+                    native_objects.append(_native_record(
+                        document_id=document_id,
+                        page_number=page_number,
+                        kind="image_resource",
+                        position=(resource_index,),
+                        payload={
+                            "xref": xref,
+                            "resource": _json_safe(resource),
+                            "asset_sha256": asset_digest or None,
+                        },
+                    ))
                 image_occurrence_index = 0
                 for block_index, block in enumerate(blocks):
                     if isinstance(block, Mapping) and block.get("type") == 1:
                         image_bytes = block.get("image")
                         asset_digest = None
                         if isinstance(image_bytes, bytes):
-                            reference, payload = _asset_record(
+                            asset_digest = store_image_asset(
                                 image_bytes,
                                 f"image/{str(block.get('ext') or 'bin').lower()}",
+                                block.get("width"),
+                                block.get("height"),
                             )
-                            assets[reference["sha256"]] = reference
-                            asset_payloads[reference["sha256"]] = payload
-                            asset_digest = reference["sha256"]
-                        native_objects.append(
-                            _native_record(
-                                document_id=document_id,
-                                page_number=page_number,
-                                kind="image_occurrence",
-                                position=(image_occurrence_index,),
-                                payload={
-                                    "block_index": block_index,
-                                    "asset_sha256": asset_digest,
-                                    "width": block.get("width"),
-                                    "height": block.get("height"),
-                                    "transform": _json_safe(block.get("transform")),
-                                },
-                                bounds=block.get("bbox"),
-                            )
-                        )
+                        native_objects.append(_native_record(
+                            document_id=document_id,
+                            page_number=page_number,
+                            kind="image_occurrence",
+                            position=(image_occurrence_index,),
+                            payload={
+                                "block_index": block_index,
+                                "asset_sha256": asset_digest,
+                                "width": block.get("width"),
+                                "height": block.get("height"),
+                                "transform": _json_safe(block.get("transform")),
+                            },
+                            bounds=block.get("bbox"),
+                        ))
                         image_occurrence_index += 1
-                facets.append(
-                    CapturedFacetOutcome(
-                        facet="images",
-                        status="observed" if image_resources or image_occurrence_index else "checked_absent",
-                    )
-                )
+                facets.append(CapturedFacetOutcome(
+                    facet="images",
+                    status="observed" if image_resources or image_occurrence_index else "checked_absent",
+                ))
             except Exception as exc:
-                facets.append(
-                    CapturedFacetOutcome(facet="images", status="capture_failed", detail=type(exc).__name__)
-                )
+                facets.append(CapturedFacetOutcome(
+                    facet="images", status="capture_failed", detail=type(exc).__name__
+                ))
                 failures.append({"facet": "images", "error": type(exc).__name__, "message": str(exc)})
 
             try:
@@ -350,33 +361,29 @@ class PyMuPDFPageCaptureWorker:
                 limit = profile.limits.max_drawings_per_page
                 for index, drawing in enumerate(drawings[:limit]):
                     payload = _json_safe(drawing)
-                    native_objects.append(
-                        _native_record(
-                            document_id=document_id,
-                            page_number=page_number,
-                            kind="drawing",
-                            position=(index,),
-                            payload=payload if isinstance(payload, dict) else {"value": payload},
-                            bounds=drawing.get("rect") if isinstance(drawing, Mapping) else None,
-                        )
-                    )
+                    native_objects.append(_native_record(
+                        document_id=document_id,
+                        page_number=page_number,
+                        kind="drawing",
+                        position=(index,),
+                        payload=payload if isinstance(payload, dict) else {"value": payload},
+                        bounds=drawing.get("rect") if isinstance(drawing, Mapping) else None,
+                    ))
                 status = "partial" if len(drawings) > limit else (
                     "observed" if drawings else "checked_absent"
                 )
                 facets.append(CapturedFacetOutcome(facet="drawings", status=status))
                 if len(drawings) > limit:
-                    failures.append(
-                        {
-                            "facet": "drawings",
-                            "error": "resource_limit_exceeded",
-                            "observed": len(drawings),
-                            "limit": limit,
-                        }
-                    )
+                    failures.append({
+                        "facet": "drawings",
+                        "error": "resource_limit_exceeded",
+                        "observed": len(drawings),
+                        "limit": limit,
+                    })
             except Exception as exc:
-                facets.append(
-                    CapturedFacetOutcome(facet="drawings", status="capture_failed", detail=type(exc).__name__)
-                )
+                facets.append(CapturedFacetOutcome(
+                    facet="drawings", status="capture_failed", detail=type(exc).__name__
+                ))
                 failures.append({"facet": "drawings", "error": type(exc).__name__, "message": str(exc)})
 
             for facet, method_name, kind in (
@@ -403,26 +410,21 @@ class PyMuPDFPageCaptureWorker:
                                 )
                                 if hasattr(value, name)
                             }
-                        native_objects.append(
-                            _native_record(
-                                document_id=document_id,
-                                page_number=page_number,
-                                kind=kind,
-                                position=(index,),
-                                payload=record,
-                                bounds=record.get("rect"),
-                            )
-                        )
-                    facets.append(
-                        CapturedFacetOutcome(
-                            facet=facet,
-                            status="observed" if values else "checked_absent",
-                        )
-                    )
+                        native_objects.append(_native_record(
+                            document_id=document_id,
+                            page_number=page_number,
+                            kind=kind,
+                            position=(index,),
+                            payload=record,
+                            bounds=record.get("rect"),
+                        ))
+                    facets.append(CapturedFacetOutcome(
+                        facet=facet, status="observed" if values else "checked_absent"
+                    ))
                 except Exception as exc:
-                    facets.append(
-                        CapturedFacetOutcome(facet=facet, status="capture_failed", detail=type(exc).__name__)
-                    )
+                    facets.append(CapturedFacetOutcome(
+                        facet=facet, status="capture_failed", detail=type(exc).__name__
+                    ))
                     failures.append({"facet": facet, "error": type(exc).__name__, "message": str(exc)})
 
             for facet, method_name in (("texttrace", "get_texttrace"), ("bboxlog", "get_bboxlog")):
@@ -433,16 +435,13 @@ class PyMuPDFPageCaptureWorker:
                 try:
                     values = list(method() or [])
                     raw_observations[facet] = _json_safe(values)
-                    facets.append(
-                        CapturedFacetOutcome(
-                            facet=facet,
-                            status="observed" if values else "checked_absent",
-                        )
-                    )
+                    facets.append(CapturedFacetOutcome(
+                        facet=facet, status="observed" if values else "checked_absent"
+                    ))
                 except Exception as exc:
-                    facets.append(
-                        CapturedFacetOutcome(facet=facet, status="capture_failed", detail=type(exc).__name__)
-                    )
+                    facets.append(CapturedFacetOutcome(
+                        facet=facet, status="capture_failed", detail=type(exc).__name__
+                    ))
                     failures.append({"facet": facet, "error": type(exc).__name__, "message": str(exc)})
 
             for observation in native_objects:
@@ -463,10 +462,18 @@ class PyMuPDFPageCaptureWorker:
             raw_observations["facets"] = [item.model_dump(mode="json") for item in facets]
 
             required_failed = {
-                item.facet
-                for item in facets
-                if item.status in {"capture_failed", "unavailable", "unsupported"}
+                item.facet for item in facets
+                if item.status in {"capture_failed", "unavailable", "unsupported", "partial"}
             } & set(profile.required_facets)
+            elapsed = time.monotonic() - page_started
+            if elapsed > profile.limits.max_page_seconds:
+                failures.append({
+                    "facet": "page",
+                    "error": "page_time_limit_exceeded",
+                    "configured_seconds": profile.limits.max_page_seconds,
+                    "observed_seconds": elapsed,
+                })
+                required_failed.add("page_time_budget")
             if required_failed:
                 return PageCaptureResult(
                     work_item=work_item,
