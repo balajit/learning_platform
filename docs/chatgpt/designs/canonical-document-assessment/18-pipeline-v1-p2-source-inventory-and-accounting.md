@@ -26,7 +26,7 @@ Therefore maintain two linked concepts:
 
 Do not equate these inventories and do not assume one source observation maps to exactly one canonical node.
 
-`CanonicalDocument.page_element_inventory` is an additional, lightweight construction-progress view. It groups page elements by page and records only `source_id` (the existing `SourceAddress.stable_id`), source `type` and `pending`/`consumed` status. It is owned by `CanonicalDocument` through composition and does not duplicate source evidence. It is not the authoritative capture observation inventory and does not replace family-specific terminal accounting.
+`CanonicalDocument.page_element_inventory` is an additional, lightweight construction-progress view. It groups page elements by page and records only `source_id` (the existing `SourceAddress.stable_id`), source `type` and `pending`/`consumed` status. It is owned by `CanonicalDocument` through composition and does not duplicate source evidence. Its source IDs come from the page input's explicit `source_elements` list; this list includes captured page elements that are not otherwise projected by the mapper. The mapper validates that its typed page observations are included and marks only handled elements `consumed`, leaving the rest `pending`. It is not the authoritative capture observation inventory and does not replace family-specific terminal accounting.
 
 The direct mapper's **capture-to-A mapping-fidelity report** is a separate view: it records how observations within the mapper's declared contract are represented in A. It is produced from the same sealed archive observations, not by another PDF extraction. It is not the authoritative capture inventory and is not family-specific terminal accounting. Keep these questions distinct:
 
