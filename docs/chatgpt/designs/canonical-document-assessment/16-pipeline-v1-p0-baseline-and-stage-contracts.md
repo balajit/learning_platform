@@ -173,3 +173,24 @@ P0 is complete only when:
 - unresolved decisions have an owner and due phase.
 
 No production code, model migrations, API changes, or behavior changes are included in P0.
+
+
+## 10. CanonicalDocumentMould and mapper testability contract
+
+The mapper is replaceable implementation behind a stable contract; the current live-document mapper is not the architecture. Capture owns all PyMuPDF calls and seals typed observations. The mapper accepts only the versioned serializable capture-observation input contract, which can be supplied from the archive in production or deterministic fixtures in independent tests.
+
+CanonicalDocumentMould invokes the same mapper contract independently twice against the same sealed observations: once to create A and once to create B. The outputs have equivalent initial canonical content, origin IDs and mapping-fidelity reports, but distinct artifact identities and independent deep object graphs. A is sealed after validation; B enters specialist processing. B must not be initialized by mutating A or by sharing nested mutable values with A.
+
+The mapper's unit-test boundary is independent of the pipeline runner, live PDF, PyMuPDF runtime, database and persistence. Archive-adapter integration tests separately prove that production input is the exact archive observation set. This separates mapper correctness from capture correctness and pipeline orchestration.
+
+### U-03 — capture profile decision direction
+
+Capture facets are defined by the evidence contract, not by a blanket request to enable every PyMuPDF flag. Preserve native text/geometry/paint/image/drawing/resource observations without applying destructive normalization. The profile records exact API, flags, sort behavior, TextPage reuse, PyMuPDF and MuPDF versions, and per-facet outcome. Candidate text flags to qualify include TEXT_PRESERVE_WHITESPACE and TEXT_PRESERVE_LIGATURES; TEXT_DEHYPHENATE and TEXT_INHIBIT_SPACES must not be applied to the authoritative raw observation. Geometric sorted output, if useful, is a separately labeled derived view and never replaces unsorted source order. Image extraction/occurrence capture remains explicit rather than relying solely on TEXT_PRESERVE_IMAGES. Exact availability and semantics must be checked against the pinned runtime before freezing the profile.
+
+### U-04 — performance qualification resources
+
+Performance qualification compares sequential, thread and process execution on representative text-heavy, image-heavy, vector-heavy and mixed/table PDFs, at several worker counts and page chunk sizes. Record CPU utilization/time, peak RSS per worker and aggregate, temporary/archive disk, source/archive I/O, serialization cost, image decoded bytes/pixel area, queue depth/backpressure, pages per second, wall time, retries, timeouts, crashes and failed-page rate. Derive bounded limits for source bytes, page count, per-page time, text bytes, image dimensions/bytes/pixels, drawing count, per-worker/aggregate memory, worker count, queue depth and temporary storage from measured worst cases with safety headroom. Do not freeze numeric limits or a universal thread/process choice before measurement.
+
+### U-05 — baseline sealing decision
+
+CanonicalDocumentMould owns A/B construction and sealing. It validates mapper output, creates independent deep object graphs for A and B, and seals A as an immutable snapshot/view with a canonical serialized digest. Nested payloads, metadata and collections must not remain mutable through aliases. B is a separate mould invocation from the same observations, not a copy-on-write branch of A. Tests prove that attempted nested mutation is rejected or cannot affect the sealed snapshot, that A's digest remains stable through B processing, and that repeated mould invocations produce equivalent initial documents.
