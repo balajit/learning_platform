@@ -170,7 +170,7 @@ No production code, model migrations, API changes, runtime behavior changes, leg
 
 ## 7. Unresolved implementation decisions for owner discussion
 
-These are the remaining issues this audit recommends bringing to an owner for explicit resolution before/within P1. U-01 has been resolved as a target contract and is recorded immediately below; it is no longer an alternative-design question. The remaining items are implementation-contract details inside the agreed architecture, not requests to reconsider Parts 14–18.
+These are the remaining issues this audit recommends bringing to an owner for explicit resolution before/within P1. U-01 (mapper ↔ capture) and U-02 (element identity and transformation lineage) are resolved target contracts and are recorded below; neither is an alternative-design question. The remaining items are implementation-contract details inside the agreed architecture, not requests to reconsider Parts 14–18.
 
 | ID | Unresolved issue | What must be decided/documented | Owner / due phase | Blocking effect |
 |---|---|---|---|---|
