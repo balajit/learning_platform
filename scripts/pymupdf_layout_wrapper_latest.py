@@ -191,7 +191,7 @@ def make_deterministic_ids(
 
 def make_edge_id(source_observation_id: str, target_observation_id: str, relationship: str) -> str:
     """Return a deterministic edge ID scoped by the full observation identities."""
-    payload = f"{source_observation_id}\\x1f{target_observation_id}\\x1f{relationship}"
+    payload = f"{source_observation_id}\x1f{target_observation_id}\x1f{relationship}"
     return f"edge:{hashlib.sha256(payload.encode('utf-8')).hexdigest()}"
 
 
@@ -508,9 +508,6 @@ class PyMuPDFRawGridWrapper:
                         cell_items=cell_items,
                         iou_threshold=self.association_iou_threshold,
                         containment_threshold=self.association_containment_threshold,
-                        document_version=document_version,
-                        page_num=page_num,
-                        edge_offset=len(parent_cell_edges),
                     )
                 )
                 table_meta = {
@@ -802,9 +799,6 @@ class PyMuPDFRawGridWrapper:
                         cell_items=cell_items,
                         iou_threshold=self.association_iou_threshold,
                         containment_threshold=self.association_containment_threshold,
-                        document_version=document_version,
-                        page_num=page_num,
-                        edge_offset=len(parent_cell_edges),
                     )
                 )
                 table_items.append(
@@ -1160,9 +1154,6 @@ class PyMuPDFRawGridWrapper:
         cell_items: list[RawItem],
         iou_threshold: float,
         containment_threshold: float,
-        document_version: str,
-        page_num: int,
-        edge_offset: int,
     ) -> list[ObservationEdge]:
         edges: list[ObservationEdge] = []
         for cell in cell_items:
@@ -1182,7 +1173,7 @@ class PyMuPDFRawGridWrapper:
                     target_observation_id=cell.observation_id,
                     source_api=parent_api,
                     target_api=cell.pymupdf_api,
-                    relationship="contains",
+                    relationship=relationship,
                     iou=round(iou, 4),
                     source_in_target_ratio=round(parent_in_cell, 4),
                     target_in_source_ratio=round(cell_in_parent, 4),
