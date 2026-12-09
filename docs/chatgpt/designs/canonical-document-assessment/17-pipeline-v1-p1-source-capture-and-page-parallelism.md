@@ -53,7 +53,7 @@ Existing capture/archive files remain authoritative candidates. The target V1 ow
 4. **Capture:** each worker captures its assigned page and returns typed serializable evidence plus explicit failures/coverage.
 5. **Merge:** coordinator sorts by physical page index and stable source reference; verifies unique pages and expected page outcomes.
 6. **Archive:** seal a single immutable archive with manifest, evidence digest and externalized content-addressed assets. Archive reload must reproduce the same evidence digest.
-7. **Baseline mapping:** the direct mapper reads the exact typed observations from the sealed archive (or its verified archive-backed typed view) and creates A. It does not reopen the PDF or invoke PyMuPDF extraction APIs. It emits a mapping-fidelity record linking each observation covered by its declared mapper contract to zero, one or multiple canonical element IDs and an explicit disposition.
+7. **Baseline mapping:** the direct mapper reads the exact typed observations from the sealed archive (or its verified archive-backed typed view) and creates A. It does not reopen the PDF or invoke PyMuPDF extraction APIs. Every element entering A receives a deterministic origin element ID derived from its document/source identity, exact source-reference set, canonical role/type and stable discriminator. The mapping-fidelity record links each observation covered by its declared mapper contract to zero, one or multiple origin element IDs and an explicit disposition.
 8. **Inventory and specialist hand-off:** derive the authoritative source observation index from the sealed archive. Publish the archive reference, page work manifest, A and mapping-fidelity record to downstream stages. Specialists consume the same immutable archive-backed observations; they do not create a competing capture inventory. Stages may not mutate the archive after seal.
 
 ## 5. Parallel execution design
@@ -87,7 +87,7 @@ A retry uses the same source digest, capture schema, provider/runtime versions a
 
 **CaptureManifest**: source identity, archive schema, provider/runtime/config versions, expected page count, per-page captured/failed/unavailable outcome, timestamps, digest and warnings.
 
-**BaselineMappingResult** (logical contract): archive/source identity, mapper contract version, A, and a mapping-fidelity report. For every observation covered by the mapper contract, the report records its source ref, disposition and canonical target element refs (zero, one or many). Reverse lookup from each A element to its supporting observation refs is also available. Mapping cardinality is not assumed to be one-to-one.
+**BaselineMappingResult** (logical contract): archive/source identity, mapper contract version, A, and a mapping-fidelity report. Every element in A has a deterministic origin element ID. For every observation covered by the mapper contract, the report records its source ref, disposition and canonical target origin IDs (zero, one or many). Reverse lookup from each A element to its supporting observation refs is also available. Mapping cardinality is not assumed to be one-to-one. Subsequent specialist transformations derive new IDs from these origin IDs and preserve complete ancestry.
 
 A captured observation's mapping disposition is mapped, intentionally excluded (with reason), unsupported by the declared canonical mapping contract, or mapping failed. Capture-level failed/unavailable/unsupported coverage remains recorded by the archive and must not be recast as a mapper omission or successful mapping.
 
@@ -97,7 +97,8 @@ The exact schema must reuse existing `PageExtraction`, `DocumentExtraction` and 
 
 - Source digest matches the verified bytes; source size and page count are within profile limits.
 - The direct mapper consumes the sealed archive's exact typed observations; no second PDF open or independent PyMuPDF extraction pass is performed for A.
-- Every observation in the declared mapper contract has a mapping disposition and, when mapped, one or more canonical target refs; excluded, unsupported and failed outcomes are explicit.
+- Every observation in the declared mapper contract has a mapping disposition and, when mapped, one or more canonical target origin IDs; excluded, unsupported and failed outcomes are explicit.
+- Origin IDs are deterministic for the same extraction and mapper contract; they do not depend on page-worker completion order.
 - Every page in the manifest has exactly one outcome.
 - Captured page extraction identity matches the source document and page index.
 - Coordinate system, page boxes, rotation and transforms are explicit; invalid geometry is a finding, not a fabricated zero-sized success.
