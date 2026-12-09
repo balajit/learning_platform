@@ -26,6 +26,12 @@ Therefore maintain two linked concepts:
 
 Do not equate these inventories and do not assume one source observation maps to exactly one canonical node.
 
+The direct mapper's **capture-to-A mapping-fidelity report** is a third, separate view: it records how observations within the mapper's declared contract are represented in A. It is produced from the same sealed archive observations, not by another PDF extraction. It is not the authoritative capture inventory and is not family-specific terminal accounting. Keep these questions distinct:
+
+- Capture inventory: what did the declared capture profile observe (or fail to observe)?
+- Mapping fidelity: how did the direct mapper represent each in-contract observation in A?
+- Terminal accounting: how did a specialist/reconciliation family account for its declared terminal units in B?
+
 ## 3. Proposed target files
 
 ```text
@@ -49,7 +55,7 @@ Reuse/extend `pipeline/document/completeness.py`, `table_contracts.py` and exist
 3. Normalize identity representation without changing source refs.
 4. Declare family-specific reconciliation units and cardinality rules.
 5. Record coverage status for each capability and scope.
-6. Hand inventories to specialists; specialists may add derived candidate inventories but may not redefine the authoritative capture inventory.
+6. Hand the authoritative capture inventory to the direct mapper and specialists. The mapper's separate mapping-fidelity report links in-contract observations to A; specialists may add derived candidate inventories but may not redefine the authoritative capture inventory.
 7. At each vertical slice, reconcile terminal units to one explicit disposition and canonical target set according to the declared cardinality.
 
 ## 5. Proposed family accounting matrix
