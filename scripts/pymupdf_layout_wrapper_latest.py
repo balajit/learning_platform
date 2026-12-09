@@ -12,7 +12,8 @@ Architecture (zero semantic inference):
        `ocr_requested` / `ocr_provenance`, and API-local `api_sequence`.
        Table cells are first-class `RawItem`s in `table_cells` with explicit
        `parent_table_observation_id`. Pass `--include-raw-payloads` to also
-       archive JSON-sanitized raw spans, drawings, texttrace, and bboxlog.
+       archive selected JSON-sanitized raw spans, drawings, texttrace, and
+       bboxlog (a diagnostic payload bundle, not a byte-complete PDF archive).
      - Explicit `ExtractionDiagnostic` records for every PyMuPDF API call
        (including `"partial"` status for partial page/item results).
   2. Spatial Representation (`*.spatial-grid.json`):
@@ -137,8 +138,10 @@ class PageSpatialMap:
 
 def _json_safe(obj: Any) -> Any:
     """Convert PyMuPDF objects (e.g. Rect, Point, bytes) into JSON-serializable primitives."""
-    if obj is None or isinstance(obj, (bool, int, float, str)):
+    if obj is None or isinstance(obj, (bool, int, str)):
         return obj
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
     if isinstance(obj, dict):
         return {str(k): _json_safe(v) for k, v in obj.items()}
     if isinstance(obj, (list, tuple)):
@@ -184,6 +187,12 @@ def make_deterministic_ids(
     )
     det_uuid = str(uuid.uuid5(uuid.NAMESPACE_URL, obs_id))
     return obs_id, det_uuid
+
+
+def make_edge_id(source_observation_id: str, target_observation_id: str, relationship: str) -> str:
+    """Return a deterministic edge ID scoped by the full observation identities."""
+    payload = f"{source_observation_id}\\x1f{target_observation_id}\\x1f{relationship}"
+    return f"edge:{hashlib.sha256(payload.encode('utf-8')).hexdigest()}"
 
 
 def configure_pymupdf_layout_at_worker_boundary(use_layout: bool) -> dict[str, Any]:
@@ -312,7 +321,12 @@ class PyMuPDFRawGridWrapper:
         manifest = {
             "schema_layer": "extraction_manifest",
             "schema_version": SCHEMA_VERSION,
-            "manifest_mode": "full_raw_archive" if self.include_raw_payloads else "normalized_observations",
+            "manifest_mode": "selected_raw_payloads" if self.include_raw_payloads else "normalized_observations",
+            "raw_payload_scope": (
+                ["Document.to_json boxes", "page.get_text(dict) blocks",
+                 "page.get_drawings", "page.get_texttrace", "page.get_bboxlog"]
+                if self.include_raw_payloads else []
+            ),
             "immutability_contract": "shallow_frozen_dataclasses_deep_copied_on_serialization",
             "run_id": run_id,
             "document_version": document_version,
@@ -490,8 +504,10 @@ class PyMuPDFRawGridWrapper:
                     self._build_parent_cell_edges(
                         parent_obs_id=obs_id,
                         parent_api="Document.to_json",
-                        parent_bbox=tbl_bbox,
+                        parent_bbox=bbox,
                         cell_items=cell_items,
+                        iou_threshold=self.association_iou_threshold,
+                        containment_threshold=self.association_containment_threshold,
                         document_version=document_version,
                         page_num=page_num,
                         edge_offset=len(parent_cell_edges),
@@ -784,6 +800,8 @@ class PyMuPDFRawGridWrapper:
                         parent_api="page.find_tables",
                         parent_bbox=bbox,
                         cell_items=cell_items,
+                        iou_threshold=self.association_iou_threshold,
+                        containment_threshold=self.association_containment_threshold,
                         document_version=document_version,
                         page_num=page_num,
                         edge_offset=len(parent_cell_edges),
@@ -1140,16 +1158,26 @@ class PyMuPDFRawGridWrapper:
         parent_api: str,
         parent_bbox: BBox,
         cell_items: list[RawItem],
+        iou_threshold: float,
+        containment_threshold: float,
         document_version: str,
         page_num: int,
         edge_offset: int,
     ) -> list[ObservationEdge]:
         edges: list[ObservationEdge] = []
-        for idx, cell in enumerate(cell_items):
+        for cell in cell_items:
             iou, parent_in_cell, cell_in_parent, _, _ = _bbox_metrics(parent_bbox, cell.observed_bbox)
+            if cell_in_parent >= containment_threshold:
+                relationship = "contains"
+            elif iou >= iou_threshold:
+                relationship = "overlaps"
+            else:
+                # Ownership remains explicit in RawItem.raw_metadata; do not
+                # manufacture a geometric edge when the boxes do not support it.
+                continue
             edges.append(
                 ObservationEdge(
-                    edge_id=f"{document_version[:16]}:p{page_num}:edge:{edge_offset + idx}",
+                    edge_id=make_edge_id(parent_obs_id, cell.observation_id, relationship),
                     source_observation_id=parent_obs_id,
                     target_observation_id=cell.observation_id,
                     source_api=parent_api,
@@ -1253,6 +1281,10 @@ class PyMuPDFRawGridWrapper:
 
                     a = all_items[pair[0]]
                     b = all_items[pair[1]]
+                    a_parent = (a.raw_metadata or {}).get("parent_table_observation_id")
+                    b_parent = (b.raw_metadata or {}).get("parent_table_observation_id")
+                    if a_parent == b.observation_id or b_parent == a.observation_id:
+                        continue
                     if a.pymupdf_api == b.pymupdf_api:
                         continue
 
@@ -1270,7 +1302,7 @@ class PyMuPDFRawGridWrapper:
 
                     edges.append(
                         ObservationEdge(
-                            edge_id=f"{document_version[:16]}:p{page_num}:edge:{e_idx}",
+                            edge_id=make_edge_id(a.observation_id, b.observation_id, rel),
                             source_observation_id=a.observation_id,
                             target_observation_id=b.observation_id,
                             source_api=a.pymupdf_api,
@@ -1497,8 +1529,8 @@ def main() -> int:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = args.output_dir / f"{args.pdf.stem}.layout-manifest.json"
     spatial_path = args.output_dir / f"{args.pdf.stem}.spatial-grid.json"
-    manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    spatial_path.write_text(json.dumps(spatial_map, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
+    spatial_path.write_text(json.dumps(spatial_map, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
     print(f"Saved manifest: {manifest_path}")
     print(f"Saved spatial grid: {spatial_path}")
 
