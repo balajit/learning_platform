@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from pathlib import Path
 
 import pymupdf
 import pytest
@@ -149,3 +150,137 @@ def test_capture_cancelled_before_page_work_records_unavailable_outcome(tmp_path
 
     assert result.archive.manifest.page_outcomes[0].status == "unavailable"
     assert ArchiveToMapperAdapter().to_mapper_input(result.archive).capture_status == "failed"
+
+
+@pytest.mark.integration
+def test_representative_18_page_pdf_preserves_page_and_source_observation_coverage(tmp_path) -> None:
+    fixture = (
+        Path(__file__).resolve().parents[4]
+        / "tests"
+        / "unit"
+        / "fixtures"
+        / "pdfs"
+        / "AP_Physics_1_Review2.pdf"
+    )
+    assert fixture.is_file()
+    limits = _limits(
+        max_source_bytes=150_000_000,
+        max_pages=32,
+        max_text_bytes=20_000_000,
+        max_drawings_per_page=10_000,
+        max_image_bytes=100_000_000,
+        max_image_width=20_000,
+        max_image_height=20_000,
+        max_image_pixels=100_000_000,
+        max_page_seconds=180.0,
+        max_worker_rss_bytes=2_000_000_000,
+        max_total_rss_bytes=4_000_000_000,
+        max_temp_storage_bytes=1_000_000_000,
+    )
+    admitted = admit_source(
+        fixture,
+        staging_directory=tmp_path / "private-source",
+        limits=limits,
+    )
+    profile = create_pymupdf_capture_profile(limits)
+    result = capture_pdf_to_archive(
+        admitted,
+        profile=profile,
+        archive_directory=tmp_path / "representative-archive",
+    )
+    loaded = load_capture_archive(result.archive_path)
+    mapper_input = ArchiveToMapperAdapter().to_mapper_input(loaded)
+    mapped = PdfMapperPmpToCdMapper().map_document(mapper_input)
+
+    assert loaded.manifest.expected_page_count == 18
+    assert len(loaded.manifest.page_outcomes) == 18
+    assert all(item.status == "captured" for item in loaded.manifest.page_outcomes)
+    assert len(mapped.document.pages) == 18
+    assert [item.page_number for item in mapped.document.pages] == list(range(1, 19))
+    assert all(item.geometry.width > 0 and item.geometry.height > 0 for item in mapped.document.pages)
+    assert mapped.document.reading_order.status == "not_established"
+    assert mapped.document.nodes == []
+
+    by_page = {page.page_number: page for page in mapper_input.pages}
+    for page_number in (3, 10, 15):
+        assert any(
+            item.kind in {"image_resource", "image_occurrence"}
+            for item in by_page[page_number].native_objects
+        )
+    assert any(
+        span.text.strip()
+        for block in by_page[6].text_blocks
+        for span in block.spans
+    )
+    assert any(item.kind == "drawing" for item in by_page[8].native_objects)
+
+    expected_source_refs = {
+        page.source_address.stable_id
+        for page in mapper_input.pages
+    } | {
+        source.stable_id
+        for page in mapper_input.pages
+        for source in page.source_elements
+    } | {
+        item.source_address.stable_id
+        for item in mapper_input.document_native_objects
+    }
+    reported_source_refs = {
+        item.source_reference_id for item in mapped.mapping_report.observations
+    }
+    assert reported_source_refs == expected_source_refs
+
+
+@pytest.mark.integration
+def test_capture_preserves_mixed_size_rotated_and_cropped_page_geometry(tmp_path) -> None:
+    source = tmp_path / "mixed-geometry.pdf"
+    document = pymupdf.open()
+    first = document.new_page(width=300, height=400)
+    first.insert_text((30, 40), "Portrait page")
+    second = document.new_page(width=500, height=300)
+    second.set_cropbox(pymupdf.Rect(20, 20, 480, 280))
+    second.set_rotation(90)
+    second.insert_text((40, 60), "Rotated cropped page")
+    document.save(source)
+    document.close()
+
+    result = _capture(source, tmp_path)
+    mapper_input = ArchiveToMapperAdapter().to_mapper_input(result.archive)
+
+    assert len(mapper_input.pages) == 2
+    assert mapper_input.pages[0].geometry.width == pytest.approx(300)
+    assert mapper_input.pages[0].geometry.height == pytest.approx(400)
+    assert mapper_input.pages[1].geometry.rotation == 90
+    assert mapper_input.pages[1].geometry.width == pytest.approx(460)
+    assert mapper_input.pages[1].geometry.height == pytest.approx(260)
+    assert mapper_input.pages[1].geometry.coordinate_space == "mupdf-top-left-y-down-unrotated"
+
+
+@pytest.mark.integration
+def test_encrypted_pdf_is_rejected_without_creating_capture_archive(tmp_path) -> None:
+    source = tmp_path / "encrypted.pdf"
+    document = pymupdf.open()
+    document.new_page()
+    document.save(
+        source,
+        encryption=pymupdf.PDF_ENCRYPT_AES_256,
+        owner_pw="owner-secret",
+        user_pw="user-secret",
+    )
+    document.close()
+
+    admitted = admit_source(
+        source,
+        staging_directory=tmp_path / "private-source",
+        limits=_limits(),
+    )
+    profile = create_pymupdf_capture_profile(_limits())
+    destination = tmp_path / "encrypted-archive"
+
+    with pytest.raises(ValueError, match="encrypted PDF"):
+        capture_pdf_to_archive(
+            admitted,
+            profile=profile,
+            archive_directory=destination,
+        )
+    assert not destination.exists()

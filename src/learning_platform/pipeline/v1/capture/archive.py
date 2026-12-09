@@ -185,8 +185,10 @@ def build_capture_archive(
     for asset in assets:
         _validate_asset(asset)
         existing = unique_assets.get(asset.reference.sha256)
-        if existing is not None and existing.payload != asset.payload:
-            raise ValueError(f"conflicting payloads for asset {asset.reference.sha256}")
+        if existing is not None and (
+            existing.payload != asset.payload or existing.reference != asset.reference
+        ):
+            raise ValueError(f"conflicting payloads or references for asset {asset.reference.sha256}")
         unique_assets.setdefault(asset.reference.sha256, asset)
 
     evidence_bytes = _canonical_json(evidence.model_dump(mode="json")).encode("utf-8")
@@ -216,8 +218,20 @@ def load_capture_archive(input_directory: str | os.PathLike[str]) -> CaptureArch
     root = Path(input_directory)
     if not root.is_dir() or root.is_symlink():
         raise FileNotFoundError(f"capture archive directory does not exist: {root}")
-    manifest_data = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
-    evidence_data = json.loads((root / "evidence.json").read_text(encoding="utf-8"))
+    manifest_path = root / "manifest.json"
+    evidence_path = root / "evidence.json"
+    assets_directory = root / "assets"
+    if (
+        manifest_path.is_symlink()
+        or evidence_path.is_symlink()
+        or not manifest_path.is_file()
+        or not evidence_path.is_file()
+        or assets_directory.is_symlink()
+        or not assets_directory.is_dir()
+    ):
+        raise ValueError("capture archive contains missing or unsafe manifest/evidence/assets paths")
+    manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    evidence_data = json.loads(evidence_path.read_text(encoding="utf-8"))
     manifest = CaptureManifest.model_validate(manifest_data)
     evidence = CaptureEvidence.model_validate(evidence_data)
     assets: list[CaptureArchiveAsset] = []

@@ -21,10 +21,10 @@ from learning_platform.pipeline.v1.capture.contracts import (
     PageCaptureResult,
     build_page_work_items,
 )
+from learning_platform.pipeline.v1.capture.merge import merge_page_results
 from learning_platform.pipeline.v1.capture.pymupdf.document_session import PyMuPDFDocumentSession
 from learning_platform.pipeline.v1.capture.pymupdf.page_capture import PyMuPDFPageCaptureWorker
 from learning_platform.pipeline.v1.capture.pymupdf.profile import pymupdf_runtime
-from learning_platform.pipeline.v1.capture.merge import merge_page_results
 
 
 @dataclass(frozen=True, slots=True)
