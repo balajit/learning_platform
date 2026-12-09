@@ -69,6 +69,7 @@ Diagnostic mode must not alter specialist decisions, canonical output, IDs, orde
 - Serialize the qualified CanonicalDocument deterministically.
 - Include explicit schema and processing versions.
 - Preserve container/root semantics, typed content, relationships, ordering, source bindings and unresolved outcomes as defined by the approved V1 model.
+- Preserve every origin and derived element ID exactly, together with the complete transformation-lineage DAG and typed parent/child transformation records; reload must not regenerate or truncate lineage.
 - Bind every retained snapshot to the exact immutable source archive, logical document identity, producer stage, input snapshot references and its own baseline-reconciliation result.
 - Keep the logical `document_id` stable across snapshots; use a distinct artifact/snapshot identity for each stage output.
 - Compute and verify a digest over deterministic serialization.
@@ -87,7 +88,7 @@ Diagnostic mode must not alter specialist decisions, canonical output, IDs, orde
 
 ## 8. Tests and exit criteria
 
-- deterministic canonical serialization and digest;
+- deterministic canonical serialization and digest, including Base64URL identity round-trip and complete lineage-DAG equivalence;
 - baseline, stage-specific and final canonical snapshot write/reload equivalence;
 - stage artifact lineage and baseline-comparison reference integrity;
 - source archive and reconciliation reference integrity;
