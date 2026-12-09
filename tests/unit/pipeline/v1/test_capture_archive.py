@@ -11,6 +11,7 @@ from learning_platform.pipeline.v1.admission import ProcessingLimits, SourceIden
 from learning_platform.pipeline.v1.capture.archive import (
     CaptureArchiveAsset,
     CaptureAssetReference,
+    CaptureManifest,
     build_capture_archive,
     load_capture_archive,
 )
@@ -86,6 +87,24 @@ def _archive(*, assets: tuple[CaptureArchiveAsset, ...] = ()):
         evidence=evidence,
         assets=assets,
     )
+
+
+def test_manifest_rejects_capture_identity_not_bound_to_source_and_profile() -> None:
+    archive = _archive()
+    manifest_data = archive.manifest.model_dump(mode="python")
+    manifest_data["capture_identity"] = "b" * 64
+
+    with pytest.raises(ValidationError, match="capture_identity does not match"):
+        CaptureManifest.model_validate(manifest_data)
+
+
+def test_manifest_rejects_runtime_change_without_new_capture_identity() -> None:
+    archive = _archive()
+    manifest_data = archive.manifest.model_dump(mode="python")
+    manifest_data["runtime"]["pymupdf_version"] = "2.2.1"
+
+    with pytest.raises(ValidationError, match="capture_identity does not match"):
+        CaptureManifest.model_validate(manifest_data)
 
 
 def test_archive_write_reload_preserves_evidence_and_verifies_assets(tmp_path) -> None:
