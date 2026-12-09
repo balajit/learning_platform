@@ -1,40 +1,40 @@
 # P0 — Baseline Audit and Stage Contracts
 
 **Status:** Repository baseline audited; proposed V1 stage contracts and execution boundaries documented. P0 design deliverable only; P0 exit review remains open for the explicit decisions listed below.  
-**Branch:** \`feat/dev_canonical_model_impl\`  
-**Audited HEAD:** \`22162730e12b8dfbc41109e1419514592082c3bb\` — \`fix: harden PyMuPDF exploration output and relationships\`  
+**Branch:** `feat/dev_canonical_model_impl`  
+**Audited HEAD:** `22162730e12b8dfbc41109e1419514592082c3bb` — `fix: harden PyMuPDF exploration output and relationships`  
 **Audit date:** 2026-12-09  
 **Scope:** PDF admission, PyMuPDF evidence capture, baseline mapping, specialist interpretation, canonical assembly, reconciliation and canonical output.  
-**Authoritative design inputs:** Parts 15–23 in this directory, Canonical Document Contract v1, and SD-01 through SD-23 in \`docs/chatgpt/ideas/solutions/\`.
+**Authoritative design inputs:** Parts 15–23 in this directory, Canonical Document Contract v1, and SD-01 through SD-23 in `docs/chatgpt/ideas/solutions/`.
 
 ---
 
 ## 1. Executive summary
 
-P0 is a repository inspection and contract-freeze phase. It must distinguish actual implementation from historical/legacy behavior, design proposals and missing V1 work. It does not authorize production code, model migrations, API changes, behavior changes or edits to the remaining legacy \`pipeline/document/\` implementation.
+P0 is a repository inspection and contract-freeze phase. It must distinguish actual implementation from historical/legacy behavior, design proposals and missing V1 work. It does not authorize production code, model migrations, API changes, behavior changes or edits to the remaining legacy `pipeline/document/` implementation.
 
 ### 1.1 Verified current state
 
 At the audited branch head:
 
-- The V1 canonical contract exists in \`src/learning_platform/models/v1/document.py\`.
-- The V1 direct PyMuPDF mapper exists in \`src/learning_platform/pipeline/v1/mapper/pdfmapperpmp_to_cd_mapper.py\`.
+- The V1 canonical contract exists in `src/learning_platform/models/v1/document.py`.
+- The V1 direct PyMuPDF mapper exists in `src/learning_platform/pipeline/v1/mapper/pdfmapperpmp_to_cd_mapper.py`.
 - The V1 package contains only package initializers and that mapper. There is no V1 capture coordinator, admission service, stage-contract package, orchestrator, inventory, claim system, page processor, specialist implementation, document-context resolver, reconciliation stage or certification evaluator yet.
-- The existing extraction models, capture code, archive, legacy page-layout stages, table algorithms, math algorithms and completeness reconciliation live under \`pipeline/document/\`. They are reference material for selective recreation against V1 contracts, not active V1 modules to copy wholesale.
+- The existing extraction models, capture code, archive, legacy page-layout stages, table algorithms, math algorithms and completeness reconciliation live under `pipeline/document/`. They are reference material for selective recreation against V1 contracts, not active V1 modules to copy wholesale.
 - Existing persistence has durable processing-run, canonical-source-snapshot and run-artifact-selection records, with Repository methods for run and snapshot lifecycle.
-- The repository has 316 PDF fixtures: 69 PDFs directly under \`tests/unit/fixtures/pdfs/\` and 247 one-page PDFs under \`m6_source_pages_20261130/\`. The fixture corpus is useful but is not, by its count alone, proof of complete archetype coverage or independent adjudication.
+- The repository has 316 PDF fixtures: 69 PDFs directly under `tests/unit/fixtures/pdfs/` and 247 one-page PDFs under `m6_source_pages_20261130/`. The fixture corpus is useful but is not, by its count alone, proof of complete archetype coverage or independent adjudication.
 
 ### 1.2 Governing architecture decisions
 
 The following 2026-12-08 decisions are authoritative and override conflicting historical text in earlier design sections:
 
 1. **Two canonical documents only.** Direct PyMuPDF mapping produces immutable baseline A. All specialists collectively construct one specialized CanonicalDocument B. Specialists produce intermediate artifacts, not additional CanonicalDocuments.
-2. **One V1 canonical contract.** Evolve \`models/v1\`; do not introduce another canonical envelope, parallel tree or legacy ContentBlock dependency.
+2. **One V1 canonical contract.** Evolve `models/v1`; do not introduce another canonical envelope, parallel tree or legacy ContentBlock dependency.
 3. **Dumb builder.** The canonical builder creates/accesses elements, sets typed payloads/properties and establishes requested relationships/order. It does not interpret PyMuPDF, infer meaning, reconstruct content or decide quality. Specialists own those decisions.
 4. **Independent dimensions.** Structural hierarchy, reading order and spatial position are separate. Source order is not automatically reading order.
 5. **Immutable source evidence.** A and the source archive are not rewritten by specialists. B may enrich and reorganize but remains traceable to A. Failed and uncertain transformations remain explicit.
 6. **Direct reconciliation.** Final B is reconciled directly against A.
-7. **V1 isolation.** New pipeline work belongs under \`src/learning_platform/pipeline/v1/\`. Existing \`pipeline/document/\` remains untouched until V1 is fully qualified. Do not copy modules wholesale or create compatibility shims.
+7. **V1 isolation.** New pipeline work belongs under `src/learning_platform/pipeline/v1/`. Existing `pipeline/document/` remains untouched until V1 is fully qualified. Do not copy modules wholesale or create compatibility shims.
 8. **Scope boundary.** The implementation ends at a quality-gated CanonicalDocument. Book projection, application integration, downstream learning workflows, production migration and rollout are later work.
 9. **OCR excluded.** Scanned/image-only pages retain their captured image/resource evidence and receive explicit unavailable/unsupported text outcomes. No OCR recognition is part of V1.
 10. **Hybrid parallelism.** Concurrency is chosen by stage and evidence/measurement, not by a blanket process-per-page rule.
@@ -54,10 +54,10 @@ The P0 contract baseline is documented below. Before P1 implementation begins, t
 
 | Concern | Verified path | Current responsibility | P0 assessment |
 |---|---|---|---|
-| Canonical model | \`src/learning_platform/models/v1/document.py\` | V1 element hierarchy, typed payload union, page/native-object records, source addresses, order sequences, extraction binding and graph validation | Exists; contract needs source-binding and immutability qualification |
-| Direct mapper | \`src/learning_platform/pipeline/v1/mapper/pdfmapperpmp_to_cd_mapper.py\` | Maps a PyMuPDF Document-like object to baseline CanonicalDocument | Exists; currently performs its own PyMuPDF reads and is not bound to the extraction archive |
-| Mapper tests | \`tests/unit/pipeline/v1/mapper/test_pdfmapperpmp_to_cd_mapper.py\` | Mapper behavior and source-observation tests | Exists; no V1 capture/archive integration test suite |
-| Model tests | \`tests/unit/models/v1/test_document.py\` | Typed hierarchy, valid/invalid parent-child relationships and serialization | Exists |
+| Canonical model | `src/learning_platform/models/v1/document.py` | V1 element hierarchy, typed payload union, page/native-object records, source addresses, order sequences, extraction binding and graph validation | Exists; contract needs source-binding and immutability qualification |
+| Direct mapper | `src/learning_platform/pipeline/v1/mapper/pdfmapperpmp_to_cd_mapper.py` | Maps a PyMuPDF Document-like object to baseline CanonicalDocument | Exists; currently performs its own PyMuPDF reads and is not bound to the extraction archive |
+| Mapper tests | `tests/unit/pipeline/v1/mapper/test_pdfmapperpmp_to_cd_mapper.py` | Mapper behavior and source-observation tests | Exists; no V1 capture/archive integration test suite |
+| Model tests | `tests/unit/models/v1/test_document.py` | Typed hierarchy, valid/invalid parent-child relationships and serialization | Exists |
 
 The V1 mapper currently maps page metadata/geometry, text blocks and spans, image blocks, table candidates, words, raw characters, text-trace summaries, paint-operation summaries, image resources/occurrences, links, annotations, widgets, drawings and document outline entries. It keeps provider block order distinct from verified reading order and leaves table candidates unresolved rather than projecting duplicate table text.
 
@@ -67,19 +67,19 @@ Important mapper limitations are recorded in §4. The mapper is a source project
 
 | Concern | Existing path(s) | Verified behavior available for study | V1 treatment |
 |---|---|---|---|
-| Source verification and runner | \`pipeline/document/runner.py\` | Verified private source copy for receipt-backed integrity, source hashing, per-unit execution and resume behavior | Recreate only required admission/run behavior under V1 contracts |
-| Extraction contracts | \`pipeline/document/extraction/models.py\` | Frozen evidence models, source references, page/document extraction, coverage, transformations and inventories | Reuse concepts selectively; V1 owns its contract types |
-| PyMuPDF capture | \`pipeline/document/extraction/capture.py\` | Page geometry, rawdict/dict/words, image resources/occurrences, drawings, tables, links, annotations and widgets | Recreate/extend under V1 capture ownership; do not make this legacy path a second active V1 writer |
-| Archive | \`pipeline/document/extraction/archive.py\` | Manifest, page outcomes, content-addressed image assets, atomic write, digest validation and reload | Reuse proven archive semantics through a V1-owned boundary |
-| Resource budgets | \`pipeline/document/extraction/limits.py\` | Extraction and table-reconstruction bounds | Define V1 processing-profile limits from measured family needs |
-| Page segmentation | \`pipeline/document/segment.py\` | Text atom/line/block segmentation, geometry and provisional grouping | Algorithm reference only |
-| Detection | \`pipeline/document/detect.py\` | Table, figure, OCR and math candidate detection with provider seams | Algorithm reference only; OCR excluded in V1 |
-| Resolution | \`pipeline/document/resolve.py\` | Conflict resolution and page-local repair/grouping | Algorithm reference only |
-| Verification/emission | \`pipeline/document/verify.py\`, \`emit.py\`, \`structure.py\` | Page checks and legacy canonical projection | Contract and algorithm reference only |
-| Table algorithms | \`pipeline/document/tables.py\`, \`table_contracts.py\`, \`table_topology.py\`, \`table_builder.py\`, \`inferred_grid.py\` | Candidate inspection, physical/logical topology, ownership, cardinality and table construction | Selectively recreate against V1 types; no wholesale copy |
-| Math algorithms | \`pipeline/document/math_helper.py\`, \`math_reconstruction.py\`, \`markers.py\` | Tokenization, symbol vocabulary, structural parsing and explicit reconstruction outcomes | Selectively recreate against V1 types; no wholesale copy |
-| Completeness | \`pipeline/document/completeness.py\` | Archive identity, inventory, source-reference, transformation, topology and projection reconciliation | Reuse the invariants; do not create a second active completeness framework |
-| Pagewise runner | \`pipeline/pagewise/worker.py\`, \`pipeline/pagewise/layout.py\` | Legacy prescan, page/unit persistence and layout processing | Reference only; not the V1 orchestrator |
+| Source verification and runner | `pipeline/document/runner.py` | Verified private source copy for receipt-backed integrity, source hashing, per-unit execution and resume behavior | Recreate only required admission/run behavior under V1 contracts |
+| Extraction contracts | `pipeline/document/extraction/models.py` | Frozen evidence models, source references, page/document extraction, coverage, transformations and inventories | Reuse concepts selectively; V1 owns its contract types |
+| PyMuPDF capture | `pipeline/document/extraction/capture.py` | Page geometry, rawdict/dict/words, image resources/occurrences, drawings, tables, links, annotations and widgets | Recreate/extend under V1 capture ownership; do not make this legacy path a second active V1 writer |
+| Archive | `pipeline/document/extraction/archive.py` | Manifest, page outcomes, content-addressed image assets, atomic write, digest validation and reload | Reuse proven archive semantics through a V1-owned boundary |
+| Resource budgets | `pipeline/document/extraction/limits.py` | Extraction and table-reconstruction bounds | Define V1 processing-profile limits from measured family needs |
+| Page segmentation | `pipeline/document/segment.py` | Text atom/line/block segmentation, geometry and provisional grouping | Algorithm reference only |
+| Detection | `pipeline/document/detect.py` | Table, figure, OCR and math candidate detection with provider seams | Algorithm reference only; OCR excluded in V1 |
+| Resolution | `pipeline/document/resolve.py` | Conflict resolution and page-local repair/grouping | Algorithm reference only |
+| Verification/emission | `pipeline/document/verify.py`, `emit.py`, `structure.py` | Page checks and legacy canonical projection | Contract and algorithm reference only |
+| Table algorithms | `pipeline/document/tables.py`, `table_contracts.py`, `table_topology.py`, `table_builder.py`, `inferred_grid.py` | Candidate inspection, physical/logical topology, ownership, cardinality and table construction | Selectively recreate against V1 types; no wholesale copy |
+| Math algorithms | `pipeline/document/math_helper.py`, `math_reconstruction.py`, `markers.py` | Tokenization, symbol vocabulary, structural parsing and explicit reconstruction outcomes | Selectively recreate against V1 types; no wholesale copy |
+| Completeness | `pipeline/document/completeness.py` | Archive identity, inventory, source-reference, transformation, topology and projection reconciliation | Reuse the invariants; do not create a second active completeness framework |
+| Pagewise runner | `pipeline/pagewise/worker.py`, `pipeline/pagewise/layout.py` | Legacy prescan, page/unit persistence and layout processing | Reference only; not the V1 orchestrator |
 
 The legacy implementation is substantial and contains valuable domain knowledge. Its size or test coverage does not make it a V1 implementation. V1 must preserve the proven invariants while changing ownership and contracts deliberately.
 
@@ -87,9 +87,9 @@ The legacy implementation is substantial and contains valuable domain knowledge.
 
 Verified entities and repositories:
 
-- \`DocumentProcessingRunRow\`, \`CanonicalSourceSnapshotRow\`, \`DocumentProcessingRunArtifactRow\` in \`infrastructure/persistence/models/processing_run.py\`.
-- \`CanonicalDocumentRow\` in \`infrastructure/persistence/models/document.py\`.
-- \`ProcessingRunRepository\` and \`DocumentRepository\` under \`infrastructure/persistence/repositories/\`.
+- `DocumentProcessingRunRow`, `CanonicalSourceSnapshotRow`, `DocumentProcessingRunArtifactRow` in `infrastructure/persistence/models/processing_run.py`.
+- `CanonicalDocumentRow` in `infrastructure/persistence/models/document.py`.
+- `ProcessingRunRepository` and `DocumentRepository` under `infrastructure/persistence/repositories/`.
 
 The run row stores source/input digests, source archive ID and provenance/detail JSON. The canonical source snapshot stores source digest/archive ID and serialized canonical source data. The run artifact row selects a source snapshot and optional Book revision/study-plan version; it is not a generic arbitrary stage-artifact blob store. Repository methods provide run creation/transitions, snapshot creation, artifact selection and guarded publication.
 
@@ -115,16 +115,17 @@ The V1 mapper's fallback hash is over the source string, not the verified PDF by
 
 **Verified legacy behavior**
 
-- \`capture_page()\` creates a typed page capture from rawdict, dict and words; records page boxes, rotation and coordinate transforms; captures image resources and occurrences, drawings, table candidates/cells, links, annotations and widgets; and records provider/engine versions, coverage, failures and deterministic extraction identity.
-- \`capture_document()\` captures document metadata, outline/TOC, embedded-file names, named destinations, optional-content information, security facts and page evidence when supplied.
-- \`build_extraction_archive()\` externalizes image payloads to content-addressed assets and records source/evidence digests, runtime versions and extraction configuration.
+- `capture_page()` creates a typed page capture from rawdict, dict and words; records page boxes, rotation and coordinate transforms; captures image resources and occurrences, drawings, table candidates/cells, links, annotations and widgets; and records provider/engine versions, coverage, failures and deterministic extraction identity.
+- `capture_document()` captures document metadata, outline/TOC, embedded-file names, named destinations, optional-content information, security facts and page evidence when supplied.
+- `build_extraction_archive()` externalizes image payloads to content-addressed assets and records source/evidence digests, runtime versions and extraction configuration.
 - Archive writing is atomic and refuses an existing destination. Reload verifies the evidence digest and each externalized asset digest/size.
 
 **Gaps for V1**
 
 - There is no V1 capture package or V1 archive coordinator yet.
 - The legacy page capture does not currently capture every evidence family described by the SD set. In particular, the inspected capture path does not persist full text-trace character/glyph observations, bbox-log paint events, a page font-resource inventory/font-program evidence, or the extended drawing clipping/group records and non-path paint events described by SD-17/SD-23. The V1 mapper separately records only a summary of text-trace runs and bbox-log operations; that is not equivalent to a complete capture archive for those families.
-- The capture path calls rawdict, dict and words as separate page extraction operations. The uppercase \`SD-11-pymupdf-capture-api-and-flags.md\` recommends using one explicitly configured TextPage where applicable so related text views share the same flags/configuration. P1 must resolve this against the pinned PyMuPDF 2.2 API and the exact required evidence; do not add a second hidden extraction pass.
+- The capture path calls rawdict, dict and words as separate page extraction operations. The uppercase `SD-11-pymupdf-capture-api-and-flags.md` recommends using one explicitly configured TextPage where applicable so related text views share the same flags/configuration. P1 must resolve this against the pinned PyMuPDF 2.2 API and the exact required evidence; do not add a second hidden extraction pass.
+- SD-02/SD-03 also identify PyMuPDF 2.2 integrated layout outputs (`Document.to_json()`, `to_markdown()` and `to_text()`) as separate derived interpretations. They must not replace direct `sort=False` page observations or be mislabeled as raw source evidence. P1 must decide which output is needed and record its origin/configuration separately.
 - The current legacy coverage vocabulary has observed/absent/partial/unsupported/failed. P2 requires a richer distinction including unavailable, not applicable and not checked. V1 must not encode these states as an empty successful result.
 
 These are V1 capture design requirements, not authorization to change the legacy capture module.
@@ -143,9 +144,9 @@ These are V1 capture design requirements, not authorization to change the legacy
 **Verified gaps**
 
 1. The mapper receives a live PyMuPDF document and re-queries page APIs; it does not consume a sealed archive or a shared typed capture bundle.
-2. V1 \`SourceAddress\` contains provider, document ID, page, element type, native position and stable ID, but no extraction ID/archive reference. Legacy \`SourceReference\` includes an extraction ID. Their stable-ID schemes are not interchangeable.
+2. V1 `SourceAddress` contains provider, document ID, page, element type, native position and stable ID, but no extraction ID/archive reference. Legacy `SourceReference` includes an extraction ID. Their stable-ID schemes are not interchangeable.
 3. The mapper's default document ID is derived from the source string, not source bytes.
-4. The V1 \`ExtractionBinding\` exists, but the inspected mapper does not populate it from an archive manifest.
+4. The V1 `ExtractionBinding` exists, but the inspected mapper does not populate it from an archive manifest.
 5. A failed page load becomes a diagnostic string and the mapper continues; the resulting page inventory does not itself carry the archive's per-page captured/failed/unavailable outcome.
 6. Text-trace and paint-order records are summaries, not complete raw trace/paint evidence.
 7. The mapper directly constructs elements; no shared dumb V1 canonical builder exists yet.
@@ -167,14 +168,14 @@ Existing specialist algorithms are candidates for selective recreation. Their ou
 
 The current V1 model establishes:
 
-- One typed \`DocumentElement\` hierarchy with a discriminated typed payload union.
+- One typed `DocumentElement` hierarchy with a discriminated typed payload union.
 - Explicit parent and ordered child IDs.
 - Structural containers that may have no payload.
 - Heterogeneous block and inline content in table cells and list items.
 - Explicit page records, geometry, source addresses, native-object records and order sequences.
-- A separate reading-order object whose status can remain \`not_established\`.
+- A separate reading-order object whose status can remain `not_established`.
 - Graph validation for unique IDs, exact root membership, parent/child consistency, allowed child types, cycles, reachability and order-sequence references.
-- An \`ExtractionBinding\` / \`ExtractionCompleteness\` vocabulary in the V1 model.
+- An `ExtractionBinding` / `ExtractionCompleteness` vocabulary in the V1 model.
 
 This resolves the earlier container/content composition question. Do not reopen it by creating a second tree or wrapper hierarchy.
 
@@ -182,7 +183,7 @@ This resolves the earlier container/content composition question. Do not reopen 
 
 | Gap | Evidence | Required contract decision |
 |---|---|---|
-| Archive-to-canonical binding | \`ExtractionBinding\` exists but mapper does not populate it | Bind A and B to the exact manifest/archive/evidence/source digests and page extraction outcomes |
+| Archive-to-canonical binding | `ExtractionBinding` exists but mapper does not populate it | Bind A and B to the exact manifest/archive/evidence/source digests and page extraction outcomes |
 | Source reference scope | V1 SourceAddress omits extraction ID; legacy SourceReference includes it | Define one stable source-address mapping that identifies the exact capture and native position |
 | Source content identity | Mapper fallback hashes a source string | Use verified source-byte SHA-256; keep logical document ID separate |
 | Baseline immutability | Pydantic model and nested collections are mutable by default | Define a sealed snapshot boundary (immutable serialized artifact / defensive immutable view); do not rely on naming alone |
@@ -202,18 +203,18 @@ These are logical contract boundaries, not a commitment to create one Python fil
 
 | Contract | Producer | Consumers | Required content and invariants |
 |---|---|---|---|
-| \`SourceAdmission\` | Admission boundary | Capture coordinator | Exact source SHA-256 and byte size; immutable verified source handle/path; logical document ID; access/processing profile; admission outcome and resource-limit findings. A path is not a digest. |
-| \`CaptureArchive\` | Capture coordinator/archive builder | Mapper, inventory and specialists | One immutable archive ID; manifest/evidence digest; provider/engine/schema/config identity; assets by content digest; explicit page outcomes; source-addressable observations. One authoritative raw evidence archive. |
-| \`SourceObservationIndex\` | P2 inventory stage | Page processors, specialists, reconciler | Derived only from sealed archive; stable source refs; family and scope; capture status; no source mutation or silent omissions. |
-| \`PageWorkItem\` | Work-manifest builder | Page workers | Archive ID, page extraction ID, physical page index, geometry/context refs, processing profile/config digest, bounded work scope and deterministic work identity. Printed page labels are separate. |
-| \`PageAnalysisResult\` | Page coordinator/specialists | Document context, relationship resolution, B builder | Page identity/geometry, region inventory, family results, page-local order sequences with origin/status, claims, alternatives, source bindings, transformations, accounting refs and quality findings. No live PyMuPDF objects. |
-| \`DocumentContext\` | Document-context stage | Relationship resolver and B builder | Versioned page summaries, page-role hypotheses, recurring-furniture candidates, section/unit candidates, page labels, navigation indexes and unresolved context findings. Hypotheses retain evidence/scope. |
-| \`RelationshipSet\` | Relationship specialists/resolver | B builder, verifier | Typed relation kind, exact source/target endpoint refs, owner, evidence, resolution status and uncertainty. Continuation, containment, reading order, source link, printed reference and proximity are distinct. |
-| \`SpecialistStageArtifact\` | Each specialist | Dependent specialists, B builder, diagnostics | Stage ID/version, schema version, input artifact refs/digests, scope, coverage, claims, alternatives, transformation manifest, findings and deterministic artifact digest. It is not a CanonicalDocument. |
-| \`CanonicalDocument A\` | Direct PyMuPDF mapper | Specialists and final reconciler | Immutable, source-grounded baseline under the existing V1 contract; exact archive binding; original positions and provider observations; source order not promoted to reading order without evidence. |
-| \`CanonicalDocument B\` | Shared builder, directed by specialists/assembler | Reconciler, certifier and output boundary | One specialized document under the same V1 contract; derived hierarchy/order/relationships; all derived elements trace to A/archive via bindings and transformations; A is never mutated. |
-| \`ReconciliationReport\` | Integrity stage | Certifier and output boundary | Identity-level comparison of B directly against A; per-family dispositions/cardinality, unsupported/unavailable coverage, loss/duplication/unsupported-invention findings and exact evidence refs. |
-| \`CertificationResult\` | Certification evaluator | Canonical output boundary | Profile-scoped capability statuses for capture, preservation, projection, structure, reconciliation and serialization. No single unqualified “PDF supported” boolean. |
+| `SourceAdmission` | Admission boundary | Capture coordinator | Exact source SHA-256 and byte size; immutable verified source handle/path; logical document ID; access/processing profile; admission outcome and resource-limit findings. A path is not a digest. |
+| `CaptureArchive` | Capture coordinator/archive builder | Mapper, inventory and specialists | One immutable archive ID; manifest/evidence digest; provider/engine/schema/config identity; assets by content digest; explicit page outcomes; source-addressable observations. One authoritative raw evidence archive. |
+| `SourceObservationIndex` | P2 inventory stage | Page processors, specialists, reconciler | Derived only from sealed archive; stable source refs; family and scope; capture status; no source mutation or silent omissions. |
+| `PageWorkItem` | Work-manifest builder | Page workers | Archive ID, page extraction ID, physical page index, geometry/context refs, processing profile/config digest, bounded work scope and deterministic work identity. Printed page labels are separate. |
+| `PageAnalysisResult` | Page coordinator/specialists | Document context, relationship resolution, B builder | Page identity/geometry, region inventory, family results, page-local order sequences with origin/status, claims, alternatives, source bindings, transformations, accounting refs and quality findings. No live PyMuPDF objects. |
+| `DocumentContext` | Document-context stage | Relationship resolver and B builder | Versioned page summaries, page-role hypotheses, recurring-furniture candidates, section/unit candidates, page labels, navigation indexes and unresolved context findings. Hypotheses retain evidence/scope. |
+| `RelationshipSet` | Relationship specialists/resolver | B builder, verifier | Typed relation kind, exact source/target endpoint refs, owner, evidence, resolution status and uncertainty. Continuation, containment, reading order, source link, printed reference and proximity are distinct. |
+| `SpecialistStageArtifact` | Each specialist | Dependent specialists, B builder, diagnostics | Stage ID/version, schema version, input artifact refs/digests, scope, coverage, claims, alternatives, transformation manifest, findings and deterministic artifact digest. It is not a CanonicalDocument. |
+| `CanonicalDocument A` | Direct PyMuPDF mapper | Specialists and final reconciler | Immutable, source-grounded baseline under the existing V1 contract; exact archive binding; original positions and provider observations; source order not promoted to reading order without evidence. |
+| `CanonicalDocument B` | Shared builder, directed by specialists/assembler | Reconciler, certifier and output boundary | One specialized document under the same V1 contract; derived hierarchy/order/relationships; all derived elements trace to A/archive via bindings and transformations; A is never mutated. |
+| `ReconciliationReport` | Integrity stage | Certifier and output boundary | Identity-level comparison of B directly against A; per-family dispositions/cardinality, unsupported/unavailable coverage, loss/duplication/unsupported-invention findings and exact evidence refs. |
+| `CertificationResult` | Certification evaluator | Canonical output boundary | Profile-scoped capability statuses for capture, preservation, projection, structure, reconciliation and serialization. No single unqualified “PDF supported” boolean. |
 
 For every implemented contract, record schema version, required/optional fields, ownership/mutability, stable identity, serialization, error semantics, retry/replay semantics and producer/consumer. Prefer typed fields and explicit unions to generic dictionaries for claims, dispositions and transformations.
 
@@ -478,7 +479,7 @@ Warnings, partial outcomes, unsupported capability and hard failure must remain 
 
 ### 11.1 What exists today
 
-The legacy runner uses \`asyncio.to_thread()\` for page work. Each page task opens its own PyMuPDF document handle, captures the page and runs segment/detect/resolve/verify. Results are returned in the input page order by \`asyncio.gather()\`. The runner processes document units sequentially. This is evidence of an existing thread-based pattern, not proof that it is the correct or safe V1 concurrency policy.
+The legacy runner uses `asyncio.to_thread()` for page work. Each page task opens its own PyMuPDF document handle, captures the page and runs segment/detect/resolve/verify. Results are returned in the input page order by `asyncio.gather()`. The runner processes document units sequentially. This is evidence of an existing thread-based pattern, not proof that it is the correct or safe V1 concurrency policy.
 
 The inspected unit worker gathers all pages in a unit without an explicit per-page semaphore. Unit partitioning can bound work when max_pages is configured, but the page gather itself is not an independently bounded worker queue.
 
@@ -517,13 +518,14 @@ The inspected unit worker gathers all pages in a unit without an explicit per-pa
 
 | Evidence set | Verified inventory | Useful coverage | Limitation / qualification note |
 |---|---|---|---|
-| General PDF fixtures | 316 PDFs total: 69 top-level plus 247 in \`m6_source_pages_20261130/\` | Real-world page variety and broad regression material | The 247-page manifest says processed; it does not by itself provide adjudicated expected structure for every SD |
-| A2 Physics reference tables | 20 one-page PDFs, \`a2_p01.pdf\`–\`a2_p20.pdf\`, with 20 expected JSON files | Text/table content, layout, equation/table interaction and transcribed values | Fixture README notes several entries still require zoom verification; expected JSON is not automatically independent ground truth |
-| Additional source table set | \`source_table_01.pdf\`–\`source_table_06.pdf\`; 12 source pages total | Multi-page tables and source diversity | Fixture manifest reports the table battery emits 113 tables; each fixture still needs page-level adjudication for the V1 contract |
+| General PDF fixtures | 316 PDFs total: 69 top-level plus 247 in `m6_source_pages_20261130/` | Real-world page variety and broad regression material | The 247-page manifest says processed; it does not by itself provide adjudicated expected structure for every SD |
+| A2 Physics reference tables | 20 one-page PDFs, `a2_p01.pdf`–`a2_p20.pdf`, with 20 expected JSON files | Text/table content, layout, equation/table interaction and transcribed values | Fixture README notes several entries still require zoom verification; expected JSON is not automatically independent ground truth |
+| Additional source table set | `source_table_01.pdf`–`source_table_06.pdf`; 12 source pages total | Multi-page tables and source diversity | Fixture manifest reports the table battery emits 113 tables; each fixture still needs page-level adjudication for the V1 contract |
+| SD-10 adversarial evidence set | Seven focused pages: `a2_p09.pdf`, `a2_p19.pdf`, `t_quantities.pdf`, `t_periodic.pdf`, `e_equations.pdf`, `bigler_p314.pdf`, `chem_p12.pdf` | Eight conventional tables, one structured table-like periodic chart with two disjoint grid components, and negative examples where candidate APIs return false positives | The review shows default `find_tables()` misses valid tables and alternate strategies can over-merge or produce page-wide false positives; native candidate output is not a complete table census or semantic proof |
 | Synthetic table cases | Dense cells, lattice columns, picture cell, radical cell, separator column, shaded banner negative, split columns, stacked fraction, two-lane order, wide box | Controlled edge cases for topology and mixed cell content | Synthetic cases isolate algorithms; they do not prove generalization |
-| Text/prose/math | \`n_cornell.pdf\`, \`n_prose_a.pdf\`, \`n_prose_b.pdf\`, \`n_worksheet.pdf\`, \`s5_p301.pdf\`, \`e_equations.pdf\`, \`m_derivation.pdf\`, \`t_*.pdf\` | Text flow, prose/math interleaving, derivations, notation | Must add independently adjudicated source atoms and acceptable alternatives for qualification |
-| Figure/graphic examples | \`chem_p12.pdf\`, \`chem_p17.pdf\`, \`bigler_p314.pdf\`, \`t_periodic.pdf\`, \`t_planetary.pdf\`, A2 pages with diagrams | Raster/vector/mixed diagrams, labels, captions and spatial references | Source-specific visual adjudication remains necessary |
-| Longer documents | \`albert_50p.pdf\`, \`AP_Physics_1_Review2.pdf\` and selected AP page extracts | Multi-page context and longer document behavior | Need explicit expected page roles, furniture, TOC/outline, page-label and continuation annotations |
+| Text/prose/math | `n_cornell.pdf`, `n_prose_a.pdf`, `n_prose_b.pdf`, `n_worksheet.pdf`, `s5_p301.pdf`, `e_equations.pdf`, `m_derivation.pdf`, `t_*.pdf` | Text flow, prose/math interleaving, derivations, notation | Must add independently adjudicated source atoms and acceptable alternatives for qualification |
+| Figure/graphic examples | `chem_p12.pdf`, `chem_p17.pdf`, `bigler_p314.pdf`, `t_periodic.pdf`, `t_planetary.pdf`, A2 pages with diagrams | Raster/vector/mixed diagrams, labels, captions and spatial references | Source-specific visual adjudication remains necessary |
+| Longer documents | `albert_50p.pdf`, `AP_Physics_1_Review2.pdf` and selected AP page extracts | Multi-page context and longer document behavior | Need explicit expected page roles, furniture, TOC/outline, page-label and continuation annotations |
 
 ### 12.2 Existing relevant test suites
 
@@ -580,7 +582,7 @@ Use tables as the first complex specialist slice because they stress candidate r
 | D-11 | Book/application consumer | Explicitly deferred. The current Book path is a later consumer; no Book assembler, API or learning workflow is part of this V1 pipeline. | Later phase; not a P0 implementation gate |
 | D-12 | Rollout/migration | No production migration, compatibility layer or rollout in P0–P7. Existing legacy pipeline remains untouched until V1 qualification; replacement is a separate later decision. | Later phase |
 | D-13 | Fixture adjudication | Convert existing fixtures into a stratified manifest with independent expected inventories/acceptable alternatives and held-out qualification split. | P7 |
-| D-14 | SD-11 naming collision | Two different files share the SD-11 number: uppercase \`SD-11-pymupdf-capture-api-and-flags.md\` is the capture/API design; lowercase \`sd-11-table-topology-reconstruction.md\` is table topology. Cite full filenames to avoid ambiguity. | Documentation convention |
+| D-14 | SD-11 naming collision | Two different files share the SD-11 number: uppercase `SD-11-pymupdf-capture-api-and-flags.md` is the capture/API design; lowercase `sd-11-table-topology-reconstruction.md` is table topology. Cite full filenames to avoid ambiguity. | Documentation convention |
 
 ### 13.1 Explicitly deferred design concerns
 
@@ -597,11 +599,11 @@ Use tables as the first complex specialist slice because they stress candidate r
 
 There is no production migration in this plan.
 
-- Keep existing \`pipeline/document/\` and \`pipeline/pagewise/\` behavior untouched while V1 is implemented and qualified.
+- Keep existing `pipeline/document/` and `pipeline/pagewise/` behavior untouched while V1 is implemented and qualified.
 - Do not move legacy files, add compatibility re-exports or run both legacy and V1 implementations as competing owners of the same output.
 - Inspect legacy tests and algorithms to understand expected behavior and edge cases; selectively recreate only what V1 needs.
-- Evolve the existing \`models/v1\` contract in place. Do not introduce a second CanonicalDocument envelope.
-- Keep persistence outside \`pipeline/v1/\` behind existing Row/Repository conventions.
+- Evolve the existing `models/v1` contract in place. Do not introduce a second CanonicalDocument envelope.
+- Keep persistence outside `pipeline/v1/` behind existing Row/Repository conventions.
 - V1 can be developed and reviewed on the feature branch without changing the active legacy runtime path.
 - After P7, a separate decision must determine whether/when the legacy pipeline is replaced. That future decision owns migration, rollout, compatibility and rollback if needed.
 
@@ -653,27 +655,27 @@ No production code, model migrations, API changes or behavior changes are includ
 
 ### Canonical-document-assessment design set
 
-- \`README.md\` — design map and P0–P7 sequence.
-- \`09-pipeline-v1-independent-architecture.md\` — V1 ownership and independent architecture.
-- \`10-pipeline-v1-phase-2-table-reconstruction.md\` — table reconstruction phase.
-- \`11-pipeline-v1-phase-3-figure-image-graphic-reconstruction.md\` — figure/image/vector phase.
-- \`12-pipeline-v1-phase-4-mathematical-scientific-notation.md\` — notation phase.
-- \`13-pipeline-v1-phase-5-page-layout-and-cross-page-relationships.md\` — page/global relationship phase.
-- \`14-pipeline-v1-phase-6-ambiguity-fidelity-and-completeness.md\` — SD-20/21/22 integrity rules.
-- \`15-pipeline-v1-end-to-end-blueprint.md\` — authoritative two-document architecture and stage graph.
-- \`16-pipeline-v1-p0-baseline-and-stage-contracts.md\` — P0 work packages and gates.
-- \`17-pipeline-v1-p1-source-capture-and-page-parallelism.md\` — source identity, archive and worker isolation.
-- \`18-pipeline-v1-p2-source-inventory-and-accounting.md\` — observation inventory and terminal accounting.
-- \`19-pipeline-v1-p3-claims-evidence-and-ambiguity.md\` — claim/evidence contracts.
-- \`20-pipeline-v1-p4-specialist-vertical-slices.md\` — specialist probe and vertical slices.
-- \`21-pipeline-v1-p5-document-context-relationships-and-certification.md\` — document-wide context and B reconciliation.
-- \`22-pipeline-v1-p6-persistence-book-consumer-integration.md\` — canonical persistence and opt-in diagnostics; Book integration is deferred.
-- \`23-pipeline-v1-p7-corpus-qualification-and-rollout.md\` — offline corpus qualification; production rollout is deferred.
-- \`canonical-document-contract-v1.md\` — V1 element hierarchy, identity, source binding, reconciliation and serialization contract.
+- `README.md` — design map and P0–P7 sequence.
+- `09-pipeline-v1-independent-architecture.md` — V1 ownership and independent architecture.
+- `10-pipeline-v1-phase-2-table-reconstruction.md` — table reconstruction phase.
+- `11-pipeline-v1-phase-3-figure-image-graphic-reconstruction.md` — figure/image/vector phase.
+- `12-pipeline-v1-phase-4-mathematical-scientific-notation.md` — notation phase.
+- `13-pipeline-v1-phase-5-page-layout-and-cross-page-relationships.md` — page/global relationship phase.
+- `14-pipeline-v1-phase-6-ambiguity-fidelity-and-completeness.md` — SD-20/21/22 integrity rules.
+- `15-pipeline-v1-end-to-end-blueprint.md` — authoritative two-document architecture and stage graph.
+- `16-pipeline-v1-p0-baseline-and-stage-contracts.md` — P0 work packages and gates.
+- `17-pipeline-v1-p1-source-capture-and-page-parallelism.md` — source identity, archive and worker isolation.
+- `18-pipeline-v1-p2-source-inventory-and-accounting.md` — observation inventory and terminal accounting.
+- `19-pipeline-v1-p3-claims-evidence-and-ambiguity.md` — claim/evidence contracts.
+- `20-pipeline-v1-p4-specialist-vertical-slices.md` — specialist probe and vertical slices.
+- `21-pipeline-v1-p5-document-context-relationships-and-certification.md` — document-wide context and B reconciliation.
+- `22-pipeline-v1-p6-persistence-book-consumer-integration.md` — canonical persistence and opt-in diagnostics; Book integration is deferred.
+- `23-pipeline-v1-p7-corpus-qualification-and-rollout.md` — offline corpus qualification; production rollout is deferred.
+- `canonical-document-contract-v1.md` — V1 element hierarchy, identity, source binding, reconciliation and serialization contract.
 
 ### Solution designs
 
-All requested lowercase \`sd-01-*.md\` through \`sd-23-*.md\` files were reviewed:
+All requested lowercase `sd-01-*.md` through `sd-23-*.md` files were reviewed:
 
 - SD-01 character extraction and identity.
 - SD-02 text ordering and reading sequence.
@@ -700,6 +702,6 @@ All requested lowercase \`sd-01-*.md\` through \`sd-23-*.md\` files were reviewe
 - SD-22 completeness and information loss.
 - SD-23 font resource and glyph characterization.
 
-Also reviewed uppercase \`SD-11-pymupdf-capture-api-and-flags.md\` as the cross-cutting PyMuPDF capture/API design, and the current V1 mapper/model, legacy extraction/archive/completeness/specialist code, persistence entities/repositories, tests, dependency declaration and PDF fixture manifests.
+Also reviewed uppercase `SD-11-pymupdf-capture-api-and-flags.md` as the cross-cutting PyMuPDF capture/API design, and the current V1 mapper/model, legacy extraction/archive/completeness/specialist code, persistence entities/repositories, tests, dependency declaration and PDF fixture manifests.
 
 **Design-status caution:** The SDs define requirements and bounded algorithms, not proof that their behavior is implemented or empirically qualified. Several notation and capture decisions still require version-specific or source-specific validation. This audit treats them as design inputs and does not silently promote proposals to current-state capabilities.
