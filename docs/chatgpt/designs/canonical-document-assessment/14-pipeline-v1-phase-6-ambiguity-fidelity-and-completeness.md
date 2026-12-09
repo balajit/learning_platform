@@ -410,13 +410,15 @@ Each meaningful transformation records:
 - order and source location implications;
 - diagnostics and claim assessment where relevant.
 
+**Element IDs carry the complete transformation lineage.** Baseline A assigns every canonical element an origin ID. A meaningful transformation creates new derived IDs using the complete parent lineage, stage/operation identity and stable output discriminator. A split creates multiple child IDs from one parent; a merge creates an output whose parent set includes every input. Subsequent stages extend the lineage rather than replacing it. The ID is the Base64URL encoding of a canonical serialization of the full lineage DAG (not a hash-only surrogate); structured transformation records remain available for querying and diagnostics.
+
 Examples include Unicode normalization, ligature expansion, whitespace insertion, hyphenation handling, line/paragraph joining, splitting, correction, equation specialization, table-cell composition and relocation. A transformation must not erase its original input. No transformation is required for a lossless direct binding, but the source binding remains required.
 
 ### 6.6 Canonical binding and ownership
 
-Every source-backed canonical node has a typed binding to the exact evidence archive and source references that support it. Many distinct source atoms may support one canonical node. Under the current v1 ownership contract, each terminal text source atom has exactly one final disposition and a represented atom resolves to one canonical target node.
+Every source-backed canonical node has a typed binding to the exact evidence archive and source references that support it. Many distinct source atoms may support one canonical node. Under the current v1 ownership contract, each terminal text source atom has exactly one final disposition and a represented atom resolves to one or more canonical target nodes when an explicit split transformation and family-qualified accounting rule permit it.
 
-A source observation may participate in multiple intermediate hypotheses. That does not authorize duplicate terminal ownership. If a future operation needs to split one source atom into multiple independently represented outputs, it must first define explicit transformation/output identity and conservation rules; do not bypass exactly-once ownership.
+A source observation may participate in multiple intermediate hypotheses. That does not authorize duplicate terminal ownership. A split must identify non-overlapping source ranges/portions (or another family-qualified partition), account for the complete source atom, and prevent accidental duplication or loss. A merge records every contributing parent. If output duplication is intentional rather than a partition, the transformation must declare that semantics explicitly and the accounting contract must prevent double-counting the source atom.
 
 Non-text families have their own inventory and cardinality contracts. Do not apply text-atom cardinality to image resources, image occurrences, drawings, links, annotations, widgets, table topology or page/facet coverage.
 
@@ -726,6 +728,7 @@ The governing delivery unit is a **qualified vertical slice**: one declared capa
 - Verify immutable observations and external assets survive archive reload with digest integrity.
 - Document locator strength and stability scope per source family; do not promise cross-run stable identity where the provider cannot guarantee it.
 - Separate source identity, extraction identity, observation identity and derived/canonical identity. Reprocessing the same PDF is a new extraction identity unless the existing contract explicitly defines otherwise.
+- Assign deterministic origin IDs to all baseline A elements and require every meaningful stage transformation to produce derived IDs carrying the full split/merge lineage.
 - Verify the source mould is created from the existing initial capture; no second PyMuPDF pass or mutable duplicate template.
 - Record capture coverage and failure states. A missing observation is not evidence of absence.
 
@@ -1090,6 +1093,7 @@ The original Phase 6 proposal had a sound target architecture but its implementa
 5. **Certification is scoped:** source capture, canonical projection, structural validation, reconciliation, canonical certification and consumer qualification are related but distinct outcomes.
 6. **No authenticity overclaim:** digest and archive validation establish integrity relative to captured bytes/records, not legal provenance or authenticity of the supplied PDF.
 7. **Vertical-slice evidence is mandatory:** a green model/schema/seam suite cannot qualify a capability without representative source-to-canonical behavior and reload assertions.
+8. **Transformation identity is lineage-complete:** split outputs retain the same origin through distinct stable child discriminators; merge outputs retain every parent; multi-stage paths remain decodable and deterministic.
 
 ### Review conclusion
 
