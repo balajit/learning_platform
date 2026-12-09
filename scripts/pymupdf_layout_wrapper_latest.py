@@ -1520,8 +1520,8 @@ def main() -> int:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = args.output_dir / f"{args.pdf.stem}.layout-manifest.json"
     spatial_path = args.output_dir / f"{args.pdf.stem}.spatial-grid.json"
-    manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
-    spatial_path.write_text(json.dumps(spatial_map, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
+    manifest_path.write_text(json.dumps(_json_safe(manifest), indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
+    spatial_path.write_text(json.dumps(_json_safe(spatial_map), indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
     print(f"Saved manifest: {manifest_path}")
     print(f"Saved spatial grid: {spatial_path}")
 
