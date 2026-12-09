@@ -219,7 +219,7 @@ class PdfMapperPmpToCdMapper:
         reverse: dict[str, list[str]] = {}
         inventory_by_source_id: dict[str, PageElementInventoryItem] = {}
         page_element_inventories: list[PageElementInventory] = []
-        native = list(capture.document_native_objects)
+        native = []
         diagnostics = list(capture.diagnostics)
 
         def record(
@@ -306,12 +306,11 @@ class PdfMapperPmpToCdMapper:
                         )
 
             for observation in page.native_objects:
-                native.append(observation)
                 record(
                     observation.source_address,
-                    "retained_as_native_observation",
+                    "unsupported_by_mapping_contract",
                     [],
-                    "captured native facet remains source-grounded and is not semantically reconstructed in P1",
+                    "raw PyMuPDF facet remains authoritative in the immutable archive; P1 does not duplicate it into CanonicalDocument",
                 )
 
             for source in page.source_elements:
@@ -324,12 +323,20 @@ class PdfMapperPmpToCdMapper:
                     )
 
         for observation in capture.document_native_objects:
-            record(
-                observation.source_address,
-                "retained_as_native_observation",
-                [],
-                "document-level source observation retained without semantic interpretation",
-            )
+            if observation.kind == "document_metadata":
+                record(
+                    observation.source_address,
+                    "mapped",
+                    [],
+                    "source metadata is projected into CanonicalDocument.metadata",
+                )
+            else:
+                record(
+                    observation.source_address,
+                    "unsupported_by_mapping_contract",
+                    [],
+                    "document-level native evidence remains authoritative in the immutable archive",
+                )
 
         outcomes = capture.page_outcomes or [
             {"page_number": page.page_number, "status": "captured"}
