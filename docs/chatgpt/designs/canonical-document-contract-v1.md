@@ -134,6 +134,31 @@ evidence.
 - The final pipeline output is B. It is reconciled directly against A and
   certified against the declared capability profile.
 
+## 0.3. CanonicalDocumentMould and independently repeatable mapping — 2026-12-09
+
+The direct mapper is an implementation of the capture-observation-to-canonical mapping contract, not a fixed architecture that downstream stages must preserve. It may be refactored or replaced while its input/output contract and fidelity behavior remain stable.
+
+**CanonicalDocumentMould** is the factory boundary that invokes the established mapper against a supplied immutable capture-observation set and creates an independent CanonicalDocument instance.
+
+- The mould does not capture PDFs and does not call PyMuPDF. Its input is a validated, archive-backed capture-observation document/view plus the source/archive binding needed for provenance.
+- The same mapper contract and same sealed observations are used for both A and B initialization. The mould is invoked independently for A and for B; B is not a mutable copy of A, and A/B must not share mutable nested objects.
+- A is sealed immediately after its successful mapping and mapping-fidelity report are produced. B is a separate instance, then enters specialist processing.
+- The mapper must also be independently executable in tests and diagnostic tools using deterministic in-memory or serialized observation fixtures. Such fixtures implement the same input contract as the archive-backed production view; they do not require a live PyMuPDF document, a pipeline runner, persistence, or a database.
+- Mapper unit tests verify deterministic mapping, source-address/origin-ID generation, page and element projection, dispositions, mapping-fidelity records, and repeatability. Integration tests separately verify that the archive adapter supplies the exact sealed observations.
+- The mapper does not own specialist interpretation. Its output is the source-grounded baseline projection; richer reconstruction remains with specialist stages.
+
+**A/B construction invariant:** for a given sealed capture identity and mapper contract version, independent mould invocations produce equivalent initial canonical content, origin IDs, source bindings and mapping-fidelity results. A and B have distinct artifact identities and independent object graphs. B transformations derive new lineage-complete IDs; A remains unchanged.
+
+### Mapper input and output contract
+
+The mapper input is a versioned, serializable capture-observation contract containing document/source identity, capture profile/runtime identity, page outcomes and geometry, typed native observations, source references, and asset references. It is not a live PyMuPDF Document, Page, or provider object. The mapper output is a CanonicalDocument plus a mapping-fidelity report that records each in-contract observation's disposition and zero/one/many canonical targets, with reverse lookup from canonical elements to supporting observations.
+
+The capture layer owns every PyMuPDF API call. A test adapter may construct the mapper input directly from fixture data. A production archive adapter may deserialize/validate the sealed archive and expose the same contract. Neither adapter may introduce a second extraction pass.
+
+### Baseline sealing
+
+Sealing is a mould/output lifecycle boundary, not a special mapper mode. The mapper returns an independent mutable construction result; the mould validates it, creates the immutable snapshot/view and canonical digest, then exposes only the sealed A to comparison/diagnostic consumers. B receives a separate mould result. Deep immutability must cover nested payloads, metadata, lists and dictionaries; a shallow frozen outer model is insufficient. The canonical digest is verified before/after operations that claim not to modify A.
+
 ## 1. Purpose and governing direction
 
 This document defines the evolving V1 contract for the Learning Platform's canonical document representation. The authoritative 2026-12-08 decisions in §§0.1–0.2 supersede conflicting historical descriptions below. The PDF V1 contract produces one direct-mapped baseline (A) and one pipeline-produced specialized document (B), with evidence-aware B-to-A reconciliation. Downstream Book projection is outside the current scope.
