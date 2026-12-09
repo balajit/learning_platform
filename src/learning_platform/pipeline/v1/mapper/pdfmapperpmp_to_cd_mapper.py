@@ -193,15 +193,22 @@ class PdfMapperPmpToCdMapper:
             ))
             page_inventory_items: list[PageElementInventoryItem] = []
 
+            page_source_ids: set[str] = set()
+
             def add_inventory_item(source: SourceAddress) -> None:
-                if source.stable_id in inventory_by_source_id:
+                if source.stable_id in page_source_ids:
                     return
+                if source.stable_id in inventory_by_source_id:
+                    raise ValueError(
+                        f"duplicate page element source ID: {source.stable_id}"
+                    )
                 item = PageElementInventoryItem(
                     source_id=source.stable_id,
                     type=source.element_type,
                 )
                 page_inventory_items.append(item)
                 inventory_by_source_id[source.stable_id] = item
+                page_source_ids.add(source.stable_id)
 
             # The capture inventory is authoritative for page elements. Include
             # any mapper-contract observations omitted by older fixture inputs.
