@@ -5,6 +5,9 @@
 **Inputs:** SD-18 page layout and spatial organization; SD-19 cross-region and cross-page relationships; Pipeline V1 architecture (Part 09); Phases 2–4 (Parts 10–12); Canonical Document Contract v1  
 **Scope:** Page-frame interpretation, page-local region inventory, spatial relationship mapping, cross-region/cross-page continuity, native PDF navigation, page labels, and source-faithful student navigation.
 
+
+> **Cross-cutting identity rule:** Every canonical element entering baseline A receives an origin ID. Any meaningful family-specific transformation creates a new Base64URL composite ID carrying the complete lineage through all prior splits, joins, merges and other transformations. Split outputs require distinct stable child discriminators; merge outputs retain every parent lineage. Preserve the typed transformation records and source accounting rules. See Canonical Document Contract v1 §4.2.1 and Part 14 §6.5; family-specific designs must not define competing identity schemes.
+
 ---
 
 ## 1. Executive decision
@@ -16,7 +19,7 @@ Phase 5 adds page-level organization and document-wide relationship capabilities
 1. **SD-18 — page-local layout:** establish a common page frame, inventory page regions, preserve component membership, and record spatial relationships without asserting semantic ownership or reading order.
 2. **SD-19 — cross-region/document relationships:** evaluate content-specific continuation, preserve multi-page source bindings, capture and resolve native PDF navigation, and maintain page-label identity without manufacturing links or targets.
 
-This is not a universal document graph or a single page-layout classifier. Outputs are typed page-region maps and evidence-backed relationship decisions consumed by the canonical builder. The canonical builder remains the only authority that creates canonical node identity, hierarchy, and canonical relationship projections.
+This is not a universal document graph or a single page-layout classifier. Outputs are typed page-region maps and evidence-backed relationship decisions consumed by the canonical builder. Stages derive deterministic lineage-complete IDs for transformation outputs under the shared identity contract; the canonical builder remains the only authority that materializes canonical elements, hierarchy, and canonical relationship projections.
 
 **Governing rule:** spatial organization is not reading order; adjacency is not continuity; a textual mention is not a hyperlink; and a PDF page index is not a printed page number.
 
