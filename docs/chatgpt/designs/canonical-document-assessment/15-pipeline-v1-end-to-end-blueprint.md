@@ -183,6 +183,8 @@ Every transformation is explicit, versioned, and traceable to exact inputs and o
 
 A normalization step may improve search/display text, but it must not overwrite the source text representation. Geometry aggregation must not replace the original component geometry. A join does not erase the original page fragments.
 
+**Element identity follows the full transformation path.** Every element entering baseline A receives an origin ID. Every meaningful transformation that changes content, structure, ownership or location creates a derived ID carrying all prior transformations. Splits create distinct children from one parent; merges create an output with all contributing parents. The full lineage DAG is canonically serialized and Base64URL-encoded as the composite element ID; it is not replaced by a hash-only ID. Stable output discriminators, operation/algorithm versions and configuration digests make the identity repeatable. Run/process IDs remain provenance, not transformation identity inputs. See Canonical Document Contract v1 §4.2.1 and Part 14 §6.5.
+
 ## 6. Document context: preprocessing and post-processing
 
 ### 6.1 Preprocessing before page workers
@@ -514,11 +516,12 @@ The pipeline produces exactly two canonical documents: direct-mapped baseline A 
 9. Every declared terminal accounting item has exactly one terminal disposition under its family cardinality rules.
 10. Repeated furniture is classified, not deleted.
 11. TOC and cross-reference matches remain candidates until endpoint resolution passes explicit gates.
-12. A and B have distinct artifact identities; element correspondence is established through source addresses and explicit transformations.
-13. All global relationships reference stable endpoints and retain unresolved outcomes.
+12. A and B have distinct artifact identities; every A element has an origin ID and every transformed B element has a lineage-complete derived ID. Element correspondence is established through origin IDs and explicit transformation lineage.
+13. All global relationships reference stable lineage-bearing endpoints and retain unresolved outcomes.
 14. Partial success is explicit; no false document-wide certification.
-15. Deterministic ordering and stable identity do not depend on worker completion order.
+15. Deterministic ordering and stable identity do not depend on worker completion order; split discriminators and merge-parent ordering are deterministic.
 16. The source archive and original baseline remain immutable and are sufficient to diagnose/reprocess any stage result.
+17. Every derived element ID preserves the complete origin-to-output transformation path, including multi-parent joins.
 
 ## 14. Implementation sequence and approval gates
 
