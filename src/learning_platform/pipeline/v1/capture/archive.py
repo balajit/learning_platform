@@ -89,6 +89,22 @@ class CaptureManifest(BaseModel):
             raise ValueError("manifest asset digests must be unique")
         if any(character not in "0123456789abcdef" for character in self.evidence_sha256):
             raise ValueError("evidence_sha256 must be lowercase hexadecimal")
+        if any(character not in "0123456789abcdef" for character in self.capture_identity):
+            raise ValueError("capture_identity must be lowercase hexadecimal")
+
+        expected_identity = self.source_identity.capture_identity(
+            capture_schema_version=self.archive_schema_version,
+            capture_profile_id=self.profile.profile_id,
+            capture_profile_version=self.profile.profile_version,
+            pymupdf_version=self.runtime.pymupdf_version,
+            mupdf_version=self.runtime.mupdf_version,
+            python_version=self.runtime.python_version,
+            configuration=self.profile.model_dump(mode="json"),
+        )
+        if self.capture_identity != expected_identity:
+            raise ValueError(
+                "capture_identity does not match source, profile, runtime and configuration"
+            )
         return self
 
 
