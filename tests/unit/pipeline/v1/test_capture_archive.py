@@ -163,6 +163,8 @@ def test_archive_rejects_tampered_asset_bytes_after_reload(tmp_path) -> None:
     archive.write(destination)
 
     asset_path = destination / reference.relative_path
+    destination.chmod(0o700)
+    (destination / "assets").chmod(0o700)
     asset_path.chmod(0o600)
     asset_path.write_bytes(b"tampered image bytes")
 
