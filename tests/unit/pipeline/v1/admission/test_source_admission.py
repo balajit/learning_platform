@@ -40,6 +40,35 @@ def _limits(**overrides: object) -> ProcessingLimits:
     return ProcessingLimits.model_validate(values)
 
 
+def test_admission_creates_owner_only_staging_directory(tmp_path) -> None:
+    staging = tmp_path / "private-staging"
+
+    admit_source(b"private source", staging_directory=staging, limits=_limits())
+
+    assert staging.stat().st_mode & 0o077 == 0
+
+
+def test_admission_rejects_group_or_world_accessible_staging_directory(tmp_path) -> None:
+    staging = tmp_path / "shared-staging"
+    staging.mkdir(mode=0o755)
+    staging.chmod(0o755)
+
+    with pytest.raises(SourceAdmissionError, match="must be private"):
+        admit_source(b"private source", staging_directory=staging, limits=_limits())
+
+    assert list(staging.iterdir()) == []
+
+
+def test_admission_rejects_symlinked_staging_directory(tmp_path) -> None:
+    actual = tmp_path / "actual"
+    actual.mkdir()
+    staging_link = tmp_path / "staging-link"
+    staging_link.symlink_to(actual, target_is_directory=True)
+
+    with pytest.raises(SourceAdmissionError, match="not a symlink"):
+        admit_source(b"private source", staging_directory=staging_link, limits=_limits())
+
+
 def test_admission_hashes_exact_bytes_and_creates_private_copy(tmp_path) -> None:
     payload = b"%PDF-1.7\nexample source bytes"
     result = admit_source(payload, staging_directory=tmp_path, limits=_limits())
