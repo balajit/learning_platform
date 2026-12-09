@@ -148,6 +148,9 @@ class PyMuPDFPageCaptureWorker:
         image_bytes_total = 0
         raw_observations: dict[str, Any] = {}
         text_blocks: list[CapturedTextBlock] = []
+        blocks: list[Any] = []
+        image_resources: list[Any] = []
+        image_occurrence_index = 0
         page_started = time.monotonic()
         image_only_text_unavailable = False
 
@@ -329,7 +332,6 @@ class PyMuPDFPageCaptureWorker:
                             "asset_sha256": asset_digest or None,
                         },
                     ))
-                image_occurrence_index = 0
                 for block_index, block in enumerate(blocks):
                     if isinstance(block, Mapping) and block.get("type") == 1:
                         image_bytes = block.get("image")
