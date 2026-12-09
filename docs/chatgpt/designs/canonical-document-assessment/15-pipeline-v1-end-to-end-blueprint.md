@@ -42,56 +42,74 @@ The V1 envelope now owns its typed payload vocabulary and does not import the le
 
 ## 3. Logical architecture
 
-The same captured PDF/PyMuPDF source structures support two construction
-workflows. Both use the same canonical builder; the builder performs only
-construction and access operations. It does not interpret source structures.
+One PyMuPDF capture operation produces the authoritative, typed observations
+that are sealed in the immutable capture archive. The archive-backed capture
+bundle is the single source of captured facts for the direct mapper, source
+observation inventory and pipeline specialists. The direct mapper must consume
+those exact typed observations; it must not independently reopen the PDF or
+repeat PyMuPDF extraction calls. This makes mapping loss measurable rather
+than confounding it with differences between separate extraction runs.
 
-```text
+Both construction workflows use the same canonical builder; the builder
+performs only construction and access operations. It does not interpret source
+structures.
+
+~~~text
                          [Original PDF]
                                |
-                    [PyMuPDF / immutable capture]
+                      [PyMuPDF capture]
                                |
-                +--------------+----------------+
-                |                               |
-                v                               v
-       [Direct mapping workflow]       [Pipeline specialist workflow]
-                |                               |
-       [Map observed source facts]      [Specialists inspect PyMuPDF
-                |                        structures and source evidence]
-                v                               |
-       [Shared canonical builder]               v
-                |                       [Interpretation, reconstruction,
-                v                        claims and intermediate results]
-       [CanonicalDocument A]                    |
-       [immutable baseline]                     v
-                                        [Shared canonical builder]
-                                                 ^
-                                                 |
-                                      [Canonical-to-canonical
-                                       builder operations where needed]
-                                                 |
-                                                 v
-                                      [CanonicalDocument B]
-                                      [single specialized output]
-                                                 |
-                                                 v
-                                      [Reconcile B directly against A]
-                                                 |
-                                                 v
-                                      [Structural, reading-order,
-                                       spatial and evidence gates]
-                                                 |
-                                                 v
-                                      [Qualified CanonicalDocument B]
-```
+                 [Typed capture observations]
+                               |
+                  [Seal immutable archive]
+                               |
+             +-----------------+-------------------+
+             |                 |                   |
+             v                 v                   v
+      [Direct mapper]   [Source observation] [Pipeline specialists]
+      [archive-backed]   [inventory derived]  [same immutable evidence]
+             |                 |                   |
+      [Map observations]      |          [Interpretation, reconstruction,
+             |                 |           claims and intermediate results]
+      [Shared canonical       |                   |
+       builder]               |          [Shared canonical builder]
+             |                 |                   ^
+             v                 |                   |
+      [CanonicalDocument A]   |        [CanonicalDocument B]
+      [immutable baseline]    |        [single specialized output]
+             |                 |                   |
+             +---- [Capture-to-A mapping fidelity]|
+                           [reconciliation]        |
+                                                  v
+                                  [Reconcile B directly against A]
+                                                  |
+                                                  v
+                                  [Structural, reading-order,
+                                   spatial and evidence gates]
+                                                  |
+                                                  v
+                                  [Qualified CanonicalDocument B]
+~~~
 
 A is the immutable direct-mapped baseline. B is the one specialized
-CanonicalDocument constructed by the pipeline. Text, table, figure, notation
-and document-context specialists do not produce separate CanonicalDocuments;
-they produce scoped intermediate results and contribute to B through the
-shared builder. A dependent specialist may consume an earlier specialist's
-qualified intermediate artifact. This does not change the single B output or
-the requirement that final B is reconciled directly against A.
+CanonicalDocument constructed by the pipeline. The archive, not A, remains
+the authoritative record of what the declared capture profile observed.
+The source observation inventory is derived from the sealed archive, never
+from a second extraction or from A.
+
+Text, table, figure, notation and document-context specialists do not produce
+separate CanonicalDocuments; they produce scoped intermediate results and
+contribute to B through the shared builder. They consume the same immutable
+archive-backed observations and qualified upstream specialist artifacts.
+A dependent specialist may consume an earlier specialist's qualified
+intermediate artifact. This does not change the single B output or the
+requirement that final B is reconciled directly against A.
+
+Capture-to-A fidelity reconciliation is separate from A-to-B reconciliation.
+It answers whether every observation covered by the direct mapper's declared
+contract was mapped into A or received an explicit disposition. A-to-B
+reconciliation then measures deviations introduced by specialist
+interpretation, reconstruction and assembly.
 
 The builder's responsibilities are limited to creating and accessing canonical
 elements, setting payloads and properties, and establishing the requested
@@ -124,10 +142,11 @@ Names in this table are **logical contract names**. They may map onto existing t
 | Page verification | family results + source inventory slice | page validation findings + eligible page result | may reject/flag, not repair source | geometry, topology, atom accounting, graph invariants, claim evidence |
 | Document context | all page summaries + archive-wide facts | page roles, section/unit candidates, repeated-furniture patterns, global indexes | derived context snapshot | stable page identities; hypotheses carry evidence and scope |
 | Relationship resolution | context + page results + navigation inventory | typed relationships and unresolved candidates | no endpoint mutation | endpoint exists, relation class is explicit, no invented target |
-| Source baseline mapping | verified source + direct PyMuPDF observations | immutable source-grounded baseline CanonicalDocument | sole baseline producer; never mutated | all mapper-contract observations are represented or explicitly diagnosed; stable source identity and provenance |
+| Source baseline mapping | sealed archive's exact typed capture observations | immutable source-grounded baseline A + mapping-fidelity report | sole baseline producer; consumes captured observations; never reopens PDF or reruns PyMuPDF extraction | every observation in the declared mapper contract has an explicit mapping disposition and canonical target refs where mapped |
+| Capture-to-baseline mapping reconciliation | sealed archive observations + A + mapping-fidelity report | read-only mapping coverage and fidelity findings | read-only; does not alter archive or A | no unexplained mapper-contract observation loss; capture failures/unavailable facets remain distinct from mapper omissions |
 | Specialist stage contribution | baseline A + prior qualified specialist artifacts + scoped evidence | intermediate specialist result applied to B through the shared builder | updates B without mutating A or overwriting original source evidence | stage scope/coverage explicit; every derived element traces to baseline evidence or a declared transformation |
 | Document-context/assembly projection | baseline A + qualified specialist artifacts + page results + global context/relationships | updates to the single pipeline-produced CanonicalDocument B | updates B without mutating A or overwriting original source evidence | stable global hierarchy/order/relationships; all stage outputs retain lineage; direct baseline reconciliation passes |
-| Baseline reconciliation | baseline A + final CanonicalDocument B + specialist artifact manifest | evidence-aware comparison findings and family accounting | read-only | no unexplained loss, duplication, unsupported invention or malformed structure |
+| Baseline reconciliation (A-to-B) | immutable A + final B + specialist artifact manifest | evidence-aware comparison findings and family accounting | read-only | no unexplained pipeline deviation, duplication, unsupported invention or malformed structure; compare B directly with A |
 | Certification | final CanonicalDocument B + direct reconciliation against A + profile | per-capability certification result | read-only | required profile gates pass; unsupported/unavailable facets stay explicit |
 | Canonical output | final specialized CanonicalDocument B + run identity | deterministic serialized CanonicalDocument and quality result | immutable output; baseline and source archive unchanged | reload/digest parity; source bindings, stage lineage and structural invariants validate |
 
@@ -135,6 +154,7 @@ Names in this table are **logical contract names**. They may map onto existing t
 
 A page result should carry:
 - source archive ID and page extraction ID;
+- capture-to-A mapping dispositions and canonical target references for the page;
 - physical page index and source page geometry;
 - source-addressed region inventory;
 - specialist outputs by family;
