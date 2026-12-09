@@ -95,7 +95,10 @@ class CapturedPage(BaseModel):
             source.stable_id
             for source in self.source_elements
             if source.page_number != self.page_number
+            or source.document_id != self.source_address.document_id
         ]
+        if self.source_address.page_number != self.page_number:
+            raise ValueError("page source address must identify the containing physical page")
         if foreign_page_sources:
             raise ValueError(
                 "page source_elements must reference the containing page; "
@@ -245,6 +248,10 @@ class PdfMapperPmpToCdMapper:
         for page in sorted(capture.pages, key=lambda item: item.page_number):
             if page.page_number > capture.expected_page_count:
                 raise ValueError(f"page {page.page_number} exceeds expected_page_count")
+            if page.source_address.document_id != capture.document_id:
+                raise ValueError("page source address document identity differs from capture document")
+            if page.source_address.page_number != page.page_number:
+                raise ValueError("page source address does not identify its physical page")
             if page.geometry.width <= 0 or page.geometry.height <= 0:
                 diagnostics.append(f"page {page.page_number} has invalid non-positive geometry")
             page_records.append(PageRecord(
@@ -333,6 +340,15 @@ class PdfMapperPmpToCdMapper:
             raise ValueError("capture page outcomes contain duplicate physical page numbers")
         if set(outcome_by_page) != set(range(1, capture.expected_page_count + 1)):
             raise ValueError("capture page outcomes must account for every physical page")
+        captured_page_numbers = {
+            page_number for page_number, outcome in outcome_by_page.items()
+            if outcome["status"] == "captured"
+        }
+        actual_page_numbers = {page.page_number for page in capture.pages}
+        if len(actual_page_numbers) != len(capture.pages):
+            raise ValueError("capture observations contain duplicate physical pages")
+        if actual_page_numbers != captured_page_numbers:
+            raise ValueError("captured page observations must match captured page outcomes exactly")
         captured_count = sum(1 for item in outcomes if item["status"] == "captured")
         failed_count = sum(1 for item in outcomes if item["status"] == "failed")
         inferred_status = "complete" if captured_count == capture.expected_page_count else (
