@@ -6,7 +6,6 @@ import base64
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
-from typing import Any
 
 from learning_platform.pipeline.v1.admission.source_admission import AdmittedSource
 from learning_platform.pipeline.v1.capture.archive import (
@@ -105,8 +104,8 @@ def capture_pdf_to_archive(
         raise ValueError("page capture merge does not contain exactly one result per physical page")
 
     page_outcomes: list[CapturePageOutcome] = []
-    mapper_pages: list[dict[str, Any]] = []
-    raw_page_observations: list[dict[str, Any]] = []
+    mapper_pages = []
+    raw_page_observations = []
     assets_by_digest: dict[str, CaptureArchiveAsset] = {}
     asset_references: dict[str, CaptureAssetReference] = {}
     diagnostics: list[str] = []
