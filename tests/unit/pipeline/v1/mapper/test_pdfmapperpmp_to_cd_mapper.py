@@ -98,6 +98,18 @@ def test_mapper_is_independently_callable_without_pdf_or_pipeline_runtime() -> N
     assert result.document.metadata.title == "Physics notes"
     assert result.document.metadata.keywords == ["physics", "mechanics"]
     assert result.document.pages[0].geometry.width == 420
+    page_inventory = result.document.page_element_inventory[0]
+    assert page_inventory.page_number == 1
+    assert len(page_inventory.elements) == 5
+    assert {item.status for item in page_inventory.elements} == {"consumed"}
+    inventory_by_id = {item.source_id: item for item in page_inventory.elements}
+    assert inventory_by_id[_address("page", 1).stable_id].type == "page"
+    assert inventory_by_id[_address("text_block", 1, 0).stable_id].type == "text_block"
+    assert all(
+        source.stable_id in inventory_by_id
+        for node in result.document.nodes
+        for source in node.source_addresses
+    )
     paragraphs = [node for node in result.document.nodes if node.type is ElementType.PARAGRAPH]
     assert len(paragraphs) == 1
     assert len(paragraphs[0].child_ids) == 2
@@ -168,12 +180,16 @@ def test_mould_seals_a_and_creates_independent_working_b() -> None:
     a_document = sealed_a.load_document()
     assert a_document.document_id == working_b.document.document_id
     assert [node.id for node in a_document.nodes] == [node.id for node in working_b.document.nodes]
+    assert a_document.page_element_inventory == working_b.document.page_element_inventory
+    assert a_document.page_element_inventory[0] is not working_b.document.page_element_inventory[0]
     assert sealed_a.artifact_id
     assert a_document is not working_b.document
     assert a_document.nodes[0] is not working_b.document.nodes[0]
 
     before = sealed_a.sha256
     working_b.document.nodes[0].metadata["changed_in_b"] = True
+    working_b.document.page_element_inventory[0].elements[0].status = "pending"
     reloaded_a = sealed_a.load_document()
     assert "changed_in_b" not in reloaded_a.nodes[0].metadata
+    assert reloaded_a.page_element_inventory[0].elements[0].status == "consumed"
     assert sealed_a.sha256 == before
