@@ -3,7 +3,7 @@
 > **Architecture decision update — 2026-12-08 (authoritative):** This design follows the two-CanonicalDocument model: direct PyMuPDF mapping produces immutable baseline A; all pipeline specialists collectively construct one specialized CanonicalDocument B. Specialists produce intermediate stage artifacts, not separate CanonicalDocuments. The mapper/builder is a dumb construction utility (setters/getters); interpretation and reconstruction belong to specialists. Structural hierarchy, reading order and spatial position are independent. A's original evidence and positions are never overwritten. B may enrich and reorganize but must remain traceable to A. Failed/uncertain transformations remain explicit. Final reconciliation is B directly against A. This decision supersedes conflicting stage-snapshot language below. Keep the model minimal; defer broader semantic/spatial frameworks until concrete specialist needs arise.
 
 
-> **Decision update — 2026-12-08:** P1 belongs entirely to the new `pipeline/v1/` implementation. Do not copy the existing capture/archive implementation wholesale or modify its legacy modules. Inspect them for proven ideas and recreate required behavior using V1-owned contracts. One immutable capture archive remains authoritative for raw captured source evidence and binary assets. Separately, the direct PyMuPDF mapper creates the immutable source-grounded baseline CanonicalDocument; it is not a disposable adapter and must preserve the observations exposed by its declared PyMuPDF mapping contract. P0/P1 must define shared source identity and evidence references so the baseline and archive corroborate one source without divergent capture facts. OCR is out of scope; scanned/image-only pages retain captured image/resource evidence and receive an explicit unavailable/unsupported text-extraction outcome. Parallelism is hybrid and stage-specific: keep stages sequential where coordination or PyMuPDF ownership makes that safer, and parallelize only measured independent work. Do not prescribe process-per-page as a universal rule. 
+> **Decision update — 2026-12-09:** P1 belongs entirely to the new V1 implementation. Do not copy the existing capture/archive implementation wholesale or modify its legacy modules. Inspect them for proven ideas and recreate required behavior using V1-owned contracts. One immutable capture archive remains authoritative for raw captured source evidence and binary assets. The capture operation is the sole owner of PyMuPDF extraction calls. The direct mapper consumes the exact typed observations sealed in that archive; it must not independently reopen the PDF or repeat PyMuPDF extraction APIs. This makes A a measurable projection of one authoritative capture, rather than a second extraction run. The archive remains authoritative for observed facts; A is the direct-mapped baseline whose fidelity to the mapper-contract observations is independently reconciled. OCR is out of scope; scanned/image-only pages retain captured image/resource evidence and receive an explicit unavailable/unsupported text-extraction outcome. Parallelism is hybrid and stage-specific: keep stages sequential where coordination or PyMuPDF ownership makes that safer, and parallelize only measured independent work. Do not prescribe process-per-page as a universal rule. 
 
 **Status:** Detailed implementation design — gated on P0 approval  
 **Depends on:** Parts 14–16  
@@ -13,7 +13,7 @@
 
 Establish one verified source-processing identity and one immutable capture archive. Create a deterministic page-work boundary so independent pages can be processed concurrently without sharing live PyMuPDF objects or mutable state.
 
-P1 owns capture/archive correctness and the source identity/evidence hand-off to the direct PyMuPDF baseline mapper. The mapper's baseline output is a canonical projection, not a substitute for the raw-evidence archive. P1 does not own semantic layout, section detection, TOC interpretation or specialist reconstruction.
+P1 owns capture/archive correctness and the source identity/evidence hand-off to the direct baseline mapper. Capture is the only stage that opens the PDF for PyMuPDF extraction. The mapper reads the sealed archive's typed observations and projects them into A; it does not open the PDF or rerun extraction APIs. A is not a substitute for the archive: it is the fidelity-measurable canonical projection of the archive's observations under the declared mapper contract. P1 does not own semantic layout, section detection, TOC interpretation or specialist reconstruction.
 
 ## 2. Existing code to inspect/reuse
 
@@ -21,7 +21,7 @@ P1 owns capture/archive correctness and the source identity/evidence hand-off to
 - `extraction/models.py`: `DocumentExtraction`, `PageExtraction`, source references, coordinate systems, inventories, coverage and outcomes.
 - `extraction/archive.py`: manifest, page outcomes, content-addressed image assets, digest validation, atomic write and reload.
 - `runner.py`: verified private source copy behavior and existing process/run lifecycle.
-- `pipeline/v1/mapper/pdfmapperpmp_to_cd_mapper.py`: direct PyMuPDF-to-V1 baseline mapping. It preserves the source observations represented by its mapping contract and is the reference mould for all specialized CanonicalDocument outputs; it is distinct from the immutable raw-evidence archive.
+- V1 direct mapper: capture-observation-to-canonical baseline mapping. It consumes typed observations from the sealed archive and emits mapping dispositions/target references for fidelity reconciliation. It is distinct from, and must not independently repeat, the immutable raw-evidence capture.
 
 P1 should extend these contracts only when P0 identifies missing source facts. It must not create `ExtractionArchiveV2` solely to rename fields.
 
@@ -43,7 +43,7 @@ pipeline/v1/contracts/ and pipeline/v1/application/
   capture_run_contract.py
 ```
 
-Existing capture/archive files remain authoritative candidates. The target V1 ownership is `pipeline/v1/capture/`; P0 must decide whether to move them with compatibility re-exports or initially call them through a thin V1 adapter. Do not duplicate capture logic or leave two active archive writers.
+Existing capture/archive files remain authoritative candidates. The target V1 ownership is `pipeline/v1/capture/`; use the approved V1-owned recreation/adapter boundary without compatibility re-exports or legacy-module edits. Do not duplicate capture logic or leave two active archive writers.
 
 ## 4. Data flow
 
@@ -53,7 +53,8 @@ Existing capture/archive files remain authoritative candidates. The target V1 ow
 4. **Capture:** each worker captures its assigned page and returns typed serializable evidence plus explicit failures/coverage.
 5. **Merge:** coordinator sorts by physical page index and stable source reference; verifies unique pages and expected page outcomes.
 6. **Archive:** seal a single immutable archive with manifest, evidence digest and externalized content-addressed assets. Archive reload must reproduce the same evidence digest.
-7. **Handoff:** publish archive reference and page work manifest to P2/P3. Workers may not mutate the archive after seal.
+7. **Baseline mapping:** the direct mapper reads the exact typed observations from the sealed archive (or its verified archive-backed typed view) and creates A. It does not reopen the PDF or invoke PyMuPDF extraction APIs. It emits a mapping-fidelity record linking each observation covered by its declared mapper contract to zero, one or multiple canonical element IDs and an explicit disposition.
+8. **Inventory and specialist hand-off:** derive the authoritative source observation index from the sealed archive. Publish the archive reference, page work manifest, A and mapping-fidelity record to downstream stages. Specialists consume the same immutable archive-backed observations; they do not create a competing capture inventory. Stages may not mutate the archive after seal.
 
 ## 5. Parallel execution design
 
@@ -86,11 +87,17 @@ A retry uses the same source digest, capture schema, provider/runtime versions a
 
 **CaptureManifest**: source identity, archive schema, provider/runtime/config versions, expected page count, per-page captured/failed/unavailable outcome, timestamps, digest and warnings.
 
+**BaselineMappingResult** (logical contract): archive/source identity, mapper contract version, A, and a mapping-fidelity report. For every observation covered by the mapper contract, the report records its source ref, disposition and canonical target element refs (zero, one or many). Reverse lookup from each A element to its supporting observation refs is also available. Mapping cardinality is not assumed to be one-to-one.
+
+A captured observation's mapping disposition is mapped, intentionally excluded (with reason), unsupported by the declared canonical mapping contract, or mapping failed. Capture-level failed/unavailable/unsupported coverage remains recorded by the archive and must not be recast as a mapper omission or successful mapping.
+
 The exact schema must reuse existing `PageExtraction`, `DocumentExtraction` and `ExtractionManifest` where semantically equivalent.
 
 ## 7. Quality gates
 
 - Source digest matches the verified bytes; source size and page count are within profile limits.
+- The direct mapper consumes the sealed archive's exact typed observations; no second PDF open or independent PyMuPDF extraction pass is performed for A.
+- Every observation in the declared mapper contract has a mapping disposition and, when mapped, one or more canonical target refs; excluded, unsupported and failed outcomes are explicit.
 - Every page in the manifest has exactly one outcome.
 - Captured page extraction identity matches the source document and page index.
 - Coordinate system, page boxes, rotation and transforms are explicit; invalid geometry is a finding, not a fabricated zero-sized success.
@@ -110,6 +117,6 @@ Use representative PDFs with stable expected source inventories; do not assert o
 
 ## 9. Exit criteria and non-goals
 
-P1 exits when one immutable archive can be created, reloaded and audited; the direct PyMuPDF baseline CanonicalDocument is deterministic and traceable to the same source identity; archive observations and baseline source addresses reconcile; every page outcome is explicit; page work is bounded and deterministic; source identity and provider/config versions are stable; no live PyMuPDF objects escape worker boundaries.
+P1 exits when one immutable archive can be created, reloaded and audited; the direct mapper creates deterministic A from that archive's exact typed observations without a second extraction pass; the capture-to-A mapping-fidelity report accounts for every observation in the declared mapper contract and supports lookup in both directions; archive observations and baseline source addresses reconcile; every page outcome is explicit; page work is bounded and deterministic; source identity and provider/config versions are stable; no live PyMuPDF objects escape worker boundaries.
 
 P1 does not classify headers/footers, detect chapters, build tables/figures/equations, resolve TOC links, or create CanonicalDocument nodes.
