@@ -149,6 +149,7 @@ class PyMuPDFPageCaptureWorker:
         raw_observations: dict[str, Any] = {}
         text_blocks: list[CapturedTextBlock] = []
         page_started = time.monotonic()
+        image_only_text_unavailable = False
 
         def store_image_asset(
             image_bytes: bytes, media_type: str | None, width_value: Any = None, height_value: Any = None
@@ -355,10 +356,29 @@ class PyMuPDFPageCaptureWorker:
                             bounds=block.get("bbox"),
                         ))
                         image_occurrence_index += 1
+                image_capture_incomplete = any(
+                    failure.get("facet") == "images" for failure in failures
+                )
+                image_evidence_present = bool(image_resources or image_occurrence_index)
                 facets.append(CapturedFacetOutcome(
                     facet="images",
-                    status="observed" if image_resources or image_occurrence_index else "checked_absent",
+                    status="partial" if image_capture_incomplete else (
+                        "observed" if image_evidence_present else "checked_absent"
+                    ),
+                    detail=(
+                        "one or more image resources or payloads could not be fully captured"
+                        if image_capture_incomplete else None
+                    ),
                 ))
+                if not text_blocks and image_evidence_present:
+                    image_only_text_unavailable = True
+                    for facet_index, facet in enumerate(facets):
+                        if facet.facet == "text" and facet.status == "checked_absent":
+                            facets[facet_index] = CapturedFacetOutcome(
+                                facet="text",
+                                status="unavailable",
+                                detail="image evidence is present but native text is absent; OCR is out of scope",
+                            )
             except Exception as exc:
                 facets.append(CapturedFacetOutcome(
                     facet="images", status="capture_failed", detail=type(exc).__name__
@@ -474,6 +494,10 @@ class PyMuPDFPageCaptureWorker:
                 item.facet for item in facets
                 if item.status in {"capture_failed", "unavailable", "unsupported", "partial"}
             } & set(profile.required_facets)
+            if image_only_text_unavailable:
+                # An image-only page is a valid captured source page. Its text
+                # facet remains explicitly unavailable because OCR is excluded.
+                required_failed.discard("text")
             elapsed = time.monotonic() - page_started
             if elapsed > profile.limits.max_page_seconds:
                 failures.append({
