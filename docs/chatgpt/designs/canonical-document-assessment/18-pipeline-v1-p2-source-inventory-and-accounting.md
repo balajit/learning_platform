@@ -62,7 +62,7 @@ Reuse/extend `pipeline/document/completeness.py`, `table_contracts.py` and exist
 
 | Family | Capture observations | Candidate terminal unit | Cardinality rule to qualify |
 |---|---|---|---|
-| Text | text blocks/lines/spans/chars/words and text atoms | source text atom (contract-defined) | one terminal disposition per atom; many atoms may feed one node |
+| Text | text blocks/lines/spans/chars/words and text atoms | source text atom (contract-defined) | one terminal disposition per atom; many atoms may feed one node; one atom may feed multiple output nodes only through an explicit, non-overlapping split lineage that accounts for the complete atom |
 | Image | resource bytes/metadata and page occurrences | resource and occurrence are separate units | one resource may have many occurrences; occurrence must bind resource or explicit missing-resource outcome |
 | Drawing/vector | drawing/path observations and paint-order evidence | source drawing or qualified component inventory | grouping/splitting is many-to-many with lineage; no forced 1:1 |
 | Table | table candidate, native cell geometry/text, source text atoms | cell-slot and text ownership units after topology is accepted | slots may be empty/merged/unobserved; text atoms assigned once or explicitly unresolved |
@@ -87,7 +87,7 @@ Coverage must distinguish at least:
 
 A missing table is not a failed table reconstruction if the page was checked and no table candidate was present. A missing image resource is not equivalent to an image-free page if resource extraction failed. A failed page must not be counted as zero observations.
 
-Each terminal accounting item receives exactly one terminal disposition for its declared reconciliation contract. A disposition may point to zero, one or many canonical targets depending on family policy. The target cardinality is explicit; do not impose a universal one-to-one rule.
+Each terminal accounting item receives exactly one terminal disposition for its declared reconciliation contract. A disposition may point to zero, one or many canonical targets depending on family policy. The target cardinality is explicit; do not impose a universal one-to-one rule. A split must create distinct child IDs with the source atom's complete lineage and stable output discriminators; child ownership must partition the source atom without gaps or overlap unless an explicitly declared duplication operation applies. A merge must retain all contributing parent IDs. One source atom still receives exactly one terminal disposition even when that disposition references multiple outputs.
 
 ## 7. Proposed contracts and files
 
@@ -106,7 +106,7 @@ Do not create generic `metadata: dict` fields as a shortcut for family-specific 
 - No duplicate stable source identities within their declared scope.
 - Capture failures/unavailable capabilities are represented explicitly.
 - Resource and occurrence counts are not conflated.
-- Text atom accounting does not double-count block/line/word projections.
+- Text atom accounting does not double-count block/line/word projections; split outputs partition their source atom and retain composite lineage.
 - Table empty slots, merged cells and missing geometry are distinct.
 - Every terminal unit has exactly one disposition; target cardinality follows family policy.
 - Unaccounted, contradictory or duplicate dispositions block the affected capability.
@@ -114,7 +114,7 @@ Do not create generic `metadata: dict` fields as a shortcut for family-specific 
 
 ## 9. Tests
 
-Build property-based tests for stable inventory generation, permutation invariance, duplicate refs, missing refs, cardinality validation and disposition uniqueness. Add fixture assertions for shared image resource/multiple occurrences, repeated text projections, empty/merged table cells, split/join text, and failed page extraction.
+Build property-based tests for stable inventory generation, permutation invariance, duplicate refs, missing refs, cardinality validation and disposition uniqueness. Add fixture assertions for shared image resource/multiple occurrences, repeated text projections, empty/merged table cells, split/join text with stable child IDs and complete multi-parent lineage, and failed page extraction.
 
 ## 10. Exit criteria
 
