@@ -685,6 +685,7 @@ All requested lowercase \`sd-01-*.md\` through \`sd-23-*.md\` files were reviewe
 - SD-08 inline mathematics and prose interleaving.
 - SD-09 display mathematics and equation layout.
 - SD-10 table detection and boundary reconstruction.
+- SD-10 adversarial evidence review (`sd-10-adversarial-evidence-review-20261206.md`), including the seven-page source inventory, missed candidates, false positives and alternate-strategy over-merging.
 - SD-11 table topology reconstruction.
 - SD-12 table-cell content reconstruction.
 - SD-13 image and figure region identification.
