@@ -42,6 +42,7 @@ class CapturedTextSpan(BaseModel):
     source_address: SourceAddress
     text: str
     bounds: tuple[float, float, float, float] | None = None
+    coordinate_space: str = "mupdf-top-left-y-down-unrotated"
     style: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -52,6 +53,7 @@ class CapturedTextBlock(BaseModel):
 
     source_address: SourceAddress
     bounds: tuple[float, float, float, float] | None = None
+    coordinate_space: str = "mupdf-top-left-y-down-unrotated"
     spans: list[CapturedTextSpan] = Field(default_factory=list)
     line_geometry: list[dict[str, Any]] = Field(default_factory=list)
     native_block_type: int = 0
