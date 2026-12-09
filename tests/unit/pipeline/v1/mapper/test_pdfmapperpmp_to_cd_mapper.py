@@ -83,6 +83,12 @@ def _capture(*, include_native: bool = True) -> CaptureObservationDocument:
                 page_number=page_number,
                 geometry=PageGeometry(width=420, height=595),
                 source_address=_address("page", page_number),
+                source_elements=[
+                    block.source_address,
+                    *(span.source_address for span in spans),
+                    *(item.source_address for item in native_objects),
+                    _address("drawing", page_number, 0),
+                ],
                 text_blocks=[block],
                 native_objects=native_objects,
             )
@@ -101,10 +107,14 @@ def test_mapper_is_independently_callable_without_pdf_or_pipeline_runtime() -> N
     page_inventory = result.document.page_element_inventory[0]
     assert page_inventory.page_number == 1
     assert len(page_inventory.elements) == 5
-    assert {item.status for item in page_inventory.elements} == {"consumed"}
     inventory_by_id = {item.source_id: item for item in page_inventory.elements}
-    assert inventory_by_id[_address("page", 1).stable_id].type == "page"
     assert inventory_by_id[_address("text_block", 1, 0).stable_id].type == "text_block"
+    assert inventory_by_id[_address("drawing", 1, 0).stable_id].status == "pending"
+    assert all(
+        item.status == "consumed"
+        for source_id, item in inventory_by_id.items()
+        if source_id != _address("drawing", 1, 0).stable_id
+    )
     assert all(
         source.stable_id in inventory_by_id
         for node in result.document.nodes
