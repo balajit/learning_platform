@@ -91,8 +91,7 @@ def _iter_json_chunks(value: Any):
             if not first:
                 yield ","
             first = False
-            key = field.serialization_alias or field.alias or field_name
-            yield json.dumps(key, ensure_ascii=False)
+            yield json.dumps(field_name, ensure_ascii=False)
             yield ":"
             yield from _iter_json_chunks(getattr(value, field_name))
         yield "}"
