@@ -61,6 +61,8 @@ def _prepare_page(tmp_path: Path) -> tuple[AdmittedSource, CaptureProfile, PageW
         max_image_pixels=8_000_000,
         max_page_seconds=30.0,
         max_worker_rss_bytes=512_000_000,
+        max_document_seconds=60.0,
+        max_document_worker_rss_bytes=512_000_000,
         max_total_rss_bytes=1_000_000_000,
         max_workers=1,
         max_queue_depth=1,
@@ -196,6 +198,7 @@ def test_one_page_failure_does_not_prevent_later_page_capture(tmp_path, monkeypa
         max_drawings_per_page=10_000, max_image_bytes=2_000_000,
         max_image_width=4000, max_image_height=4000, max_image_pixels=8_000_000,
         max_page_seconds=30.0, max_worker_rss_bytes=512_000_000,
+        max_document_seconds=60.0, max_document_worker_rss_bytes=512_000_000,
         max_total_rss_bytes=1_000_000_000, max_workers=1, max_queue_depth=1,
         max_temp_storage_bytes=10_000_000, max_retries=0, page_chunk_size=1,
     )
@@ -322,9 +325,21 @@ def test_document_open_and_facts_run_in_isolated_worker(tmp_path) -> None:
 
 def test_document_open_deadline_is_enforced_in_worker(tmp_path) -> None:
     admitted, profile, _ = _prepare_page(tmp_path)
-    limits = profile.limits.model_copy(update={"max_page_seconds": 1e-9})
+    limits = profile.limits.model_copy(update={"max_document_seconds": 1e-9})
     constrained_profile = profile.model_copy(update={"limits": limits})
-    with pytest.raises(TimeoutError, match="document capture exceeded"):
+    with pytest.raises(TimeoutError, match="document capture exceeded max_document_seconds"):
+        capture_document_isolated(admitted, constrained_profile)
+    assert not [
+        child for child in multiprocessing.active_children()
+        if child.name == "pymupdf-document-capture"
+    ]
+
+
+def test_document_worker_uses_its_own_rss_budget(tmp_path) -> None:
+    admitted, profile, _ = _prepare_page(tmp_path)
+    limits = profile.limits.model_copy(update={"max_document_worker_rss_bytes": 1})
+    constrained_profile = profile.model_copy(update={"limits": limits})
+    with pytest.raises(RuntimeError, match="document_worker_rss_limit_exceeded"):
         capture_document_isolated(admitted, constrained_profile)
     assert not [
         child for child in multiprocessing.active_children()
