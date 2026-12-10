@@ -80,10 +80,12 @@ def _capture_pdf_to_archive_impl(
         python_version=runtime.python_version,
         configuration=profile.model_dump(mode="json"),
     )
+    # Document facts/page count are prerequisites for a truthful archive. Apply
+    # cancellation at the page-work boundary so every physical page can receive
+    # an explicit terminal unavailable outcome.
     document_capture = capture_document_isolated(
         source,
         profile,
-        cancellation=cancellation,
         max_result_bytes=profile.limits.max_temp_storage_bytes,
     )
     page_count = document_capture.page_count
