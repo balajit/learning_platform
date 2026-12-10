@@ -9,7 +9,6 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from learning_platform.pipeline.v1.admission.processing_limits import ProcessingLimits
 from learning_platform.pipeline.v1.admission.source_identity import SourceIdentity
 
-
 FacetStatus = Literal[
     "observed",
     "checked_absent",

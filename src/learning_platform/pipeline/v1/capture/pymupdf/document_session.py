@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-import pymupdf
-
 from typing import Any
+
+import pymupdf
 
 from learning_platform.models.v1.document import NativeObjectRecord, SourceAddress
 from learning_platform.pipeline.v1.admission.source_admission import AdmittedSource
 from learning_platform.pipeline.v1.capture.contracts import (
-    CaptureProfile,
     CapturedFacetOutcome,
+    CaptureProfile,
 )
 
 

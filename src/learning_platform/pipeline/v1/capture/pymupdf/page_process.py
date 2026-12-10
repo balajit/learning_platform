@@ -10,9 +10,9 @@ required where an absolute OS-enforced memory ceiling is mandatory.
 from __future__ import annotations
 
 import multiprocessing
-from multiprocessing.process import BaseProcess
 import os
 import time
+from multiprocessing.process import BaseProcess
 from pathlib import Path
 from threading import Event, Thread
 from typing import Any, Literal

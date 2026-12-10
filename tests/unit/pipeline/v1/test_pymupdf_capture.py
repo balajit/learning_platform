@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import multiprocessing
 from pathlib import Path
+from threading import current_thread, main_thread
 
 import pymupdf
 import pytest
@@ -13,6 +14,7 @@ from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_sour
 from learning_platform.pipeline.v1.capture.archive import load_capture_archive
 from learning_platform.pipeline.v1.capture.contracts import PageWorkItem
 from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
+from learning_platform.pipeline.v1.capture.pymupdf import page_process
 from learning_platform.pipeline.v1.capture.pymupdf.document_session import PyMuPDFDocumentSession
 from learning_platform.pipeline.v1.capture.pymupdf.page_capture import PyMuPDFPageCaptureWorker
 from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
@@ -342,20 +344,30 @@ def test_worker_rss_budget_terminates_an_over_budget_worker(tmp_path) -> None:
     assert rss_facets["text"] == "unavailable"
 
 
-def test_total_rss_budget_rejects_page_work_before_worker_start(tmp_path) -> None:
+def test_total_rss_budget_rejects_capture_before_page_work(tmp_path, monkeypatch) -> None:
     source = tmp_path / "total-rss.pdf"
     _make_pdf(source)
-    result = _capture(
-        source,
-        tmp_path,
-        max_worker_rss_bytes=500_000,
-        max_total_rss_bytes=1_000_000,
-    )
-    outcome = result.archive.manifest.page_outcomes[0]
+    real_memory_snapshot = page_process._memory_snapshot
 
-    assert outcome.status == "failed"
-    assert "total_rss_limit_exceeded" in (outcome.reason or "")
-    assert result.archive.evidence.page_observations[0]["page_outcome"]["status"] == "failed"
+    def over_budget_snapshot(parent, worker_pid=None):
+        if current_thread() is main_thread():
+            return 500_000_001, 0, 0
+        return real_memory_snapshot(parent, worker_pid)
+
+    monkeypatch.setattr(page_process, "_memory_snapshot", over_budget_snapshot)
+    with pytest.raises(RuntimeError, match="total_rss_limit_exceeded during capture_start"):
+        _capture(
+            source,
+            tmp_path,
+            max_worker_rss_bytes=200 * 1024 * 1024,
+            max_total_rss_bytes=500_000_000,
+        )
+
+    destination = tmp_path / "capture-archive"
+    assert not destination.exists()
+    assert not destination.with_name(f".{destination.name}.lock").exists()
+    assert not list(tmp_path.glob(f".{destination.name}-*"))
+    assert not any(child.name.startswith("pymupdf-page-") for child in multiprocessing.active_children())
 
 
 def test_capture_cancelled_before_page_work_records_unavailable_outcome(tmp_path) -> None:

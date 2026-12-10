@@ -7,10 +7,10 @@ from learning_platform.pipeline.v1.mapper.canonical_document_mould import (
 from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import (
     BaselineMappingReport,
     BaselineMappingResult,
-    CaptureObservationDocument,
     CapturedPage,
     CapturedTextBlock,
     CapturedTextSpan,
+    CaptureObservationDocument,
     PdfMapperPmpToCdMapper,
     map_capture_observations,
 )

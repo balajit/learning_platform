@@ -8,7 +8,7 @@ import signal
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Event
+from threading import Event, current_thread, main_thread
 from typing import Any
 
 import pymupdf
@@ -23,6 +23,7 @@ from learning_platform.pipeline.v1.capture.contracts import (
     PageCaptureResult,
     PageWorkItem,
 )
+from learning_platform.pipeline.v1.capture.pymupdf import page_process
 from learning_platform.pipeline.v1.capture.pymupdf.page_process import (
     ProcessTreeRssMonitor,
     _receive_worker_payload,
@@ -78,9 +79,11 @@ def _prepare_page(tmp_path: Path) -> tuple[AdmittedSource, CaptureProfile, PageW
 
 
 def test_process_tree_rss_monitor_enforces_real_process_budget() -> None:
-    with pytest.raises(RuntimeError, match="total_rss_limit_exceeded"):
-        with ProcessTreeRssMonitor(1) as monitor:
-            monitor.check("test_checkpoint")
+    with (
+        pytest.raises(RuntimeError, match="total_rss_limit_exceeded"),
+        ProcessTreeRssMonitor(1) as monitor,
+    ):
+        monitor.check("test_checkpoint")
 
 
 def test_successful_page_capture_reaps_worker(tmp_path) -> None:
@@ -248,28 +251,28 @@ def test_stop_process_escalates_to_kill_and_reaps_worker() -> None:
             process.close()
 
 
-def test_aggregate_budget_failure_cleans_unpublished_archive(tmp_path, monkeypatch) -> None:
+def test_real_aggregate_budget_failure_cleans_unpublished_archive(tmp_path, monkeypatch) -> None:
     admitted, profile, _ = _prepare_page(tmp_path)
     destination = tmp_path / "aggregate-budget-archive"
+    force_over_budget = Event()
+    real_memory_snapshot = page_process._memory_snapshot
 
-    class RejectingMonitor:
+    def controlled_memory_snapshot(parent, worker_pid=None):
+        if force_over_budget.is_set() and current_thread() is main_thread():
+            return profile.limits.max_total_rss_bytes + 1, 0, 0
+        return real_memory_snapshot(parent, worker_pid)
+
+    class ControlledRssMonitor(ProcessTreeRssMonitor):
         def __init__(self, max_total_rss_bytes: int) -> None:
-            self.max_total_rss_bytes = max_total_rss_bytes
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, exc_type, exc, traceback):
-            return None
-
-        def check(self, phase: str) -> None:
-            return None
+            super().__init__(max_total_rss_bytes, interval_seconds=60.0)
 
         def seal(self) -> None:
-            raise RuntimeError("total_rss_limit_exceeded during pre_publication")
+            force_over_budget.set()
+            super().seal()
 
-    monkeypatch.setattr(capture_coordinator, "ProcessTreeRssMonitor", RejectingMonitor)
-    with pytest.raises(RuntimeError, match="total_rss_limit_exceeded"):
+    monkeypatch.setattr(page_process, "_memory_snapshot", controlled_memory_snapshot)
+    monkeypatch.setattr(capture_coordinator, "ProcessTreeRssMonitor", ControlledRssMonitor)
+    with pytest.raises(RuntimeError, match="total_rss_limit_exceeded during pre_publication"):
         capture_coordinator.capture_pdf_to_archive(
             admitted, profile=profile, archive_directory=destination
         )
