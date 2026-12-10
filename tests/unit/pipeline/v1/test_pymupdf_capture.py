@@ -10,7 +10,8 @@ from threading import current_thread, main_thread
 import pymupdf
 import pytest
 
-from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
+from learning_platform.models.v1.document import SourceAddress
+from learning_platform.pipeline.v1.admission import admit_source, ProcessingLimits
 from learning_platform.pipeline.v1.capture.archive import load_capture_archive
 from learning_platform.pipeline.v1.capture.contracts import PageWorkItem
 from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
@@ -19,8 +20,9 @@ from learning_platform.pipeline.v1.capture.pymupdf.document_session import PyMuP
 from learning_platform.pipeline.v1.capture.pymupdf.page_capture import PyMuPDFPageCaptureWorker
 from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
-    SourceObservationResolver,
     build_source_observation_index,
+    reconcile_source_observation_index,
+    SourceObservationResolver,
 )
 from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
 from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import PdfMapperPmpToCdMapper
@@ -587,17 +589,75 @@ def test_real_pdf_capture_archive_builds_reverse_resolvable_source_index(
 
     monkeypatch.setattr(pymupdf, "open", reject_pdf_reopen)
     index = build_source_observation_index(loaded)
-    SourceObservationResolver().verify_index(loaded, index)
+    resolver = SourceObservationResolver()
+    resolver.verify_index(loaded, index)
+
+    mapper_input = loaded.evidence.mapper_input
+    expected_addresses: dict[str, SourceAddress] = {}
+
+    def remember_address(raw_address: object) -> None:
+        address = SourceAddress.model_validate(raw_address)
+        previous = expected_addresses.get(address.stable_id)
+        assert previous is None or previous == address
+        expected_addresses[address.stable_id] = address
+
+    for page in mapper_input["pages"]:
+        remember_address(page["source_address"])
+        for text_block in page["text_blocks"]:
+            remember_address(text_block["source_address"])
+            for span in text_block["spans"]:
+                remember_address(span["source_address"])
+        for native_object in page["native_objects"]:
+            remember_address(native_object["source_address"])
+    for native_object in mapper_input["document_native_objects"]:
+        remember_address(native_object["source_address"])
+
+    indexed_addresses = {
+        entry.source_address.stable_id: entry.source_address
+        for entry in index.entries
+        if entry.source_address is not None
+    }
+    assert indexed_addresses == expected_addresses
+
+    expected_entry_keys = {
+        ("source", stable_id) for stable_id in expected_addresses
+    }
+    expected_entry_keys.update(
+        ("asset", reference.sha256)
+        for reference in loaded.manifest.asset_references
+    )
+    document_page_labels = loaded.evidence.document_observations[0].get(
+        "navigation", {}
+    ).get("page_labels", [])
+    if document_page_labels:
+        expected_entry_keys.add(("facet", "document", "", "page_labels"))
+    for page_number, envelope in enumerate(loaded.evidence.page_observations, start=1):
+        for facet_name in ("texttrace", "bboxlog"):
+            collection = envelope.get(facet_name)
+            if isinstance(collection, list) and collection:
+                expected_entry_keys.add(
+                    ("facet", "page", str(page_number), facet_name)
+                )
+    assert {entry.identity_key for entry in index.entries} == expected_entry_keys
+
+    result_summary = reconcile_source_observation_index(loaded, index)
+    assert result_summary.archive_id == loaded.archive_id
+    assert result_summary.index_sha256 == index.index_sha256
+    assert result_summary.verified_entry_count == len(expected_entry_keys)
 
     source_types = {
         item.source_address.element_type
         for item in index.entries if item.source_address is not None
     }
     assert {"page", "text_block", "text_span", "drawing"} <= source_types
-    assert any(item.reference_kind == "asset" for item in index.entries)
     assert any(
         item.source_address is not None
-        and item.source_address.element_type in {"image_resource", "image_occurrence"}
+        and item.source_address.element_type == "image_resource"
+        for item in index.entries
+    )
+    assert any(
+        item.source_address is not None
+        and item.source_address.element_type == "image_occurrence"
         for item in index.entries
     )
     assert any(

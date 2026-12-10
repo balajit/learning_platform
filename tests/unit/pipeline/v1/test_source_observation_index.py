@@ -3,28 +3,30 @@
 from __future__ import annotations
 
 import hashlib
+import json
 
 import pytest
 
 from learning_platform.models.v1.document import SourceAddress
 from learning_platform.pipeline.v1.admission import ProcessingLimits, SourceIdentity
 from learning_platform.pipeline.v1.capture.archive import (
+    build_capture_archive,
     CaptureArchive,
     CaptureArchiveAsset,
     CaptureAssetReference,
-    build_capture_archive,
     load_capture_archive,
 )
 from learning_platform.pipeline.v1.capture.contracts import (
-    CaptureEvidence,
     CapturedFacetOutcome,
+    CaptureEvidence,
     CapturePageOutcome,
     CaptureProfile,
     CaptureRuntime,
 )
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
-    SourceObservationResolver,
     build_source_observation_index,
+    reconcile_source_observation_index,
+    SourceObservationResolver,
 )
 
 def _address(
@@ -51,6 +53,7 @@ def _archive(
     omit_page_facet: str | None = None,
     conflicting_source_identity: bool = False,
     reverse_mapping_order: bool = False,
+    page_status_overrides: dict[str, str] | None = None,
 ) -> CaptureArchive:
     source_sha = "a" * 64
     document_id = f"sha256:{source_sha}"
@@ -183,6 +186,11 @@ def _archive(
     ]
     if omit_page_facet is not None:
         page_facets = [item for item in page_facets if item["facet"] != omit_page_facet]
+    if page_status_overrides:
+        for facet_outcome in page_facets:
+            override = page_status_overrides.get(str(facet_outcome["facet"]))
+            if override is not None:
+                facet_outcome["status"] = override
     page_observation = {
         "page_outcome": {
             "page_index": 0,
@@ -295,11 +303,28 @@ def test_source_address_identity_resolves_typed_record_and_retained_raw_text() -
 
     resolved = SourceObservationResolver().resolve_entry(archive, index, entry)
 
+    typed_records = [
+        value for value in resolved
+        if isinstance(value, dict) and "source_address" in value
+    ]
+    address_aliases = [
+        value for value in resolved
+        if isinstance(value, dict) and value.get("stable_id") == "span-0-0-0"
+    ]
+    raw_span = next(
+        value for value in resolved
+        if isinstance(value, dict) and value.get("chars")
+    )
     assert len(resolved) == 3
-    assert SourceAddress.model_validate(resolved[0]).stable_id == "span-0-0-0"
-    assert SourceAddress.model_validate(resolved[1]).stable_id == "span-0-0-0"
-    assert resolved[2]["text"] == "source text"
-    assert {item.role for item in entry.evidence_locations} == {"identity", "supporting"}
+    assert len(typed_records) == 1
+    assert SourceAddress.model_validate(typed_records[0]["source_address"]) == entry.source_address
+    assert len(address_aliases) == 1
+    assert raw_span["text"] == "source text"
+    assert {item.role for item in entry.evidence_locations} == {
+        "identity",
+        "reference",
+        "supporting",
+    }
 
 def test_alias_locations_are_one_source_identity_not_duplicate_observations() -> None:
     archive = _archive()
@@ -310,7 +335,18 @@ def test_alias_locations_are_one_source_identity_not_duplicate_observations() ->
     ]
 
     assert len(block_entries) == 1
-    assert len([loc for loc in block_entries[0].evidence_locations if loc.role == "identity"]) == 2
+    assert len([
+        loc for loc in block_entries[0].evidence_locations if loc.role == "identity"
+    ]) == 1
+    assert len([
+        loc for loc in block_entries[0].evidence_locations if loc.role == "reference"
+    ]) == 1
+    assert next(
+        loc.path for loc in block_entries[0].evidence_locations if loc.role == "identity"
+    ) == "/pages/0/text_blocks/0"
+    assert next(
+        loc.path for loc in block_entries[0].evidence_locations if loc.role == "reference"
+    ) == "/pages/0/source_elements/0"
 
 def test_conflicting_duplicate_stable_id_fails_closed() -> None:
     archive = _archive(conflicting_source_identity=True)
@@ -392,9 +428,12 @@ def test_resolver_rejects_a_dangling_source_location() -> None:
         item for item in index.entries
         if item.source_address is not None and item.source_address.stable_id == "block-0"
     )
+    identity_location = next(
+        location for location in entry.evidence_locations if location.role == "identity"
+    )
     broken = entry.model_copy(update={
         "evidence_locations": (
-            entry.evidence_locations[0].model_copy(update={"path": "/pages/99/source_address"}),
+            identity_location.model_copy(update={"path": "/pages/99"}),
         ),
     })
 
@@ -453,11 +492,11 @@ def test_document_metadata_source_resolves_its_raw_document_fact_alias() -> None
 
     assert len(resolved) == 2
     assert {} in resolved
-    assert any(
-        isinstance(value, dict)
-        and value.get("stable_id") == entry.source_address.stable_id
-        for value in resolved
+    typed_record = next(
+        value for value in resolved
+        if isinstance(value, dict) and value.get("kind") == "document_metadata"
     )
+    assert typed_record["payload"] == {}
     assert {item.role for item in entry.evidence_locations} == {
         "identity",
         "supporting",
@@ -472,3 +511,280 @@ def test_resolver_rejects_index_mutation_without_a_matching_digest() -> None:
 
     with pytest.raises(ValueError, match="digest does not match"):
         SourceObservationResolver().verify_index(archive, tampered)
+
+
+def _rehash_index(index, *, entries=None, findings=None):
+    selected_entries = index.entries if entries is None else entries
+    payload = {
+        "archive_id": index.archive_id,
+        "entries": [
+            item.model_dump(mode="json")
+            for item in sorted(selected_entries, key=lambda item: item.identity_key)
+        ],
+        "coverage": [
+            item.model_dump(mode="json")
+            for item in sorted(
+                index.coverage,
+                key=lambda item: (item.scope_kind, item.page_number or 0, item.facet_name),
+            )
+        ],
+    }
+    digest = hashlib.sha256(
+        json.dumps(
+            payload,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+    ).hexdigest()
+    updates = {"entries": selected_entries, "index_sha256": digest}
+    if findings is not None:
+        updates["findings"] = findings
+    return index.model_copy(update=updates)
+
+
+def test_resolver_rejects_a_self_consistent_but_incomplete_index() -> None:
+    archive = _archive(asset_payload=None)
+    index = build_source_observation_index(archive)
+    incomplete = _rehash_index(index, entries=index.entries[:-1])
+
+    with pytest.raises(ValueError, match="complete archive-derived inventory"):
+        SourceObservationResolver().verify_index(archive, incomplete)
+
+
+def test_resolver_checks_findings_even_though_the_frozen_digest_excludes_them() -> None:
+    archive = _archive(asset_payload=None, omit_page_facet="drawings")
+    index = build_source_observation_index(archive)
+    assert index.findings
+
+    tampered = _rehash_index(index, findings=())
+
+    with pytest.raises(ValueError, match="complete archive-derived inventory"):
+        SourceObservationResolver().verify_index(archive, tampered)
+
+
+def test_conflicting_duplicate_asset_identity_is_rejected_in_either_order() -> None:
+    archive = _archive()
+    valid_asset = archive.assets[0]
+    conflicting_reference = CaptureAssetReference(
+        sha256=valid_asset.reference.sha256,
+        relative_path=valid_asset.reference.relative_path,
+        byte_size=valid_asset.reference.byte_size,
+        media_type="image/jpeg",
+    )
+    conflicting_asset = CaptureArchiveAsset(
+        reference=conflicting_reference,
+        payload=valid_asset.payload,
+    )
+
+    for assets in (
+        (conflicting_asset, valid_asset),
+        (valid_asset, conflicting_asset),
+    ):
+        duplicate_archive = CaptureArchive(
+            manifest=archive.manifest,
+            evidence=archive.evidence,
+            assets=assets,
+        )
+        with pytest.raises(ValueError, match="duplicate asset payload identities"):
+            duplicate_archive.verify()
+        with pytest.raises(ValueError, match="duplicate archive asset identity"):
+            build_source_observation_index(duplicate_archive)
+
+
+def test_inventory_reconciliation_result_reports_verified_index_and_coverage() -> None:
+    archive = _archive(asset_payload=None, omit_page_facet="drawings")
+    index = build_source_observation_index(archive)
+
+    result = reconcile_source_observation_index(archive, index)
+
+    assert result.archive_id == archive.archive_id
+    assert result.index_sha256 == index.index_sha256
+    assert result.identity_resolution == "verified"
+    assert result.verified_entry_count == len(index.entries)
+    assert result.coverage == index.coverage
+    assert result.findings == index.findings
+
+
+def test_profile_coverage_preserves_all_eight_p1_facet_statuses() -> None:
+    archive = _archive(
+        asset_payload=None,
+        empty_collections=True,
+        page_status_overrides={
+            "images": "partial",
+            "drawings": "unavailable",
+            "links": "checked_absent",
+            "annotations": "not_applicable",
+            "widgets": "not_checked",
+            "texttrace": "capture_failed",
+        },
+    )
+
+    index = build_source_observation_index(archive)
+    statuses = {item.status for item in index.coverage}
+
+    assert statuses == {
+        "observed",
+        "checked_absent",
+        "partial",
+        "capture_failed",
+        "unsupported",
+        "unavailable",
+        "not_applicable",
+        "not_checked",
+    }
+
+
+def test_failed_page_remains_failed_coverage_not_zero_observations() -> None:
+    archive = _archive(asset_payload=None)
+    failed_outcome = CapturePageOutcome(
+        page_index=0,
+        status="failed",
+        extraction_id=None,
+        reason="worker failure",
+    )
+    mapper_input = dict(archive.evidence.mapper_input)
+    mapper_input["pages"] = []
+    mapper_input["page_outcomes"] = [{
+        "page_number": 1,
+        "status": "failed",
+        "extraction_id": None,
+        "reason": "worker failure",
+    }]
+    page_envelope = dict(archive.evidence.page_observations[0])
+    page_envelope["page_outcome"] = failed_outcome.model_dump(mode="json")
+    page_envelope["facets"] = [
+        {"facet": facet, "status": "capture_failed", "detail": "worker failure"}
+        for facet in (
+            "geometry",
+            "text",
+            "images",
+            "drawings",
+            "links",
+            "annotations",
+            "widgets",
+            "texttrace",
+            "bboxlog",
+        )
+    ]
+    for raw_collection in ("text_rawdict", "texttrace", "bboxlog"):
+        page_envelope.pop(raw_collection, None)
+    evidence = archive.evidence.model_copy(update={
+        "mapper_input": mapper_input,
+        "page_observations": (page_envelope,),
+    })
+    failed_archive = build_capture_archive(
+        capture_identity=archive.manifest.capture_identity,
+        source_identity=archive.manifest.source_identity,
+        profile=archive.manifest.profile,
+        runtime=archive.manifest.runtime,
+        expected_page_count=1,
+        page_outcomes=(failed_outcome,),
+        evidence=evidence,
+        assets=(),
+    )
+
+    index = build_source_observation_index(failed_archive)
+    page_coverage = {
+        item.facet_name: item.status
+        for item in index.coverage
+        if item.scope_kind == "page" and item.page_number == 1
+    }
+
+    assert page_coverage == {
+        "geometry": "capture_failed",
+        "text": "capture_failed",
+        "images": "capture_failed",
+        "drawings": "capture_failed",
+        "links": "capture_failed",
+        "annotations": "capture_failed",
+        "widgets": "capture_failed",
+        "texttrace": "capture_failed",
+        "bboxlog": "capture_failed",
+    }
+    assert not any(
+        item.scope_kind == "page" and item.reference_kind == "source_address"
+        for item in index.entries
+    )
+    assert not any(
+        item.scope_kind == "page" and item.reference_kind == "facet_collection"
+        for item in index.entries
+    )
+
+
+def test_missing_source_elements_alias_for_typed_page_record_is_rejected() -> None:
+    archive = _archive(asset_payload=None)
+    mapper_input = dict(archive.evidence.mapper_input)
+    page = dict(mapper_input["pages"][0])
+    page["source_elements"] = page["source_elements"][1:]
+    mapper_input["pages"] = [page]
+    evidence = archive.evidence.model_copy(update={"mapper_input": mapper_input})
+    incomplete_archive = build_capture_archive(
+        capture_identity=archive.manifest.capture_identity,
+        source_identity=archive.manifest.source_identity,
+        profile=archive.manifest.profile,
+        runtime=archive.manifest.runtime,
+        expected_page_count=archive.manifest.expected_page_count,
+        page_outcomes=archive.manifest.page_outcomes,
+        evidence=evidence,
+        assets=archive.assets,
+    )
+
+    with pytest.raises(ValueError, match="source_elements aliases must cover"):
+        build_source_observation_index(incomplete_archive)
+
+
+def test_source_address_like_metadata_is_not_promoted_to_typed_observation() -> None:
+    archive = _archive(asset_payload=None)
+    mapper_input = dict(archive.evidence.mapper_input)
+    mapper_input["metadata"] = {
+        "source_address": _address("metadata-spoof", "annotation"),
+    }
+    evidence = archive.evidence.model_copy(update={"mapper_input": mapper_input})
+    archive_with_metadata = build_capture_archive(
+        capture_identity=archive.manifest.capture_identity,
+        source_identity=archive.manifest.source_identity,
+        profile=archive.manifest.profile,
+        runtime=archive.manifest.runtime,
+        expected_page_count=archive.manifest.expected_page_count,
+        page_outcomes=archive.manifest.page_outcomes,
+        evidence=evidence,
+        assets=archive.assets,
+    )
+
+    index = build_source_observation_index(archive_with_metadata)
+
+    assert not any(
+        item.source_address is not None
+        and item.source_address.stable_id == "metadata-spoof"
+        for item in index.entries
+    )
+
+
+def test_nonempty_raw_facet_conflicts_with_not_checked_coverage() -> None:
+    archive = _archive(
+        asset_payload=None,
+        page_status_overrides={"texttrace": "not_checked"},
+    )
+
+    with pytest.raises(ValueError, match="texttrace collection is non-empty"):
+        build_source_observation_index(archive)
+
+
+def test_archive_missing_a_physical_page_envelope_is_rejected() -> None:
+    archive = _archive(asset_payload=None)
+    evidence = archive.evidence.model_copy(update={"page_observations": ()})
+    incomplete_archive = build_capture_archive(
+        capture_identity=archive.manifest.capture_identity,
+        source_identity=archive.manifest.source_identity,
+        profile=archive.manifest.profile,
+        runtime=archive.manifest.runtime,
+        expected_page_count=archive.manifest.expected_page_count,
+        page_outcomes=archive.manifest.page_outcomes,
+        evidence=evidence,
+        assets=archive.assets,
+    )
+
+    with pytest.raises(ValueError, match="exactly one page observation envelope"):
+        build_source_observation_index(incomplete_archive)

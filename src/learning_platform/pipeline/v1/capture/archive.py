@@ -140,6 +140,9 @@ class CaptureArchive:
         evidence_bytes = self.evidence_json().encode("utf-8")
         if _sha256(evidence_bytes) != self.manifest.evidence_sha256:
             raise ValueError("evidence digest does not match capture manifest")
+        supplied_digests = [item.reference.sha256 for item in self.assets]
+        if len(set(supplied_digests)) != len(supplied_digests):
+            raise ValueError("archive contains duplicate asset payload identities")
         references = {item.sha256: item for item in self.manifest.asset_references}
         supplied = {item.reference.sha256: item for item in self.assets}
         if set(references) != set(supplied):

@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterator, Mapping
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -121,6 +121,23 @@ class InventoryIntegrityFinding(BaseModel):
     facet_name: str | None = None
 
 
+class InventoryReconciliationResult(BaseModel):
+    """Verified archive/index identity and profile-relative coverage outcome.
+
+    Terminal dispositions are intentionally absent until a captured family has
+    an approved terminal-unit and cardinality contract.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    archive_id: str = Field(min_length=64, max_length=64)
+    index_sha256: str = Field(min_length=64, max_length=64)
+    identity_resolution: Literal["verified"] = "verified"
+    verified_entry_count: int = Field(ge=0)
+    coverage: tuple[FacetCoverage, ...]
+    findings: tuple[InventoryIntegrityFinding, ...] = ()
+
+
 def _canonical_json(value: Any) -> str:
     return json.dumps(
         value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
@@ -188,13 +205,8 @@ class SourceObservationResolver:
         index: SourceObservationIndex,
         entry: SourceObservationEntry,
     ) -> tuple[Any, ...]:
-        archive.verify()
-        validated_index = SourceObservationIndex.model_validate(
-            index.model_dump(mode="python")
-        )
-        if validated_index.archive_id != archive.archive_id:
-            raise ValueError("source observation index belongs to a different archive")
-        if entry not in validated_index.entries:
+        self.verify_index(archive, index)
+        if entry not in index.entries:
             raise ValueError("source observation entry does not belong to the supplied index")
         return self._resolve_entry_verified(archive, entry)
 
@@ -205,42 +217,64 @@ class SourceObservationResolver:
         assets_by_path: Mapping[str, CaptureArchiveAsset] | None = None,
     ) -> tuple[Any, ...]:
         if assets_by_path is None:
-            assets_by_path = {
-                item.reference.relative_path: item for item in archive.assets
-            }
+            assets_by_path = _archive_assets_by_path(archive)
         if archive.archive_id == "":
             raise ValueError("capture archive identity is empty")
         resolved: list[Any] = []
         if entry.reference_kind == "source_address":
             address = entry.source_address
             assert address is not None
-            identity_locations = [loc for loc in entry.evidence_locations if loc.role == "identity"]
-            typed_locations = [
-                loc for loc in identity_locations if "/source_elements/" not in loc.path
+            identity_locations = [
+                location for location in entry.evidence_locations
+                if location.role == "identity"
             ]
-            source_element_locations = [
-                loc for loc in identity_locations if "/source_elements/" in loc.path
+            reference_locations = [
+                location for location in entry.evidence_locations
+                if location.role == "reference"
             ]
-            if len(typed_locations) != 1 or len(source_element_locations) > 1:
-                raise ValueError("SourceAddress must resolve to one typed observation and at most one source_elements alias")
+            if len(identity_locations) != 1 or len(reference_locations) > 1:
+                raise ValueError(
+                    "SourceAddress must resolve to one typed record and at most one source_elements alias"
+                )
+            typed_record: Mapping[str, Any] | None = None
+            document_support_locations: list[EvidenceLocation] = []
             for location in entry.evidence_locations:
                 value = _resolve_location(archive, location, assets_by_path)
                 if location.role == "identity":
-                    if location.section != "mapper_input":
-                        raise ValueError("SourceAddress identity must resolve through mapper_input")
+                    if location.section != "mapper_input" or not isinstance(value, Mapping):
+                        raise ValueError(
+                            "SourceAddress identity must resolve to a typed mapper_input record"
+                        )
+                    raw_record_address = value.get("source_address")
+                    if not isinstance(raw_record_address, Mapping):
+                        raise ValueError("typed mapper_input record has no SourceAddress")
+                    resolved_address = SourceAddress.model_validate(raw_record_address)
+                    if resolved_address != address:
+                        raise ValueError("typed record SourceAddress differs from indexed identity")
+                    typed_record = value
+                elif location.role == "reference":
+                    if (
+                        location.section != "mapper_input"
+                        or "/source_elements/" not in location.path
+                    ):
+                        raise ValueError(
+                            "SourceAddress reference must resolve through mapper_input.source_elements"
+                        )
                     resolved_address = SourceAddress.model_validate(value)
                     if resolved_address != address:
-                        raise ValueError("resolved SourceAddress differs from indexed identity")
+                        raise ValueError("source_elements alias differs from indexed identity")
                 elif location.role == "supporting":
                     if address.element_type in {"text_block", "text_span"}:
                         _validate_raw_text_location(archive, address, location)
                     else:
-                        _validate_document_support_location(
-                            archive, address, location, assets_by_path
-                        )
+                        document_support_locations.append(location)
                 else:
                     raise ValueError("source-address entry contains an invalid evidence role")
                 resolved.append(value)
+            if typed_record is None:
+                raise ValueError("SourceAddress has no exact typed-record evidence location")
+            for location in document_support_locations:
+                _validate_document_support_location(archive, address, location, typed_record)
             _require_raw_text_support_when_retained(archive, address, entry.evidence_locations)
             _require_document_support_when_retained(archive, address, entry.evidence_locations)
         elif entry.reference_kind == "asset":
@@ -298,21 +332,21 @@ class SourceObservationResolver:
         return tuple(resolved)
 
     def verify_index(self, archive: CaptureArchive, index: SourceObservationIndex) -> None:
-        archive.verify()
         validated_index = SourceObservationIndex.model_validate(
             index.model_dump(mode="python")
         )
         if validated_index.archive_id != archive.archive_id:
             raise ValueError("source observation index belongs to a different archive")
-        assets_by_path = {
-            item.reference.relative_path: item for item in archive.assets
-        }
-        for entry in validated_index.entries:
-            self._resolve_entry_verified(archive, entry, assets_by_path)
+        expected_index = build_source_observation_index(archive)
+        if validated_index != expected_index:
+            raise ValueError(
+                "source observation index does not match the complete archive-derived inventory"
+            )
 
 
 def build_source_observation_index(archive: CaptureArchive) -> SourceObservationIndex:
     """Build a reproducible index from the verified archive; never access the source PDF."""
+    assets_by_path = _archive_assets_by_path(archive)
     archive.verify()
     mapper_input = archive.evidence.mapper_input
     document_id = str(mapper_input.get("document_id") or "")
@@ -324,7 +358,7 @@ def build_source_observation_index(archive: CaptureArchive) -> SourceObservation
         item.page_index: item for item in archive.manifest.page_outcomes
     }
     page_envelopes: dict[int, tuple[int, Mapping[str, Any]]] = {}
-    for index, envelope in enumerate(archive.evidence.page_observations):
+    for page_observation_index, envelope in enumerate(archive.evidence.page_observations):
         outcome = envelope.get("page_outcome")
         if not isinstance(outcome, Mapping) or "page_index" not in outcome:
             raise ValueError("page observation envelope has no physical page outcome")
@@ -335,12 +369,19 @@ def build_source_observation_index(archive: CaptureArchive) -> SourceObservation
         manifest_outcome = manifest_outcomes.get(page_index)
         if manifest_outcome is None or dict(outcome) != manifest_outcome.model_dump(mode="json"):
             raise ValueError("page observation outcome differs from the capture manifest")
-        page_envelopes[page_number] = (index, envelope)
+        page_envelopes[page_number] = (page_observation_index, envelope)
+    expected_page_numbers = set(range(1, expected_pages + 1))
+    if set(page_envelopes) != expected_page_numbers:
+        raise ValueError(
+            "archive must contain exactly one page observation envelope per physical page"
+        )
 
     entries_by_key: dict[tuple[str, ...], SourceObservationEntry] = {}
-    source_locations: dict[str, list[EvidenceLocation]] = {}
+    source_locations: dict[str, list[tuple[str, Literal["identity", "reference"]]]] = {}
     source_addresses: dict[str, SourceAddress] = {}
-    for path, raw_address in _walk_source_addresses(mapper_input):
+    typed_source_ids: set[str] = set()
+    reference_source_ids: set[str] = set()
+    for path, raw_address, location_role in _walk_source_addresses(mapper_input):
         address = SourceAddress.model_validate(raw_address)
         if not address.stable_id:
             raise ValueError("SourceAddress stable_id must be non-empty")
@@ -352,12 +393,37 @@ def build_source_observation_index(archive: CaptureArchive) -> SourceObservation
         if previous is not None and previous != address:
             raise ValueError(f"conflicting SourceAddress values share stable_id {address.stable_id}")
         source_addresses[address.stable_id] = address
-        source_locations.setdefault(address.stable_id, []).append(
-            EvidenceLocation(section="mapper_input", path=path, role="identity")
+        if location_role == "identity":
+            if address.stable_id in typed_source_ids:
+                raise ValueError(
+                    f"duplicate typed SourceAddress record for stable_id {address.stable_id}"
+                )
+            typed_source_ids.add(address.stable_id)
+        else:
+            if address.stable_id in reference_source_ids:
+                raise ValueError(
+                    f"duplicate source_elements alias for stable_id {address.stable_id}"
+                )
+            reference_source_ids.add(address.stable_id)
+        source_locations.setdefault(address.stable_id, []).append((path, location_role))
+
+    if set(source_addresses) != typed_source_ids:
+        raise ValueError("every SourceAddress alias must resolve to one exact typed mapper record")
+    expected_reference_ids = {
+        stable_id
+        for stable_id, address in source_addresses.items()
+        if address.page_number is not None and address.element_type != "page"
+    }
+    if reference_source_ids != expected_reference_ids:
+        raise ValueError(
+            "page source_elements aliases must cover every typed non-page observation exactly once"
         )
 
     for stable_id, address in sorted(source_addresses.items()):
-        locations = list(source_locations[stable_id])
+        locations = [
+            EvidenceLocation(section="mapper_input", path=path, role=role)
+            for path, role in source_locations[stable_id]
+        ]
         raw_location = _raw_text_location(page_envelopes, address)
         if raw_location is not None:
             locations.append(raw_location)
@@ -386,26 +452,27 @@ def build_source_observation_index(archive: CaptureArchive) -> SourceObservation
     ):
         raise ValueError("manifest and evidence asset-reference sets differ")
     archive_assets = {item.reference.sha256: item for item in archive.assets}
-    manifest_indexes = {
-        item.sha256: index for index, item in enumerate(archive.manifest.asset_references)
+    manifest_positions = {
+        item.sha256: position
+        for position, item in enumerate(archive.manifest.asset_references)
     }
-    evidence_indexes = {
-        str(item["sha256"]): index
-        for index, item in enumerate(archive.evidence.asset_references)
+    evidence_positions = {
+        str(item["sha256"]): position
+        for position, item in enumerate(archive.evidence.asset_references)
     }
     for reference in sorted(manifest_references, key=lambda item: item.sha256):
         asset = archive_assets.get(reference.sha256)
         if asset is None or asset.reference != reference:
             raise ValueError("manifest asset reference does not resolve to archive payload")
-        locations = (
+        asset_locations = (
             EvidenceLocation(
                 section="manifest",
-                path=f"/asset_references/{manifest_indexes[reference.sha256]}",
+                path=f"/asset_references/{manifest_positions[reference.sha256]}",
                 role="reference",
             ),
             EvidenceLocation(
                 section="evidence",
-                path=f"/asset_references/{evidence_indexes[reference.sha256]}",
+                path=f"/asset_references/{evidence_positions[reference.sha256]}",
                 role="reference",
             ),
             EvidenceLocation(
@@ -417,7 +484,7 @@ def build_source_observation_index(archive: CaptureArchive) -> SourceObservation
             scope_kind="archive",
             family="binary_asset",
             asset_reference=reference,
-            evidence_locations=tuple(sorted(locations, key=_location_sort_key)),
+            evidence_locations=tuple(sorted(asset_locations, key=_location_sort_key)),
         )
         entries_by_key[entry.identity_key] = entry
 
@@ -439,7 +506,7 @@ def build_source_observation_index(archive: CaptureArchive) -> SourceObservation
         ),
     ))
     digest = _index_digest(archive.archive_id, entries, ordered_coverage)
-    index = SourceObservationIndex(
+    source_index = SourceObservationIndex(
         archive_id=archive.archive_id,
         index_sha256=digest,
         entries=entries,
@@ -447,30 +514,109 @@ def build_source_observation_index(archive: CaptureArchive) -> SourceObservation
         findings=ordered_findings,
     )
     resolver = SourceObservationResolver()
-    assets_by_path = {
-        item.reference.relative_path: item for item in archive.assets
-    }
-    for entry in index.entries:
+    for entry in source_index.entries:
         resolver._resolve_entry_verified(archive, entry, assets_by_path)
-    return index
+    return source_index
+
+
+def _archive_assets_by_path(archive: CaptureArchive) -> dict[str, CaptureArchiveAsset]:
+    """Build an unambiguous archive asset lookup before CaptureArchive.verify()."""
+    assets_by_path: dict[str, CaptureArchiveAsset] = {}
+    digests: set[str] = set()
+    for asset in archive.assets:
+        digest = asset.reference.sha256
+        path = asset.reference.relative_path
+        if digest in digests:
+            raise ValueError(f"duplicate archive asset identity: {digest}")
+        if path in assets_by_path:
+            raise ValueError(f"duplicate archive asset path: {path}")
+        digests.add(digest)
+        assets_by_path[path] = asset
+    return assets_by_path
+
+
+def _is_source_address(value: Mapping[str, Any]) -> bool:
+    address_fields = {
+        "provider", "document_id", "page_number", "element_type",
+        "native_position", "stable_id",
+    }
+    return address_fields.issubset(value.keys())
+
+
+def _typed_record_address(
+    record: Any, path: tuple[str | int, ...]
+) -> tuple[str, Mapping[str, Any]]:
+    if not isinstance(record, Mapping):
+        raise ValueError(f"typed mapper record is not a mapping: {_json_pointer(path)}")
+    raw_address = record.get("source_address")
+    if not isinstance(raw_address, Mapping) or not _is_source_address(raw_address):
+        raise ValueError(f"typed mapper record has no valid SourceAddress: {_json_pointer(path)}")
+    return _json_pointer(path), raw_address
 
 
 def _walk_source_addresses(
-    value: Any, path: tuple[str | int, ...] = ()
-) -> Iterator[tuple[str, Mapping[str, Any]]]:
-    if isinstance(value, Mapping):
-        address_fields = {
-            "provider", "document_id", "page_number", "element_type",
-            "native_position", "stable_id",
-        }
-        if address_fields.issubset(value.keys()):
-            yield _json_pointer(path), value
-            return
-        for key, item in value.items():
-            yield from _walk_source_addresses(item, (*path, str(key)))
-    elif isinstance(value, list):
-        for index, item in enumerate(value):
-            yield from _walk_source_addresses(item, (*path, index))
+    mapper_input: Mapping[str, Any],
+) -> Iterator[tuple[str, Mapping[str, Any], Literal["identity", "reference"]]]:
+    """Walk only declared typed mapper record collections and their source aliases."""
+    pages = mapper_input.get("pages", [])
+    if not isinstance(pages, list):
+        raise ValueError("mapper_input.pages must be a list")
+    for page_index, page in enumerate(pages):
+        page_path: tuple[str | int, ...] = ("pages", page_index)
+        page_location, page_address = _typed_record_address(page, page_path)
+        yield page_location, page_address, "identity"
+        if not isinstance(page, Mapping):
+            raise ValueError("captured page record is not a mapping")
+
+        source_elements = page.get("source_elements", [])
+        if not isinstance(source_elements, list):
+            raise ValueError(f"page {page_index} source_elements must be a list")
+        for alias_index, raw_address in enumerate(source_elements):
+            if not isinstance(raw_address, Mapping) or not _is_source_address(raw_address):
+                raise ValueError(
+                    f"page {page_index} source_elements contains an invalid SourceAddress"
+                )
+            yield (
+                _json_pointer((*page_path, "source_elements", alias_index)),
+                raw_address,
+                "reference",
+            )
+
+        text_blocks = page.get("text_blocks", [])
+        if not isinstance(text_blocks, list):
+            raise ValueError(f"page {page_index} text_blocks must be a list")
+        for block_index, block in enumerate(text_blocks):
+            block_path = (*page_path, "text_blocks", block_index)
+            block_location, block_address = _typed_record_address(block, block_path)
+            yield block_location, block_address, "identity"
+            if not isinstance(block, Mapping):
+                raise ValueError("captured text block is not a mapping")
+            spans = block.get("spans", [])
+            if not isinstance(spans, list):
+                raise ValueError(f"text block {block_index} spans must be a list")
+            for span_index, span in enumerate(spans):
+                span_location, span_address = _typed_record_address(
+                    span, (*block_path, "spans", span_index)
+                )
+                yield span_location, span_address, "identity"
+
+        native_objects = page.get("native_objects", [])
+        if not isinstance(native_objects, list):
+            raise ValueError(f"page {page_index} native_objects must be a list")
+        for native_index, native_object in enumerate(native_objects):
+            native_location, native_address = _typed_record_address(
+                native_object, (*page_path, "native_objects", native_index)
+            )
+            yield native_location, native_address, "identity"
+
+    document_native_objects = mapper_input.get("document_native_objects", [])
+    if not isinstance(document_native_objects, list):
+        raise ValueError("mapper_input.document_native_objects must be a list")
+    for native_index, native_object in enumerate(document_native_objects):
+        native_location, native_address = _typed_record_address(
+            native_object, ("document_native_objects", native_index)
+        )
+        yield native_location, native_address, "identity"
 
 
 def _json_pointer(path: tuple[str | int, ...]) -> str:
@@ -545,11 +691,15 @@ def _raw_text_location(
         raise ValueError("retained text_rawdict evidence is not a mapping")
     positions = address.native_position
     if address.element_type == "text_block" and len(positions) == 1:
-        path = f"/{page_index}/text_rawdict/blocks/{positions[0]}"
+        block_position = cast(tuple[int, ...], positions)[0]
+        path = f"/{page_index}/text_rawdict/blocks/{block_position}"
     elif address.element_type == "text_span" and len(positions) == 3:
+        block_position, line_position, span_position = cast(
+            tuple[int, int, int], positions
+        )
         path = (
-            f"/{page_index}/text_rawdict/blocks/{positions[0]}/lines/"
-            f"{positions[1]}/spans/{positions[2]}"
+            f"/{page_index}/text_rawdict/blocks/{block_position}/lines/"
+            f"{line_position}/spans/{span_position}"
         )
     else:
         raise ValueError("text SourceAddress has an invalid native_position shape")
@@ -581,11 +731,15 @@ def _validate_raw_text_location_from_envelope(
     if address.page_number != page_index + 1:
         raise ValueError("raw text supporting location page differs from SourceAddress")
     if address.element_type == "text_block" and len(positions) == 1:
-        expected = f"/{page_index}/text_rawdict/blocks/{positions[0]}"
+        block_position = cast(tuple[int, ...], positions)[0]
+        expected = f"/{page_index}/text_rawdict/blocks/{block_position}"
     elif address.element_type == "text_span" and len(positions) == 3:
+        block_position, line_position, span_position = cast(
+            tuple[int, int, int], positions
+        )
         expected = (
-            f"/{page_index}/text_rawdict/blocks/{positions[0]}/lines/"
-            f"{positions[1]}/spans/{positions[2]}"
+            f"/{page_index}/text_rawdict/blocks/{block_position}/lines/"
+            f"{line_position}/spans/{span_position}"
         )
     else:
         raise ValueError("raw text supporting location has an invalid SourceAddress")
@@ -598,20 +752,24 @@ def _validate_raw_text_location_from_envelope(
         value = value.get(key)
         if not isinstance(value, list):
             raise ValueError("raw text block collection is missing")
-    block_index = positions[0]
-    if block_index >= len(value):
+    block_position = cast(tuple[int, ...], positions)[0]
+    if block_position >= len(value):
         raise ValueError("raw text block position does not resolve")
-    block = value[block_index]
+    block = value[block_position]
     if not isinstance(block, Mapping) or block.get("type") != 0:
         raise ValueError("raw text block position resolves to a non-text block")
     if address.element_type == "text_span":
         lines = block.get("lines")
-        if not isinstance(lines, list) or positions[1] >= len(lines):
+        _block_position, line_position, span_position = cast(
+            tuple[int, int, int], positions
+        )
+        if not isinstance(lines, list) or line_position >= len(lines):
             raise ValueError("raw text line position does not resolve")
-        spans = lines[positions[1]].get("spans") if isinstance(lines[positions[1]], Mapping) else None
-        if not isinstance(spans, list) or positions[2] >= len(spans):
+        line = lines[line_position]
+        spans = line.get("spans") if isinstance(line, Mapping) else None
+        if not isinstance(spans, list) or span_position >= len(spans):
             raise ValueError("raw text span position does not resolve")
-        if not isinstance(spans[positions[2]], Mapping):
+        if not isinstance(spans[span_position], Mapping):
             raise ValueError("raw text span position does not resolve to a span record")
 
 
@@ -666,24 +824,15 @@ def _validate_document_support_location(
     archive: CaptureArchive,
     address: SourceAddress,
     location: EvidenceLocation,
-    assets_by_path: Mapping[str, CaptureArchiveAsset],
+    typed_record: Mapping[str, Any],
 ) -> None:
     expected = _document_support_location(archive, address)
     if expected is None or location != expected:
         raise ValueError("document supporting location differs from captured document facts")
-    raw_value = _resolve_location(archive, location, assets_by_path)
-    native_records = archive.evidence.mapper_input.get("document_native_objects", [])
-    if not isinstance(native_records, list):
-        raise ValueError("document native observation collection is missing")
-    matching_records = [
-        item for item in native_records
-        if isinstance(item, Mapping)
-        and "source_address" in item
-        and SourceAddress.model_validate(item["source_address"]) == address
-    ]
-    if len(matching_records) != 1:
-        raise ValueError("document supporting fact has no unique typed native observation")
-    payload = matching_records[0].get("payload")
+    raw_value = _resolve_location(archive, location)
+    if typed_record.get("kind") != address.element_type:
+        raise ValueError("typed document record kind differs from SourceAddress family")
+    payload = typed_record.get("payload")
     if not isinstance(payload, Mapping):
         raise ValueError("typed document native observation has no mapping payload")
     expected_value = (
@@ -728,10 +877,12 @@ def _build_coverage(
     findings: list[InventoryIntegrityFinding] = []
     coverage: list[FacetCoverage] = []
     document_outcomes: dict[str, Any] = {}
-    for outcome in archive.evidence.document_facets:
-        if outcome.facet in document_outcomes:
-            raise ValueError(f"duplicate document facet outcome: {outcome.facet}")
-        document_outcomes[outcome.facet] = outcome
+    for document_facet_outcome in archive.evidence.document_facets:
+        if document_facet_outcome.facet in document_outcomes:
+            raise ValueError(
+                f"duplicate document facet outcome: {document_facet_outcome.facet}"
+            )
+        document_outcomes[document_facet_outcome.facet] = document_facet_outcome
     page_outcomes: dict[tuple[int, str], Any] = {}
     for page_number, (_index, envelope) in page_envelopes.items():
         facets = envelope.get("facets", [])
@@ -764,13 +915,13 @@ def _build_coverage(
             "document" if facet in _DOCUMENT_FACETS or policy == "unsupported" else "page"
         )
         if scope_kind == "document":
-            outcome = document_outcomes.get(facet)
+            document_outcome = document_outcomes.get(facet)
             status: FacetStatus | None = (
-                outcome.status if outcome is not None else (
+                document_outcome.status if document_outcome is not None else (
                     "unsupported" if policy == "unsupported" else None
                 )
             )
-            detail = outcome.detail if outcome is not None else None
+            detail = document_outcome.detail if document_outcome is not None else None
             if status is None:
                 findings.append(InventoryIntegrityFinding(
                     code="missing_facet_outcome",
@@ -846,21 +997,29 @@ def _add_raw_facet_entries(
                     "but no archived collection"
                 )
 
-    for scope_kind, page_number, facet_name, value in candidates:
-        coverage_item = coverage_by_key.get((scope_kind, page_number, facet_name))
+    for candidate_scope, candidate_page_number, facet_name, value in candidates:
+        coverage_item = coverage_by_key.get(
+            (candidate_scope, candidate_page_number, facet_name)
+        )
         if not isinstance(value, list):
             raise ValueError(f"{facet_name} collection evidence must be a list")
         if not value:
             if coverage_item is not None and coverage_item.status == "observed":
                 raise ValueError(f"{facet_name} is marked observed but its collection is empty")
             continue
-        if coverage_item is not None and coverage_item.status == "checked_absent":
-            raise ValueError(f"{facet_name} collection is non-empty but marked checked_absent")
-        section, path = _facet_location(scope_kind, page_number, facet_name)
+        if (
+            coverage_item is not None
+            and coverage_item.status not in {None, "observed", "partial"}
+        ):
+            raise ValueError(
+                f"{facet_name} collection is non-empty but coverage status is "
+                f"{coverage_item.status!r}"
+            )
+        section, path = _facet_location(candidate_scope, candidate_page_number, facet_name)
         entry = SourceObservationEntry(
             reference_kind="facet_collection",
-            scope_kind=scope_kind,
-            page_number=page_number,
+            scope_kind=candidate_scope,
+            page_number=candidate_page_number,
             family=facet_name,
             facet_name=facet_name,
             evidence_locations=(
@@ -870,6 +1029,20 @@ def _add_raw_facet_entries(
         if entry.identity_key in entries:
             raise ValueError(f"duplicate raw-facet collection identity: {entry.identity_key}")
         entries[entry.identity_key] = entry
+
+
+def reconcile_source_observation_index(
+    archive: CaptureArchive, index: SourceObservationIndex
+) -> InventoryReconciliationResult:
+    """Verify a complete archive-derived index and emit the narrow P2 result."""
+    SourceObservationResolver().verify_index(archive, index)
+    return InventoryReconciliationResult(
+        archive_id=index.archive_id,
+        index_sha256=index.index_sha256,
+        verified_entry_count=len(index.entries),
+        coverage=index.coverage,
+        findings=index.findings,
+    )
 
 
 def _location_sort_key(location: EvidenceLocation) -> tuple[str, str, str]:
