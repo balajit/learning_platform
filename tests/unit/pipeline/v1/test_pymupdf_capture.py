@@ -18,9 +18,12 @@ from learning_platform.pipeline.v1.capture.pymupdf import page_process
 from learning_platform.pipeline.v1.capture.pymupdf.document_session import PyMuPDFDocumentSession
 from learning_platform.pipeline.v1.capture.pymupdf.page_capture import PyMuPDFPageCaptureWorker
 from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
+from learning_platform.pipeline.v1.inventory.source_observation_index import (
+    SourceObservationResolver,
+    build_source_observation_index,
+)
 from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
 from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import PdfMapperPmpToCdMapper
-
 
 def _limits(**overrides: object) -> ProcessingLimits:
     values: dict[str, object] = {
@@ -46,7 +49,6 @@ def _limits(**overrides: object) -> ProcessingLimits:
     values.update(overrides)
     return ProcessingLimits.model_validate(values)
 
-
 def _make_pdf(path, *, text: str = "Native capture integration", image: bool = False) -> None:
     document = pymupdf.open()
     page = document.new_page(width=300, height=400)
@@ -60,7 +62,6 @@ def _make_pdf(path, *, text: str = "Native capture integration", image: bool = F
     document.save(path)
     document.close()
 
-
 def _capture(source_path, tmp_path, *, image: bool = False, **limit_overrides: object):
     admitted = admit_source(
         source_path,
@@ -73,7 +74,6 @@ def _capture(source_path, tmp_path, *, image: bool = False, **limit_overrides: o
         profile=profile,
         archive_directory=tmp_path / "capture-archive",
     )
-
 
 def test_native_profile_preserves_repeated_whitespace_and_pins_ligature_flag(tmp_path) -> None:
     source = tmp_path / "whitespace.pdf"
@@ -95,7 +95,6 @@ def test_native_profile_preserves_repeated_whitespace_and_pins_ligature_flag(tmp
     )
     assert profile.sort_text is False
     assert profile.normalization_policy == "none"
-
 
 def test_pdf_capture_archives_native_text_geometry_and_drawing_evidence(tmp_path) -> None:
     source = tmp_path / "source.pdf"
@@ -128,7 +127,6 @@ def test_pdf_capture_archives_native_text_geometry_and_drawing_evidence(tmp_path
         for item in mapped.mapping_report.observations
     )
 
-
 def test_pdf_capture_externalizes_image_bytes_and_verifies_asset_digest(tmp_path) -> None:
     source = tmp_path / "image.pdf"
     _make_pdf(source, image=True)
@@ -142,7 +140,6 @@ def test_pdf_capture_externalizes_image_bytes_and_verifies_asset_digest(tmp_path
         item.kind in {"image_resource", "image_occurrence"}
         for item in ArchiveToMapperAdapter().to_mapper_input(loaded).pages[0].native_objects
     )
-
 
 def test_pdf_capture_preserves_real_provider_ligature_without_normalization(tmp_path) -> None:
     source = tmp_path / "ligature.pdf"
@@ -206,7 +203,6 @@ def test_pdf_capture_preserves_real_provider_ligature_without_normalization(tmp_
         for item in mapped.mapping_report.observations
     )
 
-
 def test_text_facet_failure_does_not_suppress_image_capture(tmp_path, monkeypatch) -> None:
     source = tmp_path / "text-failure-with-image.pdf"
     _make_pdf(source, image=True)
@@ -245,7 +241,6 @@ def test_text_facet_failure_does_not_suppress_image_capture(tmp_path, monkeypatc
         item["sha256"] for item in result.raw_observations["asset_payloads"]
     }
 
-
 def test_image_only_page_is_captured_with_explicitly_unavailable_text(tmp_path) -> None:
     source = tmp_path / "image-only.pdf"
     png = base64.b64decode(
@@ -271,7 +266,6 @@ def test_image_only_page_is_captured_with_explicitly_unavailable_text(tmp_path) 
     assert facet_status["text"] == "unavailable"
     assert facet_status["images"] == "observed"
 
-
 def test_image_resource_limit_is_reported_as_partial_image_capture(tmp_path) -> None:
     source = tmp_path / "oversized-image.pdf"
     pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 4, 4), 0)
@@ -293,7 +287,6 @@ def test_image_resource_limit_is_reported_as_partial_image_capture(tmp_path) -> 
     assert facet_status["images"] == "partial"
     assert not loaded.assets
 
-
 def test_text_resource_limit_becomes_explicit_failed_page_outcome(tmp_path) -> None:
     source = tmp_path / "over-limit.pdf"
     _make_pdf(source, text="This text exceeds the configured limit")
@@ -305,7 +298,6 @@ def test_text_resource_limit_becomes_explicit_failed_page_outcome(tmp_path) -> N
     assert mapper_input.capture_status == "failed"
     assert mapper_input.pages == []
     assert any("text_byte_limit_exceeded" in str(item) for item in mapper_input.diagnostics)
-
 
 def test_page_deadline_is_enforced_by_terminating_the_isolated_worker(tmp_path) -> None:
     source = tmp_path / "deadline.pdf"
@@ -328,7 +320,6 @@ def test_page_deadline_is_enforced_by_terminating_the_isolated_worker(tmp_path) 
         for child in multiprocessing.active_children()
     )
 
-
 def test_worker_rss_budget_terminates_an_over_budget_worker(tmp_path) -> None:
     source = tmp_path / "worker-rss.pdf"
     _make_pdf(source)
@@ -344,7 +335,6 @@ def test_worker_rss_budget_terminates_an_over_budget_worker(tmp_path) -> None:
     }
     assert rss_facets["page"] == "capture_failed"
     assert rss_facets["text"] == "unavailable"
-
 
 def test_total_rss_budget_rejects_capture_before_page_work(tmp_path, monkeypatch) -> None:
     source = tmp_path / "total-rss.pdf"
@@ -371,7 +361,6 @@ def test_total_rss_budget_rejects_capture_before_page_work(tmp_path, monkeypatch
     assert not destination.with_name(f".{destination.name}.lock").exists()
     assert not list(tmp_path.glob(f".{destination.name}-*"))
     assert not any(child.name.startswith("pymupdf-page-") for child in multiprocessing.active_children())
-
 
 def test_capture_cancelled_before_page_work_records_unavailable_outcome(tmp_path) -> None:
     from threading import Event
@@ -402,7 +391,6 @@ def test_capture_cancelled_before_page_work_records_unavailable_outcome(tmp_path
     }
     assert cancelled_facets["page"] == "unavailable"
     assert cancelled_facets["text"] == "unavailable"
-
 
 @pytest.mark.integration
 def test_representative_18_page_pdf_preserves_page_and_source_observation_coverage(tmp_path) -> None:
@@ -511,7 +499,6 @@ def test_representative_18_page_pdf_preserves_page_and_source_observation_covera
         metadata_observation.source_address.stable_id,
     )
 
-
 @pytest.mark.integration
 def test_capture_preserves_mixed_size_rotated_and_cropped_page_geometry(tmp_path) -> None:
     source = tmp_path / "mixed-geometry.pdf"
@@ -535,7 +522,6 @@ def test_capture_preserves_mixed_size_rotated_and_cropped_page_geometry(tmp_path
     assert mapper_input.pages[1].geometry.width == pytest.approx(460)
     assert mapper_input.pages[1].geometry.height == pytest.approx(260)
     assert mapper_input.pages[1].geometry.coordinate_space == "mupdf-top-left-y-down-unrotated"
-
 
 @pytest.mark.integration
 def test_encrypted_pdf_is_rejected_without_creating_capture_archive(tmp_path) -> None:
@@ -566,8 +552,6 @@ def test_encrypted_pdf_is_rejected_without_creating_capture_archive(tmp_path) ->
         )
     assert not destination.exists()
 
-
-
 def test_archive_storage_limit_rejects_publication_without_partial_archive(tmp_path) -> None:
     source = tmp_path / "storage-boundary.pdf"
     _make_pdf(source, text="A representative page whose archive exceeds one byte")
@@ -589,3 +573,34 @@ def test_archive_storage_limit_rejects_publication_without_partial_archive(tmp_p
     assert not archive_path.exists()
     assert not archive_path.with_name(f".{archive_path.name}.lock").exists()
     assert not list(tmp_path.glob(f".{archive_path.name}-*"))
+
+def test_real_pdf_capture_archive_builds_reverse_resolvable_source_index(
+    tmp_path, monkeypatch
+) -> None:
+    source = tmp_path / "inventory-source.pdf"
+    _make_pdf(source, text="Indexed native source", image=True)
+    result = _capture(source, tmp_path)
+    loaded = load_capture_archive(result.archive_path)
+
+    def reject_pdf_reopen(*args, **kwargs):
+        raise AssertionError("source index must not reopen the PDF")
+
+    monkeypatch.setattr(pymupdf, "open", reject_pdf_reopen)
+    index = build_source_observation_index(loaded)
+    SourceObservationResolver().verify_index(loaded, index)
+
+    source_types = {
+        item.source_address.element_type
+        for item in index.entries if item.source_address is not None
+    }
+    assert {"page", "text_block", "text_span", "drawing"} <= source_types
+    assert any(item.reference_kind == "asset" for item in index.entries)
+    assert any(
+        item.source_address is not None
+        and item.source_address.element_type in {"image_resource", "image_occurrence"}
+        for item in index.entries
+    )
+    assert any(
+        item.scope_kind == "page" and item.facet_name == "text" and item.status == "observed"
+        for item in index.coverage
+    )

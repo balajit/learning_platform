@@ -1,0 +1,855 @@
+"""Archive-derived source observation index and fail-closed reverse resolver."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Iterator, Mapping
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from learning_platform.models.v1.document import SourceAddress
+from learning_platform.pipeline.v1.capture.archive import (
+    CaptureArchive,
+    CaptureArchiveAsset,
+    CaptureAssetReference,
+)
+from learning_platform.pipeline.v1.capture.contracts import FacetStatus
+
+ScopeKind = Literal["archive", "document", "page"]
+ReferenceKind = Literal["source_address", "asset", "facet_collection"]
+ProfilePolicy = Literal["required", "optional", "unsupported"]
+ArchiveSection = Literal[
+    "mapper_input", "document_observations", "page_observations",
+    "manifest", "evidence", "assets",
+]
+LocationRole = Literal["identity", "supporting", "reference", "payload"]
+
+
+class EvidenceLocation(BaseModel):
+    """Stable location within one sealed archive (JSON Pointer for JSON sections)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    section: ArchiveSection
+    path: str
+    role: LocationRole
+
+
+class SourceObservationEntry(BaseModel):
+    """One addressable source, archive asset, or non-empty raw-facet collection."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    reference_kind: ReferenceKind
+    scope_kind: ScopeKind
+    page_number: int | None = Field(default=None, ge=1)
+    family: str = Field(min_length=1)
+    source_address: SourceAddress | None = None
+    asset_reference: CaptureAssetReference | None = None
+    facet_name: str | None = None
+    evidence_locations: tuple[EvidenceLocation, ...]
+
+    @model_validator(mode="after")
+    def validate_reference_shape(self) -> SourceObservationEntry:
+        present = sum(value is not None for value in (
+            self.source_address, self.asset_reference, self.facet_name
+        ))
+        if present != 1:
+            raise ValueError("an observation entry must carry exactly one typed reference")
+        if self.reference_kind == "source_address":
+            if self.source_address is None:
+                raise ValueError("source-address entry requires source_address")
+            expected_scope = "document" if self.source_address.page_number is None else "page"
+            if self.scope_kind != expected_scope or self.page_number != self.source_address.page_number:
+                raise ValueError("source-address scope differs from its exact SourceAddress")
+        elif self.reference_kind == "asset":
+            if self.asset_reference is None or self.scope_kind != "archive" or self.page_number is not None:
+                raise ValueError("asset entry must have archive-wide scope and an asset reference")
+        elif self.reference_kind == "facet_collection":
+            if self.facet_name is None or self.scope_kind not in {"document", "page"}:
+                raise ValueError("facet collection requires a document/page scope and facet name")
+            if (self.scope_kind == "document") != (self.page_number is None):
+                raise ValueError("facet collection page number does not match its scope")
+        if not self.evidence_locations:
+            raise ValueError("observation entry must have at least one evidence location")
+        return self
+
+    @property
+    def identity_key(self) -> tuple[str, ...]:
+        if self.source_address is not None:
+            return ("source", self.source_address.stable_id)
+        if self.asset_reference is not None:
+            return ("asset", self.asset_reference.sha256)
+        assert self.facet_name is not None
+        return (
+            "facet", self.scope_kind,
+            "" if self.page_number is None else str(self.page_number),
+            self.facet_name,
+        )
+
+
+class FacetCoverage(BaseModel):
+    """Profile-relative facet outcome; None means the archive omitted the outcome."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    scope_kind: Literal["document", "page"]
+    page_number: int | None = Field(default=None, ge=1)
+    facet_name: str = Field(min_length=1)
+    profile_policy: ProfilePolicy
+    status: FacetStatus | None = None
+    detail: str | None = None
+
+    @model_validator(mode="after")
+    def validate_scope(self) -> FacetCoverage:
+        if (self.scope_kind == "document") != (self.page_number is None):
+            raise ValueError("facet coverage page number does not match its scope")
+        return self
+
+
+class InventoryIntegrityFinding(BaseModel):
+    """Explicit index/coverage defect; never reinterpret it as successful absence."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    code: str
+    detail: str
+    scope_kind: Literal["document", "page"] | None = None
+    page_number: int | None = Field(default=None, ge=1)
+    facet_name: str | None = None
+
+
+def _canonical_json(value: Any) -> str:
+    return json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+    )
+
+
+def _index_digest(
+    archive_id: str,
+    entries: tuple[SourceObservationEntry, ...],
+    coverage: tuple[FacetCoverage, ...],
+) -> str:
+    ordered_entries = sorted(entries, key=lambda item: item.identity_key)
+    ordered_coverage = sorted(
+        coverage,
+        key=lambda item: (item.scope_kind, item.page_number or 0, item.facet_name),
+    )
+    payload = {
+        "archive_id": archive_id,
+        "entries": [item.model_dump(mode="json") for item in ordered_entries],
+        "coverage": [item.model_dump(mode="json") for item in ordered_coverage],
+    }
+    return hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
+
+
+class SourceObservationIndex(BaseModel):
+    """Deterministic, archive-scoped index derived only from sealed capture evidence."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    archive_id: str = Field(min_length=64, max_length=64)
+    index_sha256: str = Field(min_length=64, max_length=64)
+    entries: tuple[SourceObservationEntry, ...]
+    coverage: tuple[FacetCoverage, ...]
+    findings: tuple[InventoryIntegrityFinding, ...] = ()
+
+    @model_validator(mode="after")
+    def validate_index(self) -> SourceObservationIndex:
+        keys = [item.identity_key for item in self.entries]
+        if len(set(keys)) != len(keys):
+            raise ValueError("source observation index contains duplicate composite identities")
+        coverage_keys = [
+            (item.scope_kind, item.page_number, item.facet_name) for item in self.coverage
+        ]
+        if len(set(coverage_keys)) != len(coverage_keys):
+            raise ValueError("source observation index contains duplicate facet coverage identities")
+        if self.entries != tuple(sorted(self.entries, key=lambda item: item.identity_key)):
+            raise ValueError("source observation entries are not in canonical identity order")
+        if self.coverage != tuple(sorted(
+            self.coverage,
+            key=lambda item: (item.scope_kind, item.page_number or 0, item.facet_name),
+        )):
+            raise ValueError("facet coverage is not in canonical scope order")
+        expected = _index_digest(self.archive_id, self.entries, self.coverage)
+        if self.index_sha256 != expected:
+            raise ValueError("source observation index digest does not match its contents")
+        return self
+
+
+class SourceObservationResolver:
+    """Resolve every index entry back to exact evidence in its sealed archive."""
+
+    def resolve_entry(
+        self, archive: CaptureArchive, entry: SourceObservationEntry
+    ) -> tuple[Any, ...]:
+        archive.verify()
+        return self._resolve_entry_verified(archive, entry)
+
+    def _resolve_entry_verified(
+        self,
+        archive: CaptureArchive,
+        entry: SourceObservationEntry,
+        assets_by_path: Mapping[str, CaptureArchiveAsset] | None = None,
+    ) -> tuple[Any, ...]:
+        if assets_by_path is None:
+            assets_by_path = {
+                item.reference.relative_path: item for item in archive.assets
+            }
+        if archive.archive_id == "":
+            raise ValueError("capture archive identity is empty")
+        resolved: list[Any] = []
+        if entry.reference_kind == "source_address":
+            address = entry.source_address
+            assert address is not None
+            identity_locations = [loc for loc in entry.evidence_locations if loc.role == "identity"]
+            if not identity_locations:
+                raise ValueError("source-address entry has no identity evidence location")
+            for location in entry.evidence_locations:
+                value = _resolve_location(archive, location, assets_by_path)
+                if location.role == "identity":
+                    if location.section != "mapper_input":
+                        raise ValueError("SourceAddress identity must resolve through mapper_input")
+                    resolved_address = SourceAddress.model_validate(value)
+                    if resolved_address != address:
+                        raise ValueError("resolved SourceAddress differs from indexed identity")
+                elif location.role == "supporting":
+                    if address.element_type in {"text_block", "text_span"}:
+                        _validate_raw_text_location(archive, address, location)
+                    else:
+                        _validate_document_support_location(
+                            archive, address, location, assets_by_path
+                        )
+                else:
+                    raise ValueError("source-address entry contains an invalid evidence role")
+                resolved.append(value)
+            _require_raw_text_support_when_retained(archive, address, entry.evidence_locations)
+            _require_document_support_when_retained(archive, address, entry.evidence_locations)
+        elif entry.reference_kind == "asset":
+            reference = entry.asset_reference
+            assert reference is not None
+            required_roles = {"reference", "payload"}
+            roles = {location.role for location in entry.evidence_locations}
+            if not required_roles.issubset(roles):
+                raise ValueError("asset entry must resolve manifest/evidence references and payload")
+            found_manifest = found_evidence = found_payload = False
+            for location in entry.evidence_locations:
+                value = _resolve_location(archive, location, assets_by_path)
+                if location.section == "manifest" and location.role == "reference":
+                    if CaptureAssetReference.model_validate(value) != reference:
+                        raise ValueError("manifest asset reference differs from indexed identity")
+                    found_manifest = True
+                elif location.section == "evidence" and location.role == "reference":
+                    resolved_reference = CaptureAssetReference.model_validate(value)
+                    if resolved_reference != reference:
+                        raise ValueError("evidence asset reference differs from indexed identity")
+                    found_evidence = True
+                elif location.role == "reference":
+                    raise ValueError("asset reference resolved through an unexpected archive section")
+                elif location.section == "assets" and location.role == "payload":
+                    asset = assets_by_path.get(reference.relative_path)
+                    if asset is None or asset.reference != reference or value != asset.payload:
+                        raise ValueError("asset payload/reference does not resolve exactly")
+                    found_payload = True
+                elif location.section == "manifest":
+                    raise ValueError("unexpected manifest asset evidence role")
+                elif location.section == "assets":
+                    raise ValueError("unexpected asset payload evidence role")
+                elif location.section == "evidence":
+                    raise ValueError("unexpected asset evidence location")
+                resolved.append(value)
+            if not (found_manifest and found_evidence and found_payload):
+                raise ValueError("asset does not resolve through all archive evidence layers")
+        else:
+            facet_name = entry.facet_name
+            assert facet_name is not None
+            if len(entry.evidence_locations) != 1:
+                raise ValueError("facet collection must have exactly one evidence location")
+            location = entry.evidence_locations[0]
+            if location.role != "identity":
+                raise ValueError("facet collection location must be its identity evidence")
+            expected_section, expected_path = _facet_location(
+                entry.scope_kind, entry.page_number, facet_name
+            )
+            if location.section != expected_section or location.path != expected_path:
+                raise ValueError("facet collection location does not match its declared scope")
+            value = _resolve_location(archive, location, assets_by_path)
+            if not isinstance(value, list) or not value:
+                raise ValueError("facet collection evidence is missing or empty")
+            resolved.append(value)
+        return tuple(resolved)
+
+    def verify_index(self, archive: CaptureArchive, index: SourceObservationIndex) -> None:
+        archive.verify()
+        if index.archive_id != archive.archive_id:
+            raise ValueError("source observation index belongs to a different archive")
+        assets_by_path = {
+            item.reference.relative_path: item for item in archive.assets
+        }
+        for entry in index.entries:
+            self._resolve_entry_verified(archive, entry, assets_by_path)
+
+
+def build_source_observation_index(archive: CaptureArchive) -> SourceObservationIndex:
+    """Build a reproducible index from the verified archive; never access the source PDF."""
+    archive.verify()
+    mapper_input = archive.evidence.mapper_input
+    document_id = str(mapper_input.get("document_id") or "")
+    expected_pages = archive.manifest.expected_page_count
+    if not document_id:
+        raise ValueError("archive mapper input has no document_id")
+
+    manifest_outcomes = {
+        item.page_index: item for item in archive.manifest.page_outcomes
+    }
+    page_envelopes: dict[int, tuple[int, Mapping[str, Any]]] = {}
+    for index, envelope in enumerate(archive.evidence.page_observations):
+        outcome = envelope.get("page_outcome")
+        if not isinstance(outcome, Mapping) or "page_index" not in outcome:
+            raise ValueError("page observation envelope has no physical page outcome")
+        page_index = int(outcome["page_index"])
+        page_number = page_index + 1
+        if page_number < 1 or page_number > expected_pages or page_number in page_envelopes:
+            raise ValueError("page observation envelopes contain invalid/duplicate page identity")
+        manifest_outcome = manifest_outcomes.get(page_index)
+        if manifest_outcome is None or dict(outcome) != manifest_outcome.model_dump(mode="json"):
+            raise ValueError("page observation outcome differs from the capture manifest")
+        page_envelopes[page_number] = (index, envelope)
+
+    entries_by_key: dict[tuple[str, ...], SourceObservationEntry] = {}
+    source_locations: dict[str, list[EvidenceLocation]] = {}
+    source_addresses: dict[str, SourceAddress] = {}
+    for path, raw_address in _walk_source_addresses(mapper_input):
+        address = SourceAddress.model_validate(raw_address)
+        if not address.stable_id:
+            raise ValueError("SourceAddress stable_id must be non-empty")
+        if address.document_id != document_id:
+            raise ValueError("SourceAddress document identity differs from archive mapper input")
+        if address.page_number is not None and not 1 <= address.page_number <= expected_pages:
+            raise ValueError("SourceAddress physical page is outside the capture manifest")
+        previous = source_addresses.get(address.stable_id)
+        if previous is not None and previous != address:
+            raise ValueError(f"conflicting SourceAddress values share stable_id {address.stable_id}")
+        source_addresses[address.stable_id] = address
+        source_locations.setdefault(address.stable_id, []).append(
+            EvidenceLocation(section="mapper_input", path=path, role="identity")
+        )
+
+    for stable_id, address in sorted(source_addresses.items()):
+        locations = list(source_locations[stable_id])
+        raw_location = _raw_text_location(page_envelopes, address)
+        if raw_location is not None:
+            locations.append(raw_location)
+        document_location = _document_support_location(archive, address)
+        if document_location is not None:
+            locations.append(document_location)
+        scope: Literal["document", "page"] = (
+            "document" if address.page_number is None else "page"
+        )
+        entry = SourceObservationEntry(
+            reference_kind="source_address",
+            scope_kind=scope,
+            page_number=address.page_number,
+            family=address.element_type,
+            source_address=address,
+            evidence_locations=tuple(sorted(locations, key=_location_sort_key)),
+        )
+        entries_by_key[entry.identity_key] = entry
+
+    manifest_references = archive.manifest.asset_references
+    evidence_references = tuple(
+        CaptureAssetReference.model_validate(item) for item in archive.evidence.asset_references
+    )
+    if tuple(sorted(manifest_references, key=lambda item: item.sha256)) != tuple(
+        sorted(evidence_references, key=lambda item: item.sha256)
+    ):
+        raise ValueError("manifest and evidence asset-reference sets differ")
+    archive_assets = {item.reference.sha256: item for item in archive.assets}
+    manifest_indexes = {
+        item.sha256: index for index, item in enumerate(archive.manifest.asset_references)
+    }
+    evidence_indexes = {
+        str(item["sha256"]): index
+        for index, item in enumerate(archive.evidence.asset_references)
+    }
+    for reference in sorted(manifest_references, key=lambda item: item.sha256):
+        asset = archive_assets.get(reference.sha256)
+        if asset is None or asset.reference != reference:
+            raise ValueError("manifest asset reference does not resolve to archive payload")
+        locations = (
+            EvidenceLocation(
+                section="manifest",
+                path=f"/asset_references/{manifest_indexes[reference.sha256]}",
+                role="reference",
+            ),
+            EvidenceLocation(
+                section="evidence",
+                path=f"/asset_references/{evidence_indexes[reference.sha256]}",
+                role="reference",
+            ),
+            EvidenceLocation(
+                section="assets", path=reference.relative_path, role="payload"
+            ),
+        )
+        entry = SourceObservationEntry(
+            reference_kind="asset",
+            scope_kind="archive",
+            family="binary_asset",
+            asset_reference=reference,
+            evidence_locations=tuple(sorted(locations, key=_location_sort_key)),
+        )
+        entries_by_key[entry.identity_key] = entry
+
+    coverage, findings = _build_coverage(archive, page_envelopes)
+    _add_raw_facet_entries(entries_by_key, archive, page_envelopes, coverage)
+
+    entries = tuple(sorted(entries_by_key.values(), key=lambda item: item.identity_key))
+    ordered_coverage = tuple(sorted(
+        coverage,
+        key=lambda item: (
+            item.scope_kind, item.page_number or 0, item.facet_name
+        ),
+    ))
+    ordered_findings = tuple(sorted(
+        findings,
+        key=lambda item: (
+            item.scope_kind or "", item.page_number or 0,
+            item.facet_name or "", item.code, item.detail,
+        ),
+    ))
+    digest = _index_digest(archive.archive_id, entries, ordered_coverage)
+    index = SourceObservationIndex(
+        archive_id=archive.archive_id,
+        index_sha256=digest,
+        entries=entries,
+        coverage=ordered_coverage,
+        findings=ordered_findings,
+    )
+    resolver = SourceObservationResolver()
+    assets_by_path = {
+        item.reference.relative_path: item for item in archive.assets
+    }
+    for entry in index.entries:
+        resolver._resolve_entry_verified(archive, entry, assets_by_path)
+    return index
+
+
+def _walk_source_addresses(
+    value: Any, path: tuple[str | int, ...] = ()
+) -> Iterator[tuple[str, Mapping[str, Any]]]:
+    if isinstance(value, Mapping):
+        address_fields = {
+            "provider", "document_id", "page_number", "element_type",
+            "native_position", "stable_id",
+        }
+        if address_fields.issubset(value.keys()):
+            yield _json_pointer(path), value
+            return
+        for key, item in value.items():
+            yield from _walk_source_addresses(item, (*path, str(key)))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _walk_source_addresses(item, (*path, index))
+
+
+def _json_pointer(path: tuple[str | int, ...]) -> str:
+    if not path:
+        return ""
+    return "/" + "/".join(
+        str(part).replace("~", "~0").replace("/", "~1") for part in path
+    )
+
+
+def _pointer_parts(pointer: str) -> tuple[str, ...]:
+    if pointer == "":
+        return ()
+    if not pointer.startswith("/"):
+        raise ValueError(f"invalid JSON Pointer: {pointer}")
+    return tuple(
+        part.replace("~1", "/").replace("~0", "~")
+        for part in pointer[1:].split("/")
+    )
+
+
+def _resolve_location(
+    archive: CaptureArchive,
+    location: EvidenceLocation,
+    assets_by_path: Mapping[str, CaptureArchiveAsset] | None = None,
+) -> Any:
+    if location.section == "assets":
+        if location.role != "payload":
+            raise ValueError("binary asset location must use payload role")
+        if assets_by_path is None:
+            assets_by_path = {
+                item.reference.relative_path: item for item in archive.assets
+            }
+        expected = assets_by_path.get(location.path)
+        if expected is None:
+            raise ValueError(f"archive asset location does not exist: {location.path}")
+        return expected.payload
+    if location.section == "manifest":
+        root: Any = {"asset_references": archive.manifest.asset_references}
+    elif location.section == "mapper_input":
+        root = archive.evidence.mapper_input
+    elif location.section == "evidence":
+        root = {"asset_references": archive.evidence.asset_references}
+    elif location.section == "document_observations":
+        root = archive.evidence.document_observations
+    else:
+        root = archive.evidence.page_observations
+    value = root
+    for part in _pointer_parts(location.path):
+        if isinstance(value, Mapping) and part in value:
+            value = value[part]
+        elif isinstance(value, (list, tuple)) and part.isdigit() and int(part) < len(value):
+            value = value[int(part)]
+        else:
+            raise ValueError(f"archive evidence location does not resolve: {location.section}{location.path}")
+    return value
+
+
+def _raw_text_location(
+    page_envelopes: Mapping[int, tuple[int, Mapping[str, Any]]],
+    address: SourceAddress,
+) -> EvidenceLocation | None:
+    if address.element_type not in {"text_block", "text_span"}:
+        return None
+    if address.page_number is None or address.page_number not in page_envelopes:
+        return None
+    page_index, envelope = page_envelopes[address.page_number]
+    if "text_rawdict" not in envelope:
+        return None
+    rawdict = envelope.get("text_rawdict")
+    if not isinstance(rawdict, Mapping):
+        raise ValueError("retained text_rawdict evidence is not a mapping")
+    positions = address.native_position
+    if address.element_type == "text_block" and len(positions) == 1:
+        path = f"/{page_index}/text_rawdict/blocks/{positions[0]}"
+    elif address.element_type == "text_span" and len(positions) == 3:
+        path = (
+            f"/{page_index}/text_rawdict/blocks/{positions[0]}/lines/"
+            f"{positions[1]}/spans/{positions[2]}"
+        )
+    else:
+        raise ValueError("text SourceAddress has an invalid native_position shape")
+    location = EvidenceLocation(section="page_observations", path=path, role="supporting")
+    _validate_raw_text_location_from_envelope(envelope, address, location, page_index)
+    return location
+
+
+def _validate_raw_text_location(
+    archive: CaptureArchive, address: SourceAddress, location: EvidenceLocation
+) -> None:
+    parts = _pointer_parts(location.path)
+    if not parts or not parts[0].isdigit():
+        raise ValueError("raw text supporting location has an invalid page index")
+    page_index = int(parts[0])
+    if page_index >= len(archive.evidence.page_observations):
+        raise ValueError("raw text supporting location references an unknown page envelope")
+    envelope = archive.evidence.page_observations[page_index]
+    _validate_raw_text_location_from_envelope(envelope, address, location, page_index)
+
+
+def _validate_raw_text_location_from_envelope(
+    envelope: Mapping[str, Any],
+    address: SourceAddress,
+    location: EvidenceLocation,
+    page_index: int,
+) -> None:
+    positions = address.native_position
+    if address.page_number != page_index + 1:
+        raise ValueError("raw text supporting location page differs from SourceAddress")
+    if address.element_type == "text_block" and len(positions) == 1:
+        expected = f"/{page_index}/text_rawdict/blocks/{positions[0]}"
+    elif address.element_type == "text_span" and len(positions) == 3:
+        expected = (
+            f"/{page_index}/text_rawdict/blocks/{positions[0]}/lines/"
+            f"{positions[1]}/spans/{positions[2]}"
+        )
+    else:
+        raise ValueError("raw text supporting location has an invalid SourceAddress")
+    if location.section != "page_observations" or location.path != expected:
+        raise ValueError("raw text supporting location differs from provider-native position")
+    value: Any = envelope.get("text_rawdict")
+    if not isinstance(value, Mapping):
+        raise ValueError("raw text supporting evidence is not retained in the archive")
+    for key in ("blocks",):
+        value = value.get(key)
+        if not isinstance(value, list):
+            raise ValueError("raw text block collection is missing")
+    block_index = positions[0]
+    if block_index >= len(value):
+        raise ValueError("raw text block position does not resolve")
+    block = value[block_index]
+    if not isinstance(block, Mapping) or block.get("type") != 0:
+        raise ValueError("raw text block position resolves to a non-text block")
+    if address.element_type == "text_span":
+        lines = block.get("lines")
+        if not isinstance(lines, list) or positions[1] >= len(lines):
+            raise ValueError("raw text line position does not resolve")
+        spans = lines[positions[1]].get("spans") if isinstance(lines[positions[1]], Mapping) else None
+        if not isinstance(spans, list) or positions[2] >= len(spans):
+            raise ValueError("raw text span position does not resolve")
+        if not isinstance(spans[positions[2]], Mapping):
+            raise ValueError("raw text span position does not resolve to a span record")
+
+
+def _require_raw_text_support_when_retained(
+    archive: CaptureArchive,
+    address: SourceAddress,
+    locations: tuple[EvidenceLocation, ...],
+) -> None:
+    if address.element_type not in {"text_block", "text_span"} or address.page_number is None:
+        return
+    matching = [
+        envelope for envelope in archive.evidence.page_observations
+        if isinstance(envelope.get("page_outcome"), Mapping)
+        and int(envelope["page_outcome"].get("page_index", -1)) + 1 == address.page_number
+    ]
+    if len(matching) > 1:
+        raise ValueError("multiple page envelopes claim one physical page")
+    if matching and "text_rawdict" in matching[0]:
+        if not any(
+            location.role == "supporting"
+            and location.section == "page_observations"
+            for location in locations
+        ):
+            raise ValueError("retained raw text evidence is missing its supporting location")
+
+
+def _document_support_location(
+    archive: CaptureArchive, address: SourceAddress
+) -> EvidenceLocation | None:
+    if address.page_number is not None or not archive.evidence.document_observations:
+        return None
+    facts = archive.evidence.document_observations[0]
+    if address.element_type == "document_metadata" and "metadata" in facts:
+        return EvidenceLocation(
+            section="document_observations", path="/0/metadata", role="supporting"
+        )
+    navigation = facts.get("navigation")
+    if (
+        address.element_type == "document_outline"
+        and isinstance(navigation, Mapping)
+        and "outline" in navigation
+    ):
+        return EvidenceLocation(
+            section="document_observations",
+            path="/0/navigation/outline",
+            role="supporting",
+        )
+    return None
+
+
+def _validate_document_support_location(
+    archive: CaptureArchive,
+    address: SourceAddress,
+    location: EvidenceLocation,
+    assets_by_path: Mapping[str, CaptureArchiveAsset],
+) -> None:
+    expected = _document_support_location(archive, address)
+    if expected is None or location != expected:
+        raise ValueError("document supporting location differs from captured document facts")
+    raw_value = _resolve_location(archive, location, assets_by_path)
+    native_records = archive.evidence.mapper_input.get("document_native_objects", [])
+    if not isinstance(native_records, list):
+        raise ValueError("document native observation collection is missing")
+    matching_records = [
+        item for item in native_records
+        if isinstance(item, Mapping)
+        and "source_address" in item
+        and SourceAddress.model_validate(item["source_address"]) == address
+    ]
+    if len(matching_records) != 1:
+        raise ValueError("document supporting fact has no unique typed native observation")
+    payload = matching_records[0].get("payload")
+    if not isinstance(payload, Mapping):
+        raise ValueError("typed document native observation has no mapping payload")
+    expected_value = (
+        payload
+        if address.element_type == "document_metadata"
+        else payload.get("entries")
+    )
+    if raw_value != expected_value:
+        raise ValueError("raw document fact differs from its typed native observation")
+
+
+def _require_document_support_when_retained(
+    archive: CaptureArchive,
+    address: SourceAddress,
+    locations: tuple[EvidenceLocation, ...],
+) -> None:
+    if address.element_type not in {"document_metadata", "document_outline"}:
+        return
+    expected = _document_support_location(archive, address)
+    if expected is not None and expected not in locations:
+        raise ValueError("retained raw document fact is missing its supporting location")
+
+
+_DOCUMENT_FACETS = {"metadata", "navigation", "page_labels"}
+
+
+def _build_coverage(
+    archive: CaptureArchive,
+    page_envelopes: Mapping[int, tuple[int, Mapping[str, Any]]],
+) -> tuple[list[FacetCoverage], list[InventoryIntegrityFinding]]:
+    profile = archive.manifest.profile
+    policy_by_facet: dict[str, ProfilePolicy] = {}
+    policies: tuple[tuple[ProfilePolicy, tuple[str, ...]], ...] = (
+        ("required", profile.required_facets),
+        ("optional", profile.optional_facets),
+        ("unsupported", profile.unsupported_facets),
+    )
+    for policy, facets in policies:
+        for facet in facets:
+            policy_by_facet[facet] = policy  # CaptureProfile validates disjoint declarations.
+
+    findings: list[InventoryIntegrityFinding] = []
+    coverage: list[FacetCoverage] = []
+    document_outcomes: dict[str, Any] = {}
+    for outcome in archive.evidence.document_facets:
+        if outcome.facet in document_outcomes:
+            raise ValueError(f"duplicate document facet outcome: {outcome.facet}")
+        document_outcomes[outcome.facet] = outcome
+    page_outcomes: dict[tuple[int, str], Any] = {}
+    for page_number, (_index, envelope) in page_envelopes.items():
+        facets = envelope.get("facets", [])
+        if not isinstance(facets, list):
+            raise ValueError(f"page {page_number} facets are not a list")
+        for raw in facets:
+            facet = str(raw.get("facet") or "")
+            key = (page_number, facet)
+            if not facet or key in page_outcomes:
+                raise ValueError(f"duplicate/invalid page {page_number} facet outcome")
+            page_outcomes[key] = raw
+
+    for facet, outcome in document_outcomes.items():
+        if facet not in policy_by_facet:
+            findings.append(InventoryIntegrityFinding(
+                code="undeclared_facet_outcome",
+                detail=f"document facet {facet!r} is not declared by the capture profile",
+                scope_kind="document", facet_name=facet,
+            ))
+    for page_number, facet in page_outcomes:
+        if facet not in policy_by_facet:
+            findings.append(InventoryIntegrityFinding(
+                code="undeclared_facet_outcome",
+                detail=f"page facet {facet!r} is not declared by the capture profile",
+                scope_kind="page", page_number=page_number, facet_name=facet,
+            ))
+
+    for facet, policy in sorted(policy_by_facet.items()):
+        scope_kind: Literal["document", "page"] = (
+            "document" if facet in _DOCUMENT_FACETS or policy == "unsupported" else "page"
+        )
+        if scope_kind == "document":
+            outcome = document_outcomes.get(facet)
+            status: FacetStatus | None = (
+                outcome.status if outcome is not None else (
+                    "unsupported" if policy == "unsupported" else None
+                )
+            )
+            detail = outcome.detail if outcome is not None else None
+            if status is None:
+                findings.append(InventoryIntegrityFinding(
+                    code="missing_facet_outcome",
+                    detail=f"document facet {facet!r} has no explicit P1 outcome",
+                    scope_kind="document", facet_name=facet,
+                ))
+            coverage.append(FacetCoverage(
+                scope_kind="document", facet_name=facet, profile_policy=policy,
+                status=status, detail=detail,
+            ))
+        else:
+            for page_number in range(1, archive.manifest.expected_page_count + 1):
+                raw = page_outcomes.get((page_number, facet))
+                status = raw.get("status") if raw is not None else None
+                detail = raw.get("detail") if raw is not None else None
+                if status is None:
+                    findings.append(InventoryIntegrityFinding(
+                        code="missing_facet_outcome",
+                        detail=f"page {page_number} facet {facet!r} has no explicit P1 outcome",
+                        scope_kind="page", page_number=page_number, facet_name=facet,
+                    ))
+                coverage.append(FacetCoverage(
+                    scope_kind="page", page_number=page_number, facet_name=facet,
+                    profile_policy=policy, status=status, detail=detail,
+                ))
+    return coverage, findings
+
+
+def _facet_location(
+    scope_kind: ScopeKind, page_number: int | None, facet_name: str
+) -> tuple[ArchiveSection, str]:
+    if scope_kind == "document" and facet_name == "page_labels":
+        return "document_observations", "/0/navigation/page_labels"
+    if scope_kind == "page" and facet_name in {"texttrace", "bboxlog"} and page_number is not None:
+        return "page_observations", f"/{page_number - 1}/{facet_name}"
+    raise ValueError(f"no collection-level identity contract for {scope_kind}:{facet_name}")
+
+
+def _add_raw_facet_entries(
+    entries: dict[tuple[str, ...], SourceObservationEntry],
+    archive: CaptureArchive,
+    page_envelopes: Mapping[int, tuple[int, Mapping[str, Any]]],
+    coverage: list[FacetCoverage],
+) -> None:
+    coverage_by_key = {
+        (item.scope_kind, item.page_number, item.facet_name): item for item in coverage
+    }
+    candidates: list[tuple[Literal["document", "page"], int | None, str, Any]] = []
+    document_observations = archive.evidence.document_observations
+    if document_observations:
+        navigation = document_observations[0].get("navigation", {})
+        if isinstance(navigation, Mapping) and "page_labels" in navigation:
+            candidates.append(("document", None, "page_labels", navigation["page_labels"]))
+    page_labels_coverage = coverage_by_key.get(("document", None, "page_labels"))
+    if (
+        page_labels_coverage is not None
+        and page_labels_coverage.status in {"observed", "partial"}
+        and not any(candidate[2] == "page_labels" for candidate in candidates)
+    ):
+        raise ValueError("page_labels has an observed/partial outcome but no archived collection")
+    for page_number, (_index, envelope) in page_envelopes.items():
+        for facet in ("texttrace", "bboxlog"):
+            if facet in envelope:
+                candidates.append(("page", page_number, facet, envelope[facet]))
+            coverage_item = coverage_by_key.get(("page", page_number, facet))
+            if (
+                coverage_item is not None
+                and coverage_item.status in {"observed", "partial"}
+                and facet not in envelope
+            ):
+                raise ValueError(
+                    f"page {page_number} {facet} has an observed/partial outcome "
+                    "but no archived collection"
+                )
+
+    for scope_kind, page_number, facet_name, value in candidates:
+        coverage_item = coverage_by_key.get((scope_kind, page_number, facet_name))
+        if not isinstance(value, list) or not value:
+            if coverage_item is not None and coverage_item.status == "observed":
+                raise ValueError(f"{facet_name} is marked observed but its collection is empty")
+            continue
+        if coverage_item is not None and coverage_item.status == "checked_absent":
+            raise ValueError(f"{facet_name} collection is non-empty but marked checked_absent")
+        section, path = _facet_location(scope_kind, page_number, facet_name)
+        entry = SourceObservationEntry(
+            reference_kind="facet_collection",
+            scope_kind=scope_kind,
+            page_number=page_number,
+            family=facet_name,
+            facet_name=facet_name,
+            evidence_locations=(
+                EvidenceLocation(section=section, path=path, role="identity"),
+            ),
+        )
+        if entry.identity_key in entries:
+            raise ValueError(f"duplicate raw-facet collection identity: {entry.identity_key}")
+        entries[entry.identity_key] = entry
+
+
+def _location_sort_key(location: EvidenceLocation) -> tuple[str, str, str]:
+    return (location.section, location.path, location.role)
