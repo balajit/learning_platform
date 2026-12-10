@@ -7,7 +7,7 @@
 
 **Status:** P2 requirements inventory prepared; implementation not started  
 **Depends on:** Parts 14–17  
-**Existing owner:** `pipeline/document/completeness.py` and extraction evidence models
+**P2 ownership decision:** the sealed `CaptureArchive` owns source evidence; a single P2-owned V1 inventory/reconciliation contract owns the derived observation index and its integrity findings. The legacy completeness module is reference-only, not a V1 owner.
 
 ## 1. Objective
 
@@ -38,17 +38,11 @@ The direct mapper's **capture-to-A mapping-fidelity report** is a separate view:
 
 ```text
 pipeline/v1/inventory/
-  source_observation_index.py
-  family_inventory.py
-  terminal_accounting_units.py
-  inventory_cardinality.py
-  inventory_validator.py
-pipeline/v1/integrity/
-  source_disposition_mapper.py
-  inventory_reconciliation.py
+  # one cohesive P2 boundary initially: observation index, typed references,
+  # coverage and the single inventory/reconciliation result contract
 ```
 
-Reuse/extend `pipeline/document/completeness.py`, `table_contracts.py` and existing extraction inventory/coverage types where possible. No parallel report hierarchy.
+Do not import or extend legacy `pipeline/document/completeness.py` or its types. Reuse P1 `CaptureArchive`, `SourceAddress`, `CaptureAssetReference`, `FacetStatus`, `ExtractionBinding`'s page-level summary semantics and the existing mapper report where each already owns its concern. There is no existing V1 family-integrity report consumer to extend. P2 therefore owns one narrow typed `InventoryReconciliationResult` contract alongside the `SourceObservationIndex`; this is not a general report framework or a new persistence backend.
 
 ## 4. Data flow
 
@@ -57,7 +51,7 @@ Reuse/extend `pipeline/document/completeness.py`, `table_contracts.py` and exist
 3. Normalize identity representation without changing source refs.
 4. Declare family-specific reconciliation units and cardinality rules.
 5. Record coverage status for each capability and scope.
-6. Hand the authoritative capture inventory to the direct mapper and specialists. The mapper's separate mapping-fidelity report links in-contract observations to A; specialists may add derived candidate inventories but may not redefine the authoritative capture inventory.
+6. Make the authoritative capture inventory available at the V1 P2 orchestration boundary. The mapper's separate mapping-fidelity report links only in-contract observations to A; specialists may consume the index but may not redefine it.
 7. At each vertical slice, reconcile terminal units to one explicit disposition and canonical target set according to the declared cardinality.
 
 ## 5. Proposed family accounting matrix
@@ -93,11 +87,11 @@ Each terminal accounting item receives exactly one terminal disposition for its 
 
 ## 7. Proposed contracts and files
 
-- `SourceObservationIndex`: archive ID, source ref, page, family, capture status and typed observation reference.
-- `FamilyInventoryDeclaration`: family, scope, source identities, terminal unit kind, cardinality policy and profile version.
-- `TerminalAccountingItem`: stable identity, family, scope, lineage to capture observations and terminal status.
-- `SourceDisposition`: reuse the existing disposition vocabulary; include canonical target refs, reason and transformation refs where required.
-- `InventoryReconciliationResult`: exact per-item outcomes and findings; reuse existing `CompletenessReport` shape where possible.
+- `SourceObservationIndex`: archive/capture identity, deterministic index digest, source-observation entries and profile-relative facet coverage.
+- `SourceObservationEntry`: one addressable source observation, one archive-scoped binary asset, or one non-empty raw-facet collection observation; each has explicit scope and one or more exact archive evidence locations.
+- `FacetCoverage`: existing P1 profile policy plus the exact P1 `FacetStatus` and detail at document or physical-page scope.
+- `FamilyInventoryDeclaration` and `TerminalAccountingItem`: add only for a family with an approved terminal reconciliation contract; these are not inferred from observation entries.
+- `InventoryReconciliationResult`: the single typed P2 report, identifying the archive and index digest and carrying family coverage, identity-resolution findings and (when implemented) terminal-unit dispositions/findings. Do not reuse the legacy `CompletenessReport` type or introduce a generic report base.
 
 Do not create generic `metadata: dict` fields as a shortcut for family-specific ownership.
 
@@ -120,7 +114,7 @@ Build property-based tests for stable inventory generation, permutation invarian
 
 ## 10. Exit criteria
 
-P2 exits when the authoritative observation inventory can be rebuilt from the immutable archive, family-specific terminal units and cardinality are documented, and the existing completeness path can report exact identity-level outcomes without creating a second archive or second report system.
+P2 exits when the authoritative observation inventory can be rebuilt and reverse-resolved from the immutable archive, supported family-specific terminal units and cardinality are documented, and the single P2-owned V1 `InventoryReconciliationResult` reports exact identity-level outcomes. The result is a typed in-memory contract in P2; persistence is deferred. Do not claim integration with a pre-existing V1 completeness consumer, because none exists in `pipeline/v1` today.
 
 
 ## 11. Mapper origins and transformation lineage in terminal accounting
@@ -156,7 +150,7 @@ The current P1 archive has enough separation to support an archive-derived index
 6. **Terminal-unit declarations:** define a terminal unit only when a reconciliation contract promises to account for it. Do not prematurely instantiate table-cell, notation-token, graphic-component or semantic text-atom inventories before the corresponding specialist has established the necessary source evidence and topology.
 7. **Disposition and lineage:** enforce exactly one terminal disposition per terminal unit. Its target set may be empty, singular or plural only as explicitly permitted by that family's policy. Splits and merges must retain complete parent lineage and stable operation/output identity; counts alone cannot prove reconciliation.
 8. **Certification boundary:** incomplete capture, unsupported capability or unaccounted terminal units must remain visible and must not be upgraded to successful representation. Certification is profile- and capability-relative; P2 does not claim that an unsupported family was captured.
-9. **Report ownership:** extend the V1 integrity/completeness path only after inspecting its actual V1 consumers. Do not create a parallel generic report hierarchy or arbitrary metadata dictionaries.
+9. **Report ownership:** the repository audit found no V1 integrity/completeness package or family-accounting consumer. `BaselineMappingReport` is exclusively mapper-to-A fidelity; `ExtractionCompleteness` is a page-level aggregate; `ExtractionBinding.completeness_report_id`/`completeness_report` are currently unpopulated slots, not an active report contract. The legacy completeness module is excluded. P2 therefore owns one narrow typed `InventoryReconciliationResult` beside the source index in a cohesive `pipeline/v1/inventory` boundary. Do not embed it in `CanonicalDocument`, overload `BaselineMappingReport`, populate the generic `completeness_report` dictionary, or create a second persistence/report backend.
 
 ### 12.2 Candidate family matrix — qualification required
 
@@ -260,7 +254,91 @@ The existing 18-page `AP_Physics_1_Review2.pdf` capture test verifies all 18 phy
 
 **Audit conclusion:** P1 captures a broader set of raw evidence than the mapper projection exposes. The observation index must be archive-derived, archive-scoped, and explicit about the difference between item-addressable records, collection-level raw evidence, page outcomes, facet coverage and deduplicated binary assets. The current audit is sufficient to constrain the index design; it is not yet evidence that P2-R01/R02/R05/R06 implementation or qualification is complete.
 
-### 12.3 Proposed file layout is non-binding
+
+### 12.5 Report ownership — decision resolved
+
+**Decision:** source evidence remains owned by the sealed `CaptureArchive`. The P2-derived observation index is owned by one cohesive V1 inventory boundary. That boundary also owns the one typed `InventoryReconciliationResult` contract for reporting index integrity and, when the family contracts are implemented, terminal-accounting outcomes. It is the only P2 report contract; do not introduce a generic reporting framework, report registry, persistence backend or parallel hierarchy.
+
+This corrects the original §3/§7 assumption that an existing V1 completeness path can be extended:
+
+- The current `pipeline/v1` tree has admission, capture and mapper boundaries; it has no V1 `integrity` or completeness package and no existing family-accounting report consumer.
+- `BaselineMappingReport` is already a real, typed V1 report, but its contract is deliberately narrower: it records how the baseline mapper handled observations in its declared mapper-input contract and provides reverse lookup to canonical A. It cannot represent raw-only page/document facets, archive-level assets or all failed-page evidence. Do not expand it into the capture census.
+- `ExtractionCompleteness` and `ExtractionPageBinding` are embedded in `CanonicalDocument.metadata.extraction` and currently summarize page-level extraction counts/status. They are not source-identity reconciliation.
+- `ExtractionBinding.completeness_report_id` and `completeness_report` are model fields, not an implemented V1 report writer/reader or consumer. The latter is an untyped dictionary and must not become a shortcut for the P2 contract.
+- The legacy `pipeline/document/completeness.py` remains reference-only under the 2026-12-08 decision. No import, copy, or dependency is introduced.
+
+**Ownership split:**
+
+1. `CaptureArchive`: immutable source facts, P1 capture outcomes/facets, exact mapper projection and binary assets. It is the only source of truth for the P2 builder.
+2. `SourceObservationIndex`: deterministic derived read model, rebuilt from a verified archive; it owns no new source facts and is not a report.
+3. `InventoryReconciliationResult`: the single typed P2 result, owned by the V1 inventory boundary. It identifies `archive_id` and `index_sha256`, carries profile-relative coverage and identity-resolution findings, and later carries only the terminal-unit outcomes whose family contracts have been approved. It is an in-memory serializable contract in P2; persistence and application-level consumption remain deferred.
+4. `BaselineMappingReport`: remains independently owned by the mapper and answers only capture-to-A mapping fidelity.
+5. `CanonicalDocument.metadata.extraction`: retains the compact page-level extraction binding/summary. P2 does not embed its index or report there.
+
+No existing V1 consumer is being retrofitted. The P2 orchestration boundary is the first consumer and must explicitly pass the index to whichever P2 mapper/specialist stage requires it. Its concrete entry point will be identified from the implementation call graph; this design does not invent a function name now.
+
+### 12.6 Frozen minimal archive-scoped observation identity and resolution contract
+
+This contract freezes identity and resolution without freezing speculative terminal-unit semantics.
+
+#### Identity scope and key forms
+
+The identity namespace is one verified archive:
+
+- `archive_id` is `CaptureArchive.archive_id`, which is P1's deterministic `capture_identity` over source digest/size, capture schema, profile ID/version/configuration and runtime versions.
+- `manifest_id` is retained as archive provenance/integrity metadata, not substituted for `archive_id` in observation identity. It is a digest of the manifest representation.
+- The index is reproducible for the same verified archive. Its `index_sha256` is computed from canonical serialization of the archive ID, sorted entries and sorted coverage records, excluding the digest field itself.
+- Identity is archive-scoped. Two archives may legitimately contain the same source and same `SourceAddress.stable_id`; that is not a duplicate across archives.
+
+Each entry uses exactly one of these reference forms:
+
+| Reference form | Composite identity key | Use |
+|---|---|---|
+| Existing source address | `(archive_id, "source", SourceAddress.stable_id)` | Page, text block/span, document metadata/outline and typed page-native observations already represented by P1 `SourceAddress`. Store the exact frozen `SourceAddress`; do not rewrite or regenerate its stable ID. |
+| Archive binary asset | `(archive_id, "asset", CaptureAssetReference.sha256)` | One deduplicated binary payload in `CaptureArchive.assets`. Store the exact verified `CaptureAssetReference`. Asset identity is content identity, not page/resource/occurrence identity. |
+| Raw facet collection | `(archive_id, "facet", scope, facet_name)` | A non-empty raw-only collection whose members have no P1 `SourceAddress` (currently page labels, texttrace and bboxlog). This identifies the collection at document or physical-page scope, never an individual member. |
+
+The family is a typed classification derived from the known P1 record kind/facet; it is not an identity component that can override a source reference. A collection-level facet entry is emitted only when archived collection evidence is present and non-empty. An empty successful collection is represented by `checked_absent` coverage, not a fabricated observation row. The raw `text_rawdict` is backing evidence for the typed block/span observations; it is not indexed again as a second overlapping text collection. Line geometry and character details remain nested evidence, not independently identified observations.
+
+#### Scope
+
+- Document scope is explicit and has no page number.
+- Page scope uses the one-based physical `SourceAddress.page_number`; where referring to manifest/page-work data, convert its zero-based `page_index` by `page_number = page_index + 1`. Printed page labels never participate in identity.
+- Asset scope is archive-wide. A shared asset has one asset entry even if several page resources/occurrences refer to it.
+- A resource observation and an occurrence observation each retain their own `SourceAddress` and page scope, even when both refer to the same asset digest.
+- Page outcomes are not observation entries. They remain the manifest's one-per-physical-page capture outcome and are joined to page-scoped facet coverage.
+
+#### Evidence resolution
+
+Every entry must contain one or more exact evidence locations relative to the sealed archive. The implementation may represent these as typed archive section plus JSON Pointer/path segments, but the resolution behavior is fixed:
+
+1. For a source-address entry, locate the exact typed archived record carrying that `SourceAddress` in `evidence.mapper_input`; verify the full address equality, including provider, document ID, physical page, element type, native position and stable ID. For raw text blocks/spans, also resolve the corresponding provider-native block/line/span position into `evidence.page_observations[*].text_rawdict` when that raw payload is retained. A raw-payload location is supporting evidence; the typed record's address remains the identity anchor.
+2. For an asset entry, resolve the exact `CaptureAssetReference` through the manifest/evidence asset-reference sets to `CaptureArchive.assets`; verify digest, relative path, byte size and media type metadata against the supplied asset and its bytes. Do not resolve an asset by a page resource index.
+3. For a raw-facet collection entry, resolve the document/page scope and facet name to the exact archived collection path in `document_observations` or `page_observations`; verify the collection exists and is non-empty. Do not create member IDs from array positions.
+4. Multiple locations may describe the same source observation (for example raw document facts and the mapper's typed native record). They are aliases/supporting evidence for one identity, not separate observations. The index records the locations together under the same entry.
+5. Every location must resolve to exactly one expected archived value. Missing or ambiguous resolution, a scope mismatch, a mismatched source address, or a duplicate composite key fails index construction/validation closed.
+
+The archive's own `verify()` currently validates manifest/evidence digests and asset references; it does not validate every embedded `SourceAddress` against all mapper/raw evidence. P2 must add this index-level reverse-resolution validation without changing P1 capture or reopening the PDF.
+
+#### Coverage is separate from observation identity
+
+The index carries facet coverage separately from observation entries. A coverage key is `(archive_id, scope, facet_name)`, with the P1 profile policy (required/optional/unsupported), exact P1 `FacetStatus`, and detail. Document facet outcomes come from `CaptureEvidence.document_facets`; page facet outcomes come from each page-observation envelope. Profile-level unsupported declarations such as OCR remain visible even where P1 does not emit a repeated per-page outcome.
+
+An empty collection is `checked_absent` only when its matching capture call succeeded. A missing facet outcome is not silently converted to `checked_absent`; it is an index/coverage integrity finding unless P1 explicitly records `not_checked`. Page outcome status does not override individual facet outcomes. No new coverage status vocabulary is introduced.
+
+#### Deterministic ordering and uniqueness
+
+- Sort entries by reference form, document/page/archive scope, family and composite identity key; sort each entry's evidence locations by canonical path.
+- Sort coverage by scope and facet name.
+- Reject duplicate source-address keys within one archive, duplicate facet-collection keys, and conflicting duplicate asset references. Identical asset bytes remain one archive-level asset by P1 design.
+- Do not derive identity from dictionary order, index enumeration order, retries/attempt numbers, worker completion order, or printed labels. Provider-native indices already embedded in P1 `SourceAddress.native_position` remain valid parts of that captured source address.
+- Do not require cross-archive uniqueness of `SourceAddress.stable_id`; callers must carry `archive_id` with every reference.
+
+#### Explicitly excluded from the frozen identity contract
+
+No per-member identity is created for page-label entries, outline entries, texttrace entries, bboxlog entries, text lines, characters, or rawdict nested character details. No identity is created for future table cells, notation tokens, graphic components, semantic regions or OCR text. A future contract may add member-level references only when P1 or an authorized specialist emits stable evidence coordinates and the family contract defines duplicate handling and lineage. Such additions must preserve the composite archive-scoped identity rule above.
+
+### 12.7 Proposed file layout is non-binding
 
 The paths in §3 are initial design candidates, not approved mandatory module boundaries. Implementation must first identify the smallest coherent location within the existing `pipeline/v1/` packages and inspect the V1 integrity/report contracts and consumers. Add a new package only if a distinct responsibility and dependency boundary justify it. Avoid splitting a small cohesive implementation across multiple modules to match the proposed file list.
 
@@ -271,7 +349,7 @@ This is the authoritative P2 implementation inventory. Requirement provenance is
 | ID | Requirement and provenance | Atomic acceptance criteria | Required evidence | Status |
 |---|---|---|---|---|
 | P2-R01 | Build the capture observation inventory from immutable P1 evidence. **ORIGINAL_REQUIREMENT** (§1, §4) and **EXISTING_DECISION** (single sealed archive; no second extractor). | R01.1 Read and verify the sealed archive as the sole source. R01.2 Enumerate every in-scope archived observation in the families actually emitted by the selected profile. R01.3 Preserve the exact source reference and owning scope. R01.4 Include document-level observations, page-level observations and asset/resource/occurrence observations where archived. R01.5 Do not reopen the PDF or call provider extraction APIs. | Archive-to-index integration tests using real sealed archives; assertions against independently inspected fixture evidence; a guard proving no extraction/reopen path is used. | NOT_STARTED |
-| P2-R02 | Establish stable, resolvable observation identity. **DERIVED_REQUIREMENT** from identity-level reconciliation and §8. | R02.1 Define identity and uniqueness scope per captured family. R02.2 Resolve each index entry to its archived source evidence. R02.3 Reject duplicate identities within the declared scope. R02.4 Reject dangling/missing source references. R02.5 Keep document and page scope explicit; preserve P1 provider-native positions only within their archive scope; do not use printed labels, index-builder order or worker completion order as identity. | Deterministic fixture tests for duplicate, missing and ambiguous refs; reverse resolution tests; multi-page identity collision tests. | NOT_STARTED |
+| P2-R02 | Establish stable, resolvable observation identity. **DERIVED_REQUIREMENT** from identity-level reconciliation and §8. | R02.1 Freeze the composite identity and reference forms in §12.6. R02.2 Resolve every entry to the exact archived evidence location(s), verifying the stored `SourceAddress`/asset/facet scope against the record. R02.3 Reject duplicate source-address identities within one archive, duplicate asset identities with conflicting references, and duplicate collection identities. R02.4 Reject dangling, missing or ambiguous evidence locations. R02.5 Allow the same `SourceAddress.stable_id` in different archives; never use it alone as a cross-archive key. Keep document/page scope explicit and do not use printed labels, index-builder order or worker completion order as identity. | Deterministic fixture tests for duplicate, missing and ambiguous refs; reverse resolution tests; multi-page identity collision tests. | NOT_STARTED |
 | P2-R03 | Make index generation reproducible. **ORIGINAL_REQUIREMENT** (§8). | R03.1 Same archive/profile yields the same canonical index representation and stable index identity. R03.2 Input enumeration/permutation does not change the result where source identity defines order. R03.3 Worker completion order and incidental dictionary/list order do not affect identities. | Repeat-build and permutation/property tests against fixed archives; stable serialized output assertions. | NOT_STARTED |
 | P2-R04 | Preserve observation versus projection versus terminal-unit distinctions. **ORIGINAL_REQUIREMENT** (§2) and **EXISTING_DECISION** (A mapping-fidelity and page-element inventory are separate views). | R04.1 Do not treat overlapping block/line/span/character/word projections as independent terminal units by default. R04.2 Keep capture inventory independent of mapping-fidelity report. R04.3 Keep `page_element_inventory` as construction progress only. R04.4 Do not infer a one-to-one observation-to-node relationship. | Tests with repeated/overlapping text projections and multiple observations mapping to one/many canonical elements; contract tests proving the three views remain distinct. | NOT_STARTED |
 | P2-R05 | Declare family-specific terminal accounting units and cardinality only where a reconciliation contract exists. **ORIGINAL_REQUIREMENT** (§2, §5–7). | R05.1 Audit exact captured families against profile and archive evidence, including whether each family has item-level identity or only collection-level raw evidence. R05.2 For each implemented family, define scope, terminal-unit kind, source lineage and cardinality policy. R05.3 Keep unsupported/not-yet-specialized families out of the executable terminal inventory. R05.4 Explicitly distinguish image resource, resource observation and page occurrence. R05.5 Distinguish table slots/cells and semantic notation/graphic units only when their specialist contract establishes them. | Capture-family audit; family-specific contract tests; fixtures for shared image resources/multiple occurrences and any family actually enabled. | NOT_STARTED |
@@ -279,7 +357,7 @@ This is the authoritative P2 implementation inventory. Requirement provenance is
 | P2-R07 | Assign exactly one terminal disposition per declared terminal unit. **ORIGINAL_REQUIREMENT** (§6–8). | R07.1 Reject missing dispositions. R07.2 Reject duplicate or contradictory dispositions. R07.3 Validate target cardinality against family policy, including explicit zero-target outcomes. R07.4 Keep exclusion, unsupported, failed, unresolved and not-applicable outcomes explicit. | Property-based uniqueness/cardinality tests; negative tests for missing, duplicate and contradictory dispositions. | NOT_STARTED |
 | P2-R08 | Preserve complete split/merge lineage through terminal accounting. **ORIGINAL_REQUIREMENT** (§6, §11). | R08.1 Split outputs have stable distinct identities and complete source ancestry. R08.2 Split ownership partitions the source unit without gaps/overlap unless a declared duplication operation permits it. R08.3 Merge outputs retain every contributing parent. R08.4 A source terminal unit still receives one disposition even when it references multiple targets. R08.5 Multiple source units may point to one merged target without collapsing their independent dispositions. | Split/join fixtures with independently known expected ownership; stable-ID tests; multi-parent merge lineage tests; invalid overlap/gap tests. | NOT_STARTED |
 | P2-R09 | Reconcile by identity and lineage and fail closed on integrity defects. **ORIGINAL_REQUIREMENT** (§8) and **DERIVED_REQUIREMENT** (certification must not conceal dropped evidence). | R09.1 Reconcile each terminal unit to its disposition and target set. R09.2 Detect unaccounted, contradictory, duplicate and dangling references. R09.3 Block the affected capability on integrity violations. R09.4 Do not use aggregate counts or semantic inventory totals as proof of identity-level reconciliation. R09.5 Keep partial/unsupported capability results visible rather than reporting whole-document success. | End-to-end reconciliation tests with known-good and intentionally corrupted inventories; findings and capability status assertions. | NOT_STARTED |
-| P2-R10 | Integrate with the existing V1 integrity/report path without a parallel report system. **ORIGINAL_REQUIREMENT** (§3, §7, §10) and **DERIVED_REQUIREMENT** (single source of truth). | R10.1 Inspect and reuse existing V1 report/validation contracts and actual consumers. R10.2 Extend only where required by P2 behavior. R10.3 Keep legacy `pipeline/document/` untouched and do not import legacy completeness types. R10.4 Avoid arbitrary `metadata: dict` ownership shortcuts. | Consumer trace; contract/schema tests; integration test through the actual V1 report consumer. | NOT_STARTED |
+| P2-R10 | Integrate with the existing V1 integrity/report path without a parallel report system. **ORIGINAL_REQUIREMENT** (§3, §7, §10) and **DERIVED_REQUIREMENT** (single source of truth). | R10.1 Confirmed no existing V1 family-integrity report consumer exists; do not claim integration with one. R10.2 Define one narrow typed `InventoryReconciliationResult` owned by the cohesive V1 inventory boundary and wire it only to the actual P2 orchestration boundary. R10.3 Keep legacy `pipeline/document/` untouched and do not import legacy completeness types. R10.4 Keep `BaselineMappingReport`, page-level `ExtractionCompleteness`, and P2 inventory findings separate; do not populate `ExtractionBinding.completeness_report` or introduce generic metadata dictionaries. | Consumer trace; contract/schema tests; integration test through the actual V1 report consumer. | NOT_STARTED |
 | P2-R11 | Qualify behavior with meaningful tests. **ORIGINAL_REQUIREMENT** (§9) and **EXISTING_DECISION** (`AGENTS.md` §4.3). | R11.1 Property-test stable generation, permutation invariance, duplicate/missing refs, cardinality and disposition uniqueness. R11.2 Test the family cardinalities supported by actual captured fixtures. R11.3 Test failed page capture and partial/unsupported facets. R11.4 Test archive reload before indexing. R11.5 Assert observable inventory and reconciliation outcomes, not only model construction or helper calls. | Unit, contract, archive integration and end-to-end behavioral test results; exact commands and actual exit statuses recorded by the designated executor. | NOT_STARTED |
 | P2-R12 | Define bounded scope and explicit deferrals. **EXISTING_DECISION** (two-document architecture, P2 V1-only scope, design-evolution discipline) and **DERIVED_REQUIREMENT** (prevent speculative inventory expansion). | R12.1 Do not modify legacy pipeline. R12.2 Do not change P1 capture semantics absent a demonstrated P2 blocker and owner authorization. R12.3 Do not implement specialist semantic classification/reconstruction in P2. R12.4 Do not create terminal units for families not yet captured or contractually reconciled. R12.5 Record material deferrals with observable reconsideration triggers. | Changed-file review and scope ledger; explicit deferred-items list in this design. | NOT_STARTED |
 
@@ -288,7 +366,7 @@ This is the authoritative P2 implementation inventory. Requirement provenance is
 1. **Repository audit first:** complete the capture-family audit for P1 archive evidence, source refs, scopes and P1 facet semantics (P2-R01, R02, R05, R06).
 2. **Identity and inventory contract:** define the minimal stable observation-index representation and deterministic builder/validator (P2-R02, R03, R04).
 3. **Terminal contract:** declare only the family-specific terminal units justified by currently approved reconciliation behavior; specify cardinality and lineage (P2-R05, R07, R08).
-4. **Reconciliation/report integration:** connect identity-level outcomes to the existing V1 integrity/report consumer (P2-R09, R10).
+4. **Reconciliation/report ownership:** implement the P2-owned `InventoryReconciliationResult` as the single V1 report contract; no pre-existing V1 consumer is assumed (P2-R09, R10).
 5. **Behavioral qualification:** test real archive reload → inventory → terminal accounting → reconciliation outcomes (P2-R11).
 6. **Scope reconciliation:** verify no legacy or speculative specialist work entered P2 (P2-R12).
 
