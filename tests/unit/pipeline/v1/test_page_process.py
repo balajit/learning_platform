@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import multiprocessing
 import os
 import signal
@@ -30,6 +31,8 @@ from learning_platform.pipeline.v1.capture.pymupdf.document_session import (
 )
 from learning_platform.pipeline.v1.capture.pymupdf.page_process import (
     ProcessTreeRssMonitor,
+    _failure_result,
+    _iter_json_chunks,
     _stop_process,
     capture_page_isolated,
 )
@@ -327,3 +330,15 @@ def test_document_open_deadline_is_enforced_in_worker(tmp_path) -> None:
         child for child in multiprocessing.active_children()
         if child.name == "pymupdf-document-capture"
     ]
+
+
+def test_streaming_page_serializer_matches_pydantic_json(tmp_path) -> None:
+    _, profile, work_item = _prepare_page(tmp_path)
+    result = _failure_result(
+        work_item,
+        profile,
+        error_code="serialization_test",
+        reason="unicode payload: café / 東京",
+    )
+    streamed = "".join(_iter_json_chunks(result))
+    assert json.loads(streamed) == json.loads(result.model_dump_json())

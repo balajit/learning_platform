@@ -166,9 +166,12 @@ def _capture_document_child(
     result_path: str,
     max_result_bytes: int,
 ) -> None:
-    import json
     import os
     import time
+
+    from learning_platform.pipeline.v1.capture.pymupdf.page_process import (
+        _iter_json_chunks,
+    )
 
     profile = CaptureProfile.model_validate_json(profile_json)
     source = AdmittedSource(
@@ -186,19 +189,16 @@ def _capture_document_child(
         }
         observations, native_objects, facets = session.capture_document_facts()
         payload["observations"] = observations
-        payload["native_objects"] = [
-            item.model_dump(mode="json") for item in native_objects
-        ]
-        payload["facets"] = [item.model_dump(mode="json") for item in facets]
+        payload["native_objects"] = native_objects
+        payload["facets"] = facets
 
     destination = Path(result_path)
     partial = destination.with_suffix(".partial")
     complete = destination.with_suffix(".complete")
     oversized = destination.with_suffix(".oversized")
-    encoder = json.JSONEncoder(ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     written = 0
     with partial.open("xb") as stream:
-        for chunk in encoder.iterencode(payload):
+        for chunk in _iter_json_chunks(payload):
             for offset in range(0, len(chunk), 16_384):
                 encoded = chunk[offset : offset + 16_384].encode("utf-8")
                 written += len(encoded)

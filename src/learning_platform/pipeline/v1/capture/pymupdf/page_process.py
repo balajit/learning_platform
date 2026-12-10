@@ -16,11 +16,13 @@ import os
 import tempfile
 import time
 from multiprocessing.process import BaseProcess
+from collections.abc import Mapping
 from pathlib import Path
 from threading import Event, Thread
 from typing import Any, Literal
 
 import psutil
+from pydantic import BaseModel, TypeAdapter
 
 from learning_platform.pipeline.v1.capture.contracts import (
     CapturedFacetOutcome,
@@ -77,6 +79,48 @@ def _failure_result(
     )
 
 
+
+def _iter_json_chunks(value: Any):
+    """Yield JSON text without materializing a complete nested model dictionary."""
+    if isinstance(value, BaseModel):
+        yield "{"
+        first = True
+        for field_name, field in type(value).model_fields.items():
+            if field.exclude is True:
+                continue
+            if not first:
+                yield ","
+            first = False
+            key = field.serialization_alias or field.alias or field_name
+            yield json.dumps(key, ensure_ascii=False)
+            yield ":"
+            yield from _iter_json_chunks(getattr(value, field_name))
+        yield "}"
+        return
+    if isinstance(value, Mapping):
+        yield "{"
+        for index, (key, item) in enumerate(value.items()):
+            if index:
+                yield ","
+            yield json.dumps(str(key), ensure_ascii=False)
+            yield ":"
+            yield from _iter_json_chunks(item)
+        yield "}"
+        return
+    if isinstance(value, (list, tuple)):
+        yield "["
+        for index, item in enumerate(value):
+            if index:
+                yield ","
+            yield from _iter_json_chunks(item)
+        yield "]"
+        return
+    json_value = TypeAdapter(type(value)).dump_python(value, mode="json")
+    yield from json.JSONEncoder(
+        ensure_ascii=False, separators=(",", ":"), allow_nan=False
+    ).iterencode(json_value)
+
+
 def _capture_page_child(
     source_path: str,
     work_item_json: str,
@@ -113,11 +157,9 @@ def _capture_page_child(
     partial = destination.with_suffix(".partial")
     complete = destination.with_suffix(".complete")
     oversized = destination.with_suffix(".oversized")
-    encoded_object = result.model_dump(mode="json")
-    encoder = json.JSONEncoder(ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     written = 0
     with partial.open("xb") as stream:
-        for chunk in encoder.iterencode(encoded_object):
+        for chunk in _iter_json_chunks(result):
             for offset in range(0, len(chunk), 16_384):
                 encoded = chunk[offset : offset + 16_384].encode("utf-8")
                 written += len(encoded)
