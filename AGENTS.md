@@ -312,6 +312,7 @@ The user's authorization remains the controlling boundary.
 
 ### ChatGPT commit rule
 Only ChatGPT is approved to commit to docs/chatgpt without prior approval.  
+on feat/dev_canonical_model_impl_p1 chatGPT is approved to commit
 
 ### Commit approval rule
 
