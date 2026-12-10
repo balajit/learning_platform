@@ -48,7 +48,7 @@ class CaptureAssetReference(BaseModel):
     media_type: str | None = None
 
     @model_validator(mode="after")
-    def validate_reference(self) -> "CaptureAssetReference":
+    def validate_reference(self) -> CaptureAssetReference:
         if any(character not in "0123456789abcdef" for character in self.sha256):
             raise ValueError("asset sha256 must be lowercase hexadecimal")
         expected = f"assets/{self.sha256}"
@@ -81,7 +81,7 @@ class CaptureManifest(BaseModel):
     evidence_sha256: str = Field(min_length=64, max_length=64)
 
     @model_validator(mode="after")
-    def validate_manifest(self) -> "CaptureManifest":
+    def validate_manifest(self) -> CaptureManifest:
         indexes = [outcome.page_index for outcome in self.page_outcomes]
         expected = list(range(self.expected_page_count))
         if sorted(indexes) != expected:

@@ -32,7 +32,7 @@ class ProcessingLimits(BaseModel):
     page_chunk_size: int = Field(ge=1)
 
     @model_validator(mode="after")
-    def validate_aggregate_budgets(self) -> "ProcessingLimits":
+    def validate_aggregate_budgets(self) -> ProcessingLimits:
         if self.max_worker_rss_bytes > self.max_total_rss_bytes:
             raise ValueError("max_worker_rss_bytes cannot exceed max_total_rss_bytes")
         if self.page_chunk_size > self.max_queue_depth:

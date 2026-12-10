@@ -95,6 +95,7 @@ def test_successful_page_capture_reaps_worker(tmp_path) -> None:
         if child.name.startswith("pymupdf-page-")
     ]
 
+
 def _crash_without_sending(connection: Any) -> None:
     import os
 
@@ -281,6 +282,7 @@ def test_aggregate_budget_failure_cleans_unpublished_archive(tmp_path, monkeypat
         if child.name.startswith("pymupdf-page-")
     ]
 
+
 def test_one_page_failure_does_not_prevent_later_page_capture(tmp_path, monkeypatch) -> None:
     source = tmp_path / "page-failure-isolation.pdf"
     document = pymupdf.open()
@@ -328,6 +330,7 @@ def test_one_page_failure_does_not_prevent_later_page_capture(tmp_path, monkeypa
         child for child in multiprocessing.active_children()
         if child.name.startswith("pymupdf-page-")
     ]
+
 
 def test_capture_page_isolated_enforces_transfer_budget_and_reaps_worker(tmp_path) -> None:
     admitted, profile, work_item = _prepare_page(tmp_path)

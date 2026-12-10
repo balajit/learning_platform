@@ -15,12 +15,10 @@ from learning_platform.models.v1.document import (
     CanonicalDocument,
     DocumentElement,
     DocumentMetadata,
-    ElementType,
     ExtractionBinding,
     ExtractionCompleteness,
     ExtractionPageBinding,
     NativeObjectRecord,
-    OrderSequence,
     PageElementInventory,
     PageElementInventoryItem,
     PageGeometry,
@@ -28,7 +26,6 @@ from learning_platform.models.v1.document import (
     ReadingOrder,
     SourceAddress,
     SpatialBounds,
-    TextSegmentPayload,
 )
 
 _NAMESPACE = UUID("4f8eec6e-c250-5ec4-8c45-4c3c9b0c1a11")
@@ -73,7 +70,7 @@ class CapturedPage(BaseModel):
     outcome: str = "captured"
 
     @model_validator(mode="after")
-    def validate_source_elements(self) -> "CapturedPage":
+    def validate_source_elements(self) -> CapturedPage:
         declared_ids = [item.stable_id for item in self.source_elements]
         declared_id_set = set(declared_ids)
         if len(declared_id_set) != len(declared_ids):
@@ -142,7 +139,7 @@ class ObservationMapping(BaseModel):
     reason: str | None = None
 
     @model_validator(mode="after")
-    def validate_mapped_targets(self) -> "ObservationMapping":
+    def validate_mapped_targets(self) -> ObservationMapping:
         if self.disposition == "mapped" and not self.canonical_target_ids:
             raise ValueError("mapped observations must identify at least one canonical target")
         return self
@@ -227,7 +224,7 @@ class PdfMapperPmpToCdMapper:
         reverse: dict[str, list[str]] = {}
         inventory_by_source_id: dict[str, PageElementInventoryItem] = {}
         page_element_inventories: list[PageElementInventory] = []
-        native = []
+        native: list[NativeObjectRecord] = []
         diagnostics = list(capture.diagnostics)
 
         def record(

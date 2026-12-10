@@ -19,7 +19,7 @@ class SourceIdentity(BaseModel):
     original_filename: str | None = None
 
     @model_validator(mode="after")
-    def validate_digest(self) -> "SourceIdentity":
+    def validate_digest(self) -> SourceIdentity:
         if any(character not in "0123456789abcdef" for character in self.sha256):
             raise ValueError("sha256 must be a lowercase hexadecimal digest")
         return self

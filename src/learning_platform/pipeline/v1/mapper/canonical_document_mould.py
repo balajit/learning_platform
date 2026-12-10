@@ -9,6 +9,7 @@ from uuid import uuid4
 from learning_platform.models.v1.document import CanonicalDocument
 from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import (
     BaselineMappingReport,
+    BaselineMappingResult,
     CaptureObservationDocument,
     PdfMapperPmpToCdMapper,
 )
@@ -70,6 +71,8 @@ class CanonicalDocumentMould:
             mapping_report_sha256=hashlib.sha256(report_json.encode("utf-8")).hexdigest(),
         )
 
-    def create_pipeline_document(self, capture: CaptureObservationDocument):
+    def create_pipeline_document(
+        self, capture: CaptureObservationDocument
+    ) -> BaselineMappingResult:
         """Independently create B from the same capture input; B is not copied from A."""
         return self._mapper.map_document(capture)

@@ -51,7 +51,7 @@ class CaptureProfile(BaseModel):
     limits: ProcessingLimits
 
     @model_validator(mode="after")
-    def validate_facet_declarations(self) -> "CaptureProfile":
+    def validate_facet_declarations(self) -> CaptureProfile:
         groups = [
             set(self.required_facets),
             set(self.optional_facets),
@@ -97,7 +97,7 @@ class PageWorkItem(BaseModel):
         )
 
     @model_validator(mode="after")
-    def validate_digests(self) -> "PageWorkItem":
+    def validate_digests(self) -> PageWorkItem:
         for name, digest in (
             ("capture_identity", self.capture_identity),
             ("source_sha256", self.source_sha256),
@@ -142,7 +142,7 @@ class PageCaptureResult(BaseModel):
     failures: tuple[dict[str, Any], ...] = ()
 
     @model_validator(mode="after")
-    def validate_result_identity(self) -> "PageCaptureResult":
+    def validate_result_identity(self) -> PageCaptureResult:
         if self.outcome.page_index != self.work_item.page_index:
             raise ValueError("page result outcome does not match its work item")
         if self.outcome.status == "captured" and self.mapper_page is None:

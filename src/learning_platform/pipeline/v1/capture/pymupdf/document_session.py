@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import pymupdf
+
+from typing import Any
 
 from learning_platform.models.v1.document import NativeObjectRecord, SourceAddress
 from learning_platform.pipeline.v1.admission.source_admission import AdmittedSource
@@ -22,10 +22,10 @@ class PyMuPDFDocumentSession:
         self._profile = profile
         self._document: Any | None = None
 
-    def __enter__(self) -> "PyMuPDFDocumentSession":
-        self._document = pymupdf.open(str(self._source.path))
+    def __enter__(self) -> PyMuPDFDocumentSession:
+        self._document = pymupdf.open(str(self._source.path))  # type: ignore[no-untyped-call]
         if bool(getattr(self._document, "needs_pass", False)):
-            self._document.close()
+            self._document.close()  # type: ignore[no-untyped-call]
             self._document = None
             raise ValueError("encrypted PDF requires a password; password capture is unsupported")
         page_count = len(self._document)

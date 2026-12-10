@@ -10,6 +10,7 @@ required where an absolute OS-enforced memory ceiling is mandatory.
 from __future__ import annotations
 
 import multiprocessing
+from multiprocessing.process import BaseProcess
 import os
 import time
 from pathlib import Path
@@ -89,13 +90,13 @@ def _capture_page_child(
     try:
         import pymupdf
 
-        document = pymupdf.open(source_path)
+        document = pymupdf.open(source_path)  # type: ignore[no-untyped-call]
         try:
             if bool(getattr(document, "needs_pass", False)):
                 raise ValueError("encrypted PDF requires a password; password capture is unsupported")
             result = PyMuPDFPageCaptureWorker().capture_page(document, work_item, profile)
         finally:
-            document.close()
+            document.close()  # type: ignore[no-untyped-call]
     except Exception as exc:
         result = _failure_result(
             work_item,
@@ -178,7 +179,7 @@ class ProcessTreeRssMonitor:
             self._sample("capture_run")
             self._stop.wait(self.interval_seconds)
 
-    def __enter__(self) -> "ProcessTreeRssMonitor":
+    def __enter__(self) -> ProcessTreeRssMonitor:
         self._sample("capture_start")
         self._thread = Thread(
             target=self._run,
@@ -217,7 +218,7 @@ class ProcessTreeRssMonitor:
         if exc_type is None and self._failure is not None:
             raise RuntimeError(self._failure)
 
-def _stop_process(process: multiprocessing.Process) -> None:
+def _stop_process(process: BaseProcess) -> None:
     """Terminate a worker and prove it has exited and been reaped.
 
     Returning while the child is still alive would let capture continue with an

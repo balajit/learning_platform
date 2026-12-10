@@ -79,7 +79,7 @@ A worker result must be plain serializable evidence, not a live provider object.
 - Per-page timeout, retry policy and cancellation.
 - A worker crash marks its assigned page(s) failed; sibling pages continue.
 - Stable ordering at merge; completion order is never document order.
-- Avoid loading all decoded image payloads into coordinator memory; stage assets by digest or stream them into archive staging.
+- Keep aggregate process-tree RSS supervision active through page-result retention, asset/evidence aggregation and archive construction. Prefer digest-based disk staging when the archive representation can become streaming; the current P1 CaptureArchive still retains its final asset payloads in memory and must remain within the supervised aggregate RSS budget.
 
 ### 5.3 Retry/replay
 
