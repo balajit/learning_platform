@@ -371,6 +371,10 @@ def build_source_observation_index(archive: CaptureArchive) -> SourceObservation
     expected_pages = archive.manifest.expected_page_count
     if not document_id:
         raise ValueError("archive mapper input has no document_id")
+    if len(archive.evidence.document_observations) != 1:
+        raise ValueError(
+            "archive must contain exactly one document observation record"
+        )
 
     manifest_outcomes = {
         item.page_index: item for item in archive.manifest.page_outcomes
@@ -380,7 +384,10 @@ def build_source_observation_index(archive: CaptureArchive) -> SourceObservation
         outcome = envelope.get("page_outcome")
         if not isinstance(outcome, Mapping) or "page_index" not in outcome:
             raise ValueError("page observation envelope has no physical page outcome")
-        page_index = int(outcome["page_index"])
+        raw_page_index = outcome["page_index"]
+        if type(raw_page_index) is not int:
+            raise ValueError("page observation envelope has an invalid physical page index")
+        page_index = raw_page_index
         page_number = page_index + 1
         if page_number < 1 or page_number > expected_pages or page_number in page_envelopes:
             raise ValueError("page observation envelopes contain invalid/duplicate page identity")
@@ -1004,7 +1011,11 @@ def _build_coverage(
         facets = envelope.get("facets", [])
         if not isinstance(facets, list):
             raise ValueError(f"page {page_number} facets are not a list")
-        for raw in facets:
+        for facet_index, raw in enumerate(facets):
+            if not isinstance(raw, Mapping):
+                raise ValueError(
+                    f"page {page_number} facet outcome at index {facet_index} is not a mapping"
+                )
             facet = str(raw.get("facet") or "")
             key = (page_number, facet)
             if not facet or key in page_outcomes:

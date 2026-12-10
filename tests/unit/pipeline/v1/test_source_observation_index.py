@@ -343,6 +343,59 @@ def _rebuild_archive_with_evidence(
     )
 
 
+@pytest.mark.parametrize("invalid_page_index", [0.0, True, "0"])
+def test_page_envelope_rejects_non_integer_physical_page_index(
+    invalid_page_index: object,
+) -> None:
+    archive = _archive(asset_payload=None)
+    page_observation = json.loads(
+        json.dumps(archive.evidence.page_observations[0])
+    )
+    page_observation["page_outcome"]["page_index"] = invalid_page_index
+    evidence = archive.evidence.model_copy(
+        update={"page_observations": (page_observation,)}
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="page observation envelope has an invalid physical page index",
+    ):
+        build_source_observation_index(_rebuild_archive_with_evidence(archive, evidence))
+
+
+@pytest.mark.parametrize("document_observations", [(), ({"metadata": {}}, {"metadata": {}})])
+def test_document_observation_record_cardinality_is_exact(
+    document_observations: tuple[dict[str, object], ...],
+) -> None:
+    archive = _archive(asset_payload=None)
+    evidence = archive.evidence.model_copy(
+        update={"document_observations": document_observations}
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="exactly one document observation record",
+    ):
+        build_source_observation_index(_rebuild_archive_with_evidence(archive, evidence))
+
+
+def test_page_facet_outcome_rejects_non_mapping_entry() -> None:
+    archive = _archive(asset_payload=None)
+    page_observation = json.loads(
+        json.dumps(archive.evidence.page_observations[0])
+    )
+    page_observation["facets"][0] = "text"
+    evidence = archive.evidence.model_copy(
+        update={"page_observations": (page_observation,)}
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="page 1 facet outcome at index 0 is not a mapping",
+    ):
+        build_source_observation_index(_rebuild_archive_with_evidence(archive, evidence))
+
+
 def _permute_nested_mapping_keys(value: object, rng: random.Random) -> object:
     if isinstance(value, dict):
         pairs = list(value.items())

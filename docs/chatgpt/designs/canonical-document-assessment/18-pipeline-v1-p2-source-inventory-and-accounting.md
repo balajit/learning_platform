@@ -392,6 +392,18 @@ P2-R01/R02/R03/R06 are prerequisites for specialist source accounting. P2-R04/R0
 | P2-R10 | Wire the P2 index/result into the first real integrated specialist/orchestration consumer; do not invent a P2 runner or consumer solely to satisfy the former wording. | First integrated P4 vertical slice establishes the actual consumer boundary. | Part 20 §10–11, P4-ACC-06 |
 | P2-R11 | Execute family-specific cardinality, disposition, split/merge, serialization/reload and end-to-end source-to-B behavioral tests. | Each family reaches its integrated vertical-slice implementation and has adjudicated fixtures. | Part 20 §10–11, P4-ACC-07 |
 
+### 13.2.1 Adversarial validation review — 2026-12-10
+
+A focused review identified and addressed three archive-boundary validation defects:
+
+- **Physical page index typing:** page-observation envelope indices are now required to be exact integers before physical-page arithmetic or manifest comparison. Floats, booleans and strings are rejected rather than coerced.
+- **Document observation cardinality:** the current P1 archive contract emits exactly one document-observation record. Inventory construction now rejects missing or additional records instead of silently indexing only the first record.
+- **Page facet record shape:** every page facet outcome is checked to be a mapping before its facet name is read; malformed entries produce a contextual inventory validation error.
+
+Regression tests cover each defect, including all three invalid page-index types and both document-observation cardinality boundaries. These changes do not alter P1 capture semantics or introduce member-level identities.
+
+**Verification status:** tests are authored but have not been executed by ChatGPT. The current CI run is independently blocked by P1 process-tree RSS budget failures; those failures are not waived by this change. P2-R04/R05/R06/R10/R11 remain IN_PROGRESS pending their existing acceptance evidence and execution.
+
 ### 13.3 P2 exit gate after the phase-boundary correction
 
 P2 may close when every **P2-owned** criterion in R01–R06, R10 (ownership/schema portion) and R11 (inventory-only qualification portion) is VERIFIED, and R12 scope compliance is VERIFIED, with exact repository and runtime evidence. R07–R09 and the transferred portions of R04/R05/R10/R11 remain DEFERRED in P2 and are mandatory P4 acceptance criteria; they are not counted as complete and do not block P2 closure once their dependency-based transfer is accepted.
