@@ -141,3 +141,60 @@ A golden test must assert source-baseline-to-specialist identity/ownership/relat
 ## 9. Exit criteria
 
 Each family exits P4 only after one end-to-end qualified slice is certified under a named profile. Add the next family independently. No global claim of "PDF supported" follows from one family passing.
+
+
+## 10. Dependencies and implementation sequence
+
+P4 is the first phase allowed to turn capture observations into family-specific terminal accounting. It must not begin by implementing a generic accounting engine. Each vertical slice defines only the terminal units and transformations that its actual source evidence and canonical output require.
+
+### 10.1 Required prerequisites for every family slice
+
+| Dependency | Required state before the slice can qualify |
+|---|---|
+| P1 capture (Part 17) | The family is present in the sealed archive under the selected profile, with exact capture outcome semantics. Item-level identity must come from an existing stable SourceAddress; collection-only evidence remains collection-scoped unless a separately approved producer contract supplies member identity. |
+| P2 inventory (Part 18) | SourceObservationIndex can be rebuilt from the verified archive; each indexed ref reverse-resolves; profile-relative coverage and the distinction between source inventory, mapping fidelity and page construction progress are preserved. |
+| P3 claims (Part 19) | The shared material-claim/evidence/alternative/abstention contract is available for decisions that affect meaning, ownership, hierarchy, order or student interpretation. |
+| Canonical baseline (Parts 15–18) | Immutable baseline A, the V1 CanonicalDocument contract and the mapper-owned BaselineMappingReport are available as the source baseline and mapping-fidelity boundary. |
+| Family design and fixtures | The relevant SD-10–19 design is reconciled with the actual producer; representative and adversarial fixtures have independently established expected source ownership and output behavior. |
+
+A family that lacks item-level source identity or adequate capture evidence is **blocked on a capture-contract dependency**; P4 must not fabricate identity from incidental array order, rendered pixels without a declared locator, or semantic guesses. Resolve that dependency through an explicitly authorized P1 capture-contract change, then rebuild/requalify the P2 index before proceeding.
+
+### 10.2 Recommended slice order
+
+1. **Text flow and paragraphs — first integrated slice.** Establish the source text accounting unit from the actual archived text observations and mapper baseline. Define atom ownership, normalization, paragraph composition, split/join behavior, and the exact mapping from source units to B outputs. This slice is the first consumer of the P2 index and the first implementation of the transferred disposition/lineage/reconciliation requirements.
+2. **Tables — first complex slice.** Depends on the shared text ownership/lineage rules where cell content consumes text atoms. Define table-region evidence, accepted topology, empty/merged slots and text ownership before defining cell-slot terminal units.
+3. **Figures/images/graphics.** Preserve the distinction among archive asset, page resource observation and image occurrence. Define family terminal units only where the figure/image specialist has a concrete output/ownership contract; drawing observations do not automatically become semantic graphic components.
+4. **Mathematical/scientific notation.** Define token/glyph ownership, script attachment, expression grouping and alternatives from actual captured evidence; do not invent member-level IDs for collection-only capture evidence.
+5. **Page regions and local order.** Establish region and page-order contracts without promoting geometry-only guesses into semantic reading order. Pull forward only the shared page-context work required by an integrated family slice.
+
+This is an ordering recommendation, not a requirement that all families be implemented serially. Independent specialists may proceed in parallel after their own P1/P2/P3 and fixture prerequisites are satisfied. Tables follow the text pilot where their content ownership depends on the text atom contract. P5 document-wide assembly remains a separate dependency for cross-page continuation, global hierarchy and navigation.
+
+## 11. Transferred P2 requirements — P4 acceptance ledger
+
+The following items retain their original P2 provenance. They are mandatory P4 work, not optional follow-up recommendations. Acceptance is applied per family vertical slice; a family is not qualified by tests for a different family.
+
+| P4 ID | Original P2 source | Required specialist behavior and acceptance evidence | Dependency / activation |
+|---|---|---|---|
+| P4-ACC-01 | P2-R04 | Prove the actual zero/one/many relationship between source terminal units, specialist intermediate outputs and B elements. Exercise repeated/overlapping projections and real split/merge outputs; preserve the distinction from capture inventory and mapper-to-A fidelity. | First specialist that transforms A into B; start with text flow. |
+| P4-ACC-02 | P2-R05 | Declare family terminal-unit kind, identity, scope, source lineage, target cardinality and explicit unsupported/unresolved/absent outcomes. Do not create semantic units before the specialist establishes their topology. | Each family independently; table cells after topology, notation tokens after token identity, graphics after component grouping. |
+| P4-ACC-03 | P2-R07 | Give every declared terminal unit exactly one disposition; reject missing, duplicate and contradictory dispositions; enforce that family's explicit zero/one/many target policy. | After P4-ACC-02 for the same family. |
+| P4-ACC-04 | P2-R08 | Preserve deterministic split-child identity and full ancestry; prove split ownership partitions the source unit without gaps/overlap unless duplication is explicit; preserve every merge parent and each parent's independent disposition. | After a concrete family transformation contract exists. |
+| P4-ACC-05 | P2-R09 | Reconcile source units to B targets by exact identity and lineage; fail closed on dangling, duplicate, contradictory or unaccounted evidence; scope failure to affected capabilities; assert findings and certification inputs, not counts alone. | After typed family outputs and P4-ACC-02–04 exist. |
+| P4-ACC-06 | P2-R10 | Wire the P2 SourceObservationIndex and typed InventoryReconciliationResult into the first actual integrated specialist/orchestration consumer. Keep one report owner and do not invent a parallel P2 runner or completeness system. | First integrated P4 slice; identify the consumer from the real call graph. |
+| P4-ACC-07 | P2-R11 | Add and execute family-specific mechanics, contract, workflow and end-to-end tests: real/adjudicated inputs through specialist output and B, source ownership, cardinality, dispositions, lineage, findings and serialization/reload. | Each family; exact commands and executor results recorded before marking VERIFIED. |
+
+### 11.1 Family qualification rule
+
+The acceptance ledger is instantiated for each family that is actually enabled by the selected capture profile. A family may be UNSUPPORTED, UNAVAILABLE, NOT_APPLICABLE or BLOCKED under a profile; it must not be marked successfully reconciled merely because it emitted no terminal units. The specialist must show the capture coverage and explicit reason.
+
+Do not force all families into one terminal-unit abstraction. Share a small validation primitive only after at least two concrete family contracts demonstrate the same invariant and semantics. Until then, keep family-specific unit types and policies explicit. This avoids a generic engine whose cardinality rules are guessed before any specialist output exists.
+
+A P4 family slice is complete only when the specialist has:
+- declared the source family and terminal unit from actual captured evidence;
+- defined allowed target cardinality and exactly-one disposition semantics;
+- retained full split/merge lineage in typed transformations and deterministic element IDs;
+- contributed its qualified result to B without mutating A;
+- reconciled B directly against A for the declared family/profile;
+- passed representative, adversarial, negative and failure-path behavioral tests;
+- serialized/reloaded the intermediate result and CanonicalDocument output where required by the pipeline boundary;
+- recorded unsupported and unresolved cases explicitly.

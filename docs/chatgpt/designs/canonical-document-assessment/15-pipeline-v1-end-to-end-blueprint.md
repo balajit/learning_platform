@@ -23,6 +23,8 @@ The pipeline retains immutable baseline CanonicalDocument A, produced directly b
 
 **Core rule:** parallelize extraction and local interpretation; serialize decisions that require global context; then run independent validation and reconciliation before publication.
 
+**Phase ownership:** the Inventory stage indexes captured observations and capture coverage only. It does not invent family terminal units. A P4 specialist declares the family-specific terminal unit, cardinality, disposition and split/merge lineage when it has concrete typed outputs; the first integrated specialist is the first real consumer of the P2 index/result. P2-R04/R05/R07–R11 transfers and their P4 acceptance IDs are tracked in Parts 18 and 20.
+
 This blueprint is deliberately source-first. PyMuPDF observations are not semantic truth. A PDF's physical page order, text extraction order, outline tree, link annotations, printed table of contents, running headers, section structure and intended student reading path are distinct evidence sources and must not be collapsed into one guessed ordering.
 
 ## 2. Verified repository baseline and design constraints
@@ -135,7 +137,7 @@ Names in this table are **logical contract names**. They may map onto existing t
 |---|---|---|---|---|
 | Admission | source bytes/path + processing profile | verified source identity + admission outcome | no source mutation | digest/size/page limits; private verified copy where required |
 | Capture | verified source + capture profile | immutable `DocumentExtraction` / `PageExtraction` + archive manifest/assets | append/create once; immutable after archive seal | every requested page has captured/failed/unavailable outcome; asset and evidence digests verify |
-| Inventory | archive + manifest | authoritative source observation index and family inventory declarations | derived index only; archive unchanged | stable unique source refs; no silent drops; distinguish resources from occurrences |
+| Inventory | archive + manifest | authoritative source observation index, archive-scoped identity resolution and profile-relative capture coverage | derived index only; archive unchanged | stable unique source refs; exact reverse resolution; no silent drops; distinguish resource observations, occurrences and deduplicated assets |
 | Page normalization | page evidence + page geometry | coordinate-normalized views and explicit transformation records | derived values only | all bounds declare coordinate space; transformations preserve inputs and output lineage |
 | Page context | normalized page facts + document context snapshot | page role/region candidates + furniture candidates | hypotheses only | no content deletion; no global claim from one page |
 | Specialists | immutable evidence slice + accepted upstream contracts | typed family result, claims, alternatives, bindings, transformation records | isolated output namespace | source identity, exact ownership, bounded ambiguity, domain-specific invariants |
