@@ -91,7 +91,7 @@ The following disposition semantics are the cross-family design invariant for P4
 - `SourceObservationEntry`: one addressable source observation, one archive-scoped binary asset, or one non-empty raw-facet collection observation; each has explicit scope and one or more exact archive evidence locations.
 - `FacetCoverage`: existing P1 profile policy plus the exact P1 `FacetStatus` and detail at document or physical-page scope.
 - Family terminal-unit declarations and terminal-accounting items are P4-owned specialist artifacts. Add them only when the corresponding specialist has an approved, testable family reconciliation contract; they are not part of the P2 source-observation index.
-- `InventoryReconciliationResult`: the single typed P2 report, identifying the archive and index digest and carrying family coverage, identity-resolution findings and (when implemented) terminal-unit dispositions/findings. Do not reuse the legacy `CompletenessReport` type or introduce a generic report base.
+- `InventoryReconciliationResult`: the single typed P2 report, identifying the archive and index digest and carrying profile-relative coverage and source-index identity-resolution findings. P4 specialist artifacts own family terminal-unit dispositions and their A-to-B reconciliation; do not turn the P2 index/report into a generic family-accounting engine. Do not reuse the legacy `CompletenessReport` type or introduce a generic report base.
 
 Do not create generic `metadata: dict` fields as a shortcut for family-specific ownership.
 
@@ -110,7 +110,7 @@ Exactly-one terminal disposition, family target cardinality, split/merge lineage
 
 ## 9. Tests
 
-Build property-based tests for stable inventory generation, permutation invariance, duplicate refs, missing refs, cardinality validation and disposition uniqueness. Add fixture assertions for shared image resource/multiple occurrences, repeated text projections, empty/merged table cells, split/join text with stable child IDs and complete multi-parent lineage, and failed page extraction.
+Build generated/property-style tests for stable inventory generation, permutation invariance, duplicate refs, missing refs, archive reload, profile coverage and fail-closed reverse resolution. Keep capture-level fixtures for resource/occurrence/asset identity distinctions, repeated text projections and failed page extraction. Specialist-dependent tests for terminal-unit cardinality, empty/merged table slots, split/join ownership, exactly-one dispositions and multi-parent lineage belong to the relevant P4 family slice.
 
 ## 10. Exit criteria
 
