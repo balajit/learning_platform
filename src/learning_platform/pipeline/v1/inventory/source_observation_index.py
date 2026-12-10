@@ -554,19 +554,57 @@ def _typed_record_address(
     return _json_pointer(path), raw_address
 
 
+def _validate_typed_record_owner(
+    record: Mapping[str, Any],
+    raw_address: Mapping[str, Any],
+    *,
+    expected_page_number: int | None,
+    expected_element_type: str,
+    path: tuple[str | int, ...],
+) -> None:
+    """Validate identity against the record's owning page and declared family."""
+    address = SourceAddress.model_validate(raw_address)
+    location = _json_pointer(path)
+    if address.page_number != expected_page_number:
+        raise ValueError(
+            f"SourceAddress page scope differs from its owning record: {location}"
+        )
+    if address.element_type != expected_element_type:
+        raise ValueError(
+            f"SourceAddress family differs from its typed record: {location}"
+        )
+    if "page_number" in record and record["page_number"] != expected_page_number:
+        raise ValueError(
+            f"typed record page_number differs from its owning scope: {location}"
+        )
+    if "kind" in record and record["kind"] != expected_element_type:
+        raise ValueError(
+            f"typed record kind differs from its SourceAddress family: {location}"
+        )
+
+
 def _walk_source_addresses(
     mapper_input: Mapping[str, Any],
 ) -> Iterator[tuple[str, Mapping[str, Any], Literal["identity", "reference"]]]:
-    """Walk only declared typed mapper record collections and their source aliases."""
+    """Walk typed mapper records and validate their owning page/family invariants."""
     pages = mapper_input.get("pages", [])
     if not isinstance(pages, list):
         raise ValueError("mapper_input.pages must be a list")
     for page_index, page in enumerate(pages):
+        page_number = page_index + 1
         page_path: tuple[str | int, ...] = ("pages", page_index)
         page_location, page_address = _typed_record_address(page, page_path)
-        yield page_location, page_address, "identity"
         if not isinstance(page, Mapping):
             raise ValueError("captured page record is not a mapping")
+        if page.get("page_number") != page_number:
+            raise ValueError(
+                f"captured page record page_number differs from physical position: {page_location}"
+            )
+        _validate_typed_record_owner(
+            page, page_address, expected_page_number=page_number,
+            expected_element_type="page", path=page_path,
+        )
+        yield page_location, page_address, "identity"
 
         source_elements = page.get("source_elements", [])
         if not isinstance(source_elements, list):
@@ -576,11 +614,13 @@ def _walk_source_addresses(
                 raise ValueError(
                     f"page {page_index} source_elements contains an invalid SourceAddress"
                 )
-            yield (
-                _json_pointer((*page_path, "source_elements", alias_index)),
-                raw_address,
-                "reference",
-            )
+            alias_path = (*page_path, "source_elements", alias_index)
+            alias_address = SourceAddress.model_validate(raw_address)
+            if alias_address.page_number != page_number or alias_address.element_type == "page":
+                raise ValueError(
+                    f"source_elements alias does not belong to its containing page: {_json_pointer(alias_path)}"
+                )
+            yield _json_pointer(alias_path), raw_address, "reference"
 
         text_blocks = page.get("text_blocks", [])
         if not isinstance(text_blocks, list):
@@ -588,15 +628,24 @@ def _walk_source_addresses(
         for block_index, block in enumerate(text_blocks):
             block_path = (*page_path, "text_blocks", block_index)
             block_location, block_address = _typed_record_address(block, block_path)
-            yield block_location, block_address, "identity"
             if not isinstance(block, Mapping):
                 raise ValueError("captured text block is not a mapping")
+            _validate_typed_record_owner(
+                block, block_address, expected_page_number=page_number,
+                expected_element_type="text_block", path=block_path,
+            )
+            yield block_location, block_address, "identity"
             spans = block.get("spans", [])
             if not isinstance(spans, list):
                 raise ValueError(f"text block {block_index} spans must be a list")
             for span_index, span in enumerate(spans):
-                span_location, span_address = _typed_record_address(
-                    span, (*block_path, "spans", span_index)
+                span_path = (*block_path, "spans", span_index)
+                span_location, span_address = _typed_record_address(span, span_path)
+                if not isinstance(span, Mapping):
+                    raise ValueError("captured text span is not a mapping")
+                _validate_typed_record_owner(
+                    span, span_address, expected_page_number=page_number,
+                    expected_element_type="text_span", path=span_path,
                 )
                 yield span_location, span_address, "identity"
 
@@ -604,8 +653,16 @@ def _walk_source_addresses(
         if not isinstance(native_objects, list):
             raise ValueError(f"page {page_index} native_objects must be a list")
         for native_index, native_object in enumerate(native_objects):
+            native_path = (*page_path, "native_objects", native_index)
             native_location, native_address = _typed_record_address(
-                native_object, (*page_path, "native_objects", native_index)
+                native_object, native_path
+            )
+            if not isinstance(native_object, Mapping):
+                raise ValueError("captured native object is not a mapping")
+            _validate_typed_record_owner(
+                native_object, native_address, expected_page_number=page_number,
+                expected_element_type=str(native_object.get("kind") or ""),
+                path=native_path,
             )
             yield native_location, native_address, "identity"
 
@@ -613,8 +670,16 @@ def _walk_source_addresses(
     if not isinstance(document_native_objects, list):
         raise ValueError("mapper_input.document_native_objects must be a list")
     for native_index, native_object in enumerate(document_native_objects):
+        native_path = ("document_native_objects", native_index)
         native_location, native_address = _typed_record_address(
-            native_object, ("document_native_objects", native_index)
+            native_object, native_path
+        )
+        if not isinstance(native_object, Mapping):
+            raise ValueError("document native object is not a mapping")
+        _validate_typed_record_owner(
+            native_object, native_address, expected_page_number=None,
+            expected_element_type=str(native_object.get("kind") or ""),
+            path=native_path,
         )
         yield native_location, native_address, "identity"
 
@@ -691,12 +756,10 @@ def _raw_text_location(
         raise ValueError("retained text_rawdict evidence is not a mapping")
     positions = address.native_position
     if address.element_type == "text_block" and len(positions) == 1:
-        block_position = cast(tuple[int, ...], positions)[0]
+        block_position = positions[0]
         path = f"/{page_index}/text_rawdict/blocks/{block_position}"
     elif address.element_type == "text_span" and len(positions) == 3:
-        block_position, line_position, span_position = cast(
-            tuple[int, int, int], positions
-        )
+        block_position, line_position, span_position = positions
         path = (
             f"/{page_index}/text_rawdict/blocks/{block_position}/lines/"
             f"{line_position}/spans/{span_position}"
@@ -731,7 +794,7 @@ def _validate_raw_text_location_from_envelope(
     if address.page_number != page_index + 1:
         raise ValueError("raw text supporting location page differs from SourceAddress")
     if address.element_type == "text_block" and len(positions) == 1:
-        block_position = cast(tuple[int, ...], positions)[0]
+        block_position = positions[0]
         expected = f"/{page_index}/text_rawdict/blocks/{block_position}"
     elif address.element_type == "text_span" and len(positions) == 3:
         block_position, line_position, span_position = cast(
@@ -760,9 +823,7 @@ def _validate_raw_text_location_from_envelope(
         raise ValueError("raw text block position resolves to a non-text block")
     if address.element_type == "text_span":
         lines = block.get("lines")
-        _block_position, line_position, span_position = cast(
-            tuple[int, int, int], positions
-        )
+        _block_position, line_position, span_position = positions
         if not isinstance(lines, list) or line_position >= len(lines):
             raise ValueError("raw text line position does not resolve")
         line = lines[line_position]

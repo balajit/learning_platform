@@ -649,17 +649,11 @@ def test_real_pdf_capture_archive_builds_reverse_resolvable_source_index(
         item.source_address.element_type
         for item in index.entries if item.source_address is not None
     }
-    assert {"page", "text_block", "text_span", "drawing"} <= source_types
-    assert any(
-        item.source_address is not None
-        and item.source_address.element_type == "image_resource"
-        for item in index.entries
-    )
-    assert any(
-        item.source_address is not None
-        and item.source_address.element_type == "image_occurrence"
-        for item in index.entries
-    )
+    expected_source_types = {
+        address.element_type for address in expected_addresses.values()
+    }
+    assert source_types == expected_source_types
+    assert {"page", "text_block", "text_span", "drawing", "image_resource"} <= source_types
     assert any(
         item.scope_kind == "page" and item.facet_name == "text" and item.status == "observed"
         for item in index.coverage

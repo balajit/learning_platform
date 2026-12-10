@@ -10,10 +10,10 @@ import pytest
 from learning_platform.models.v1.document import SourceAddress
 from learning_platform.pipeline.v1.admission import ProcessingLimits, SourceIdentity
 from learning_platform.pipeline.v1.capture.archive import (
-    build_capture_archive,
     CaptureArchive,
     CaptureArchiveAsset,
     CaptureAssetReference,
+    build_capture_archive,
     load_capture_archive,
 )
 from learning_platform.pipeline.v1.capture.contracts import (
@@ -293,6 +293,22 @@ def _archive(
         assets=(asset,) if asset else (),
     )
 
+def _archive_with_mapper_input(
+    archive: CaptureArchive, mapper_input: dict[str, object]
+) -> CaptureArchive:
+    evidence = archive.evidence.model_copy(update={"mapper_input": mapper_input})
+    return build_capture_archive(
+        capture_identity=archive.manifest.capture_identity,
+        source_identity=archive.manifest.source_identity,
+        profile=archive.manifest.profile,
+        runtime=archive.manifest.runtime,
+        expected_page_count=archive.manifest.expected_page_count,
+        page_outcomes=archive.manifest.page_outcomes,
+        evidence=evidence,
+        assets=archive.assets,
+    )
+
+
 def test_source_address_identity_resolves_typed_record_and_retained_raw_text() -> None:
     archive = _archive()
     index = build_source_observation_index(archive)
@@ -347,6 +363,44 @@ def test_alias_locations_are_one_source_identity_not_duplicate_observations() ->
     assert next(
         loc.path for loc in block_entries[0].evidence_locations if loc.role == "reference"
     ) == "/pages/0/source_elements/0"
+
+@pytest.mark.parametrize(
+    ("mutation", "message"),
+    [
+        ("page_record", "page_number differs from physical position"),
+        ("text_block_address", "page scope differs from its owning record"),
+        ("text_span_address", "page scope differs from its owning record"),
+        ("native_page_number", "page_number differs from its owning scope"),
+        ("native_kind", "family differs from its typed record"),
+        ("source_element_alias", "source_elements alias does not belong"),
+        ("document_native_page_number", "page_number differs from its owning scope"),
+    ],
+)
+def test_source_address_owner_scope_and_family_mismatches_fail_closed(
+    mutation: str, message: str
+) -> None:
+    archive = _archive(asset_payload=None)
+    mapper_input = json.loads(json.dumps(archive.evidence.mapper_input))
+    page = mapper_input["pages"][0]
+    if mutation == "page_record":
+        page["page_number"] = 2
+    elif mutation == "text_block_address":
+        page["text_blocks"][0]["source_address"]["page_number"] = 2
+    elif mutation == "text_span_address":
+        page["text_blocks"][0]["spans"][0]["source_address"]["page_number"] = 2
+    elif mutation == "native_page_number":
+        page["native_objects"][0]["page_number"] = 2
+    elif mutation == "native_kind":
+        page["native_objects"][0]["kind"] = "drawing"
+    elif mutation == "source_element_alias":
+        page["source_elements"][0]["page_number"] = 2
+    else:
+        mapper_input["document_native_objects"][0]["page_number"] = 1
+
+    malformed_archive = _archive_with_mapper_input(archive, mapper_input)
+    with pytest.raises(ValueError, match=message):
+        build_source_observation_index(malformed_archive)
+
 
 def test_conflicting_duplicate_stable_id_fails_closed() -> None:
     archive = _archive(conflicting_source_identity=True)
