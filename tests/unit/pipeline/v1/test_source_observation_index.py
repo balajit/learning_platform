@@ -542,7 +542,7 @@ def test_source_index_uses_physical_page_number_when_earlier_page_failed() -> No
 @pytest.mark.parametrize(
     ("mutation", "message"),
     [
-        ("page_record", "page_number differs from physical position"),
+        ("page_record_out_of_range", "mapper_input contains an invalid physical page number"),
         ("text_block_address", "page scope differs from its owning record"),
         ("text_span_address", "page scope differs from its owning record"),
         ("native_page_number", "page_number differs from its owning scope"),
@@ -557,7 +557,7 @@ def test_source_address_owner_scope_and_family_mismatches_fail_closed(
     archive = _archive(asset_payload=None)
     mapper_input = json.loads(json.dumps(archive.evidence.mapper_input))
     page = mapper_input["pages"][0]
-    if mutation == "page_record":
+    if mutation == "page_record_out_of_range":
         page["page_number"] = 2
     elif mutation == "text_block_address":
         page["text_blocks"][0]["source_address"]["page_number"] = 2
