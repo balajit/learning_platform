@@ -394,6 +394,29 @@ def build_source_observation_index(archive: CaptureArchive) -> SourceObservation
             "archive must contain exactly one page observation envelope per physical page"
         )
 
+    mapper_pages = mapper_input.get("pages", [])
+    if not isinstance(mapper_pages, list):
+        raise ValueError("mapper_input.pages must be a list")
+    captured_page_numbers = {
+        page_index + 1
+        for page_index, outcome in manifest_outcomes.items()
+        if outcome.status == "captured"
+    }
+    mapper_page_numbers: set[int] = set()
+    for page in mapper_pages:
+        if not isinstance(page, Mapping):
+            raise ValueError("mapper_input contains a non-mapping page record")
+        page_number = page.get("page_number")
+        if type(page_number) is not int or page_number not in expected_page_numbers:
+            raise ValueError("mapper_input contains an invalid physical page number")
+        if page_number in mapper_page_numbers:
+            raise ValueError("mapper_input contains duplicate physical page records")
+        mapper_page_numbers.add(page_number)
+    if mapper_page_numbers != captured_page_numbers:
+        raise ValueError(
+            "mapper_input page records do not match captured manifest page outcomes"
+        )
+
     entries_by_key: dict[tuple[str, ...], SourceObservationEntry] = {}
     source_locations: dict[str, list[tuple[str, Literal["identity", "reference"]]]] = {}
     source_addresses: dict[str, SourceAddress] = {}
@@ -609,14 +632,14 @@ def _walk_source_addresses(
     if not isinstance(pages, list):
         raise ValueError("mapper_input.pages must be a list")
     for page_index, page in enumerate(pages):
-        page_number = page_index + 1
         page_path: tuple[str | int, ...] = ("pages", page_index)
         page_location, page_address = _typed_record_address(page, page_path)
         if not isinstance(page, Mapping):
             raise ValueError("captured page record is not a mapping")
-        if page.get("page_number") != page_number:
+        page_number = page.get("page_number")
+        if type(page_number) is not int or page_number < 1:
             raise ValueError(
-                f"captured page record page_number differs from physical position: {page_location}"
+                f"captured page record has no valid physical page number: {page_location}"
             )
         _validate_typed_record_owner(
             page, page_address, expected_page_number=page_number,

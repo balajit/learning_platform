@@ -376,6 +376,81 @@ def test_alias_locations_are_one_source_identity_not_duplicate_observations() ->
         ("document_native_page_number", "page_number differs from its owning scope"),
     ],
 )
+def test_source_index_uses_physical_page_number_when_earlier_page_failed() -> None:
+    archive = _archive(asset_payload=None)
+    mapper_input = json.loads(json.dumps(archive.evidence.mapper_input))
+    page = mapper_input["pages"][0]
+    page["page_number"] = 2
+
+    def move_address(address: dict[str, object]) -> None:
+        address["page_number"] = 2
+
+    move_address(page["source_address"])
+    for address in page["source_elements"]:
+        move_address(address)
+    for block in page["text_blocks"]:
+        move_address(block["source_address"])
+        for span in block["spans"]:
+            move_address(span["source_address"])
+    for native in page["native_objects"]:
+        native["page_number"] = 2
+        move_address(native["source_address"])
+
+    mapper_input["expected_page_count"] = 2
+    mapper_input["page_outcomes"] = [
+        {"page_number": 1, "status": "failed", "extraction_id": None, "reason": "worker failure"},
+        {"page_number": 2, "status": "captured", "extraction_id": "page-2", "reason": None},
+    ]
+    failed_outcome = CapturePageOutcome(
+        page_index=0, status="failed", extraction_id=None, reason="worker failure"
+    )
+    captured_outcome = CapturePageOutcome(
+        page_index=1, status="captured", extraction_id="page-2"
+    )
+    failed_envelope = {
+        "page_outcome": failed_outcome.model_dump(mode="json"),
+        "facets": [
+            {"facet": facet, "status": "capture_failed", "detail": "worker failure"}
+            for facet in (
+                "geometry", "text", "images", "drawings", "links",
+                "annotations", "widgets", "texttrace", "bboxlog",
+            )
+        ],
+    }
+    captured_envelope = dict(archive.evidence.page_observations[0])
+    captured_envelope["page_outcome"] = captured_outcome.model_dump(mode="json")
+    evidence = archive.evidence.model_copy(update={
+        "mapper_input": mapper_input,
+        "page_observations": (failed_envelope, captured_envelope),
+    })
+    two_page_archive = build_capture_archive(
+        capture_identity=archive.manifest.capture_identity,
+        source_identity=archive.manifest.source_identity,
+        profile=archive.manifest.profile,
+        runtime=archive.manifest.runtime,
+        expected_page_count=2,
+        page_outcomes=(failed_outcome, captured_outcome),
+        evidence=evidence,
+        assets=(),
+    )
+
+    index = build_source_observation_index(two_page_archive)
+
+    page_entry = next(
+        entry for entry in index.entries
+        if entry.source_address is not None and entry.source_address.element_type == "page"
+    )
+    assert page_entry.page_number == 2
+    assert next(
+        item.status for item in index.coverage
+        if item.scope_kind == "page" and item.page_number == 1 and item.facet_name == "text"
+    ) == "capture_failed"
+    assert next(
+        item.status for item in index.coverage
+        if item.scope_kind == "page" and item.page_number == 2 and item.facet_name == "text"
+    ) == "observed"
+
+
 def test_source_address_owner_scope_and_family_mismatches_fail_closed(
     mutation: str, message: str
 ) -> None:
