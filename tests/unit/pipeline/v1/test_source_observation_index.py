@@ -646,6 +646,7 @@ def test_shared_image_asset_preserves_one_resource_and_many_occurrences(tmp_path
     assert len(occurrences) == 4
     assert len({entry.source_address.stable_id for entry in occurrences if entry.source_address}) == 4
     assert len(assets) == 1
+    assert assets[0].asset_reference is not None
     asset_digest = assets[0].asset_reference.sha256
     resource_record = next(
         value for value in resolved[resources[0].identity_key]
@@ -779,7 +780,7 @@ def test_profile_level_unsupported_facet_is_visible_without_page_rows() -> None:
     assert ocr.status == "unsupported"
 
 def test_capture_inventory_mapping_report_and_page_progress_remain_distinct() -> None:
-    archive = _archive_with_repeated_text_projection(_archive(asset_payload=None))
+    archive = _archive_with_repeated_text_projection(_archive())
     index = build_source_observation_index(archive)
     mapper_input = ArchiveToMapperAdapter().to_mapper_input(archive)
     mapped = PdfMapperPmpToCdMapper().map_document(mapper_input)
@@ -839,12 +840,12 @@ def test_capture_inventory_mapping_report_and_page_progress_remain_distinct() ->
     # Raw collection and asset observations belong to the capture inventory,
     # not to the mapper's source-to-CanonicalDocument fidelity report.
     assert any(entry.reference_kind == "facet_collection" for entry in index.entries)
-    assert any(entry.reference_kind == "asset" for entry in build_source_observation_index(_archive()).entries)
-    assert all(
-        entry.reference_kind == "source_address"
-        for entry in index.entries
-        if entry.source_address is not None
-    )
+    assert any(entry.reference_kind == "asset" for entry in index.entries)
+    assert {
+        entry.identity_key for entry in index.entries
+        if entry.reference_kind != "source_address"
+    }
+    .isdisjoint(mapping_by_source)
     assert mapped.document.nodes == []
 
 
