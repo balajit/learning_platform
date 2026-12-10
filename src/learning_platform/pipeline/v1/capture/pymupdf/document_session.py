@@ -310,7 +310,9 @@ def capture_document_isolated(
                     error_type = failure["error_type"]
                     error_message = failure.get("error_message", "")
                 except (OSError, ValueError, KeyError, TypeError) as exc:
-                    raise RuntimeError("document worker published an invalid failure envelope") from exc
+                    raise RuntimeError(
+                        "document worker published an invalid failure envelope"
+                    ) from exc
                 if error_type == "ValueError":
                     raise ValueError(error_message or "document capture rejected the source")
                 raise RuntimeError(f"document worker failed ({error_type})")
