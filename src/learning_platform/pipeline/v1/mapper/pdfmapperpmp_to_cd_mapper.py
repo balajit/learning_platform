@@ -337,31 +337,30 @@ class PdfMapperPmpToCdMapper:
                         "source observation is inventoried but has no typed projection in this mapper contract",
                     )
 
-        metadata_observation = next(
-            (
-                item for item in capture.document_native_objects
-                if item.kind == "document_metadata"
-            ),
-            None,
-        )
-        metadata_origin_id = (
-            _stable_uuid(metadata_observation.source_address)
-            if metadata_observation is not None else None
-        )
+        metadata_observations = [
+            item for item in capture.document_native_objects
+            if item.kind == "document_metadata"
+        ]
+        if len(metadata_observations) != 1:
+            raise ValueError(
+                "capture must contain exactly one document_metadata observation "
+                "to establish DocumentMetadata.origin_id"
+            )
+        metadata_observation = metadata_observations[0]
+        metadata_origin_id = _stable_uuid(metadata_observation.source_address)
         metadata = _metadata(
             capture.metadata,
             capture.expected_page_count,
             capture.source_sha256,
         )
-        if metadata_origin_id is not None:
-            metadata.origin_id = metadata_origin_id
+        metadata.origin_id = metadata_origin_id
 
         for observation in capture.document_native_objects:
             if observation.kind == "document_metadata":
                 record(
                     observation.source_address,
                     "mapped",
-                    [metadata_origin_id] if metadata_origin_id is not None else [],
+                    [metadata_origin_id],
                     "source metadata fields are represented by DocumentMetadata.origin_id",
                 )
             else:

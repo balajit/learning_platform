@@ -1,0 +1,245 @@
+"""Behavioral tests for the isolated page-worker process boundary."""
+
+from __future__ import annotations
+
+import multiprocessing
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Event
+from typing import Any
+
+import pymupdf
+
+from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
+from learning_platform.pipeline.v1.admission.source_admission import AdmittedSource
+from learning_platform.pipeline.v1.capture.contracts import CaptureProfile, PageWorkItem
+from learning_platform.pipeline.v1.capture.pymupdf.page_process import (
+    _receive_worker_payload,
+    _stop_process,
+    capture_page_isolated,
+)
+from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
+
+
+def _prepare_page(tmp_path: Path) -> tuple[AdmittedSource, CaptureProfile, PageWorkItem]:
+    source = tmp_path / "page-process.pdf"
+    document = pymupdf.open()
+    page = document.new_page(width=300, height=400)
+    for index in range(5000):
+        y = 10 + (index % 350)
+        x = 10 + (index % 250)
+        page.draw_rect(pymupdf.Rect(x, y, x + 1, y + 1))
+    document.save(source)
+    document.close()
+
+    limits = ProcessingLimits(
+        max_source_bytes=5_000_000,
+        max_pages=2,
+        max_text_bytes=100_000,
+        max_drawings_per_page=10_000,
+        max_image_bytes=2_000_000,
+        max_image_width=4000,
+        max_image_height=4000,
+        max_image_pixels=8_000_000,
+        max_page_seconds=30.0,
+        max_worker_rss_bytes=512_000_000,
+        max_total_rss_bytes=1_000_000_000,
+        max_workers=1,
+        max_queue_depth=1,
+        max_temp_storage_bytes=10_000_000,
+        max_retries=0,
+        page_chunk_size=1,
+    )
+    admitted = admit_source(
+        source,
+        staging_directory=tmp_path / "private-source",
+        limits=limits,
+    )
+    profile = create_pymupdf_capture_profile(limits)
+    work_item = PageWorkItem(
+        capture_identity="b" * 64,
+        source_sha256=admitted.identity.sha256,
+        page_index=0,
+        profile_id=profile.profile_id,
+        profile_version=profile.profile_version,
+    )
+    return admitted, profile, work_item
+
+
+def _crash_without_sending(connection: Any) -> None:
+    import os
+
+    os._exit(17)
+
+
+def test_abrupt_worker_exit_is_reported_as_a_crash() -> None:
+    context = multiprocessing.get_context("spawn")
+    receive, send = context.Pipe(duplex=False)
+    process = context.Process(target=_crash_without_sending, args=(send,))
+    process.start()
+    send.close()
+    try:
+        payload, error, reason = _receive_worker_payload(
+            receive,
+            max_result_bytes=1024,
+            deadline_ns=time.monotonic_ns() + 1_000_000_000,
+        )
+        process.join(timeout=2.0)
+        exit_code = process.exitcode
+    finally:
+        receive.close()
+        if process.is_alive():
+            _stop_process(process)
+        if process.pid is not None and not process.is_alive():
+            process.close()
+
+    assert payload is None
+    assert error == "page_worker_crashed"
+    assert exit_code == 17
+    assert "closed its result pipe" in (reason or "")
+
+
+def test_worker_pipe_reports_eof_as_a_crashed_worker() -> None:
+    context = multiprocessing.get_context("spawn")
+    receive, send = context.Pipe(duplex=False)
+    send.close()
+    try:
+        payload, error, reason = _receive_worker_payload(
+            receive,
+            max_result_bytes=1024,
+            deadline_ns=time.monotonic_ns() + 1_000_000_000,
+        )
+    finally:
+        receive.close()
+
+    assert payload is None
+    assert error == "page_worker_crashed"
+    assert "closed its result pipe" in (reason or "")
+
+
+def test_worker_pipe_rejects_malformed_completion_envelope() -> None:
+    context = multiprocessing.get_context("spawn")
+    receive, send = context.Pipe(duplex=False)
+    send.send_bytes(b"not-a-timestamp")
+    send.close()
+    try:
+        payload, error, reason = _receive_worker_payload(
+            receive,
+            max_result_bytes=1024,
+            deadline_ns=time.monotonic_ns() + 1_000_000_000,
+        )
+    finally:
+        receive.close()
+
+    assert payload is None
+    assert error == "invalid_page_worker_result"
+    assert "malformed completion envelope" in (reason or "")
+
+
+def test_worker_pipe_rejects_result_larger_than_transfer_budget() -> None:
+    context = multiprocessing.get_context("spawn")
+    receive, send = context.Pipe(duplex=False)
+    send.send_bytes(b"1234567890\n" + b"x" * 128)
+    send.close()
+    try:
+        payload, error, reason = _receive_worker_payload(
+            receive,
+            max_result_bytes=32,
+            deadline_ns=time.monotonic_ns() + 1_000_000_000,
+        )
+    finally:
+        receive.close()
+
+    assert payload is None
+    assert error == "temp_storage_limit_exceeded"
+    assert "32 bytes" in (reason or "")
+
+
+def test_worker_pipe_rejects_completion_after_page_deadline() -> None:
+    context = multiprocessing.get_context("spawn")
+    receive, send = context.Pipe(duplex=False)
+    send.send_bytes(str(time.monotonic_ns() + 10_000_000).encode() + b"\nresult")
+    send.close()
+    try:
+        payload, error, reason = _receive_worker_payload(
+            receive,
+            max_result_bytes=1024,
+            deadline_ns=time.monotonic_ns(),
+        )
+    finally:
+        receive.close()
+
+    assert payload is None
+    assert error == "page_time_limit_exceeded"
+    assert "completed after" in (reason or "")
+
+
+def test_stop_process_terminates_and_reaps_worker() -> None:
+    context = multiprocessing.get_context("spawn")
+    process = context.Process(target=time.sleep, args=(60,), name="test-page-worker")
+    process.start()
+    try:
+        _stop_process(process)
+        assert not process.is_alive()
+        assert process.exitcode is not None
+    finally:
+        if process.is_alive():
+            _stop_process(process)
+        if process.pid is not None and not process.is_alive():
+            process.close()
+
+
+def test_capture_page_isolated_enforces_transfer_budget_and_reaps_worker(tmp_path) -> None:
+    admitted, profile, work_item = _prepare_page(tmp_path)
+
+    result = capture_page_isolated(
+        admitted.path,
+        work_item,
+        profile,
+        max_result_bytes=32,
+    )
+
+    assert result.outcome.status == "failed"
+    assert "temp_storage_limit_exceeded" in (result.outcome.reason or "")
+    assert not [
+        child for child in multiprocessing.active_children()
+        if child.name.startswith("pymupdf-page-")
+    ]
+
+
+def test_active_cancellation_terminates_and_reaps_page_worker(tmp_path) -> None:
+    admitted, profile, work_item = _prepare_page(tmp_path)
+    cancellation = Event()
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        future = executor.submit(
+            capture_page_isolated,
+            admitted.path,
+            work_item,
+            profile,
+            cancellation=cancellation,
+        )
+        deadline = time.monotonic() + 15.0
+        worker = None
+        while time.monotonic() < deadline and not future.done():
+            worker = next(
+                (
+                    child for child in multiprocessing.active_children()
+                    if child.name.startswith("pymupdf-page-")
+                ),
+                None,
+            )
+            if worker is not None:
+                break
+            time.sleep(0.01)
+        assert worker is not None, "isolated page worker did not start"
+        cancellation.set()
+        result = future.result(timeout=10.0)
+
+    assert result.outcome.status == "unavailable"
+    assert "page_capture_cancelled" in (result.outcome.reason or "")
+    assert not [
+        child for child in multiprocessing.active_children()
+        if child.name.startswith("pymupdf-page-")
+    ]

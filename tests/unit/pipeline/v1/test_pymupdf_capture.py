@@ -140,61 +140,67 @@ def test_pdf_capture_externalizes_image_bytes_and_verifies_asset_digest(tmp_path
     )
 
 
-def test_capture_preserves_provider_ligature_character_without_normalization(tmp_path, monkeypatch) -> None:
+def test_pdf_capture_preserves_real_provider_ligature_without_normalization(tmp_path) -> None:
     source = tmp_path / "ligature.pdf"
-    _make_pdf(source)
+    document = pymupdf.open()
+    page = document.new_page(width=300, height=120)
+    # Story-backed HTML embeds a Unicode-capable font in the PDF. This tests
+    # the provider's actual glyph-to-text result rather than mocking get_text.
+    page.insert_htmlbox(
+        pymupdf.Rect(20, 20, 280, 100),
+        "<p style='font-family: sans-serif'>office ﬁle</p>",
+    )
+    document.save(source)
+    document.close()
+
     admitted = admit_source(
         source,
         staging_directory=tmp_path / "private-source",
         limits=_limits(),
     )
     profile = create_pymupdf_capture_profile(_limits())
-    work_item = PageWorkItem(
-        capture_identity="b" * 64,
-        source_sha256=admitted.identity.sha256,
-        page_index=0,
-        profile_id=profile.profile_id,
-        profile_version=profile.profile_version,
+    flags = int(pymupdf.TEXT_PRESERVE_WHITESPACE) | int(pymupdf.TEXT_PRESERVE_LIGATURES)
+
+    with pymupdf.open(admitted.path) as provider_document:
+        raw = provider_document[0].get_text("rawdict", flags=flags, sort=False)
+    provider_text = "".join(
+        str(character.get("c") or "")
+        for block in raw.get("blocks", [])
+        if block.get("type", 0) == 0
+        for line in block.get("lines", [])
+        for span in line.get("spans", [])
+        for character in span.get("chars", [])
     )
-    observed_flags: list[int] = []
+    assert "ﬁ" in provider_text
 
-    def provider_rawdict(*args, **kwargs):
-        observed_flags.append(kwargs["flags"])
-        return {
-            "blocks": [{
-                "type": 0,
-                "bbox": [40, 50, 70, 66],
-                "lines": [{
-                    "bbox": [40, 50, 70, 66],
-                    "dir": [1, 0],
-                    "wmode": 0,
-                    "spans": [{
-                        "bbox": [40, 50, 70, 66],
-                        "font": "Times-Roman",
-                        "size": 12,
-                        "flags": 0,
-                        "color": 0,
-                        "chars": [{
-                            "c": "ﬁ",
-                            "bbox": [40, 50, 70, 66],
-                            "origin": [40, 66],
-                        }],
-                    }],
-                }],
-            }],
-        }
+    result = capture_pdf_to_archive(
+        admitted,
+        profile=profile,
+        archive_directory=tmp_path / "capture-archive",
+    )
+    loaded = load_capture_archive(result.archive_path)
+    mapper_input = ArchiveToMapperAdapter().to_mapper_input(loaded)
+    captured_text = "".join(
+        span.text
+        for page in mapper_input.pages
+        for block in page.text_blocks
+        for span in block.spans
+    )
+    mapped = PdfMapperPmpToCdMapper().map_document(mapper_input)
 
-    monkeypatch.setattr(pymupdf.Page, "get_text", provider_rawdict)
-    with PyMuPDFDocumentSession(admitted, profile) as session:
-        result = PyMuPDFPageCaptureWorker().capture_page(
-            session.document, work_item, profile
-        )
-
-    assert result.mapper_page is not None
-    assert result.mapper_page.text_blocks[0].spans[0].text == "ﬁ"
-    assert observed_flags
-    assert observed_flags[0] & int(pymupdf.TEXT_PRESERVE_LIGATURES)
-    assert observed_flags[0] & int(pymupdf.TEXT_PRESERVE_WHITESPACE)
+    assert captured_text == provider_text
+    assert "ﬁ" in captured_text
+    assert profile.text_flags == (
+        "TEXT_PRESERVE_WHITESPACE",
+        "TEXT_PRESERVE_LIGATURES",
+    )
+    assert profile.sort_text is False
+    assert profile.normalization_policy == "none"
+    assert any(
+        item.disposition == "unsupported_by_mapping_contract"
+        and "text_span" in item.source_reference_id
+        for item in mapped.mapping_report.observations
+    )
 
 
 def test_text_facet_failure_does_not_suppress_image_capture(tmp_path, monkeypatch) -> None:
@@ -538,3 +544,27 @@ def test_encrypted_pdf_is_rejected_without_creating_capture_archive(tmp_path) ->
             archive_directory=destination,
         )
     assert not destination.exists()
+
+
+
+def test_archive_storage_limit_rejects_publication_without_partial_archive(tmp_path) -> None:
+    source = tmp_path / "storage-boundary.pdf"
+    _make_pdf(source, text="A representative page whose archive exceeds one byte")
+    admitted = admit_source(
+        source,
+        staging_directory=tmp_path / "private-source",
+        limits=_limits(),
+    )
+    archive_path = tmp_path / "storage-limited-archive"
+    profile = create_pymupdf_capture_profile(_limits(max_temp_storage_bytes=1))
+
+    with pytest.raises(ValueError, match="exceed max_temp_storage_bytes"):
+        capture_pdf_to_archive(
+            admitted,
+            profile=profile,
+            archive_directory=archive_path,
+        )
+
+    assert not archive_path.exists()
+    assert not archive_path.with_name(f".{archive_path.name}.lock").exists()
+    assert not list(tmp_path.glob(f".{archive_path.name}-*"))

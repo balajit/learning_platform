@@ -73,7 +73,7 @@ A worker result must be plain serializable evidence, not a live provider object.
 ### 5.2 Scheduling and resource bounds
 
 - Bounded worker count based on CPU and estimated per-page memory. P1 currently runs one isolated page process at a time; it does not enable parallel throughput.
-- Chunk pages rather than spawn one process per page.
+- P1 uses one disposable process per page, sequentially, because the approved implementation requires a page-level hard deadline, cancellation and failure isolation. Chunked workers are deferred until a measured execution mode can preserve those guarantees and provide deterministic per-page accounting; parallel throughput remains disabled.
 - Separate limits for page count, extracted text bytes, drawing count, image bytes, rendered pixel area, recursion/decompression and wall-clock time. P1 enforces page wall-clock deadlines by terminating the isolated child, samples worker and parent-plus-worker RSS and terminates over-budget work, bounds the result pipe by remaining temporary-storage bytes, and checks exact serialized archive size before publication. Text, image, and drawing count/size checks still occur after the corresponding PyMuPDF API has returned; the child-process RSS/deadline supervisor bounds those materialization risks. Sampled RSS is not an OS-level reservation and can briefly overshoot between samples.
 - Backpressure when large image assets accumulate.
 - Per-page timeout, retry policy and cancellation.
@@ -167,8 +167,23 @@ The PyMuPDF return-value APIs do not expose a pre-allocation byte/count budget f
 
 Mapping fidelity now assigns deterministic origin IDs to the canonical PageRecord and DocumentMetadata projection targets. A mapped disposition is invalid unless it names at least one canonical target ID; reverse lookup covers these envelope targets as well as future canonical elements. No semantic content nodes, reading order or specialist reconstruction are inferred by P1.
 
-The capture profile pins TEXT_PRESERVE_WHITESPACE and TEXT_PRESERVE_LIGATURES, with unsorted native text and no normalization. A real-PDF repeated-whitespace assertion is authored. The current test does not yet establish glyph-level ligature preservation against an independently adjudicated ligature fixture.
+The capture profile pins TEXT_PRESERVE_WHITESPACE and TEXT_PRESERVE_LIGATURES, with unsorted native text and no normalization. The ligature regression creates a real PDF with a Unicode-capable embedded font and compares captured/archive-reloaded mapper input with an independent rawdict extraction from the same source. It asserts the U+FB01 glyph is present before and after capture, rather than mocking the provider API.
 
 The benchmark now samples simultaneous parent-plus-child RSS and actual in-flight chunk count rather than summing process-lifetime high-water marks. Its sequential mode uses a disposable child process per page to match production isolation; thread/process modes remain comparative parallel experiments. It reports sampled child RSS, serialization/storage estimates and retry count. The representative corpus benchmark has not been rerun after these changes; sequential remains the only enabled production mode.
 
 **Qualification status:** implementation and regression tests are authored, but they are not verified until the updated test suite and benchmark are executed on the pinned PyMuPDF/MuPDF runtime and representative corpus. P1 must not be marked complete on the basis of source edits alone.
+
+
+### 11.1 P1 corrective implementation ledger — 2026-12-10
+
+| Criterion | Provenance | Corrective action | Status before external qualification |
+|---|---|---|---|
+| P1-R1 — Real provider ligature behavior | DERIVED_REQUIREMENT from U-03 and EC-09 | Replace mocked provider response with a generated PDF containing an embedded Unicode-capable font; compare direct rawdict text with the capture → archive reload → mapper input and assert U+FB01 preservation. | IMPLEMENTED |
+| P1-R2 — Worker pipe failure classification | DERIVED_REQUIREMENT from page-work failure isolation | Centralize bounded envelope receive/validation and add EOF, malformed-envelope, oversized-payload and late-result tests. | IMPLEMENTED |
+| P1-R3 — Worker termination and reaping | DERIVED_REQUIREMENT from hard deadline/resource supervision | Terminate, then kill if needed; join and fail closed if the process remains alive or has no exit status. Add a real process reaping test. | IMPLEMENTED |
+| P1-R4 — Metadata projection provenance | EXISTING_DECISION from the mapper contract and mapping-fidelity quality gate | Require exactly one document_metadata observation before assigning DocumentMetadata.origin_id; reject missing or ambiguous origin evidence. | IMPLEMENTED |
+| P1-R5 — Archive storage boundary | DERIVED_REQUIREMENT from max_temp_storage_bytes and atomic publication | Assert an over-budget archive is rejected before publication and leaves no destination, lock or temporary archive directory. | IMPLEMENTED |
+| P1-R6 — Scheduling contract consistency | EXISTING_DECISION from the 2026-12-08 architecture update and approved P1 implementation | Retain sequential one-process-per-page isolation for page-level deadline/cancellation/failure boundaries; explicitly defer chunked workers and parallel execution. | IMPLEMENTED |
+| P1-R7 — Independent real-PDF workflow assertions | ORIGINAL_REQUIREMENT / EXISTING_DECISION from AGENTS.md §4.3, EC-09 and U-03 | The ligature case exercises real provider extraction, immutable archive reload and mapper consumption. Existing 18-page integration assertions remain in place; broader corpus/semantic expectations remain outside this P1 mapper's semantic responsibilities. | IMPLEMENTED; qualification pending |
+
+Tests have been authored but not executed by ChatGPT in this environment. Luna is the designated test executor for this remediation. The branch must not be reported as P1-qualified until Luna supplies exact commands, exit statuses, failures/skips, and runtime/fixture evidence. This ledger records implementation state only; it does not mark any criterion VERIFIED.

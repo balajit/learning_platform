@@ -106,7 +106,7 @@ def _capture_page_child(
     try:
         result_payload = result.model_dump_json().encode("utf-8")
         finished_at_ns = str(time.monotonic_ns()).encode("ascii")
-        connection.send_bytes(finished_at_ns + b"\\n" + result_payload)
+        connection.send_bytes(finished_at_ns + b"\n" + result_payload)
     finally:
         connection.close()
 
@@ -139,14 +139,71 @@ def _memory_snapshot(
 
 
 def _stop_process(process: multiprocessing.Process) -> None:
+    """Terminate a worker and prove it has exited and been reaped.
+
+    Returning while the child is still alive would let capture continue with an
+    unaccounted process consuming resources or writing to a stale pipe.
+    """
     if process.pid is None:
         return
     if process.is_alive():
         process.terminate()
-    process.join(timeout=0.5)
+        process.join(timeout=1.0)
     if process.is_alive():
         process.kill()
-        process.join(timeout=0.5)
+        process.join(timeout=1.0)
+    if process.is_alive():
+        raise RuntimeError(
+            f"isolated page worker could not be reaped (pid={process.pid})"
+        )
+    # join() is required even when is_alive() is already false so the child
+    # exit status and OS process resources are collected by multiprocessing.
+    process.join()
+    if process.exitcode is None:
+        raise RuntimeError(
+            f"isolated page worker has no exit status after join (pid={process.pid})"
+        )
+
+
+def _receive_worker_payload(
+    connection: Any,
+    *,
+    max_result_bytes: int,
+    deadline_ns: int,
+) -> tuple[bytes | None, str | None, str | None]:
+    """Read and validate the bounded worker envelope from its one-way pipe."""
+    try:
+        message = connection.recv_bytes(maxlength=max_result_bytes)
+    except OSError:
+        return (
+            None,
+            "temp_storage_limit_exceeded",
+            "serialized page result exceeds the remaining temporary-storage "
+            f"or transfer-memory budget ({max_result_bytes} bytes)",
+        )
+    except EOFError:
+        return (
+            None,
+            "page_worker_crashed",
+            "isolated page worker closed its result pipe without evidence",
+        )
+
+    try:
+        finished_at_raw, payload = message.split(b"\n", 1)
+        finished_at_ns = int(finished_at_raw)
+    except (ValueError, TypeError):
+        return (
+            None,
+            "invalid_page_worker_result",
+            "page worker returned a malformed completion envelope",
+        )
+    if finished_at_ns > deadline_ns:
+        return (
+            None,
+            "page_time_limit_exceeded",
+            "isolated page worker completed after max_page_seconds",
+        )
+    return payload, None, None
 
 
 def capture_page_isolated(
@@ -238,6 +295,7 @@ def capture_page_isolated(
     payload: bytes | None = None
     failure_code: str | None = None
     failure_reason: str | None = None
+    stop_attempted = False
     try:
         while payload is None and failure_code is None:
             if cancellation is not None and cancellation.is_set():
@@ -272,30 +330,11 @@ def capture_page_isolated(
                     break
 
             if receive_connection.poll(0.02):
-                try:
-                    message = receive_connection.recv_bytes(maxlength=result_limit)
-                    finished_at_raw, result_payload = message.split(b"\\n", 1)
-                    finished_at_ns = int(finished_at_raw)
-                    if finished_at_ns > deadline_ns:
-                        failure_code = "page_time_limit_exceeded"
-                        failure_reason = (
-                            "isolated page worker completed after max_page_seconds "
-                            f"({profile.limits.max_page_seconds})"
-                        )
-                    else:
-                        payload = result_payload
-                except OSError:
-                    failure_code = "temp_storage_limit_exceeded"
-                    failure_reason = (
-                        "serialized page result exceeds the remaining temporary-storage "
-                        f"or transfer-memory budget ({result_limit} bytes)"
-                    )
-                except EOFError:
-                    failure_code = "page_worker_crashed"
-                    failure_reason = "isolated page worker closed its result pipe without evidence"
-                except (ValueError, TypeError):
-                    failure_code = "invalid_page_worker_result"
-                    failure_reason = "page worker returned a malformed completion envelope"
+                payload, failure_code, failure_reason = _receive_worker_payload(
+                    receive_connection,
+                    max_result_bytes=result_limit,
+                    deadline_ns=deadline_ns,
+                )
                 break
             if time.monotonic_ns() >= deadline_ns:
                 failure_code = "page_time_limit_exceeded"
@@ -310,6 +349,7 @@ def capture_page_isolated(
                 break
 
         if failure_code is not None:
+            stop_attempted = True
             _stop_process(process)
             return _failure_result(
                 work_item,
@@ -324,6 +364,7 @@ def capture_page_isolated(
 
         process.join(timeout=0.5)
         if process.is_alive():
+            stop_attempted = True
             _stop_process(process)
             return _failure_result(
                 work_item,
@@ -383,7 +424,8 @@ def capture_page_isolated(
         return result
     finally:
         receive_connection.close()
-        if process.is_alive():
+        if process.is_alive() and not stop_attempted:
+            stop_attempted = True
             _stop_process(process)
         if process.pid is not None and not process.is_alive():
             process.close()

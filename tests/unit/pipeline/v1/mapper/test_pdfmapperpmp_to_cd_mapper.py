@@ -258,3 +258,22 @@ def test_page_source_inventory_must_include_typed_mapper_observations() -> None:
     data["source_elements"] = [_address("drawing", 1, 0)]
     with pytest.raises(ValidationError, match="must include every typed mapper observation"):
         CapturedPage.model_validate(data)
+
+
+
+def test_mapper_rejects_missing_document_metadata_origin_observation() -> None:
+    capture = _capture().model_copy(update={"document_native_objects": []})
+    with pytest.raises(ValueError, match="exactly one document_metadata observation"):
+        map_capture_observations(capture)
+
+
+def test_mapper_rejects_ambiguous_document_metadata_origin_observations() -> None:
+    capture = _capture()
+    duplicate = capture.document_native_objects[0].model_copy(
+        update={"source_address": _address("document_metadata", None, 1)}
+    )
+    capture = capture.model_copy(update={
+        "document_native_objects": [*capture.document_native_objects, duplicate]
+    })
+    with pytest.raises(ValueError, match="exactly one document_metadata observation"):
+        map_capture_observations(capture)
