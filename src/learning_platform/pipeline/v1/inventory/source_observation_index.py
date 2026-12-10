@@ -205,8 +205,14 @@ class SourceObservationResolver:
             address = entry.source_address
             assert address is not None
             identity_locations = [loc for loc in entry.evidence_locations if loc.role == "identity"]
-            if not identity_locations:
-                raise ValueError("source-address entry has no identity evidence location")
+            typed_locations = [
+                loc for loc in identity_locations if "/source_elements/" not in loc.path
+            ]
+            source_element_locations = [
+                loc for loc in identity_locations if "/source_elements/" in loc.path
+            ]
+            if len(typed_locations) != 1 or len(source_element_locations) > 1:
+                raise ValueError("SourceAddress must resolve to one typed observation and at most one source_elements alias")
             for location in entry.evidence_locations:
                 value = _resolve_location(archive, location, assets_by_path)
                 if location.role == "identity":
@@ -829,7 +835,9 @@ def _add_raw_facet_entries(
 
     for scope_kind, page_number, facet_name, value in candidates:
         coverage_item = coverage_by_key.get((scope_kind, page_number, facet_name))
-        if not isinstance(value, list) or not value:
+        if not isinstance(value, list):
+            raise ValueError(f"{facet_name} collection evidence must be a list")
+        if not value:
             if coverage_item is not None and coverage_item.status == "observed":
                 raise ValueError(f"{facet_name} is marked observed but its collection is empty")
             continue
