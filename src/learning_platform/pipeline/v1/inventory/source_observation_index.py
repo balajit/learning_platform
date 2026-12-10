@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterator, Mapping
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -797,8 +797,8 @@ def _validate_raw_text_location_from_envelope(
         block_position = positions[0]
         expected = f"/{page_index}/text_rawdict/blocks/{block_position}"
     elif address.element_type == "text_span" and len(positions) == 3:
-        block_position, line_position, span_position = cast(
-            tuple[int, int, int], positions
+        block_position, line_position, span_position = (
+            positions[0], positions[1], positions[2]
         )
         expected = (
             f"/{page_index}/text_rawdict/blocks/{block_position}/lines/"
@@ -815,7 +815,7 @@ def _validate_raw_text_location_from_envelope(
         value = value.get(key)
         if not isinstance(value, list):
             raise ValueError("raw text block collection is missing")
-    block_position = cast(tuple[int, ...], positions)[0]
+    block_position = positions[0]
     if block_position >= len(value):
         raise ValueError("raw text block position does not resolve")
     block = value[block_position]

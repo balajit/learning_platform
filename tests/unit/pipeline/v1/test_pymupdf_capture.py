@@ -11,7 +11,7 @@ import pymupdf
 import pytest
 
 from learning_platform.models.v1.document import SourceAddress
-from learning_platform.pipeline.v1.admission import admit_source, ProcessingLimits
+from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
 from learning_platform.pipeline.v1.capture.archive import load_capture_archive
 from learning_platform.pipeline.v1.capture.contracts import PageWorkItem
 from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
@@ -20,9 +20,9 @@ from learning_platform.pipeline.v1.capture.pymupdf.document_session import PyMuP
 from learning_platform.pipeline.v1.capture.pymupdf.page_capture import PyMuPDFPageCaptureWorker
 from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
+    SourceObservationResolver,
     build_source_observation_index,
     reconcile_source_observation_index,
-    SourceObservationResolver,
 )
 from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
 from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import PdfMapperPmpToCdMapper
