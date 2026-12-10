@@ -419,6 +419,10 @@ def test_representative_18_page_pdf_preserves_page_and_source_observation_covera
         staging_directory=tmp_path / "private-source",
         limits=limits,
     )
+    assert admitted.identity.sha256 == (
+        "a5499f0552217eba31e9182d59173cde0215895374d536bf65cee3ec6e053102"
+    )
+    assert admitted.identity.size_bytes == 2_076_292
     profile = create_pymupdf_capture_profile(limits)
     result = capture_pdf_to_archive(
         admitted,
@@ -429,6 +433,8 @@ def test_representative_18_page_pdf_preserves_page_and_source_observation_covera
     mapper_input = ArchiveToMapperAdapter().to_mapper_input(loaded)
     mapped = PdfMapperPmpToCdMapper().map_document(mapper_input)
 
+    assert loaded.manifest.source_identity.sha256 == admitted.identity.sha256
+    assert loaded.manifest.source_identity.size_bytes == admitted.identity.size_bytes
     assert loaded.manifest.expected_page_count == 18
     assert len(loaded.manifest.page_outcomes) == 18
     assert all(item.status == "captured" for item in loaded.manifest.page_outcomes)

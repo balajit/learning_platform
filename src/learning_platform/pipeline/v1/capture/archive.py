@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -145,8 +146,17 @@ class CaptureArchive:
             if references[digest] != asset.reference:
                 raise ValueError(f"asset reference mismatch for {digest}")
 
-    def write(self, output_directory: str | os.PathLike[str]) -> Path:
-        """Atomically publish an absent archive directory without overwriting."""
+    def write(
+        self,
+        output_directory: str | os.PathLike[str],
+        *,
+        pre_publish_check: Callable[[], None] | None = None,
+    ) -> Path:
+        """Atomically publish an absent archive directory without overwriting.
+
+        An optional guard runs after all temporary files are written and fsynced,
+        but before the atomic rename makes the archive visible.
+        """
         self.verify()
         target = Path(output_directory)
         parent = target.parent
@@ -175,6 +185,8 @@ class CaptureArchive:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 _write_file(path, asset.payload)
                 os.chmod(path, 0o400)
+            if pre_publish_check is not None:
+                pre_publish_check()
             os.chmod(temporary / "assets", 0o500)
             os.chmod(temporary, 0o500)
             _fsync_directory(temporary / "assets")

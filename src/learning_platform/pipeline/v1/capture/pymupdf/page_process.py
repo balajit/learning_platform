@@ -13,7 +13,7 @@ import multiprocessing
 import os
 import time
 from pathlib import Path
-from threading import Event
+from threading import Event, Thread
 from typing import Any, Literal
 
 import psutil
@@ -137,6 +137,85 @@ def _memory_snapshot(
             pass
     return parent_rss, descendant_rss, worker_rss
 
+
+class ProcessTreeRssMonitor:
+    """Continuously sample coordinator plus descendant RSS for a capture run.
+
+    An over-budget observation is raised at the next coordinator checkpoint.
+    This is supervisory protection, not an OS-enforced memory reservation.
+    """
+
+    def __init__(self, max_total_rss_bytes: int, *, interval_seconds: float = 0.05) -> None:
+        if max_total_rss_bytes <= 0:
+            raise ValueError("max_total_rss_bytes must be positive")
+        self.max_total_rss_bytes = max_total_rss_bytes
+        self.interval_seconds = interval_seconds
+        self.peak_rss_bytes = 0
+        self._stop = Event()
+        self._thread: Thread | None = None
+        self._failure: str | None = None
+        self._parent = psutil.Process(os.getpid())
+
+    def _sample(self, phase: str) -> None:
+        try:
+            parent_rss, descendant_rss, _ = _memory_snapshot(self._parent)
+        except psutil.Error as exc:
+            self._failure = (
+                f"resource_monitor_failed during {phase}: "
+                f"unable to sample process-tree RSS ({type(exc).__name__})"
+            )
+            return
+        total = parent_rss + descendant_rss
+        self.peak_rss_bytes = max(self.peak_rss_bytes, total)
+        if total > self.max_total_rss_bytes and self._failure is None:
+            self._failure = (
+                f"total_rss_limit_exceeded during {phase}: process-tree RSS "
+                f"{total} exceeds max_total_rss_bytes {self.max_total_rss_bytes}"
+            )
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            self._sample("capture_run")
+            self._stop.wait(self.interval_seconds)
+
+    def __enter__(self) -> "ProcessTreeRssMonitor":
+        self._sample("capture_start")
+        self._thread = Thread(
+            target=self._run,
+            name="pymupdf-capture-rss-monitor",
+            daemon=True,
+        )
+        self._thread.start()
+        try:
+            self.check("capture_start")
+        except Exception:
+            self._stop.set()
+            self._thread.join()
+            raise
+        return self
+
+    def check(self, phase: str) -> None:
+        self._sample(phase)
+        if self._failure is not None:
+            raise RuntimeError(self._failure)
+
+    def seal(self) -> None:
+        """Stop sampling and make the final pre-publication budget decision."""
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join()
+        self._sample("pre_publication")
+        if self._failure is not None:
+            raise RuntimeError(self._failure)
+
+    def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
+        if not self._stop.is_set():
+            self._stop.set()
+            if self._thread is not None:
+                self._thread.join()
+            self._sample("capture_finish")
+        if exc_type is None and self._failure is not None:
+            raise RuntimeError(self._failure)
 
 def _stop_process(process: multiprocessing.Process) -> None:
     """Terminate a worker and prove it has exited and been reaped.

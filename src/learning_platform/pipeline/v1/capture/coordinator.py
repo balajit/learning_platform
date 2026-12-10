@@ -22,7 +22,10 @@ from learning_platform.pipeline.v1.capture.contracts import (
 )
 from learning_platform.pipeline.v1.capture.merge import merge_page_results
 from learning_platform.pipeline.v1.capture.pymupdf.document_session import PyMuPDFDocumentSession
-from learning_platform.pipeline.v1.capture.pymupdf.page_process import capture_page_isolated
+from learning_platform.pipeline.v1.capture.pymupdf.page_process import (
+    ProcessTreeRssMonitor,
+    capture_page_isolated,
+)
 from learning_platform.pipeline.v1.capture.pymupdf.profile import pymupdf_runtime
 
 
@@ -40,6 +43,25 @@ def capture_pdf_to_archive(
     profile: CaptureProfile,
     archive_directory: str | Path,
     cancellation: Event | None = None,
+) -> CaptureRunResult:
+    """Capture and publish a PDF while supervising aggregate process-tree RSS."""
+    with ProcessTreeRssMonitor(profile.limits.max_total_rss_bytes) as memory_monitor:
+        return _capture_pdf_to_archive_impl(
+            source,
+            profile=profile,
+            archive_directory=archive_directory,
+            cancellation=cancellation,
+            memory_monitor=memory_monitor,
+        )
+
+
+def _capture_pdf_to_archive_impl(
+    source: AdmittedSource,
+    *,
+    profile: CaptureProfile,
+    archive_directory: str | Path,
+    cancellation: Event | None,
+    memory_monitor: ProcessTreeRssMonitor,
 ) -> CaptureRunResult:
     """Capture every page, merge in physical order, and seal one immutable archive.
 
@@ -92,6 +114,7 @@ def capture_pdf_to_archive(
             )
             result_bytes_used += len(cancelled_result.model_dump_json().encode("utf-8"))
             results.append(cancelled_result)
+            memory_monitor.check("page_result_retained")
             continue
 
         remaining_storage = profile.limits.max_temp_storage_bytes - result_bytes_used
@@ -130,7 +153,9 @@ def capture_pdf_to_archive(
             )
         result_bytes_used += len(result.model_dump_json().encode("utf-8"))
         results.append(result)
+        memory_monitor.check("page_result_retained")
 
+    memory_monitor.check("page_aggregation")
     ordered = merge_page_results(results, expected_page_count=page_count)
 
     page_outcomes: list[CapturePageOutcome] = []
@@ -170,7 +195,9 @@ def capture_pdf_to_archive(
                 raise ValueError(f"conflicting image bytes for asset {digest}")
             assets_by_digest.setdefault(digest, asset)
             asset_references.setdefault(digest, reference)
+            memory_monitor.check("asset_aggregation")
         raw_page_observations.append(page_raw)
+        memory_monitor.check("evidence_aggregation")
 
     capture_status = (
         "complete"
@@ -215,6 +242,7 @@ def capture_pdf_to_archive(
         ),
         document_facets=document_facets,
     )
+    memory_monitor.check("evidence_construction")
     archive = build_capture_archive(
         capture_identity=capture_identity,
         source_identity=source.identity,
@@ -225,6 +253,7 @@ def capture_pdf_to_archive(
         evidence=evidence,
         assets=tuple(assets_by_digest[key] for key in sorted(assets_by_digest)),
     )
+    memory_monitor.check("archive_construction")
     estimated_storage = (
         len(archive.manifest_json().encode("utf-8"))
         + len(archive.evidence_json().encode("utf-8"))
@@ -236,5 +265,9 @@ def capture_pdf_to_archive(
             f"({estimated_storage} > {profile.limits.max_temp_storage_bytes})"
         )
 
-    archive_path = archive.write(archive_directory)
+    memory_monitor.check("archive_publication")
+    archive_path = archive.write(
+        archive_directory,
+        pre_publish_check=lambda: memory_monitor.seal(),
+    )
     return CaptureRunResult(archive=archive, archive_path=archive_path)

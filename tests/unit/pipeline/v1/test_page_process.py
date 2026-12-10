@@ -16,8 +16,15 @@ import pytest
 
 from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
 from learning_platform.pipeline.v1.admission.source_admission import AdmittedSource
-from learning_platform.pipeline.v1.capture.contracts import CaptureProfile, PageWorkItem
+from learning_platform.pipeline.v1.capture import coordinator as capture_coordinator
+from learning_platform.pipeline.v1.capture.contracts import (
+    CapturePageOutcome,
+    CaptureProfile,
+    PageCaptureResult,
+    PageWorkItem,
+)
 from learning_platform.pipeline.v1.capture.pymupdf.page_process import (
+    ProcessTreeRssMonitor,
     _receive_worker_payload,
     _stop_process,
     capture_page_isolated,
@@ -69,6 +76,24 @@ def _prepare_page(tmp_path: Path) -> tuple[AdmittedSource, CaptureProfile, PageW
     )
     return admitted, profile, work_item
 
+
+def test_process_tree_rss_monitor_enforces_real_process_budget() -> None:
+    with pytest.raises(RuntimeError, match="total_rss_limit_exceeded"):
+        with ProcessTreeRssMonitor(1) as monitor:
+            monitor.check("test_checkpoint")
+
+
+def test_successful_page_capture_reaps_worker(tmp_path) -> None:
+    admitted, profile, work_item = _prepare_page(tmp_path)
+
+    result = capture_page_isolated(admitted.path, work_item, profile)
+
+    assert result.outcome.status == "captured"
+    assert result.mapper_page is not None
+    assert not [
+        child for child in multiprocessing.active_children()
+        if child.name.startswith("pymupdf-page-")
+    ]
 
 def _crash_without_sending(connection: Any) -> None:
     import os
@@ -221,6 +246,88 @@ def test_stop_process_escalates_to_kill_and_reaps_worker() -> None:
         if process.pid is not None and not process.is_alive():
             process.close()
 
+
+def test_aggregate_budget_failure_cleans_unpublished_archive(tmp_path, monkeypatch) -> None:
+    admitted, profile, _ = _prepare_page(tmp_path)
+    destination = tmp_path / "aggregate-budget-archive"
+
+    class RejectingMonitor:
+        def __init__(self, max_total_rss_bytes: int) -> None:
+            self.max_total_rss_bytes = max_total_rss_bytes
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return None
+
+        def check(self, phase: str) -> None:
+            return None
+
+        def seal(self) -> None:
+            raise RuntimeError("total_rss_limit_exceeded during pre_publication")
+
+    monkeypatch.setattr(capture_coordinator, "ProcessTreeRssMonitor", RejectingMonitor)
+    with pytest.raises(RuntimeError, match="total_rss_limit_exceeded"):
+        capture_coordinator.capture_pdf_to_archive(
+            admitted, profile=profile, archive_directory=destination
+        )
+
+    assert not destination.exists()
+    assert not destination.with_name(f".{destination.name}.lock").exists()
+    assert not list(tmp_path.glob(f".{destination.name}-*"))
+    assert not [
+        child for child in multiprocessing.active_children()
+        if child.name.startswith("pymupdf-page-")
+    ]
+
+def test_one_page_failure_does_not_prevent_later_page_capture(tmp_path, monkeypatch) -> None:
+    source = tmp_path / "page-failure-isolation.pdf"
+    document = pymupdf.open()
+    document.new_page(width=300, height=400).insert_text((30, 40), "first page")
+    document.new_page(width=300, height=400).insert_text((30, 40), "second page succeeds")
+    document.save(source)
+    document.close()
+    limits = ProcessingLimits(
+        max_source_bytes=5_000_000, max_pages=2, max_text_bytes=100_000,
+        max_drawings_per_page=10_000, max_image_bytes=2_000_000,
+        max_image_width=4000, max_image_height=4000, max_image_pixels=8_000_000,
+        max_page_seconds=30.0, max_worker_rss_bytes=512_000_000,
+        max_total_rss_bytes=1_000_000_000, max_workers=1, max_queue_depth=1,
+        max_temp_storage_bytes=10_000_000, max_retries=0, page_chunk_size=1,
+    )
+    admitted = admit_source(source, staging_directory=tmp_path / "private-source", limits=limits)
+    profile = create_pymupdf_capture_profile(limits)
+    real_capture = capture_coordinator.capture_page_isolated
+
+    def fail_first_page(source_path, work_item, capture_profile, **kwargs):
+        if work_item.page_index == 0:
+            return PageCaptureResult(
+                work_item=work_item,
+                outcome=CapturePageOutcome(
+                    page_index=0, status="failed",
+                    reason="injected page-local provider failure",
+                ),
+                failures=({"facet": "page", "error": "injected_failure"},),
+            )
+        return real_capture(source_path, work_item, capture_profile, **kwargs)
+
+    monkeypatch.setattr(capture_coordinator, "capture_page_isolated", fail_first_page)
+    result = capture_coordinator.capture_pdf_to_archive(
+        admitted, profile=profile, archive_directory=tmp_path / "isolated-archive"
+    )
+    outcomes = result.archive.manifest.page_outcomes
+
+    assert [(item.page_index, item.status) for item in outcomes] == [
+        (0, "failed"), (1, "captured"),
+    ]
+    assert len({item.page_index for item in outcomes}) == 2
+    assert result.archive.manifest.expected_page_count == 2
+    assert [page["page_number"] for page in result.archive.evidence.mapper_input["pages"]] == [2]
+    assert not [
+        child for child in multiprocessing.active_children()
+        if child.name.startswith("pymupdf-page-")
+    ]
 
 def test_capture_page_isolated_enforces_transfer_budget_and_reaps_worker(tmp_path) -> None:
     admitted, profile, work_item = _prepare_page(tmp_path)
