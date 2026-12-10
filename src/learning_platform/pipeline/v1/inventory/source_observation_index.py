@@ -659,10 +659,14 @@ def _walk_source_addresses(
             )
             if not isinstance(native_object, Mapping):
                 raise ValueError("captured native object is not a mapping")
+            native_kind = native_object.get("kind")
+            if not isinstance(native_kind, str) or not native_kind:
+                raise ValueError(
+                    f"page native object has no valid kind: {_json_pointer(native_path)}"
+                )
             _validate_typed_record_owner(
                 native_object, native_address, expected_page_number=page_number,
-                expected_element_type=str(native_object.get("kind") or ""),
-                path=native_path,
+                expected_element_type=native_kind, path=native_path,
             )
             yield native_location, native_address, "identity"
 
@@ -676,10 +680,14 @@ def _walk_source_addresses(
         )
         if not isinstance(native_object, Mapping):
             raise ValueError("document native object is not a mapping")
+        native_kind = native_object.get("kind")
+        if not isinstance(native_kind, str) or not native_kind:
+            raise ValueError(
+                f"document native object has no valid kind: {_json_pointer(native_path)}"
+            )
         _validate_typed_record_owner(
             native_object, native_address, expected_page_number=None,
-            expected_element_type=str(native_object.get("kind") or ""),
-            path=native_path,
+            expected_element_type=native_kind, path=native_path,
         )
         yield native_location, native_address, "identity"
 
