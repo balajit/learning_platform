@@ -455,3 +455,13 @@ def test_document_metadata_source_resolves_its_raw_document_fact_alias() -> None
     assert {} in resolved
     assert any(isinstance(value, dict) and value.get("payload") == {} for value in resolved)
     assert {item.role for item in entry.evidence_locations} == {"identity", "supporting"}
+
+
+
+def test_resolver_rejects_index_mutation_without_a_matching_digest() -> None:
+    archive = _archive(asset_payload=None)
+    index = build_source_observation_index(archive)
+    tampered = index.model_copy(update={"archive_id": "b" * 64})
+
+    with pytest.raises(ValueError, match="digest does not match"):
+        SourceObservationResolver().verify_index(archive, tampered)

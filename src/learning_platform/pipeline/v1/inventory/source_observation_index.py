@@ -189,9 +189,12 @@ class SourceObservationResolver:
         entry: SourceObservationEntry,
     ) -> tuple[Any, ...]:
         archive.verify()
-        if index.archive_id != archive.archive_id:
+        validated_index = SourceObservationIndex.model_validate(
+            index.model_dump(mode="python")
+        )
+        if validated_index.archive_id != archive.archive_id:
             raise ValueError("source observation index belongs to a different archive")
-        if entry not in index.entries:
+        if entry not in validated_index.entries:
             raise ValueError("source observation entry does not belong to the supplied index")
         return self._resolve_entry_verified(archive, entry)
 
@@ -296,12 +299,15 @@ class SourceObservationResolver:
 
     def verify_index(self, archive: CaptureArchive, index: SourceObservationIndex) -> None:
         archive.verify()
-        if index.archive_id != archive.archive_id:
+        validated_index = SourceObservationIndex.model_validate(
+            index.model_dump(mode="python")
+        )
+        if validated_index.archive_id != archive.archive_id:
             raise ValueError("source observation index belongs to a different archive")
         assets_by_path = {
             item.reference.relative_path: item for item in archive.assets
         }
-        for entry in index.entries:
+        for entry in validated_index.entries:
             self._resolve_entry_verified(archive, entry, assets_by_path)
 
 
