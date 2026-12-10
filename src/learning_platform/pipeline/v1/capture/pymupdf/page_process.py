@@ -80,6 +80,28 @@ def _failure_result(
 
 
 
+
+def _iter_json_string(value: str) -> Iterator[str]:
+    """Escape strings incrementally without copying a complete large value."""
+    yield '"'
+    buffer: list[str] = []
+    for character in value:
+        if ord(character) < 0x20 or character in (chr(34), chr(92)):
+            if buffer:
+                yield "".join(buffer)
+                buffer.clear()
+            yield json.dumps(character, ensure_ascii=False)[1:-1]
+            continue
+        buffer.append(character)
+        if len(buffer) >= 8192:
+            yield "".join(buffer)
+            buffer.clear()
+    if buffer:
+        yield "".join(buffer)
+    yield '"'
+
+
+
 def _iter_json_chunks(value: Any) -> Iterator[str]:
     """Yield JSON text without materializing a complete nested model dictionary."""
     if isinstance(value, BaseModel):
@@ -91,7 +113,7 @@ def _iter_json_chunks(value: Any) -> Iterator[str]:
             if not first:
                 yield ","
             first = False
-            yield json.dumps(field_name, ensure_ascii=False)
+            yield from _iter_json_string(field_name)
             yield ":"
             yield from _iter_json_chunks(getattr(value, field_name))
         yield "}"
@@ -101,7 +123,7 @@ def _iter_json_chunks(value: Any) -> Iterator[str]:
         for index, (key, item) in enumerate(value.items()):
             if index:
                 yield ","
-            yield json.dumps(str(key), ensure_ascii=False)
+            yield from _iter_json_string(str(key))
             yield ":"
             yield from _iter_json_chunks(item)
         yield "}"
@@ -113,6 +135,9 @@ def _iter_json_chunks(value: Any) -> Iterator[str]:
                 yield ","
             yield from _iter_json_chunks(item)
         yield "]"
+        return
+    if isinstance(value, str):
+        yield from _iter_json_string(value)
         return
     json_value = TypeAdapter(type(value)).dump_python(value, mode="json")
     yield from json.JSONEncoder(

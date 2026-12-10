@@ -338,7 +338,7 @@ def test_streaming_page_serializer_matches_pydantic_json(tmp_path) -> None:
         work_item,
         profile,
         error_code="serialization_test",
-        reason="unicode payload: café / 東京",
+        reason=("unicode payload: café / 東京\\n \"quoted\" " * 2000),
     )
     streamed = "".join(_iter_json_chunks(result))
     assert json.loads(streamed) == json.loads(result.model_dump_json())
