@@ -23,6 +23,10 @@ from learning_platform.pipeline.v1.capture.contracts import (
 )
 
 
+
+def _raise_walk_error(error: OSError) -> None:
+    raise error
+
 def _canonical_json(value: Any) -> str:
     return json.dumps(
         value,
@@ -211,9 +215,9 @@ class CaptureArchive:
             if temporary is not None and temporary.exists():
                 try:
                     # Files/directories may already be read-only.
-                    for root, directories, files in os.walk(
+                    for root, _directories, files in os.walk(
                         temporary,
-                        onerror=lambda error: (_ for _ in ()).throw(error),
+                        onerror=_raise_walk_error,
                     ):
                         os.chmod(root, 0o700)
                         for filename in files:

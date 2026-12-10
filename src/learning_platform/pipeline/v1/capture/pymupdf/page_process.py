@@ -19,7 +19,7 @@ from multiprocessing.process import BaseProcess
 from collections.abc import Mapping
 from pathlib import Path
 from threading import Event, Thread
-from typing import Any, Literal
+from typing import Any, Iterator, Literal
 
 import psutil
 from pydantic import BaseModel, TypeAdapter
@@ -80,7 +80,7 @@ def _failure_result(
 
 
 
-def _iter_json_chunks(value: Any):
+def _iter_json_chunks(value: Any) -> Iterator[str]:
     """Yield JSON text without materializing a complete nested model dictionary."""
     if isinstance(value, BaseModel):
         yield "{"
