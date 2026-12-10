@@ -34,6 +34,8 @@ def _limits(**overrides: object) -> ProcessingLimits:
         "max_image_pixels": 8_000_000,
         "max_page_seconds": 30.0,
         "max_worker_rss_bytes": 512_000_000,
+        "max_document_seconds": 60.0,
+        "max_document_worker_rss_bytes": 1_000_000_000,
         "max_total_rss_bytes": 1_000_000_000,
         "max_workers": 1,
         "max_queue_depth": 1,
