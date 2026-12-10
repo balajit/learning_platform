@@ -24,6 +24,8 @@ class ProcessingLimits(BaseModel):
     max_image_pixels: int = Field(gt=0)
     max_page_seconds: float = Field(gt=0)
     max_worker_rss_bytes: int = Field(gt=0)
+    max_document_seconds: float = Field(gt=0)
+    max_document_worker_rss_bytes: int = Field(gt=0)
     max_total_rss_bytes: int = Field(gt=0)
     max_workers: int = Field(ge=1)
     max_queue_depth: int = Field(ge=1)
@@ -35,6 +37,10 @@ class ProcessingLimits(BaseModel):
     def validate_aggregate_budgets(self) -> ProcessingLimits:
         if self.max_worker_rss_bytes > self.max_total_rss_bytes:
             raise ValueError("max_worker_rss_bytes cannot exceed max_total_rss_bytes")
+        if self.max_document_worker_rss_bytes > self.max_total_rss_bytes:
+            raise ValueError(
+                "max_document_worker_rss_bytes cannot exceed max_total_rss_bytes"
+            )
         if self.page_chunk_size > self.max_queue_depth:
             raise ValueError("page_chunk_size cannot exceed max_queue_depth")
         return self
