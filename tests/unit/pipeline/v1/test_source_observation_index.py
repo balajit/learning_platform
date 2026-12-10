@@ -293,7 +293,7 @@ def test_source_address_identity_resolves_typed_record_and_retained_raw_text() -
         if item.source_address is not None and item.source_address.stable_id == "span-0-0-0"
     )
 
-    resolved = SourceObservationResolver().resolve_entry(archive, entry)
+    resolved = SourceObservationResolver().resolve_entry(archive, index, entry)
 
     assert len(resolved) == 3
     assert SourceAddress.model_validate(resolved[0]).stable_id == "span-0-0-0"
@@ -330,7 +330,7 @@ def test_asset_identity_is_archive_wide_while_resource_and_occurrence_remain_dis
 
     assert len(asset_entries) == 1
     assert len(image_observations) == 2
-    resolved = SourceObservationResolver().resolve_entry(archive, asset_entries[0])
+    resolved = SourceObservationResolver().resolve_entry(archive, index, asset_entries[0])
     assert b"shared-image" in resolved
     assert {item.role for item in asset_entries[0].evidence_locations} == {"reference", "payload"}
 
@@ -348,7 +348,7 @@ def test_nonempty_raw_facets_have_collection_identity_without_member_identity() 
         ("page", 1, "bboxlog"),
     }
     for entry in collections.values():
-        resolved = SourceObservationResolver().resolve_entry(archive, entry)
+        resolved = SourceObservationResolver().resolve_entry(archive, index, entry)
         assert len(resolved[0]) > 0
 
 def test_empty_successful_collections_are_checked_absent_not_indexed() -> None:
@@ -399,7 +399,7 @@ def test_resolver_rejects_a_dangling_source_location() -> None:
     })
 
     with pytest.raises(ValueError, match="does not resolve"):
-        SourceObservationResolver().resolve_entry(archive, broken)
+        SourceObservationResolver()._resolve_entry_verified(archive, broken)
 
 def test_source_stable_ids_are_archive_scoped() -> None:
     first_archive = _archive()
@@ -417,6 +417,8 @@ def test_source_stable_ids_are_archive_scoped() -> None:
 
     assert first.archive_id != second.archive_id
     assert first_entry.identity_key == second_entry.identity_key
+    with pytest.raises(ValueError, match="different archive"):
+        SourceObservationResolver().resolve_entry(first_archive, second, second_entry)
 
 def test_profile_level_unsupported_facet_is_visible_without_page_rows() -> None:
     index = build_source_observation_index(_archive(asset_payload=None))
@@ -447,7 +449,7 @@ def test_document_metadata_source_resolves_its_raw_document_fact_alias() -> None
         and item.source_address.element_type == "document_metadata"
     )
 
-    resolved = SourceObservationResolver().resolve_entry(archive, entry)
+    resolved = SourceObservationResolver().resolve_entry(archive, index, entry)
 
     assert len(resolved) == 2
     assert {} in resolved

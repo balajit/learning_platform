@@ -183,9 +183,16 @@ class SourceObservationResolver:
     """Resolve every index entry back to exact evidence in its sealed archive."""
 
     def resolve_entry(
-        self, archive: CaptureArchive, entry: SourceObservationEntry
+        self,
+        archive: CaptureArchive,
+        index: SourceObservationIndex,
+        entry: SourceObservationEntry,
     ) -> tuple[Any, ...]:
         archive.verify()
+        if index.archive_id != archive.archive_id:
+            raise ValueError("source observation index belongs to a different archive")
+        if entry not in index.entries:
+            raise ValueError("source observation entry does not belong to the supplied index")
         return self._resolve_entry_verified(archive, entry)
 
     def _resolve_entry_verified(
