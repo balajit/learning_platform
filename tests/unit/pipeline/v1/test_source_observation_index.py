@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import random
 
 import pytest
 
@@ -24,9 +25,13 @@ from learning_platform.pipeline.v1.capture.contracts import (
     CaptureRuntime,
 )
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
+    SourceObservationResolver,
     build_source_observation_index,
     reconcile_source_observation_index,
-    SourceObservationResolver,
+)
+from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
+from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import (
+    PdfMapperPmpToCdMapper,
 )
 
 def _address(
@@ -54,6 +59,7 @@ def _archive(
     conflicting_source_identity: bool = False,
     reverse_mapping_order: bool = False,
     page_status_overrides: dict[str, str] | None = None,
+    image_occurrence_count: int = 1,
 ) -> CaptureArchive:
     source_sha = "a" * 64
     document_id = f"sha256:{source_sha}"
@@ -61,7 +67,12 @@ def _archive(
     block_address = _address("block-0", "text_block", position=(0,))
     span_address = _address("span-0-0-0", "text_span", position=(0, 0, 0))
     resource_address = _address("resource-0", "image_resource", position=(0,))
-    occurrence_address = _address("occurrence-0", "image_occurrence", position=(0,))
+    occurrence_addresses = [
+        _address(
+            f"occurrence-{index}", "image_occurrence", position=(index,)
+        )
+        for index in range(image_occurrence_count)
+    ]
     metadata_address = _address("document-metadata", "document_metadata", page_number=None)
 
     if conflicting_source_identity:
@@ -93,19 +104,26 @@ def _archive(
             "payload": {"asset_sha256": asset_reference.sha256 if asset_reference else None},
             "disposition": "retained_as_source_observation",
         },
-        {
-            "kind": "image_occurrence",
-            "page_number": 1,
-            "source_address": occurrence_address,
-            "bounds": None,
-            "payload": {"asset_sha256": asset_reference.sha256 if asset_reference else None},
-            "disposition": "retained_as_source_observation",
-        },
+        *[
+            {
+                "kind": "image_occurrence",
+                "page_number": 1,
+                "source_address": address,
+                "bounds": None,
+                "payload": {
+                    "asset_sha256": asset_reference.sha256 if asset_reference else None
+                },
+                "disposition": "retained_as_source_observation",
+            }
+            for address in occurrence_addresses
+        ],
     ]
     if reverse_mapping_order:
         native_objects = [dict(reversed(list(item.items()))) for item in native_objects]
 
-    page_source_elements = [block_address, span_address, resource_address, occurrence_address]
+    page_source_elements = [
+        block_address, span_address, resource_address, *occurrence_addresses
+    ]
     if duplicate is not None:
         page_source_elements.append(duplicate)
     page = {
@@ -309,6 +327,87 @@ def _archive_with_mapper_input(
     )
 
 
+def _rebuild_archive_with_evidence(
+    archive: CaptureArchive, evidence: CaptureEvidence
+) -> CaptureArchive:
+    return build_capture_archive(
+        capture_identity=archive.manifest.capture_identity,
+        source_identity=archive.manifest.source_identity,
+        profile=archive.manifest.profile,
+        runtime=archive.manifest.runtime,
+        expected_page_count=archive.manifest.expected_page_count,
+        page_outcomes=archive.manifest.page_outcomes,
+        evidence=evidence,
+        assets=archive.assets,
+    )
+
+
+def _permute_nested_mapping_keys(value: object, rng: random.Random) -> object:
+    if isinstance(value, dict):
+        pairs = list(value.items())
+        rng.shuffle(pairs)
+        return {
+            key: _permute_nested_mapping_keys(child, rng)
+            for key, child in pairs
+        }
+    if isinstance(value, list):
+        return [_permute_nested_mapping_keys(child, rng) for child in value]
+    if isinstance(value, tuple):
+        return tuple(_permute_nested_mapping_keys(child, rng) for child in value)
+    return value
+
+
+def _archive_with_permuted_mapping_keys(
+    archive: CaptureArchive, seed: int
+) -> CaptureArchive:
+    rng = random.Random(seed)
+    evidence = archive.evidence.model_copy(update={
+        "mapper_input": _permute_nested_mapping_keys(
+            archive.evidence.mapper_input, rng
+        ),
+        "document_observations": _permute_nested_mapping_keys(
+            archive.evidence.document_observations, rng
+        ),
+        "page_observations": _permute_nested_mapping_keys(
+            archive.evidence.page_observations, rng
+        ),
+        "asset_references": _permute_nested_mapping_keys(
+            archive.evidence.asset_references, rng
+        ),
+    })
+    return _rebuild_archive_with_evidence(archive, evidence)
+
+
+def _archive_with_repeated_text_projection(archive: CaptureArchive) -> CaptureArchive:
+    mapper_input = json.loads(json.dumps(archive.evidence.mapper_input))
+    page = mapper_input["pages"][0]
+    repeated_address = _address(
+        "span-0-0-1", "text_span", position=(0, 0, 1)
+    )
+    page["text_blocks"][0]["spans"].append({
+        "source_address": repeated_address,
+        "text": "source text",
+        "bounds": [0, 0, 20, 10],
+        "coordinate_space": "mupdf-top-left-y-down-unrotated",
+        "style": {},
+    })
+    page["source_elements"].append(repeated_address)
+
+    page_observations = json.loads(
+        json.dumps(archive.evidence.page_observations)
+    )
+    raw_spans = page_observations[0]["text_rawdict"]["blocks"][0]["lines"][0]["spans"]
+    raw_spans.append({
+        "text": "source text",
+        "chars": [{"c": "s"}, {"c": "o"}, {"c": "u"}, {"c": "r"}, {"c": "c"}, {"c": "e"}],
+    })
+    evidence = archive.evidence.model_copy(update={
+        "mapper_input": mapper_input,
+        "page_observations": tuple(page_observations),
+    })
+    return _rebuild_archive_with_evidence(archive, evidence)
+
+
 def test_source_address_identity_resolves_typed_record_and_retained_raw_text() -> None:
     archive = _archive()
     index = build_source_observation_index(archive)
@@ -364,18 +463,6 @@ def test_alias_locations_are_one_source_identity_not_duplicate_observations() ->
         loc.path for loc in block_entries[0].evidence_locations if loc.role == "reference"
     ) == "/pages/0/source_elements/0"
 
-@pytest.mark.parametrize(
-    ("mutation", "message"),
-    [
-        ("page_record", "page_number differs from physical position"),
-        ("text_block_address", "page scope differs from its owning record"),
-        ("text_span_address", "page scope differs from its owning record"),
-        ("native_page_number", "page_number differs from its owning scope"),
-        ("native_kind", "family differs from its typed record"),
-        ("source_element_alias", "source_elements alias does not belong"),
-        ("document_native_page_number", "page_number differs from its owning scope"),
-    ],
-)
 def test_source_index_uses_physical_page_number_when_earlier_page_failed() -> None:
     archive = _archive(asset_payload=None)
     mapper_input = json.loads(json.dumps(archive.evidence.mapper_input))
@@ -451,6 +538,18 @@ def test_source_index_uses_physical_page_number_when_earlier_page_failed() -> No
     ) == "observed"
 
 
+@pytest.mark.parametrize(
+    ("mutation", "message"),
+    [
+        ("page_record", "page_number differs from physical position"),
+        ("text_block_address", "page scope differs from its owning record"),
+        ("text_span_address", "page scope differs from its owning record"),
+        ("native_page_number", "page_number differs from its owning scope"),
+        ("native_kind", "family differs from its typed record"),
+        ("source_element_alias", "source_elements alias does not belong"),
+        ("document_native_page_number", "page_number differs from its owning scope"),
+    ],
+)
 def test_source_address_owner_scope_and_family_mismatches_fail_closed(
     mutation: str, message: str
 ) -> None:
@@ -477,6 +576,32 @@ def test_source_address_owner_scope_and_family_mismatches_fail_closed(
         build_source_observation_index(malformed_archive)
 
 
+def test_every_source_elements_alias_is_required_and_unique() -> None:
+    archive = _archive(asset_payload=None)
+    original_mapper_input = json.loads(json.dumps(archive.evidence.mapper_input))
+    aliases = original_mapper_input["pages"][0]["source_elements"]
+    assert len(aliases) >= 3
+
+    for alias_index in range(len(aliases)):
+        missing_input = json.loads(json.dumps(original_mapper_input))
+        del missing_input["pages"][0]["source_elements"][alias_index]
+        with pytest.raises(
+            ValueError,
+            match="page source_elements aliases must cover every typed non-page observation",
+        ):
+            build_source_observation_index(
+                _archive_with_mapper_input(archive, missing_input)
+            )
+
+        duplicate_input = json.loads(json.dumps(original_mapper_input))
+        duplicate = duplicate_input["pages"][0]["source_elements"][alias_index]
+        duplicate_input["pages"][0]["source_elements"].append(duplicate)
+        with pytest.raises(ValueError, match="duplicate source_elements alias"):
+            build_source_observation_index(
+                _archive_with_mapper_input(archive, duplicate_input)
+            )
+
+
 def test_conflicting_duplicate_stable_id_fails_closed() -> None:
     archive = _archive(conflicting_source_identity=True)
 
@@ -498,6 +623,48 @@ def test_asset_identity_is_archive_wide_while_resource_and_occurrence_remain_dis
     resolved = SourceObservationResolver().resolve_entry(archive, index, asset_entries[0])
     assert b"shared-image" in resolved
     assert {item.role for item in asset_entries[0].evidence_locations} == {"reference", "payload"}
+
+def test_shared_image_asset_preserves_one_resource_and_many_occurrences(tmp_path) -> None:
+    archive = _archive(image_occurrence_count=4)
+    reloaded = load_capture_archive(archive.write(tmp_path / "shared-image-family"))
+    index = build_source_observation_index(reloaded)
+    resolved = SourceObservationResolver().resolve_entries(reloaded, index)
+
+    resources = [
+        entry for entry in index.entries
+        if entry.source_address is not None
+        and entry.source_address.element_type == "image_resource"
+    ]
+    occurrences = [
+        entry for entry in index.entries
+        if entry.source_address is not None
+        and entry.source_address.element_type == "image_occurrence"
+    ]
+    assets = [entry for entry in index.entries if entry.reference_kind == "asset"]
+
+    assert len(resources) == 1
+    assert len(occurrences) == 4
+    assert len({entry.source_address.stable_id for entry in occurrences if entry.source_address}) == 4
+    assert len(assets) == 1
+    asset_digest = assets[0].asset_reference.sha256
+    resource_record = next(
+        value for value in resolved[resources[0].identity_key]
+        if isinstance(value, dict) and value.get("kind") == "image_resource"
+    )
+    assert resource_record["payload"]["asset_sha256"] == asset_digest
+    occurrence_records = [
+        next(
+            value for value in resolved[entry.identity_key]
+            if isinstance(value, dict) and value.get("kind") == "image_occurrence"
+        )
+        for entry in occurrences
+    ]
+    assert {
+        record["payload"]["asset_sha256"] for record in occurrence_records
+    } == {asset_digest}
+    assert reloaded.assets[0].reference.sha256 == asset_digest
+    assert reloaded.assets[0].payload in resolved[assets[0].identity_key]
+
 
 def test_nonempty_raw_facets_have_collection_identity_without_member_identity() -> None:
     archive = _archive(asset_payload=None)
@@ -550,6 +717,21 @@ def test_index_digest_is_stable_under_mapping_key_order() -> None:
     assert first.index_sha256 == second.index_sha256
     assert first.model_dump(mode="json") == second.model_dump(mode="json")
 
+def test_index_generation_is_invariant_under_generated_nested_mapping_permutations() -> None:
+    archive = _archive()
+    expected = build_source_observation_index(archive)
+    expected_evidence_digest = archive.manifest.evidence_sha256
+
+    for seed in range(64):
+        permuted_archive = _archive_with_permuted_mapping_keys(archive, seed)
+        actual = build_source_observation_index(permuted_archive)
+
+        assert permuted_archive.archive_id == archive.archive_id
+        assert permuted_archive.manifest.evidence_sha256 == expected_evidence_digest
+        assert actual.index_sha256 == expected.index_sha256
+        assert actual.model_dump(mode="json") == expected.model_dump(mode="json")
+
+
 def test_resolver_rejects_a_dangling_source_location() -> None:
     archive = _archive()
     index = build_source_observation_index(archive)
@@ -596,6 +778,76 @@ def test_profile_level_unsupported_facet_is_visible_without_page_rows() -> None:
     assert ocr.profile_policy == "unsupported"
     assert ocr.status == "unsupported"
 
+def test_capture_inventory_mapping_report_and_page_progress_remain_distinct() -> None:
+    archive = _archive_with_repeated_text_projection(_archive(asset_payload=None))
+    index = build_source_observation_index(archive)
+    mapper_input = ArchiveToMapperAdapter().to_mapper_input(archive)
+    mapped = PdfMapperPmpToCdMapper().map_document(mapper_input)
+
+    indexed_sources = {
+        entry.source_address.stable_id: entry
+        for entry in index.entries
+        if entry.source_address is not None
+    }
+    mapping_by_source = {
+        item.source_reference_id: item
+        for item in mapped.mapping_report.observations
+    }
+    assert set(mapping_by_source) == set(indexed_sources)
+
+    raw_block = archive.evidence.page_observations[0]["text_rawdict"]["blocks"][0]
+    raw_lines = raw_block["lines"]
+    raw_spans = [
+        span for line in raw_lines for span in line["spans"]
+    ]
+    assert len(raw_spans) == 2
+    assert all(span["chars"] for span in raw_spans)
+
+    text_span_ids = {
+        stable_id for stable_id, entry in indexed_sources.items()
+        if entry.family == "text_span"
+    }
+    assert text_span_ids == {"span-0-0-0", "span-0-0-1"}
+    assert indexed_sources["block-0"].family == "text_block"
+    assert not any(
+        entry.family in {"text_line", "text_character", "text_word"}
+        for entry in index.entries
+    )
+
+    page_progress_ids = {
+        item.source_id for item in mapped.document.page_element_inventory[0].elements
+    }
+    captured_page_aliases = {
+        SourceAddress.model_validate(item).stable_id
+        for item in archive.evidence.mapper_input["pages"][0]["source_elements"]
+    }
+    assert page_progress_ids == captured_page_aliases
+    assert page_progress_ids.issubset(set(indexed_sources))
+    assert "document-metadata" not in page_progress_ids
+
+    for stable_id in {"block-0", "span-0-0-0", "span-0-0-1"}:
+        mapping = mapping_by_source[stable_id]
+        assert mapping.disposition == "unsupported_by_mapping_contract"
+        assert mapping.canonical_target_ids == ()
+    page_mapping = mapping_by_source["page-1"]
+    metadata_mapping = mapping_by_source["document-metadata"]
+    assert page_mapping.disposition == "mapped"
+    assert len(page_mapping.canonical_target_ids) == 1
+    assert metadata_mapping.disposition == "mapped"
+    assert len(metadata_mapping.canonical_target_ids) == 1
+
+    # Raw collection and asset observations belong to the capture inventory,
+    # not to the mapper's source-to-CanonicalDocument fidelity report.
+    assert any(entry.reference_kind == "facet_collection" for entry in index.entries)
+    assert any(entry.reference_kind == "asset" for entry in build_source_observation_index(_archive()).entries)
+    assert all(
+        entry.reference_kind == "source_address"
+        for entry in index.entries
+        if entry.source_address is not None
+    )
+    assert mapped.document.nodes == []
+
+
 def test_index_builds_from_reloaded_sealed_archive(tmp_path) -> None:
     archive = _archive()
     archive_path = archive.write(tmp_path / "sealed-capture")
@@ -606,7 +858,28 @@ def test_index_builds_from_reloaded_sealed_archive(tmp_path) -> None:
     assert index.archive_id == reloaded.archive_id
     assert index.entries
     assert any(item.source_address is not None for item in index.entries)
-    SourceObservationResolver().verify_index(reloaded, index)
+    resolved = SourceObservationResolver().resolve_entries(reloaded, index)
+    assert set(resolved) == {entry.identity_key for entry in index.entries}
+    for entry in index.entries:
+        values = resolved[entry.identity_key]
+        assert values
+        if entry.reference_kind == "source_address":
+            typed_records = [
+                value for value in values
+                if isinstance(value, dict) and "source_address" in value
+            ]
+            assert len(typed_records) == 1
+            assert SourceAddress.model_validate(
+                typed_records[0]["source_address"]
+            ) == entry.source_address
+        elif entry.reference_kind == "asset":
+            assert entry.asset_reference is not None
+            assert entry.asset_reference.sha256 in {
+                asset.reference.sha256 for asset in reloaded.assets
+            }
+            assert reloaded.assets[0].payload in values
+        else:
+            assert isinstance(values[0], list) and values[0]
 
 def test_resolve_entries_resolves_complete_inventory_with_archive_evidence() -> None:
     archive = _archive()

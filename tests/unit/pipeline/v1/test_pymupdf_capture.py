@@ -437,6 +437,18 @@ def test_representative_18_page_pdf_preserves_page_and_source_observation_covera
     loaded = load_capture_archive(result.archive_path)
     mapper_input = ArchiveToMapperAdapter().to_mapper_input(loaded)
     mapped = PdfMapperPmpToCdMapper().map_document(mapper_input)
+    index = build_source_observation_index(loaded)
+    resolved = SourceObservationResolver().resolve_entries(loaded, index)
+    indexed_source_ids = {
+        entry.source_address.stable_id
+        for entry in index.entries
+        if entry.source_address is not None
+    }
+    assert indexed_source_ids == {
+        item.source_reference_id for item in mapped.mapping_report.observations
+    }
+    assert set(resolved) == {entry.identity_key for entry in index.entries}
+    assert all(resolved[entry.identity_key] for entry in index.entries)
 
     assert loaded.manifest.source_identity.sha256 == admitted.identity.sha256
     assert loaded.manifest.source_identity.size_bytes == admitted.identity.size_bytes
@@ -590,7 +602,24 @@ def test_real_pdf_capture_archive_builds_reverse_resolvable_source_index(
     monkeypatch.setattr(pymupdf, "open", reject_pdf_reopen)
     index = build_source_observation_index(loaded)
     resolver = SourceObservationResolver()
-    resolver.verify_index(loaded, index)
+    resolved = resolver.resolve_entries(loaded, index)
+    assert set(resolved) == {entry.identity_key for entry in index.entries}
+    for entry in index.entries:
+        values = resolved[entry.identity_key]
+        assert values
+        if entry.source_address is not None:
+            typed_records = [
+                value for value in values
+                if isinstance(value, dict) and "source_address" in value
+            ]
+            assert len(typed_records) == 1
+            assert SourceAddress.model_validate(
+                typed_records[0]["source_address"]
+            ) == entry.source_address
+        elif entry.asset_reference is not None:
+            assert any(isinstance(value, bytes) for value in values)
+        else:
+            assert isinstance(values[0], list) and values[0]
 
     mapper_input = loaded.evidence.mapper_input
     expected_addresses: dict[str, SourceAddress] = {}
