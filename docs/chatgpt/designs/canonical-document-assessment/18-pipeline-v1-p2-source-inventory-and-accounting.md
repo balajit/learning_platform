@@ -5,7 +5,7 @@
 
 > **Decision update — 2026-12-08:** P2 is implemented only in the new V1 pipeline. Existing inventory/completeness code is reference material, not code to copy or modify. Recreate only sound accounting ideas against V1 contracts. The objective is evidence-based certification that the canonical output represents captured source content without loss or malformed representation/data; uncertainty and unavailable capabilities must remain explicit rather than being counted as success. 
 
-**Status:** Detailed implementation design — gated on P0/P1  
+**Status:** P2 requirements inventory prepared; implementation not started  
 **Depends on:** Parts 14–17  
 **Existing owner:** `pipeline/document/completeness.py` and extraction evidence models
 
@@ -123,10 +123,109 @@ Build property-based tests for stable inventory generation, permutation invarian
 P2 exits when the authoritative observation inventory can be rebuilt from the immutable archive, family-specific terminal units and cardinality are documented, and the existing completeness path can report exact identity-level outcomes without creating a second archive or second report system.
 
 
-## 9. Mapper origins and transformation lineage in terminal accounting
+## 11. Mapper origins and transformation lineage in terminal accounting
 
 The source observation inventory is created from the sealed capture archive, independently of the mapper. Every canonical element created by the baseline mapper receives a deterministic origin identity and is linked by the mapping-fidelity report to its supporting observation(s). Subsequent stages may split one element into multiple outputs, merge multiple parents into one output, or further transform prior outputs. Each output carries complete ancestry; merge lineage is multi-parent and operation order is retained.
 
 Terminal accounting remains defined by the family-specific terminal unit, not by the number of canonical elements. A split may produce multiple canonical outputs while the source terminal unit still receives one terminal disposition referencing all outputs and the transformation that partitions it. A merge may produce one output supported by multiple source terminal units; each source unit retains its own single terminal disposition pointing to that shared derived output. This prevents both false loss and double counting.
 
 The structured lineage records are authoritative for reconciliation. Encoded composite IDs provide deterministic identity and ancestry compactness; they do not replace source inventory, terminal dispositions, or transformation records.
+
+
+## 12. Repository-grounded review and design constraints
+
+This review was performed against the P2 branch at the P1 baseline. The following are verified repository facts, not proposed implementation:
+
+- P1's authoritative input is the sealed `CaptureArchive`. Its `CaptureEvidence` currently stores `mapper_input`, document observations, page observations, asset references and document facet outcomes. The archive manifest stores source identity, profile/runtime identity, expected physical page count, one outcome per page and asset references.
+- `CaptureProfile` declares required, optional and unsupported facets. `FacetStatus` already distinguishes `observed`, `checked_absent`, `partial`, `capture_failed`, `unsupported`, `unavailable`, `not_applicable` and `not_checked`. P2 must reuse these semantics rather than introduce a competing coverage vocabulary.
+- Page-level raw observations are retained separately from the mapper projection input. The mapper adapter verifies the archive and supplies the exact stored mapper input; P2 must not reopen the PDF, invoke PyMuPDF, or reconstruct observations by re-extraction.
+- The baseline mapper already emits deterministic observation-to-canonical mapping dispositions and reverse lookup for observations in its declared mapping contract. That mapping-fidelity report is not the P2 observation index and must remain a distinct product.
+- `CanonicalDocument.page_element_inventory` is a construction-progress view of page source elements. It is not a capture-wide census, nor a terminal accounting report.
+- P1's manifest guarantees one page outcome per physical page, but this is not equivalent to one inventory row per captured observation or one terminal disposition per future family-specific accounting unit.
+- The legacy `pipeline/document/completeness.py` contains useful reference semantics, including fail-closed findings, source-atom flow validation, native-census reconciliation, page/facet coverage and asset/provenance checks. Per the 2026-12-08 decision, it is reference material only: do not import, copy wholesale, modify, or preserve its legacy types as V1 dependencies.
+
+The current P1 archive has enough separation to support an archive-derived index, but the exact observation families and stable source-reference rules must be audited against the actual capture payloads and pinned profile before family inventories are finalized. Do not infer a family solely from a proposed matrix row or a provider API name.
+
+### 12.1 Decisions required before implementation
+
+1. **Observation identity:** define the stable identity and scope for each actually captured observation family. Reuse existing source references/stable IDs where they exist. Where a capture observation lacks a source reference, identify the smallest deterministic identity derived from its archived coordinates and owning observation; do not silently synthesize identity from list position or worker completion order.
+2. **Observation granularity:** index authoritative captured observations, not every overlapping projection (for example block, line, span, character and word views) as independent terminal units. Retain parent/child or projection relationships only where the archived evidence and an approved family contract support them.
+3. **Binary assets:** distinguish content-addressed asset identity from page-level resource observations and page occurrences. One asset may be referenced by multiple resource observations and occurrences; these counts and identities must not be collapsed.
+4. **Page and document scope:** represent document-scoped observations without fabricating a page number. Page-scoped observations must resolve to a physical page index; printed labels are not page identity.
+5. **Coverage:** use the existing facet status vocabulary and preserve the declared profile scope. A family with no observations is only checked-absent when the relevant capability was actually checked; unsupported, unavailable, failed and not-checked are not absence.
+6. **Terminal-unit declarations:** define a terminal unit only when a reconciliation contract promises to account for it. Do not prematurely instantiate table-cell, notation-token, graphic-component or semantic text-atom inventories before the corresponding specialist has established the necessary source evidence and topology.
+7. **Disposition and lineage:** enforce exactly one terminal disposition per terminal unit. Its target set may be empty, singular or plural only as explicitly permitted by that family's policy. Splits and merges must retain complete parent lineage and stable operation/output identity; counts alone cannot prove reconciliation.
+8. **Certification boundary:** incomplete capture, unsupported capability or unaccounted terminal units must remain visible and must not be upgraded to successful representation. Certification is profile- and capability-relative; P2 does not claim that an unsupported family was captured.
+9. **Report ownership:** extend the V1 integrity/completeness path only after inspecting its actual V1 consumers. Do not create a parallel generic report hierarchy or arbitrary metadata dictionaries.
+
+### 12.2 Candidate family matrix — qualification required
+
+The family matrix in §5 is a hypothesis list, not proof that every family is captured by the current profile. Before implementing a family index, produce a capture-family audit mapping:
+
+- exact archive evidence location and shape;
+- profile facet/API that produces it;
+- source-reference type and uniqueness scope;
+- document/page/resource/occurrence scope;
+- capture outcome semantics;
+- whether it is an observation, a derived projection, or a future terminal unit;
+- the first consumer/reconciliation contract that requires it.
+
+Only families with archived evidence enter the authoritative observation index. Families that require specialist interpretation remain candidate terminal-unit declarations until their vertical slice defines a testable accounting contract. In particular, table slots/cells and notation/graphic semantic units are not to be fabricated during P2 merely because the matrix names them.
+
+### 12.3 Proposed file layout is non-binding
+
+The paths in §3 are initial design candidates, not approved mandatory module boundaries. Implementation must first identify the smallest coherent location within the existing `pipeline/v1/` packages and inspect the V1 integrity/report contracts and consumers. Add a new package only if a distinct responsibility and dependency boundary justify it. Avoid splitting a small cohesive implementation across multiple modules to match the proposed file list.
+
+## 13. P2 requirements inventory and completion ledger
+
+This is the authoritative P2 implementation inventory. Requirement provenance is explicit; review recommendations are not silently promoted to original requirements. All implementation criteria begin as `NOT_STARTED`. Status must change only with repository changes and the evidence required by `AGENTS.md`.
+
+| ID | Requirement and provenance | Atomic acceptance criteria | Required evidence | Status |
+|---|---|---|---|---|
+| P2-R01 | Build the capture observation inventory from immutable P1 evidence. **ORIGINAL_REQUIREMENT** (§1, §4) and **EXISTING_DECISION** (single sealed archive; no second extractor). | R01.1 Read and verify the sealed archive as the sole source. R01.2 Enumerate every in-scope archived observation in the families actually emitted by the selected profile. R01.3 Preserve the exact source reference and owning scope. R01.4 Include document-level observations, page-level observations and asset/resource/occurrence observations where archived. R01.5 Do not reopen the PDF or call provider extraction APIs. | Archive-to-index integration tests using real sealed archives; assertions against independently inspected fixture evidence; a guard proving no extraction/reopen path is used. | NOT_STARTED |
+| P2-R02 | Establish stable, resolvable observation identity. **DERIVED_REQUIREMENT** from identity-level reconciliation and §8. | R02.1 Define identity and uniqueness scope per captured family. R02.2 Resolve each index entry to its archived source evidence. R02.3 Reject duplicate identities within the declared scope. R02.4 Reject dangling/missing source references. R02.5 Keep document and page scope explicit; do not use printed labels or iteration order as identity. | Deterministic fixture tests for duplicate, missing and ambiguous refs; reverse resolution tests; multi-page identity collision tests. | NOT_STARTED |
+| P2-R03 | Make index generation reproducible. **ORIGINAL_REQUIREMENT** (§8). | R03.1 Same archive/profile yields the same canonical index representation and stable index identity. R03.2 Input enumeration/permutation does not change the result where source identity defines order. R03.3 Worker completion order and incidental dictionary/list order do not affect identities. | Repeat-build and permutation/property tests against fixed archives; stable serialized output assertions. | NOT_STARTED |
+| P2-R04 | Preserve observation versus projection versus terminal-unit distinctions. **ORIGINAL_REQUIREMENT** (§2) and **EXISTING_DECISION** (A mapping-fidelity and page-element inventory are separate views). | R04.1 Do not treat overlapping block/line/span/character/word projections as independent terminal units by default. R04.2 Keep capture inventory independent of mapping-fidelity report. R04.3 Keep `page_element_inventory` as construction progress only. R04.4 Do not infer a one-to-one observation-to-node relationship. | Tests with repeated/overlapping text projections and multiple observations mapping to one/many canonical elements; contract tests proving the three views remain distinct. | NOT_STARTED |
+| P2-R05 | Declare family-specific terminal accounting units and cardinality only where a reconciliation contract exists. **ORIGINAL_REQUIREMENT** (§2, §5–7). | R05.1 Audit exact captured families against profile and archive evidence. R05.2 For each implemented family, define scope, terminal-unit kind, source lineage and cardinality policy. R05.3 Keep unsupported/not-yet-specialized families out of the executable terminal inventory. R05.4 Explicitly distinguish image resource, resource observation and page occurrence. R05.5 Distinguish table slots/cells and semantic notation/graphic units only when their specialist contract establishes them. | Capture-family audit; family-specific contract tests; fixtures for shared image resources/multiple occurrences and any family actually enabled. | NOT_STARTED |
+| P2-R06 | Preserve profile-relative coverage semantics. **ORIGINAL_REQUIREMENT** (§6) and **EXISTING_DECISION** (P1 `FacetStatus`). | R06.1 Reuse P1's existing facet status vocabulary. R06.2 Distinguish observed, checked-absent, partial, capture-failed, unsupported, unavailable, not-applicable and not-checked. R06.3 Never infer absence from an empty collection when the capability was not checked or failed. R06.4 Preserve document/page scope and profile applicability. | Tests for every status and for empty-versus-absent, failed-versus-empty, unsupported-versus-absent distinctions. | NOT_STARTED |
+| P2-R07 | Assign exactly one terminal disposition per declared terminal unit. **ORIGINAL_REQUIREMENT** (§6–8). | R07.1 Reject missing dispositions. R07.2 Reject duplicate or contradictory dispositions. R07.3 Validate target cardinality against family policy, including explicit zero-target outcomes. R07.4 Keep exclusion, unsupported, failed, unresolved and not-applicable outcomes explicit. | Property-based uniqueness/cardinality tests; negative tests for missing, duplicate and contradictory dispositions. | NOT_STARTED |
+| P2-R08 | Preserve complete split/merge lineage through terminal accounting. **ORIGINAL_REQUIREMENT** (§6, §11). | R08.1 Split outputs have stable distinct identities and complete source ancestry. R08.2 Split ownership partitions the source unit without gaps/overlap unless a declared duplication operation permits it. R08.3 Merge outputs retain every contributing parent. R08.4 A source terminal unit still receives one disposition even when it references multiple targets. R08.5 Multiple source units may point to one merged target without collapsing their independent dispositions. | Split/join fixtures with independently known expected ownership; stable-ID tests; multi-parent merge lineage tests; invalid overlap/gap tests. | NOT_STARTED |
+| P2-R09 | Reconcile by identity and lineage and fail closed on integrity defects. **ORIGINAL_REQUIREMENT** (§8) and **DERIVED_REQUIREMENT** (certification must not conceal dropped evidence). | R09.1 Reconcile each terminal unit to its disposition and target set. R09.2 Detect unaccounted, contradictory, duplicate and dangling references. R09.3 Block the affected capability on integrity violations. R09.4 Do not use aggregate counts or semantic inventory totals as proof of identity-level reconciliation. R09.5 Keep partial/unsupported capability results visible rather than reporting whole-document success. | End-to-end reconciliation tests with known-good and intentionally corrupted inventories; findings and capability status assertions. | NOT_STARTED |
+| P2-R10 | Integrate with the existing V1 integrity/report path without a parallel report system. **ORIGINAL_REQUIREMENT** (§3, §7, §10) and **DERIVED_REQUIREMENT** (single source of truth). | R10.1 Inspect and reuse existing V1 report/validation contracts and actual consumers. R10.2 Extend only where required by P2 behavior. R10.3 Keep legacy `pipeline/document/` untouched and do not import legacy completeness types. R10.4 Avoid arbitrary `metadata: dict` ownership shortcuts. | Consumer trace; contract/schema tests; integration test through the actual V1 report consumer. | NOT_STARTED |
+| P2-R11 | Qualify behavior with meaningful tests. **ORIGINAL_REQUIREMENT** (§9) and **EXISTING_DECISION** (`AGENTS.md` §4.3). | R11.1 Property-test stable generation, permutation invariance, duplicate/missing refs, cardinality and disposition uniqueness. R11.2 Test the family cardinalities supported by actual captured fixtures. R11.3 Test failed page capture and partial/unsupported facets. R11.4 Test archive reload before indexing. R11.5 Assert observable inventory and reconciliation outcomes, not only model construction or helper calls. | Unit, contract, archive integration and end-to-end behavioral test results; exact commands and actual exit statuses recorded by the designated executor. | NOT_STARTED |
+| P2-R12 | Define bounded scope and explicit deferrals. **EXISTING_DECISION** (two-document architecture, P2 V1-only scope, design-evolution discipline) and **DERIVED_REQUIREMENT** (prevent speculative inventory expansion). | R12.1 Do not modify legacy pipeline. R12.2 Do not change P1 capture semantics absent a demonstrated P2 blocker and owner authorization. R12.3 Do not implement specialist semantic classification/reconstruction in P2. R12.4 Do not create terminal units for families not yet captured or contractually reconciled. R12.5 Record material deferrals with observable reconsideration triggers. | Changed-file review and scope ledger; explicit deferred-items list in this design. | NOT_STARTED |
+
+### 13.1 Dependency and execution order
+
+1. **Repository audit first:** complete the capture-family audit for P1 archive evidence, source refs, scopes and P1 facet semantics (P2-R01, R02, R05, R06).
+2. **Identity and inventory contract:** define the minimal stable observation-index representation and deterministic builder/validator (P2-R02, R03, R04).
+3. **Terminal contract:** declare only the family-specific terminal units justified by currently approved reconciliation behavior; specify cardinality and lineage (P2-R05, R07, R08).
+4. **Reconciliation/report integration:** connect identity-level outcomes to the existing V1 integrity/report consumer (P2-R09, R10).
+5. **Behavioral qualification:** test real archive reload → inventory → terminal accounting → reconciliation outcomes (P2-R11).
+6. **Scope reconciliation:** verify no legacy or speculative specialist work entered P2 (P2-R12).
+
+P2-R01/R02/R05/R06 are prerequisites for freezing the observation-index schema. P2-R07/R08 depend on family declarations. P2-R09/R10 depend on stable identity and terminal contracts. Tests should be added alongside each behavior, with the workflow suite completed before phase exit.
+
+### 13.2 Explicit deferrals and triggers
+
+| Deferred item | Why it is deferred | Reconsider when |
+|---|---|---|
+| Table cell-slot terminal inventory | P2 must not invent topology or cell ownership before a table specialist establishes it. | The table vertical slice defines accepted topology, merged/empty-slot semantics and text ownership. |
+| Notation token/expression inventory | Semantic grouping and alternatives belong to the notation specialist contract. | A notation vertical slice defines token identity, geometry and grouping/alternative semantics. |
+| Drawing/graphic component inventory | A drawing observation is not automatically a semantic component. | A graphics specialist demonstrates a concrete grouping/splitting contract. |
+| Page regions, reading order and cross-page semantic relationships | These are later specialist/document-context concerns; P1 explicitly leaves reading order not established. | The relevant P4/P5 slice defines observable region and relationship outcomes. |
+| OCR and image-only text atoms | OCR is explicitly out of scope. | A separately authorized OCR phase changes the scope. |
+| New persistence/report backend | No current P2 requirement demonstrates a need for a second report system. | Existing V1 report consumers cannot satisfy a demonstrated requirement and an owner-approved design establishes the boundary. |
+
+### 13.3 P2 phase exit gate
+
+P2 may be marked complete only when P2-R01 through P2-R11 are VERIFIED with repository and runtime evidence, and P2-R12 scope compliance is VERIFIED. A requirement may be DEFERRED or OUT_OF_SCOPE only through an explicit owner-approved decision; it must not be silently counted as complete.
+
+The phase report must distinguish:
+- inventory and terminal-unit contracts authored versus implemented;
+- unit/property/contract tests versus archive integration and end-to-end behavioral tests;
+- test execution by Luna versus tests merely authored or collected;
+- supported families versus families explicitly not captured, unsupported or deferred;
+- capability-level reconciliation success versus any broader document certification claim.
+
+**Current inventory status (requirements-preparation commit):** all P2-R01 through P2-R12 are `NOT_STARTED`. This commit establishes the requirements and evidence plan; it does not implement P2 behavior or qualify the phase.
