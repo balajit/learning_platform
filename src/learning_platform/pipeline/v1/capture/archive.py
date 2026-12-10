@@ -202,6 +202,7 @@ class CaptureArchive:
             os.rename(temporary, target)
             temporary = None
             _fsync_directory(parent)
+            return target
         except BaseException as exc:
             original_error = exc
             raise
