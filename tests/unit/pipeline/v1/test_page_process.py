@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import multiprocessing
+import os
+import signal
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -10,6 +12,7 @@ from threading import Event
 from typing import Any
 
 import pymupdf
+import pytest
 
 from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
 from learning_platform.pipeline.v1.admission.source_admission import AdmittedSource
@@ -186,6 +189,35 @@ def test_stop_process_terminates_and_reaps_worker() -> None:
     finally:
         if process.is_alive():
             _stop_process(process)
+        if process.pid is not None and not process.is_alive():
+            process.close()
+
+
+def _ignore_terminate_and_wait(ready: Any) -> None:
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    ready.set()
+    time.sleep(60)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="SIGTERM ignore/kill escalation is POSIX-specific")
+def test_stop_process_escalates_to_kill_and_reaps_worker() -> None:
+    context = multiprocessing.get_context("spawn")
+    ready = context.Event()
+    process = context.Process(
+        target=_ignore_terminate_and_wait,
+        args=(ready,),
+        name="test-page-worker-ignores-terminate",
+    )
+    process.start()
+    try:
+        assert ready.wait(timeout=5.0), "worker did not install its SIGTERM handler"
+        _stop_process(process)
+        assert not process.is_alive()
+        assert process.exitcode is not None
+    finally:
+        if process.is_alive():
+            process.kill()
+            process.join(timeout=2.0)
         if process.pid is not None and not process.is_alive():
             process.close()
 
