@@ -625,46 +625,53 @@ def test_asset_identity_is_archive_wide_while_resource_and_occurrence_remain_dis
     assert {item.role for item in asset_entries[0].evidence_locations} == {"reference", "payload"}
 
 def test_shared_image_asset_preserves_one_resource_and_many_occurrences(tmp_path) -> None:
-    archive = _archive(image_occurrence_count=4)
-    reloaded = load_capture_archive(archive.write(tmp_path / "shared-image-family"))
-    index = build_source_observation_index(reloaded)
-    resolved = SourceObservationResolver().resolve_entries(reloaded, index)
-
-    resources = [
-        entry for entry in index.entries
-        if entry.source_address is not None
-        and entry.source_address.element_type == "image_resource"
-    ]
-    occurrences = [
-        entry for entry in index.entries
-        if entry.source_address is not None
-        and entry.source_address.element_type == "image_occurrence"
-    ]
-    assets = [entry for entry in index.entries if entry.reference_kind == "asset"]
-
-    assert len(resources) == 1
-    assert len(occurrences) == 4
-    assert len({entry.source_address.stable_id for entry in occurrences if entry.source_address}) == 4
-    assert len(assets) == 1
-    assert assets[0].asset_reference is not None
-    asset_digest = assets[0].asset_reference.sha256
-    resource_record = next(
-        value for value in resolved[resources[0].identity_key]
-        if isinstance(value, dict) and value.get("kind") == "image_resource"
-    )
-    assert resource_record["payload"]["asset_sha256"] == asset_digest
-    occurrence_records = [
-        next(
-            value for value in resolved[entry.identity_key]
-            if isinstance(value, dict) and value.get("kind") == "image_occurrence"
+    for occurrence_count in (0, 1, 2, 4):
+        archive = _archive(image_occurrence_count=occurrence_count)
+        reloaded = load_capture_archive(
+            archive.write(tmp_path / f"shared-image-family-{occurrence_count}")
         )
-        for entry in occurrences
-    ]
-    assert {
-        record["payload"]["asset_sha256"] for record in occurrence_records
-    } == {asset_digest}
-    assert reloaded.assets[0].reference.sha256 == asset_digest
-    assert reloaded.assets[0].payload in resolved[assets[0].identity_key]
+        index = build_source_observation_index(reloaded)
+        resolved = SourceObservationResolver().resolve_entries(reloaded, index)
+
+        resources = [
+            entry for entry in index.entries
+            if entry.source_address is not None
+            and entry.source_address.element_type == "image_resource"
+        ]
+        occurrences = [
+            entry for entry in index.entries
+            if entry.source_address is not None
+            and entry.source_address.element_type == "image_occurrence"
+        ]
+        assets = [entry for entry in index.entries if entry.reference_kind == "asset"]
+
+        assert len(resources) == 1
+        assert len(occurrences) == occurrence_count
+        assert len({
+            entry.source_address.stable_id
+            for entry in occurrences
+            if entry.source_address is not None
+        }) == occurrence_count
+        assert len(assets) == 1
+        assert assets[0].asset_reference is not None
+        asset_digest = assets[0].asset_reference.sha256
+        resource_record = next(
+            value for value in resolved[resources[0].identity_key]
+            if isinstance(value, dict) and value.get("kind") == "image_resource"
+        )
+        assert resource_record["payload"]["asset_sha256"] == asset_digest
+        occurrence_records = [
+            next(
+                value for value in resolved[entry.identity_key]
+                if isinstance(value, dict) and value.get("kind") == "image_occurrence"
+            )
+            for entry in occurrences
+        ]
+        assert {
+            record["payload"]["asset_sha256"] for record in occurrence_records
+        } == ({asset_digest} if occurrence_count else set())
+        assert reloaded.assets[0].reference.sha256 == asset_digest
+        assert reloaded.assets[0].payload in resolved[assets[0].identity_key]
 
 
 def test_nonempty_raw_facets_have_collection_identity_without_member_identity() -> None:
