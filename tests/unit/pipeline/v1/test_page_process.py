@@ -5,6 +5,7 @@ from __future__ import annotations
 import multiprocessing
 import os
 import signal
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -24,9 +25,11 @@ from learning_platform.pipeline.v1.capture.contracts import (
     PageWorkItem,
 )
 from learning_platform.pipeline.v1.capture.pymupdf import page_process
+from learning_platform.pipeline.v1.capture.pymupdf.document_session import (
+    capture_document_isolated,
+)
 from learning_platform.pipeline.v1.capture.pymupdf.page_process import (
     ProcessTreeRssMonitor,
-    _receive_worker_payload,
     _stop_process,
     capture_page_isolated,
 )
@@ -97,114 +100,6 @@ def test_successful_page_capture_reaps_worker(tmp_path) -> None:
         child for child in multiprocessing.active_children()
         if child.name.startswith("pymupdf-page-")
     ]
-
-
-def _crash_without_sending(connection: Any) -> None:
-    import os
-
-    os._exit(17)
-
-
-def test_abrupt_worker_exit_is_reported_as_a_crash() -> None:
-    context = multiprocessing.get_context("spawn")
-    receive, send = context.Pipe(duplex=False)
-    process = context.Process(target=_crash_without_sending, args=(send,))
-    process.start()
-    send.close()
-    try:
-        payload, error, reason = _receive_worker_payload(
-            receive,
-            max_result_bytes=1024,
-            deadline_ns=time.monotonic_ns() + 1_000_000_000,
-        )
-        process.join(timeout=2.0)
-        exit_code = process.exitcode
-    finally:
-        receive.close()
-        if process.is_alive():
-            _stop_process(process)
-        if process.pid is not None and not process.is_alive():
-            process.close()
-
-    assert payload is None
-    assert error == "page_worker_crashed"
-    assert exit_code == 17
-    assert "closed its result pipe" in (reason or "")
-
-
-def test_worker_pipe_reports_eof_as_a_crashed_worker() -> None:
-    context = multiprocessing.get_context("spawn")
-    receive, send = context.Pipe(duplex=False)
-    send.close()
-    try:
-        payload, error, reason = _receive_worker_payload(
-            receive,
-            max_result_bytes=1024,
-            deadline_ns=time.monotonic_ns() + 1_000_000_000,
-        )
-    finally:
-        receive.close()
-
-    assert payload is None
-    assert error == "page_worker_crashed"
-    assert "closed its result pipe" in (reason or "")
-
-
-def test_worker_pipe_rejects_malformed_completion_envelope() -> None:
-    context = multiprocessing.get_context("spawn")
-    receive, send = context.Pipe(duplex=False)
-    send.send_bytes(b"not-a-timestamp")
-    send.close()
-    try:
-        payload, error, reason = _receive_worker_payload(
-            receive,
-            max_result_bytes=1024,
-            deadline_ns=time.monotonic_ns() + 1_000_000_000,
-        )
-    finally:
-        receive.close()
-
-    assert payload is None
-    assert error == "invalid_page_worker_result"
-    assert "malformed completion envelope" in (reason or "")
-
-
-def test_worker_pipe_rejects_result_larger_than_transfer_budget() -> None:
-    context = multiprocessing.get_context("spawn")
-    receive, send = context.Pipe(duplex=False)
-    send.send_bytes(b"1234567890\n" + b"x" * 128)
-    send.close()
-    try:
-        payload, error, reason = _receive_worker_payload(
-            receive,
-            max_result_bytes=32,
-            deadline_ns=time.monotonic_ns() + 1_000_000_000,
-        )
-    finally:
-        receive.close()
-
-    assert payload is None
-    assert error == "temp_storage_limit_exceeded"
-    assert "32 bytes" in (reason or "")
-
-
-def test_worker_pipe_rejects_completion_after_page_deadline() -> None:
-    context = multiprocessing.get_context("spawn")
-    receive, send = context.Pipe(duplex=False)
-    send.send_bytes(str(time.monotonic_ns() + 10_000_000).encode() + b"\nresult")
-    send.close()
-    try:
-        payload, error, reason = _receive_worker_payload(
-            receive,
-            max_result_bytes=1024,
-            deadline_ns=time.monotonic_ns(),
-        )
-    finally:
-        receive.close()
-
-    assert payload is None
-    assert error == "page_time_limit_exceeded"
-    assert "completed after" in (reason or "")
 
 
 def test_stop_process_terminates_and_reaps_worker() -> None:
@@ -387,4 +282,48 @@ def test_active_cancellation_terminates_and_reaps_page_worker(tmp_path) -> None:
     assert not [
         child for child in multiprocessing.active_children()
         if child.name.startswith("pymupdf-page-")
+    ]
+
+
+def test_page_worker_result_handoff_is_file_backed_and_bounded(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    admitted, profile, work_item = _prepare_page(tmp_path)
+    result = capture_page_isolated(admitted.path, work_item, profile, max_result_bytes=32)
+    assert result.outcome.status == "failed"
+    assert "temp_storage_limit_exceeded" in (result.outcome.reason or "")
+    assert not list(tmp_path.glob("pymupdf-page-result-*"))
+    assert not [
+        child for child in multiprocessing.active_children()
+        if child.name.startswith("pymupdf-page-")
+    ]
+    assert not [
+        child for child in multiprocessing.active_children()
+        if child.name == "pymupdf-document-capture"
+    ]
+
+
+def test_document_open_and_facts_run_in_isolated_worker(tmp_path) -> None:
+    admitted, profile, _ = _prepare_page(tmp_path)
+    result = capture_document_isolated(admitted, profile)
+    assert result.page_count == 1
+    assert result.document_id == f"sha256:{admitted.identity.sha256}"
+    assert result.observations["metadata"] is not None
+    assert any(item.kind == "document_metadata" for item in result.native_objects)
+    assert not [
+        child for child in multiprocessing.active_children()
+        if child.name == "pymupdf-document-capture"
+    ]
+
+
+def test_document_open_deadline_is_enforced_in_worker(tmp_path) -> None:
+    admitted, profile, _ = _prepare_page(tmp_path)
+    limits = profile.limits.model_copy(update={"max_page_seconds": 1e-9})
+    constrained_profile = profile.model_copy(update={"limits": limits})
+    with pytest.raises(TimeoutError, match="document capture exceeded"):
+        capture_document_isolated(admitted, constrained_profile)
+    assert not [
+        child for child in multiprocessing.active_children()
+        if child.name == "pymupdf-document-capture"
     ]

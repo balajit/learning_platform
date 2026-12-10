@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import os
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -195,3 +197,60 @@ def test_archive_rejects_asset_path_traversal() -> None:
             relative_path=f"assets/../{digest}",
             byte_size=1,
         )
+
+def test_archive_lock_is_removed_when_temporary_directory_creation_fails(tmp_path, monkeypatch) -> None:
+    import learning_platform.pipeline.v1.capture.archive as archive_module
+
+    archive = _archive()
+    destination = tmp_path / "capture"
+    real_mkdtemp = archive_module.tempfile.mkdtemp
+
+    def fail_mkdtemp(*args, **kwargs):
+        raise OSError("simulated temp directory creation failure")
+
+    monkeypatch.setattr(archive_module.tempfile, "mkdtemp", fail_mkdtemp)
+    with pytest.raises(OSError, match="simulated temp directory"):
+        archive.write(destination)
+
+    lock = tmp_path / ".capture.lock"
+    assert not lock.exists()
+    assert not destination.exists()
+    monkeypatch.setattr(archive_module.tempfile, "mkdtemp", real_mkdtemp)
+
+
+def test_archive_reports_rollback_failure_instead_of_suppressing_it(tmp_path, monkeypatch) -> None:
+    import learning_platform.pipeline.v1.capture.archive as archive_module
+
+    archive = _archive()
+    destination = tmp_path / "capture"
+    real_write_file = archive_module._write_file
+    real_rmtree = archive_module.shutil.rmtree
+
+    def fail_evidence_write(path, payload):
+        if path.name == "evidence.json":
+            raise OSError("simulated evidence write failure")
+        return real_write_file(path, payload)
+
+    def fail_cleanup(path, *args, **kwargs):
+        raise OSError("simulated rollback failure")
+
+    monkeypatch.setattr(archive_module, "_write_file", fail_evidence_write)
+    monkeypatch.setattr(archive_module.shutil, "rmtree", fail_cleanup)
+    with pytest.raises(RuntimeError, match="archive rollback incomplete"):
+        archive.write(destination)
+
+    assert not destination.exists()
+    assert not (tmp_path / ".capture.lock").exists()
+    assert list(tmp_path.glob(".capture-*"))
+    # Explicitly remove the deliberately stranded fixture so the test leaves no debris.
+    monkeypatch.setattr(archive_module.shutil, "rmtree", real_rmtree)
+    for path in tmp_path.glob(".capture-*"):
+        if path.is_dir():
+            for root, directories, files in os.walk(path):
+                os.chmod(root, 0o700)
+                for filename in files:
+                    os.chmod(Path(root) / filename, 0o600)
+            real_rmtree(path)
+    (tmp_path / ".capture.lock").unlink(missing_ok=True)
+
+

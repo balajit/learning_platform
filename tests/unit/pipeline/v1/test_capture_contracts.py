@@ -6,6 +6,10 @@ import pytest
 from pydantic import ValidationError
 
 from learning_platform.pipeline.v1.admission import ProcessingLimits, SourceIdentity
+from learning_platform.pipeline.v1.admission.source_admission import (
+    SourceAdmissionError,
+    admit_source,
+)
 from learning_platform.pipeline.v1.capture.contracts import (
     CaptureProfile,
     PageCaptureResult,
@@ -113,3 +117,38 @@ def test_page_result_rejects_provider_failure_as_successful_observation() -> Non
             work_item=work,
             outcome={"page_index": 0, "status": "captured"},
         )
+
+
+def test_bytes_like_source_is_rejected_before_admission_copy(tmp_path) -> None:
+    limits = _limits().model_copy(update={"max_source_bytes": 8})
+    oversized = bytearray(b"x" * 9)
+    with pytest.raises(SourceAdmissionError, match="max_source_bytes"):
+        admit_source(oversized, staging_directory=tmp_path / "staging", limits=limits)
+    assert not list((tmp_path / "staging").glob("*.source"))
+    assert not list((tmp_path / "staging").glob(".source-admission-*"))
+
+
+def test_memoryview_admission_uses_nbytes(tmp_path) -> None:
+    limits = _limits().model_copy(update={"max_source_bytes": 8})
+    backing = bytearray(b"x" * 12)
+    oversized_view = memoryview(backing)[::2]
+    assert oversized_view.nbytes == 6
+    admitted = admit_source(
+        oversized_view,
+        staging_directory=tmp_path / "staging",
+        limits=limits,
+    )
+    assert admitted.identity.size_bytes == 6
+
+
+def test_oversized_memoryview_is_rejected_before_copy(tmp_path) -> None:
+    limits = _limits().model_copy(update={"max_source_bytes": 8})
+    backing = bytearray(b"x" * 12)
+    oversized_view = memoryview(backing)
+    with pytest.raises(SourceAdmissionError, match="max_source_bytes"):
+        admit_source(
+            oversized_view,
+            staging_directory=tmp_path / "staging",
+            limits=limits,
+        )
+    assert not list((tmp_path / "staging").glob(".source-admission-*"))

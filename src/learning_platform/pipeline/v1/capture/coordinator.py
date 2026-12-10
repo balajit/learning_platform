@@ -21,7 +21,7 @@ from learning_platform.pipeline.v1.capture.contracts import (
     build_page_work_items,
 )
 from learning_platform.pipeline.v1.capture.merge import merge_page_results
-from learning_platform.pipeline.v1.capture.pymupdf.document_session import PyMuPDFDocumentSession
+from learning_platform.pipeline.v1.capture.pymupdf.document_session import capture_document_isolated
 from learning_platform.pipeline.v1.capture.pymupdf.page_process import (
     ProcessTreeRssMonitor,
     capture_page_isolated,
@@ -80,11 +80,18 @@ def _capture_pdf_to_archive_impl(
         python_version=runtime.python_version,
         configuration=profile.model_dump(mode="json"),
     )
-    with PyMuPDFDocumentSession(source, profile) as session:
-        page_count = session.page_count
-        document_id = session.document_id
-        source_name = session.source_name
-        document_facts, document_native_objects, document_facets = session.capture_document_facts()
+    document_capture = capture_document_isolated(
+        source,
+        profile,
+        cancellation=cancellation,
+        max_result_bytes=profile.limits.max_temp_storage_bytes,
+    )
+    page_count = document_capture.page_count
+    document_id = document_capture.document_id
+    source_name = document_capture.source_name
+    document_facts = document_capture.observations
+    document_native_objects = document_capture.native_objects
+    document_facets = document_capture.facets
 
     work_items = build_page_work_items(
         capture_identity=capture_identity,

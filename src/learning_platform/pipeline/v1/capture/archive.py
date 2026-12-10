@@ -171,9 +171,13 @@ class CaptureArchive:
         except FileExistsError as exc:
             raise FileExistsError(f"archive publication is already in progress: {target}") from exc
 
-        temporary = Path(tempfile.mkdtemp(prefix=f".{target.name}-", dir=parent))
+        temporary: Path | None = None
+        original_error: BaseException | None = None
         try:
+            # mkdtemp is inside the transaction: failure must release the lock.
+            temporary = Path(tempfile.mkdtemp(prefix=f".{target.name}-", dir=parent))
             with os.fdopen(lock_fd, "w", encoding="utf-8") as lock_stream:
+                lock_fd = -1
                 lock_stream.write(self.manifest_id)
                 lock_stream.flush()
                 os.fsync(lock_stream.fileno())
@@ -192,13 +196,44 @@ class CaptureArchive:
             _fsync_directory(temporary / "assets")
             _fsync_directory(temporary)
             os.rename(temporary, target)
+            temporary = None
             _fsync_directory(parent)
-        except Exception:
-            shutil.rmtree(temporary, ignore_errors=True)
+        except BaseException as exc:
+            original_error = exc
             raise
         finally:
-            lock_path.unlink(missing_ok=True)
-        return target
+            cleanup_errors: list[OSError] = []
+            if lock_fd >= 0:
+                try:
+                    os.close(lock_fd)
+                except OSError as exc:
+                    cleanup_errors.append(exc)
+            if temporary is not None and temporary.exists():
+                try:
+                    # Files/directories may already be read-only.
+                    for root, directories, files in os.walk(
+                        temporary,
+                        onerror=lambda error: (_ for _ in ()).throw(error),
+                    ):
+                        os.chmod(root, 0o700)
+                        for filename in files:
+                            os.chmod(Path(root) / filename, 0o600)
+                    shutil.rmtree(temporary)
+                except OSError as exc:
+                    cleanup_errors.append(exc)
+            try:
+                lock_path.unlink(missing_ok=True)
+            except OSError as exc:
+                cleanup_errors.append(exc)
+            if cleanup_errors:
+                detail = "; ".join(str(error) for error in cleanup_errors)
+                if original_error is not None:
+                    raise RuntimeError(
+                        "archive rollback incomplete after "
+                        f"{type(original_error).__name__}: {detail}"
+                    ) from original_error
+                raise RuntimeError(f"archive cleanup failed: {detail}") from cleanup_errors[0]
+
 
 
 def build_capture_archive(

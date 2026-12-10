@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import os
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import pymupdf
 
 from learning_platform.models.v1.document import NativeObjectRecord, SourceAddress
 from learning_platform.pipeline.v1.admission.source_admission import AdmittedSource
+from learning_platform.pipeline.v1.admission.source_identity import SourceIdentity
 from learning_platform.pipeline.v1.capture.contracts import (
     CapturedFacetOutcome,
     CaptureProfile,
@@ -141,3 +145,189 @@ class PyMuPDFDocumentSession:
         if self._document is not None:
             self._document.close()
             self._document = None
+
+
+@dataclass(frozen=True, slots=True)
+class IsolatedDocumentCapture:
+    """Serializable document facts captured by a disposable native-provider worker."""
+
+    page_count: int
+    document_id: str
+    source_name: str
+    observations: dict[str, Any]
+    native_objects: tuple[NativeObjectRecord, ...]
+    facets: tuple[CapturedFacetOutcome, ...]
+
+
+def _capture_document_child(
+    source_path: str,
+    source_identity_json: str,
+    profile_json: str,
+    result_path: str,
+    max_result_bytes: int,
+) -> None:
+    import json
+    import os
+    import time
+
+    profile = CaptureProfile.model_validate_json(profile_json)
+    source = AdmittedSource(
+        path=Path(source_path),
+        identity=SourceIdentity.model_validate_json(source_identity_json),
+    )
+    with PyMuPDFDocumentSession(source, profile) as session:
+        payload = {
+            "page_count": session.page_count,
+            "document_id": session.document_id,
+            "source_name": session.source_name,
+            "observations": None,
+            "native_objects": None,
+            "facets": None,
+        }
+        observations, native_objects, facets = session.capture_document_facts()
+        payload["observations"] = observations
+        payload["native_objects"] = [
+            item.model_dump(mode="json") for item in native_objects
+        ]
+        payload["facets"] = [item.model_dump(mode="json") for item in facets]
+
+    destination = Path(result_path)
+    partial = destination.with_suffix(".partial")
+    complete = destination.with_suffix(".complete")
+    oversized = destination.with_suffix(".oversized")
+    encoder = json.JSONEncoder(ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    written = 0
+    with partial.open("xb") as stream:
+        for chunk in encoder.iterencode(payload):
+            for offset in range(0, len(chunk), 16_384):
+                encoded = chunk[offset : offset + 16_384].encode("utf-8")
+                written += len(encoded)
+                if written > max_result_bytes:
+                    stream.close()
+                    partial.unlink(missing_ok=True)
+                    oversized.touch(exist_ok=False)
+                    return
+                stream.write(encoded)
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(partial, destination)
+    completion_tmp = complete.with_suffix(".complete.partial")
+    with completion_tmp.open("x", encoding="ascii") as stream:
+        stream.write(str(time.monotonic_ns()))
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(completion_tmp, complete)
+
+
+def capture_document_isolated(
+    source: AdmittedSource,
+    profile: CaptureProfile,
+    *,
+    cancellation: Any = None,
+    max_result_bytes: int | None = None,
+) -> IsolatedDocumentCapture:
+    """Open PDF and capture document-level facts in a killable worker process."""
+    import json
+    import multiprocessing
+    import tempfile
+    import time
+
+    import psutil
+
+    from learning_platform.pipeline.v1.capture.pymupdf.page_process import (
+        _memory_snapshot,
+        _stop_process,
+    )
+
+    limit = (
+        profile.limits.max_temp_storage_bytes
+        if max_result_bytes is None else max_result_bytes
+    )
+    if limit <= 0:
+        raise ValueError("no temporary-storage budget remains for document observations")
+    directory = tempfile.TemporaryDirectory(prefix="pymupdf-document-result-")
+    result_path = Path(directory.name) / "document.json"
+    complete_path = result_path.with_suffix(".complete")
+    oversized_path = result_path.with_suffix(".oversized")
+    process = multiprocessing.get_context("spawn").Process(
+        target=_capture_document_child,
+        args=(
+            str(source.path),
+            source.identity.model_dump_json(),
+            profile.model_dump_json(),
+            str(result_path),
+            limit,
+        ),
+        name="pymupdf-document-capture",
+    )
+    deadline_ns = time.monotonic_ns() + int(
+        profile.limits.max_page_seconds * 1_000_000_000
+    )
+    try:
+        process.start()
+    except Exception:
+        directory.cleanup()
+        raise
+
+    parent = psutil.Process(os.getpid())
+    try:
+        while True:
+            if cancellation is not None and cancellation.is_set():
+                _stop_process(process)
+                raise RuntimeError("document_capture_cancelled")
+            if process.is_alive():
+                try:
+                    _, _, worker_rss = _memory_snapshot(parent, process.pid)
+                except psutil.Error as exc:
+                    _stop_process(process)
+                    raise RuntimeError(
+                        f"document_resource_monitor_failed: {type(exc).__name__}"
+                    ) from exc
+                if worker_rss > profile.limits.max_worker_rss_bytes:
+                    _stop_process(process)
+                    raise RuntimeError("document_worker_rss_limit_exceeded")
+            if oversized_path.exists():
+                _stop_process(process)
+                raise ValueError("document observations exceed max_temp_storage_bytes")
+            if complete_path.exists() and result_path.is_file():
+                process.join(timeout=0.5)
+                if process.is_alive():
+                    _stop_process(process)
+                    raise RuntimeError("document worker published result but did not exit")
+                if process.exitcode != 0:
+                    raise RuntimeError(
+                        f"document worker exited abnormally (exit={process.exitcode})"
+                    )
+                if int(complete_path.read_text(encoding="ascii")) > deadline_ns:
+                    raise TimeoutError("document capture exceeded max_page_seconds")
+                if result_path.stat().st_size > limit:
+                    raise ValueError("document observations exceed max_temp_storage_bytes")
+                payload = json.loads(result_path.read_text(encoding="utf-8"))
+                return IsolatedDocumentCapture(
+                    page_count=payload["page_count"],
+                    document_id=payload["document_id"],
+                    source_name=payload["source_name"],
+                    observations=payload["observations"],
+                    native_objects=tuple(
+                        NativeObjectRecord.model_validate(item)
+                        for item in payload["native_objects"]
+                    ),
+                    facets=tuple(
+                        CapturedFacetOutcome.model_validate(item)
+                        for item in payload["facets"]
+                    ),
+                )
+            if not process.is_alive():
+                raise RuntimeError(
+                    f"document worker exited without result (exit={process.exitcode})"
+                )
+            if time.monotonic_ns() >= deadline_ns:
+                _stop_process(process)
+                raise TimeoutError("document capture exceeded max_page_seconds")
+            time.sleep(0.02)
+    finally:
+        if process.is_alive():
+            _stop_process(process)
+        if process.pid is not None and not process.is_alive():
+            process.close()
+        directory.cleanup()

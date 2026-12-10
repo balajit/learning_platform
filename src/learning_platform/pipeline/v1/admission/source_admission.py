@@ -30,7 +30,9 @@ class AdmittedSource:
     identity: SourceIdentity
 
 
-def _source_chunks(source: SourceInput) -> tuple[str | None, Iterator[bytes]]:
+def _source_chunks(
+    source: SourceInput, *, max_source_bytes: int
+) -> tuple[str | None, Iterator[bytes]]:
     if isinstance(source, (str, os.PathLike)):
         path = Path(source)
         if not path.is_file():
@@ -46,6 +48,11 @@ def _source_chunks(source: SourceInput) -> tuple[str | None, Iterator[bytes]]:
 
         return path.name, read_file()
     if isinstance(source, (bytes, bytearray, memoryview)):
+        observed_size = source.nbytes if isinstance(source, memoryview) else len(source)
+        if observed_size > max_source_bytes:
+            raise SourceAdmissionError(
+                f"source exceeds max_source_bytes ({max_source_bytes})"
+            )
         payload = bytes(source)
 
         def read_bytes() -> Iterator[bytes]:
@@ -109,7 +116,9 @@ def admit_source(
             "staging_directory must be private (no group or other permissions)"
         )
 
-    original_filename, chunks = _source_chunks(source)
+    original_filename, chunks = _source_chunks(
+        source, max_source_bytes=limits.max_source_bytes
+    )
     descriptor, temporary_name = tempfile.mkstemp(prefix=".source-admission-", dir=directory)
     temporary = Path(temporary_name)
     digest = hashlib.sha256()
