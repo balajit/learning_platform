@@ -210,6 +210,24 @@ class SourceObservationResolver:
             raise ValueError("source observation entry does not belong to the supplied index")
         return self._resolve_entry_verified(archive, entry)
 
+    def resolve_entries(
+        self, archive: CaptureArchive, index: SourceObservationIndex
+    ) -> dict[tuple[str, ...], tuple[Any, ...]]:
+        """Resolve the complete index after one archive-bound integrity verification.
+
+        Prefer this operation when a consumer needs multiple observations: calling
+        resolve_entry repeatedly would rebuild and verify the complete index for
+        every entry.
+        """
+        self.verify_index(archive, index)
+        assets_by_path = _archive_assets_by_path(archive)
+        return {
+            entry.identity_key: self._resolve_entry_verified(
+                archive, entry, assets_by_path
+            )
+            for entry in index.entries
+        }
+
     def _resolve_entry_verified(
         self,
         archive: CaptureArchive,

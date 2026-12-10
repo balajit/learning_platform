@@ -533,6 +533,41 @@ def test_index_builds_from_reloaded_sealed_archive(tmp_path) -> None:
     assert any(item.source_address is not None for item in index.entries)
     SourceObservationResolver().verify_index(reloaded, index)
 
+def test_resolve_entries_resolves_complete_inventory_with_archive_evidence() -> None:
+    archive = _archive()
+    index = build_source_observation_index(archive)
+
+    resolved = SourceObservationResolver().resolve_entries(archive, index)
+
+    assert set(resolved) == {entry.identity_key for entry in index.entries}
+    metadata_entry = next(
+        entry for entry in index.entries
+        if entry.source_address is not None
+        and entry.source_address.element_type == "document_metadata"
+    )
+    metadata_values = resolved[metadata_entry.identity_key]
+    assert {} in metadata_values
+    assert any(
+        isinstance(value, dict)
+        and value.get("kind") == "document_metadata"
+        and value.get("payload") == {}
+        for value in metadata_values
+    )
+    asset_entry = next(
+        entry for entry in index.entries if entry.reference_kind == "asset"
+    )
+    assert archive.assets[0].payload in resolved[asset_entry.identity_key]
+    span_entry = next(
+        entry for entry in index.entries
+        if entry.source_address is not None
+        and entry.source_address.element_type == "text_span"
+    )
+    assert any(
+        isinstance(value, dict) and value.get("text") == "source text"
+        for value in resolved[span_entry.identity_key]
+    )
+
+
 def test_document_metadata_source_resolves_its_raw_document_fact_alias() -> None:
     archive = _archive(asset_payload=None)
     index = build_source_observation_index(archive)
