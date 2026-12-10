@@ -50,6 +50,8 @@ def _prepare_page(tmp_path: Path) -> tuple[AdmittedSource, CaptureProfile, PageW
     document.save(source)
     document.close()
 
+    # Aggregate RSS includes the pytest coordinator and all descendants.
+    # Keep normal capture tests independent of the CI runner's test-process baseline.
     limits = ProcessingLimits(
         max_source_bytes=5_000_000,
         max_pages=2,
@@ -63,7 +65,7 @@ def _prepare_page(tmp_path: Path) -> tuple[AdmittedSource, CaptureProfile, PageW
         max_worker_rss_bytes=512_000_000,
         max_document_seconds=60.0,
         max_document_worker_rss_bytes=512_000_000,
-        max_total_rss_bytes=1_000_000_000,
+        max_total_rss_bytes=4_000_000_000,
         max_workers=1,
         max_queue_depth=1,
         max_temp_storage_bytes=10_000_000,
@@ -193,13 +195,15 @@ def test_one_page_failure_does_not_prevent_later_page_capture(tmp_path, monkeypa
     document.new_page(width=300, height=400).insert_text((30, 40), "second page succeeds")
     document.save(source)
     document.close()
+    # Same process-tree budget rationale as _prepare_page: this is a test-runner
+    # aggregate ceiling, not a worker-memory limit.
     limits = ProcessingLimits(
         max_source_bytes=5_000_000, max_pages=2, max_text_bytes=100_000,
         max_drawings_per_page=10_000, max_image_bytes=2_000_000,
         max_image_width=4000, max_image_height=4000, max_image_pixels=8_000_000,
         max_page_seconds=30.0, max_worker_rss_bytes=512_000_000,
         max_document_seconds=60.0, max_document_worker_rss_bytes=512_000_000,
-        max_total_rss_bytes=1_000_000_000, max_workers=1, max_queue_depth=1,
+        max_total_rss_bytes=4_000_000_000, max_workers=1, max_queue_depth=1,
         max_temp_storage_bytes=10_000_000, max_retries=0, page_chunk_size=1,
     )
     admitted = admit_source(source, staging_directory=tmp_path / "private-source", limits=limits)

@@ -29,6 +29,7 @@ from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import PdfMa
 
 
 def _limits(**overrides: object) -> ProcessingLimits:
+    # Aggregate RSS includes pytest and its descendants; leave CI-runner headroom.
     values: dict[str, object] = {
         "max_source_bytes": 5_000_000,
         "max_pages": 10,
@@ -42,7 +43,7 @@ def _limits(**overrides: object) -> ProcessingLimits:
         "max_worker_rss_bytes": 512_000_000,
         "max_document_seconds": 60.0,
         "max_document_worker_rss_bytes": 1_000_000_000,
-        "max_total_rss_bytes": 1_000_000_000,
+        "max_total_rss_bytes": 4_000_000_000,
         "max_workers": 1,
         "max_queue_depth": 1,
         "max_temp_storage_bytes": 10_000_000,
