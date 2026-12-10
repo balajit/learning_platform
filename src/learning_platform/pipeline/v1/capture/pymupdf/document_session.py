@@ -166,6 +166,7 @@ def _capture_document_child(
     result_path: str,
     max_result_bytes: int,
 ) -> None:
+    import json
     import os
     import time
 
@@ -173,24 +174,40 @@ def _capture_document_child(
         _iter_json_chunks,
     )
 
-    profile = CaptureProfile.model_validate_json(profile_json)
-    source = AdmittedSource(
-        path=Path(source_path),
-        identity=SourceIdentity.model_validate_json(source_identity_json),
-    )
-    with PyMuPDFDocumentSession(source, profile) as session:
-        payload = {
-            "page_count": session.page_count,
-            "document_id": session.document_id,
-            "source_name": session.source_name,
-            "observations": None,
-            "native_objects": None,
-            "facets": None,
+    try:
+        profile = CaptureProfile.model_validate_json(profile_json)
+        source = AdmittedSource(
+            path=Path(source_path),
+            identity=SourceIdentity.model_validate_json(source_identity_json),
+        )
+        with PyMuPDFDocumentSession(source, profile) as session:
+            payload = {
+                "page_count": session.page_count,
+                "document_id": session.document_id,
+                "source_name": session.source_name,
+                "observations": None,
+                "native_objects": None,
+                "facets": None,
+            }
+            observations, native_objects, facets = session.capture_document_facts()
+            payload["observations"] = observations
+            payload["native_objects"] = native_objects
+            payload["facets"] = facets
+    except Exception as exc:
+        # Preserve caller-visible domain failures without transferring a traceback.
+        failure = {
+            "error_type": type(exc).__name__,
+            "error_message": str(exc)[:1024] if isinstance(exc, ValueError) else "",
         }
-        observations, native_objects, facets = session.capture_document_facts()
-        payload["observations"] = observations
-        payload["native_objects"] = native_objects
-        payload["facets"] = facets
+        failure_path = Path(result_path).with_suffix(".error")
+        failure_partial = failure_path.with_suffix(".error.partial")
+        encoded = json.dumps(failure, separators=(",", ":")).encode("utf-8")
+        with failure_partial.open("xb") as stream:
+            stream.write(encoded)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(failure_partial, failure_path)
+        return
 
     destination = Path(result_path)
     partial = destination.with_suffix(".partial")
@@ -223,7 +240,6 @@ def capture_document_isolated(
     source: AdmittedSource,
     profile: CaptureProfile,
     *,
-    cancellation: Any = None,
     max_result_bytes: int | None = None,
 ) -> IsolatedDocumentCapture:
     """Open PDF and capture document-level facts in a killable worker process."""
@@ -249,6 +265,7 @@ def capture_document_isolated(
     result_path = Path(directory.name) / "document.json"
     complete_path = result_path.with_suffix(".complete")
     oversized_path = result_path.with_suffix(".oversized")
+    failure_path = result_path.with_suffix(".error")
     process = multiprocessing.get_context("spawn").Process(
         target=_capture_document_child,
         args=(
@@ -261,7 +278,7 @@ def capture_document_isolated(
         name="pymupdf-document-capture",
     )
     deadline_ns = time.monotonic_ns() + int(
-        profile.limits.max_page_seconds * 1_000_000_000
+        profile.limits.max_document_seconds * 1_000_000_000
     )
     try:
         process.start()
@@ -272,9 +289,6 @@ def capture_document_isolated(
     parent = psutil.Process(os.getpid())
     try:
         while True:
-            if cancellation is not None and cancellation.is_set():
-                _stop_process(process)
-                raise RuntimeError("document_capture_cancelled")
             if process.is_alive():
                 try:
                     _, _, worker_rss = _memory_snapshot(parent, process.pid)
@@ -283,9 +297,23 @@ def capture_document_isolated(
                     raise RuntimeError(
                         f"document_resource_monitor_failed: {type(exc).__name__}"
                     ) from exc
-                if worker_rss > profile.limits.max_worker_rss_bytes:
+                if worker_rss > profile.limits.max_document_worker_rss_bytes:
                     _stop_process(process)
                     raise RuntimeError("document_worker_rss_limit_exceeded")
+            if failure_path.is_file():
+                process.join(timeout=0.5)
+                if process.is_alive():
+                    _stop_process(process)
+                    raise RuntimeError("document worker published failure but did not exit")
+                try:
+                    failure = json.loads(failure_path.read_text(encoding="utf-8"))
+                    error_type = failure["error_type"]
+                    error_message = failure.get("error_message", "")
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    raise RuntimeError("document worker published an invalid failure envelope") from exc
+                if error_type == "ValueError":
+                    raise ValueError(error_message or "document capture rejected the source")
+                raise RuntimeError(f"document worker failed ({error_type})")
             if oversized_path.exists():
                 _stop_process(process)
                 raise ValueError("document observations exceed max_temp_storage_bytes")
@@ -299,7 +327,7 @@ def capture_document_isolated(
                         f"document worker exited abnormally (exit={process.exitcode})"
                     )
                 if int(complete_path.read_text(encoding="ascii")) > deadline_ns:
-                    raise TimeoutError("document capture exceeded max_page_seconds")
+                    raise TimeoutError("document capture exceeded max_document_seconds")
                 if result_path.stat().st_size > limit:
                     raise ValueError("document observations exceed max_temp_storage_bytes")
                 payload = json.loads(result_path.read_text(encoding="utf-8"))
@@ -323,7 +351,7 @@ def capture_document_isolated(
                 )
             if time.monotonic_ns() >= deadline_ns:
                 _stop_process(process)
-                raise TimeoutError("document capture exceeded max_page_seconds")
+                raise TimeoutError("document capture exceeded max_document_seconds")
             time.sleep(0.02)
     finally:
         if process.is_alive():
