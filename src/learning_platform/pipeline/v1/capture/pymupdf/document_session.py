@@ -305,6 +305,11 @@ def capture_document_isolated(
                 if process.is_alive():
                     _stop_process(process)
                     raise RuntimeError("document worker published failure but did not exit")
+                if process.exitcode != 0:
+                    raise RuntimeError(
+                        "document worker published failure but exited abnormally "
+                        f"(exit={process.exitcode})"
+                    )
                 try:
                     failure = json.loads(failure_path.read_text(encoding="utf-8"))
                     error_type = failure["error_type"]
