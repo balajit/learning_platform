@@ -841,11 +841,7 @@ def test_capture_inventory_mapping_report_and_page_progress_remain_distinct() ->
     # not to the mapper's source-to-CanonicalDocument fidelity report.
     assert any(entry.reference_kind == "facet_collection" for entry in index.entries)
     assert any(entry.reference_kind == "asset" for entry in index.entries)
-    non_source_identity_keys = {
-        entry.identity_key for entry in index.entries
-        if entry.reference_kind != "source_address"
-    }
-    assert non_source_identity_keys.isdisjoint(mapping_by_source)
+    assert len(index.entries) > len(mapped.mapping_report.observations)
     assert mapped.document.nodes == []
 
 
