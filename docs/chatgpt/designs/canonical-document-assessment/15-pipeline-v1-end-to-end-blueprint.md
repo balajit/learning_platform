@@ -238,7 +238,7 @@ Quality gates are stage-local and profile-aware. A failed optional facet should 
 Required gate families:
 - **Admission:** source integrity, file/page/size/time budgets, encrypted/unsupported outcome.
 - **Capture:** page outcome coverage, extraction schema, asset digest and coordinate declarations.
-- **Inventory:** unique source identities, family-specific cardinality and complete observation census.
+- **Inventory:** unique archive-scoped source identities, exact reverse resolution, profile-relative coverage and complete observation census. Family-specific terminal cardinality is gated within the relevant P4 specialist and reconciliation slice.
 - **Page interpretation:** no unsupported source mutation, atom conservation, geometry validity, table topology, graphic resource/occurrence distinction, notation token ownership.
 - **Context:** furniture/section claims evidence-backed and alternatives retained.
 - **Relationships:** endpoint existence, relation type, target confidence/disposition, no fabricated link.

@@ -5,7 +5,7 @@
 
 > **Decision update — 2026-12-08:** P2 is implemented only in the new V1 pipeline. Existing inventory/completeness code is reference material, not code to copy or modify. Recreate only sound accounting ideas against V1 contracts. The objective is evidence-based certification that the canonical output represents captured source content without loss or malformed representation/data; uncertainty and unavailable capabilities must remain explicit rather than being counted as success. 
 
-**Status:** P2 requirements inventory prepared; implementation not started  
+**Status:** P2 implementation in progress; archive-derived index and reverse resolver are implemented, with behavioral qualification still pending  
 **Depends on:** Parts 14–17  
 **P2 ownership decision:** the sealed `CaptureArchive` owns source evidence; a single P2-owned V1 inventory/reconciliation contract owns the derived observation index and its integrity findings. The legacy completeness module is reference-only, not a V1 owner.
 
@@ -90,7 +90,7 @@ The following disposition semantics are the cross-family design invariant for P4
 - `SourceObservationIndex`: archive/capture identity, deterministic index digest, source-observation entries and profile-relative facet coverage.
 - `SourceObservationEntry`: one addressable source observation, one archive-scoped binary asset, or one non-empty raw-facet collection observation; each has explicit scope and one or more exact archive evidence locations.
 - `FacetCoverage`: existing P1 profile policy plus the exact P1 `FacetStatus` and detail at document or physical-page scope.
-- `FamilyInventoryDeclaration` and `TerminalAccountingItem`: add only for a family with an approved terminal reconciliation contract; these are not inferred from observation entries.
+- Family terminal-unit declarations and terminal-accounting items are P4-owned specialist artifacts. Add them only when the corresponding specialist has an approved, testable family reconciliation contract; they are not part of the P2 source-observation index.
 - `InventoryReconciliationResult`: the single typed P2 report, identifying the archive and index digest and carrying family coverage, identity-resolution findings and (when implemented) terminal-unit dispositions/findings. Do not reuse the legacy `CompletenessReport` type or introduce a generic report base.
 
 Do not create generic `metadata: dict` fields as a shortcut for family-specific ownership.
@@ -102,8 +102,6 @@ Do not create generic `metadata: dict` fields as a shortcut for family-specific 
 - No duplicate stable source identities within their declared scope.
 - Capture failures/unavailable capabilities are represented explicitly.
 - Resource and occurrence counts are not conflated.
-- Text atom accounting does not double-count block/line/word projections; split outputs partition their source atom and retain composite lineage.
-- Table empty slots, merged cells and missing geometry are distinct.
 - Capture observations have unique, archive-scoped identities and exact reverse-resolvable evidence locations.
 - Capture failures and unavailable/unsupported facets remain explicit and profile-relative.
 - Resource observations, page occurrences and deduplicated binary assets remain distinct.
@@ -116,10 +114,12 @@ Build property-based tests for stable inventory generation, permutation invarian
 
 ## 10. Exit criteria
 
-P2 exits when the authoritative observation inventory can be rebuilt and reverse-resolved from the immutable archive, supported family-specific terminal units and cardinality are documented, and the single P2-owned V1 `InventoryReconciliationResult` reports exact identity-level outcomes. The result is a typed in-memory contract in P2; persistence is deferred. Do not claim integration with a pre-existing V1 completeness consumer, because none exists in `pipeline/v1` today.
+P2 exits when the authoritative observation inventory can be rebuilt and reverse-resolved from the immutable archive; profile-relative coverage is correct; capture observations remain distinct from mapper fidelity and construction progress; and the single P2-owned V1 `InventoryReconciliationResult` reports exact index/identity integrity outcomes. P2 does not wait for semantic terminal units or specialist output reconciliation. Those requirements are explicitly transferred to P4 and remain mandatory there. The result is a typed in-memory contract in P2; persistence is deferred. Do not claim integration with a pre-existing V1 completeness consumer, because none exists in `pipeline/v1` today.
 
 
 ## 11. Mapper origins and transformation lineage in terminal accounting
+
+> **Phase ownership:** the rules below constrain P4 specialist transformation contracts. P2 preserves the source observations and baseline mapping-fidelity boundary; it does not implement specialist split/merge outputs, terminal dispositions or A-to-B lineage reconciliation. Part 20 owns their implementation and qualification.
 
 The source observation inventory is created from the sealed capture archive, independently of the mapper. Every canonical element created by the baseline mapper receives a deterministic origin identity and is linked by the mapping-fidelity report to its supporting observation(s). Subsequent stages may split one element into multiple outputs, merge multiple parents into one output, or further transform prior outputs. Each output carries complete ancestry; merge lineage is multi-parent and operation order is retained.
 
