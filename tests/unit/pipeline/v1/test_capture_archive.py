@@ -42,6 +42,8 @@ def _profile() -> CaptureProfile:
             max_image_pixels=1000000,
             max_page_seconds=10,
             max_worker_rss_bytes=1000000,
+            max_document_seconds=30,
+            max_document_worker_rss_bytes=1000000,
             max_total_rss_bytes=2000000,
             max_workers=1,
             max_queue_depth=1,
