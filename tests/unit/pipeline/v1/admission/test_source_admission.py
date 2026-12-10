@@ -171,4 +171,8 @@ def test_processing_limits_require_explicit_positive_budgets() -> None:
     with pytest.raises(ValidationError, match="cannot exceed"):
         _limits(max_worker_rss_bytes=3, max_total_rss_bytes=2)
     with pytest.raises(ValidationError, match="max_document_worker_rss_bytes"):
-        _limits(max_document_worker_rss_bytes=3, max_total_rss_bytes=2)
+        _limits(
+            max_worker_rss_bytes=1,
+            max_document_worker_rss_bytes=3,
+            max_total_rss_bytes=2,
+        )

@@ -15,11 +15,11 @@ import multiprocessing
 import os
 import tempfile
 import time
+from collections.abc import Iterator, Mapping
 from multiprocessing.process import BaseProcess
-from collections.abc import Mapping
 from pathlib import Path
 from threading import Event, Thread
-from typing import Any, Iterator, Literal
+from typing import Any, Literal
 
 import psutil
 from pydantic import BaseModel, TypeAdapter

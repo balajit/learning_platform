@@ -362,6 +362,7 @@ def test_total_rss_budget_rejects_capture_before_page_work(tmp_path, monkeypatch
             source,
             tmp_path,
             max_worker_rss_bytes=200 * 1024 * 1024,
+            max_document_worker_rss_bytes=200 * 1024 * 1024,
             max_total_rss_bytes=500_000_000,
         )
 

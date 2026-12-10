@@ -23,7 +23,6 @@ from learning_platform.pipeline.v1.capture.contracts import (
 )
 
 
-
 def _raise_walk_error(error: OSError) -> None:
     raise error
 

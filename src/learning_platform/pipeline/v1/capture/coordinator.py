@@ -21,7 +21,9 @@ from learning_platform.pipeline.v1.capture.contracts import (
     build_page_work_items,
 )
 from learning_platform.pipeline.v1.capture.merge import merge_page_results
-from learning_platform.pipeline.v1.capture.pymupdf.document_session import capture_document_isolated
+from learning_platform.pipeline.v1.capture.pymupdf.document_session import (
+    capture_document_isolated,
+)
 from learning_platform.pipeline.v1.capture.pymupdf.page_process import (
     ProcessTreeRssMonitor,
     capture_page_isolated,
