@@ -27,6 +27,7 @@ from learning_platform.pipeline.v1.inventory.source_observation_index import (
 from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
 from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import PdfMapperPmpToCdMapper
 
+
 def _limits(**overrides: object) -> ProcessingLimits:
     values: dict[str, object] = {
         "max_source_bytes": 5_000_000,

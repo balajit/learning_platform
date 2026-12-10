@@ -406,12 +406,15 @@ def build_source_observation_index(archive: CaptureArchive) -> SourceObservation
     for page in mapper_pages:
         if not isinstance(page, Mapping):
             raise ValueError("mapper_input contains a non-mapping page record")
-        page_number = page.get("page_number")
-        if type(page_number) is not int or page_number not in expected_page_numbers:
+        mapper_page_number = page.get("page_number")
+        if (
+            type(mapper_page_number) is not int
+            or mapper_page_number not in expected_page_numbers
+        ):
             raise ValueError("mapper_input contains an invalid physical page number")
-        if page_number in mapper_page_numbers:
+        if mapper_page_number in mapper_page_numbers:
             raise ValueError("mapper_input contains duplicate physical page records")
-        mapper_page_numbers.add(page_number)
+        mapper_page_numbers.add(mapper_page_number)
     if mapper_page_numbers != captured_page_numbers:
         raise ValueError(
             "mapper_input page records do not match captured manifest page outcomes"
@@ -872,7 +875,10 @@ def _validate_raw_text_location_from_envelope(
         raise ValueError("raw text block position resolves to a non-text block")
     if address.element_type == "text_span":
         lines = block.get("lines")
-        _block_position, line_position, span_position = positions
+        position_iter = iter(positions)
+        next(position_iter)  # block position was already used to resolve the block
+        line_position = next(position_iter)
+        span_position = next(position_iter)
         if not isinstance(lines, list) or line_position >= len(lines):
             raise ValueError("raw text line position does not resolve")
         line = lines[line_position]

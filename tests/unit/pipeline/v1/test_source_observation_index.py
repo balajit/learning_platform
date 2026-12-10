@@ -34,6 +34,7 @@ from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import (
     PdfMapperPmpToCdMapper,
 )
 
+
 def _address(
     stable_id: str,
     element_type: str,
