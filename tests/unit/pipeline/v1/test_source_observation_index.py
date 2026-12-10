@@ -453,8 +453,15 @@ def test_document_metadata_source_resolves_its_raw_document_fact_alias() -> None
 
     assert len(resolved) == 2
     assert {} in resolved
-    assert any(isinstance(value, dict) and value.get("payload") == {} for value in resolved)
-    assert {item.role for item in entry.evidence_locations} == {"identity", "supporting"}
+    assert any(
+        isinstance(value, dict)
+        and value.get("stable_id") == entry.source_address.stable_id
+        for value in resolved
+    )
+    assert {item.role for item in entry.evidence_locations} == {
+        "identity",
+        "supporting",
+    }
 
 
 
