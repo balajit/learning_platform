@@ -121,9 +121,11 @@ def test_archive_write_reload_preserves_evidence_and_verifies_assets(tmp_path) -
     archive = _archive(assets=(CaptureArchiveAsset(reference=reference, payload=binary),))
     destination = tmp_path / "capture"
 
-    archive.write(destination)
-    loaded = load_capture_archive(destination)
+    published_path = archive.write(destination)
+    loaded = load_capture_archive(published_path)
 
+    assert published_path == destination
+    assert published_path.is_dir()
     assert loaded.manifest == archive.manifest
     assert loaded.evidence == archive.evidence
     assert loaded.assets[0].payload == binary
