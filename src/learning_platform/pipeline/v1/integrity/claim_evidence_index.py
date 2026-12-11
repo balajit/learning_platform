@@ -11,7 +11,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from learning_platform.pipeline.v1.capture.archive import CaptureArchive
 from learning_platform.pipeline.v1.contracts.claim_contracts import (
     ClaimEvidenceReference,
+    ClaimReviewPacket,
     ClaimSet,
+    ReviewArtifactReference,
 )
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     EvidenceLocation,
@@ -277,6 +279,7 @@ def build_claim_evidence_index(
             )
         )
 
+    _validate_correlation_groups(claim_set, entries_by_observation_id)
     _validate_claim_scopes(claim_set, entries_by_observation_id)
 
     ordered_entries = tuple(
@@ -335,3 +338,161 @@ def _validate_claim_scopes(
                 and source_entry.source_address.document_id != claim.scope.document_id
             ):
                 raise ValueError("claim scope document identity differs from source evidence")
+
+
+def _validate_correlation_groups(
+    claim_set: ClaimSet,
+    entries_by_observation_id: dict[str, SourceObservationEntry],
+) -> None:
+    """Check correlation declarations against the P2 scope that can be verified."""
+    for claim in claim_set.claims:
+        references_by_id = {
+            item.reference_id: item for item in claim.all_evidence_references
+        }
+        for group in claim.evidence_correlation_groups:
+            members = [
+                references_by_id[reference_id]
+                for reference_id in group.evidence_reference_ids
+            ]
+            if group.basis == "same_source_observation":
+                source_ids = {
+                    item.source_observation_id
+                    for item in members
+                    if item.source_kind == "archive_observation"
+                }
+                if len(source_ids) != 1 or any(
+                    item.source_kind != "archive_observation" for item in members
+                ):
+                    raise ValueError(
+                        "same_source_observation groups must reference one archive observation"
+                    )
+            elif group.basis == "same_external_source":
+                external_ids = {
+                    item.external_source_id
+                    for item in members
+                    if item.source_kind == "external_source"
+                }
+                if len(external_ids) != 1 or any(
+                    item.source_kind != "external_source" for item in members
+                ):
+                    raise ValueError(
+                        "same_external_source groups must reference one declared external source"
+                    )
+            elif group.basis in {"same_text_page", "same_layout_analysis", "same_render"}:
+                if any(item.source_kind != "archive_observation" for item in members):
+                    raise ValueError(
+                        f"{group.basis} groups must reference archived page observations"
+                    )
+                source_entries = [
+                    entries_by_observation_id[item.source_observation_id]
+                    for item in members
+                    if item.source_observation_id is not None
+                    and item.source_observation_id in entries_by_observation_id
+                ]
+                page_numbers = {item.page_number for item in source_entries}
+                if (
+                    len(source_entries) != len(members)
+                    or len(page_numbers) != 1
+                    or None in page_numbers
+                ):
+                    raise ValueError(
+                        f"{group.basis} evidence must resolve to one physical page"
+                    )
+                if group.basis == "same_text_page" and any(
+                    item.family not in {"text_block", "text_span", "texttrace", "bboxlog", "text"}
+                    for item in source_entries
+                ):
+                    raise ValueError(
+                        "same_text_page groups may contain only text-related observations"
+                    )
+
+
+def build_claim_review_packet(
+    claim_set: ClaimSet,
+    evidence_index: ClaimEvidenceIndex,
+    claim_id,
+    *,
+    packet_id,
+    crop_render_references: tuple[ReviewArtifactReference, ...] = (),
+    evidence_summary: str,
+    required_decision: Literal[
+        "confirm_claim",
+        "reject_claim",
+        "select_alternative",
+        "provide_evidence",
+        "resolve_conflict",
+    ],
+    created_at,
+) -> ClaimReviewPacket:
+    """Build a bounded review packet tied to the exact claim/evidence-index revision."""
+    claim = next(
+        (item for item in claim_set.claims if item.claim_id == claim_id),
+        None,
+    )
+    if claim is None:
+        raise KeyError(f"unknown claim ID: {claim_id}")
+    if claim.disposition not in {"unresolved", "needs_review", "abstained"}:
+        raise ValueError("review packets are only created for unresolved/actionable claims")
+    if not evidence_summary.strip():
+        raise ValueError("review packet requires a concise evidence summary")
+    if evidence_index.archive_id == "":
+        raise ValueError("review packet evidence index has no archive identity")
+
+    evidence_references = claim.all_evidence_references
+    locations_by_reference_id = {
+        item.evidence_reference_id: item for item in evidence_index.entries
+    }
+    source_observation_ids: set[str] = set()
+    external_source_ids: set[str] = set()
+    adjudication_ids = set()
+    for evidence_reference in evidence_references:
+        if evidence_reference.source_kind == "archive_observation":
+            location = locations_by_reference_id.get(evidence_reference.reference_id)
+            if (
+                location is None
+                or location.source_observation_id
+                != evidence_reference.source_observation_id
+            ):
+                raise ValueError(
+                    "review packet source evidence is missing from the bound P3 evidence index"
+                )
+            source_observation_ids.add(location.source_observation_id)
+        elif evidence_reference.source_kind == "external_source":
+            if evidence_reference.external_source_id is not None:
+                external_source_ids.add(evidence_reference.external_source_id)
+        elif evidence_reference.adjudication_id is not None:
+            adjudication_ids.add(evidence_reference.adjudication_id)
+
+    dependent_claim_ids: set = set()
+    pending_claim_ids = [claim_id]
+    while pending_claim_ids:
+        upstream_claim_id = pending_claim_ids.pop()
+        for candidate in claim_set.claims:
+            if candidate.claim_id in dependent_claim_ids:
+                continue
+            if any(
+                dependency.claim_id == upstream_claim_id
+                for dependency in candidate.dependencies
+            ):
+                dependent_claim_ids.add(candidate.claim_id)
+                pending_claim_ids.append(candidate.claim_id)
+
+    return ClaimReviewPacket(
+        packet_id=packet_id,
+        claim_id=claim_id,
+        claim_set_revision=claim_set.revision,
+        archive_id=evidence_index.archive_id,
+        claim_evidence_index_sha256=evidence_index.index_sha256,
+        evidence_reference_ids=tuple(
+            sorted(item.reference_id for item in evidence_references)
+        ),
+        source_observation_ids=tuple(sorted(source_observation_ids)),
+        external_source_ids=tuple(sorted(external_source_ids)),
+        adjudication_ids=tuple(sorted(adjudication_ids, key=str)),
+        alternative_ids=tuple(sorted(item.alternative_id for item in claim.alternatives)),
+        crop_render_references=crop_render_references,
+        affected_dependent_claim_ids=tuple(sorted(dependent_claim_ids, key=str)),
+        evidence_summary=evidence_summary,
+        required_decision=required_decision,
+        created_at=created_at,
+    )
