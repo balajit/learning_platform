@@ -1,14 +1,15 @@
 """P3 material-claim contracts shared by Pipeline V1 specialists."""
 
 from learning_platform.pipeline.v1.contracts.claim_contracts import (
-    AbstentionRecord,
     ClaimAdjudication,
     ClaimAlternative,
+    ClaimAlternativeSetSemantics,
     ClaimAssessment,
     ClaimAssessmentLevel,
     ClaimAssessmentOverride,
     ClaimDependency,
     ClaimDisposition,
+    ClaimDispositionDetail,
     ClaimEvidenceReference,
     ClaimField,
     ClaimMethod,
@@ -33,14 +34,15 @@ from learning_platform.pipeline.v1.contracts.claim_contracts import (
 )
 
 __all__ = [
-    "AbstentionRecord",
     "ClaimAdjudication",
     "ClaimAlternative",
+    "ClaimAlternativeSetSemantics",
     "ClaimAssessment",
     "ClaimAssessmentLevel",
     "ClaimAssessmentOverride",
     "ClaimDependency",
     "ClaimDisposition",
+    "ClaimDispositionDetail",
     "ClaimEvidenceReference",
     "ClaimField",
     "ClaimMethod",

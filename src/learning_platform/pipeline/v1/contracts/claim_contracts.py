@@ -32,7 +32,12 @@ ClaimAssessmentLevel = Literal[
     "UNASSESSED",
 ]
 ClaimDisposition = Literal[
-    "accepted", "rejected", "unresolved", "abstained", "needs_review"
+    "accepted",
+    "accepted_with_qualification",
+    "alternatives_preserved",
+    "abstained",
+    "review_required",
+    "unavailable",
 ]
 EvidenceClass = Literal[
     "direct_source_observation",
@@ -346,13 +351,23 @@ class EvidenceCorrelationGroup(BaseModel):
         return self
 
 
+class ClaimAlternativeSetSemantics(BaseModel):
+    """Meaning of a candidate set, including whether its search space is closed."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    relationship: Literal["exclusive", "non_exclusive"]
+    is_exhaustive: bool
+
+
 class ClaimAlternative(BaseModel):
-    """A preserved alternative interpretation and its evidence."""
+    """A preserved alternative interpretation and its independent rationale."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     alternative_id: str = Field(min_length=1)
     payload: ClaimPayload
+    rationale: str = Field(min_length=1)
     supporting_evidence: tuple[ClaimEvidenceReference, ...] = ()
     counter_evidence: tuple[ClaimEvidenceReference, ...] = ()
     assessment: ClaimAssessmentLevel = "UNASSESSED"
@@ -376,14 +391,21 @@ class ClaimDependency(BaseModel):
     relationship: DependencyRelationship
 
 
-class AbstentionRecord(BaseModel):
-    """Explicit reason a material interpretation was not asserted."""
+class ClaimDispositionDetail(BaseModel):
+    """Reason and next action for abstained or unavailable claim outcomes."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     reason_code: str = Field(min_length=1)
     explanation: str = Field(min_length=1)
     required_evidence: tuple[str, ...] = ()
+    next_action: str | None = None
+
+    @model_validator(mode="after")
+    def validate_next_action(self) -> ClaimDispositionDetail:
+        if self.next_action is not None and not self.next_action.strip():
+            raise ValueError("claim disposition next_action cannot be blank")
+        return self
 
 
 class ClaimOutputReference(BaseModel):
@@ -419,23 +441,38 @@ class MaterialClaim(BaseModel):
     supporting_evidence: tuple[ClaimEvidenceReference, ...]
     counter_evidence: tuple[ClaimEvidenceReference, ...] = ()
     alternatives: tuple[ClaimAlternative, ...] = ()
+    alternative_set: ClaimAlternativeSetSemantics | None = None
     evidence_correlation_groups: tuple[EvidenceCorrelationGroup, ...]
     method: ClaimMethod
     dependencies: tuple[ClaimDependency, ...] = ()
     assessment: ClaimAssessment
     disposition: ClaimDisposition
-    abstention: AbstentionRecord | None = None
+    disposition_detail: ClaimDispositionDetail | None = None
     canonical_outputs: tuple[ClaimOutputReference, ...] = ()
 
     @model_validator(mode="after")
     def validate_claim(self) -> MaterialClaim:
-        if self.disposition == "abstained":
-            if self.abstention is None:
-                raise ValueError("abstained claims require an explicit abstention record")
-        elif self.abstention is not None:
-            raise ValueError("abstention record is only valid for an abstained claim")
-        if self.disposition != "abstained" and not self.supporting_evidence:
-            raise ValueError("non-abstained material claims require supporting evidence")
+        if self.alternatives and self.alternative_set is None:
+            raise ValueError("claim alternatives require explicit set semantics")
+        if not self.alternatives and self.alternative_set is not None:
+            raise ValueError("alternative-set semantics require at least one alternative")
+        if self.disposition == "alternatives_preserved" and not self.alternatives:
+            raise ValueError("alternatives_preserved claims require at least one alternative")
+
+        if self.disposition in {"abstained", "unavailable"}:
+            if self.disposition_detail is None:
+                raise ValueError(
+                    f"{self.disposition} claims require an explicit disposition detail"
+                )
+            if self.disposition == "unavailable" and not self.disposition_detail.next_action:
+                raise ValueError("unavailable claims require a next action")
+        elif self.disposition_detail is not None:
+            raise ValueError(
+                "disposition detail is only valid for abstained or unavailable claims"
+            )
+
+        if self.disposition not in {"abstained", "unavailable"} and not self.supporting_evidence:
+            raise ValueError("asserted material claims require supporting evidence")
 
         alternative_ids = [item.alternative_id for item in self.alternatives]
         if len(alternative_ids) != len(set(alternative_ids)):
@@ -522,9 +559,11 @@ class ClaimAdjudication(BaseModel):
     claim_id: UUID
     version: int = Field(ge=1, strict=True)
     reviewer_id: str = Field(min_length=1)
-    decision: Literal["accepted", "rejected", "retain_unresolved"]
+    disposition: ClaimDisposition
     rationale: str = Field(min_length=1)
-    evidence: tuple[ClaimEvidenceReference, ...] = ()
+    evidence: tuple[ClaimEvidenceReference, ...]
+    selected_alternative_id: str | None = None
+    disposition_detail: ClaimDispositionDetail | None = None
     recorded_at: datetime
     supersedes_adjudication_id: UUID | None = None
 
@@ -532,6 +571,23 @@ class ClaimAdjudication(BaseModel):
     def validate_review_evidence(self) -> ClaimAdjudication:
         if self.recorded_at.utcoffset() is None:
             raise ValueError("human adjudication recorded_at must be timezone-aware")
+        if self.selected_alternative_id is not None and self.disposition not in {
+            "accepted", "accepted_with_qualification"
+        }:
+            raise ValueError(
+                "a selected alternative requires an accepted adjudication disposition"
+            )
+        if self.disposition in {"abstained", "unavailable"}:
+            if self.disposition_detail is None:
+                raise ValueError(
+                    f"{self.disposition} adjudications require disposition detail"
+                )
+            if self.disposition == "unavailable" and not self.disposition_detail.next_action:
+                raise ValueError("unavailable adjudications require a next action")
+        elif self.disposition_detail is not None:
+            raise ValueError(
+                "adjudication disposition detail is only valid for abstained or unavailable outcomes"
+            )
         if any(item.source_kind == "human_adjudication" for item in self.evidence):
             raise ValueError("an adjudication cannot cite another human-adjudication record")
         if len({item.reference_id for item in self.evidence}) != len(self.evidence):
@@ -841,8 +897,24 @@ class ClaimSet(BaseModel):
     ) -> None:
         by_claim: dict[UUID, list[ClaimAdjudication]] = {}
         for adjudication in self.adjudications:
-            if adjudication.claim_id not in claims_by_id:
+            claim = claims_by_id.get(adjudication.claim_id)
+            if claim is None:
                 raise ValueError("adjudication references an unknown claim")
+            alternative_ids = {item.alternative_id for item in claim.alternatives}
+            if (
+                adjudication.selected_alternative_id is not None
+                and adjudication.selected_alternative_id not in alternative_ids
+            ):
+                raise ValueError(
+                    "adjudication selects an alternative that does not belong to its claim"
+                )
+            if (
+                adjudication.disposition == "alternatives_preserved"
+                and not claim.alternatives
+            ):
+                raise ValueError(
+                    "alternatives_preserved adjudications require declared alternatives"
+                )
             by_claim.setdefault(adjudication.claim_id, []).append(adjudication)
 
         for claim_id, records in by_claim.items():
@@ -886,11 +958,18 @@ class ClaimSet(BaseModel):
         )
         if latest is None:
             return claim.disposition
-        return {
-            "accepted": "accepted",
-            "rejected": "rejected",
-            "retain_unresolved": "unresolved",
-        }[latest.decision]
+        return latest.disposition
+
+    def effective_selected_alternative_id(self, claim_id: UUID) -> str | None:
+        """Return the selected alternative from the latest adjudication, if any."""
+        if not any(item.claim_id == claim_id for item in self.claims):
+            raise KeyError(f"unknown claim ID: {claim_id}")
+        latest = max(
+            (item for item in self.adjudications if item.claim_id == claim_id),
+            key=lambda item: item.version,
+            default=None,
+        )
+        return None if latest is None else latest.selected_alternative_id
 
     def propagate_uncertainty(
         self,
@@ -898,11 +977,10 @@ class ClaimSet(BaseModel):
         *,
         reason: str,
     ) -> tuple[ClaimAssessmentOverride, ...]:
-        """Project uncertainty through material support dependencies only.
+        """Project uncertainty through support and constraint dependencies.
 
         The returned overrides are derived records. This method never changes the
-        immutable claim set, and contextual/constraining relationships do not
-        automatically downgrade unrelated claims.
+        immutable claim set. Context-only relationships do not propagate uncertainty.
         """
         if not reason.strip():
             raise ValueError("uncertainty propagation requires a non-blank reason")
@@ -913,7 +991,7 @@ class ClaimSet(BaseModel):
         dependents_by_dependency: dict[UUID, set[UUID]] = {}
         for claim in self.claims:
             for dependency in claim.dependencies:
-                if dependency.relationship == "supports":
+                if dependency.relationship in {"supports", "constrains"}:
                     dependents_by_dependency.setdefault(
                         dependency.claim_id, set()
                     ).add(claim.claim_id)

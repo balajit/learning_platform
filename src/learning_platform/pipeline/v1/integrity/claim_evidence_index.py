@@ -247,7 +247,6 @@ def build_claim_evidence_index(
     adjudications are validated against their declarations in ClaimSet; they are
     intentionally not fetched or copied into this archive-location index.
     """
-    archive.verify()
     resolver = SourceObservationResolver()
     resolver.verify_index(archive, source_index)
 
@@ -293,7 +292,11 @@ def build_claim_evidence_index(
         )
 
     _validate_correlation_groups(claim_set, entries_by_observation_id)
-    _validate_claim_scopes(claim_set, entries_by_observation_id)
+    _validate_claim_scopes(
+        claim_set,
+        entries_by_observation_id,
+        expected_document_id=f"sha256:{archive.manifest.source_identity.sha256}",
+    )
 
     ordered_entries = tuple(
         sorted(location_records, key=lambda item: item.evidence_reference_id)
@@ -314,33 +317,71 @@ def build_claim_evidence_index(
 def _validate_claim_scopes(
     claim_set: ClaimSet,
     entries_by_observation_id: dict[str, SourceObservationEntry],
+    *,
+    expected_document_id: str,
 ) -> None:
     for claim in claim_set.claims:
+        if claim.scope.document_id != expected_document_id:
+            raise ValueError(
+                "claim scope document identity differs from the archive source identity"
+            )
+
         archive_references = [
             item for item in claim.all_evidence_references
             if item.source_kind == "archive_observation"
         ]
+        supporting_archive_references = [
+            item for item in claim.supporting_evidence
+            if item.source_kind == "archive_observation"
+        ]
+        if (
+            claim.disposition not in {"abstained", "unavailable"}
+            and not supporting_archive_references
+        ):
+            raise ValueError(
+                "asserted material claims require archived source observations in supporting evidence"
+            )
+
         if claim.scope.scope_kind == "source":
             scoped_id = claim.scope.source_observation_id
-            if not any(item.source_observation_id == scoped_id for item in archive_references):
+            if not any(
+                item.source_observation_id == scoped_id
+                for item in supporting_archive_references
+            ):
                 raise ValueError(
-                    "source-scoped claim must cite its exact source observation"
+                    "source-scoped claim must support its exact source observation"
                 )
             scoped_entry = entries_by_observation_id.get(scoped_id or "")
             if scoped_entry is None or scoped_entry.source_address is None:
                 raise ValueError("source-scoped claim must identify a typed SourceAddress")
+            if (
+                claim.scope.page_number is not None
+                and scoped_entry.page_number != claim.scope.page_number
+            ):
+                raise ValueError(
+                    "source-scoped claim page number differs from its source observation"
+                )
         elif claim.scope.scope_kind == "page":
-            page_observations = [
+            supporting_page_observations = [
                 entries_by_observation_id[item.source_observation_id]
-                for item in archive_references
+                for item in supporting_archive_references
                 if item.source_observation_id is not None
                 and item.source_observation_id in entries_by_observation_id
                 and entries_by_observation_id[item.source_observation_id].page_number is not None
             ]
-            if page_observations and any(
-                item.page_number != claim.scope.page_number for item in page_observations
+            if (
+                claim.disposition not in {"abstained", "unavailable"}
+                and not supporting_page_observations
+            ):
+                raise ValueError(
+                    "page-scoped claims require page-scoped archived supporting evidence"
+                )
+            if any(
+                item.page_number != claim.scope.page_number
+                for item in supporting_page_observations
             ):
                 raise ValueError("page-scoped claim cites source evidence from another page")
+
         for evidence_reference in archive_references:
             observation_id = evidence_reference.source_observation_id
             if observation_id is None or observation_id not in entries_by_observation_id:
@@ -448,9 +489,9 @@ def build_claim_review_packet(
         raise KeyError(f"unknown claim ID: {claim_id}")
     evidence_index.verify_binding(archive, source_index)
     if claim_set.effective_disposition(claim_id) not in {
-        "unresolved", "needs_review", "abstained"
+        "alternatives_preserved", "abstained", "review_required", "unavailable"
     }:
-        raise ValueError("review packets are only created for unresolved/actionable claims")
+        raise ValueError("review packets are only created for unresolved or actionable claims")
     if not evidence_summary.strip():
         raise ValueError("review packet requires a concise evidence summary")
     if claim.scope.scope_kind == "page" and any(
