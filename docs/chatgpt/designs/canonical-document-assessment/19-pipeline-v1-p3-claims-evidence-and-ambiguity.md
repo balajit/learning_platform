@@ -5,7 +5,7 @@
 
 > **Decision update — 2026-12-08:** P3 is a V1-owned contract and implementation effort. Existing claim/provenance logic may be inspected for ideas but must not be copied wholesale or changed in place. Claims, evidence, alternatives and transformations must support the central acceptance objective: no unaccounted source loss and no malformed canonical representation or data. 
 
-**Status:** Detailed implementation design — implementation follows the qualified P0–P2 contracts  
+**Status:** P3 contract implementation and behavioral qualification in progress — disposition vocabulary still requires direct reconciliation with SD-20  
 **Depends on:** Parts 14–18; specifically the V1 contracts established by P0, immutable source evidence and identity from P1, and the archive-derived observation index, reverse resolver and profile-relative coverage from P2  
 **Design authority:** SD-20; shared by every specialist owner
 
@@ -36,7 +36,7 @@ pipeline/v1/contracts/claim_contracts.py
 pipeline/v1/integrity/claim_evidence_index.py
 ```
 
-These are the approved initial V1 ownership boundaries from the pipeline design. Keep the implementation cohesive within them initially; split supporting types or validators into additional modules only when concrete implementation needs justify it. Reuse the existing P1 archive/source-reference contracts and P2 observation index/resolver rather than creating parallel source identity or evidence-inventory abstractions. Do not persist generic dictionaries as the claim schema.
+These are the approved initial V1 ownership boundaries from the pipeline design. They are implemented as `contracts/claim_contracts.py` and `integrity/claim_evidence_index.py`, with package exports from the corresponding `__init__.py` files. Keep the implementation cohesive within them initially; split supporting types or validators into additional modules only when concrete implementation needs justify it. Reuse the existing P1 archive/source-reference contracts and P2 observation index/resolver rather than creating parallel source identity or evidence-inventory abstractions. Do not persist generic dictionaries as the claim schema.
 
 ## 4. Minimum claim contract
 
@@ -53,7 +53,9 @@ Each material claim includes:
 - unresolved/abstention/review reason;
 - canonical target refs when projected; if the claim changes canonical content or structure, the affected output IDs and their complete parent lineage.
 
-Evidence classes distinguish direct source observation, structural/native source fact, visual/render evidence, derived observation, inferred relationship, external evidence and human review. A single PyMuPDF API projection is not independent corroboration of another projection derived from the same underlying provider call.
+Evidence classes distinguish direct source observation, structural/native source fact, visual/render evidence, derived observation, inferred relationship, external evidence and human review. Claim payloads use recursively immutable, typed scalar/sequence/object values; the method record includes algorithm/version and a verified SHA-256 identity for its immutable configuration. Archive observations are referenced by a deterministic ID derived from the archive identity and the P2 composite observation identity. The P3 evidence index stores the exact P2 identity and archive locations, not a second copy of raw text, geometry or binary payloads.
+
+A single PyMuPDF API projection is not independent corroboration of another projection derived from the same underlying provider call. Each claim therefore assigns every evidence reference to exactly one explicit correlation group. The same archive observation cannot be assigned to different groups within or across claims; references to one declared external source also retain one group. Page-level TextPage/layout/render groups are checked against the physical page and P2 observation family when the archive-backed index is built. Group membership for shared provider calls or derived observations remains a producer declaration: P4 specialists must assign it from the actual P1 capture/API provenance, not from visual similarity or the number of returned structures. Independent support counts unique groups, never raw reference counts.
 
 ## 5. Assessment semantics
 
@@ -73,7 +75,8 @@ Evidence independence must be explicit enough to avoid confidence laundering: te
 - Retain alternatives and the source material.
 - Generate bounded review packets only for material, actionable claims.
 - Review packets include crop/render references, source locators, alternatives, evidence summary, affected dependents and required decision.
-- Human review creates a new adjudication record; it does not rewrite the original machine claim.
+- Human review creates a new append-only, versioned adjudication record; it does not rewrite the original machine claim. A later adjudication explicitly supersedes the prior record.
+- The typed review packet is bounded and binds the claim-set revision, archive identity and claim-evidence-index digest. It carries evidence-reference IDs, source-observation locators, external-source/adjudication IDs, alternatives, crop/render artifact references, affected dependent claims, an evidence summary and the required decision.
 - A review outcome can trigger a new derived result version and reconciliation run. The new result receives derived element IDs linked to the prior result and the adjudication/repair operation; the prior IDs and artifacts remain immutable.
 
 ## 8. Quality gates
@@ -89,11 +92,11 @@ Evidence independence must be explicit enough to avoid confidence laundering: te
 
 ## 9. Persistence boundary
 
-P3 must decide where claim records live. Preferred default: immutable run-scoped derived artifact(s) referencing the archive, with schema/profile versions, rather than embedding large claim graphs into each canonical node or creating a second database. The canonical snapshot should carry only required references/assessments or typed projections. This is a design decision, not an assumed implementation.
+P3 defines serializable, immutable run-scoped contracts: a `ClaimSet`, its archive-bound `ClaimEvidenceIndex`, and bounded `ClaimReviewPacket` records. The evidence index references the P1 archive and P2 index digest; it does not duplicate raw observations. P3 does not add a database, repository, ORM dependency or persistence side effect. P3 contract qualification includes serialization/reload. Durable artifact storage and canonical snapshot reference wiring remain P6 responsibilities. Canonical nodes should carry only the required claim references/assessments or typed projections, not an embedded claim graph.
 
 ## 10. Tests and P3 exit criteria
 
-Test claim serialization/reload, invalid evidence refs, cycles, dependency weakening, alternative and counter-evidence preservation, correlated evidence, scoped uncertainty propagation, abstention and human-review versioning. Use deterministic, independently adjudicated contract fixtures to exercise the shared claim model before a production specialist exists. Tests must verify both accepted and rejected cases and prove that unresolved claims remain auditable without blocking unrelated capabilities.
+Test claim serialization/reload, invalid evidence refs, archive/index mismatch, out-of-scope references, cycles, dependency weakening, alternative and counter-evidence preservation, correlated evidence, scoped uncertainty propagation, abstention, bounded review-packet construction and human-review versioning. The initial behavioral suite is `tests/unit/pipeline/v1/test_claim_contracts.py`; it builds a sealed P1 archive fixture, invokes the production P2 index/resolver and exercises P3 behavior without mocks. Use deterministic, independently adjudicated contract fixtures to exercise the shared claim model before a production specialist exists. Tests must verify both accepted and rejected cases and prove that unresolved claims remain auditable without blocking unrelated capabilities.
 
 P3 exits when:
 - the shared typed claim/evidence/alternative/assessment/dependency/abstention/review contract is implemented and versioned;
@@ -128,3 +131,5 @@ The phase sequence is therefore:
 P6 persistence and P7 offline corpus qualification consume qualified pipeline outputs as defined by the roadmap; neither justifies expanding P3 into a general inference engine or a separate persistence backend.
 
 This resolves the phase-gate dependency: **P3 defines and qualifies the shared contract; P4 proves its first production use.** A contract-level fixture producer is sufficient for P3 qualification, while the first real specialist producer remains explicitly P4-owned.
+
+**Implementation boundary:** P3 does not call PyMuPDF or interpret provider ordering APIs. Capture remains the sole owner of those calls; P3 consumes archive-backed P2 identities and locations. The first specialist producer is still P4.
