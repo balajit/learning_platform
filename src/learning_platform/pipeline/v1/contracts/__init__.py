@@ -14,7 +14,6 @@ from learning_platform.pipeline.v1.contracts.claim_contracts import (
     ClaimOutputReference,
     ClaimPayload,
     ClaimReviewPacket,
-    ReviewArtifactReference,
     ClaimScalarValue,
     ClaimScope,
     ClaimSequenceValue,
@@ -22,6 +21,7 @@ from learning_platform.pipeline.v1.contracts.claim_contracts import (
     EvidenceCorrelationGroup,
     ExternalEvidenceSource,
     MaterialClaim,
+    ReviewArtifactReference,
     claim_value_from_python,
 )
 
@@ -39,7 +39,6 @@ __all__ = [
     "ClaimOutputReference",
     "ClaimPayload",
     "ClaimReviewPacket",
-    "ReviewArtifactReference",
     "ClaimScalarValue",
     "ClaimScope",
     "ClaimSequenceValue",
@@ -47,5 +46,6 @@ __all__ = [
     "EvidenceCorrelationGroup",
     "ExternalEvidenceSource",
     "MaterialClaim",
+    "ReviewArtifactReference",
     "claim_value_from_python",
 ]
