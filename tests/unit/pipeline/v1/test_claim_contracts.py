@@ -457,7 +457,7 @@ def test_p3_evidence_index_rejects_page_bound_region_with_foreign_page_evidence(
     )
     region_claim = MaterialClaim.model_validate(claim_data)
 
-    with pytest.raises(ValueError, match="page-bound claim cites source evidence from another page"):
+    with pytest.raises(ValueError, match="page-bound claim cites supporting evidence from another page"):
         build_claim_evidence_index(
             archive, source_index, ClaimSet(claims=(region_claim,))
         )
