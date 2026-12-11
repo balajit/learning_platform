@@ -389,6 +389,12 @@ class ClaimAssessment(BaseModel):
     level: ClaimAssessmentLevel
     rationale: str = Field(min_length=1)
 
+    @model_validator(mode="after")
+    def validate_rationale(self) -> ClaimAssessment:
+        if not self.rationale.strip():
+            raise ValueError("claim assessment rationale cannot be blank")
+        return self
+
 
 class ClaimDependency(BaseModel):
     """Directed dependency from this claim to an upstream claim."""
@@ -411,6 +417,12 @@ class ClaimDispositionDetail(BaseModel):
 
     @model_validator(mode="after")
     def validate_next_action(self) -> ClaimDispositionDetail:
+        if not self.reason_code.strip():
+            raise ValueError("claim disposition reason_code cannot be blank")
+        if not self.explanation.strip():
+            raise ValueError("claim disposition explanation cannot be blank")
+        if any(not item.strip() for item in self.required_evidence):
+            raise ValueError("claim disposition required_evidence entries cannot be blank")
         if self.next_action is not None and not self.next_action.strip():
             raise ValueError("claim disposition next_action cannot be blank")
         return self
