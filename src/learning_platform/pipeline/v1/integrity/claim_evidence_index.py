@@ -205,18 +205,83 @@ class ClaimEvidenceIndex(BaseModel):
             archive, source_index, source_entry
         )
 
+    def resolve_archive_references(
+        self,
+        archive: CaptureArchive,
+        source_index: SourceObservationIndex,
+        evidence_references: tuple[ClaimEvidenceReference, ...],
+    ) -> dict[str, tuple[Any, ...]]:
+        """Resolve multiple archive references with one P2 verification pass.
+
+        P2's batch resolver verifies the complete archive/index binding once and
+        resolves the inventory as a batch. Use this when a specialist consumes
+        several observations; repeated calls to resolve_reference would rebuild
+        and verify the complete P2 index for every reference.
+        """
+        entries_by_identity = self._verify_location_bindings(archive, source_index)
+        reference_ids = [item.reference_id for item in evidence_references]
+        if len(reference_ids) != len(set(reference_ids)):
+            raise ValueError("archive evidence references contain duplicate reference IDs")
+        if not evidence_references:
+            return {}
+
+        locations_by_reference_id = {
+            item.evidence_reference_id: item for item in self.entries
+        }
+        selected_locations: dict[str, ClaimEvidenceLocation] = {}
+        for evidence_reference in evidence_references:
+            if evidence_reference.source_kind != "archive_observation":
+                raise ValueError(
+                    "batch archive resolution accepts only archive-observation references"
+                )
+            location_record = locations_by_reference_id.get(
+                evidence_reference.reference_id
+            )
+            if location_record is None:
+                raise ValueError(
+                    "claim evidence reference is not present in this index"
+                )
+            if (
+                location_record.source_observation_id
+                != evidence_reference.source_observation_id
+            ):
+                raise ValueError(
+                    "claim evidence reference target differs from indexed identity"
+                )
+            if location_record.identity_key not in entries_by_identity:
+                raise ValueError(
+                    "claim evidence location no longer exists in the P2 index"
+                )
+            selected_locations[evidence_reference.reference_id] = location_record
+
+        resolved_entries_by_identity = SourceObservationResolver().resolve_entries(
+            archive, source_index
+        )
+        return {
+            reference_id: resolved_entries_by_identity[location.identity_key]
+            for reference_id, location in selected_locations.items()
+        }
+
     def verify_binding(
         self,
         archive: CaptureArchive,
         source_index: SourceObservationIndex,
     ) -> None:
         """Fail closed if the archive or P2 index differs from this evidence index."""
+        self._verify_location_bindings(archive, source_index)
+        SourceObservationResolver().verify_index(archive, source_index)
+
+    def _verify_location_bindings(
+        self,
+        archive: CaptureArchive,
+        source_index: SourceObservationIndex,
+    ) -> dict[tuple[str, ...], SourceObservationEntry]:
+        """Check every P3 location against its supplied P2 identity without I/O."""
         if self.archive_id != archive.archive_id:
             raise ValueError("claim evidence index belongs to a different capture archive")
         if self.source_observation_index_sha256 != source_index.index_sha256:
             raise ValueError("claim evidence index belongs to a different P2 observation index")
-        resolver = SourceObservationResolver()
-        resolver.verify_index(archive, source_index)
+
         entries_by_identity = {
             entry.identity_key: entry for entry in source_index.entries
         }
@@ -233,6 +298,7 @@ class ClaimEvidenceIndex(BaseModel):
                 or source_entry.evidence_locations != location_record.evidence_locations
             ):
                 raise ValueError("claim evidence location differs from verified P2 inventory")
+        return entries_by_identity
 
 
 def build_claim_evidence_index(
