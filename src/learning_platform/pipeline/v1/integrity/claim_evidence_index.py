@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import datetime
 from typing import Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -410,9 +412,9 @@ def _validate_correlation_groups(
 def build_claim_review_packet(
     claim_set: ClaimSet,
     evidence_index: ClaimEvidenceIndex,
-    claim_id,
+    claim_id: UUID,
     *,
-    packet_id,
+    packet_id: UUID,
     crop_render_references: tuple[ReviewArtifactReference, ...] = (),
     evidence_summary: str,
     required_decision: Literal[
@@ -422,7 +424,7 @@ def build_claim_review_packet(
         "provide_evidence",
         "resolve_conflict",
     ],
-    created_at,
+    created_at: datetime,
 ) -> ClaimReviewPacket:
     """Build a bounded review packet tied to the exact claim/evidence-index revision."""
     claim = next(
@@ -463,8 +465,8 @@ def build_claim_review_packet(
         elif evidence_reference.adjudication_id is not None:
             adjudication_ids.add(evidence_reference.adjudication_id)
 
-    dependent_claim_ids: set = set()
-    pending_claim_ids = [claim_id]
+    dependent_claim_ids: set[UUID] = set()
+    pending_claim_ids: list[UUID] = [claim_id]
     while pending_claim_ids:
         upstream_claim_id = pending_claim_ids.pop()
         for candidate in claim_set.claims:
