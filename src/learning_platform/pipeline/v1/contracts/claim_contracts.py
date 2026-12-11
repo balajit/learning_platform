@@ -529,6 +529,83 @@ class ClaimAdjudication(BaseModel):
         return self
 
 
+class ReviewArtifactReference(BaseModel):
+    """Content-addressed crop/render artifact supplied to a bounded human review."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    artifact_id: str = Field(min_length=1)
+    sha256: str = Field(min_length=64, max_length=64)
+    media_type: Literal["image/png", "image/jpeg", "image/webp", "application/pdf"]
+    page_number: int = Field(ge=1)
+
+    @model_validator(mode="after")
+    def validate_artifact_digest(self) -> ReviewArtifactReference:
+        if any(character not in "0123456789abcdef" for character in self.sha256):
+            raise ValueError("review artifact sha256 must be lowercase hexadecimal")
+        return self
+
+
+class ClaimReviewPacket(BaseModel):
+    """Bounded, immutable review request tied to one claim/evidence-index revision."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    packet_id: UUID
+    claim_id: UUID
+    claim_set_revision: int = Field(ge=1)
+    archive_id: str = Field(min_length=64, max_length=64)
+    claim_evidence_index_sha256: str = Field(min_length=64, max_length=64)
+    evidence_reference_ids: tuple[str, ...] = Field(max_length=100)
+    source_observation_ids: tuple[str, ...] = Field(max_length=100)
+    external_source_ids: tuple[str, ...] = Field(max_length=20)
+    adjudication_ids: tuple[UUID, ...] = Field(max_length=20)
+    alternative_ids: tuple[str, ...] = Field(max_length=20)
+    crop_render_references: tuple[ReviewArtifactReference, ...] = Field(max_length=20)
+    affected_dependent_claim_ids: tuple[UUID, ...] = Field(max_length=100)
+    evidence_summary: str = Field(min_length=1, max_length=4000)
+    required_decision: Literal[
+        "confirm_claim",
+        "reject_claim",
+        "select_alternative",
+        "provide_evidence",
+        "resolve_conflict",
+    ]
+    created_at: datetime
+
+    @model_validator(mode="after")
+    def validate_packet(self) -> ClaimReviewPacket:
+        if any(
+            character not in "0123456789abcdef"
+            for digest in (
+                self.archive_id,
+                self.claim_evidence_index_sha256,
+                *self.source_observation_ids,
+            )
+            for character in digest
+        ):
+            raise ValueError("review packet archive and observation IDs must be lowercase hexadecimal")
+        if len(set(self.evidence_reference_ids)) != len(self.evidence_reference_ids):
+            raise ValueError("review packet evidence reference IDs must be unique")
+        if len(set(self.source_observation_ids)) != len(self.source_observation_ids):
+            raise ValueError("review packet source observation IDs must be unique")
+        if len(set(self.external_source_ids)) != len(self.external_source_ids):
+            raise ValueError("review packet external source IDs must be unique")
+        if len(set(self.adjudication_ids)) != len(self.adjudication_ids):
+            raise ValueError("review packet adjudication IDs must be unique")
+        if len(set(self.alternative_ids)) != len(self.alternative_ids):
+            raise ValueError("review packet alternative IDs must be unique")
+        if len(set(self.affected_dependent_claim_ids)) != len(
+            self.affected_dependent_claim_ids
+        ):
+            raise ValueError("review packet dependent claim IDs must be unique")
+        if self.claim_id in self.affected_dependent_claim_ids:
+            raise ValueError("review packet cannot list its claim as its own dependent")
+        if self.created_at.utcoffset() is None:
+            raise ValueError("review packet created_at must be timezone-aware")
+        return self
+
+
 class ClaimAssessmentOverride(BaseModel):
     """Derived uncertainty projection; source claims remain immutable."""
 
