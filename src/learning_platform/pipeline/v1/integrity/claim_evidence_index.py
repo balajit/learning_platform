@@ -531,7 +531,7 @@ def build_claim_review_packet(
         raise ValueError("review packets are only created for unresolved or actionable claims")
     if not evidence_summary.strip():
         raise ValueError("review packet requires a concise evidence summary")
-    if claim.scope.scope_kind == "page" and any(
+    if claim.scope.page_number is not None and any(
         item.page_number != claim.scope.page_number
         for item in crop_render_references
     ):
