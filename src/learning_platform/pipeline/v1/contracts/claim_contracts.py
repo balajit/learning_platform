@@ -1,0 +1,754 @@
+"""Versioned, immutable material-claim contracts for Pipeline V1 P3."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from collections.abc import Mapping
+from datetime import datetime
+from typing import Annotated, Literal, TypeAlias
+from uuid import UUID
+
+from pydantic import (
+    AnyUrl,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
+    model_validator,
+)
+
+ClaimAssessmentLevel = Literal[
+    "ESTABLISHED",
+    "STRONGLY_SUPPORTED",
+    "TENTATIVE",
+    "UNRESOLVED",
+    "CONFLICTING",
+    "UNASSESSED",
+]
+ClaimDisposition = Literal[
+    "accepted", "rejected", "unresolved", "abstained", "needs_review"
+]
+EvidenceClass = Literal[
+    "direct_source_observation",
+    "structural_native_fact",
+    "visual_render",
+    "derived_observation",
+    "inferred_relationship",
+    "external_evidence",
+    "human_review",
+]
+EvidenceSourceKind = Literal[
+    "archive_observation", "external_source", "human_adjudication"
+]
+DependencyRelationship = Literal["supports", "contextualizes", "constrains"]
+CorrelationBasis = Literal[
+    "same_provider_call",
+    "same_text_page",
+    "same_layout_analysis",
+    "same_render",
+    "same_source_observation",
+    "same_external_source",
+    "shared_derivation",
+    "other",
+]
+
+
+class ClaimScalarValue(BaseModel):
+    """Immutable scalar value in a typed claim payload."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    kind: Literal["scalar"]
+    value: StrictStr | StrictInt | StrictFloat | StrictBool | None
+
+
+class ClaimSequenceValue(BaseModel):
+    """Ordered immutable collection in a typed claim payload."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    kind: Literal["sequence"]
+    items: tuple[ClaimValue, ...]
+
+
+class ClaimField(BaseModel):
+    """Named field in an immutable structured claim value."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    name: str = Field(min_length=1)
+    value: ClaimValue
+
+
+class ClaimObjectValue(BaseModel):
+    """Keyed immutable object in a typed claim payload."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    kind: Literal["object"]
+    fields: tuple[ClaimField, ...]
+
+    @model_validator(mode="after")
+    def validate_fields(self) -> ClaimObjectValue:
+        names = [item.name for item in self.fields]
+        if len(names) != len(set(names)):
+            raise ValueError("claim object field names must be unique")
+        if names != sorted(names):
+            raise ValueError("claim object fields must be in canonical name order")
+        return self
+
+
+ClaimValue: TypeAlias = Annotated[
+    ClaimScalarValue | ClaimSequenceValue | ClaimObjectValue,
+    Field(discriminator="kind"),
+]
+ClaimSequenceValue.model_rebuild()
+ClaimField.model_rebuild()
+ClaimObjectValue.model_rebuild()
+
+
+def claim_value_from_python(value: object) -> ClaimValue:
+    """Convert JSON-compatible Python values into recursively immutable claim values.
+
+    Dictionary keys are sorted so semantically identical objects serialize identically.
+    Non-finite floats and non-string object keys are rejected.
+    """
+    if value is None or isinstance(value, (str, bool, int)):
+        return ClaimScalarValue(kind="scalar", value=value)
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError("claim values cannot contain non-finite floats")
+        return ClaimScalarValue(kind="scalar", value=value)
+    if isinstance(value, Mapping):
+        if any(not isinstance(key, str) for key in value):
+            raise TypeError("claim object keys must be strings")
+        return ClaimObjectValue(
+            kind="object",
+            fields=tuple(
+                ClaimField(name=key, value=claim_value_from_python(value[key]))
+                for key in sorted(value)
+            ),
+        )
+    if isinstance(value, (list, tuple)):
+        return ClaimSequenceValue(
+            kind="sequence",
+            items=tuple(claim_value_from_python(item) for item in value),
+        )
+    raise TypeError(f"unsupported claim value type: {type(value).__name__}")
+
+
+class ClaimPayload(BaseModel):
+    """Typed subject/predicate/object payload; no unvalidated generic dictionaries."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    subject: ClaimValue
+    predicate: str = Field(min_length=1)
+    object: ClaimValue
+    qualifiers: tuple[ClaimField, ...] = ()
+
+    @model_validator(mode="after")
+    def validate_qualifiers(self) -> ClaimPayload:
+        names = [item.name for item in self.qualifiers]
+        if len(names) != len(set(names)):
+            raise ValueError("claim payload qualifier names must be unique")
+        if names != sorted(names):
+            raise ValueError("claim payload qualifiers must be in canonical name order")
+        return self
+
+
+class ClaimScope(BaseModel):
+    """Explicit document/page/region/node/relation/source scope for a claim."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    scope_kind: Literal["source", "page", "region", "node", "relation", "document"]
+    document_id: str = Field(min_length=1)
+    page_number: int | None = Field(default=None, ge=1)
+    target_id: str | None = None
+    source_observation_id: str | None = None
+
+    @model_validator(mode="after")
+    def validate_scope_shape(self) -> ClaimScope:
+        if self.scope_kind == "source":
+            if not self.source_observation_id:
+                raise ValueError("source-scoped claims require source_observation_id")
+            if self.target_id is not None:
+                raise ValueError("source-scoped claims cannot declare target_id")
+        elif self.scope_kind == "page":
+            if self.page_number is None:
+                raise ValueError("page-scoped claims require page_number")
+            if self.target_id is not None or self.source_observation_id is not None:
+                raise ValueError("page-scoped claims cannot declare target/source IDs")
+        elif self.scope_kind in {"region", "node", "relation"}:
+            if not self.target_id:
+                raise ValueError(f"{self.scope_kind}-scoped claims require target_id")
+            if self.source_observation_id is not None:
+                raise ValueError("target-scoped claims cannot declare source_observation_id")
+        elif self.page_number is not None or self.target_id is not None or self.source_observation_id is not None:
+            raise ValueError("document-scoped claims cannot declare page or target IDs")
+        return self
+
+
+class ClaimMethod(BaseModel):
+    """Reproducible method identity and recursively immutable configuration."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    method_id: str = Field(min_length=1)
+    algorithm: str = Field(min_length=1)
+    version: str = Field(min_length=1)
+    configuration: ClaimObjectValue
+
+    @property
+    def configuration_sha256(self) -> str:
+        canonical = json.dumps(
+            self.configuration.model_dump(mode="json"),
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+        return hashlib.sha256(canonical).hexdigest()
+
+
+class ExternalEvidenceSource(BaseModel):
+    """Explicit declaration of an external evidence source; no implicit URL fetching."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    external_source_id: str = Field(min_length=1)
+    uri: AnyUrl
+    title: str = Field(min_length=1)
+    publisher: str | None = None
+    retrieved_at: datetime | None = None
+    content_sha256: str | None = Field(default=None, min_length=64, max_length=64)
+
+    @model_validator(mode="after")
+    def validate_content_digest(self) -> ExternalEvidenceSource:
+        if self.content_sha256 is not None and any(
+            character not in "0123456789abcdef" for character in self.content_sha256
+        ):
+            raise ValueError("external evidence content_sha256 must be lowercase hexadecimal")
+        return self
+
+
+class ClaimEvidenceReference(BaseModel):
+    """Typed pointer to archive evidence, a declared external source, or a review record."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    reference_id: str = Field(min_length=1)
+    source_kind: EvidenceSourceKind
+    evidence_class: EvidenceClass
+    independence_group_id: str = Field(min_length=1)
+    source_observation_id: str | None = None
+    external_source_id: str | None = None
+    external_locator: str | None = None
+    adjudication_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def validate_reference_target(self) -> ClaimEvidenceReference:
+        target_count = sum(
+            value is not None
+            for value in (
+                self.source_observation_id,
+                self.external_source_id,
+                self.adjudication_id,
+            )
+        )
+        if target_count != 1:
+            raise ValueError("evidence reference must identify exactly one source target")
+        if self.source_kind == "archive_observation":
+            if not self.source_observation_id:
+                raise ValueError("archive evidence requires source_observation_id")
+            if self.evidence_class in {"external_evidence", "human_review"}:
+                raise ValueError("archive evidence has an incompatible evidence_class")
+            if self.external_locator is not None:
+                raise ValueError("archive evidence cannot declare external_locator")
+        elif self.source_kind == "external_source":
+            if not self.external_source_id or self.evidence_class != "external_evidence":
+                raise ValueError("external evidence requires external_source_id and external_evidence class")
+            if self.external_locator is not None and not self.external_locator.strip():
+                raise ValueError("external_locator cannot be blank")
+        elif self.source_kind == "human_adjudication":
+            if self.adjudication_id is None or self.evidence_class != "human_review":
+                raise ValueError("human-review evidence requires adjudication_id and human_review class")
+            if self.external_locator is not None:
+                raise ValueError("human-review evidence cannot declare external_locator")
+        return self
+
+
+class EvidenceCorrelationGroup(BaseModel):
+    """Explicitly groups correlated observations so they count as one support source."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    group_id: str = Field(min_length=1)
+    basis: CorrelationBasis
+    evidence_reference_ids: tuple[str, ...]
+
+    @model_validator(mode="after")
+    def validate_members(self) -> EvidenceCorrelationGroup:
+        if not self.evidence_reference_ids:
+            raise ValueError("evidence correlation groups must contain at least one reference")
+        if len(set(self.evidence_reference_ids)) != len(self.evidence_reference_ids):
+            raise ValueError("evidence correlation group contains duplicate reference IDs")
+        if self.basis == "other" and not self.group_id.startswith("declared:"):
+            raise ValueError("other correlation basis requires an explicitly declared group ID")
+        return self
+
+
+class ClaimAlternative(BaseModel):
+    """A preserved alternative interpretation and its evidence."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    alternative_id: str = Field(min_length=1)
+    payload: ClaimPayload
+    supporting_evidence: tuple[ClaimEvidenceReference, ...] = ()
+    counter_evidence: tuple[ClaimEvidenceReference, ...] = ()
+    assessment: ClaimAssessmentLevel = "UNASSESSED"
+
+
+class ClaimAssessment(BaseModel):
+    """Qualitative assessment; deliberately contains no uncalibrated numeric confidence."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    level: ClaimAssessmentLevel
+    rationale: str = Field(min_length=1)
+
+
+class ClaimDependency(BaseModel):
+    """Directed dependency from this claim to an upstream claim."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    claim_id: UUID
+    relationship: DependencyRelationship
+
+
+class AbstentionRecord(BaseModel):
+    """Explicit reason a material interpretation was not asserted."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    reason_code: str = Field(min_length=1)
+    explanation: str = Field(min_length=1)
+    required_evidence: tuple[str, ...] = ()
+
+
+class ClaimOutputReference(BaseModel):
+    """Canonical output affected by a claim, with complete immediate parent lineage."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    output_id: str = Field(min_length=1)
+    parent_ids: tuple[str, ...]
+
+    @model_validator(mode="after")
+    def validate_lineage(self) -> ClaimOutputReference:
+        if not self.parent_ids:
+            raise ValueError("claim output references require complete parent lineage")
+        if len(set(self.parent_ids)) != len(self.parent_ids):
+            raise ValueError("claim output parent IDs must be unique")
+        if self.output_id in self.parent_ids:
+            raise ValueError("claim output cannot be its own parent")
+        return self
+
+
+class MaterialClaim(BaseModel):
+    """One material interpretation claim; immutable after construction."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    schema_version: Literal["1.0"] = "1.0"
+    claim_id: UUID
+    claim_type: str = Field(min_length=1)
+    owner: str = Field(min_length=1)
+    scope: ClaimScope
+    payload: ClaimPayload
+    supporting_evidence: tuple[ClaimEvidenceReference, ...]
+    counter_evidence: tuple[ClaimEvidenceReference, ...] = ()
+    alternatives: tuple[ClaimAlternative, ...] = ()
+    evidence_correlation_groups: tuple[EvidenceCorrelationGroup, ...]
+    method: ClaimMethod
+    dependencies: tuple[ClaimDependency, ...] = ()
+    assessment: ClaimAssessment
+    disposition: ClaimDisposition
+    abstention: AbstentionRecord | None = None
+    canonical_outputs: tuple[ClaimOutputReference, ...] = ()
+
+    @model_validator(mode="after")
+    def validate_claim(self) -> MaterialClaim:
+        if self.disposition == "abstained":
+            if self.abstention is None:
+                raise ValueError("abstained claims require an explicit abstention record")
+        elif self.abstention is not None:
+            raise ValueError("abstention record is only valid for an abstained claim")
+        if self.disposition != "abstained" and not self.supporting_evidence:
+            raise ValueError("non-abstained material claims require supporting evidence")
+
+        alternative_ids = [item.alternative_id for item in self.alternatives]
+        if len(alternative_ids) != len(set(alternative_ids)):
+            raise ValueError("claim alternative IDs must be unique")
+        dependency_ids = [item.claim_id for item in self.dependencies]
+        if len(dependency_ids) != len(set(dependency_ids)):
+            raise ValueError("claim dependency IDs must be unique")
+        output_ids = [item.output_id for item in self.canonical_outputs]
+        if len(output_ids) != len(set(output_ids)):
+            raise ValueError("claim canonical output IDs must be unique")
+
+        evidence_references = self.all_evidence_references
+        reference_ids = [item.reference_id for item in evidence_references]
+        if len(reference_ids) != len(set(reference_ids)):
+            raise ValueError("claim evidence reference IDs must be unique")
+
+        groups_by_id = {item.group_id: item for item in self.evidence_correlation_groups}
+        if len(groups_by_id) != len(self.evidence_correlation_groups):
+            raise ValueError("claim evidence correlation group IDs must be unique")
+        expected_reference_ids = set(reference_ids)
+        grouped_reference_ids = [
+            reference_id
+            for group in self.evidence_correlation_groups
+            for reference_id in group.evidence_reference_ids
+        ]
+        if set(grouped_reference_ids) != expected_reference_ids:
+            raise ValueError("correlation groups must cover every evidence reference exactly")
+        if len(grouped_reference_ids) != len(set(grouped_reference_ids)):
+            raise ValueError("an evidence reference cannot belong to multiple correlation groups")
+        group_for_reference = {
+            reference_id: group.group_id
+            for group in self.evidence_correlation_groups
+            for reference_id in group.evidence_reference_ids
+        }
+        for evidence_reference in evidence_references:
+            if group_for_reference[evidence_reference.reference_id] != (
+                evidence_reference.independence_group_id
+            ):
+                raise ValueError("evidence reference independence group differs from its group record")
+
+        groups_by_observation: dict[str, str] = {}
+        for evidence_reference in evidence_references:
+            observation_id = evidence_reference.source_observation_id
+            if observation_id is None:
+                continue
+            previous_group = groups_by_observation.setdefault(
+                observation_id, evidence_reference.independence_group_id
+            )
+            if previous_group != evidence_reference.independence_group_id:
+                raise ValueError(
+                    "references to the same source observation cannot be independent evidence"
+                )
+        return self
+
+    @property
+    def all_evidence_references(self) -> tuple[ClaimEvidenceReference, ...]:
+        alternative_references = tuple(
+            reference
+            for alternative in self.alternatives
+            for reference in (*alternative.supporting_evidence, *alternative.counter_evidence)
+        )
+        return (
+            *self.supporting_evidence,
+            *self.counter_evidence,
+            *alternative_references,
+        )
+
+    @property
+    def independent_support_group_ids(self) -> tuple[str, ...]:
+        """Return unique support groups; multiple correlated refs count only once."""
+        return tuple(sorted({item.independence_group_id for item in self.supporting_evidence}))
+
+    @property
+    def independent_support_count(self) -> int:
+        return len(self.independent_support_group_ids)
+
+
+class ClaimAdjudication(BaseModel):
+    """Append-only human decision; it never edits the machine-produced claim."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    adjudication_id: UUID
+    claim_id: UUID
+    version: int = Field(ge=1)
+    reviewer_id: str = Field(min_length=1)
+    decision: Literal["accepted", "rejected", "retain_unresolved"]
+    rationale: str = Field(min_length=1)
+    evidence: tuple[ClaimEvidenceReference, ...] = ()
+    recorded_at: datetime
+    supersedes_adjudication_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def validate_review_evidence(self) -> ClaimAdjudication:
+        if any(item.source_kind == "human_adjudication" for item in self.evidence):
+            raise ValueError("an adjudication cannot cite another human-adjudication record")
+        if len({item.reference_id for item in self.evidence}) != len(self.evidence):
+            raise ValueError("adjudication evidence reference IDs must be unique")
+        return self
+
+
+class ClaimAssessmentOverride(BaseModel):
+    """Derived uncertainty projection; source claims remain immutable."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    claim_id: UUID
+    caused_by_claim_id: UUID
+    assessment_level: Literal["UNRESOLVED"] = "UNRESOLVED"
+    reason: str = Field(min_length=1)
+
+
+_ASSESSMENT_STRENGTH: dict[str, int] = {
+    "UNASSESSED": 0,
+    "CONFLICTING": 1,
+    "UNRESOLVED": 2,
+    "TENTATIVE": 3,
+    "STRONGLY_SUPPORTED": 4,
+    "ESTABLISHED": 5,
+}
+
+
+class ClaimSet(BaseModel):
+    """Versioned claim graph, external-source declarations and append-only reviews."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    schema_version: Literal["1.0"] = "1.0"
+    revision: int = Field(default=1, ge=1)
+    claims: tuple[MaterialClaim, ...]
+    external_sources: tuple[ExternalEvidenceSource, ...] = ()
+    adjudications: tuple[ClaimAdjudication, ...] = ()
+
+    @model_validator(mode="after")
+    def validate_claim_set(self) -> ClaimSet:
+        claims_by_id = {item.claim_id: item for item in self.claims}
+        if len(claims_by_id) != len(self.claims):
+            raise ValueError("claim IDs must be unique within a claim set")
+        external_sources_by_id = {
+            item.external_source_id: item for item in self.external_sources
+        }
+        if len(external_sources_by_id) != len(self.external_sources):
+            raise ValueError("external evidence source IDs must be unique")
+
+        adjudications_by_id = {
+            item.adjudication_id: item for item in self.adjudications
+        }
+        if len(adjudications_by_id) != len(self.adjudications):
+            raise ValueError("adjudication IDs must be unique")
+
+        for claim in self.claims:
+            for dependency in claim.dependencies:
+                if dependency.claim_id not in claims_by_id:
+                    raise ValueError(f"claim dependency does not resolve: {dependency.claim_id}")
+                if dependency.claim_id == claim.claim_id:
+                    raise ValueError("claim cannot depend on itself")
+            for evidence_reference in claim.all_evidence_references:
+                self._validate_evidence_target(
+                    evidence_reference, external_sources_by_id, adjudications_by_id
+                )
+
+        self._validate_dependency_graph(claims_by_id)
+        self._validate_dependency_strength(claims_by_id)
+        self._validate_adjudication_history(claims_by_id, adjudications_by_id)
+        for adjudication in self.adjudications:
+            for evidence_reference in adjudication.evidence:
+                self._validate_evidence_target(
+                    evidence_reference, external_sources_by_id, adjudications_by_id
+                )
+        return self
+
+    @staticmethod
+    def _validate_evidence_target(
+        evidence_reference: ClaimEvidenceReference,
+        external_sources_by_id: Mapping[str, ExternalEvidenceSource],
+        adjudications_by_id: Mapping[UUID, ClaimAdjudication],
+    ) -> None:
+        if evidence_reference.source_kind == "external_source":
+            if evidence_reference.external_source_id not in external_sources_by_id:
+                raise ValueError(
+                    "external evidence reference does not resolve to a declared source"
+                )
+        elif evidence_reference.source_kind == "human_adjudication":
+            if evidence_reference.adjudication_id not in adjudications_by_id:
+                raise ValueError("human-review evidence reference does not resolve to an adjudication")
+
+    @staticmethod
+    def _validate_dependency_graph(
+        claims_by_id: Mapping[UUID, MaterialClaim],
+    ) -> None:
+        visit_state: dict[UUID, Literal["visiting", "visited"]] = {}
+
+        def visit(claim_id: UUID) -> None:
+            state = visit_state.get(claim_id)
+            if state == "visiting":
+                raise ValueError("claim dependency graph must be acyclic")
+            if state == "visited":
+                return
+            visit_state[claim_id] = "visiting"
+            for dependency in claims_by_id[claim_id].dependencies:
+                visit(dependency.claim_id)
+            visit_state[claim_id] = "visited"
+
+        for claim_id in sorted(claims_by_id, key=str):
+            visit(claim_id)
+
+    @staticmethod
+    def _validate_dependency_strength(
+        claims_by_id: Mapping[UUID, MaterialClaim],
+    ) -> None:
+        for claim in claims_by_id.values():
+            supporting_dependencies = [
+                claims_by_id[dependency.claim_id]
+                for dependency in claim.dependencies
+                if dependency.relationship == "supports"
+            ]
+            if not supporting_dependencies:
+                continue
+            weakest_support = min(
+                _ASSESSMENT_STRENGTH[item.assessment.level]
+                for item in supporting_dependencies
+            )
+            claim_strength = _ASSESSMENT_STRENGTH[claim.assessment.level]
+            if claim_strength <= weakest_support:
+                continue
+            inherited_groups = {
+                evidence.independence_group_id
+                for dependency in supporting_dependencies
+                for evidence in dependency.supporting_evidence
+            }
+            independent_groups = (
+                set(claim.independent_support_group_ids) - inherited_groups
+            )
+            if not independent_groups:
+                raise ValueError(
+                    "claim assessment cannot exceed its supporting dependencies "
+                    "without independent supporting evidence"
+                )
+
+    def _validate_adjudication_history(
+        self,
+        claims_by_id: Mapping[UUID, MaterialClaim],
+        adjudications_by_id: Mapping[UUID, ClaimAdjudication],
+    ) -> None:
+        by_claim: dict[UUID, list[ClaimAdjudication]] = {}
+        for adjudication in self.adjudications:
+            if adjudication.claim_id not in claims_by_id:
+                raise ValueError("adjudication references an unknown claim")
+            by_claim.setdefault(adjudication.claim_id, []).append(adjudication)
+
+        for claim_id, records in by_claim.items():
+            ordered_records = sorted(records, key=lambda item: item.version)
+            if [item.version for item in ordered_records] != list(
+                range(1, len(ordered_records) + 1)
+            ):
+                raise ValueError("adjudication versions must be contiguous from one")
+            previous: ClaimAdjudication | None = None
+            for record in ordered_records:
+                expected_superseded_id = (
+                    None if previous is None else previous.adjudication_id
+                )
+                if record.supersedes_adjudication_id != expected_superseded_id:
+                    raise ValueError("adjudication history must form an explicit version chain")
+                if previous is not None and record.recorded_at < previous.recorded_at:
+                    raise ValueError("adjudication timestamps must be monotonic per claim")
+                previous = record
+
+        referenced_adjudication_ids = {
+            evidence_reference.adjudication_id
+            for claim in self.claims
+            for evidence_reference in claim.all_evidence_references
+            if evidence_reference.adjudication_id is not None
+        }
+        if not referenced_adjudication_ids.issubset(adjudications_by_id):
+            raise ValueError("claim refers to a missing adjudication")
+
+    def effective_disposition(self, claim_id: UUID) -> ClaimDisposition:
+        """Return the latest human adjudication without mutating the machine claim."""
+        claim = next((item for item in self.claims if item.claim_id == claim_id), None)
+        if claim is None:
+            raise KeyError(f"unknown claim ID: {claim_id}")
+        latest = max(
+            (
+                item for item in self.adjudications
+                if item.claim_id == claim_id
+            ),
+            key=lambda item: item.version,
+            default=None,
+        )
+        if latest is None:
+            return claim.disposition
+        return {
+            "accepted": "accepted",
+            "rejected": "rejected",
+            "retain_unresolved": "unresolved",
+        }[latest.decision]
+
+    def propagate_uncertainty(
+        self,
+        claim_id: UUID,
+        *,
+        reason: str,
+    ) -> tuple[ClaimAssessmentOverride, ...]:
+        """Project uncertainty through material support dependencies only.
+
+        The returned overrides are derived records. This method never changes the
+        immutable claim set, and contextual/constraining relationships do not
+        automatically downgrade unrelated claims.
+        """
+        if not reason.strip():
+            raise ValueError("uncertainty propagation requires a non-blank reason")
+        claims_by_id = {item.claim_id: item for item in self.claims}
+        if claim_id not in claims_by_id:
+            raise KeyError(f"unknown claim ID: {claim_id}")
+
+        dependents_by_dependency: dict[UUID, set[UUID]] = {}
+        for claim in self.claims:
+            for dependency in claim.dependencies:
+                if dependency.relationship == "supports":
+                    dependents_by_dependency.setdefault(
+                        dependency.claim_id, set()
+                    ).add(claim.claim_id)
+
+        affected_claim_ids = {claim_id}
+        pending = [claim_id]
+        while pending:
+            current_claim_id = pending.pop()
+            for dependent_claim_id in sorted(
+                dependents_by_dependency.get(current_claim_id, ()), key=str
+            ):
+                if dependent_claim_id not in affected_claim_ids:
+                    affected_claim_ids.add(dependent_claim_id)
+                    pending.append(dependent_claim_id)
+
+        ordered_claim_ids = sorted(affected_claim_ids, key=str)
+        return tuple(
+            ClaimAssessmentOverride(
+                claim_id=affected_claim_id,
+                caused_by_claim_id=claim_id,
+                reason=reason,
+            )
+            for affected_claim_id in ordered_claim_ids
+        )
+
+    def all_evidence_references(self) -> tuple[ClaimEvidenceReference, ...]:
+        """Return evidence references from claims and review records in stable order."""
+        claim_references = tuple(
+            evidence_reference
+            for claim in self.claims
+            for evidence_reference in claim.all_evidence_references
+        )
+        review_references = tuple(
+            evidence_reference
+            for adjudication in self.adjudications
+            for evidence_reference in adjudication.evidence
+        )
+        combined = (*claim_references, *review_references)
+        return tuple(sorted(combined, key=lambda item: item.reference_id))
