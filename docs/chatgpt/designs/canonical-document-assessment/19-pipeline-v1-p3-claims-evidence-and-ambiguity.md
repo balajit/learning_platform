@@ -5,8 +5,8 @@
 
 > **Decision update — 2026-12-08:** P3 is a V1-owned contract and implementation effort. Existing claim/provenance logic may be inspected for ideas but must not be copied wholesale or changed in place. Claims, evidence, alternatives and transformations must support the central acceptance objective: no unaccounted source loss and no malformed canonical representation or data. 
 
-**Status:** Detailed implementation design — gated on P0–P2  
-**Depends on:** Parts 14–18  
+**Status:** Detailed implementation design — implementation follows the qualified P0–P2 contracts  
+**Depends on:** Parts 14–18; specifically the V1 contracts established by P0, immutable source evidence and identity from P1, and the archive-derived observation index, reverse resolver and profile-relative coverage from P2  
 **Design authority:** SD-20; shared by every specialist owner
 
 ## 1. Objective
@@ -32,20 +32,11 @@ Do not persist every low-level heuristic score as a claim. Low-level features ma
 ## 3. Proposed target files
 
 ```text
-pipeline/v1/contracts/claim_contracts.py and pipeline/v1/integrity/claim_evidence_index.py
-  claim_contracts.py
-  evidence_reference.py
-  claim_assessment.py
-  alternative_set.py
-  dependency_graph.py
-  review_packet.py
-  claim_validator.py
-pipeline/v1/integrity/
-  evidence_independence.py
-  claim_scope_propagation.py
+pipeline/v1/contracts/claim_contracts.py
+pipeline/v1/integrity/claim_evidence_index.py
 ```
 
-P0 must decide whether these contracts extend existing evidence/provenance types or live in a dedicated module. Do not persist generic dictionaries as the claim schema.
+These are the approved initial V1 ownership boundaries from the pipeline design. Keep the implementation cohesive within them initially; split supporting types or validators into additional modules only when concrete implementation needs justify it. Reuse the existing P1 archive/source-reference contracts and P2 observation index/resolver rather than creating parallel source identity or evidence-inventory abstractions. Do not persist generic dictionaries as the claim schema.
 
 ## 4. Minimum claim contract
 
@@ -100,8 +91,40 @@ Evidence independence must be explicit enough to avoid confidence laundering: te
 
 P3 must decide where claim records live. Preferred default: immutable run-scoped derived artifact(s) referencing the archive, with schema/profile versions, rather than embedding large claim graphs into each canonical node or creating a second database. The canonical snapshot should carry only required references/assessments or typed projections. This is a design decision, not an assumed implementation.
 
-## 10. Tests and exit criteria
+## 10. Tests and P3 exit criteria
 
-Test claim serialization/reload, invalid evidence refs, cycles, dependency weakening, alternative preservation, correlated evidence, scoped uncertainty propagation, abstention and human review versioning.
+Test claim serialization/reload, invalid evidence refs, cycles, dependency weakening, alternative and counter-evidence preservation, correlated evidence, scoped uncertainty propagation, abstention and human-review versioning. Use deterministic, independently adjudicated contract fixtures to exercise the shared claim model before a production specialist exists. Tests must verify both accepted and rejected cases and prove that unresolved claims remain auditable without blocking unrelated capabilities.
 
-P3 exits when at least one specialist can produce claims against the shared contract, validators can reject invalid claims, and unresolved claims remain auditable without blocking unrelated capabilities.
+P3 exits when:
+- the shared typed claim/evidence/alternative/assessment/dependency/abstention/review contract is implemented and versioned;
+- evidence references resolve through the P1 archive and P2 index/resolver, with invalid, dangling, mismatched or out-of-scope references rejected;
+- dependency cycles and unjustified strengthening are rejected, and uncertainty propagation remains scoped to actual dependents;
+- correlated evidence cannot be counted as independent support;
+- alternatives, counter-evidence, abstentions and immutable, versioned human adjudications survive serialization and reload;
+- deterministic contract fixtures demonstrate these behaviors and the validators fail closed; and
+- the contract has a documented, stable consumption boundary for P4 specialists.
+
+A production specialist emitting claims is **not** a P3 exit prerequisite. The first production producer/consumer integration is P4 work and is qualified by the first integrated text-flow/paragraph slice under Part 20. P3 contract readiness and P4 specialist integration are separate acceptance gates.
+
+
+## 11. Phase dependency and ownership boundary
+
+P3 starts after P0–P2. Its upstream dependencies are:
+
+1. **P0 — V1 contract and architecture boundaries:** use the established CanonicalDocument, source-address and pipeline contract ownership. P3 does not reopen completed P0 decisions or create a competing V1 model.
+2. **P1 — immutable source evidence and identity:** claim evidence must refer to observations retained in the sealed `CaptureArchive`, using the existing archive-scoped source identity and evidence-location contracts. P3 does not re-extract source material or manufacture source identities.
+3. **P2 — source observation index and resolution:** use the archive-derived `SourceObservationIndex`, its reverse resolver and profile-relative coverage to validate source evidence references. P3 does not create a second capture inventory, redefine capture coverage, or treat claim assessment as source accounting.
+
+**P4 depends on P3.** Before a family slice can qualify, its specialist must express material interpretation decisions through this shared contract, including evidence references, alternatives and counter-evidence, assessment, dependencies and abstention. P4 must not introduce a competing claim/evidence model. P3 does not implement family reconstruction, family-specific terminal units, terminal dispositions, specialist transformation lineage or final A-to-B reconciliation; those remain P4 responsibilities under Part 20.
+
+P3 does not depend on a completed P4 specialist. Its exit gate is contract implementation and behavioral qualification as defined in §10. The first integrated P4 text-flow/paragraph specialist is the first production producer and consumer of P3 claims. Its integration tests qualify the P3-to-P4 hand-off and are P4 acceptance evidence, not a prerequisite for declaring the P3 contract ready.
+
+**P5 consumes qualified specialist outputs and their unresolved claims** for document-wide context, relationships and reconciliation. P5 does not redefine the P3 claim contract and is not a prerequisite for the first page-local P4 specialist slice.
+
+The phase sequence is therefore:
+
+`P0 → P1 → P2 → P3 contract readiness → P4 specialist integration → P5 document-wide context`
+
+P6 persistence and P7 offline corpus qualification consume qualified pipeline outputs as defined by the roadmap; neither justifies expanding P3 into a general inference engine or a separate persistence backend.
+
+This resolves the phase-gate dependency: **P3 defines and qualifies the shared contract; P4 proves its first production use.** A contract-level fixture producer is sufficient for P3 qualification, while the first real specialist producer remains explicitly P4-owned.
