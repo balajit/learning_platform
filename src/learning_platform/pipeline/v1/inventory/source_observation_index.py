@@ -456,7 +456,7 @@ def build_source_observation_index(archive: CaptureArchive) -> SourceObservation
         )
 
     entries_by_key: dict[tuple[str, ...], SourceObservationEntry] = {}
-    source_locations: dict[str, list[tuple[str, Literal["identity", "reference"]]]] = {}
+    source_locations: dict[str, list[tuple[str, str, Literal["identity", "reference"]]]] = {}
     source_addresses: dict[str, SourceAddress] = {}
     typed_source_ids: set[str] = set()
     reference_source_ids: set[str] = set()
@@ -484,7 +484,7 @@ def build_source_observation_index(archive: CaptureArchive) -> SourceObservation
                     f"duplicate source_elements alias for stable_id {address.stable_id}"
                 )
             reference_source_ids.add(address.stable_id)
-        source_locations.setdefault(address.stable_id, []).append((path, location_role))
+        source_locations.setdefault(address.stable_id, []).append(("mapper_input", path, location_role))
 
     if set(source_addresses) != typed_source_ids:
         raise ValueError("every SourceAddress alias must resolve to one exact typed mapper record")
@@ -528,13 +528,17 @@ def build_source_observation_index(archive: CaptureArchive) -> SourceObservation
             source_addresses[address.stable_id] = address
             typed_source_ids.add(address.stable_id)
             source_locations.setdefault(address.stable_id, []).append(
-                (f"/{envelope_index}/native_objects/{native_index}", "identity")
+                (
+                    "page_observations",
+                    f"/{envelope_index}/native_objects/{native_index}",
+                    "identity",
+                )
             )
 
     for stable_id, address in sorted(source_addresses.items()):
         locations = [
-            EvidenceLocation(section="mapper_input", path=path, role=role)
-            for path, role in source_locations[stable_id]
+            EvidenceLocation(section=section, path=path, role=role)
+            for section, path, role in source_locations[stable_id]
         ]
         raw_location = _raw_text_location(page_envelopes, address)
         if raw_location is not None:
