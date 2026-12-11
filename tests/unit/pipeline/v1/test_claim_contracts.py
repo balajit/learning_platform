@@ -26,10 +26,12 @@ from learning_platform.pipeline.v1.contracts.claim_contracts import (
     EvidenceCorrelationGroup,
     ExternalEvidenceSource,
     MaterialClaim,
+    ReviewArtifactReference,
     claim_value_from_python,
 )
 from learning_platform.pipeline.v1.integrity.claim_evidence_index import (
     build_claim_evidence_index,
+    build_claim_review_packet,
     source_observation_id,
 )
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
@@ -612,3 +614,109 @@ def test_external_evidence_must_be_declared_and_is_not_fetched_implicitly() -> N
     assert evidence_index.entries == ()
     with pytest.raises(ValidationError, match="does not resolve to a declared source"):
         ClaimSet(claims=(claim,))
+
+
+def test_bounded_review_packet_contains_source_locators_alternatives_and_dependents() -> None:
+    archive, source_index = _archive_and_index()
+    text_entry = _entry_for_stable_id(source_index, "span-0-0-0")
+    block_entry = _entry_for_stable_id(source_index, "block-0")
+    source_claim_id = UUID("00000000-0000-0000-0000-000000000023")
+    dependent_claim_id = UUID("00000000-0000-0000-0000-000000000024")
+    source_reference = _reference(
+        "evidence:review-packet-source",
+        source_observation_id(archive.archive_id, text_entry),
+    )
+    alternative_reference = _reference(
+        "evidence:review-packet-alternative",
+        source_observation_id(archive.archive_id, block_entry),
+    )
+    alternative = ClaimAlternative(
+        alternative_id="alternative:paragraph",
+        payload=ClaimPayload(
+            subject=claim_value_from_python("page-1"),
+            predicate="contains",
+            object=claim_value_from_python("paragraph"),
+        ),
+        supporting_evidence=(alternative_reference,),
+        assessment="TENTATIVE",
+    )
+    source_claim = _claim(
+        source_claim_id,
+        (source_reference,),
+        alternatives=(alternative,),
+        disposition="needs_review",
+    )
+    dependent_claim = _claim(
+        dependent_claim_id,
+        (_reference("evidence:dependent-review", "8" * 64),),
+        dependencies=(
+            ClaimDependency(claim_id=source_claim_id, relationship="supports"),
+        ),
+    )
+    claim_set = ClaimSet(claims=(source_claim, dependent_claim))
+    evidence_index = build_claim_evidence_index(archive, source_index, claim_set)
+    crop_reference = ReviewArtifactReference(
+        artifact_id="review-crop:page-1",
+        sha256="9" * 64,
+        media_type="image/png",
+        page_number=1,
+    )
+
+    packet = build_claim_review_packet(
+        claim_set,
+        evidence_index,
+        source_claim_id,
+        packet_id=UUID("00000000-0000-0000-0000-000000000025"),
+        crop_render_references=(crop_reference,),
+        evidence_summary="The page-level grouping remains ambiguous.",
+        required_decision="select_alternative",
+        created_at=datetime(2026, 12, 11, 13, 0, tzinfo=timezone.utc),
+    )
+
+    assert packet.archive_id == archive.archive_id
+    assert packet.claim_evidence_index_sha256 == evidence_index.index_sha256
+    assert packet.source_observation_ids == tuple(sorted((
+        source_reference.source_observation_id,
+        alternative_reference.source_observation_id,
+    )))
+    assert packet.alternative_ids == ("alternative:paragraph",)
+    assert packet.affected_dependent_claim_ids == (dependent_claim_id,)
+    assert packet.crop_render_references == (crop_reference,)
+    assert type(packet).model_validate_json(packet.model_dump_json()) == packet
+
+
+def test_review_packet_builder_rejects_claims_already_adjudicated_as_accepted() -> None:
+    archive, source_index = _archive_and_index()
+    text_entry = _entry_for_stable_id(source_index, "span-0-0-0")
+    claim_id = UUID("00000000-0000-0000-0000-000000000026")
+    adjudication_id = UUID("00000000-0000-0000-0000-000000000027")
+    claim = _claim(
+        claim_id,
+        (_reference(
+            "evidence:accepted-review",
+            source_observation_id(archive.archive_id, text_entry),
+        ),),
+        disposition="needs_review",
+    )
+    adjudication = ClaimAdjudication(
+        adjudication_id=adjudication_id,
+        claim_id=claim_id,
+        version=1,
+        reviewer_id="reviewer",
+        decision="accepted",
+        rationale="The source evidence resolves the claim.",
+        recorded_at=datetime(2026, 12, 11, 13, 5, tzinfo=timezone.utc),
+    )
+    claim_set = ClaimSet(claims=(claim,), adjudications=(adjudication,))
+    evidence_index = build_claim_evidence_index(archive, source_index, claim_set)
+
+    with pytest.raises(ValueError, match="unresolved/actionable"):
+        build_claim_review_packet(
+            claim_set,
+            evidence_index,
+            claim_id,
+            packet_id=UUID("00000000-0000-0000-0000-000000000028"),
+            evidence_summary="Already accepted.",
+            required_decision="confirm_claim",
+            created_at=datetime(2026, 12, 11, 13, 6, tzinfo=timezone.utc),
+        )
