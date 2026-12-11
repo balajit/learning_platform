@@ -292,6 +292,33 @@ def test_p3_evidence_index_rejects_dangling_and_out_of_scope_observations() -> N
         )
 
 
+def test_p3_evidence_index_rejects_page_bound_region_with_foreign_page_evidence() -> None:
+    archive, source_index = _archive_and_index()
+    text_entry = _entry_for_stable_id(source_index, "span-0-0-0")
+    claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000039"),
+        (
+            _reference(
+                "evidence:foreign-region-page",
+                source_observation_id(archive.archive_id, text_entry),
+            ),
+        ),
+    )
+    claim_data = claim.model_dump(mode="python")
+    claim_data["scope"] = ClaimScope(
+        scope_kind="region",
+        document_id=_DOCUMENT_ID,
+        page_number=2,
+        target_id="region:page-2",
+    )
+    region_claim = MaterialClaim.model_validate(claim_data)
+
+    with pytest.raises(ValueError, match="page-bound claim cites source evidence from another page"):
+        build_claim_evidence_index(
+            archive, source_index, ClaimSet(claims=(region_claim,))
+        )
+
+
 def test_p3_evidence_index_is_bound_to_the_exact_archive_and_p2_index() -> None:
     archive, source_index = _archive_and_index()
     text_entry = _entry_for_stable_id(source_index, "span-0-0-0")
