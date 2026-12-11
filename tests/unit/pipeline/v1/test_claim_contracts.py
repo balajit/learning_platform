@@ -18,6 +18,7 @@ from learning_platform.pipeline.v1.contracts.claim_contracts import (
     ClaimField,
     ClaimMethod,
     ClaimObjectValue,
+    ClaimOutputReference,
     ClaimPayload,
     ClaimScalarValue,
     ClaimScope,
@@ -79,6 +80,7 @@ def _claim(
     page_number: int | None = 1,
     source_observation_id_value: str | None = None,
     document_id: str = _DOCUMENT_ID,
+    correlation_basis: str = "same_text_page",
 ) -> MaterialClaim:
     all_references = (
         *supporting_evidence,
@@ -101,7 +103,7 @@ def _claim(
     correlation_groups = tuple(
         EvidenceCorrelationGroup(
             group_id=group_id,
-            basis="same_text_page",
+            basis=correlation_basis,
             evidence_reference_ids=tuple(sorted(reference_ids)),
         )
         for group_id, reference_ids in sorted(references_by_group.items())
@@ -437,21 +439,20 @@ def test_alternatives_counter_evidence_and_output_lineage_survive_reload() -> No
         counter_evidence=(references["resource-0"],),
         assessment="CONFLICTING",
     )
-    claim = _claim(
+    claim_without_output = _claim(
         UUID("00000000-0000-0000-0000-000000000016"),
         (references["span-0-0-0"],),
         counter_evidence=(references["page-1"],),
         alternatives=(alternative,),
-    ).model_copy(
-        update={
-            "canonical_outputs": (
-                {
-                    "output_id": "derived:paragraph-1",
-                    "parent_lineage": ("origin:text-block-1", "origin:text-span-1"),
-                },
-            )
-        }
     )
+    claim_data = claim_without_output.model_dump(mode="python")
+    claim_data["canonical_outputs"] = (
+        ClaimOutputReference(
+            output_id="derived:paragraph-1",
+            parent_lineage=("origin:text-block-1", "origin:text-span-1"),
+        ),
+    )
+    claim = MaterialClaim.model_validate(claim_data)
     claim_set = ClaimSet(claims=(claim,))
 
     reloaded = ClaimSet.model_validate_json(claim_set.model_dump_json())
@@ -580,6 +581,7 @@ def test_external_evidence_must_be_declared_and_is_not_fetched_implicitly() -> N
     claim = _claim(
         UUID("00000000-0000-0000-0000-000000000022"),
         (external_reference,),
+        correlation_basis="same_external_source",
     )
 
     claim_set = ClaimSet(
