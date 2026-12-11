@@ -372,6 +372,14 @@ class ClaimAlternative(BaseModel):
     counter_evidence: tuple[ClaimEvidenceReference, ...] = ()
     assessment: ClaimAssessmentLevel = "UNASSESSED"
 
+    @model_validator(mode="after")
+    def validate_evidence(self) -> ClaimAlternative:
+        if not self.rationale.strip():
+            raise ValueError("claim alternative rationale cannot be blank")
+        if not self.supporting_evidence and not self.counter_evidence:
+            raise ValueError("each claim alternative must cite evidence")
+        return self
+
 
 class ClaimAssessment(BaseModel):
     """Qualitative assessment; deliberately contains no uncalibrated numeric confidence."""
@@ -582,6 +590,10 @@ class ClaimAdjudication(BaseModel):
 
     @model_validator(mode="after")
     def validate_review_evidence(self) -> ClaimAdjudication:
+        if not self.rationale.strip():
+            raise ValueError("human adjudication rationale cannot be blank")
+        if not self.evidence:
+            raise ValueError("human adjudication must cite evidence")
         if self.recorded_at.utcoffset() is None:
             raise ValueError("human adjudication recorded_at must be timezone-aware")
         if self.selected_alternative_id is not None and self.disposition not in {
