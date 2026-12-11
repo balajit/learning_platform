@@ -715,7 +715,12 @@ class ClaimSet(BaseModel):
                     evidence_reference, external_sources_by_id, adjudications_by_id
                 )
                 if evidence_reference.source_kind == "human_adjudication":
-                    adjudication = adjudications_by_id[evidence_reference.adjudication_id]
+                    adjudication_id = evidence_reference.adjudication_id
+                    if adjudication_id is None:
+                        raise ValueError("human-review evidence requires an adjudication ID")
+                    adjudication = adjudications_by_id.get(adjudication_id)
+                    if adjudication is None:
+                        raise ValueError("human-review evidence does not resolve to an adjudication")
                     if adjudication.claim_id == claim.claim_id:
                         raise ValueError(
                             "a claim cannot cite its own later adjudication as source evidence"
@@ -745,12 +750,17 @@ class ClaimSet(BaseModel):
         adjudications_by_id: Mapping[UUID, ClaimAdjudication],
     ) -> None:
         if evidence_reference.source_kind == "external_source":
-            if evidence_reference.external_source_id not in external_sources_by_id:
+            external_source_id = evidence_reference.external_source_id
+            if (
+                external_source_id is None
+                or external_source_id not in external_sources_by_id
+            ):
                 raise ValueError(
                     "external evidence reference does not resolve to a declared source"
                 )
         elif evidence_reference.source_kind == "human_adjudication":
-            if evidence_reference.adjudication_id not in adjudications_by_id:
+            adjudication_id = evidence_reference.adjudication_id
+            if adjudication_id is None or adjudication_id not in adjudications_by_id:
                 raise ValueError("human-review evidence reference does not resolve to an adjudication")
 
     @staticmethod
