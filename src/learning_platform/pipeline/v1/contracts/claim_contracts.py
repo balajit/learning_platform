@@ -67,6 +67,12 @@ class ClaimScalarValue(BaseModel):
     kind: Literal["scalar"]
     value: StrictStr | StrictInt | StrictFloat | StrictBool | None
 
+    @model_validator(mode="after")
+    def validate_finite_float(self) -> ClaimScalarValue:
+        if isinstance(self.value, float) and not math.isfinite(self.value):
+            raise ValueError("claim scalar values cannot contain non-finite floats")
+        return self
+
 
 class ClaimSequenceValue(BaseModel):
     """Ordered immutable collection in a typed claim payload."""
@@ -170,7 +176,7 @@ class ClaimScope(BaseModel):
 
     scope_kind: Literal["source", "page", "region", "node", "relation", "document"]
     document_id: str = Field(min_length=1)
-    page_number: int | None = Field(default=None, ge=1)
+    page_number: int | None = Field(default=None, ge=1, strict=True)
     target_id: str | None = None
     source_observation_id: str | None = None
 
@@ -260,6 +266,8 @@ class ExternalEvidenceSource(BaseModel):
 
     @model_validator(mode="after")
     def validate_content_digest(self) -> ExternalEvidenceSource:
+        if self.retrieved_at is not None and self.retrieved_at.utcoffset() is None:
+            raise ValueError("external evidence retrieved_at must be timezone-aware")
         if self.content_sha256 is not None and any(
             character not in "0123456789abcdef" for character in self.content_sha256
         ):
@@ -512,7 +520,7 @@ class ClaimAdjudication(BaseModel):
 
     adjudication_id: UUID
     claim_id: UUID
-    version: int = Field(ge=1)
+    version: int = Field(ge=1, strict=True)
     reviewer_id: str = Field(min_length=1)
     decision: Literal["accepted", "rejected", "retain_unresolved"]
     rationale: str = Field(min_length=1)
@@ -522,6 +530,8 @@ class ClaimAdjudication(BaseModel):
 
     @model_validator(mode="after")
     def validate_review_evidence(self) -> ClaimAdjudication:
+        if self.recorded_at.utcoffset() is None:
+            raise ValueError("human adjudication recorded_at must be timezone-aware")
         if any(item.source_kind == "human_adjudication" for item in self.evidence):
             raise ValueError("an adjudication cannot cite another human-adjudication record")
         if len({item.reference_id for item in self.evidence}) != len(self.evidence):
@@ -537,7 +547,7 @@ class ReviewArtifactReference(BaseModel):
     artifact_id: str = Field(min_length=1)
     sha256: str = Field(min_length=64, max_length=64)
     media_type: Literal["image/png", "image/jpeg", "image/webp", "application/pdf"]
-    page_number: int = Field(ge=1)
+    page_number: int = Field(ge=1, strict=True)
 
     @model_validator(mode="after")
     def validate_artifact_digest(self) -> ReviewArtifactReference:
@@ -553,7 +563,7 @@ class ClaimReviewPacket(BaseModel):
 
     packet_id: UUID
     claim_id: UUID
-    claim_set_revision: int = Field(ge=1)
+    claim_set_revision: int = Field(ge=1, strict=True)
     archive_id: str = Field(min_length=64, max_length=64)
     claim_evidence_index_sha256: str = Field(min_length=64, max_length=64)
     evidence_reference_ids: tuple[str, ...] = Field(max_length=100)
@@ -630,7 +640,7 @@ class ClaimSet(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     schema_version: Literal["1.0"] = "1.0"
-    revision: int = Field(default=1, ge=1)
+    revision: int = Field(default=1, ge=1, strict=True)
     claims: tuple[MaterialClaim, ...]
     external_sources: tuple[ExternalEvidenceSource, ...] = ()
     adjudications: tuple[ClaimAdjudication, ...] = ()
@@ -651,6 +661,16 @@ class ClaimSet(BaseModel):
         }
         if len(adjudications_by_id) != len(self.adjudications):
             raise ValueError("adjudication IDs must be unique")
+
+        references_by_id: dict[str, ClaimEvidenceReference] = {}
+        for evidence_reference in self.all_evidence_references():
+            previous_reference = references_by_id.setdefault(
+                evidence_reference.reference_id, evidence_reference
+            )
+            if previous_reference != evidence_reference:
+                raise ValueError(
+                    "evidence reference ID is reused for different source identities or classes"
+                )
 
         correlation_basis_by_group: dict[str, CorrelationBasis] = {}
         group_by_evidence_target: dict[tuple[str, str], str] = {}
