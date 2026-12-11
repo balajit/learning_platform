@@ -887,11 +887,11 @@ class ClaimSet(BaseModel):
         # Resolve the acyclic graph from upstream claims to dependents. Carrying
         # each claim's complete supporting evidence basis prevents an ancestor's
         # evidence from being counted as new corroboration several edges later.
-        ready_claims: list[tuple[str, UUID]] = [
-            (str(claim_id), claim_id)
-            for claim_id, dependency_count in remaining_dependencies.items()
-            if dependency_count == 0
-        ]
+        ready_claims: list[tuple[str, UUID]] = []
+        for claim_id, dependency_count in remaining_dependencies.items():
+            if dependency_count == 0:
+                heappush(ready_claims, (str(claim_id), claim_id))
+
         supporting_basis_by_claim: dict[UUID, set[str]] = {}
         while ready_claims:
             _stable_id, claim_id = heappop(ready_claims)
