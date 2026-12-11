@@ -761,8 +761,46 @@ def test_bounded_review_packet_contains_source_locators_alternatives_and_depende
             ClaimDependency(claim_id=dependent_claim_id, relationship="supports"),
         ),
     )
+    constrained_claim_id = UUID("00000000-0000-0000-0000-000000000035")
+    constrained_claim = _claim(
+        constrained_claim_id,
+        (
+            _reference(
+                "evidence:review-packet-constrained",
+                source_observation_id(
+                    archive.archive_id,
+                    _entry_for_stable_id(source_index, "page-1"),
+                ),
+            ),
+        ),
+        dependencies=(
+            ClaimDependency(claim_id=source_claim_id, relationship="constrains"),
+        ),
+    )
+    contextual_claim_id = UUID("00000000-0000-0000-0000-000000000036")
+    contextual_claim = _claim(
+        contextual_claim_id,
+        (
+            _reference(
+                "evidence:review-packet-contextual",
+                source_observation_id(
+                    archive.archive_id,
+                    _entry_for_stable_id(source_index, "page-1"),
+                ),
+            ),
+        ),
+        dependencies=(
+            ClaimDependency(claim_id=source_claim_id, relationship="contextualizes"),
+        ),
+    )
     claim_set = ClaimSet(
-        claims=(source_claim, dependent_claim, downstream_claim)
+        claims=(
+            source_claim,
+            dependent_claim,
+            downstream_claim,
+            constrained_claim,
+            contextual_claim,
+        )
     )
     evidence_index = build_claim_evidence_index(archive, source_index, claim_set)
     crop_reference = ReviewArtifactReference(
@@ -793,8 +831,12 @@ def test_bounded_review_packet_contains_source_locators_alternatives_and_depende
     )))
     assert packet.alternative_ids == ("alternative:paragraph",)
     assert packet.affected_dependent_claim_ids == tuple(
-        sorted((dependent_claim_id, downstream_claim_id), key=str)
+        sorted(
+            (dependent_claim_id, downstream_claim_id, constrained_claim_id),
+            key=str,
+        )
     )
+    assert contextual_claim_id not in packet.affected_dependent_claim_ids
     assert packet.crop_render_references == (crop_reference,)
     assert type(packet).model_validate_json(packet.model_dump_json()) == packet
 
@@ -897,3 +939,40 @@ def test_adjudication_cannot_select_an_alternative_from_another_claim() -> None:
 
     with pytest.raises(ValidationError, match="does not belong to its claim"):
         ClaimSet(claims=(claim,), adjudications=(adjudication,))
+
+
+
+@pytest.mark.parametrize("correlation_basis", ["same_layout_analysis", "same_render"])
+def test_page_correlation_requires_a_p2_indexed_evidence_family(
+    correlation_basis: Literal["same_layout_analysis", "same_render"],
+) -> None:
+    archive, source_index = _archive_and_index()
+    text_entry = _entry_for_stable_id(source_index, "span-0-0-0")
+    block_entry = _entry_for_stable_id(source_index, "block-0")
+    shared_group_id = "declared:shared-page-analysis"
+    claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000037"),
+        (
+            _reference(
+                "evidence:page-analysis-text",
+                source_observation_id(archive.archive_id, text_entry),
+                group_id=shared_group_id,
+            ),
+            _reference(
+                "evidence:page-analysis-block",
+                source_observation_id(archive.archive_id, block_entry),
+                group_id=shared_group_id,
+            ),
+        ),
+        correlation_basis=correlation_basis,
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="not supported by the current P1/P2 observation inventory",
+    ):
+        build_claim_evidence_index(
+            archive,
+            source_index,
+            ClaimSet(claims=(claim,)),
+        )

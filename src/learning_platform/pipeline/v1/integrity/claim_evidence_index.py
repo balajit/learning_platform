@@ -459,6 +459,11 @@ def _validate_correlation_groups(
                     raise ValueError(
                         "same_text_page groups may contain only text-related observations"
                     )
+                if group.basis in {"same_layout_analysis", "same_render"}:
+                    raise ValueError(
+                        f"{group.basis} correlation is not supported by the current "
+                        "P1/P2 observation inventory"
+                    )
 
 
 def build_claim_review_packet(
@@ -528,9 +533,10 @@ def build_claim_review_packet(
     dependents_by_claim: dict[UUID, set[UUID]] = {}
     for candidate in claim_set.claims:
         for dependency in candidate.dependencies:
-            dependents_by_claim.setdefault(
-                dependency.claim_id, set()
-            ).add(candidate.claim_id)
+            if dependency.relationship in {"supports", "constrains"}:
+                dependents_by_claim.setdefault(
+                    dependency.claim_id, set()
+                ).add(candidate.claim_id)
 
     dependent_claim_ids: set[UUID] = set()
     pending_claim_ids: list[UUID] = [claim_id]
