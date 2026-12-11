@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any
-
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -33,6 +31,23 @@ def source_observation_id(
         {
             "archive_id": archive_id,
             "identity_key": list(entry.identity_key),
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(identity_payload).hexdigest()
+
+
+def _source_observation_id_for_key(
+    archive_id: str,
+    identity_key: tuple[str, ...],
+) -> str:
+    identity_payload = json.dumps(
+        {
+            "archive_id": archive_id,
+            "identity_key": list(identity_key),
         },
         ensure_ascii=False,
         sort_keys=True,
@@ -116,6 +131,13 @@ class ClaimEvidenceIndex(BaseModel):
             sorted(self.entries, key=lambda item: item.evidence_reference_id)
         ):
             raise ValueError("claim evidence index entries are not in canonical order")
+        for entry in self.entries:
+            if entry.source_observation_id != _source_observation_id_for_key(
+                self.archive_id, entry.identity_key
+            ):
+                raise ValueError(
+                    "claim evidence source ID does not match its archive-scoped identity"
+                )
         expected_digest = _canonical_index_digest(
             self.archive_id,
             self.source_observation_index_sha256,
@@ -178,7 +200,24 @@ class ClaimEvidenceIndex(BaseModel):
             raise ValueError("claim evidence index belongs to a different capture archive")
         if self.source_observation_index_sha256 != source_index.index_sha256:
             raise ValueError("claim evidence index belongs to a different P2 observation index")
-        SourceObservationResolver().verify_index(archive, source_index)
+        resolver = SourceObservationResolver()
+        resolver.verify_index(archive, source_index)
+        entries_by_identity = {
+            entry.identity_key: entry for entry in source_index.entries
+        }
+        for location_record in self.entries:
+            source_entry = entries_by_identity.get(location_record.identity_key)
+            if source_entry is None:
+                raise ValueError("claim evidence location no longer exists in the P2 index")
+            if (
+                source_observation_id(archive.archive_id, source_entry)
+                != location_record.source_observation_id
+                or source_entry.family != location_record.family
+                or source_entry.scope_kind != location_record.scope_kind
+                or source_entry.page_number != location_record.page_number
+                or source_entry.evidence_locations != location_record.evidence_locations
+            ):
+                raise ValueError("claim evidence location differs from verified P2 inventory")
 
 
 def build_claim_evidence_index(
