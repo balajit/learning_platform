@@ -10,7 +10,7 @@ import pytest
 from pydantic import ValidationError
 
 from learning_platform.pipeline.v1.capture.archive import CaptureArchive
-from learning_platform.pipeline.v1.contracts.claim_contracts import (
+from learning_platform.pipeline.v1.contracts import (
     AbstentionRecord,
     ClaimAdjudication,
     ClaimAlternative,
@@ -32,7 +32,7 @@ from learning_platform.pipeline.v1.contracts.claim_contracts import (
     ReviewArtifactReference,
     claim_value_from_python,
 )
-from learning_platform.pipeline.v1.integrity.claim_evidence_index import (
+from learning_platform.pipeline.v1.integrity import (
     build_claim_evidence_index,
     build_claim_review_packet,
     source_observation_id,
