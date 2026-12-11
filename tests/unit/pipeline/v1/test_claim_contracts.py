@@ -80,7 +80,7 @@ def _claim(
     page_number: int | None = 1,
     source_observation_id_value: str | None = None,
     document_id: str = _DOCUMENT_ID,
-    correlation_basis: str = "same_text_page",
+    correlation_basis: str = "same_source_observation",
 ) -> MaterialClaim:
     all_references = (
         *supporting_evidence,
@@ -295,6 +295,7 @@ def test_correlated_pymupdf_observations_count_as_one_independent_support_group(
     claim = _claim(
         UUID("00000000-0000-0000-0000-000000000006"),
         references,
+        correlation_basis="same_text_page",
     )
 
     assert claim.independent_support_count == 1
