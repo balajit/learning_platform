@@ -39,7 +39,11 @@ def create_pymupdf_capture_profile(
         raise ValueError(
             "only sequential capture is enabled until the P1 execution-mode benchmark qualifies parallelism"
         )
-    required_flags = ("TEXT_PRESERVE_WHITESPACE", "TEXT_PRESERVE_LIGATURES")
+    required_flags = (
+        "TEXT_PRESERVE_WHITESPACE",
+        "TEXT_PRESERVE_LIGATURES",
+        "TEXT_PRESERVE_IMAGES",
+    )
     missing = [name for name in required_flags if not hasattr(pymupdf, name)]
     if missing:
         raise RuntimeError(f"pinned PyMuPDF runtime lacks required text flags: {', '.join(missing)}")

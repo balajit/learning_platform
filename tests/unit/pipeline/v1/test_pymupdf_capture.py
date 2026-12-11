@@ -96,6 +96,7 @@ def test_native_profile_preserves_repeated_whitespace_and_pins_ligature_flag(tmp
     assert profile.text_flags == (
         "TEXT_PRESERVE_WHITESPACE",
         "TEXT_PRESERVE_LIGATURES",
+        "TEXT_PRESERVE_IMAGES",
     )
     assert profile.sort_text is False
     assert profile.normalization_policy == "none"
@@ -164,7 +165,11 @@ def test_pdf_capture_preserves_real_provider_ligature_without_normalization(tmp_
         limits=_limits(),
     )
     profile = create_pymupdf_capture_profile(_limits())
-    flags = int(pymupdf.TEXT_PRESERVE_WHITESPACE) | int(pymupdf.TEXT_PRESERVE_LIGATURES)
+    flags = (
+        int(pymupdf.TEXT_PRESERVE_WHITESPACE)
+        | int(pymupdf.TEXT_PRESERVE_LIGATURES)
+        | int(pymupdf.TEXT_PRESERVE_IMAGES)
+    )
 
     with pymupdf.open(admitted.path) as provider_document:
         raw = provider_document[0].get_text("rawdict", flags=flags, sort=False)
@@ -198,6 +203,7 @@ def test_pdf_capture_preserves_real_provider_ligature_without_normalization(tmp_
     assert profile.text_flags == (
         "TEXT_PRESERVE_WHITESPACE",
         "TEXT_PRESERVE_LIGATURES",
+        "TEXT_PRESERVE_IMAGES",
     )
     assert profile.sort_text is False
     assert profile.normalization_policy == "none"
@@ -239,9 +245,12 @@ def test_text_facet_failure_does_not_suppress_image_capture(tmp_path, monkeypatc
     assert facet_status["text"] == "capture_failed"
     assert facet_status["images"] == "observed"
     assert result.raw_observations["asset_payloads"]
-    assert {item["kind"] for item in result.raw_observations["native_objects"]} >= {
-        "image_resource", "image_occurrence"
-    }
+    native_kinds = {item["kind"] for item in result.raw_observations["native_objects"]}
+    assert facet_status["drawings"] == "observed"
+    assert "drawing" in native_kinds
+    assert "image_resource" in native_kinds
+    # Text extraction failed, so there is no rawdict image block to support an occurrence.
+    assert "image_occurrence" not in native_kinds
     assert {
         item["sha256"] for item in result.raw_observations["asset_references"]
     } == {
@@ -312,6 +321,24 @@ def test_failed_page_retains_and_indexes_independently_captured_native_observati
     source = tmp_path / "partial-native-observations.pdf"
     _make_pdf(source, text="Text exceeds the deliberately tiny budget", image=True)
 
+    profile = create_pymupdf_capture_profile(_limits())
+    text_flags = 0
+    for flag_name in profile.text_flags:
+        text_flags |= int(getattr(pymupdf, flag_name))
+    with pymupdf.open(source) as source_document:
+        source_page = source_document[0]
+        rawdict = source_page.get_text("rawdict", flags=text_flags, sort=profile.sort_text)
+        rawdict_blocks = rawdict.get("blocks", [])
+        image_block_indices = [
+            index
+            for index, block in enumerate(rawdict_blocks)
+            if isinstance(block, dict) and block.get("type") == 1
+        ]
+        image_resource_count = len(source_page.get_images(full=True))
+
+    assert image_resource_count == 1
+    assert len(image_block_indices) == 1, "fixture must expose one rawdict image occurrence"
+
     result = _capture(source, tmp_path, max_text_bytes=4)
     loaded = load_capture_archive(result.archive_path)
     envelope = loaded.evidence.page_observations[0]
@@ -325,25 +352,35 @@ def test_failed_page_retains_and_indexes_independently_captured_native_observati
     retained = envelope["native_objects"]
     retained_kinds = {item["kind"] for item in retained}
     assert {"drawing", "image_resource", "image_occurrence"}.issubset(retained_kinds)
+    resource_records = [item for item in retained if item["kind"] == "image_resource"]
+    occurrence_records = [item for item in retained if item["kind"] == "image_occurrence"]
+    assert len(resource_records) == image_resource_count
+    assert len(occurrence_records) == len(image_block_indices)
+    assert {item["payload"]["block_index"] for item in occurrence_records} == set(
+        image_block_indices
+    )
     assert loaded.assets
+    assert all(asset.reference.byte_size == len(asset.payload) for asset in loaded.assets)
 
     index = build_source_observation_index(loaded)
     assert build_source_observation_index(loaded) == index
     resolved = SourceObservationResolver().resolve_entries(loaded, index)
-    retained_ids = {item["source_address"]["stable_id"] for item in retained}
-    indexed_ids = {
-        entry.source_address.stable_id for entry in index.entries
+    entries_by_id = {
+        entry.source_address.stable_id: entry
+        for entry in index.entries
         if entry.source_address is not None
     }
-    assert retained_ids.issubset(indexed_ids)
-    for entry in index.entries:
-        if entry.source_address is not None and entry.source_address.stable_id in retained_ids:
-            records = [
-                value for value in resolved[entry.identity_key]
-                if isinstance(value, dict)
-                and value.get("source_address") == entry.source_address.model_dump(mode="json")
-            ]
-            assert len(records) == 1
+    for native_index, native_record in enumerate(retained):
+        address = SourceAddress.model_validate(native_record["source_address"])
+        entry = entries_by_id[address.stable_id]
+        assert entry.source_address == address
+        identity_locations = [
+            location for location in entry.evidence_locations if location.role == "identity"
+        ]
+        assert len(identity_locations) == 1
+        assert identity_locations[0].section == "page_observations"
+        assert identity_locations[0].path == f"/0/native_objects/{native_index}"
+        assert native_record in resolved[entry.identity_key]
 
 
 def test_page_deadline_is_enforced_by_terminating_the_isolated_worker(tmp_path) -> None:
