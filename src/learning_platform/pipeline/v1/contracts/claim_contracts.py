@@ -247,7 +247,7 @@ class ClaimEvidenceReference(BaseModel):
     source_kind: EvidenceSourceKind
     evidence_class: EvidenceClass
     independence_group_id: str = Field(min_length=1)
-    source_observation_id: str | None = None
+    source_observation_id: str | None = Field(default=None, min_length=64, max_length=64)
     external_source_id: str | None = None
     external_locator: str | None = None
     adjudication_id: UUID | None = None
@@ -267,6 +267,11 @@ class ClaimEvidenceReference(BaseModel):
         if self.source_kind == "archive_observation":
             if not self.source_observation_id:
                 raise ValueError("archive evidence requires source_observation_id")
+            if any(
+                character not in "0123456789abcdef"
+                for character in self.source_observation_id
+            ):
+                raise ValueError("source_observation_id must be lowercase hexadecimal")
             if self.evidence_class in {"external_evidence", "human_review"}:
                 raise ValueError("archive evidence has an incompatible evidence_class")
             if self.external_locator is not None:
@@ -507,12 +512,9 @@ class ClaimAssessmentOverride(BaseModel):
 
 
 _ASSESSMENT_STRENGTH: dict[str, int] = {
-    "UNASSESSED": 0,
-    "CONFLICTING": 1,
-    "UNRESOLVED": 2,
-    "TENTATIVE": 3,
-    "STRONGLY_SUPPORTED": 4,
-    "ESTABLISHED": 5,
+    "TENTATIVE": 1,
+    "STRONGLY_SUPPORTED": 2,
+    "ESTABLISHED": 3,
 }
 
 
@@ -554,6 +556,12 @@ class ClaimSet(BaseModel):
                 self._validate_evidence_target(
                     evidence_reference, external_sources_by_id, adjudications_by_id
                 )
+                if evidence_reference.source_kind == "human_adjudication":
+                    adjudication = adjudications_by_id[evidence_reference.adjudication_id]
+                    if adjudication.claim_id != claim.claim_id:
+                        raise ValueError(
+                            "human-review evidence must reference an adjudication for the same claim"
+                        )
 
         self._validate_dependency_graph(claims_by_id)
         self._validate_dependency_strength(claims_by_id)
@@ -612,12 +620,8 @@ class ClaimSet(BaseModel):
             ]
             if not supporting_dependencies:
                 continue
-            weakest_support = min(
-                _ASSESSMENT_STRENGTH[item.assessment.level]
-                for item in supporting_dependencies
-            )
-            claim_strength = _ASSESSMENT_STRENGTH[claim.assessment.level]
-            if claim_strength <= weakest_support:
+            claim_strength = _ASSESSMENT_STRENGTH.get(claim.assessment.level)
+            if claim_strength is None:
                 continue
             inherited_groups = {
                 evidence.independence_group_id
@@ -627,11 +631,16 @@ class ClaimSet(BaseModel):
             independent_groups = (
                 set(claim.independent_support_group_ids) - inherited_groups
             )
-            if not independent_groups:
-                raise ValueError(
-                    "claim assessment cannot exceed its supporting dependencies "
-                    "without independent supporting evidence"
+            for dependency in supporting_dependencies:
+                dependency_strength = _ASSESSMENT_STRENGTH.get(
+                    dependency.assessment.level
                 )
+                if dependency_strength is None or claim_strength > dependency_strength:
+                    if not independent_groups:
+                        raise ValueError(
+                            "claim assessment cannot exceed its supporting dependencies "
+                            "without independent supporting evidence"
+                        )
 
     def _validate_adjudication_history(
         self,
