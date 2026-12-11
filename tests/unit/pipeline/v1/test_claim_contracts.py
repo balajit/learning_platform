@@ -669,6 +669,8 @@ def test_bounded_review_packet_contains_source_locators_alternatives_and_depende
     )
 
     packet = build_claim_review_packet(
+        archive,
+        source_index,
         claim_set,
         evidence_index,
         source_claim_id,
@@ -718,6 +720,8 @@ def test_review_packet_builder_rejects_claims_already_adjudicated_as_accepted() 
 
     with pytest.raises(ValueError, match="unresolved/actionable"):
         build_claim_review_packet(
+            archive,
+            source_index,
             claim_set,
             evidence_index,
             claim_id,
