@@ -619,9 +619,16 @@ class ClaimSet(BaseModel):
                 )
                 if evidence_reference.source_kind == "human_adjudication":
                     adjudication = adjudications_by_id[evidence_reference.adjudication_id]
-                    if adjudication.claim_id != claim.claim_id:
+                    if adjudication.claim_id == claim.claim_id:
                         raise ValueError(
-                            "human-review evidence must reference an adjudication for the same claim"
+                            "a claim cannot cite its own later adjudication as source evidence"
+                        )
+                    if not any(
+                        dependency.claim_id == adjudication.claim_id
+                        for dependency in claim.dependencies
+                    ):
+                        raise ValueError(
+                            "human-review evidence requires a dependency on the adjudicated claim"
                         )
 
         self._validate_dependency_graph(claims_by_id)
