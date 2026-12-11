@@ -370,6 +370,45 @@ def test_p3_evidence_index_resolves_exact_p2_archive_locations_without_copying_p
     reloaded_index.verify_binding(archive, source_index)
 
 
+def test_p3_evidence_index_batch_resolves_multiple_archive_references() -> None:
+    archive, source_index = _archive_and_index()
+    block_entry = _entry_for_stable_id(source_index, "block-0")
+    span_entry = _entry_for_stable_id(source_index, "span-0-0-0")
+    evidence_references = (
+        _reference(
+            "evidence:batch-block",
+            source_observation_id(archive.archive_id, block_entry),
+        ),
+        _reference(
+            "evidence:batch-span",
+            source_observation_id(archive.archive_id, span_entry),
+        ),
+    )
+    claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000049"),
+        evidence_references,
+    )
+    evidence_index = build_claim_evidence_index(
+        archive, source_index, ClaimSet(claims=(claim,))
+    )
+
+    resolved_by_reference_id = evidence_index.resolve_archive_references(
+        archive, source_index, evidence_references
+    )
+
+    assert set(resolved_by_reference_id) == {
+        "evidence:batch-block",
+        "evidence:batch-span",
+    }
+    resolved_span = next(
+        value
+        for value in resolved_by_reference_id["evidence:batch-span"]
+        if isinstance(value, dict) and value.get("chars")
+    )
+    assert resolved_span["text"] == "source text"
+    assert resolved_by_reference_id["evidence:batch-block"]
+
+
 def test_p3_evidence_index_rejects_dangling_and_out_of_scope_observations() -> None:
     archive, source_index = _archive_and_index()
     dangling_reference = _reference("evidence:dangling", "f" * 64)
