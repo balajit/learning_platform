@@ -259,10 +259,27 @@ class SourceObservationResolver:
             for location in entry.evidence_locations:
                 value = _resolve_location(archive, location, assets_by_path)
                 if location.role == "identity":
-                    if location.section != "mapper_input" or not isinstance(value, Mapping):
+                    if location.section not in {"mapper_input", "page_observations"} or not isinstance(value, Mapping):
                         raise ValueError(
-                            "SourceAddress identity must resolve to a typed mapper_input record"
+                            "SourceAddress identity must resolve to a typed archived record"
                         )
+                    if location.section == "page_observations":
+                        parts = _pointer_parts(location.path)
+                        if len(parts) != 3 or parts[1] != "native_objects" or not parts[0].isdigit() or not parts[2].isdigit():
+                            raise ValueError(
+                                "archive-native SourceAddress identity must resolve through page native_objects"
+                            )
+                        envelope_index = int(parts[0])
+                        if envelope_index >= len(archive.evidence.page_observations):
+                            raise ValueError("archive-native SourceAddress references an unknown page")
+                        envelope = archive.evidence.page_observations[envelope_index]
+                        outcome = envelope.get("page_outcome")
+                        if not isinstance(outcome, Mapping) or outcome.get("status") not in {"failed", "unavailable"}:
+                            raise ValueError(
+                                "archive-native SourceAddress must belong to a non-mappable page outcome"
+                            )
+                        if address.page_number != int(outcome.get("page_index", -1)) + 1:
+                            raise ValueError("archive-native SourceAddress page differs from its page envelope")
                     raw_record_address = value.get("source_address")
                     if not isinstance(raw_record_address, Mapping):
                         raise ValueError("typed mapper_input record has no SourceAddress")
@@ -469,6 +486,39 @@ def build_source_observation_index(archive: CaptureArchive) -> SourceObservation
         raise ValueError(
             "page source_elements aliases must cover every typed non-page observation exactly once"
         )
+
+    # Failed/unavailable pages are absent from mapper_input.pages by contract.
+    # Index their independently captured native records from the sealed envelope.
+    for page_number, (envelope_index, envelope) in sorted(page_envelopes.items()):
+        outcome = envelope.get("page_outcome")
+        if not isinstance(outcome, Mapping) or outcome.get("status") not in {"failed", "unavailable"}:
+            continue
+        native_objects = envelope.get("native_objects", [])
+        if not isinstance(native_objects, list):
+            raise ValueError(f"failed page {page_number} native_objects must be a list")
+        for native_index, native_object in enumerate(native_objects):
+            if not isinstance(native_object, Mapping):
+                raise ValueError(f"failed page {page_number} contains a non-mapping native object")
+            raw_address = native_object.get("source_address")
+            if not isinstance(raw_address, Mapping) or not _is_source_address(raw_address):
+                raise ValueError(f"failed page {page_number} native object has no SourceAddress")
+            kind = native_object.get("kind")
+            if not isinstance(kind, str) or not kind:
+                raise ValueError(f"failed page {page_number} native object has no valid kind")
+            _validate_typed_record_owner(
+                native_object, raw_address, expected_page_number=page_number,
+                expected_element_type=kind, path=("native_objects", native_index),
+            )
+            address = SourceAddress.model_validate(raw_address)
+            if address.document_id != document_id:
+                raise ValueError("archive-native SourceAddress document identity differs from archive")
+            if address.stable_id in source_addresses:
+                raise ValueError(f"duplicate/conflicting SourceAddress stable_id {address.stable_id}")
+            source_addresses[address.stable_id] = address
+            typed_source_ids.add(address.stable_id)
+            source_locations.setdefault(address.stable_id, []).append(
+                (f"/{envelope_index}/native_objects/{native_index}", "identity")
+            )
 
     for stable_id, address in sorted(source_addresses.items()):
         locations = [

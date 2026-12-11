@@ -530,6 +530,11 @@ class PyMuPDFPageCaptureWorker:
                 })
                 required_failed.add("page_time_budget")
             if required_failed:
+                # Preserve independently successful native observations even though
+                # this page is ineligible for baseline mapping.
+                raw_observations["native_objects"] = [
+                    item.model_dump(mode="json") for item in native_objects
+                ]
                 return PageCaptureResult(
                     work_item=work_item,
                     outcome=CapturePageOutcome(

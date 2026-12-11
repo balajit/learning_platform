@@ -303,6 +303,40 @@ def test_text_resource_limit_becomes_explicit_failed_page_outcome(tmp_path) -> N
     assert mapper_input.pages == []
     assert any("text_byte_limit_exceeded" in str(item) for item in mapper_input.diagnostics)
 
+def test_failed_page_retains_and_indexes_independently_captured_native_observations(tmp_path) -> None:
+    source = tmp_path / "partial-native-observations.pdf"
+    _make_pdf(source, text="Text exceeds the deliberately tiny budget", image=True)
+
+    result = _capture(source, tmp_path, max_text_bytes=4)
+    loaded = load_capture_archive(result.archive_path)
+    envelope = loaded.evidence.page_observations[0]
+
+    assert loaded.manifest.page_outcomes[0].status == "failed"
+    assert ArchiveToMapperAdapter().to_mapper_input(loaded).pages == []
+    assert {item["facet"]: item["status"] for item in envelope["facets"]}["text"] == "partial"
+    retained = envelope["native_objects"]
+    retained_kinds = {item["kind"] for item in retained}
+    assert {"drawing", "image_resource", "image_occurrence"}.issubset(retained_kinds)
+    assert loaded.assets
+
+    index = build_source_observation_index(loaded)
+    resolved = SourceObservationResolver().resolve_entries(loaded, index)
+    retained_ids = {item["source_address"]["stable_id"] for item in retained}
+    indexed_ids = {
+        entry.source_address.stable_id for entry in index.entries
+        if entry.source_address is not None
+    }
+    assert retained_ids.issubset(indexed_ids)
+    for entry in index.entries:
+        if entry.source_address is not None and entry.source_address.stable_id in retained_ids:
+            records = [
+                value for value in resolved[entry.identity_key]
+                if isinstance(value, dict)
+                and value.get("source_address") == entry.source_address.model_dump(mode="json")
+            ]
+            assert len(records) == 1
+
+
 def test_page_deadline_is_enforced_by_terminating_the_isolated_worker(tmp_path) -> None:
     source = tmp_path / "deadline.pdf"
     _make_pdf(source)
