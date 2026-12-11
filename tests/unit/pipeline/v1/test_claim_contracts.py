@@ -976,3 +976,42 @@ def test_page_correlation_requires_a_p2_indexed_evidence_family(
             source_index,
             ClaimSet(claims=(claim,)),
         )
+
+
+
+@pytest.mark.parametrize("diagnostic_family", ["texttrace", "bboxlog"])
+def test_same_text_page_group_rejects_separate_diagnostic_api_observations(
+    diagnostic_family: Literal["texttrace", "bboxlog"],
+) -> None:
+    archive, source_index = _archive_and_index()
+    span_entry = _entry_for_stable_id(source_index, "span-0-0-0")
+    diagnostic_entry = next(
+        item for item in source_index.entries if item.family == diagnostic_family
+    )
+    shared_group_id = "declared:one-textpage-call"
+    claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000038"),
+        (
+            _reference(
+                "evidence:rawdict-span",
+                source_observation_id(archive.archive_id, span_entry),
+                group_id=shared_group_id,
+            ),
+            _reference(
+                "evidence:diagnostic-facet",
+                source_observation_id(archive.archive_id, diagnostic_entry),
+                group_id=shared_group_id,
+            ),
+        ),
+        correlation_basis="same_text_page",
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="same_text_page groups may contain only rawdict-derived text observations",
+    ):
+        build_claim_evidence_index(
+            archive,
+            source_index,
+            ClaimSet(claims=(claim,)),
+        )

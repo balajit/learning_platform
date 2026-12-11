@@ -453,11 +453,11 @@ def _validate_correlation_groups(
                         f"{group.basis} evidence must resolve to one physical page"
                     )
                 if group.basis == "same_text_page" and any(
-                    item.family not in {"text_block", "text_span", "texttrace", "bboxlog", "text"}
+                    item.family not in {"text_block", "text_span", "text"}
                     for item in source_entries
                 ):
                     raise ValueError(
-                        "same_text_page groups may contain only text-related observations"
+                        "same_text_page groups may contain only rawdict-derived text observations"
                     )
                 if group.basis in {"same_layout_analysis", "same_render"}:
                     raise ValueError(
