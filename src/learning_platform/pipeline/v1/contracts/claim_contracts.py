@@ -20,7 +20,6 @@ from pydantic import (
     StrictFloat,
     StrictInt,
     StrictStr,
-    computed_field,
     model_validator,
 )
 
@@ -206,10 +205,10 @@ class ClaimMethod(BaseModel):
     algorithm: str = Field(min_length=1)
     version: str = Field(min_length=1)
     configuration: ClaimObjectValue
+    configuration_sha256: str = Field(min_length=64, max_length=64)
 
-    @computed_field(return_type=str)
-    @property
-    def configuration_sha256(self) -> str:
+    @model_validator(mode="after")
+    def validate_configuration_identity(self) -> ClaimMethod:
         canonical = json.dumps(
             self.configuration.model_dump(mode="json"),
             ensure_ascii=False,
@@ -217,7 +216,34 @@ class ClaimMethod(BaseModel):
             separators=(",", ":"),
             allow_nan=False,
         ).encode("utf-8")
-        return hashlib.sha256(canonical).hexdigest()
+        expected_digest = hashlib.sha256(canonical).hexdigest()
+        if self.configuration_sha256 != expected_digest:
+            raise ValueError("claim method configuration digest does not match its configuration")
+        return self
+
+    @classmethod
+    def from_configuration(
+        cls,
+        *,
+        method_id: str,
+        algorithm: str,
+        version: str,
+        configuration: ClaimObjectValue,
+    ) -> ClaimMethod:
+        canonical = json.dumps(
+            configuration.model_dump(mode="json"),
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+        return cls(
+            method_id=method_id,
+            algorithm=algorithm,
+            version=version,
+            configuration=configuration,
+            configuration_sha256=hashlib.sha256(canonical).hexdigest(),
+        )
 
 
 class ExternalEvidenceSource(BaseModel):
