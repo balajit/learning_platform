@@ -187,6 +187,83 @@ def _entry_for_stable_id(
     )
 
 
+def test_all_six_claim_assessment_dispositions_survive_claim_set_reload() -> None:
+    alternative = ClaimAlternative(
+        alternative_id="alternative:preserved-layout",
+        payload=ClaimPayload(
+            subject=claim_value_from_python("page-1"),
+            predicate="has_layout",
+            object=claim_value_from_python("two_columns"),
+        ),
+        rationale="The observed layout supports this candidate interpretation.",
+        assessment="UNRESOLVED",
+    )
+    claims = (
+        _claim(
+            UUID("00000000-0000-0000-0000-000000000040"),
+            (_reference("evidence:accepted", "1" * 64),),
+            assessment_level="ESTABLISHED",
+            disposition="accepted",
+        ),
+        _claim(
+            UUID("00000000-0000-0000-0000-000000000041"),
+            (_reference("evidence:qualified", "2" * 64),),
+            assessment_level="TENTATIVE",
+            disposition="accepted_with_qualification",
+        ),
+        _claim(
+            UUID("00000000-0000-0000-0000-000000000042"),
+            (
+                _reference("evidence:alternatives-primary", "3" * 64),
+            ),
+            alternatives=(alternative,),
+            assessment_level="UNRESOLVED",
+            disposition="alternatives_preserved",
+        ),
+        _claim(
+            UUID("00000000-0000-0000-0000-000000000043"),
+            (),
+            assessment_level="UNRESOLVED",
+            disposition="abstained",
+            disposition_detail=ClaimDispositionDetail(
+                reason_code="ambiguous_structure",
+                explanation="The available evidence does not distinguish the candidate structures.",
+                required_evidence=("independent visual evidence",),
+            ),
+        ),
+        _claim(
+            UUID("00000000-0000-0000-0000-000000000044"),
+            (_reference("evidence:review-required", "4" * 64),),
+            assessment_level="CONFLICTING",
+            disposition="review_required",
+        ),
+        _claim(
+            UUID("00000000-0000-0000-0000-000000000045"),
+            (),
+            assessment_level="UNASSESSED",
+            disposition="unavailable",
+            disposition_detail=ClaimDispositionDetail(
+                reason_code="required_observation_unavailable",
+                explanation="The required observation was not available in the sealed archive.",
+                next_action="Capture the missing source modality under an approved profile.",
+            ),
+        ),
+    )
+    claim_set = ClaimSet(claims=claims)
+
+    reloaded = ClaimSet.model_validate_json(claim_set.model_dump_json())
+
+    assert reloaded == claim_set
+    assert {claim.disposition for claim in reloaded.claims} == {
+        "accepted",
+        "accepted_with_qualification",
+        "alternatives_preserved",
+        "abstained",
+        "review_required",
+        "unavailable",
+    }
+
+
 def test_claim_payload_is_recursively_immutable_and_round_trips() -> None:
     nested_value = claim_value_from_python(
         {
@@ -336,6 +413,12 @@ def test_p3_evidence_index_is_bound_to_the_exact_archive_and_p2_index() -> None:
     other_source_index = build_source_observation_index(other_archive)
     with pytest.raises(ValueError, match="different capture archive"):
         evidence_index.verify_binding(other_archive, other_source_index)
+
+    mismatched_index_digest = source_index.model_copy(
+        update={"index_sha256": "0" * 64}
+    )
+    with pytest.raises(ValueError, match="different P2 observation index"):
+        evidence_index.verify_binding(archive, mismatched_index_digest)
 
 
 def test_correlated_pymupdf_observations_count_as_one_independent_support_group() -> None:
