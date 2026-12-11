@@ -1,0 +1,594 @@
+"""Behavioral qualification for immutable P3 claims and archive evidence binding."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from uuid import UUID
+
+import pytest
+from pydantic import ValidationError
+
+from learning_platform.pipeline.v1.contracts.claim_contracts import (
+    AbstentionRecord,
+    ClaimAdjudication,
+    ClaimAlternative,
+    ClaimAssessment,
+    ClaimDependency,
+    ClaimEvidenceReference,
+    ClaimField,
+    ClaimMethod,
+    ClaimObjectValue,
+    ClaimPayload,
+    ClaimScalarValue,
+    ClaimScope,
+    ClaimSet,
+    EvidenceCorrelationGroup,
+    ExternalEvidenceSource,
+    MaterialClaim,
+    claim_value_from_python,
+)
+from learning_platform.pipeline.v1.integrity.claim_evidence_index import (
+    build_claim_evidence_index,
+    source_observation_id,
+)
+from learning_platform.pipeline.v1.inventory.source_observation_index import (
+    build_source_observation_index,
+)
+
+# Reuse the established P1/P2 archive fixture rather than inventing a P3-only
+# archive shape. The fixture is a sealed CaptureArchive accepted by the real P2
+# index builder and reverse resolver.
+from test_source_observation_index import _archive
+
+
+_DOCUMENT_ID = "sha256:" + "a" * 64
+_EMPTY_CONFIGURATION = ClaimObjectValue(kind="object", fields=())
+
+
+def _archive_and_index():
+    archive = _archive(asset_payload=None)
+    return archive, build_source_observation_index(archive)
+
+
+def _reference(
+    reference_id: str,
+    observation_id: str,
+    *,
+    group_id: str | None = None,
+) -> ClaimEvidenceReference:
+    return ClaimEvidenceReference(
+        reference_id=reference_id,
+        source_kind="archive_observation",
+        evidence_class="direct_source_observation",
+        independence_group_id=group_id or f"observation:{observation_id}",
+        source_observation_id=observation_id,
+    )
+
+
+def _claim(
+    claim_id: UUID,
+    supporting_evidence: tuple[ClaimEvidenceReference, ...],
+    *,
+    counter_evidence: tuple[ClaimEvidenceReference, ...] = (),
+    alternatives: tuple[ClaimAlternative, ...] = (),
+    dependencies: tuple[ClaimDependency, ...] = (),
+    assessment_level: str = "TENTATIVE",
+    disposition: str = "unresolved",
+    abstention: AbstentionRecord | None = None,
+    scope_kind: str = "page",
+    page_number: int | None = 1,
+    source_observation_id_value: str | None = None,
+    document_id: str = _DOCUMENT_ID,
+) -> MaterialClaim:
+    all_references = (
+        *supporting_evidence,
+        *counter_evidence,
+        *(
+            reference
+            for alternative in alternatives
+            for reference in (
+                *alternative.supporting_evidence,
+                *alternative.counter_evidence,
+            )
+        ),
+    )
+    references_by_group: dict[str, list[str]] = {}
+    for evidence_reference in all_references:
+        references_by_group.setdefault(
+            evidence_reference.independence_group_id, []
+        ).append(evidence_reference.reference_id)
+
+    correlation_groups = tuple(
+        EvidenceCorrelationGroup(
+            group_id=group_id,
+            basis="same_text_page",
+            evidence_reference_ids=tuple(sorted(reference_ids)),
+        )
+        for group_id, reference_ids in sorted(references_by_group.items())
+    )
+    return MaterialClaim(
+        claim_id=claim_id,
+        claim_type="page_structure",
+        owner="text-specialist",
+        scope=ClaimScope(
+            scope_kind=scope_kind,
+            document_id=document_id,
+            page_number=page_number,
+            source_observation_id=source_observation_id_value,
+        ),
+        payload=ClaimPayload(
+            subject=claim_value_from_python({"page": page_number or 1}),
+            predicate="has_interpretation",
+            object=claim_value_from_python({"kind": "instructional_content"}),
+        ),
+        supporting_evidence=supporting_evidence,
+        counter_evidence=counter_evidence,
+        alternatives=alternatives,
+        evidence_correlation_groups=correlation_groups,
+        method=ClaimMethod.from_configuration(
+            method_id="fixture-method",
+            algorithm="geometry-and-source-assessment",
+            version="1",
+            configuration=_EMPTY_CONFIGURATION,
+        ),
+        dependencies=dependencies,
+        assessment=ClaimAssessment(
+            level=assessment_level,
+            rationale="Deterministic contract fixture.",
+        ),
+        disposition=disposition,
+        abstention=abstention,
+    )
+
+
+def _entry_for_stable_id(source_index, stable_id: str):
+    return next(
+        item for item in source_index.entries
+        if item.source_address is not None
+        and item.source_address.stable_id == stable_id
+    )
+
+
+def test_claim_payload_is_recursively_immutable_and_round_trips() -> None:
+    nested_value = claim_value_from_python(
+        {
+            "layout": {
+                "columns": [1, 2],
+                "role": "body",
+            }
+        }
+    )
+    assert nested_value.kind == "object"
+    nested_layout = nested_value.fields[0].value
+    assert nested_layout.kind == "object"
+    nested_columns = next(
+        item.value for item in nested_layout.fields if item.name == "columns"
+    )
+    assert nested_columns.kind == "sequence"
+    assert tuple(item.value for item in nested_columns.items) == (1, 2)
+
+    with pytest.raises(ValidationError):
+        nested_value.fields[0].name = "changed"
+    with pytest.raises(ValidationError):
+        nested_columns.items[0].value = 99
+    with pytest.raises(ValueError, match="non-finite"):
+        claim_value_from_python(float("nan"))
+
+    archive, source_index = _archive_and_index()
+    text_entry = _entry_for_stable_id(source_index, "span-0-0-0")
+    observation_id = source_observation_id(archive.archive_id, text_entry)
+    claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000001"),
+        (_reference("evidence:text", observation_id),),
+    )
+    claim_set = ClaimSet(claims=(claim,))
+
+    reloaded = ClaimSet.model_validate_json(claim_set.model_dump_json())
+    assert reloaded == claim_set
+    assert (
+        reloaded.claims[0].method.configuration_sha256
+        == claim.method.configuration_sha256
+    )
+
+
+def test_p3_evidence_index_resolves_exact_p2_archive_locations_without_copying_payloads() -> None:
+    archive, source_index = _archive_and_index()
+    text_entry = _entry_for_stable_id(source_index, "span-0-0-0")
+    observation_id = source_observation_id(archive.archive_id, text_entry)
+    evidence_reference = _reference("evidence:text-span", observation_id)
+    claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000002"),
+        (evidence_reference,),
+    )
+    claim_set = ClaimSet(claims=(claim,))
+
+    evidence_index = build_claim_evidence_index(archive, source_index, claim_set)
+    location = evidence_index.entries[0]
+
+    assert location.identity_key == text_entry.identity_key
+    assert location.evidence_locations == text_entry.evidence_locations
+    assert not hasattr(location, "payload")
+    assert evidence_index.archive_id == archive.archive_id
+    assert evidence_index.source_observation_index_sha256 == source_index.index_sha256
+
+    resolved_values = evidence_index.resolve_reference(
+        archive, source_index, evidence_reference
+    )
+    raw_span = next(
+        value for value in resolved_values
+        if isinstance(value, dict) and value.get("chars")
+    )
+    assert raw_span["text"] == "source text"
+
+    reloaded_index = type(evidence_index).model_validate_json(
+        evidence_index.model_dump_json()
+    )
+    assert reloaded_index == evidence_index
+    reloaded_index.verify_binding(archive, source_index)
+
+
+def test_p3_evidence_index_rejects_dangling_and_out_of_scope_observations() -> None:
+    archive, source_index = _archive_and_index()
+    dangling_reference = _reference("evidence:dangling", "f" * 64)
+    dangling_claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000003"),
+        (dangling_reference,),
+    )
+
+    with pytest.raises(ValueError, match="does not resolve in P2 inventory"):
+        build_claim_evidence_index(
+            archive, source_index, ClaimSet(claims=(dangling_claim,))
+        )
+
+    text_entry = _entry_for_stable_id(source_index, "span-0-0-0")
+    observation_id = source_observation_id(archive.archive_id, text_entry)
+    wrong_page_claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000004"),
+        (_reference("evidence:wrong-page", observation_id),),
+        page_number=2,
+    )
+
+    with pytest.raises(ValueError, match="another page"):
+        build_claim_evidence_index(
+            archive, source_index, ClaimSet(claims=(wrong_page_claim,))
+        )
+
+
+def test_p3_evidence_index_is_bound_to_the_exact_archive_and_p2_index() -> None:
+    archive, source_index = _archive_and_index()
+    text_entry = _entry_for_stable_id(source_index, "span-0-0-0")
+    observation_id = source_observation_id(archive.archive_id, text_entry)
+    evidence_reference = _reference("evidence:bound", observation_id)
+    claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000005"),
+        (evidence_reference,),
+    )
+    evidence_index = build_claim_evidence_index(
+        archive, source_index, ClaimSet(claims=(claim,))
+    )
+
+    other_archive = _archive(runtime_version="1.27.0", asset_payload=None)
+    other_source_index = build_source_observation_index(other_archive)
+    with pytest.raises(ValueError, match="different capture archive"):
+        evidence_index.verify_binding(other_archive, other_source_index)
+
+
+def test_correlated_pymupdf_observations_count_as_one_independent_support_group() -> None:
+    archive, source_index = _archive_and_index()
+    block_entry = _entry_for_stable_id(source_index, "block-0")
+    span_entry = _entry_for_stable_id(source_index, "span-0-0-0")
+    correlation_group_id = "capture:page-1:text-page"
+    references = (
+        _reference(
+            "evidence:block-view",
+            source_observation_id(archive.archive_id, block_entry),
+            group_id=correlation_group_id,
+        ),
+        _reference(
+            "evidence:span-view",
+            source_observation_id(archive.archive_id, span_entry),
+            group_id=correlation_group_id,
+        ),
+    )
+    claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000006"),
+        references,
+    )
+
+    assert claim.independent_support_count == 1
+    assert claim.independent_support_group_ids == (correlation_group_id,)
+
+
+def test_same_source_observation_cannot_be_declared_independent_within_or_across_claims() -> None:
+    observation_id = "1" * 64
+    with pytest.raises(ValidationError, match="same source observation"):
+        _claim(
+            UUID("00000000-0000-0000-0000-000000000007"),
+            (
+                _reference("evidence:first-view", observation_id, group_id="view:first"),
+                _reference("evidence:second-view", observation_id, group_id="view:second"),
+            ),
+        )
+
+    first_claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000008"),
+        (_reference("evidence:claim-a", observation_id, group_id="shared:first"),),
+    )
+    second_claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000009"),
+        (_reference("evidence:claim-b", observation_id, group_id="shared:second"),),
+    )
+    with pytest.raises(ValidationError, match="same evidence source"):
+        ClaimSet(claims=(first_claim, second_claim))
+
+
+def test_claim_set_rejects_dependency_cycles_and_unjustified_strengthening() -> None:
+    first_id = UUID("00000000-0000-0000-0000-000000000010")
+    second_id = UUID("00000000-0000-0000-0000-000000000011")
+    first_observation = "2" * 64
+    second_observation = "3" * 64
+
+    first_claim = _claim(
+        first_id,
+        (_reference("evidence:cycle-a", first_observation),),
+        dependencies=(ClaimDependency(claim_id=second_id, relationship="supports"),),
+    )
+    second_claim = _claim(
+        second_id,
+        (_reference("evidence:cycle-b", second_observation),),
+        dependencies=(ClaimDependency(claim_id=first_id, relationship="supports"),),
+    )
+    with pytest.raises(ValidationError, match="acyclic"):
+        ClaimSet(claims=(first_claim, second_claim))
+
+    weak_claim = _claim(
+        first_id,
+        (_reference("evidence:weak", first_observation, group_id="inherited"),),
+        assessment_level="UNRESOLVED",
+    )
+    stronger_claim = _claim(
+        second_id,
+        (_reference("evidence:strong", first_observation, group_id="inherited"),),
+        dependencies=(ClaimDependency(claim_id=first_id, relationship="supports"),),
+        assessment_level="ESTABLISHED",
+    )
+    with pytest.raises(ValidationError, match="cannot exceed its supporting dependencies"):
+        ClaimSet(claims=(weak_claim, stronger_claim))
+
+    independently_supported_claim = _claim(
+        second_id,
+        (
+            _reference("evidence:inherited", first_observation, group_id="inherited"),
+            _reference("evidence:independent", second_observation, group_id="independent"),
+        ),
+        dependencies=(ClaimDependency(claim_id=first_id, relationship="supports"),),
+        assessment_level="ESTABLISHED",
+    )
+    qualified_set = ClaimSet(claims=(weak_claim, independently_supported_claim))
+    assert len(qualified_set.claims) == 2
+
+
+def test_uncertainty_propagates_only_through_material_support_dependencies() -> None:
+    root_id = UUID("00000000-0000-0000-0000-000000000012")
+    dependent_id = UUID("00000000-0000-0000-0000-000000000013")
+    downstream_id = UUID("00000000-0000-0000-0000-000000000014")
+    unrelated_id = UUID("00000000-0000-0000-0000-000000000015")
+
+    root_claim = _claim(
+        root_id,
+        (_reference("evidence:root", "4" * 64),),
+    )
+    dependent_claim = _claim(
+        dependent_id,
+        (_reference("evidence:dependent", "5" * 64),),
+        dependencies=(ClaimDependency(claim_id=root_id, relationship="supports"),),
+    )
+    downstream_claim = _claim(
+        downstream_id,
+        (_reference("evidence:downstream", "6" * 64),),
+        dependencies=(ClaimDependency(claim_id=dependent_id, relationship="supports"),),
+    )
+    unrelated_claim = _claim(
+        unrelated_id,
+        (_reference("evidence:unrelated", "7" * 64),),
+        dependencies=(ClaimDependency(claim_id=root_id, relationship="contextualizes"),),
+    )
+    claim_set = ClaimSet(
+        claims=(root_claim, dependent_claim, downstream_claim, unrelated_claim)
+    )
+
+    impacts = claim_set.propagate_uncertainty(
+        root_id,
+        reason="The source role was not established.",
+    )
+
+    assert {item.claim_id for item in impacts} == {
+        root_id,
+        dependent_id,
+        downstream_id,
+    }
+    assert all(item.assessment_level == "UNRESOLVED" for item in impacts)
+    assert all(item.caused_by_claim_id == root_id for item in impacts)
+    assert claim_set.claims[0].assessment.level == "TENTATIVE"
+
+
+def test_alternatives_counter_evidence_and_output_lineage_survive_reload() -> None:
+    archive, source_index = _archive_and_index()
+    stable_ids = ("page-1", "block-0", "span-0-0-0", "resource-0")
+    source_entries = {
+        stable_id: _entry_for_stable_id(source_index, stable_id)
+        for stable_id in stable_ids
+    }
+    references = {
+        stable_id: _reference(
+            f"evidence:{stable_id}",
+            source_observation_id(archive.archive_id, entry),
+        )
+        for stable_id, entry in source_entries.items()
+    }
+    alternative = ClaimAlternative(
+        alternative_id="alternative:two-column",
+        payload=ClaimPayload(
+            subject=claim_value_from_python("page-1"),
+            predicate="has_layout",
+            object=claim_value_from_python("two_columns"),
+        ),
+        supporting_evidence=(references["block-0"],),
+        counter_evidence=(references["resource-0"],),
+        assessment="CONFLICTING",
+    )
+    claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000016"),
+        (references["span-0-0-0"],),
+        counter_evidence=(references["page-1"],),
+        alternatives=(alternative,),
+    ).model_copy(
+        update={
+            "canonical_outputs": (
+                {
+                    "output_id": "derived:paragraph-1",
+                    "parent_lineage": ("origin:text-block-1", "origin:text-span-1"),
+                },
+            )
+        }
+    )
+    claim_set = ClaimSet(claims=(claim,))
+
+    reloaded = ClaimSet.model_validate_json(claim_set.model_dump_json())
+    assert reloaded == claim_set
+    assert reloaded.claims[0].alternatives[0].assessment == "CONFLICTING"
+    assert len(reloaded.claims[0].counter_evidence) == 1
+    assert reloaded.claims[0].canonical_outputs[0].parent_lineage == (
+        "origin:text-block-1",
+        "origin:text-span-1",
+    )
+
+    evidence_index = build_claim_evidence_index(archive, source_index, claim_set)
+    assert len(evidence_index.entries) == 4
+
+
+def test_abstention_is_explicit_and_does_not_require_invented_evidence() -> None:
+    abstained_claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000017"),
+        (),
+        assessment_level="UNRESOLVED",
+        disposition="abstained",
+        abstention=AbstentionRecord(
+            reason_code="insufficient_source_evidence",
+            explanation="The candidate structure cannot be distinguished from the available observations.",
+            required_evidence=("independent visual evidence",),
+        ),
+    )
+    claim_set = ClaimSet(claims=(abstained_claim,))
+
+    reloaded = ClaimSet.model_validate_json(claim_set.model_dump_json())
+    assert reloaded.claims[0].disposition == "abstained"
+    assert reloaded.claims[0].abstention == abstained_claim.abstention
+
+
+def test_human_adjudications_are_append_only_versioned_and_consumable_by_dependents() -> None:
+    archive, source_index = _archive_and_index()
+    text_entry = _entry_for_stable_id(source_index, "span-0-0-0")
+    block_entry = _entry_for_stable_id(source_index, "block-0")
+    source_claim_id = UUID("00000000-0000-0000-0000-000000000018")
+    dependent_claim_id = UUID("00000000-0000-0000-0000-000000000019")
+    first_adjudication_id = UUID("00000000-0000-0000-0000-000000000020")
+    second_adjudication_id = UUID("00000000-0000-0000-0000-000000000021")
+
+    source_claim = _claim(
+        source_claim_id,
+        (
+            _reference(
+                "evidence:reviewed-claim",
+                source_observation_id(archive.archive_id, text_entry),
+            ),
+        ),
+        disposition="needs_review",
+    )
+    first_adjudication = ClaimAdjudication(
+        adjudication_id=first_adjudication_id,
+        claim_id=source_claim_id,
+        version=1,
+        reviewer_id="reviewer-1",
+        decision="retain_unresolved",
+        rationale="The source remains ambiguous.",
+        recorded_at=datetime(2026, 12, 11, 12, 0, tzinfo=timezone.utc),
+    )
+    second_adjudication = ClaimAdjudication(
+        adjudication_id=second_adjudication_id,
+        claim_id=source_claim_id,
+        version=2,
+        reviewer_id="reviewer-2",
+        decision="accepted",
+        rationale="The alternative was resolved against the source crop.",
+        recorded_at=datetime(2026, 12, 11, 12, 5, tzinfo=timezone.utc),
+        supersedes_adjudication_id=first_adjudication_id,
+    )
+    review_reference = ClaimEvidenceReference(
+        reference_id="evidence:human-adjudication",
+        source_kind="human_adjudication",
+        evidence_class="human_review",
+        independence_group_id="review:source-claim",
+        adjudication_id=second_adjudication_id,
+    )
+    dependent_claim = _claim(
+        dependent_claim_id,
+        (
+            _reference(
+                "evidence:dependent-page",
+                source_observation_id(archive.archive_id, block_entry),
+            ),
+            review_reference,
+        ),
+        dependencies=(
+            ClaimDependency(claim_id=source_claim_id, relationship="contextualizes"),
+        ),
+    )
+    claim_set = ClaimSet(
+        claims=(source_claim, dependent_claim),
+        adjudications=(first_adjudication, second_adjudication),
+    )
+
+    assert claim_set.effective_disposition(source_claim_id) == "accepted"
+    reloaded = ClaimSet.model_validate_json(claim_set.model_dump_json())
+    assert reloaded == claim_set
+    assert reloaded.effective_disposition(source_claim_id) == "accepted"
+    evidence_index = build_claim_evidence_index(archive, source_index, claim_set)
+    assert {
+        item.evidence_reference_id for item in evidence_index.entries
+    } == {
+        "evidence:reviewed-claim",
+        "evidence:dependent-page",
+    }
+
+
+def test_external_evidence_must_be_declared_and_is_not_fetched_implicitly() -> None:
+    external_source = ExternalEvidenceSource(
+        external_source_id="official-specification",
+        uri="https://example.org/specification",
+        title="Published specification",
+        publisher="Example Standards Body",
+    )
+    external_reference = ClaimEvidenceReference(
+        reference_id="evidence:external-spec",
+        source_kind="external_source",
+        evidence_class="external_evidence",
+        independence_group_id="external:specification",
+        external_source_id=external_source.external_source_id,
+        external_locator="section-4",
+    )
+    claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000022"),
+        (external_reference,),
+    )
+
+    claim_set = ClaimSet(
+        claims=(claim,),
+        external_sources=(external_source,),
+    )
+    archive, source_index = _archive_and_index()
+    evidence_index = build_claim_evidence_index(archive, source_index, claim_set)
+
+    assert evidence_index.entries == ()
+    with pytest.raises(ValidationError, match="does not resolve to a declared source"):
+        ClaimSet(claims=(claim,))
