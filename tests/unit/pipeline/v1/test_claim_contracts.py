@@ -648,7 +648,13 @@ def test_bounded_review_packet_contains_source_locators_alternatives_and_depende
     )
     dependent_claim = _claim(
         dependent_claim_id,
-        (_reference("evidence:dependent-review", "8" * 64),),
+        (_reference(
+            "evidence:dependent-review",
+            source_observation_id(
+                archive.archive_id,
+                _entry_for_stable_id(source_index, "page-1"),
+            ),
+        ),),
         dependencies=(
             ClaimDependency(claim_id=source_claim_id, relationship="supports"),
         ),
