@@ -476,6 +476,39 @@ def test_correlated_pymupdf_observations_count_as_one_independent_support_group(
     assert claim.independent_support_group_ids == (correlation_group_id,)
 
 
+@pytest.mark.parametrize("diagnostic_family", ("texttrace", "bboxlog"))
+def test_text_page_correlation_does_not_absorb_separate_diagnostic_apis(
+    diagnostic_family: str,
+) -> None:
+    archive, source_index = _archive_and_index()
+    text_entry = _entry_for_stable_id(source_index, "span-0-0-0")
+    diagnostic_entry = next(
+        item for item in source_index.entries if item.family == diagnostic_family
+    )
+    shared_group_id = "capture:page-1:text-page"
+    claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000048"),
+        (
+            _reference(
+                "evidence:text-page-span",
+                source_observation_id(archive.archive_id, text_entry),
+                group_id=shared_group_id,
+            ),
+            _reference(
+                f"evidence:{diagnostic_family}",
+                source_observation_id(archive.archive_id, diagnostic_entry),
+                group_id=shared_group_id,
+            ),
+        ),
+        correlation_basis="same_text_page",
+    )
+
+    with pytest.raises(ValueError, match="only text-related observations"):
+        build_claim_evidence_index(
+            archive, source_index, ClaimSet(claims=(claim,))
+        )
+
+
 def test_same_source_observation_cannot_be_declared_independent_within_or_across_claims() -> None:
     observation_id = "1" * 64
     with pytest.raises(ValidationError, match="same source observation"):
