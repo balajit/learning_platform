@@ -196,6 +196,9 @@ def test_all_six_claim_assessment_dispositions_survive_claim_set_reload() -> Non
             object=claim_value_from_python("two_columns"),
         ),
         rationale="The observed layout supports this candidate interpretation.",
+        supporting_evidence=(
+            _reference("evidence:alternative-preserved", "5" * 64),
+        ),
         assessment="UNRESOLVED",
     )
     claims = (
@@ -262,6 +265,31 @@ def test_all_six_claim_assessment_dispositions_survive_claim_set_reload() -> Non
         "review_required",
         "unavailable",
     }
+
+
+def test_alternatives_and_human_adjudications_require_inspected_evidence() -> None:
+    with pytest.raises(ValidationError, match="alternative must cite evidence"):
+        ClaimAlternative(
+            alternative_id="alternative:unsupported",
+            payload=ClaimPayload(
+                subject=claim_value_from_python("page-1"),
+                predicate="has_layout",
+                object=claim_value_from_python("two_columns"),
+            ),
+            rationale="A candidate interpretation without source support.",
+        )
+
+    with pytest.raises(ValidationError, match="adjudication must cite evidence"):
+        ClaimAdjudication(
+            adjudication_id=UUID("00000000-0000-0000-0000-000000000046"),
+            claim_id=UUID("00000000-0000-0000-0000-000000000047"),
+            version=1,
+            reviewer_id="reviewer",
+            disposition="accepted",
+            rationale="The claim was reviewed.",
+            evidence=(),
+            recorded_at=datetime(2026, 12, 11, 13, 30, tzinfo=timezone.utc),
+        )
 
 
 def test_claim_payload_is_recursively_immutable_and_round_trips() -> None:
@@ -1133,7 +1161,12 @@ def test_adjudication_cannot_select_an_alternative_from_another_claim() -> None:
         reviewer_id="reviewer",
         disposition="accepted",
         rationale="An invalid alternative was selected.",
-        evidence=(),
+        evidence=(
+            _reference(
+                "evidence:invalid-alternative-review",
+                source_observation_id(archive.archive_id, text_entry),
+            ),
+        ),
         selected_alternative_id="alternative:from-another-claim",
         recorded_at=datetime(2026, 12, 11, 13, 10, tzinfo=timezone.utc),
     )
