@@ -1,16 +1,181 @@
 # Canonical Document Contract v1
 
-**Status:** Proposed v1 design baseline — adversarial review complete; implementation approval required  
+**Status:** Evolving V1 implementation contract — source-baseline and stage-snapshot decision recorded 2026-12-08  
 **Version:** 1.0  
 **Repository:** `balajit/learning_platform`  
 **Source inspection branch:** `intg/main_with_content_model`  
 **Inspected HEAD:** `95eaaddfa32cf3b1ecac9aeff5d12a8beac2c776`  
-**Owner authorization:** Produce the formal contract; design only  
-**Production implementation authorized:** No
+**Owner authorization:** Evolve the V1 canonical model, direct PyMuPDF baseline mapper, and focused certification tests  
+**Implementation authorization:** The V1 model and direct mapper/baseline are authorized; specialist stage implementations and downstream integrations remain separately gated
+
+## 0.1. Authoritative model decision — 2026-12-08
+
+This decision supersedes conflicting historical proposals in this document about
+reusing the legacy `ContentBlock` vocabulary, requiring every node to carry a
+content payload, and the previously described downstream Book scope.
+
+- The canonical entity is named **`CanonicalDocument`**. Contract versioning is
+  carried by `schema_version` and the versioned Python namespace, not by suffixing
+  the entity name (there is no `CanonicalDocumentV1` entity).
+- The existing `models/v1` contract is evolved in place; no competing document
+  envelope or parallel hierarchy is introduced.
+- A canonical element has a stable identity, explicit `ElementType`, optional
+  parent identity, ordered child identities, typed optional payload, page/spatial
+  context, source addresses, and extensible metadata.
+- Containers are typed structural elements. They own ordered children and need
+  not carry a content payload. Content-bearing elements carry V1-owned typed
+  payloads. An element may be both a container and payload-bearing.
+- Container and content elements share one hierarchy. There is no separate
+  container tree and no requirement that every element be a legacy
+  `ContentBlock`.
+- Parent-child composition is explicit and validated. Examples include
+  `TABLE → TABLE_ROW → TABLE_CELL`, `TABLE_CELL → block elements`,
+  `PARAGRAPH → inline elements`, and `LIST → LIST_ITEM`.
+- Paragraphs, headings, and captions own ordered inline elements such as text
+  segments, links, and inline equations. Table cells and list items can own
+  heterogeneous block content and direct inline elements; for example, a cell
+  may directly contain text segments and inline equations alongside a list or
+  paragraph. A paragraph wrapper is available when the source has a meaningful
+  paragraph boundary, but is not mandatory for every cell text sequence.
+- Source evidence remains linked through the existing immutable capture
+  archive/binding concepts. V1 owns its metadata and extraction-binding types;
+  it does not import legacy content models to obtain them.
+- The current scope is PDF-to-`CanonicalDocument` only: capture, interpretation,
+  reconstruction, assembly, validation, reconciliation, and canonical output.
+  Book projection, APIs, and downstream learning workflows are separate work.
+- Existing `pipeline/document/` implementations remain reference-only and
+  untouched, except that the PyMuPDF-to-canonical mapper is explicitly V1 work
+  and is moved out to `pipeline/v1/mapper/`. No legacy payload shim is retained;
+  the remaining legacy pipeline is replaced only after V1 qualification.
+
+The implementation model is in `src/learning_platform/models/v1/document.py`.
+The `v1` package namespace and `schema_version` preserve contract-version
+identity without including a version suffix in the domain entity name.
+
+## 0.2. Two-document architecture and reconciliation — 2026-12-08
+
+Each PDF produces exactly two canonical documents under the V1 workflow:
+
+- **Canonical A — baseline:** the direct PyMuPDF mapper builds this immutable,
+  source-grounded representation. It preserves the source observations and
+  evidence exposed by the declared mapper contract, including original
+  positions, structural observations and ordering evidence. It is the reference
+  for validation, not a semantic reconstruction.
+- **Canonical B — specialized output:** the pipeline stages collectively build
+  one specialized CanonicalDocument. Specialists interpret and reconstruct
+  content; they do not each emit another CanonicalDocument. Intermediate
+  specialist results, claims, evidence, diagnostics and transformation records
+  are stage artifacts, not additional canonical documents.
+
+The mapper/builder is a construction utility only: setters and getters for
+canonical elements, payloads, relationships, ordering and source references.
+It does not interpret PyMuPDF structures, select element types, infer
+relationships, reconstruct content, or assess quality. The direct mapping
+workflow and specialist workflows use the same builder operations. Specialists
+own interpretation and decide what to construct. Canonical-to-canonical
+construction/update operations are permitted where PyMuPDF has no equivalent
+for a richer canonical structure.
+
+Canonical A and B share the same source identity and immutable capture
+evidence. A is never mutated by pipeline processing. B may group, split,
+reclassify, organize and enrich content, but must preserve traceability to A's
+source evidence and original positions. A failed, uncertain or unsupported
+transformation must remain explicit and must not silently discard or overwrite
+the evidence it could not transform.
+
+B is reconciled directly against A. Reconciliation is evidence- and
+transformation-aware, not node-for-node equality: B need not reproduce A's
+element boundaries or tree shape. It must account for A's relevant evidence,
+preserve original spatial and ordering references, and justify reconstructed
+structure and contextual relationships. A previous specialist result may be
+used as an input to a dependent stage, but it is an intermediate artifact; it
+does not replace A as the reconciliation reference or create another
+CanonicalDocument.
+
+### Minimal order and position invariants
+
+The following dimensions are independent and must not be collapsed:
+
+1. **Structural hierarchy:** typed elements, containment, parent/child
+   relationships and ordered children.
+2. **Reading order:** the sequence in which source/document content is
+   encountered. Preserve source ordering evidence separately from any
+   specialist-established logical reading order.
+3. **Spatial position:** original page identity and coordinates. B may have
+   aggregate geometry for reconstructed elements, but it must not overwrite
+   A's original positions or lose links to the source occurrences.
+
+Essential contextual/semantic relationships must be representable where
+needed—for example, an equation associated with its surrounding explanation,
+or a figure associated with its caption and surrounding discussion. Do not
+introduce a comprehensive semantic taxonomy or advanced relationship graph
+now; add only the typed relationships required by concrete specialist cases.
+
+The baseline mapper must preserve what it observes without claiming that
+provider enumeration is necessarily logical reading order. Specialists may
+establish richer reading order and semantic relationships, but those decisions
+must remain traceable to A and must not silently invalidate its original
+evidence.
+
+### Identity and artifact rules
+
+- CanonicalDocument.document_id identifies the logical PDF document and is
+  shared by A and B.
+- A and B have distinct immutable artifact identities outside document_id.
+- Specialist stage artifacts record their producer/version, inputs, scope,
+  findings and transformations. They do not carry a stage-specific
+  CanonicalDocument identity.
+- Every element entering baseline A receives an origin element ID. Every
+  meaningful transformation that creates or changes an element in B or a later
+  stage creates a new derived element ID carrying the complete transformation
+  lineage from its origin.
+- Cross-document correspondence between A and B is established through
+  origin IDs and explicit transformation lineage, not assumed node-ID equality.
+- The final pipeline output is B. It is reconciled directly against A and
+  certified against the declared capability profile.
+
+## 0.3. CanonicalDocumentMould and independently repeatable mapping — 2026-12-09
+
+The direct mapper is an implementation of the capture-observation-to-canonical mapping contract, not a fixed architecture that downstream stages must preserve. It may be refactored or replaced while its input/output contract and fidelity behavior remain stable.
+
+**CanonicalDocumentMould** is the factory boundary that invokes the established mapper against a supplied immutable capture-observation set and creates an independent CanonicalDocument instance.
+
+- The mould does not capture PDFs and does not call PyMuPDF. Its input is a validated, archive-backed capture-observation document/view plus the source/archive binding needed for provenance.
+- The same mapper contract and same sealed observations are used for both A and B initialization. The mould is invoked independently for A and for B; B is not a mutable copy of A, and A/B must not share mutable nested objects.
+- A is sealed immediately after its successful mapping and mapping-fidelity report are produced. B is a separate instance, then enters specialist processing.
+- The mapper must also be independently executable in tests and diagnostic tools using deterministic in-memory or serialized observation fixtures. Such fixtures implement the same input contract as the archive-backed production view; they do not require a live PyMuPDF document, a pipeline runner, persistence, or a database.
+- Mapper unit tests verify deterministic mapping, source-address/origin-ID generation, page and element projection, dispositions, mapping-fidelity records, and repeatability. Integration tests separately verify that the archive adapter supplies the exact sealed observations.
+- The mapper does not own specialist interpretation. Its output is the source-grounded baseline projection; richer reconstruction remains with specialist stages.
+
+**A/B construction invariant:** for a given sealed capture identity and mapper contract version, independent mould invocations produce equivalent initial canonical content, origin IDs, source bindings and mapping-fidelity results. A and B have distinct artifact identities and independent object graphs. B transformations derive new lineage-complete IDs; A remains unchanged.
+
+### Mapper input and output contract
+
+The mapper input is a versioned, serializable capture-observation contract containing document/source identity, capture profile/runtime identity, page outcomes and geometry, typed native observations, source references, and asset references. It is not a live PyMuPDF Document, Page, or provider object. The mapper output is a CanonicalDocument plus a mapping-fidelity report that records each in-contract observation's disposition and zero/one/many canonical targets, with reverse lookup from canonical targets to supporting observations.
+
+Non-element projection targets that directly represent captured source facts also receive deterministic origin IDs: PageRecord for physical-page identity/geometry and DocumentMetadata for document metadata. These IDs are canonical target identities, not DocumentElement IDs and do not create semantic content nodes. A mapped observation must name at least one canonical target ID; reverse lookup includes these envelope targets.
+
+The capture layer owns every PyMuPDF API call. A test adapter may construct the mapper input directly from fixture data. A production archive adapter may deserialize/validate the sealed archive and expose the same contract. Neither adapter may introduce a second extraction pass.
+
+### Baseline sealing
+
+Sealing is a mould/output lifecycle boundary, not a special mapper mode. The mapper returns an independent mutable construction result; the mould validates it, creates the immutable snapshot/view and canonical digest, then exposes only the sealed A to comparison/diagnostic consumers. B receives a separate mould result. Deep immutability must cover nested payloads, metadata, lists and dictionaries; a shallow frozen outer model is insufficient. The canonical digest is verified before/after operations that claim not to modify A.
+
+## 0.4. CanonicalDocument-owned page element consumption inventory — 2026-12-09
+
+`CanonicalDocument` owns a lightweight `page_element_inventory` through composition. The inventory groups page-level source elements by page; each entry contains only:
+
+- `source_id` — exactly the corresponding `SourceAddress.stable_id`. It is not a new identity.
+- `type` — the source element type from the source address, not a semantic `ElementType` classification.
+- `status` — `pending` or `consumed`, indicating whether canonical construction has handled the source element.
+
+The page input contract carries an explicit `source_elements` list of `SourceAddress` values for the page's captured elements. It includes elements that are not otherwise represented by the mapper's typed input fields. The mapper validates that every typed page observation is present in this list, then projects the list into the canonical inventory without copying source payloads. It marks an entry `consumed` when that source element is handled during canonical construction, including when it is retained as a native observation or deliberately excluded. Elements not yet handled remain `pending`. Specialist processing may update the status as it consumes source elements.
+
+This is a construction-progress index, not a copy of source observations. It does not replace the authoritative archive-derived capture observation inventory, family-specific terminal accounting, or the mapper's mapping-fidelity report defined in Part 18. The full source evidence remains in the immutable capture archive. Individual canonical elements do not carry document or inventory references; the `CanonicalDocument` owns the inventory.
 
 ## 1. Purpose and governing direction
 
-This document defines the proposed production contract for the Learning Platform's canonical document representation. It formalizes the boundary between captured source evidence, format-specific interpretation, verified canonical content, and downstream Book projection.
+This document defines the evolving V1 contract for the Learning Platform's canonical document representation. The authoritative 2026-12-08 decisions in §§0.1–0.2 supersede conflicting historical descriptions below. The PDF V1 contract produces one direct-mapped baseline (A) and one pipeline-produced specialized document (B), with evidence-aware B-to-A reconciliation. Downstream Book projection is outside the current scope.
 
 The contract formalizes the target canonical document model by strengthening the existing production model. It does not introduce a second canonical document tree or replace the existing PDF specialist pipeline.
 
@@ -23,7 +188,7 @@ The governing separation is:
 5. **Reconciliation and certification** account for source evidence and validate the emitted canonical representation.
 6. **Book projection** consumes the canonical representation while retaining source disposition and provenance.
 
-For PDF, the existing PyMuPDF capture and specialist stages remain authoritative. The canonical contract is the destination and consumer boundary, not a replacement for those specialists.
+For PDF V1, the direct PyMuPDF mapper creates baseline A. The specialist pipeline collectively builds one specialized CanonicalDocument B using the same builder and V1 contract; specialist stages do not each produce CanonicalDocuments. Historical sections describing other snapshot patterns remain reference material where they conflict with §§0.1–0.2.
 
 ### 1.1 Existing production contracts to preserve
 
@@ -158,8 +323,58 @@ A canonical node ID is not a learning-unit identity, concept identity, source ob
 - Every parent, child, reading-order entry and relationship target refers to the exact node ID in that snapshot.
 - Node IDs must not be silently regenerated during serialization, reload, index rebuild or API projection.
 - Same-run retries that stage the same canonical result must reproduce the same node IDs and canonical payload digest.
-- Cross-run node identity continuity is **not** guaranteed by matching text, page position, geometry or UUID similarity. Any future cross-run correspondence requires a separate explicit lineage contract; it is not inferred by this document contract.
-- Deterministic identity generation should be based on stable run/extraction identity plus source reference and semantic emission role where possible. Random fallback IDs are not sufficient for idempotent same-run retries.
+- Cross-run node identity continuity is **not** inferred by matching text,
+  page position, geometry or UUID similarity. Origin IDs are extraction-scoped;
+  a new extraction creates a new origin identity unless an explicit
+  cross-extraction correspondence contract is introduced.
+- Within one extraction and its A-to-B processing lineage, deterministic
+  retries must reproduce origin and derived IDs. Run/process IDs and timestamps
+  are provenance, not element-lineage inputs.
+- Random fallback IDs are not sufficient for deterministic replay.
+
+### 4.2.1 Transformation-lineage identity (normative)
+
+Every element entering baseline A receives an **origin element ID**. Every meaningful transformation that creates or changes a canonical element produces a **new derived element ID** whose composite value carries the complete ancestry from the origin through every subsequent stage.
+
+Use a versioned, deterministic composite format:
+
+```text
+ce1_<Base64URL(canonical UTF-8 serialization of the complete lineage DAG)>
+```
+
+The serialized value contains the origin descriptor (logical `document_id`, verified source digest, extraction identity, exact source-reference ID(s), canonical element type/role and stable origin discriminator), every transformation node in ancestry (stage/contract identity, operation type, algorithm/version, relevant configuration digest, parent lineage-node references and stable output discriminator), and the current output node.
+
+The serialization is canonical: fixed field names/order, normalized scalar values, deterministic ordering of unordered parent sets and deterministic topological ordering of the lineage DAG. Shared ancestry is represented once and referenced by stable internal node references; do not recursively embed the full parent ID string at every step.
+
+Rules:
+1. A pass-through that does not change the element preserves its ID. A meaningful content, structure, ownership or location transformation creates a new ID.
+2. A one-to-one transformation creates a child of its input ID. A split creates one child ID per output, all retaining the same parent and each carrying a distinct stable output discriminator. A merge creates one output whose parent set contains every contributing input ID. Later stages extend that lineage; they never replace or truncate it.
+3. Parent order is canonicalized only when the operation is commutative. When order affects meaning (for example, concatenating text fragments), preserve the declared input order.
+4. Output discriminators must be repeatable: prefer source ranges/locators or stable semantic output roles. Do not use random UUIDs, worker completion order or transient list positions. If an ordinal is unavoidable, assign it only after deterministic ordering by stable input/output facts.
+5. Reprocessing the same extraction with the same transformation contracts and outputs must reproduce the same IDs. Run/process IDs and timestamps remain provenance fields, not transformation identity inputs. A new extraction has its own extraction-scoped origin identity; do not claim cross-extraction equivalence without explicit correspondence.
+6. Encode the complete lineage, not only a hash of it. Base64URL is reversible encoding, not encryption; do not put raw text, filenames, private paths or secrets in the serialized identity. A digest may be stored as a separate index/lookup aid but is not a substitute for the composite ID.
+7. Retain typed transformation records and explicit parent/child references alongside the ID for querying, validation and diagnostics. The ID is not the only provenance store.
+
+Illustrative lineage:
+
+```text
+origin element: T-ID1
+
+stage S1 / split:
+  child A: origin T-ID1 + operation split + output "text-fragment-01"
+  child B: origin T-ID1 + operation split + output "equation-fragment-02"
+
+stage S2 / normalize child B:
+  output: origin T-ID1 + S1 split/equation-fragment-02 + S2 normalize
+
+stage S3 / merge child A with another element T-ID2:
+  output parents: [T-ID1/S1/text-fragment-01, T-ID2]
+  output operation: S3 merge
+```
+
+The displayed paths are the decoded lineage meaning; each actual element ID is the versioned Base64URL encoding of its complete canonical lineage DAG. The merge output includes both parent histories, and a later transformation appends to that merged ancestry.
+
+The full lineage can grow as stages split and join elements. The canonical DAG serialization avoids repeating shared ancestors; if storage/index limits later require a compact lookup key, add a separate digest without discarding the full composite identity.
 
 ### 4.3 Document identity correction
 
@@ -353,23 +568,26 @@ For Canonical Document v1:
 
 - Many distinct source atoms may support one canonical node.
 - Each terminal source atom has exactly one terminal disposition.
-- A represented source atom resolves to one canonical target node in the v1 ownership contract.
-- One source atom must not be assigned to multiple canonical nodes through duplicate flow rows.
-- If a future transformation legitimately splits one source atom into multiple independently represented canonical outputs, it must introduce an explicit transformation/output identity contract and conservation rule before such output can be certified. It must not bypass exactly-once source ownership.
+- A represented source atom may resolve to one or multiple canonical target nodes when an explicit, qualified split transformation defines those outputs.
+- Multiple targets must be represented by one disposition with distinct child IDs and stable output discriminators; they are not duplicate flow assignments.
+- A split must partition the source atom into non-overlapping, complete source portions (or another family-qualified partition) so no source content is lost or accidentally duplicated. Intentional duplication requires an explicit operation/disposition rule.
+- A merge output retains every contributing parent element ID and its lineage.
 - Non-text facets (image resources/occurrences, drawings, links, annotations, widgets, table topology, document metadata) have their own inventories and reconciliation rules; text-run cardinality must not be applied blindly to all evidence types.
 
 ### 8.4 Transformation provenance
 
-A transformation is a deterministic, auditable change from captured evidence to derived content. It must identify:
-- transformation ID;
+A transformation is a deterministic, auditable change from captured evidence or prior derived elements to new derived content. It must identify:
+- transformation ID and derived output element ID(s);
 - transformation type and reason;
 - algorithm and version;
-- input evidence references;
-- output canonical node or derived evidence references;
+- exact input evidence references and parent element IDs;
+- exact output element IDs and their stable output discriminators;
 - relevant parameter/configuration digest;
 - confidence/diagnostics only when defined.
 
-Existing `TextTransformation` captures original and resulting text, reason, algorithm/version and optional confidence. The canonical contract references these records; it does not duplicate their payload as a second transformation log.
+A split has one parent and multiple child IDs; a merge has multiple parent IDs and one or more explicitly identified outputs. Each child retains the complete ancestry of its parent(s). A later transformation extends that ancestry. The transformation record and composite element ID must agree about inputs and outputs.
+
+Existing `TextTransformation` captures original and resulting text, reason, algorithm/version and optional confidence. Reuse and extend existing typed transformation records; do not create a competing transformation log or rely on the ID string as the only provenance record.
 
 ## 9. Source disposition and uncertainty
 
@@ -520,48 +738,50 @@ The following are mandatory contract tests before production adoption.
 1. A canonical snapshot has one stable document ID, distinct from node IDs.
 2. Node IDs are unique; duplicate IDs fail closed.
 3. Same-run identical replay yields the same canonical digest and IDs.
-4. Snapshot serialization/reload preserves all typed content, root ordering, child ordering, relationships and evidence references.
-5. Canonical schema version and extraction schema version are independently recorded.
-6. Binary assets are content-addressed and digest-verified; canonical JSON does not embed uncontrolled image payloads.
+4. Split outputs receive distinct deterministic child IDs that retain the original ID and operation; merged outputs retain every parent lineage.
+5. Repeated stage transformations preserve the complete origin-to-output path, and Base64URL decoding reconstructs the canonical lineage DAG.
+6. Snapshot serialization/reload preserves all typed content, root ordering, child ordering, relationships and evidence references.
+7. Canonical schema version and extraction schema version are independently recorded.
+8. Binary assets are content-addressed and digest-verified; canonical JSON does not embed uncontrolled image payloads.
 
 ### Hierarchy and root
-7. Zero, one and multiple top-level content roots are valid when explicitly represented.
-8. Every node appears exactly once in the flat inventory and is reachable from exactly one top-level root.
-9. Parent/child links are reciprocal, single-parent and acyclic.
-10. Missing parents, orphan nodes, duplicate children, duplicate IDs and cycles fail validation.
-11. Root and sibling ordering is deterministic and independent of UUID values.
-12. The document container is not emitted as a source content node.
+9. Zero, one and multiple top-level content roots are valid when explicitly represented.
+10. Every node appears exactly once in the flat inventory and is reachable from exactly one top-level root.
+11. Parent/child links are reciprocal, single-parent and acyclic.
+12. Missing parents, orphan nodes, duplicate children, duplicate IDs and cycles fail validation.
+13. Root and sibling ordering is deterministic and independent of UUID values.
+14. The document container is not emitted as a source content node.
 
 ### Typed content
-13. Every node has exactly one valid discriminated ContentBlock.
-14. Nested list/table content preserves order, identity and provenance without flattening.
-15. Unsupported/unknown content retains evidence and an explicit disposition.
-16. Source-provided links/references preserve their source target information; no inferred or generated references are introduced.
-17. Figure caption relationships are consistent; image resource and occurrence identity are not conflated.
+15. Every node has exactly one valid discriminated ContentBlock.
+16. Nested list/table content preserves order, identity and provenance without flattening.
+17. Unsupported/unknown content retains evidence and an explicit disposition.
+18. Source-provided links/references preserve their source target information; no inferred or generated references are introduced.
+19. Figure caption relationships are consistent; image resource and occurrence identity are not conflated.
 
 ### Relationships and spatial data
-18. Hierarchy, reading order, semantic and spatial relationships validate independently.
-19. Reading-order sequences reject duplicate, missing and foreign node IDs.
-20. Semantic relationship kind, directionality and cardinality are enforced.
-21. Every spatial annotation declares its coordinate system, unit, origin, page/surface and transform context.
-22. Invalid or unknown coordinates are not silently defaulted to measured geometry.
+20. Hierarchy, reading order, semantic and spatial relationships validate independently.
+21. Reading-order sequences reject duplicate, missing and foreign node IDs.
+22. Semantic relationship kind, directionality and cardinality are enforced.
+23. Every spatial annotation declares its coordinate system, unit, origin, page/surface and transform context.
+24. Invalid or unknown coordinates are not silently defaulted to measured geometry.
 
 ### Evidence and certification
-23. Every required source atom has exactly one terminal disposition.
-24. Every represented source atom targets a node in the exact snapshot.
-25. Foreign, duplicate, missing or unaccounted source references block certification.
-26. Excluded outcomes require a named versioned policy.
-27. Unsupported, absent, unavailable, unresolved and failed remain distinct.
-28. Evidence/archive/asset digest mismatches block certification.
-29. A structurally valid tree with incomplete source reconciliation is not certified.
-30. Required failed or unresolved evidence blocks certification under the declared profile.
+25. Every required source atom has exactly one terminal disposition.
+26. Every represented source atom targets a node in the exact snapshot.
+27. Foreign, duplicate, missing or unaccounted source references block certification.
+28. Excluded outcomes require a named versioned policy.
+29. Unsupported, absent, unavailable, unresolved and failed remain distinct.
+30. Evidence/archive/asset digest mismatches block certification.
+31. A structurally valid tree with incomplete source reconciliation is not certified.
+32. Required failed or unresolved evidence blocks certification under the declared profile.
 
 ### Consumer and API behavior
-31. Book assembly receives all roots/nodes and preserves source disposition.
-32. No synthetic document container is mistaken for source content.
-33. Tree API projections expose all roots under the versioned contract.
-34. Image presence and total-node counts are computed across the entire document.
-35. Existing immutable snapshots and legacy API behavior remain unchanged until an approved migration.
+33. Book assembly receives all roots/nodes and preserves source disposition.
+34. No synthetic document container is mistaken for source content.
+35. Tree API projections expose all roots under the versioned contract.
+36. Image presence and total-node counts are computed across the entire document.
+37. Existing immutable snapshots and legacy API behavior remain unchanged until an approved migration.
 
 ## 16. Open decisions for adversarial design review
 
@@ -573,7 +793,7 @@ The owner decisions recorded in §19 close several exploratory questions. The fo
 4. **Canonical spatial model:** define the minimum format-neutral coordinate abstraction for page geometry, columns and layout regions without leaking PDF provider types.
 5. **Provenance and triage evidence:** derive the minimal diagnostic evidence schema and capture controls from actual pipeline decision points. The original extracted element is retained as-is for triage, not as a second downstream content representation.
 6. **Source-provided link/reference representation:** preserve only link/reference metadata actually carried by the source; do not infer or generate references. Define only the minimal representation required by the source evidence.
-7. **Source-atom policy:** determine whether the v1 one-terminal-target rule is sufficient for the required canonical transformations; any split/merge mapping requires explicit conservation semantics.
+7. **Source-atom policy — resolved:** each source atom has exactly one terminal disposition, while that disposition may reference multiple derived targets when an explicit split defines distinct, complete and non-overlapping outputs. Merge outputs retain all contributing parent lineages. See §§4.2.1 and 8.3.
 8. **Canonical schema versioning:** decide where the version lives and how Pydantic model evolution, old snapshots and API schemas are coordinated.
 9. **Document identity hydration:** define the compatible correction for `CanonicalDocument.id` and the legacy first-node-derived persistence fallback.
 10. **Certification profiles:** define required versus optional source facets per adapter and how optional unsupported/unavailable outcomes affect certification.
@@ -593,7 +813,7 @@ The remaining items are not a reason to expand this design into a speculative ge
 | 4. Canonical spatial model | Do not add a generic coordinate framework speculatively. Existing extraction coordinate evidence remains authoritative. | Before persisting new canonical spatial fields or making spatial certification claims, define the format-neutral coordinate basis and transforms. |
 | 5. Provenance and triage evidence | Reuse SourceReference, TextTransformation, TransformationRecord, SpanProvenance, archive/page outcomes and completeness evidence first. Capture only material decisions such as split/join, classification, ownership, order, exclusion, fallback or unresolved outcome; do not create a general transformation engine. | Before adding diagnostics, map required facts to actual decision points and identify which facts cannot be recovered later. |
 | 6. Source-provided links/references | The rule is closed: preserve only metadata actually carried by the source; never infer references from text or proximity. | Define a canonical typed representation only when a source-backed fixture demonstrates the need; preserve raw evidence meanwhile. |
-| 7. Source-atom policy | V1 uses one terminal canonical target per represented source atom; many source atoms may support one target. Split output is not supported by this baseline. | Any split/one-to-many representation requires a separately designed output identity and conservation contract before certification. |
+| 7. Source-atom policy — resolved | One terminal disposition per source atom; that disposition may reference multiple derived targets under an explicit split/conservation contract. Many source atoms may support one target; merges retain all parents. | Apply §§4.2.1 and 8.3: deterministic child IDs, complete non-overlapping source partition, and exactly one disposition per atom. |
 | 8. Canonical schema versioning | Required for durable v1 snapshot writes; do not conflate canonical and extraction schema versions. | Decide version placement and Pydantic/snapshot/API coordination before the first persistence implementation. |
 | 9. Document identity hydration | Required invariant, not optional cleanup. | Restore stable repository/run-supplied document identity and remove first-node-derived identity before consumers rely on the new contract. |
 | 10. Certification profiles | Certification remains profile-relative; optional facets must remain visible and cannot be silently downgraded. | Define the initial PDF profile and required/optional facets before claiming PDF adapter certification. |
@@ -693,7 +913,7 @@ The template is not a second canonical content tree. It is the immutable source 
 
 The final assembly is constrained by the source mould. Any variance from the source's original structural context, reading order or physical placement must be justified and traceable. A semantic specialization (for example, recognizing an equation within a paragraph or cell) must not arbitrarily detach that content from its source context.
 
-Keep original source address distinct from current/logical pipeline location. The precise typed representation for both addresses and their transformation lineage remains a capability-specific design decision; do not add speculative general transformation infrastructure.
+Keep original source address distinct from current/logical pipeline location. Composite element identity and transformation lineage are defined by §4.2.1. Exact typed source-locator fields and locator strength remain capability-specific; do not add speculative general transformation infrastructure.
 
 ### 21.2 Source observations as structural processing entry points
 

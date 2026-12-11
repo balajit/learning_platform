@@ -108,9 +108,12 @@ A useful transformation record identifies:
 
 - transformation ID and reason/type;
 - algorithm or processing stage and version;
-- input source reference(s);
-- resulting value or derived evidence/output reference;
+- exact input source-reference and parent element ID(s);
+- resulting value/evidence and child element ID(s);
+- stable output discriminator for each child;
 - relevant configuration/parameters where needed to explain the result.
+
+Every baseline element receives an origin ID. Every meaningful transformation creates a new derived ID carrying the complete origin-to-output lineage. A split creates multiple child IDs from one parent; a merge creates an output whose parent set contains every contributing input. Each later stage extends, rather than replaces, the lineage. The composite ID is Base64URL encoding of a canonical serialization of the complete lineage DAG. Keep the typed transformation records as queryable provenance; do not rely on decoding IDs as the only audit mechanism.
 
 This is not a requirement to log every internal function call. Record changes that matter to fidelity or diagnosis: for example, text normalization, span joining, character correction, content splitting, relocation, or exclusion.
 
@@ -124,7 +127,7 @@ Follow CanonicalDocument §8:
 - Each source-backed canonical node has a typed binding to the source references that support it.
 - The binding resolves to the exact extraction, page, native locator, geometry/coordinate system where available, and relevant transformation IDs.
 - The binding identifies the canonical node receiving the derived content.
-- The producing stage/algorithm and version are available through the existing processing context.
+- The producing stage/algorithm and version are available through the existing processing context; every derived element ID resolves to its complete parent/transformation lineage.
 
 The extraction archive remains authoritative for original observations. Canonical nodes carry references, not copies of the evidence archive.
 
@@ -136,7 +139,7 @@ These rules apply across capture, segmentation, detection, resolution, verificat
 2. **Never mutate source observations.** Segmentation, grouping, classification, specialization, correction and relocation operate on derived working data.
 3. **Keep both locations.** Preserve the original source address and geometry separately from the current logical PageLayout/canonical location.
 4. **Keep source and reconstructed order distinct.** Reconstructed reading order may differ from extraction order, but must not overwrite it.
-5. **Keep ownership traceable.** Every reconstructed source-backed element identifies the source observations from which it came. For text flow, follow the canonical contract's terminal `TextRunAtom` ownership and exactly-once disposition rule.
+5. **Keep ownership traceable.** Every reconstructed source-backed element identifies the source observations and parent element IDs from which it came. For text flow, each terminal `TextRunAtom` has exactly one disposition; an explicit split may point that disposition to multiple child IDs only when the child source portions form a complete, non-overlapping partition.
 6. **Record meaningful changes.** If content is joined, split, normalized, corrected, moved, excluded or left unresolved, preserve the source link and the reason/outcome using existing contracts.
 7. **Do not silently drop content.** If content cannot be interpreted or represented, retain the source evidence and use the applicable explicit disposition/failure outcome.
 8. **Keep evidence independent of interpretation.** A failed or incomplete PageLayout reconstruction must not destroy the source template or make capture evidence unavailable.
@@ -229,8 +232,9 @@ Required behavioral assertions:
 
 1. The original extracted element can be retrieved unchanged from the archive after downstream processing.
 2. A reconstructed output can be traced to the correct source digest, extraction, page and source reference.
-3. A meaningful output change has a corresponding transformation or explicit disposition.
-4. Original geometry and source order remain available even when the reconstructed location/order differs.
+3. A meaningful output change has a corresponding transformation and a new derived ID carrying the complete parent lineage.
+4. Split outputs have distinct deterministic child IDs and account for non-overlapping source portions; merged outputs retain all contributing parent IDs.
+5. Original geometry and source order remain available even when the reconstructed location/order differs.
 5. Missing or failed capture evidence is reported as such and is not silently represented as absent content.
 6. Every authoritative source atom is accounted for according to the CanonicalDocument ownership contract.
 7. Canonical source bindings still resolve after persistence and reload.
@@ -246,8 +250,8 @@ Validation status is **designed, not executed**. The source fixtures, expected r
 |---|---|
 | **Required now** | Reuse source digest and extraction identity; preserve immutable initial PyMuPDF observations; resolve source references; retain original geometry/order; record meaningful transformations; reconcile source dispositions; preserve canonical evidence bindings; provide the minimal triage checks above |
 | **Existing capability to reuse** | Extraction evidence models, `SourceReference`, coordinate systems/bounding boxes, `TextTransformation`, coverage/warnings/failures, evidence digests, extraction archive/manifest, content-addressed assets, `ExtractionBinding`, typed canonical provenance, completeness/reconciliation |
-| **Extensibility seam** | Keep original source address distinct from current logical location and retain transformation input/output links using the existing typed contracts |
-| **Deferred** | PDF digital-signature validation, incremental-revision forensics, C2PA or external attestations, archival preservation workflows, generalized provenance graphs/ontologies, universal fidelity scores, per-operation event logging, duplicate raw-evidence copies in canonical nodes |
+| **Extensibility seam** | Keep original source address distinct from current logical location; extend existing typed transformation contracts with composite output IDs and complete parent/child lineage |
+| **Deferred** | PDF digital-signature validation, incremental-revision forensics, C2PA or external attestations, archival preservation workflows, generalized provenance ontologies beyond the bounded transformation-lineage DAG, universal fidelity scores, per-operation event logging, duplicate raw-evidence copies in canonical nodes |
 
 Reconsider a deferred capability only when a concrete learning-platform requirement or observed PDF fixture demonstrates that the existing source digest, archive, references, transformations and capture diagnostics cannot answer the required question.
 

@@ -1,7 +1,8 @@
 # PDF source test data
 
-This folder contains the seven selected one-page PDF source fixtures and their independent English descriptions.
+This folder contains eight selected PDF source fixtures (seven page-content samples plus one document-contents/outline sample) and their independent English descriptions.
 
+- `00_Contents.pdf` — document table of contents / PDF outline
 - `a2_p09.pdf`
 - `e_equations.pdf`
 - `chem_p12.pdf`
@@ -22,3 +23,11 @@ Mathematical expressions are spoken in English, including operators, subscripts,
 The descriptions are a first transcription baseline, not yet a fully adjudicated golden oracle. In particular, the periodic-table description summarizes the chart organization and period sequence but does not transcribe every element's atomic mass and group coordinate. The circuit-symbol shapes in Table O require the original PDF image. Any apparent source inconsistencies are flagged rather than silently corrected.
 
 Before using these descriptions as strict behavioral test expectations, review them against the corresponding PDF page images and complete the explicitly identified transcription gaps. Do not derive expected text from CanonicalDocument output.
+
+## Source-fidelity integration fixture
+
+`tests/integration/document/test_pdf_source_fidelity.py` maps each of the eight original PDFs directly from its checked-in bytes and checks source identity, page geometry, document metadata, text block/line/span content and styling, word tuples, rawdict character records, embedded image blocks and fingerprints, table candidate row/column/cell geometry and extracted cell values, text-paint traces, paint-operation order, image resources/placements, links, annotations, widgets, drawings, and CanonicalDocument JSON round-tripping. These are per-object source-to-canonical assertions, not count-only inventory checks. The test writes a machine-readable JSON fidelity report into pytest's temporary directory for each fixture.
+
+The `00_Contents.pdf` case additionally checks that the PDF outline remains a `TableOfContents` node, that title/page/hierarchy order is preserved, and that extended PyMuPDF destination metadata is retained. Displayed PDF page destinations are not interpreted as physical page indices or linked to content nodes unless a later adjudication step establishes that relationship.
+
+These tests qualify mapping and serialization only. They do not claim that an immutable source-archive/persistence service has been implemented; the original fixture files remain the byte-for-byte source artifacts in this repository.

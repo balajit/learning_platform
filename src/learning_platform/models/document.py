@@ -27,7 +27,7 @@ from enum import IntEnum, StrEnum
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, BeforeValidator, Field, PlainSerializer
+from pydantic import BaseModel, BeforeValidator, Field, PlainSerializer, field_validator
 
 
 def _image_bytes_validator(v: Any) -> bytes | None:
@@ -46,6 +46,17 @@ def _image_bytes_json_serializer(v: bytes | None) -> str | None:
     if v is None:
         return None
     return base64.b64encode(v).decode("ascii")
+
+
+def _normalize_metadata_sequences(value: Any) -> Any:
+    """Normalize tuple values in free-form metadata to JSON array semantics."""
+    if isinstance(value, tuple):
+        return [_normalize_metadata_sequences(item) for item in value]
+    if isinstance(value, list):
+        return [_normalize_metadata_sequences(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _normalize_metadata_sequences(item) for key, item in value.items()}
+    return value
 
 
 # Raw bytes in Python; base64 string when serialized to JSON.
@@ -327,6 +338,11 @@ class TextRun(BaseModel):
     style: InlineStyle = Field(default_factory=InlineStyle)
     link_target: str = ""
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("metadata", mode="before")
+    @classmethod
+    def normalize_metadata_for_json_compatibility(cls, value: Any) -> Any:
+        return _normalize_metadata_sequences(value)
 
 
 class StyledText(BaseModel):
