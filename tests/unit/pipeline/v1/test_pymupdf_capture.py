@@ -239,6 +239,9 @@ def test_text_facet_failure_does_not_suppress_image_capture(tmp_path, monkeypatc
     assert facet_status["text"] == "capture_failed"
     assert facet_status["images"] == "observed"
     assert result.raw_observations["asset_payloads"]
+    assert {item["kind"] for item in result.raw_observations["native_objects"]} >= {
+        "image_resource", "image_occurrence"
+    }
     assert {
         item["sha256"] for item in result.raw_observations["asset_references"]
     } == {
@@ -303,7 +306,9 @@ def test_text_resource_limit_becomes_explicit_failed_page_outcome(tmp_path) -> N
     assert mapper_input.pages == []
     assert any("text_byte_limit_exceeded" in str(item) for item in mapper_input.diagnostics)
 
-def test_failed_page_retains_and_indexes_independently_captured_native_observations(tmp_path) -> None:
+def test_failed_page_retains_and_indexes_independently_captured_native_observations(
+    tmp_path,
+) -> None:
     source = tmp_path / "partial-native-observations.pdf"
     _make_pdf(source, text="Text exceeds the deliberately tiny budget", image=True)
 
@@ -313,7 +318,10 @@ def test_failed_page_retains_and_indexes_independently_captured_native_observati
 
     assert loaded.manifest.page_outcomes[0].status == "failed"
     assert ArchiveToMapperAdapter().to_mapper_input(loaded).pages == []
-    assert {item["facet"]: item["status"] for item in envelope["facets"]}["text"] == "partial"
+    assert (
+        {item["facet"]: item["status"] for item in envelope["facets"]}["text"]
+        == "partial"
+    )
     retained = envelope["native_objects"]
     retained_kinds = {item["kind"] for item in retained}
     assert {"drawing", "image_resource", "image_occurrence"}.issubset(retained_kinds)

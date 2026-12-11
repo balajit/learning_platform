@@ -259,13 +259,21 @@ class SourceObservationResolver:
             for location in entry.evidence_locations:
                 value = _resolve_location(archive, location, assets_by_path)
                 if location.role == "identity":
-                    if location.section not in {"mapper_input", "page_observations"} or not isinstance(value, Mapping):
+                    if (
+                        location.section not in {"mapper_input", "page_observations"}
+                        or not isinstance(value, Mapping)
+                    ):
                         raise ValueError(
                             "SourceAddress identity must resolve to a typed archived record"
                         )
                     if location.section == "page_observations":
                         parts = _pointer_parts(location.path)
-                        if len(parts) != 3 or parts[1] != "native_objects" or not parts[0].isdigit() or not parts[2].isdigit():
+                        if (
+                            len(parts) != 3
+                            or parts[1] != "native_objects"
+                            or not parts[0].isdigit()
+                            or not parts[2].isdigit()
+                        ):
                             raise ValueError(
                                 "archive-native SourceAddress identity must resolve through page native_objects"
                             )
@@ -274,7 +282,10 @@ class SourceObservationResolver:
                             raise ValueError("archive-native SourceAddress references an unknown page")
                         envelope = archive.evidence.page_observations[envelope_index]
                         outcome = envelope.get("page_outcome")
-                        if not isinstance(outcome, Mapping) or outcome.get("status") not in {"failed", "unavailable"}:
+                        if (
+                            not isinstance(outcome, Mapping)
+                            or outcome.get("status") != "failed"
+                        ):
                             raise ValueError(
                                 "archive-native SourceAddress must belong to a non-mappable page outcome"
                             )
@@ -491,7 +502,7 @@ def build_source_observation_index(archive: CaptureArchive) -> SourceObservation
     # Index their independently captured native records from the sealed envelope.
     for page_number, (envelope_index, envelope) in sorted(page_envelopes.items()):
         outcome = envelope.get("page_outcome")
-        if not isinstance(outcome, Mapping) or outcome.get("status") not in {"failed", "unavailable"}:
+        if not isinstance(outcome, Mapping) or outcome.get("status") != "failed":
             continue
         native_objects = envelope.get("native_objects", [])
         if not isinstance(native_objects, list):

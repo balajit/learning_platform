@@ -562,6 +562,10 @@ class PyMuPDFPageCaptureWorker:
                 failures=tuple(failures),
             )
         except Exception as exc:
+            # A later provider failure must not discard native records already captured.
+            raw_observations["native_objects"] = [
+                item.model_dump(mode="json") for item in native_objects
+            ]
             return PageCaptureResult(
                 work_item=work_item,
                 outcome=CapturePageOutcome(
