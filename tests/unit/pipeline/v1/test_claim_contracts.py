@@ -267,6 +267,17 @@ def test_all_six_claim_assessment_dispositions_survive_claim_set_reload() -> Non
     }
 
 
+def test_assessment_and_disposition_rationales_cannot_be_blank() -> None:
+    with pytest.raises(ValidationError, match="assessment rationale cannot be blank"):
+        ClaimAssessment(level="TENTATIVE", rationale="   ")
+
+    with pytest.raises(ValidationError, match="disposition reason_code cannot be blank"):
+        ClaimDispositionDetail(reason_code="   ", explanation="A reason is required.")
+
+    with pytest.raises(ValidationError, match="disposition explanation cannot be blank"):
+        ClaimDispositionDetail(reason_code="source_missing", explanation="   ")
+
+
 def test_alternatives_and_human_adjudications_require_inspected_evidence() -> None:
     with pytest.raises(ValidationError, match="alternative must cite evidence"):
         ClaimAlternative(
