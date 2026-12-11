@@ -407,6 +407,97 @@ def test_claim_set_rejects_dependency_cycles_and_unjustified_strengthening() -> 
     assert len(qualified_set.claims) == 2
 
 
+@pytest.mark.parametrize(
+    ("assessment_level", "disposition"),
+    (
+        ("TENTATIVE", "accepted"),
+        ("UNRESOLVED", "accepted"),
+        ("UNRESOLVED", "accepted_with_qualification"),
+        ("CONFLICTING", "accepted"),
+        ("CONFLICTING", "accepted_with_qualification"),
+        ("UNASSESSED", "accepted"),
+        ("UNASSESSED", "accepted_with_qualification"),
+    ),
+)
+def test_claim_disposition_cannot_overstate_its_assessment(
+    assessment_level: ClaimAssessmentLevel,
+    disposition: ClaimDisposition,
+) -> None:
+    with pytest.raises(ValidationError, match="assessment level"):
+        _claim(
+            UUID("00000000-0000-0000-0000-000000000035"),
+            (_reference("evidence:assessment-disposition", "a" * 64),),
+            assessment_level=assessment_level,
+            disposition=disposition,
+        )
+
+
+def test_claim_set_does_not_count_transitive_support_evidence_as_independent() -> None:
+    root_claim_id = UUID("00000000-0000-0000-0000-000000000036")
+    intermediate_claim_id = UUID("00000000-0000-0000-0000-000000000037")
+    dependent_claim_id = UUID("00000000-0000-0000-0000-000000000038")
+
+    root_evidence = _reference(
+        "evidence:root-basis",
+        "a" * 64,
+        group_id="capture:root-basis",
+    )
+    intermediate_evidence = _reference(
+        "evidence:intermediate-basis",
+        "b" * 64,
+        group_id="capture:intermediate-basis",
+    )
+    root_claim = _claim(
+        root_claim_id,
+        (root_evidence,),
+        assessment_level="TENTATIVE",
+    )
+    intermediate_claim = _claim(
+        intermediate_claim_id,
+        (intermediate_evidence,),
+        dependencies=(
+            ClaimDependency(claim_id=root_claim_id, relationship="supports"),
+        ),
+        assessment_level="TENTATIVE",
+    )
+    dependent_reusing_ancestor_evidence = _claim(
+        dependent_claim_id,
+        (root_evidence.model_copy(update={"reference_id": "evidence:dependent-reuses-root"}),),
+        dependencies=(
+            ClaimDependency(claim_id=intermediate_claim_id, relationship="supports"),
+        ),
+        assessment_level="ESTABLISHED",
+    )
+
+    with pytest.raises(ValidationError, match="cannot exceed its supporting dependencies"):
+        ClaimSet(
+            claims=(
+                root_claim,
+                intermediate_claim,
+                dependent_reusing_ancestor_evidence,
+            )
+        )
+
+    independent_dependent_claim = _claim(
+        dependent_claim_id,
+        (
+            _reference(
+                "evidence:independent-dependent-basis",
+                "c" * 64,
+                group_id="capture:independent-dependent-basis",
+            ),
+        ),
+        dependencies=(
+            ClaimDependency(claim_id=intermediate_claim_id, relationship="supports"),
+        ),
+        assessment_level="ESTABLISHED",
+    )
+    qualified_claim_set = ClaimSet(
+        claims=(root_claim, intermediate_claim, independent_dependent_claim)
+    )
+    assert len(qualified_claim_set.claims) == 3
+
+
 def test_uncertainty_propagates_only_through_material_support_dependencies() -> None:
     root_id = UUID("00000000-0000-0000-0000-000000000012")
     dependent_id = UUID("00000000-0000-0000-0000-000000000013")
