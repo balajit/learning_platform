@@ -7,6 +7,7 @@ import json
 import math
 from collections.abc import Mapping
 from datetime import datetime
+from heapq import heappop, heappush
 from typing import Annotated, Literal, TypeAlias
 from uuid import UUID
 
@@ -19,6 +20,7 @@ from pydantic import (
     StrictFloat,
     StrictInt,
     StrictStr,
+    computed_field,
     model_validator,
 )
 
@@ -205,6 +207,7 @@ class ClaimMethod(BaseModel):
     version: str = Field(min_length=1)
     configuration: ClaimObjectValue
 
+    @computed_field(return_type=str)
     @property
     def configuration_sha256(self) -> str:
         canonical = json.dumps(
@@ -355,16 +358,16 @@ class ClaimOutputReference(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     output_id: str = Field(min_length=1)
-    parent_ids: tuple[str, ...]
+    parent_lineage: tuple[str, ...]
 
     @model_validator(mode="after")
     def validate_lineage(self) -> ClaimOutputReference:
-        if not self.parent_ids:
+        if not self.parent_lineage:
             raise ValueError("claim output references require complete parent lineage")
-        if len(set(self.parent_ids)) != len(self.parent_ids):
-            raise ValueError("claim output parent IDs must be unique")
-        if self.output_id in self.parent_ids:
-            raise ValueError("claim output cannot be its own parent")
+        if len(set(self.parent_lineage)) != len(self.parent_lineage):
+            raise ValueError("claim output parent lineage IDs must be unique")
+        if self.output_id in self.parent_lineage:
+            raise ValueError("claim output cannot be its own ancestor")
         return self
 
 
@@ -592,21 +595,38 @@ class ClaimSet(BaseModel):
     def _validate_dependency_graph(
         claims_by_id: Mapping[UUID, MaterialClaim],
     ) -> None:
-        visit_state: dict[UUID, Literal["visiting", "visited"]] = {}
+        dependents_by_dependency: dict[UUID, list[UUID]] = {}
+        remaining_dependencies: dict[UUID, int] = {
+            claim_id: 0 for claim_id in claims_by_id
+        }
+        for claim in claims_by_id.values():
+            for dependency in claim.dependencies:
+                remaining_dependencies[claim.claim_id] += 1
+                dependents_by_dependency.setdefault(
+                    dependency.claim_id, []
+                ).append(claim.claim_id)
 
-        def visit(claim_id: UUID) -> None:
-            state = visit_state.get(claim_id)
-            if state == "visiting":
-                raise ValueError("claim dependency graph must be acyclic")
-            if state == "visited":
-                return
-            visit_state[claim_id] = "visiting"
-            for dependency in claims_by_id[claim_id].dependencies:
-                visit(dependency.claim_id)
-            visit_state[claim_id] = "visited"
+        ready_claims: list[tuple[str, UUID]] = []
+        for claim_id, dependency_count in remaining_dependencies.items():
+            if dependency_count == 0:
+                heappush(ready_claims, (str(claim_id), claim_id))
 
-        for claim_id in sorted(claims_by_id, key=str):
-            visit(claim_id)
+        visited_count = 0
+        while ready_claims:
+            _stable_id, resolved_claim_id = heappop(ready_claims)
+            visited_count += 1
+            for dependent_claim_id in dependents_by_dependency.get(
+                resolved_claim_id, ()
+            ):
+                remaining_dependencies[dependent_claim_id] -= 1
+                if remaining_dependencies[dependent_claim_id] == 0:
+                    heappush(
+                        ready_claims,
+                        (str(dependent_claim_id), dependent_claim_id),
+                    )
+
+        if visited_count != len(claims_by_id):
+            raise ValueError("claim dependency graph must be acyclic")
 
     @staticmethod
     def _validate_dependency_strength(
