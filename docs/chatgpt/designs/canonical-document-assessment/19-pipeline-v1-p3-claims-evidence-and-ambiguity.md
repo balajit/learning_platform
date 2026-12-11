@@ -5,7 +5,7 @@
 
 > **Decision update — 2026-12-08:** P3 is a V1-owned contract and implementation effort. Existing claim/provenance logic may be inspected for ideas but must not be copied wholesale or changed in place. Claims, evidence, alternatives and transformations must support the central acceptance objective: no unaccounted source loss and no malformed canonical representation or data. 
 
-**Status:** P3 contract implementation and behavioral qualification in progress — disposition vocabulary still requires direct reconciliation with SD-20  
+**Status:** P3 contract implementation committed; behavioral qualification remains in progress — SD-20 disposition reconciliation is complete, and the behavioral suite is pending execution  
 **Depends on:** Parts 14–18; specifically the V1 contracts established by P0, immutable source evidence and identity from P1, and the archive-derived observation index, reverse resolver and profile-relative coverage from P2  
 **Design authority:** SD-20; shared by every specialist owner
 
@@ -48,8 +48,8 @@ Each material claim includes:
 - supporting evidence refs and evidence class;
 - method, algorithm/version and configuration identity;
 - dependencies on other claims;
-- alternatives and counter-evidence;
-- qualitative assessment and claim disposition;
+- alternatives and counter-evidence, with explicit candidate-set exclusivity and exhaustiveness semantics and a rationale for each alternative;
+- qualitative assessment and claim-assessment disposition;
 - unresolved/abstention/review reason;
 - canonical target refs when projected; if the claim changes canonical content or structure, the affected output IDs and their complete parent lineage.
 
@@ -59,11 +59,18 @@ A single PyMuPDF API projection is not independent corroboration of another proj
 
 ## 5. Assessment semantics
 
-Reuse the qualitative levels from SD-20 (ESTABLISHED, STRONGLY_SUPPORTED, TENTATIVE, UNRESOLVED, CONFLICTING, UNASSESSED) and approved dispositions. Numeric confidence is not required and must not be introduced without a task-specific independently adjudicated calibration set.
+Reuse the qualitative levels from SD-20 (ESTABLISHED, STRONGLY_SUPPORTED, TENTATIVE, UNRESOLVED, CONFLICTING, UNASSESSED). The typed claim-assessment dispositions are exactly:
 
-Claim assessment is separate from source disposition. A claim may be unresolved while all source atoms are faithfully preserved and accounted for. Conversely, a high-confidence claim cannot override a failed source accounting gate.
+- `accepted` — the claim satisfies its owning acceptance policy;
+- `accepted_with_qualification` — the supported portion is emitted with a bounded qualification;
+- `alternatives_preserved` — competing interpretations remain viable and none is selected as canonical;
+- `abstained` — the requested assertion is not made because evidence is insufficient or contradictory;
+- `review_required` — targeted review can materially resolve the question;
+- `unavailable` — required evidence cannot be obtained in the current authorized context, with the missing evidence and next action recorded.
 
-The initial implementation has typed machine dispositions for accepted, rejected, unresolved, abstained and needs-review outcomes. This vocabulary is provisional until it is checked against the approved disposition set in SD-20; do not declare P3 complete or wire specialist producers to these values as final until that reconciliation is done.
+These are claim-assessment outcomes, not a second source-evidence disposition vocabulary. Canonical source dispositions remain governed by Canonical Document Contract v1 §9; the explicit mappings in SD-20 §4.4 remain authoritative. A claim may be unresolved while all source atoms are faithfully preserved and accounted for. Conversely, a high-confidence claim cannot override a failed source-accounting gate. Numeric confidence is not required and must not be introduced without a task-specific independently adjudicated calibration set.
+
+An `alternatives_preserved` claim records whether its alternatives are mutually exclusive or non-exclusive and whether the candidate set is exhaustive. Every alternative carries its own rationale and evidence. A human adjudication that accepts an alternative records that exact `selected_alternative_id`; an accepted status without that field accepts the claim's primary payload.
 
 ## 6. Dependency and blast-radius policy
 
@@ -77,7 +84,7 @@ Evidence independence must be explicit enough to avoid confidence laundering: te
 - Retain alternatives and the source material.
 - Generate bounded review packets only for material, actionable claims.
 - Review packets include crop/render references, source locators, alternatives, evidence summary, affected dependents and required decision.
-- Human review creates a new append-only, versioned adjudication record; it does not rewrite the original machine claim. A later adjudication explicitly supersedes the prior record.
+- Human review creates a new append-only, versioned adjudication record containing the exact claim-assessment disposition, rationale and evidence inspected; it does not rewrite the original machine claim. When an alternative is selected, the adjudication records its exact alternative ID. A later adjudication explicitly supersedes the prior record.
 - The typed review packet is bounded and binds the claim-set revision, archive identity and claim-evidence-index digest. It carries evidence-reference IDs, source-observation locators, external-source/adjudication IDs, alternatives, crop/render artifact references, affected dependent claims, an evidence summary and the required decision.
 - A review outcome can trigger a new derived result version and reconciliation run. The new result receives derived element IDs linked to the prior result and the adjudication/repair operation; the prior IDs and artifacts remain immutable.
 
@@ -98,15 +105,15 @@ P3 defines serializable, immutable run-scoped contracts: a `ClaimSet`, its archi
 
 ## 10. Tests and P3 exit criteria
 
-Test claim serialization/reload, invalid evidence refs, archive/index mismatch, out-of-scope references, cycles, dependency weakening, alternative and counter-evidence preservation, correlated evidence, scoped uncertainty propagation, abstention, bounded review-packet construction and human-review versioning. The initial behavioral suite is `tests/unit/pipeline/v1/test_claim_contracts.py`; it builds a sealed P1 archive fixture, invokes the production P2 index/resolver and exercises P3 behavior without mocks. These tests qualify the contract mechanics; they are not a substitute for independently adjudicated specialist fixtures. P4 must still qualify specialist claims against independently adjudicated source-to-output expectations. Tests must verify both accepted and rejected cases and prove that unresolved claims remain auditable without blocking unrelated capabilities.
+Test serialization/reload of all six SD-20 claim-assessment dispositions, alternative-set exclusivity/exhaustiveness, per-alternative rationale, selected-alternative adjudication, unavailable next actions, invalid evidence refs, exact P1 source identity, archive/index mismatch, out-of-scope references, cycles, dependency weakening, correlated evidence, support/constraint-local uncertainty propagation, abstention and transitive bounded review-packet construction. The behavioral suite is `tests/unit/pipeline/v1/test_claim_contracts.py`; it builds a sealed P1 archive fixture, invokes the production P2 index/resolver and exercises P3 behavior without mocks. The tests qualify contract mechanics; they are not a substitute for independently adjudicated specialist fixtures. P4 must still qualify specialist claims against independently adjudicated source-to-output expectations. Tests must verify accepted and rejected cases and prove that unresolved claims remain auditable without blocking unrelated capabilities.
 
 P3 exits when:
-- the shared typed claim/evidence/alternative/assessment/dependency/abstention/review contract is implemented and versioned;
+- the shared typed claim/evidence/alternative/assessment/dependency/abstention/review contract is implemented and versioned, using the six SD-20 claim-assessment dispositions without redefining Canonical Document Contract source dispositions;
 - evidence references resolve through the P1 archive and P2 index/resolver, with invalid, dangling, mismatched or out-of-scope references rejected;
 - dependency cycles and unjustified strengthening are rejected, and uncertainty propagation remains scoped to actual dependents;
 - correlated evidence cannot be counted as independent support;
-- alternatives, counter-evidence, abstentions and immutable, versioned human adjudications survive serialization and reload;
-- deterministic contract fixtures demonstrate these behaviors and the validators fail closed; and
+- alternatives, counter-evidence, candidate-set semantics, abstentions and immutable, versioned human adjudications (including selected alternative identity) survive serialization and reload;
+- deterministic contract fixtures demonstrate these behaviors, the validators fail closed, and the behavioral suite has been executed successfully; and
 - the contract has a documented, stable consumption boundary for P4 specialists.
 
 A production specialist emitting claims is **not** a P3 exit prerequisite. The first production producer/consumer integration is P4 work and is qualified by the first integrated text-flow/paragraph slice under Part 20. P3 contract readiness and P4 specialist integration are separate acceptance gates.
