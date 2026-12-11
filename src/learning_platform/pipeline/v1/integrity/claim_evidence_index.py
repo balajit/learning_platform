@@ -433,7 +433,9 @@ def build_claim_review_packet(
     )
     if claim is None:
         raise KeyError(f"unknown claim ID: {claim_id}")
-    if claim.disposition not in {"unresolved", "needs_review", "abstained"}:
+    if claim_set.effective_disposition(claim_id) not in {
+        "unresolved", "needs_review", "abstained"
+    }:
         raise ValueError("review packets are only created for unresolved/actionable claims")
     if not evidence_summary.strip():
         raise ValueError("review packet requires a concise evidence summary")
