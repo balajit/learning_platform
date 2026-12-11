@@ -459,6 +459,19 @@ class MaterialClaim(BaseModel):
         if self.disposition == "alternatives_preserved" and not self.alternatives:
             raise ValueError("alternatives_preserved claims require at least one alternative")
 
+        if self.disposition in {"accepted", "accepted_with_qualification"}:
+            if self.assessment.level in {"UNRESOLVED", "CONFLICTING", "UNASSESSED"}:
+                raise ValueError(
+                    "claim assessment level cannot be emitted as an accepted assertion"
+                )
+            if (
+                self.disposition == "accepted"
+                and self.assessment.level == "TENTATIVE"
+            ):
+                raise ValueError(
+                    "TENTATIVE claim assessment requires accepted_with_qualification"
+                )
+
         if self.disposition in {"abstained", "unavailable"}:
             if self.disposition_detail is None:
                 raise ValueError(
@@ -860,35 +873,71 @@ class ClaimSet(BaseModel):
     def _validate_dependency_strength(
         claims_by_id: Mapping[UUID, MaterialClaim],
     ) -> None:
+        dependents_by_dependency: dict[UUID, list[UUID]] = {}
+        remaining_dependencies = {
+            claim_id: len(claim.dependencies)
+            for claim_id, claim in claims_by_id.items()
+        }
         for claim in claims_by_id.values():
+            for dependency in claim.dependencies:
+                dependents_by_dependency.setdefault(
+                    dependency.claim_id, []
+                ).append(claim.claim_id)
+
+        # Resolve the acyclic graph from upstream claims to dependents. Carrying
+        # each claim's complete supporting evidence basis prevents an ancestor's
+        # evidence from being counted as new corroboration several edges later.
+        ready_claims: list[tuple[str, UUID]] = [
+            (str(claim_id), claim_id)
+            for claim_id, dependency_count in remaining_dependencies.items()
+            if dependency_count == 0
+        ]
+        supporting_basis_by_claim: dict[UUID, set[str]] = {}
+        while ready_claims:
+            _stable_id, claim_id = heappop(ready_claims)
+            claim = claims_by_id[claim_id]
+            own_support_groups = set(claim.independent_support_group_ids)
             supporting_dependencies = [
-                claims_by_id[dependency.claim_id]
+                dependency
                 for dependency in claim.dependencies
                 if dependency.relationship == "supports"
             ]
-            if not supporting_dependencies:
-                continue
-            claim_strength = _ASSESSMENT_STRENGTH.get(claim.assessment.level)
-            if claim_strength is None:
-                continue
             inherited_groups = {
-                evidence.independence_group_id
+                group_id
                 for dependency in supporting_dependencies
-                for evidence in dependency.supporting_evidence
+                for group_id in supporting_basis_by_claim[dependency.claim_id]
             }
-            independent_groups = (
-                set(claim.independent_support_group_ids) - inherited_groups
-            )
-            for dependency in supporting_dependencies:
-                dependency_strength = _ASSESSMENT_STRENGTH.get(
-                    dependency.assessment.level
-                )
-                if dependency_strength is None or claim_strength > dependency_strength:
-                    if not independent_groups:
+            independent_groups = own_support_groups - inherited_groups
+            claim_strength = _ASSESSMENT_STRENGTH.get(claim.assessment.level)
+
+            if claim_strength is not None:
+                for dependency in supporting_dependencies:
+                    dependency_claim = claims_by_id[dependency.claim_id]
+                    dependency_strength = _ASSESSMENT_STRENGTH.get(
+                        dependency_claim.assessment.level
+                    )
+                    if (
+                        dependency_strength is None
+                        or claim_strength > dependency_strength
+                    ) and not independent_groups:
                         raise ValueError(
                             "claim assessment cannot exceed its supporting dependencies "
                             "without independent supporting evidence"
                         )
+
+            supporting_basis_by_claim[claim_id] = (
+                own_support_groups | inherited_groups
+            )
+            for dependent_claim_id in dependents_by_dependency.get(claim_id, ()):
+                remaining_dependencies[dependent_claim_id] -= 1
+                if remaining_dependencies[dependent_claim_id] == 0:
+                    heappush(
+                        ready_claims,
+                        (str(dependent_claim_id), dependent_claim_id),
+                    )
+
+        if len(supporting_basis_by_claim) != len(claims_by_id):
+            raise ValueError("claim dependency graph must be acyclic")
 
     def _validate_adjudication_history(
         self,
