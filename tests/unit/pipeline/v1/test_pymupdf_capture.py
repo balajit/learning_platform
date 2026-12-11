@@ -328,6 +328,7 @@ def test_failed_page_retains_and_indexes_independently_captured_native_observati
     assert loaded.assets
 
     index = build_source_observation_index(loaded)
+    assert build_source_observation_index(loaded) == index
     resolved = SourceObservationResolver().resolve_entries(loaded, index)
     retained_ids = {item["source_address"]["stable_id"] for item in retained}
     indexed_ids = {
