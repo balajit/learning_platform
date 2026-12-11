@@ -165,7 +165,10 @@ class ClaimEvidenceIndex(BaseModel):
         evidence_reference: ClaimEvidenceReference,
     ) -> tuple[Any, ...]:
         """Resolve one archive-backed reference after re-verifying its full P2 binding."""
-        self.verify_binding(archive, source_index)
+        if self.archive_id != archive.archive_id:
+            raise ValueError("claim evidence index belongs to a different capture archive")
+        if self.source_observation_index_sha256 != source_index.index_sha256:
+            raise ValueError("claim evidence index belongs to a different P2 observation index")
         if evidence_reference.source_kind != "archive_observation":
             raise ValueError("only archive-observation references resolve through this index")
         location_record = next(
@@ -188,8 +191,16 @@ class ClaimEvidenceIndex(BaseModel):
         )
         if source_entry is None:
             raise ValueError("claim evidence location no longer exists in the P2 index")
-        if source_entry.evidence_locations != location_record.evidence_locations:
+        if (
+            source_observation_id(archive.archive_id, source_entry)
+            != location_record.source_observation_id
+            or source_entry.family != location_record.family
+            or source_entry.scope_kind != location_record.scope_kind
+            or source_entry.page_number != location_record.page_number
+            or source_entry.evidence_locations != location_record.evidence_locations
+        ):
             raise ValueError("claim evidence archive locations differ from the P2 index")
+        # P2 verifies the complete archive/index binding once as part of resolve_entry.
         return SourceObservationResolver().resolve_entry(
             archive, source_index, source_entry
         )
@@ -439,8 +450,11 @@ def build_claim_review_packet(
         raise ValueError("review packets are only created for unresolved/actionable claims")
     if not evidence_summary.strip():
         raise ValueError("review packet requires a concise evidence summary")
-    if evidence_index.archive_id == "":
-        raise ValueError("review packet evidence index has no archive identity")
+    if claim.scope.scope_kind == "page" and any(
+        item.page_number != claim.scope.page_number
+        for item in crop_render_references
+    ):
+        raise ValueError("review crop/render references must match the claim's physical page")
 
     evidence_references = claim.all_evidence_references
     locations_by_reference_id = {
