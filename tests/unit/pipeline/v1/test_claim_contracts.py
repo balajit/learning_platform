@@ -11,13 +11,14 @@ from pydantic import ValidationError
 
 from learning_platform.pipeline.v1.capture.archive import CaptureArchive
 from learning_platform.pipeline.v1.contracts import (
-    AbstentionRecord,
     ClaimAdjudication,
     ClaimAlternative,
+    ClaimAlternativeSetSemantics,
     ClaimAssessment,
     ClaimAssessmentLevel,
     ClaimDependency,
     ClaimDisposition,
+    ClaimDispositionDetail,
     ClaimEvidenceReference,
     ClaimMethod,
     ClaimObjectValue,
@@ -79,10 +80,11 @@ def _claim(
     *,
     counter_evidence: tuple[ClaimEvidenceReference, ...] = (),
     alternatives: tuple[ClaimAlternative, ...] = (),
+    alternative_set: ClaimAlternativeSetSemantics | None = None,
     dependencies: tuple[ClaimDependency, ...] = (),
     assessment_level: ClaimAssessmentLevel = "TENTATIVE",
-    disposition: ClaimDisposition = "unresolved",
-    abstention: AbstentionRecord | None = None,
+    disposition: ClaimDisposition = "accepted_with_qualification",
+    disposition_detail: ClaimDispositionDetail | None = None,
     scope_kind: Literal["source", "page", "region", "node", "relation", "document"] = "page",
     page_number: int | None = 1,
     source_observation_id_value: str | None = None,
@@ -106,6 +108,12 @@ def _claim(
         references_by_group.setdefault(
             evidence_reference.independence_group_id, []
         ).append(evidence_reference.reference_id)
+
+    if alternatives and alternative_set is None:
+        alternative_set = ClaimAlternativeSetSemantics(
+            relationship="exclusive",
+            is_exhaustive=False,
+        )
 
     references_by_id = {
         item.reference_id: item for item in all_references
@@ -150,6 +158,7 @@ def _claim(
         supporting_evidence=supporting_evidence,
         counter_evidence=counter_evidence,
         alternatives=alternatives,
+        alternative_set=alternative_set,
         evidence_correlation_groups=correlation_groups,
         method=ClaimMethod.from_configuration(
             method_id="fixture-method",
@@ -163,7 +172,7 @@ def _claim(
             rationale="Deterministic contract fixture.",
         ),
         disposition=disposition,
-        abstention=abstention,
+        disposition_detail=disposition_detail,
     )
 
 
@@ -403,6 +412,7 @@ def test_uncertainty_propagates_only_through_material_support_dependencies() -> 
     dependent_id = UUID("00000000-0000-0000-0000-000000000013")
     downstream_id = UUID("00000000-0000-0000-0000-000000000014")
     unrelated_id = UUID("00000000-0000-0000-0000-000000000015")
+    constrained_id = UUID("00000000-0000-0000-0000-000000000030")
 
     root_claim = _claim(
         root_id,
@@ -423,8 +433,19 @@ def test_uncertainty_propagates_only_through_material_support_dependencies() -> 
         (_reference("evidence:unrelated", "7" * 64),),
         dependencies=(ClaimDependency(claim_id=root_id, relationship="contextualizes"),),
     )
+    constrained_claim = _claim(
+        constrained_id,
+        (_reference("evidence:constrained", "8" * 64),),
+        dependencies=(ClaimDependency(claim_id=root_id, relationship="constrains"),),
+    )
     claim_set = ClaimSet(
-        claims=(root_claim, dependent_claim, downstream_claim, unrelated_claim)
+        claims=(
+            root_claim,
+            dependent_claim,
+            downstream_claim,
+            unrelated_claim,
+            constrained_claim,
+        )
     )
 
     impacts = claim_set.propagate_uncertainty(
@@ -436,6 +457,7 @@ def test_uncertainty_propagates_only_through_material_support_dependencies() -> 
         root_id,
         dependent_id,
         downstream_id,
+        constrained_id,
     }
     assert all(item.assessment_level == "UNRESOLVED" for item in impacts)
     assert all(item.caused_by_claim_id == root_id for item in impacts)
@@ -465,6 +487,7 @@ def test_alternatives_counter_evidence_and_output_lineage_survive_reload() -> No
         ),
         supporting_evidence=(references["block-0"],),
         counter_evidence=(references["resource-0"],),
+        rationale="The block geometry supports a two-column interpretation, while the image resource does not resolve the grouping.",
         assessment="CONFLICTING",
     )
     claim_without_output = _claim(
@@ -486,6 +509,13 @@ def test_alternatives_counter_evidence_and_output_lineage_survive_reload() -> No
     reloaded = ClaimSet.model_validate_json(claim_set.model_dump_json())
     assert reloaded == claim_set
     assert reloaded.claims[0].alternatives[0].assessment == "CONFLICTING"
+    assert reloaded.claims[0].alternatives[0].rationale.startswith(
+        "The block geometry"
+    )
+    assert reloaded.claims[0].alternative_set == ClaimAlternativeSetSemantics(
+        relationship="exclusive",
+        is_exhaustive=False,
+    )
     assert len(reloaded.claims[0].counter_evidence) == 1
     assert reloaded.claims[0].canonical_outputs[0].parent_lineage == (
         "origin:text-block-1",
@@ -502,7 +532,7 @@ def test_abstention_is_explicit_and_does_not_require_invented_evidence() -> None
         (),
         assessment_level="UNRESOLVED",
         disposition="abstained",
-        abstention=AbstentionRecord(
+        disposition_detail=ClaimDispositionDetail(
             reason_code="insufficient_source_evidence",
             explanation="The candidate structure cannot be distinguished from the available observations.",
             required_evidence=("independent visual evidence",),
@@ -512,7 +542,7 @@ def test_abstention_is_explicit_and_does_not_require_invented_evidence() -> None
 
     reloaded = ClaimSet.model_validate_json(claim_set.model_dump_json())
     assert reloaded.claims[0].disposition == "abstained"
-    assert reloaded.claims[0].abstention == abstained_claim.abstention
+    assert reloaded.claims[0].disposition_detail == abstained_claim.disposition_detail
 
 
 def test_human_adjudications_are_append_only_versioned_and_consumable_by_dependents() -> None:
@@ -524,6 +554,22 @@ def test_human_adjudications_are_append_only_versioned_and_consumable_by_depende
     first_adjudication_id = UUID("00000000-0000-0000-0000-000000000020")
     second_adjudication_id = UUID("00000000-0000-0000-0000-000000000021")
 
+    reviewed_alternative = ClaimAlternative(
+        alternative_id="alternative:reviewed-role",
+        payload=ClaimPayload(
+            subject=claim_value_from_python("page-1"),
+            predicate="has_role",
+            object=claim_value_from_python("instructional_content"),
+        ),
+        supporting_evidence=(
+            _reference(
+                "evidence:reviewed-alternative",
+                source_observation_id(archive.archive_id, block_entry),
+            ),
+        ),
+        rationale="The block-level observation supports this interpretation.",
+        assessment="TENTATIVE",
+    )
     source_claim = _claim(
         source_claim_id,
         (
@@ -532,15 +578,22 @@ def test_human_adjudications_are_append_only_versioned_and_consumable_by_depende
                 source_observation_id(archive.archive_id, text_entry),
             ),
         ),
-        disposition="needs_review",
+        alternatives=(reviewed_alternative,),
+        disposition="review_required",
     )
     first_adjudication = ClaimAdjudication(
         adjudication_id=first_adjudication_id,
         claim_id=source_claim_id,
         version=1,
         reviewer_id="reviewer-1",
-        decision="retain_unresolved",
+        disposition="alternatives_preserved",
         rationale="The source remains ambiguous.",
+        evidence=(
+            _reference(
+                "evidence:review-first",
+                source_observation_id(archive.archive_id, text_entry),
+            ),
+        ),
         recorded_at=datetime(2026, 12, 11, 12, 0, tzinfo=timezone.utc),
     )
     second_adjudication = ClaimAdjudication(
@@ -548,8 +601,15 @@ def test_human_adjudications_are_append_only_versioned_and_consumable_by_depende
         claim_id=source_claim_id,
         version=2,
         reviewer_id="reviewer-2",
-        decision="accepted",
-        rationale="The alternative was resolved against the source crop.",
+        disposition="accepted",
+        rationale="The source crop resolves the alternative in favor of this interpretation.",
+        evidence=(
+            _reference(
+                "evidence:review-second",
+                source_observation_id(archive.archive_id, block_entry),
+            ),
+        ),
+        selected_alternative_id="alternative:reviewed-role",
         recorded_at=datetime(2026, 12, 11, 12, 5, tzinfo=timezone.utc),
         supersedes_adjudication_id=first_adjudication_id,
     )
@@ -579,15 +639,24 @@ def test_human_adjudications_are_append_only_versioned_and_consumable_by_depende
     )
 
     assert claim_set.effective_disposition(source_claim_id) == "accepted"
+    assert claim_set.effective_selected_alternative_id(source_claim_id) == (
+        "alternative:reviewed-role"
+    )
     reloaded = ClaimSet.model_validate_json(claim_set.model_dump_json())
     assert reloaded == claim_set
     assert reloaded.effective_disposition(source_claim_id) == "accepted"
+    assert reloaded.effective_selected_alternative_id(source_claim_id) == (
+        "alternative:reviewed-role"
+    )
     evidence_index = build_claim_evidence_index(archive, source_index, claim_set)
     assert {
         item.evidence_reference_id for item in evidence_index.entries
     } == {
         "evidence:reviewed-claim",
+        "evidence:reviewed-alternative",
         "evidence:dependent-page",
+        "evidence:review-first",
+        "evidence:review-second",
     }
 
 
@@ -606,9 +675,17 @@ def test_external_evidence_must_be_declared_and_is_not_fetched_implicitly() -> N
         external_source_id=external_source.external_source_id,
         external_locator="section-4",
     )
+    archive, source_index = _archive_and_index()
+    text_entry = _entry_for_stable_id(source_index, "span-0-0-0")
     claim = _claim(
         UUID("00000000-0000-0000-0000-000000000022"),
-        (external_reference,),
+        (
+            _reference(
+                "evidence:external-context",
+                source_observation_id(archive.archive_id, text_entry),
+            ),
+            external_reference,
+        ),
         correlation_basis="same_external_source",
     )
 
@@ -616,10 +693,10 @@ def test_external_evidence_must_be_declared_and_is_not_fetched_implicitly() -> N
         claims=(claim,),
         external_sources=(external_source,),
     )
-    archive, source_index = _archive_and_index()
     evidence_index = build_claim_evidence_index(archive, source_index, claim_set)
 
-    assert evidence_index.entries == ()
+    assert len(evidence_index.entries) == 1
+    assert evidence_index.entries[0].evidence_reference_id == "evidence:external-context"
     with pytest.raises(ValidationError, match="does not resolve to a declared source"):
         ClaimSet(claims=(claim,))
 
@@ -646,13 +723,14 @@ def test_bounded_review_packet_contains_source_locators_alternatives_and_depende
             object=claim_value_from_python("paragraph"),
         ),
         supporting_evidence=(alternative_reference,),
+        rationale="The block is consistent with a paragraph grouping.",
         assessment="TENTATIVE",
     )
     source_claim = _claim(
         source_claim_id,
         (source_reference,),
         alternatives=(alternative,),
-        disposition="needs_review",
+        disposition="review_required",
     )
     dependent_claim = _claim(
         dependent_claim_id,
@@ -667,7 +745,25 @@ def test_bounded_review_packet_contains_source_locators_alternatives_and_depende
             ClaimDependency(claim_id=source_claim_id, relationship="supports"),
         ),
     )
-    claim_set = ClaimSet(claims=(source_claim, dependent_claim))
+    downstream_claim_id = UUID("00000000-0000-0000-0000-000000000029")
+    downstream_claim = _claim(
+        downstream_claim_id,
+        (
+            _reference(
+                "evidence:review-packet-downstream",
+                source_observation_id(
+                    archive.archive_id,
+                    _entry_for_stable_id(source_index, "page-1"),
+                ),
+            ),
+        ),
+        dependencies=(
+            ClaimDependency(claim_id=dependent_claim_id, relationship="supports"),
+        ),
+    )
+    claim_set = ClaimSet(
+        claims=(source_claim, dependent_claim, downstream_claim)
+    )
     evidence_index = build_claim_evidence_index(archive, source_index, claim_set)
     crop_reference = ReviewArtifactReference(
         artifact_id="review-crop:page-1",
@@ -696,7 +792,9 @@ def test_bounded_review_packet_contains_source_locators_alternatives_and_depende
         alternative_reference.source_observation_id or "",
     )))
     assert packet.alternative_ids == ("alternative:paragraph",)
-    assert packet.affected_dependent_claim_ids == (dependent_claim_id,)
+    assert packet.affected_dependent_claim_ids == tuple(
+        sorted((dependent_claim_id, downstream_claim_id), key=str)
+    )
     assert packet.crop_render_references == (crop_reference,)
     assert type(packet).model_validate_json(packet.model_dump_json()) == packet
 
@@ -712,21 +810,27 @@ def test_review_packet_builder_rejects_claims_already_adjudicated_as_accepted() 
             "evidence:accepted-review",
             source_observation_id(archive.archive_id, text_entry),
         ),),
-        disposition="needs_review",
+        disposition="review_required",
     )
     adjudication = ClaimAdjudication(
         adjudication_id=adjudication_id,
         claim_id=claim_id,
         version=1,
         reviewer_id="reviewer",
-        decision="accepted",
+        disposition="accepted",
         rationale="The source evidence resolves the claim.",
+        evidence=(
+            _reference(
+                "evidence:accepted-review-record",
+                source_observation_id(archive.archive_id, text_entry),
+            ),
+        ),
         recorded_at=datetime(2026, 12, 11, 13, 5, tzinfo=timezone.utc),
     )
     claim_set = ClaimSet(claims=(claim,), adjudications=(adjudication,))
     evidence_index = build_claim_evidence_index(archive, source_index, claim_set)
 
-    with pytest.raises(ValueError, match="unresolved/actionable"):
+    with pytest.raises(ValueError, match="unresolved or actionable"):
         build_claim_review_packet(
             archive,
             source_index,
@@ -738,3 +842,58 @@ def test_review_packet_builder_rejects_claims_already_adjudicated_as_accepted() 
             required_decision="confirm_claim",
             created_at=datetime(2026, 12, 11, 13, 6, tzinfo=timezone.utc),
         )
+
+
+
+def test_claim_evidence_index_rejects_document_identity_outside_the_archive() -> None:
+    archive, source_index = _archive_and_index()
+    text_entry = _entry_for_stable_id(source_index, "span-0-0-0")
+    claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000031"),
+        (
+            _reference(
+                "evidence:foreign-document",
+                source_observation_id(archive.archive_id, text_entry),
+            ),
+        ),
+        document_id="sha256:" + "b" * 64,
+    )
+
+    with pytest.raises(ValueError, match="differs from the archive source identity"):
+        build_claim_evidence_index(archive, source_index, ClaimSet(claims=(claim,)))
+
+
+def test_unavailable_claims_require_a_next_action() -> None:
+    with pytest.raises(ValidationError, match="unavailable claims require a next action"):
+        _claim(
+            UUID("00000000-0000-0000-0000-000000000032"),
+            (),
+            disposition="unavailable",
+            disposition_detail=ClaimDispositionDetail(
+                reason_code="source_modality_unavailable",
+                explanation="The required source observation could not be obtained.",
+            ),
+        )
+
+
+def test_adjudication_cannot_select_an_alternative_from_another_claim() -> None:
+    archive, source_index = _archive_and_index()
+    text_entry = _entry_for_stable_id(source_index, "span-0-0-0")
+    claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000033"),
+        (_reference("evidence:alternative-owner", source_observation_id(archive.archive_id, text_entry)),),
+    )
+    adjudication = ClaimAdjudication(
+        adjudication_id=UUID("00000000-0000-0000-0000-000000000034"),
+        claim_id=claim.claim_id,
+        version=1,
+        reviewer_id="reviewer",
+        disposition="accepted",
+        rationale="An invalid alternative was selected.",
+        evidence=(),
+        selected_alternative_id="alternative:from-another-claim",
+        recorded_at=datetime(2026, 12, 11, 13, 10, tzinfo=timezone.utc),
+    )
+
+    with pytest.raises(ValidationError, match="does not belong to its claim"):
+        ClaimSet(claims=(claim,), adjudications=(adjudication,))
