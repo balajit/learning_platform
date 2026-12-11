@@ -549,6 +549,38 @@ class ClaimSet(BaseModel):
         if len(adjudications_by_id) != len(self.adjudications):
             raise ValueError("adjudication IDs must be unique")
 
+        correlation_basis_by_group: dict[str, CorrelationBasis] = {}
+        group_by_evidence_target: dict[tuple[str, str], str] = {}
+        for claim in self.claims:
+            for group in claim.evidence_correlation_groups:
+                previous_basis = correlation_basis_by_group.setdefault(
+                    group.group_id, group.basis
+                )
+                if previous_basis != group.basis:
+                    raise ValueError(
+                        "one correlation group ID cannot declare conflicting bases"
+                    )
+            for evidence_reference in claim.all_evidence_references:
+                target_id = (
+                    evidence_reference.source_observation_id
+                    or evidence_reference.external_source_id
+                    or (
+                        str(evidence_reference.adjudication_id)
+                        if evidence_reference.adjudication_id is not None
+                        else None
+                    )
+                )
+                if target_id is None:
+                    continue
+                target_key = (evidence_reference.source_kind, target_id)
+                previous_group = group_by_evidence_target.setdefault(
+                    target_key, evidence_reference.independence_group_id
+                )
+                if previous_group != evidence_reference.independence_group_id:
+                    raise ValueError(
+                        "the same evidence source cannot be declared independent across claims"
+                    )
+
         for claim in self.claims:
             for dependency in claim.dependencies:
                 if dependency.claim_id not in claims_by_id:
