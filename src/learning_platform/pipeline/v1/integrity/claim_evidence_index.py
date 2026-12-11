@@ -465,7 +465,7 @@ def build_claim_review_packet(
     }
     source_observation_ids: set[str] = set()
     external_source_ids: set[str] = set()
-    adjudication_ids = set()
+    adjudication_ids: set[UUID] = set()
     for evidence_reference in evidence_references:
         if evidence_reference.source_kind == "archive_observation":
             location = locations_by_reference_id.get(evidence_reference.reference_id)
