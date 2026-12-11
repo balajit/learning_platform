@@ -63,6 +63,8 @@ Reuse the qualitative levels from SD-20 (ESTABLISHED, STRONGLY_SUPPORTED, TENTAT
 
 Claim assessment is separate from source disposition. A claim may be unresolved while all source atoms are faithfully preserved and accounted for. Conversely, a high-confidence claim cannot override a failed source accounting gate.
 
+The initial implementation has typed machine dispositions for accepted, rejected, unresolved, abstained and needs-review outcomes. This vocabulary is provisional until it is checked against the approved disposition set in SD-20; do not declare P3 complete or wire specialist producers to these values as final until that reconciliation is done.
+
 ## 6. Dependency and blast-radius policy
 
 Claims form an acyclic dependency graph. A dependent claim cannot be stronger than the evidence basis that materially supports it unless it adds independent evidence and records that basis. If a page-role claim becomes uncertain, only claims that depend on that role should be downgraded; unrelated table cell geometry remains valid.
@@ -96,7 +98,7 @@ P3 defines serializable, immutable run-scoped contracts: a `ClaimSet`, its archi
 
 ## 10. Tests and P3 exit criteria
 
-Test claim serialization/reload, invalid evidence refs, archive/index mismatch, out-of-scope references, cycles, dependency weakening, alternative and counter-evidence preservation, correlated evidence, scoped uncertainty propagation, abstention, bounded review-packet construction and human-review versioning. The initial behavioral suite is `tests/unit/pipeline/v1/test_claim_contracts.py`; it builds a sealed P1 archive fixture, invokes the production P2 index/resolver and exercises P3 behavior without mocks. Use deterministic, independently adjudicated contract fixtures to exercise the shared claim model before a production specialist exists. Tests must verify both accepted and rejected cases and prove that unresolved claims remain auditable without blocking unrelated capabilities.
+Test claim serialization/reload, invalid evidence refs, archive/index mismatch, out-of-scope references, cycles, dependency weakening, alternative and counter-evidence preservation, correlated evidence, scoped uncertainty propagation, abstention, bounded review-packet construction and human-review versioning. The initial behavioral suite is `tests/unit/pipeline/v1/test_claim_contracts.py`; it builds a sealed P1 archive fixture, invokes the production P2 index/resolver and exercises P3 behavior without mocks. These tests qualify the contract mechanics; they are not a substitute for independently adjudicated specialist fixtures. P4 must still qualify specialist claims against independently adjudicated source-to-output expectations. Tests must verify both accepted and rejected cases and prove that unresolved claims remain auditable without blocking unrelated capabilities.
 
 P3 exits when:
 - the shared typed claim/evidence/alternative/assessment/dependency/abstention/review contract is implemented and versioned;
