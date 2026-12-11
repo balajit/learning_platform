@@ -381,6 +381,38 @@ def _validate_claim_scopes(
                 for item in supporting_page_observations
             ):
                 raise ValueError("page-scoped claim cites source evidence from another page")
+        elif (
+            claim.scope.scope_kind in {"region", "node", "relation"}
+            and claim.scope.page_number is not None
+        ):
+            page_observations = [
+                entries_by_observation_id[item.source_observation_id]
+                for item in archive_references
+                if item.source_observation_id is not None
+                and item.source_observation_id in entries_by_observation_id
+                and entries_by_observation_id[item.source_observation_id].page_number is not None
+            ]
+            supporting_page_observations = [
+                entries_by_observation_id[item.source_observation_id]
+                for item in supporting_archive_references
+                if item.source_observation_id is not None
+                and item.source_observation_id in entries_by_observation_id
+                and entries_by_observation_id[item.source_observation_id].page_number is not None
+            ]
+            if (
+                claim.disposition not in {"abstained", "unavailable"}
+                and not supporting_page_observations
+            ):
+                raise ValueError(
+                    "page-bound claims require page-scoped archived supporting evidence"
+                )
+            if any(
+                item.page_number != claim.scope.page_number
+                for item in page_observations
+            ):
+                raise ValueError(
+                    "page-bound claim cites source evidence from another page"
+                )
 
         for evidence_reference in archive_references:
             observation_id = evidence_reference.source_observation_id
