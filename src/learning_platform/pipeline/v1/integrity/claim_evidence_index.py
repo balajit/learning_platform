@@ -6,6 +6,8 @@ import hashlib
 import json
 from typing import Any
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from learning_platform.pipeline.v1.capture.archive import CaptureArchive
@@ -18,6 +20,7 @@ from learning_platform.pipeline.v1.inventory.source_observation_index import (
     SourceObservationEntry,
     SourceObservationIndex,
     SourceObservationResolver,
+    ScopeKind,
 )
 
 
@@ -48,7 +51,7 @@ class ClaimEvidenceLocation(BaseModel):
     source_observation_id: str = Field(min_length=64, max_length=64)
     identity_key: tuple[str, ...]
     family: str = Field(min_length=1)
-    scope_kind: str
+    scope_kind: ScopeKind
     page_number: int | None = Field(default=None, ge=1)
     evidence_locations: tuple[EvidenceLocation, ...]
 
@@ -98,7 +101,7 @@ class ClaimEvidenceIndex(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    schema_version: str = "1.0"
+    schema_version: Literal["1.0"] = "1.0"
     archive_id: str = Field(min_length=64, max_length=64)
     source_observation_index_sha256: str = Field(min_length=64, max_length=64)
     entries: tuple[ClaimEvidenceLocation, ...]
@@ -235,7 +238,7 @@ def build_claim_evidence_index(
             )
         )
 
-    _validate_claim_scopes(claim_set, entries_by_observation_id, archive.archive_id)
+    _validate_claim_scopes(claim_set, entries_by_observation_id)
 
     ordered_entries = tuple(
         sorted(location_records, key=lambda item: item.evidence_reference_id)
@@ -256,7 +259,6 @@ def build_claim_evidence_index(
 def _validate_claim_scopes(
     claim_set: ClaimSet,
     entries_by_observation_id: dict[str, SourceObservationEntry],
-    archive_id: str,
 ) -> None:
     for claim in claim_set.claims:
         archive_references = [
@@ -269,6 +271,9 @@ def _validate_claim_scopes(
                 raise ValueError(
                     "source-scoped claim must cite its exact source observation"
                 )
+            scoped_entry = entries_by_observation_id.get(scoped_id or "")
+            if scoped_entry is None or scoped_entry.source_address is None:
+                raise ValueError("source-scoped claim must identify a typed SourceAddress")
         elif claim.scope.scope_kind == "page":
             page_observations = [
                 entries_by_observation_id[item.source_observation_id]
@@ -286,8 +291,8 @@ def _validate_claim_scopes(
             if observation_id is None or observation_id not in entries_by_observation_id:
                 raise ValueError("claim scope validation encountered an unresolved P2 observation")
             source_entry = entries_by_observation_id[observation_id]
-            if source_entry.source_address is not None:
-                if source_entry.source_address.document_id != claim.scope.document_id:
-                    raise ValueError("claim scope document identity differs from source evidence")
-            elif archive_id != claim_set.claims[0].scope.document_id and not claim_set.claims:
-                raise ValueError("archive evidence has no matching claim document scope")
+            if (
+                source_entry.source_address is not None
+                and source_entry.source_address.document_id != claim.scope.document_id
+            ):
+                raise ValueError("claim scope document identity differs from source evidence")
