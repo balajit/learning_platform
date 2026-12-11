@@ -100,10 +100,27 @@ def _claim(
             evidence_reference.independence_group_id, []
         ).append(evidence_reference.reference_id)
 
+    references_by_id = {
+        item.reference_id: item for item in all_references
+    }
     correlation_groups = tuple(
         EvidenceCorrelationGroup(
             group_id=group_id,
-            basis=correlation_basis,
+            basis=(
+                "same_external_source"
+                if all(
+                    references_by_id[item].source_kind == "external_source"
+                    for item in reference_ids
+                )
+                else "other"
+                if all(
+                    references_by_id[item].source_kind == "human_adjudication"
+                    for item in reference_ids
+                )
+                else "same_source_observation"
+                if len(reference_ids) == 1
+                else correlation_basis
+            ),
             evidence_reference_ids=tuple(sorted(reference_ids)),
         )
         for group_id, reference_ids in sorted(references_by_group.items())
@@ -530,7 +547,7 @@ def test_human_adjudications_are_append_only_versioned_and_consumable_by_depende
         reference_id="evidence:human-adjudication",
         source_kind="human_adjudication",
         evidence_class="human_review",
-        independence_group_id="review:source-claim",
+        independence_group_id="declared:review:source-claim",
         adjudication_id=second_adjudication_id,
     )
     dependent_claim = _claim(
