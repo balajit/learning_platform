@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import Literal
 from uuid import UUID
 
 import pytest
@@ -15,24 +16,30 @@ from learning_platform.pipeline.v1.contracts.claim_contracts import (
     ClaimAssessment,
     ClaimDependency,
     ClaimEvidenceReference,
-    ClaimField,
     ClaimMethod,
     ClaimObjectValue,
     ClaimOutputReference,
     ClaimPayload,
-    ClaimScalarValue,
     ClaimScope,
     ClaimSet,
     EvidenceCorrelationGroup,
     ExternalEvidenceSource,
     MaterialClaim,
     ReviewArtifactReference,
+    ClaimAssessmentLevel,
+    ClaimDisposition,
+    CorrelationBasis,
     claim_value_from_python,
 )
 from learning_platform.pipeline.v1.integrity.claim_evidence_index import (
     build_claim_evidence_index,
     build_claim_review_packet,
     source_observation_id,
+)
+from learning_platform.pipeline.v1.capture.archive import CaptureArchive
+from learning_platform.pipeline.v1.inventory.source_observation_index import (
+    SourceObservationEntry,
+    SourceObservationIndex,
 )
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     build_source_observation_index,
@@ -48,7 +55,7 @@ _DOCUMENT_ID = "sha256:" + "a" * 64
 _EMPTY_CONFIGURATION = ClaimObjectValue(kind="object", fields=())
 
 
-def _archive_and_index():
+def _archive_and_index() -> tuple[CaptureArchive, SourceObservationIndex]:
     archive = _archive(asset_payload=None)
     return archive, build_source_observation_index(archive)
 
@@ -75,14 +82,14 @@ def _claim(
     counter_evidence: tuple[ClaimEvidenceReference, ...] = (),
     alternatives: tuple[ClaimAlternative, ...] = (),
     dependencies: tuple[ClaimDependency, ...] = (),
-    assessment_level: str = "TENTATIVE",
-    disposition: str = "unresolved",
+    assessment_level: ClaimAssessmentLevel = "TENTATIVE",
+    disposition: ClaimDisposition = "unresolved",
     abstention: AbstentionRecord | None = None,
-    scope_kind: str = "page",
+    scope_kind: Literal["source", "page", "region", "node", "relation", "document"] = "page",
     page_number: int | None = 1,
     source_observation_id_value: str | None = None,
     document_id: str = _DOCUMENT_ID,
-    correlation_basis: str = "same_source_observation",
+    correlation_basis: CorrelationBasis = "same_source_observation",
 ) -> MaterialClaim:
     all_references = (
         *supporting_evidence,
@@ -162,7 +169,10 @@ def _claim(
     )
 
 
-def _entry_for_stable_id(source_index, stable_id: str):
+def _entry_for_stable_id(
+    source_index: SourceObservationIndex,
+    stable_id: str,
+) -> SourceObservationEntry:
     return next(
         item for item in source_index.entries
         if item.source_address is not None
@@ -684,8 +694,8 @@ def test_bounded_review_packet_contains_source_locators_alternatives_and_depende
     assert packet.archive_id == archive.archive_id
     assert packet.claim_evidence_index_sha256 == evidence_index.index_sha256
     assert packet.source_observation_ids == tuple(sorted((
-        source_reference.source_observation_id,
-        alternative_reference.source_observation_id,
+        source_reference.source_observation_id or "",
+        alternative_reference.source_observation_id or "",
     )))
     assert packet.alternative_ids == ("alternative:paragraph",)
     assert packet.affected_dependent_claim_ids == (dependent_claim_id,)
