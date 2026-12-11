@@ -19,10 +19,10 @@ from learning_platform.pipeline.v1.contracts.claim_contracts import (
 )
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     EvidenceLocation,
+    ScopeKind,
     SourceObservationEntry,
     SourceObservationIndex,
     SourceObservationResolver,
-    ScopeKind,
 )
 
 
@@ -421,6 +421,8 @@ def _validate_correlation_groups(
 
 
 def build_claim_review_packet(
+    archive: CaptureArchive,
+    source_index: SourceObservationIndex,
     claim_set: ClaimSet,
     evidence_index: ClaimEvidenceIndex,
     claim_id: UUID,
@@ -444,6 +446,7 @@ def build_claim_review_packet(
     )
     if claim is None:
         raise KeyError(f"unknown claim ID: {claim_id}")
+    evidence_index.verify_binding(archive, source_index)
     if claim_set.effective_disposition(claim_id) not in {
         "unresolved", "needs_review", "abstained"
     }:
