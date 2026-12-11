@@ -484,19 +484,21 @@ def build_claim_review_packet(
         elif evidence_reference.adjudication_id is not None:
             adjudication_ids.add(evidence_reference.adjudication_id)
 
+    dependents_by_claim: dict[UUID, set[UUID]] = {}
+    for candidate in claim_set.claims:
+        for dependency in candidate.dependencies:
+            dependents_by_claim.setdefault(
+                dependency.claim_id, set()
+            ).add(candidate.claim_id)
+
     dependent_claim_ids: set[UUID] = set()
     pending_claim_ids: list[UUID] = [claim_id]
     while pending_claim_ids:
         upstream_claim_id = pending_claim_ids.pop()
-        for candidate in claim_set.claims:
-            if candidate.claim_id in dependent_claim_ids:
-                continue
-            if any(
-                dependency.claim_id == upstream_claim_id
-                for dependency in candidate.dependencies
-            ):
-                dependent_claim_ids.add(candidate.claim_id)
-                pending_claim_ids.append(candidate.claim_id)
+        for dependent_claim_id in dependents_by_claim.get(upstream_claim_id, ()):
+            if dependent_claim_id not in dependent_claim_ids:
+                dependent_claim_ids.add(dependent_claim_id)
+                pending_claim_ids.append(dependent_claim_id)
 
     return ClaimReviewPacket(
         packet_id=packet_id,
