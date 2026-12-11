@@ -477,7 +477,7 @@ class MaterialClaim(BaseModel):
                 and self.assessment.level == "TENTATIVE"
             ):
                 raise ValueError(
-                    "TENTATIVE claim assessment requires accepted_with_qualification"
+                    "claim assessment level TENTATIVE requires accepted_with_qualification"
                 )
 
         if self.disposition in {"abstained", "unavailable"}:
