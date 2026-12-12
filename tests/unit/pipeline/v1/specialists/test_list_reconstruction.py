@@ -752,3 +752,14 @@ def test_stage1_reserves_separate_marker_and_content_without_synthetic_space() -
         marker.source_address.stable_id,
         content.source_address.stable_id,
     }
+
+
+def test_group_source_order_rejects_provider_items_in_reverse_source_order() -> None:
+    first = _span(0, 0, 0, "• First", (20.0, 20.0, 80.0, 30.0))
+    second = _span(0, 1, 0, "• Second", (20.0, 35.0, 90.0, 45.0))
+    group = _classify_group((
+        _MappedItem((second,), "•", "bullet", None),
+        _MappedItem((first,), "•", "bullet", None),
+    ))
+    assert group is not None
+    assert not _validate_group_source_order(group, (first, second))

@@ -117,7 +117,9 @@ def _marker_source_range(span: CapturedTextSpan, marker: str | None) -> tuple[in
     return (0, match.end())
 
 
-def _item_text_projections(item: "_MappedItem") -> tuple[tuple[CapturedTextSpan, int, int, str], ...] | None:
+def _item_text_projections(
+    item: "_MappedItem",
+) -> tuple[tuple[CapturedTextSpan, int, int, str], ...] | None:
     """Return content-only projections; marker ranges remain owned by LIST_ITEM."""
     marker_found = item.marker is None
     projections: list[tuple[CapturedTextSpan, int, int, str]] = []
@@ -486,10 +488,16 @@ def _bounds(spans: Sequence[CapturedTextSpan]) -> SpatialBounds | None:
     )
 
 
-def _validate_group_source_order(group: _MappedGroup, page_spans: Sequence[CapturedTextSpan]) -> bool:
+def _validate_group_source_order(
+    group: _MappedGroup,
+    page_spans: Sequence[CapturedTextSpan],
+) -> bool:
     """Reject provider order disagreement and interleaved non-empty source text."""
     ordered_page = sorted(page_spans, key=lambda span: span.source_address.native_position)
-    positions = {span.source_address.stable_id: span.source_address.native_position for span in ordered_page}
+    positions = {
+        span.source_address.stable_id: span.source_address.native_position
+        for span in ordered_page
+    }
     selected_ids: list[str] = []
     previous_end: tuple[int, ...] | None = None
     for item in group.items:
@@ -1069,9 +1077,13 @@ class ListReconstructionSpecialist:
                 output_ids.append(str(item_id))
                 segment_ids: list[UUID] = []
                 segment_id_by_source: dict[str, UUID] = {}
-                for segment_sequence, (span, range_start, range_end, content_text) in enumerate(item_projections):
+                for segment_sequence, (
+                    span, range_start, range_end, content_text
+                ) in enumerate(item_projections):
                     source_id = span.source_address.stable_id
-                    segment_id = _derived_id("text-segment", source_id, str(range_start), str(range_end))
+                    segment_id = _derived_id(
+                        "text-segment", source_id, str(range_start), str(range_end)
+                    )
                     segment_ids.append(segment_id)
                     segment_id_by_source[source_id] = segment_id
                     segment = DocumentElement(
