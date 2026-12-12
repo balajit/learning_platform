@@ -731,6 +731,13 @@ def test_separate_marker_span_reconciles_without_inserting_a_space() -> None:
     assert _captured_source_text(spans) == "1.First item"
     assert _marker_info_for_spans(spans) == ("1.", "numbered", 1)
     assert _spans_match_provider_text(spans, "1. First item")
+    assert _map_item(
+        {"text": "1. First item", "page": 1},
+        {"page_start": 1, "page_end": 1},
+        1,
+        spans,
+        {marker.source_address.stable_id, content.source_address.stable_id},
+    ) == spans
 
 
 def test_stage1_reserves_separate_marker_and_content_without_synthetic_space() -> None:

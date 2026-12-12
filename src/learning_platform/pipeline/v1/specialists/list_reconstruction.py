@@ -343,7 +343,11 @@ def _exact_text_candidates(
         for span in ordered[start:]:
             candidate.append(span)
             source_text = _normalized(_captured_source_text(candidate))
-            if source_text == expected or _without_marker(source_text) == expected:
+            if (
+                source_text == expected
+                or _without_marker(source_text) == expected
+                or _spans_match_provider_text(candidate, item_text)
+            ):
                 matches.append(tuple(candidate))
                 break
             if len(source_text) > len(expected) + 8:

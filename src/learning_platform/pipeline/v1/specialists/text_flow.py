@@ -511,6 +511,10 @@ def _layout_list_span_ids(
                             if (
                                 candidate_text == normalized_item
                                 or without_marker == normalized_item
+                                or matches_provider_text({
+                                    span.source_address.stable_id
+                                    for span in candidate_spans
+                                })
                             ):
                                 exact_candidates.append({
                                     span.source_address.stable_id for span in candidate_spans
