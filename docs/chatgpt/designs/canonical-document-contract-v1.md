@@ -739,7 +739,6 @@ The development-phase clean-design rule in §0.5 is authoritative. There is no p
 - Do not add compatibility windows, snapshot converters, archive readers, fallback serializers, dual implementations, or migration/backfill machinery for development-only artifacts.
 - When the V1 contract changes, update all in-repository producers and consumers together and remove the superseded implementation and tests.
 - Deterministic serialization/reload is required for the current contract; backward compatibility with obsolete development snapshots is not.
-- Preserve immutable source evidence and source identity. A contract change may require recapturing/rebuilding derived artifacts, but it must never mutate or replace original source identities.
 - API, Book, and other real external-consumer compatibility is outside the CanonicalDocument V1 development contract. Address it only in a separately authorized future integration design if actual external consumers or persisted production data require it.
 - Schema versioning describes the current serialized contract; it is not permission to maintain multiple development-time schema paths.
 
