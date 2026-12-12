@@ -94,9 +94,9 @@ def _captured_source_text(spans: Sequence[CapturedTextSpan]) -> str:
         position = span.source_address.native_position
         if previous is not None:
             if position[:1] != previous[:1]:
-                pieces.append("\\n\\n")
+                pieces.append("\n\n")
             elif position[:2] != previous[:2]:
-                pieces.append("\\n")
+                pieces.append("\n")
         pieces.append(span.text)
         previous = position
     return "".join(pieces)
@@ -290,10 +290,39 @@ def _same_line_marker(
 
 def _text_matches(source_text: str, item_text: str | None) -> bool:
     if item_text is None or not item_text.strip():
-        return True
+        return False
     source = _normalized(source_text)
     expected = _normalized(item_text)
     return source == expected or _without_marker(source) == expected
+
+
+def _spans_match_provider_text(
+    spans: Sequence[CapturedTextSpan], item_text: str | None
+) -> bool:
+    if item_text is None or not item_text.strip():
+        return False
+    source_text = _captured_source_text(spans)
+    if _text_matches(source_text, item_text):
+        return True
+    marker_spans = [span for span in spans if _MARKER_ONLY.fullmatch(span.text)]
+    if len(marker_spans) != 1:
+        return False
+    marker_info = _marker_info(marker_spans[0].text)
+    if marker_info is None or marker_info[1] not in {"bullet", "numbered"}:
+        return False
+    content_text = _captured_source_text([
+        span for span in spans if span is not marker_spans[0]
+    ])
+    return _normalized(content_text) == _without_marker(_normalized(item_text))
+
+
+def _marker_info_for_spans(
+    spans: Sequence[CapturedTextSpan],
+) -> tuple[str, str, int | None] | None:
+    marker_spans = [span for span in spans if _MARKER_ONLY.fullmatch(span.text)]
+    if len(marker_spans) == 1:
+        return _marker_info(marker_spans[0].text)
+    return _marker_info(_captured_source_text(spans))
 
 
 def _exact_text_candidates(
@@ -350,7 +379,7 @@ def _map_item(
         ids = [span.source_address.stable_id for span in selected]
         if len(ids) == len(set(ids)) and set(ids).issubset(deferred_ids):
             source_text = _captured_source_text(selected)
-            if _text_matches(source_text, item_text):
+            if _spans_match_provider_text(selected, item_text):
                 content_spans = tuple(span for span in selected if span.text)
                 if content_spans:
                     return content_spans
@@ -371,7 +400,7 @@ def _map_item(
     ids = [span.source_address.stable_id for span in candidate]
     if len(ids) != len(set(ids)) or not set(ids).issubset(deferred_ids):
         return None
-    if not _text_matches(_captured_source_text(candidate), item_text):
+    if not _spans_match_provider_text(candidate, item_text):
         return None
     content_spans = tuple(span for span in candidate if span.text)
     return content_spans or None
@@ -776,7 +805,7 @@ class ListReconstructionSpecialist:
                     item_valid = False
                     break
                 source_text = _captured_source_text(spans)
-                marker_info = _marker_info(source_text)
+                marker_info = _marker_info_for_spans(spans)
                 marker = marker_info[0] if marker_info is not None and marker_info[1] != "unsupported" else None
                 family = marker_info[1] if marker_info is not None else None
                 number = marker_info[2] if marker_info is not None else None

@@ -352,9 +352,9 @@ def _captured_source_text(spans: Sequence[CapturedTextSpan]) -> str:
         position = span.source_address.native_position
         if previous is not None:
             if position[:1] != previous[:1]:
-                pieces.append("\\n\\n")
+                pieces.append("\n\n")
             elif position[:2] != previous[:2]:
-                pieces.append("\\n")
+                pieces.append("\n")
         pieces.append(span.text)
         previous = position
     return "".join(pieces)
@@ -466,7 +466,27 @@ def _layout_list_span_ids(
                         source_text,
                         count=1,
                     )
-                    return source_text == normalized_item or without_marker == normalized_item
+                    if source_text == normalized_item or without_marker == normalized_item:
+                        return True
+                    marker_spans = [
+                        span for span in spans
+                        if span.source_address.stable_id in source_ids
+                        and re.fullmatch(r"s*(?:[•‣◦▪▫⁃]|d{1,3}[.)])s*", span.text)
+                    ]
+                    if len(marker_spans) != 1:
+                        return False
+                    content_text = " ".join(_captured_source_text([
+                        span for span in spans
+                        if span.source_address.stable_id in source_ids
+                        and span is not marker_spans[0]
+                    ]).split())
+                    expected_content = re.sub(
+                        r"^s*(?:[•‣◦▪▫⁃]|d{1,3}[.)])s*",
+                        "",
+                        normalized_item,
+                        count=1,
+                    )
+                    return content_text == expected_content
 
                 if not item_reserved or not matches_provider_text(item_reserved):
                     # Exact contiguous text matching is also required when bbox

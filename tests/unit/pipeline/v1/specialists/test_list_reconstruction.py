@@ -39,6 +39,8 @@ from learning_platform.pipeline.v1.specialists.list_reconstruction import (
     _MappedItem,
     _captured_source_text,
     _item_text_projections,
+    _marker_info_for_spans,
+    _spans_match_provider_text,
     _validate_group_source_order,
 )
 from learning_platform.pipeline.v1.specialists.text_flow import (
@@ -668,7 +670,7 @@ def test_source_text_joining_never_invents_same_line_spaces() -> None:
     second = _span(0, 0, 1, "eration", (40.0, 20.0, 65.0, 30.0))
     next_line = _span(0, 1, 0, "continued", (20.0, 35.0, 70.0, 45.0))
     assert _captured_source_text((first, second)) == "acceleration"
-    assert _captured_source_text((first, second, next_line)) == "acceleration\\ncontinued"
+    assert _captured_source_text((first, second, next_line)) == "acceleration\ncontinued"
 
 
 def test_text_flow_list_reservation_uses_source_faithful_span_joining() -> None:
@@ -711,3 +713,12 @@ def test_group_source_order_accepts_contiguous_ordered_items() -> None:
     ))
     assert group is not None
     assert _validate_group_source_order(group, (first, second))
+
+
+def test_separate_marker_span_reconciles_without_inserting_a_space() -> None:
+    marker = _span(0, 0, 0, "1.", (20.0, 20.0, 31.0, 30.0))
+    content = _span(0, 0, 1, "First item", (35.0, 20.0, 90.0, 30.0))
+    spans = (marker, content)
+    assert _captured_source_text(spans) == "1.First item"
+    assert _marker_info_for_spans(spans) == ("1.", "numbered", 1)
+    assert _spans_match_provider_text(spans, "1. First item")
