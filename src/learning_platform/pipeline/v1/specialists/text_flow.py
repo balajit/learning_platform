@@ -1,0 +1,507 @@
+"""Archive-backed page-local text flow and conservative paragraph composition."""
+from __future__ import annotations
+
+import hashlib
+from collections import defaultdict
+from collections.abc import Mapping
+from dataclasses import dataclass
+from statistics import median
+from typing import Any, Literal
+from uuid import UUID, uuid5
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from learning_platform.models.v1.document import (
+    CanonicalDocument,
+    DocumentElement,
+    ElementType,
+    OrderSequence,
+    SourceAddress,
+    SpatialBounds,
+    TextSegmentPayload,
+)
+from learning_platform.pipeline.v1.capture.archive import CaptureArchive
+from learning_platform.pipeline.v1.inventory.source_observation_index import (
+    InventoryReconciliationResult,
+    SourceObservationEntry,
+    SourceObservationIndex,
+    SourceObservationResolver,
+    reconcile_source_observation_index,
+)
+from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
+from learning_platform.pipeline.v1.mapper.canonical_document_mould import SealedCanonicalDocument
+from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import (
+    BaselineMappingReport,
+    CapturedTextBlock,
+    CapturedTextSpan,
+    CaptureObservationDocument,
+)
+from learning_platform.pipeline.v1.specialists.builder import CanonicalDocumentBuilder
+from learning_platform.pipeline.v1.specialists.contracts import (
+    PageSpecialistResult,
+    SpecialistProposal,
+    SourceDisposition,
+    SpecialistFinding,
+    TransformationRecord,
+)
+from learning_platform.pipeline.v1.specialists.registry import (
+    SpecialistDescriptor,
+    SpecialistRegistry,
+)
+
+_NAMESPACE = UUID("bdc52e6c-50b2-5d6f-89aa-7d9f2c3b5b32")
+
+
+class TextLineGroup(BaseModel):
+    """A conservative line group; status does not assert heading/list semantics."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    line_indices: tuple[int, ...]
+    span_ids: tuple[str, ...]
+    grouping_status: str = Field(min_length=1)
+    boundary_reason: str | None = None
+    evidence: tuple[str, ...] = ()
+
+
+class TextFlowPageResult(PageSpecialistResult):
+    """Text-specialist result with line/paragraph candidate diagnostics."""
+
+    line_groups: tuple[TextLineGroup, ...] = ()
+    inventory_reconciliation: InventoryReconciliationResult
+
+
+@dataclass(frozen=True, slots=True)
+class TextFlowExecutionResult:
+    """Intermediate page result plus the one shared CanonicalDocument B instance."""
+
+    page_result: TextFlowPageResult
+    working_document: CanonicalDocument
+
+
+@dataclass(frozen=True, slots=True)
+class TextFlowInput:
+    archive: CaptureArchive
+    source_index: SourceObservationIndex
+    baseline: SealedCanonicalDocument
+    mapping_report: BaselineMappingReport
+    capture: CaptureObservationDocument
+    working_document: CanonicalDocument
+    page_number: int
+
+
+def _derived_id(kind: str, *parts: str) -> UUID:
+    digest = hashlib.sha256("\\x1f".join(parts).encode("utf-8")).hexdigest()
+    return uuid5(_NAMESPACE, f"text-flow-v1:{kind}:{digest}")
+
+
+def _source_entry(index: SourceObservationIndex, source: SourceAddress) -> SourceObservationEntry:
+    matches = [
+        item for item in index.entries
+        if item.reference_kind == "source_address"
+        and item.source_address is not None
+        and item.source_address.stable_id == source.stable_id
+    ]
+    if len(matches) != 1:
+        raise ValueError(f"P2 must contain exactly one entry for source {source.stable_id}")
+    return matches[0]
+
+
+def _resolved_record(
+    resolved: Mapping[tuple[str, ...], tuple[Any, ...]], entry: SourceObservationEntry
+) -> Mapping[str, Any]:
+    values = resolved.get(entry.identity_key)
+    if values is None:
+        raise ValueError(f"P2 resolver did not return {entry.identity_key}")
+    records = [
+        value for value in values
+        if isinstance(value, Mapping) and isinstance(value.get("source_address"), Mapping)
+    ]
+    if len(records) != 1:
+        raise ValueError(f"source {entry.identity_key} did not resolve to one typed record")
+    return records[0]
+
+
+def _bounds(spans: tuple[CapturedTextSpan, ...]) -> SpatialBounds | None:
+    boxes = [item.bounds for item in spans if item.bounds is not None]
+    if not boxes:
+        return None
+    spaces = {item.coordinate_space for item in spans if item.bounds is not None}
+    if len(spaces) != 1:
+        raise ValueError("text spans in one paragraph use incompatible coordinate spaces")
+    return SpatialBounds(
+        x0=min(item[0] for item in boxes), y0=min(item[1] for item in boxes),
+        x1=max(item[2] for item in boxes), y1=max(item[3] for item in boxes),
+        coordinate_space=next(iter(spaces)),
+    )
+
+
+def _line_box(
+    spans: tuple[CapturedTextSpan, ...], line: Mapping[str, Any] | None
+) -> tuple[float, float, float, float] | None:
+    if line is not None and isinstance(line.get("bounds"), (list, tuple)) and len(line["bounds"]) == 4:
+        bounds = line["bounds"]
+        return float(bounds[0]), float(bounds[1]), float(bounds[2]), float(bounds[3])
+    boxes = [item.bounds for item in spans if item.bounds is not None]
+    if not boxes:
+        return None
+    return (
+        float(min(item[0] for item in boxes)),
+        float(min(item[1] for item in boxes)),
+        float(max(item[2] for item in boxes)),
+        float(max(item[3] for item in boxes)),
+    )
+
+
+def _can_join_lines(
+    previous: tuple[float, float, float, float] | None,
+    current: tuple[float, float, float, float] | None,
+    previous_meta: Mapping[str, Any] | None,
+    current_meta: Mapping[str, Any] | None,
+) -> tuple[bool, str]:
+    if previous is None or current is None:
+        return False, "line geometry unavailable; preserve separate flow units"
+    if previous_meta is None or current_meta is None:
+        return False, "line direction metadata unavailable; preserve separate flow units"
+    if previous_meta.get("direction") != current_meta.get("direction"):
+        return False, "line directions differ"
+    if previous_meta.get("writing_mode") != current_meta.get("writing_mode"):
+        return False, "line writing modes differ"
+    previous_height = max(0.0, previous[3] - previous[1])
+    current_height = max(0.0, current[3] - current[1])
+    reference_height = max(previous_height, current_height)
+    if reference_height <= 0:
+        return False, "line height is not measurable"
+    vertical_gap = current[1] - previous[3]
+    if vertical_gap < -0.25 * reference_height or vertical_gap > 1.5 * reference_height:
+        return False, "vertical line gap exceeds conservative paragraph continuity bound"
+    if abs(current[0] - previous[0]) > 0.75 * reference_height:
+        return False, "left-edge displacement suggests a new paragraph or indentation"
+    return True, "same block, compatible direction, baseline geometry and line spacing"
+
+
+def compose_text_lines(block: CapturedTextBlock) -> tuple[TextLineGroup, ...]:
+    """Group spans by native RAWDICT line identity, then join only supported neighbors."""
+    by_line: dict[int, list[CapturedTextSpan]] = defaultdict(list)
+    seen_span_ids: set[str] = set()
+    for span in block.spans:
+        position = span.source_address.native_position
+        if len(position) != 3:
+            raise ValueError("text-span native_position must be (block, line, span)")
+        block_index, line_index, _ = position
+        if not block.source_address.native_position or block_index != block.source_address.native_position[0]:
+            raise ValueError("text span belongs to a different native text block")
+        if span.source_address.stable_id in seen_span_ids:
+            raise ValueError("text block contains duplicate text-span source identity")
+        seen_span_ids.add(span.source_address.stable_id)
+        by_line[line_index].append(span)
+    line_meta = {
+        int(item.get("line_index", -1)): item
+        for item in block.line_geometry
+        if isinstance(item, Mapping)
+    }
+    line_records: list[tuple[int, tuple[CapturedTextSpan, ...], tuple[float, float, float, float] | None, Mapping[str, Any] | None]] = []
+    for line_index in sorted(by_line):
+        spans = tuple(sorted(by_line[line_index], key=lambda item: item.source_address.native_position[2]))
+        meta = line_meta.get(line_index)
+        line_records.append((line_index, spans, _line_box(spans, meta), meta))
+    if not line_records:
+        return ()
+    heights = [box[3] - box[1] for _, _, box, _ in line_records if box and box[3] > box[1]]
+    typical_height = median(heights) if heights else 0.0
+    groups: list[list[tuple[int, tuple[CapturedTextSpan, ...], tuple[float, float, float, float] | None, Mapping[str, Any] | None]]] = []
+    boundary_reasons: list[str] = []
+    for record in line_records:
+        if not groups:
+            groups.append([record])
+            boundary_reasons.append("first line in native block")
+            continue
+        join, reason = _can_join_lines(
+            groups[-1][-1][2], record[2], groups[-1][-1][3], record[3]
+        )
+        if join:
+            groups[-1].append(record)
+            boundary_reasons[-1] = reason
+        else:
+            groups.append([record])
+            boundary_reasons.append(reason)
+    results: list[TextLineGroup] = []
+    for group_index, group in enumerate(groups):
+        spans = tuple(span for item in group for span in item[1])
+        results.append(TextLineGroup(
+            line_indices=tuple(item[0] for item in group),
+            span_ids=tuple(item.source_address.stable_id for item in spans),
+            grouping_status="multi_line_candidate" if len(group) > 1 else "single_line_flow_unit",
+            boundary_reason=boundary_reasons[group_index],
+            evidence=(
+                "native RAWDICT block and line indices",
+                "line geometry, direction and writing mode",
+                f"typical line height: {typical_height:.4f}" if typical_height else "line height unavailable",
+                boundary_reasons[group_index],
+                "adjacent lines satisfy conservative continuity rule" if len(group) > 1
+                else "no cross-line merge asserted",
+            ),
+        ))
+    return tuple(results)
+
+
+class TextFlowSpecialist:
+    """First P4 specialist: exact span preservation plus conservative page-local flow."""
+
+    specialist_id = "text_flow"
+    version = "1.0"
+
+    def probe(
+        self, source_index: SourceObservationIndex, page_number: int
+    ) -> SpecialistProposal:
+        spans = [
+            item for item in source_index.entries
+            if item.reference_kind == "source_address"
+            and item.source_address is not None
+            and item.source_address.page_number == page_number
+            and item.source_address.element_type == "text_span"
+        ]
+        if spans:
+            return SpecialistProposal(
+                specialist_id=self.specialist_id, page_number=page_number,
+                status="applicable",
+                evidence_source_ids=tuple(sorted(item.source_address.stable_id for item in spans)),
+                reasons=("P2 contains archive-resolvable text-span source observations",),
+            )
+        coverage = [
+            item for item in source_index.coverage
+            if item.scope_kind == "page" and item.page_number == page_number
+            and item.facet_name in {"text", "rawdict", "text_page"}
+        ]
+        status: Literal["unsupported", "unavailable", "not_applicable"]
+        if any(item.status == "unsupported" for item in coverage):
+            status, reason = "unsupported", "the selected capture profile does not support the text facet"
+        elif any(item.status in {"unavailable", "capture_failed", None} for item in coverage):
+            status, reason = "unavailable", "text evidence was not successfully captured for this page"
+        elif coverage and all(item.status in {"checked_absent", "not_applicable"} for item in coverage):
+            status, reason = "not_applicable", "the text facet completed and reported no text observations"
+        else:
+            status, reason = "unavailable", "P2 has no text spans and no conclusive successful-empty text outcome"
+        return SpecialistProposal(
+            specialist_id=self.specialist_id, page_number=page_number,
+            status=status, reasons=(reason,),
+        )
+
+    def run(self, inputs: TextFlowInput) -> TextFlowExecutionResult:
+        archive = inputs.archive
+        if not inputs.baseline.verify():
+            raise ValueError("sealed CanonicalDocument A failed integrity verification")
+        archive_capture = ArchiveToMapperAdapter().to_mapper_input(archive)
+        if archive_capture != inputs.capture:
+            raise ValueError("specialist capture input differs from the verified sealed archive")
+        if inputs.baseline.load_mapping_report() != inputs.mapping_report:
+            raise ValueError("mapping report differs from the sealed baseline report")
+        if inputs.source_index.archive_id != archive.archive_id:
+            raise ValueError("P2 source index belongs to another capture archive")
+        if inputs.mapping_report.archive_id != archive.archive_id:
+            raise ValueError("baseline mapping report belongs to another capture archive")
+        if inputs.mapping_report.source_sha256 != archive.manifest.source_identity.sha256:
+            raise ValueError("baseline mapping report source digest differs from the archive")
+        baseline_document = inputs.baseline.load_document()
+        if baseline_document.document_id != inputs.working_document.document_id:
+            raise ValueError("CanonicalDocument A and B must share logical document identity")
+        if inputs.working_document.metadata.extraction is None or (
+            inputs.working_document.metadata.extraction.archive_id != archive.archive_id
+        ):
+            raise ValueError("working CanonicalDocument B is not bound to this capture archive")
+        if inputs.working_document.document_id != inputs.capture.document_id:
+            raise ValueError("working CanonicalDocument B belongs to another document")
+        page_matches = [item for item in inputs.capture.pages if item.page_number == inputs.page_number]
+        if len(page_matches) != 1:
+            raise ValueError(f"capture must contain exactly one page {inputs.page_number}")
+        page = page_matches[0]
+        resolver = SourceObservationResolver()
+        resolved = resolver.resolve_entries(archive, inputs.source_index)
+        reconciliation = reconcile_source_observation_index(archive, inputs.source_index)
+        mapping_by_source = {
+            item.source_reference_id: item for item in inputs.mapping_report.observations
+        }
+        builder = CanonicalDocumentBuilder(inputs.working_document)
+        dispositions: list[SourceDisposition] = []
+        transformations: list[TransformationRecord] = []
+        findings: list[SpecialistFinding] = []
+        line_groups: list[TextLineGroup] = []
+        paragraph_ids: list[UUID] = []
+        output_ids: list[str] = []
+        expected_span_ids: set[str] = set()
+        declared_span_ids = {
+            item.stable_id for item in page.source_elements
+            if item.element_type == "text_span"
+        }
+        indexed_span_ids = {
+            item.source_address.stable_id for item in inputs.source_index.entries
+            if item.reference_kind == "source_address"
+            and item.source_address is not None
+            and item.source_address.page_number == inputs.page_number
+            and item.source_address.element_type == "text_span"
+        }
+        if declared_span_ids != indexed_span_ids:
+            raise ValueError("P2 text-span inventory differs from the page's declared source elements")
+
+        for block in sorted(page.text_blocks, key=lambda item: item.source_address.native_position):
+            block_entry = _source_entry(inputs.source_index, block.source_address)
+            resolved_block = CapturedTextBlock.model_validate(_resolved_record(resolved, block_entry))
+            block_mapping = mapping_by_source.get(block.source_address.stable_id)
+            if block_mapping is None or block_mapping.disposition != "unsupported_by_mapping_contract":
+                raise ValueError("baseline mapping report does not account for the captured text block")
+            if resolved_block != block:
+                raise ValueError("resolved P2 text block differs from mapper input page observation")
+            builder.mark_source_consumed(inputs.page_number, block.source_address.stable_id)
+            span_records: list[CapturedTextSpan] = []
+            for span in resolved_block.spans:
+                if span.source_address.stable_id in expected_span_ids:
+                    raise ValueError("page contains duplicate text-span source identity")
+                expected_span_ids.add(span.source_address.stable_id)
+                entry = _source_entry(inputs.source_index, span.source_address)
+                resolved_span = CapturedTextSpan.model_validate(_resolved_record(resolved, entry))
+                if resolved_span != span:
+                    raise ValueError("resolved P2 text span differs from its containing block")
+                baseline_mapping = mapping_by_source.get(span.source_address.stable_id)
+                expected_baseline_disposition = (
+                    "intentionally_excluded" if not span.text else "unsupported_by_mapping_contract"
+                )
+                if baseline_mapping is None or baseline_mapping.disposition != expected_baseline_disposition:
+                    raise ValueError("baseline mapping report does not account for the captured text span")
+                span_records.append(resolved_span)
+            groups = compose_text_lines(resolved_block)
+            line_groups.extend(groups)
+            for group in groups:
+                if group.boundary_reason is not None and (
+                    "unavailable" in group.boundary_reason or "not measurable" in group.boundary_reason
+                ):
+                    findings.append(SpecialistFinding(
+                        code="TEXT_BOUNDARY_UNRESOLVED", severity="warning",
+                        message=group.boundary_reason,
+                        source_ids=group.span_ids,
+                    ))
+            span_by_id = {item.source_address.stable_id: item for item in span_records}
+            for group in groups:
+                group_spans = tuple(span_by_id[item] for item in group.span_ids)
+                nonempty = tuple(item for item in group_spans if item.text)
+                for span in group_spans:
+                    builder.mark_source_consumed(inputs.page_number, span.source_address.stable_id)
+                if not nonempty:
+                    for span in group_spans:
+                        dispositions.append(SourceDisposition(
+                            source_id=span.source_address.stable_id, source_kind="text_span",
+                            disposition="excluded_empty", reason="captured text span is empty",
+                        ))
+                    continue
+                paragraph_id = _derived_id(
+                    "paragraph", inputs.capture.document_id, str(inputs.page_number),
+                    block.source_address.stable_id,
+                    *(item.source_address.stable_id for item in nonempty),
+                )
+                paragraph = DocumentElement(
+                    id=paragraph_id, type=ElementType.PARAGRAPH,
+                    page_number=inputs.page_number, sequence=len(paragraph_ids),
+                    bounds=_bounds(nonempty),
+                    source_addresses=[item.source_address for item in nonempty],
+                    metadata={
+                        "p4_specialist": self.specialist_id,
+                        "flow_unit": "paragraph_candidate",
+                        "grouping_status": group.grouping_status,
+                        "native_block_source_id": block.source_address.stable_id,
+                        "native_line_indices": list(group.line_indices),
+                        "reading_order_status": "source_order_only",
+                    },
+                )
+                builder.add_root(paragraph)
+                segment_elements: list[DocumentElement] = []
+                for sequence, span in enumerate(nonempty):
+                    segment_id = _derived_id("segment", span.source_address.stable_id)
+                    segment = DocumentElement(
+                        id=segment_id, type=ElementType.TEXT_SEGMENT,
+                        parent_id=paragraph_id, page_number=inputs.page_number,
+                        sequence=sequence,
+                        bounds=(SpatialBounds(
+                            x0=span.bounds[0], y0=span.bounds[1],
+                            x1=span.bounds[2], y1=span.bounds[3],
+                            coordinate_space=span.coordinate_space,
+                        ) if span.bounds is not None else None),
+                        source_addresses=[span.source_address],
+                        payload=TextSegmentPayload(text=span.text, style=span.style),
+                        metadata={
+                            "p4_specialist": self.specialist_id,
+                            "source_native_position": list(span.source_address.native_position),
+                            "text_preservation": "exact_captured_span_text",
+                        },
+                    )
+                    builder.add_child(paragraph_id, segment)
+                    segment_elements.append(segment)
+                    output_ids.append(str(segment.id))
+                paragraph_ids.append(paragraph_id)
+                output_ids.append(str(paragraph_id))
+                source_ids = tuple(item.source_address.stable_id for item in nonempty)
+                for span in nonempty:
+                    dispositions.append(SourceDisposition(
+                        source_id=span.source_address.stable_id, source_kind="text_span",
+                        disposition="represented",
+                        canonical_target_ids=(str(paragraph_id), str(_derived_id("segment", span.source_address.stable_id))),
+                        reason="exact captured span text is represented by a source-bound text segment",
+                    ))
+                transformations.append(TransformationRecord(
+                    transformation_id=str(_derived_id("transformation", *source_ids)),
+                    operation="compose_paragraph_candidate", rule_version=self.version,
+                    input_source_ids=source_ids,
+                    output_element_ids=(str(paragraph_id), *(str(item.id) for item in segment_elements)),
+                    evidence=(
+                        "P2 reverse-resolved text-span SourceAddress records",
+                        "captured RAWDICT block/line/span hierarchy",
+                        "page-local geometry and writing direction",
+                    ),
+                ))
+
+        if expected_span_ids != declared_span_ids:
+            raise ValueError("typed text blocks do not expose every declared text-span source unit")
+        actual_span_ids = {item.source_id for item in dispositions}
+        if actual_span_ids != expected_span_ids or len(dispositions) != len(expected_span_ids):
+            raise ValueError("text specialist did not emit exactly one disposition per captured span")
+        if page.text_blocks and not paragraph_ids:
+            findings.append(SpecialistFinding(
+                code="TEXT_NO_NONEMPTY_SPANS", severity="info",
+                message="Text blocks were captured but contained no non-empty text spans.",
+                source_ids=tuple(item.source_address.stable_id for item in page.text_blocks),
+            ))
+        sequence_id = str(_derived_id(
+            "order-sequence", inputs.capture.document_id, str(inputs.page_number),
+            *map(str, paragraph_ids),
+        ))
+        if paragraph_ids:
+            inputs.working_document.reading_order.sequences.append(OrderSequence(
+                sequence_id=sequence_id, scope="page", page_number=inputs.page_number,
+                node_ids=paragraph_ids, origin="rawdict_block_line_span_sequence",
+                status="source_order",
+                evidence={"meaning": "provider source sequence; not asserted as human reading order"},
+            ))
+        working_document = builder.validate()
+        if not inputs.baseline.verify():
+            raise ValueError("CanonicalDocument A changed during specialist execution")
+        page_result = TextFlowPageResult(
+            specialist_id=self.specialist_id, specialist_version=self.version,
+            page_number=inputs.page_number, status="completed",
+            source_dispositions=tuple(sorted(dispositions, key=lambda item: item.source_id)),
+            transformations=tuple(transformations), findings=tuple(findings),
+            output_element_ids=tuple(output_ids), line_groups=tuple(line_groups),
+            inventory_reconciliation=reconciliation,
+        )
+        return TextFlowExecutionResult(page_result=page_result, working_document=working_document)
+
+
+def register_text_flow_specialist(registry: SpecialistRegistry) -> TextFlowSpecialist:
+    """Register the first integrated P4 family without creating another B document."""
+    specialist = TextFlowSpecialist()
+    registry.register(SpecialistDescriptor(
+        specialist_id=specialist.specialist_id,
+        probe=specialist.probe,
+        execute=specialist.run,
+        version=specialist.version,
+        source_element_types=("text_span",),
+        facet_names=("text", "rawdict", "text_page"),
+    ))
+    return specialist

@@ -1,6 +1,6 @@
 # Pipeline V1 P4 — Staged Specialist Implementation Plan
 
-> **Status:** Proposed execution plan for owner review. This document decomposes Part 20 into independently deliverable specializations and records capture-contract gates discovered during source inspection. It does not authorize changes to P1 capture, the legacy pipeline, or unrelated production code.
+> **Status:** Approved execution plan. The owner approved per-specialist implementation → behavioral qualification → integration on 2026-12-12. This document decomposes Part 20 into independently deliverable specializations and records capture-contract gates discovered during source inspection. Approval does not authorize changes to P1 capture, the legacy pipeline, or unrelated production code.
 >
 > **Repository:** `balajit/learning_platform`  
 > **Branch:** `feat/dev_canonical_model_impl_p4`  
@@ -26,7 +26,7 @@ Recommended order:
 
 Each specialization is implemented and behaviorally tested in isolation before it is enabled in the integrated pipeline. It is then wired into the single B document and reconciled directly against immutable A. No stage creates a second CanonicalDocument or changes A.
 
-**Sequencing clarification required:** Part 20's 2026-12-08 decision says to build and independently test all required specialists before beginning integration. Its other decisions require the text/paragraph slice to be the first integrated slice and warn against implementing every shared framework feature before proving a useful family. This plan recommends a per-specialist sequence: implement and qualify one specialist, integrate that specialist, then proceed to the next. It retains the isolation requirement but avoids building all specialists before exercising the first real P2/P3-to-B path. The owner should confirm this sequencing interpretation before implementation.
+**Sequencing decision — approved 2026-12-12:** Part 20's 2026-12-08 decision says to build and independently test all required specialists before beginning integration. Its other decisions require the text/paragraph slice to be the first integrated slice and warn against implementing every shared framework feature before proving a useful family. The owner approved the per-specialist sequence: implement and behaviorally qualify one specialist, integrate that specialist into the single B document, then proceed to the next. This preserves independent qualification while validating the shared P2/P3-to-B path early.
 
 The plan deliberately does not create a generic terminal-accounting engine. Each specialization defines its own terminal unit and cardinality policy. Share a primitive only after two real family contracts prove that the semantics are identical.
 
@@ -553,18 +553,17 @@ The four legacy equation/render/table full-suite failures tracked during P3 rema
 | Over-generalized accounting | Incorrect common semantics leak across text, table, image and vector families. | Keep terminal units and policies family-specific until repeated invariants are demonstrated. |
 | Source descriptions conflict with PDF | Incorrect golden outputs can certify wrong geometry. | Adjudicate against original PDF/rendering and retain unresolved status until decided. |
 
-### 11.1 Owner decisions requested
+### 11.1 Owner decisions and remaining gates
 
-1. Approve or reject the per-specialist isolate → integrate sequencing refinement to Part 20.
-2. Confirm that the first text specialization is paragraph composition only, with lists and footnotes delivered as their own subsequent stages.
-3. Authorize the P1 table-observation capture-contract extension when Stage 4 is ready; do not bundle it into Stage 0 or Stage 1.
-4. Decide whether the first figure profile requires `get_image_info()` and extended drawing/paint capture, based on fixture evidence rather than broad API collection.
+1. **Approved 2026-12-12:** per-specialist implementation → behavioral qualification → integration.
+2. The staged scope remains as specified: paragraph composition first; lists and footnotes are separate subsequent specializations.
+3. The P1 table-observation capture-contract extension remains gated and requires separate owner authorization when Stage 4 is ready.
+4. The first figure profile's need for `get_image_info()` and extended drawing/paint capture remains evidence-dependent and is not authorized by this plan.
 
 ## 12. Prioritized execution checklist
 
-1. Confirm the sequencing and scope decisions in §11.1.
-2. Implement Stage 0's minimal probe/registry, result envelope, ID allocator and B builder.
-3. Implement and qualify Stage 1 paragraph composition end-to-end. This is the first P4 production consumer and the first P4-ACC-06 gate.
+1. Implement Stage 0's minimal probe/registry, result envelope, ID allocator and B builder.
+2. Implement and qualify Stage 1 paragraph composition end-to-end. This is the first P4 production consumer and the first P4-ACC-06 gate.
 4. Deliver list and footnote specializations separately.
 5. Before Stage 4, design and authorize the minimal P1 table-candidate observation extension; then update/requalify P2 indexing.
 6. Deliver table specialization with source-adjudicated fixtures.
@@ -575,4 +574,4 @@ The four legacy equation/render/table full-suite failures tracked during P3 rema
 
 ## 13. Review boundary
 
-This plan is based on repository source, Part 20, Parts 15–19, the solution documents in `docs/chatgpt/ideas/solutions`, and the committed PyMuPDF exploration artifacts at the planning baseline. No production code or tests were changed and no tests were executed while preparing it. The capture-contract changes identified above are dependencies requiring separate owner authorization; this plan does not authorize them.
+This plan is based on repository source, Part 20, Parts 15–19, the solution documents in `docs/chatgpt/ideas/solutions`, and the committed PyMuPDF exploration artifacts at the planning baseline. The owner-approved sequence is being implemented one specialization at a time. Behavioral tests are authored with each slice; execution/qualification remains with the designated test executor. The capture-contract changes identified above remain dependencies requiring separate owner authorization.
