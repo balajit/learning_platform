@@ -234,6 +234,8 @@ Tests are authored but not executed by ChatGPT. Luna must run the P1 unit and in
 
 The document-scoped PyMuPDF session calls `Document.to_chunks()` once per document, inside the existing isolated document-capture worker and its time/RSS/result-size supervision. It archives only the chunk metadata needed for list reconstruction: provider chunk trace ID, page range, bboxes, content types, source layout element IDs, and `Chunk.metadata.lists` groups/items. It does not archive the retrieval chunk text or tagged content. Diagnostics are retained separately.
 
+**Compatibility:** this is an additive observation inside the existing generic `document_observations` / facet-outcome contracts, so the archive schema version remains unchanged. The capture profile version is bumped from 1 to 2, which changes the capture identity for new runs. Existing profile-v1 archives remain immutable and readable but cannot gain this metadata retroactively; recapture of the original PDF with profile v2 is required. No source-address identity or archived source text is migrated.
+
 The `layout_lists` facet is explicit:
 - `observed`: one or more list groups/items were returned;
 - `checked_absent`: the API completed and no list metadata was detected;
