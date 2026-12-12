@@ -21,6 +21,13 @@ from learning_platform.pipeline.v1.specialists.text_flow import (
     TextFlowSpecialist,
     register_text_flow_specialist,
 )
+from learning_platform.pipeline.v1.specialists.list_reconstruction import (
+    ListReconstructionExecutionResult,
+    ListReconstructionInput,
+    ListReconstructionPageResult,
+    ListReconstructionSpecialist,
+    register_list_reconstruction_specialist,
+)
 
 __all__ = [
     "PageSpecialistResult",
@@ -41,4 +48,12 @@ __all__ += [
     "TextFlowPageResult",
     "TextFlowSpecialist",
     "register_text_flow_specialist",
+]
+
+__all__ += [
+    "ListReconstructionExecutionResult",
+    "ListReconstructionInput",
+    "ListReconstructionPageResult",
+    "ListReconstructionSpecialist",
+    "register_list_reconstruction_specialist",
 ]

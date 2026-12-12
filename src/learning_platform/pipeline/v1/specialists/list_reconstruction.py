@@ -11,8 +11,6 @@ from dataclasses import dataclass
 from typing import Any, Literal
 from uuid import UUID, uuid5
 
-from pydantic import BaseModel
-
 from learning_platform.models.v1.document import (
     CanonicalDocument,
     DocumentElement,
@@ -277,6 +275,8 @@ def _map_item(
 ) -> tuple[CapturedTextSpan, ...] | None:
     item_text_value = item.get("text")
     item_text = item_text_value if isinstance(item_text_value, str) else None
+    if item_text is None or not item_text.strip():
+        return None
     bbox = _item_bbox(item, page_number)
     selected: list[CapturedTextSpan] = []
     if bbox is not None:
@@ -595,15 +595,21 @@ class ListReconstructionSpecialist:
             raise ValueError(f"capture must contain exactly one page {page_number}")
         page: CapturedPage = page_matches[0]
         deferred_ids = set(text_flow.page_result.deferred_list_item_source_ids)
+        stage1_disposition_records = text_flow.page_result.source_dispositions
         stage1_dispositions = {
-            item.source_id: item for item in text_flow.page_result.source_dispositions
+            item.source_id: item for item in stage1_disposition_records
         }
-        if any(
-            source_id not in stage1_dispositions
-            or stage1_dispositions[source_id].disposition != "unresolved"
-            for source_id in deferred_ids
+        stage1_unresolved_ids = {
+            item.source_id for item in stage1_disposition_records
+            if item.disposition == "unresolved"
+        }
+        if (
+            len(stage1_dispositions) != len(stage1_disposition_records)
+            or stage1_unresolved_ids != deferred_ids
         ):
-            raise ValueError("Stage 1 did not preserve every deferred list span as unresolved")
+            raise ValueError(
+                "Stage 1 unresolved dispositions must exactly match its deferred list spans"
+            )
         page_spans = tuple(
             span for block in page.text_blocks for span in block.spans
         )
@@ -888,7 +894,7 @@ class ListReconstructionSpecialist:
             )
 
         # P4 – Stage 2: construct LIST/LIST_ITEM roots and children; no paragraph reclassification.
-        for group, _raw_items in valid_groups:
+        for group in valid_groups:
             item_source_ids = [
                 tuple(span.source_address.stable_id for span in item.spans)
                 for item in group.items

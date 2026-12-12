@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -402,7 +403,10 @@ def _layout_list_span_ids(
                     has_unmapped_item = True
                     continue
 
-                before_item = len(reserved)
+                # P4 – Stage 1: keep candidate ownership local until its full
+                # provider text is reconciled; a partial bbox hit is not a complete
+                # reservation for a wrapped list item.
+                item_reserved: set[str] = set()
                 item_bbox = _layout_list_item_bbox(item, chunk_record, page_number)
                 if item_bbox is not None:
                     tolerance = 1.0
@@ -417,7 +421,7 @@ def _layout_list_span_ids(
                             and x1 <= item_bbox[2] + tolerance
                             and y1 <= item_bbox[3] + tolerance
                         ):
-                            reserved.add(span.source_address.stable_id)
+                            item_reserved.add(span.source_address.stable_id)
                             position = span.source_address.native_position
                             if len(position) == 3:
                                 matched_line_keys.add((position[0], position[1]))
@@ -426,34 +430,70 @@ def _layout_list_span_ids(
                     for span in spans:
                         position = span.source_address.native_position
                         if len(position) == 3 and (position[0], position[1]) in matched_line_keys:
-                            reserved.add(span.source_address.stable_id)
+                            item_reserved.add(span.source_address.stable_id)
 
-                if len(reserved) == before_item:
-                    # Exact contiguous text matching is a fallback when provider
-                    # geometry is absent, rotated differently, or too tight.
-                    item_text = item.get("text")
-                    if isinstance(item_text, str) and item_text.strip():
-                        normalized_item = " ".join(item_text.split())
-                        ordered_spans = sorted(
-                            spans, key=lambda span: span.source_address.native_position
-                        )
-                        for start_index in range(len(ordered_spans)):
-                            candidate_spans: list[CapturedTextSpan] = []
-                            for candidate in ordered_spans[start_index:]:
-                                candidate_spans.append(candidate)
-                                candidate_text = " ".join(
-                                    " ".join(span.text for span in candidate_spans).split()
-                                )
-                                if candidate_text == normalized_item:
-                                    reserved.update(
-                                        span.source_address.stable_id
-                                        for span in candidate_spans
-                                    )
-                                    break
-                                if len(candidate_text) > len(normalized_item):
-                                    break
-                    if len(reserved) == before_item:
-                        has_unmapped_item = True
+                item_text = item.get("text")
+                if not isinstance(item_text, str) or not item_text.strip():
+                    has_unmapped_item = True
+                    continue
+                normalized_item = " ".join(item_text.split())
+
+                def matches_provider_text(source_ids: set[str]) -> bool:
+                    source_text = " ".join(
+                        " ".join(
+                            span.text for span in sorted(
+                                (span for span in spans
+                                 if span.source_address.stable_id in source_ids),
+                                key=lambda span: span.source_address.native_position,
+                            )
+                        ).split()
+                    )
+                    without_marker = re.sub(
+                        r"^\s*(?:[•‣◦▪▫⁃]|\d{1,3}[.)])\s*",
+                        "",
+                        source_text,
+                        count=1,
+                    )
+                    return source_text == normalized_item or without_marker == normalized_item
+
+                if not item_reserved or not matches_provider_text(item_reserved):
+                    # Exact contiguous text matching is also required when bbox
+                    # geometry captures only the first line of a wrapped item.
+                    ordered_spans = sorted(
+                        spans, key=lambda span: span.source_address.native_position
+                    )
+                    exact_candidates: list[set[str]] = []
+                    for start_index in range(len(ordered_spans)):
+                        candidate_spans: list[CapturedTextSpan] = []
+                        for candidate in ordered_spans[start_index:]:
+                            candidate_spans.append(candidate)
+                            candidate_text = " ".join(
+                                " ".join(span.text for span in candidate_spans).split()
+                            )
+                            without_marker = re.sub(
+                                r"^\s*(?:[•‣◦▪▫⁃]|\d{1,3}[.)])\s*",
+                                "",
+                                candidate_text,
+                                count=1,
+                            )
+                            if (
+                                candidate_text == normalized_item
+                                or without_marker == normalized_item
+                            ):
+                                exact_candidates.append({
+                                    span.source_address.stable_id for span in candidate_spans
+                                })
+                                break
+                            if len(candidate_text) > len(normalized_item) + 8:
+                                break
+                    item_reserved = (
+                        exact_candidates[0] if len(exact_candidates) == 1 else set()
+                    )
+
+                if item_reserved and matches_provider_text(item_reserved):
+                    reserved.update(item_reserved)
+                else:
+                    has_unmapped_item = True
 
         # PyMuPDF can report a list type while omitting usable item details. Do
         # not turn the affected text into a paragraph by default; defer the page

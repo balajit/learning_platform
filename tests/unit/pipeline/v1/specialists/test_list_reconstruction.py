@@ -41,6 +41,7 @@ from learning_platform.pipeline.v1.specialists.list_reconstruction import (
 from learning_platform.pipeline.v1.specialists.text_flow import (
     TextFlowInput,
     TextFlowSpecialist,
+    _layout_list_span_ids,
 )
 
 def _limits() -> ProcessingLimits:
@@ -215,6 +216,43 @@ def test_separate_marker_span_is_reconciled_without_splitting_source_identity() 
     assert mapped == (marker, content)
     assert mapped[0].source_address.stable_id == "span-0-0-0"
     assert mapped[1].source_address.stable_id == "span-1-0-0"
+
+
+def test_stage2_rejects_bbox_only_mapping_without_provider_item_text() -> None:
+    span = _span(0, 0, 0, "1. First item", (20.0, 20.0, 90.0, 30.0))
+    assert _map_item(
+        {"page": 1, "bbox": [20.0, 20.0, 95.0, 35.0]},
+        {"page_start": 1, "page_end": 1},
+        1,
+        (span,),
+        {span.source_address.stable_id},
+    ) is None
+
+
+def test_stage1_reserves_all_wrapped_spans_when_bbox_only_covers_first_line() -> None:
+    first = _span(0, 0, 0, "1. First line", (20.0, 20.0, 100.0, 30.0))
+    continuation = _span(0, 1, 0, "continued item", (35.0, 36.0, 110.0, 46.0))
+    reserved = _layout_list_span_ids(
+        [{
+            "page_start": 1,
+            "page_end": 1,
+            "types": ["list"],
+            "lists": [{
+                "items": [{
+                    "text": "1. First line continued item",
+                    "page": 1,
+                    "bbox": [20.0, 20.0, 105.0, 32.0],
+                }],
+            }],
+        }],
+        1,
+        (first, continuation),
+    )
+    assert reserved == {
+        first.source_address.stable_id,
+        continuation.source_address.stable_id,
+    }
+
 
 def test_embedded_marker_and_decimal_sequence_rules_are_conservative() -> None:
     assert _marker_info("1. First item") == ("1.", "numbered", 1)
