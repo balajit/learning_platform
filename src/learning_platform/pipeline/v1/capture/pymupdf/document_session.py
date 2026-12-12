@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -66,17 +67,17 @@ def _capture_layout_lists(
                 "provider_chunk_id": str(chunk.get("id") or ""),
                 "page_start": metadata.get("page_start"),
                 "page_end": metadata.get("page_end"),
-                "bboxes": _json_safe(metadata.get("bboxes", [])),
+                "bboxes": metadata.get("bboxes", []),
                 "types": types,
-                "element_ids": _json_safe(metadata.get("element_ids", [])),
-                "lists": _json_safe(raw_lists),
+                "element_ids": metadata.get("element_ids", []),
+                "lists": list(raw_lists),
             })
 
         diagnostics_value = getattr(chunked_document, "diagnostics", {})
         diagnostics = (
-            _json_safe(diagnostics_value)
+            dict(diagnostics_value)
             if isinstance(diagnostics_value, Mapping)
-            else {"value": _json_safe(diagnostics_value)}
+            else {"value": str(diagnostics_value)}
         )
         if malformed or (has_list_type and not has_list_groups):
             outcome = CapturedFacetOutcome(
