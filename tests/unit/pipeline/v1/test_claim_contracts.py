@@ -1393,7 +1393,7 @@ def test_source_scoped_review_crop_fails_closed_without_a_physical_page() -> Non
         page_number=1,
     )
 
-    with pytest.raises(ValueError, match="unique known physical page"):
+    with pytest.raises(ValueError, match="one known physical page"):
         build_claim_review_packet(
             archive,
             source_index,
