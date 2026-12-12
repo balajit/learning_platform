@@ -333,8 +333,8 @@ This completion discipline does not expand implementation authority.
 The user's authorization remains the controlling boundary.
 
 ### ChatGPT commit rule
-Only ChatGPT is approved to commit to docs/chatgpt without prior approval.  
-on feat/dev_canonical_model_impl_p1 chatGPT is approved to commit
+OpenAI ChatGPT (GPT-6) is approved to commit to docs/chatgpt without prior approval.  
+on feat/dev_canonical_model_impl_p<n> eg feat/dev_canonical_model_impl_p4 ChatGPT is approved to commit
 
 ### Commit approval rule
 
