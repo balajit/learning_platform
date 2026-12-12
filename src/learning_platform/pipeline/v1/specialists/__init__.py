@@ -8,6 +8,13 @@ from learning_platform.pipeline.v1.specialists.contracts import (
     SpecialistStatus,
     TransformationRecord,
 )
+from learning_platform.pipeline.v1.specialists.list_reconstruction import (
+    ListReconstructionExecutionResult,
+    ListReconstructionInput,
+    ListReconstructionPageResult,
+    ListReconstructionSpecialist,
+    register_list_reconstruction_specialist,
+)
 from learning_platform.pipeline.v1.specialists.registry import (
     SpecialistDescriptor,
     SpecialistProbe,
@@ -20,13 +27,6 @@ from learning_platform.pipeline.v1.specialists.text_flow import (
     TextFlowPageResult,
     TextFlowSpecialist,
     register_text_flow_specialist,
-)
-from learning_platform.pipeline.v1.specialists.list_reconstruction import (
-    ListReconstructionExecutionResult,
-    ListReconstructionInput,
-    ListReconstructionPageResult,
-    ListReconstructionSpecialist,
-    register_list_reconstruction_specialist,
 )
 
 __all__ = [

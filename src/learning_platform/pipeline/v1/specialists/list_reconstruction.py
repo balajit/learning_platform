@@ -118,7 +118,7 @@ def _marker_source_range(span: CapturedTextSpan, marker: str | None) -> tuple[in
 
 
 def _item_text_projections(
-    item: "_MappedItem",
+    item: _MappedItem,
 ) -> tuple[tuple[CapturedTextSpan, int, int, str], ...] | None:
     """Return content-only projections; marker ranges remain owned by LIST_ITEM."""
     marker_found = item.marker is None
@@ -830,12 +830,12 @@ class ListReconstructionSpecialist:
                 for item in mapped_items for span in item.spans
             ]
             if mapped_source_ids:
-                all_source_ids = set(mapped_source_ids)
+                mapped_group_source_ids = set(mapped_source_ids)
                 all_group_index = len(group_source_sets)
-                group_source_sets.append(all_source_ids)
+                group_source_sets.append(mapped_group_source_ids)
             else:
                 continue
-            if not item_valid or len(mapped_source_ids) != len(all_source_ids):
+            if not item_valid or len(mapped_source_ids) != len(mapped_group_source_ids):
                 continue
             if _has_nested_or_irregular_structure(raw_items, page_number):
                 unsupported_hierarchy = True
@@ -945,15 +945,17 @@ class ListReconstructionSpecialist:
         ) -> tuple[EvidenceCorrelationGroup, ...]:
             grouped: dict[tuple[str, str], list[str]] = {}
             for reference in references:
-                key = (reference.independence_group_id, (
-                    "same_layout_analysis" if reference.independence_group_id == layout_group_id
+                basis = (
+                    "same_source_observation"
+                    if reference.independence_group_id == layout_group_id
                     else "same_text_page"
-                ))
+                )
+                key = (reference.independence_group_id, basis)
                 grouped.setdefault(key, []).append(reference.reference_id)
             return tuple(
                 EvidenceCorrelationGroup(
                     group_id=group_id,
-                    basis=basis,  # type: ignore[arg-type]
+                    basis=basis,
                     evidence_reference_ids=tuple(reference_ids),
                 )
                 for (group_id, basis), reference_ids in sorted(grouped.items())

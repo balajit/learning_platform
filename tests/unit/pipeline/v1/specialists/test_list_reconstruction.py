@@ -32,13 +32,13 @@ from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import Captu
 from learning_platform.pipeline.v1.specialists.list_reconstruction import (
     ListReconstructionInput,
     ListReconstructionSpecialist,
+    _captured_source_text,
     _classify_group,
     _has_nested_or_irregular_structure,
-    _map_item,
-    _marker_info,
-    _MappedItem,
-    _captured_source_text,
     _item_text_projections,
+    _map_item,
+    _MappedItem,
+    _marker_info,
     _marker_info_for_spans,
     _spans_match_provider_text,
     _validate_group_source_order,
@@ -47,8 +47,11 @@ from learning_platform.pipeline.v1.specialists.text_flow import (
     TextFlowInput,
     TextFlowSpecialist,
     _layout_list_span_ids,
+)
+from learning_platform.pipeline.v1.specialists.text_flow import (
     _captured_source_text as _text_flow_captured_source_text,
 )
+
 
 def _limits() -> ProcessingLimits:
     return ProcessingLimits(
@@ -401,6 +404,14 @@ def test_stage2_reconstructs_numbered_list_directly_and_preserves_archive_lineag
         "list_item_membership",
         "list_marker_interpretation",
     }
+    correlation_bases = {
+        group.basis
+        for claim in result.claim_set.claims
+        for group in claim.evidence_correlation_groups
+    }
+    assert "same_source_observation" in correlation_bases
+    assert "same_text_page" in correlation_bases
+    assert "same_layout_analysis" not in correlation_bases
     evidence_index = build_claim_evidence_index(archive, source_index, result.claim_set)
     assert evidence_index == result.claim_evidence_index
     evidence_index.verify_binding(archive, source_index)
@@ -542,18 +553,12 @@ def test_wrapped_item_projects_multiple_original_spans_under_one_list_item(
         )
 
     first_bounds = lines[0]["bbox"]
-    continuation_bounds = lines[1]["bbox"]
     second_bounds = lines[2]["bbox"]
     item_override = [
         {
             "text": f"{line_text(lines[0])} {line_text(lines[1])}",
             "page": 1,
-            "bbox": [
-                min(first_bounds[0], continuation_bounds[0]),
-                min(first_bounds[1], continuation_bounds[1]),
-                max(first_bounds[2], continuation_bounds[2]),
-                max(first_bounds[3], continuation_bounds[3]),
-            ],
+            "bbox": list(first_bounds),
         },
         {
             "text": line_text(lines[2]),
@@ -563,6 +568,23 @@ def test_wrapped_item_projects_multiple_original_spans_under_one_list_item(
     ]
     archive, capture, source_index, baseline, mapping, text_flow = _capture_pipeline(
         source_path, monkeypatch, tmp_path, item_override=item_override
+    )
+    page_spans = tuple(
+        span for block in capture.pages[0].text_blocks for span in block.spans
+    )
+    expected_source_ids = {span.source_address.stable_id for span in page_spans}
+    assert set(text_flow.page_result.deferred_list_item_source_ids) == expected_source_ids
+    stage1_dispositions = [
+        item for item in text_flow.page_result.source_dispositions
+        if item.source_id in expected_source_ids
+    ]
+    assert len(stage1_dispositions) == len(expected_source_ids)
+    assert {item.source_id for item in stage1_dispositions} == expected_source_ids
+    assert all(item.disposition == "unresolved" for item in stage1_dispositions)
+    assert not any(
+        node.type in {ElementType.PARAGRAPH, ElementType.TEXT_SEGMENT}
+        and any(address.stable_id in expected_source_ids for address in node.source_addresses)
+        for node in text_flow.working_document.nodes
     )
     result = ListReconstructionSpecialist().run(ListReconstructionInput(
         archive=archive,
@@ -583,18 +605,36 @@ def test_wrapped_item_projects_multiple_original_spans_under_one_list_item(
         if element.type == ElementType.LIST_ITEM
     ]
     assert len(list_items) == 2
+    stage2_dispositions = result.page_result.source_dispositions
+    assert len(stage2_dispositions) == len(expected_source_ids)
+    assert {item.source_id for item in stage2_dispositions} == expected_source_ids
+    assert all(item.disposition == "represented" for item in stage2_dispositions)
     first_item = next(
         element for element in list_items if element.id == list_node.child_ids[0]
     )
+    assert first_item.payload.marker == "1."
     assert len(first_item.child_ids) == 2
     first_item_segments = [
         next(element for element in result.working_document.nodes if element.id == child_id)
         for child_id in first_item.child_ids
     ]
+    first_line_span = next(span for span in page_spans if span.text == line_text(lines[0]))
+    continuation_span = next(span for span in page_spans if span.text == line_text(lines[1]))
     assert [segment.payload.text for segment in first_item_segments] == [
-        line_text(lines[0]),
+        line_text(lines[0])[len(first_item.payload.marker):],
         line_text(lines[1]),
     ]
+    assert [segment.source_addresses[0].stable_id for segment in first_item_segments] == [
+        first_line_span.source_address.stable_id,
+        continuation_span.source_address.stable_id,
+    ]
+    assert first_item.metadata["marker_source_ranges"] == [{
+        "source_id": first_line_span.source_address.stable_id,
+        "start": 0,
+        "end": len(first_item.payload.marker),
+    }]
+    assert first_line_span.text == line_text(lines[0])
+    assert continuation_span.text == line_text(lines[1])
 
 def test_list_root_is_inserted_into_existing_page_source_order_without_replacing_paragraphs(
     monkeypatch, tmp_path
