@@ -8,7 +8,7 @@ Approved implementation scope for the next P4 specialist. This document is a des
 |---|---|
 | Repository | `balajit/learning_platform` |
 | Branch baseline | `feat/dev_canonical_model_impl_p4` |
-| Baseline commit | `a9322c05838bdf3671865c2172eff887025f443a` (Stage 1 qualification record) |
+| Baseline commit | `781c8b8aa47f81d0374ac40a94197ffab624d587` (P1/P2 layout-list capture and indexing extension; Stage 1 qualification remains at its exact earlier commit) |
 | Dependency | Stage 1 `text_flow` v1.0 |
 | Specialist | `list_reconstruction` v1.0 (proposed identifier) |
 | CI policy | No per-stage CI gate; final CI qualification is performed once at the end of P4. Stage-local behavioral tests remain required. |

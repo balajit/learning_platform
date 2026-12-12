@@ -1,6 +1,6 @@
 # Pipeline V1 P4 — Staged Specialist Implementation Plan
 
-> **Status:** Approved execution plan. The owner approved per-specialist implementation → behavioral qualification → integration on 2026-12-12. This document decomposes Part 20 into independently deliverable specializations and records capture-contract gates discovered during source inspection. Approval does not authorize changes to P1 capture, the legacy pipeline, or unrelated production code.
+> **Status:** Approved execution plan. The owner approved per-specialist implementation → behavioral qualification → integration on 2026-12-12. This document decomposes Part 20 into independently deliverable specializations and records capture-contract gates discovered during source inspection. The original approval did not authorize P1 capture changes; the owner subsequently authorized the narrow P1/P2 layout-list metadata extension recorded in §4.6 on 2026-12-12. This does not authorize unrelated P1 changes, legacy-pipeline changes, or unrelated production code.
 >
 > **Repository:** `balajit/learning_platform`  
 > **Branch:** `feat/dev_canonical_model_impl_p4`  
@@ -31,6 +31,8 @@ Each specialization is implemented and behaviorally tested in isolation before i
 The plan deliberately does not create a generic terminal-accounting engine. Each specialization defines its own terminal unit and cardinality policy. Share a primitive only after two real family contracts prove that the semantics are identical.
 
 ## 2. Repository state verified at the planning baseline
+
+**Subsequent owner-authorized capture extension:** P1 now captures PyMuPDF layout-list metadata under profile version 2, and P2 indexes/reverse-resolves the document-scoped `layout_lists` collection. See §4.6 and the P1/P2 phase records. This is a narrow prerequisite for Stage 2, not a transfer of semantic list reconstruction into P1/P2.
 
 ### 2.1 Existing V1 foundation
 
