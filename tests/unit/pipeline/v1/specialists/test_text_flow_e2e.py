@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pymupdf
 
 from learning_platform.models.v1.document import CanonicalDocument, ElementType
@@ -236,3 +238,60 @@ def test_real_p1_archive_resolves_through_p2_p3_and_p4_into_reloadable_b(tmp_pat
     assert reloaded_evidence_index == evidence_index
     reloaded_evidence_index.verify_binding(archive, source_index)
     assert sealed_a.load_document().nodes != reloaded_b.nodes
+
+
+def test_real_textbook_fixture_survives_the_same_archive_backed_text_flow(tmp_path) -> None:
+    # This is a real one-page physics textbook extract, not a generated geometry
+    # fixture. It supplements the controlled PDF above with natural typography,
+    # native block fragmentation, and source-specific text spans.
+    source_path = (
+        Path(__file__).resolve().parents[5]
+        / "tests" / "unit" / "fixtures" / "pdfs" / "ap_p0075.pdf"
+    )
+    assert source_path.is_file()
+    limits = _limits()
+    admitted = admit_source(
+        source_path,
+        staging_directory=tmp_path / "admitted-source",
+        limits=limits,
+    )
+    capture_run = capture_pdf_to_archive(
+        admitted,
+        profile=create_pymupdf_capture_profile(limits),
+        archive_directory=tmp_path / "capture-archive",
+    )
+    archive = load_capture_archive(capture_run.archive_path)
+    capture = ArchiveToMapperAdapter().to_mapper_input(archive)
+    source_index = build_source_observation_index(archive)
+    reconciliation = reconcile_source_observation_index(archive, source_index)
+    mapping = CanonicalDocumentMould().create_pipeline_document(capture)
+    baseline = CanonicalDocumentMould().create_sealed_baseline(capture)
+
+    result = TextFlowSpecialist().run(TextFlowInput(
+        archive=archive,
+        source_index=source_index,
+        baseline=baseline,
+        mapping_report=mapping.mapping_report,
+        capture=capture,
+        working_document=mapping.document,
+        page_number=1,
+    ))
+
+    source_spans = [
+        span for block in capture.pages[0].text_blocks for span in block.spans
+    ]
+    expected_text = [span.text for span in source_spans if span.text]
+    actual_text = [
+        item.payload.text for item in result.working_document.nodes
+        if item.type == ElementType.TEXT_SEGMENT
+    ]
+    assert expected_text
+    assert actual_text == expected_text
+    assert len(result.page_result.source_dispositions) == len(source_spans)
+    assert result.page_result.inventory_reconciliation == reconciliation
+    assert result.claim_evidence_index.archive_id == archive.archive_id
+    result.claim_evidence_index.verify_binding(archive, source_index)
+    reloaded = CanonicalDocument.model_validate_json(
+        result.working_document.model_dump_json()
+    )
+    assert reloaded == result.working_document
