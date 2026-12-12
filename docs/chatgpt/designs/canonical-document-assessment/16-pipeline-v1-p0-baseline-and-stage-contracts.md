@@ -11,7 +11,7 @@
 
 ## Development-phase clean-design rule
 
-P0/Pipeline V1 design and implementation must apply [Canonical Document Contract v1 §0.5](../canonical-document-contract-v1.md). There is no production V1 archive/snapshot data to migrate. Do not keep superseded V1 internals working through compatibility wrappers or parallel paths. When a stage contract changes, update its producer, consumers, tests, fixtures, and documentation together, and remove obsolete code. Preserve source identity and evidence invariants; do not preserve obsolete implementation behavior. Real external consumer compatibility, if required later, belongs to a separately authorized integration phase.
+P0/Pipeline V1 design and implementation must apply [Canonical Document Contract v1 §0.5](../canonical-document-contract-v1.md). There is no production V1 archive/snapshot data to migrate. Do not keep superseded V1 internals working through compatibility wrappers or parallel paths. When a stage contract changes, update its producer, consumers, tests, fixtures, and documentation together, and remove obsolete code. Real external consumer compatibility, if required later, belongs to a separately authorized integration phase.
 
 ## 1. Objective
 
