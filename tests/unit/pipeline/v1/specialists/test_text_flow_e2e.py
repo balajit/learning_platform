@@ -10,6 +10,12 @@ from learning_platform.models.v1.document import CanonicalDocument, ElementType
 from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
 from learning_platform.pipeline.v1.capture.archive import load_capture_archive
 from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
+from learning_platform.pipeline.v1.capture.contracts import CaptureProfile
+from learning_platform.pipeline.v1.capture.pymupdf.document_session import (
+    IsolatedDocumentCapture,
+    PyMuPDFDocumentSession,
+)
+from learning_platform.pipeline.v1.admission.source_admission import AdmittedSource
 from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
 from learning_platform.pipeline.v1.contracts.claim_contracts import (
     ClaimObjectValue,
@@ -281,7 +287,11 @@ def test_real_textbook_fixture_survives_the_same_archive_backed_text_flow(tmp_pa
     source_spans = [
         span for block in capture.pages[0].text_blocks for span in block.spans
     ]
-    expected_text = [span.text for span in source_spans if span.text]
+    deferred_ids = set(result.page_result.deferred_list_item_source_ids)
+    expected_text = [
+        span.text for span in source_spans
+        if span.text and span.source_address.stable_id not in deferred_ids
+    ]
     actual_text = [
         item.payload.text for item in result.working_document.nodes
         if item.type == ElementType.TEXT_SEGMENT
@@ -290,9 +300,133 @@ def test_real_textbook_fixture_survives_the_same_archive_backed_text_flow(tmp_pa
     assert actual_text == expected_text
     assert len(result.page_result.source_dispositions) == len(source_spans)
     assert result.page_result.inventory_reconciliation == reconciliation
+    assert {
+        item.source_id for item in result.page_result.source_dispositions
+        if item.disposition == "unresolved"
+    } == deferred_ids
     assert result.claim_evidence_index.archive_id == archive.archive_id
     result.claim_evidence_index.verify_binding(archive, source_index)
     reloaded = CanonicalDocument.model_validate_json(
         result.working_document.model_dump_json()
     )
     assert reloaded == result.working_document
+
+
+class _ListMetadataChunkedDocument:
+    diagnostics = {"chunk_count": 1, "page_count": 1}
+
+    def __init__(self, bbox: list[float]) -> None:
+        self._bbox = bbox
+
+    def to_dicts(self, *, include_tagged: bool = True) -> list[dict]:
+        assert include_tagged is False
+        return [{
+            "id": "c0",
+            "metadata": {
+                "page_start": 1,
+                "page_end": 1,
+                "types": ["list"],
+                "element_ids": ["p1.b0"],
+                "bboxes": [[1, *self._bbox]],
+                "lists": [{
+                    "items": [{
+                        "text": "1. A list item",
+                        "page": 1,
+                        "bbox": self._bbox,
+                    }],
+                    "bboxes": [[1, *self._bbox]],
+                }],
+            },
+        }]
+
+
+def test_provider_list_metadata_prevents_intermediate_paragraph_creation(
+    monkeypatch, tmp_path
+) -> None:
+    source_path = tmp_path / "provider-list.pdf"
+    document = pymupdf.open()
+    page = document.new_page(width=300, height=200)
+    page.insert_text((40, 60), "1. A list item", fontsize=12)
+    document.save(source_path)
+    document.close()
+
+    with pymupdf.open(source_path) as captured:
+        rawdict = captured[0].get_text("rawdict")
+    text_block = next(block for block in rawdict["blocks"] if block.get("type") == 0)
+    item_bbox = list(text_block["lines"][0]["bbox"])
+
+    monkeypatch.setattr(
+        pymupdf.Document,
+        "to_chunks",
+        lambda _document: _ListMetadataChunkedDocument(item_bbox),
+        raising=False,
+    )
+    limits = _limits()
+    admitted = admit_source(
+        source_path,
+        staging_directory=tmp_path / "admitted-source",
+        limits=limits,
+    )
+
+    def capture_document_in_process(
+        source: AdmittedSource,
+        profile: CaptureProfile,
+        *,
+        max_result_bytes: int | None = None,
+    ) -> IsolatedDocumentCapture:
+        with PyMuPDFDocumentSession(source, profile) as session:
+            observations, native_objects, facets = session.capture_document_facts()
+            return IsolatedDocumentCapture(
+                page_count=session.page_count,
+                document_id=session.document_id,
+                source_name=session.source_name,
+                observations=observations,
+                native_objects=native_objects,
+                facets=facets,
+            )
+
+    monkeypatch.setattr(
+        "learning_platform.pipeline.v1.capture.coordinator.capture_document_isolated",
+        capture_document_in_process,
+    )
+    archive_run = capture_pdf_to_archive(
+        admitted,
+        profile=create_pymupdf_capture_profile(limits),
+        archive_directory=tmp_path / "capture-archive",
+    )
+    archive = load_capture_archive(archive_run.archive_path)
+    capture = ArchiveToMapperAdapter().to_mapper_input(archive)
+    source_index = build_source_observation_index(archive)
+    mapping = CanonicalDocumentMould().create_pipeline_document(capture)
+    baseline = CanonicalDocumentMould().create_sealed_baseline(capture)
+    source_spans = [
+        span for block in capture.pages[0].text_blocks for span in block.spans
+    ]
+
+    result = TextFlowSpecialist().run(TextFlowInput(
+        archive=archive,
+        source_index=source_index,
+        baseline=baseline,
+        mapping_report=mapping.mapping_report,
+        capture=capture,
+        working_document=mapping.document,
+        page_number=1,
+    ))
+
+    assert result.page_result.status == "partial"
+    assert result.page_result.deferred_list_item_source_ids == tuple(
+        sorted(span.source_address.stable_id for span in source_spans)
+    )
+    assert all(item.disposition == "unresolved" for item in result.page_result.source_dispositions)
+    assert not any(item.type == ElementType.PARAGRAPH for item in result.working_document.nodes)
+    assert not any(item.type == ElementType.TEXT_SEGMENT for item in result.working_document.nodes)
+    inventory = next(
+        item for item in result.working_document.page_element_inventory
+        if item.page_number == 1
+    )
+    deferred_inventory = [
+        item for item in inventory.elements
+        if item.source_id in result.page_result.deferred_list_item_source_ids
+    ]
+    assert deferred_inventory
+    assert all(item.status != "consumed" for item in deferred_inventory)

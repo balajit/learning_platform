@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import hashlib
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from statistics import median
 from typing import Any, Literal
@@ -102,6 +102,7 @@ class TextFlowPageResult(PageSpecialistResult):
     """Text-specialist result with line/paragraph candidate diagnostics."""
 
     line_groups: tuple[TextLineGroup, ...] = ()
+    deferred_list_item_source_ids: tuple[str, ...] = ()
     inventory_reconciliation: InventoryReconciliationResult
 
 
@@ -255,9 +256,15 @@ def compose_text_lines(block: CapturedTextBlock) -> tuple[TextLineGroup, ...]:
             decisions_by_group.append([])
             continue
         previous_record = groups[-1][-1]
-        join, reason = _can_join_lines(
-            previous_record[2], record[2], previous_record[3], record[3]
-        )
+        if record[0] != previous_record[0] + 1:
+            join, reason = (
+                False,
+                "one or more intervening native lines are owned by another specialist",
+            )
+        else:
+            join, reason = _can_join_lines(
+                previous_record[2], record[2], previous_record[3], record[3]
+            )
         decision = TextLineBoundaryDecision(
             previous_block_source_id=block.source_address.stable_id,
             current_block_source_id=block.source_address.stable_id,
@@ -297,11 +304,108 @@ def compose_text_lines(block: CapturedTextBlock) -> tuple[TextLineGroup, ...]:
     return tuple(results)
 
 
+def _layout_list_item_bbox(
+    item: Mapping[str, Any], chunk_record: Mapping[str, Any], page_number: int
+) -> tuple[float, float, float, float] | None:
+    raw_bbox = item.get("bbox")
+    if not isinstance(raw_bbox, Sequence) or isinstance(raw_bbox, (str, bytes)):
+        return None
+    if len(raw_bbox) == 5:
+        bbox_page = raw_bbox[0]
+        raw_bbox = raw_bbox[1:]
+    elif len(raw_bbox) == 4:
+        bbox_page = None
+    else:
+        return None
+
+    item_page = item.get("page", item.get("page_number", bbox_page))
+    if item_page is None:
+        page_start = chunk_record.get("page_start")
+        page_end = chunk_record.get("page_end")
+        item_page = page_start if page_start == page_end else None
+    if type(item_page) is not int or item_page != page_number:
+        return None
+
+    try:
+        bounds = tuple(float(value) for value in raw_bbox)
+    except (TypeError, ValueError):
+        return None
+    if len(bounds) != 4 or not all(value == value and abs(value) != float("inf") for value in bounds):
+        return None
+    x0, y0, x1, y1 = bounds
+    if x1 < x0 or y1 < y0:
+        return None
+    return (x0, y0, x1, y1)
+
+
+def _layout_list_span_ids(
+    layout_records: Sequence[Mapping[str, Any]],
+    page_number: int,
+    spans: Sequence[CapturedTextSpan],
+) -> set[str]:
+    """Reserve RAWDICT spans inside provider list-item boxes for direct Stage 2 projection.
+
+    The provider item bbox is a conservative ownership hint here, not a final
+    source-text match. Stage 2 must still reconcile item text and geometry to
+    the exact original spans before creating LIST_ITEM nodes.
+    """
+    reserved: set[str] = set()
+    for chunk_record in layout_records:
+        raw_groups = chunk_record.get("lists", [])
+        if not isinstance(raw_groups, Sequence) or isinstance(raw_groups, (str, bytes)):
+            continue
+        for group in raw_groups:
+            if not isinstance(group, Mapping):
+                continue
+            raw_items = group.get("items", [])
+            if not isinstance(raw_items, Sequence) or isinstance(raw_items, (str, bytes)):
+                continue
+            for item in raw_items:
+                if not isinstance(item, Mapping):
+                    continue
+                item_bbox = _layout_list_item_bbox(item, chunk_record, page_number)
+                if item_bbox is None:
+                    continue
+                tolerance = 1.0
+                for span in spans:
+                    if span.bounds is None:
+                        continue
+                    x0, y0, x1, y1 = span.bounds
+                    if (
+                        x0 >= item_bbox[0] - tolerance
+                        and y0 >= item_bbox[1] - tolerance
+                        and x1 <= item_bbox[2] + tolerance
+                        and y1 <= item_bbox[3] + tolerance
+                    ):
+                        reserved.add(span.source_address.stable_id)
+    return reserved
+
+
+def _resolved_layout_list_records(
+    source_index: SourceObservationIndex,
+    resolved: Mapping[tuple[str, ...], tuple[Any, ...]],
+) -> tuple[Mapping[str, Any], ...]:
+    entries = [
+        item for item in source_index.entries
+        if item.reference_kind == "facet_collection" and item.facet_name == "layout_lists"
+    ]
+    if not entries:
+        return ()
+    if len(entries) != 1:
+        raise ValueError("P2 must contain one document-scoped layout_lists collection")
+    values = resolved.get(entries[0].identity_key)
+    if values is None or len(values) != 1 or not isinstance(values[0], list):
+        raise ValueError("P2 layout_lists collection did not resolve to one archived list")
+    if not all(isinstance(item, Mapping) for item in values[0]):
+        raise ValueError("P1 layout_lists collection contains a non-mapping chunk record")
+    return tuple(values[0])
+
+
 class TextFlowSpecialist:
     """First P4 specialist: exact span preservation plus conservative page-local flow."""
 
     specialist_id = "text_flow"
-    version = "1.0"
+    version = "1.1"
 
     def probe(
         self, source_index: SourceObservationIndex, page_number: int
@@ -370,6 +474,12 @@ class TextFlowSpecialist:
         page = page_matches[0]
         resolver = SourceObservationResolver()
         resolved = resolver.resolve_entries(archive, inputs.source_index)
+        layout_list_records = _resolved_layout_list_records(inputs.source_index, resolved)
+        deferred_list_item_source_ids = _layout_list_span_ids(
+            layout_list_records,
+            inputs.page_number,
+            tuple(span for block in page.text_blocks for span in block.spans),
+        )
         reconciliation = reconcile_source_observation_index(archive, inputs.source_index)
         mapping_by_source = {
             item.source_reference_id: item for item in inputs.mapping_report.observations
@@ -426,7 +536,24 @@ class TextFlowSpecialist:
                 if baseline_mapping is None or baseline_mapping.disposition != expected_baseline_disposition:
                     raise ValueError("baseline mapping report does not account for the captured text span")
                 span_records.append(resolved_span)
-            groups = compose_text_lines(resolved_block)
+            for span in span_records:
+                if span.source_address.stable_id in deferred_list_item_source_ids:
+                    dispositions.append(SourceDisposition(
+                        source_id=span.source_address.stable_id,
+                        source_kind="text_span",
+                        disposition="unresolved",
+                        reason=(
+                            "P1 PyMuPDF layout-list metadata places this span in a list-item "
+                            "bbox; reserve it for direct P4 Stage 2 LIST_ITEM projection"
+                        ),
+                    ))
+            flow_block = resolved_block.model_copy(update={
+                "spans": [
+                    span for span in span_records
+                    if span.source_address.stable_id not in deferred_list_item_source_ids
+                ],
+            })
+            groups = compose_text_lines(flow_block)
             line_groups.extend(groups)
             boundary_decisions.extend(
                 decision for group in groups for decision in group.boundary_decisions
@@ -548,6 +675,16 @@ class TextFlowSpecialist:
 
         if expected_span_ids != declared_span_ids:
             raise ValueError("typed text blocks do not expose every declared text-span source unit")
+        if deferred_list_item_source_ids:
+            findings.append(SpecialistFinding(
+                code="TEXT_SPANS_RESERVED_FOR_LIST_SPECIALIST",
+                severity="info",
+                message=(
+                    "P1 layout-list metadata reserved source spans for direct Stage 2 "
+                    "LIST_ITEM construction; no paragraph candidate was created for them."
+                ),
+                source_ids=tuple(sorted(deferred_list_item_source_ids)),
+            ))
 
         for previous_edge, current_edge in zip(block_edges, block_edges[1:]):
             previous_block_id, _first_prev, _first_prev_ids, last_prev, last_prev_ids = previous_edge
@@ -681,7 +818,7 @@ class TextFlowSpecialist:
         actual_span_ids = {item.source_id for item in dispositions}
         if actual_span_ids != expected_span_ids or len(dispositions) != len(expected_span_ids):
             raise ValueError("text specialist did not emit exactly one disposition per captured span")
-        if page.text_blocks and not paragraph_ids:
+        if page.text_blocks and not paragraph_ids and not deferred_list_item_source_ids:
             findings.append(SpecialistFinding(
                 code="TEXT_NO_NONEMPTY_SPANS", severity="info",
                 message="Text blocks were captured but contained no non-empty text spans.",
@@ -710,10 +847,12 @@ class TextFlowSpecialist:
         claim_evidence_index.verify_binding(archive, inputs.source_index)
         page_result = TextFlowPageResult(
             specialist_id=self.specialist_id, specialist_version=self.version,
-            page_number=inputs.page_number, status="completed",
+            page_number=inputs.page_number,
+            status="partial" if deferred_list_item_source_ids else "completed",
             source_dispositions=tuple(sorted(dispositions, key=lambda item: item.source_id)),
             transformations=tuple(transformations), findings=tuple(findings),
             output_element_ids=tuple(output_ids), line_groups=tuple(line_groups),
+            deferred_list_item_source_ids=tuple(sorted(deferred_list_item_source_ids)),
             inventory_reconciliation=reconciliation,
         )
         return TextFlowExecutionResult(
@@ -733,6 +872,6 @@ def register_text_flow_specialist(registry: SpecialistRegistry) -> TextFlowSpeci
         execute=specialist.run,
         version=specialist.version,
         source_element_types=("text_span",),
-        facet_names=("text", "rawdict", "text_page"),
+        facet_names=("text", "rawdict", "text_page", "layout_lists"),
     ))
     return specialist
