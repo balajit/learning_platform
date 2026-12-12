@@ -24,7 +24,7 @@ The current canonical model already declares:
 
 P1 profile version 2 now captures PyMuPDF `Document.to_chunks()` list metadata in the document-scoped `layout_lists` facet. P2 indexes and reverse-resolves that collection. The metadata includes layout-derived list groups/items with text, page and bbox; it is evidence, not proof of native/tagged list semantics. Provider chunk IDs are positional trace only and are never used as identity.
 
-The existing Stage 1 implementation emits paragraph-candidate roots and text-segment children for text spans. Its currently qualified scope predates list metadata capture. Before Stage 2 integration, Stage 1 must be amended so spans confidently mapped to provider list items are not emitted as paragraph candidates and remain available for Stage 2. The existing `CanonicalDocumentBuilder` supports adding roots/children and marking source inventory entries consumed; Stage 2 must add only the minimal graph operation actually required by the chosen direct projection path, not assume paragraph wrapping is the default.
+The existing Stage 1 implementation emits paragraph-candidate roots and text-segment children for text spans. Its currently qualified scope predates list metadata capture. Before Stage 2 integration, Stage 1 must be amended so spans confidently mapped to provider list items are not emitted as paragraph candidates and remain available for Stage 2. The existing `CanonicalDocumentBuilder` supports adding roots/children and marking source inventory entries consumed. The primary direct projection can use those existing operations; it does not require root-to-child reparenting. A narrow reparent operation is a separate, conditional requirement only if the metadata-absent fallback is later implemented.
 
 ## 2. Non-negotiable identity invariant
 
@@ -62,7 +62,8 @@ The specialist must not construct a second CanonicalDocument. It operates on the
 ## 4. Source ownership and marker treatment
 
 - The terminal source unit is the captured text span, consistent with the Stage 1/P4 accounting model. PyMuPDF list item metadata is a document-scoped P1/P2 evidence collection, not a replacement source identity.
-- Every text span receives exactly one Stage 2 disposition within the declared profile: represented as list marker/item content, retained as ordinary flow, or an explicit unresolved/unsupported/unavailable outcome.
+- Every source span admitted to the Stage 2 list-candidate scope receives exactly one Stage 2 disposition. Ordinary flow spans remain Stage 1-owned and must not receive a duplicate Stage 2 terminal disposition.
+- For the conditional metadata-absent fallback, any reclassification of an existing Stage 1 paragraph must be recorded as a cross-specialist transformation of the existing canonical node; it must not mint a replacement source identity or duplicate source accounting.
 - Map each provider list item using its page, bbox and item text to the original P1 RAWDICT spans. Require a deterministic, auditable mapping; use P2 to resolve the `layout_lists` collection and the original span observations. Do not use provider chunk IDs or chunk array positions as identity.
 - Marker text and item text must remain recoverable from original archived spans.
 - A marker in its own source span retains that source span identity.
@@ -101,14 +102,15 @@ Use P3 `ClaimAlternative` and alternative-set semantics when multiple interpreta
 
 ## 7. Minimal builder change
 
-Add a small, explicit graph operation to `CanonicalDocumentBuilder` for wrapping/reparenting existing roots under newly created list/list-item nodes. It must:
+**Primary direct path:** use the existing `add_root` and `add_child` operations to create a new `LIST`, its `LIST_ITEM` children, and the item content children directly. No reparent/wrap API is required for this path. Do not add a builder abstraction merely to support the old paragraph-wrapping design.
+
+**Conditional fallback only:** if a later implementation supports metadata-absent paragraph-to-list reclassification, introduce a narrow atomic reparent operation at that time. It must:
 
 - verify every target exists exactly once and is currently at the expected parent/root;
 - reject cycles, duplicate membership, cross-page/foreign nodes and already-owned targets;
-- create/add the new structural nodes with caller-supplied deterministic IDs;
-- update parent/child links and root membership atomically in the B working graph;
+- update parent/child links and root membership atomically in B;
 - preserve existing target element IDs, payloads, source addresses, source text and sequence metadata;
-- preserve the intended root order and update reading-order root references consistently;
+- preserve intended root order and update reading-order root references consistently;
 - validate the resulting complete CanonicalDocument before returning.
 
 Do not add a generic tree-rewrite framework or semantic logic to the builder. List detection and grouping remain in the specialist.
@@ -145,7 +147,7 @@ Luna executes the stage-local behavioral tests and records exact commit/results.
 1. Add list specialist contracts/probe and tests for candidate evidence without mutating B.
 2. Implement conservative grouping and P3 claims/alternatives.
 3. Amend Stage 1 to exclude confidently mapped provider list-item spans from paragraph-candidate output; add a regression proving no intermediate paragraph is created for them.
-4. Add the minimal builder operation required for direct `LIST` / `LIST_ITEM` insertion and graph-integrity tests.
+4. Use existing builder `add_root` / `add_child` operations for direct `LIST` / `LIST_ITEM` insertion. Add a narrow reparent operation only if the conditional metadata-absent fallback is approved and implemented.
 5. Project qualified list/list-item nodes into the single B document, deriving new IDs from original source identities and preserving any retained pre-existing canonical identities.
 6. Add archive-backed end-to-end tests, reconciliation and round-trip coverage.
 7. Have Luna execute the stage-local suite; review the exact commit and results.

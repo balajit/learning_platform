@@ -295,6 +295,7 @@ Each stage below delivers one specialization. A stage is not complete when its d
 **Specialist responsibilities**
 - Establish page-local text flow from original RAWDICT hierarchy and source order.
 - Group spans/lines into paragraph candidates only when source grouping, direction, geometry and context support it.
+- Resolve P1/P2 `layout_lists` evidence and reserve confidently mapped list-item spans for Stage 2; do not emit those spans as paragraph candidates or mark them consumed as ordinary paragraph flow.
 - Preserve line/span sequence separately from reconstructed paragraph order.
 - Compose paragraphs from inline text segments; preserve whitespace and exact raw text.
 - Record dehyphenation, normalization, joining, splitting or reordering as explicit transformations.
@@ -303,8 +304,8 @@ Each stage below delivers one specialization. A stage is not complete when its d
 **Explicit exclusions:** global section hierarchy, cross-page paragraph continuation, definitive heading semantics, table cell ownership, list/footnote specialization and math parsing. Lists and footnotes receive their own stages.
 
 **Acceptance**
-- Every text span receives exactly one family disposition within the page/profile scope.
-- Paragraph/segment targets obey explicit zero/one/many policies; split children have deterministic discriminators and exact source ranges; merges retain every parent.
+- Every text span receives exactly one Stage 1 disposition; confidently mapped list-item spans are explicitly deferred to P4 Stage 2 without an intermediate paragraph or premature source-consumption mark.
+- Paragraph/segment targets for Stage 1-owned ordinary flow obey explicit zero/one/many policies; split children have deterministic discriminators and exact source ranges; merges retain every parent.
 - No text is dropped, duplicated or silently normalized.
 - Every output segment resolves to its source span and every source span reconciles to B.
 - A remains unchanged; B validates and survives serialization/reload.
@@ -313,18 +314,20 @@ Each stage below delivers one specialization. A stage is not complete when its d
 
 ### Stage 2 — List reconstruction
 
-**Purpose:** Deliver list structure as a separate text specialization after paragraph/span ownership is stable.
+**Purpose:** Deliver list structure from the original source observations, using P1 PyMuPDF layout-list metadata as the primary candidate signal.
 
-**Inputs:** Stage 1 text flow/paragraph results plus archived source evidence.
+**Inputs:** P1 RAWDICT/text-span observations and P2-resolved `layout_lists` metadata, plus Stage 1 flow results for non-list text and conditional fallback evidence.
 
 **Responsibilities**
-- Detect list candidates using marker, indentation, alignment, sequence and grouping evidence.
+- Map provider list item text/page/bbox metadata to original RAWDICT spans; never use provider chunk IDs or order as identity.
+- Create `LIST` / `LIST_ITEM` directly for reconciled provider list items; do not create and then wrap an intermediate paragraph.
+- Use paragraph-to-list reclassification only as a conditional fallback when P1 metadata is absent/unusable and later independent evidence justifies it.
 - Distinguish list marker from item text; preserve source marker and text ownership.
 - Support nested/irregular lists only where the source supports the hierarchy.
 - Preserve alternatives for ambiguous enumerations, inline numbered prose and aligned non-list content.
 
 **Acceptance**
-- Every claimed list item resolves to exact source spans and has one disposition.
+- Every Stage 2 list-candidate source span resolves to an exact original source span and has one Stage 2 disposition; ordinary flow spans remain Stage 1-owned.
 - Marker and item content are neither duplicated nor lost.
 - Nested structure, sequence and unresolved hierarchy survive B serialization/reload.
 - Negative fixtures include numbered prose, equation numbering, table rows and visually aligned non-list text.
