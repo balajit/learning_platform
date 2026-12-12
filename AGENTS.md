@@ -29,6 +29,28 @@ Classify material proposals as **Required now**, **Extensibility seam**, or **De
 
 Coding agents MUST distinguish requirements from review recommendations and hypotheses, must not expand scope without owner authorization, and must record material deferrals with a trigger for reconsideration. Design reviews should resolve what the approved scope needs, not every conceivable future question. When safe deferral is possible, document it and proceed rather than creating an indefinite design loop.
 
+### 1.2 Ambiguity clarification and question discipline
+
+When a request has ambiguity that could materially change the expected outcome, scope, constraints, or authorization, agents MUST seek clarification before making a consequential assumption.
+
+Clarification MUST be focused and proportionate:
+
+1. Identify the specific ambiguity and explain briefly why it matters to the result.
+2. Ask only the smallest number of targeted questions needed to choose a sound course of action. Prefer one high-value question over a broad questionnaire.
+3. Where useful, give concrete alternatives or a short example of how different answers would change the implementation or deliverable. Do not ask the user to resolve technical details that the agent can responsibly decide.
+4. Do not pursue 100% certainty. Ask only about information that is necessary to proceed safely and correctly; do not ask about minor preferences, speculative edge cases, or details that can be handled by a reasonable, low-risk default.
+5. If the ambiguity is immaterial, or a safe and reversible assumption is available, state that assumption briefly and proceed. Keep the assumption visible so the user can correct it.
+6. Do not ask again for information already provided in the request, repository, project instructions, or established decisions. Do not turn clarification into repeated confirmation of an already clear instruction.
+7. If an unresolved ambiguity affects only a separable part of the work, proceed with the clear and authorized parts while isolating the uncertain part; do not block the whole task unnecessarily.
+
+Examples:
+
+- **Ask:** “Should this endpoint replace the existing response shape, or is the old shape still consumed externally? This determines whether we can change the contract directly or need an explicitly approved integration boundary.”
+- **Proceed with an assumption:** “The request does not specify a log format. I’ll use the repository’s existing structured-logging convention; this is easy to change and does not affect the API contract.”
+- **Do not ask:** “Should I also handle every hypothetical future provider and edge case?” when those cases are outside the demonstrated requirement and can safely be deferred.
+
+The objective is to resolve consequential ambiguity efficiently—not to transfer routine engineering judgment to the user, delay work with exhaustive questioning, or require certainty about every detail.
+
 ## 2. Establish the Complete Work Inventory Before Execution
 
 Before beginning a substantial task, phase, remediation, or multi-item assignment:
