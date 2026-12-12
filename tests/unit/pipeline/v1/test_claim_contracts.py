@@ -648,6 +648,129 @@ def test_established_claim_cannot_be_abstained() -> None:
         )
 
 
+@pytest.mark.parametrize(
+    "assessment_level",
+    (
+        "ESTABLISHED",
+        "STRONGLY_SUPPORTED",
+        "TENTATIVE",
+        "UNRESOLVED",
+        "CONFLICTING",
+        "UNASSESSED",
+    ),
+)
+def test_claim_assessment_disposition_matrix_accepts_and_rejects_contract_pairs(
+    assessment_level: ClaimAssessmentLevel,
+) -> None:
+    all_dispositions: tuple[ClaimDisposition, ...] = (
+        "accepted",
+        "accepted_with_qualification",
+        "alternatives_preserved",
+        "abstained",
+        "review_required",
+        "unavailable",
+    )
+    accepted_dispositions = {
+        "ESTABLISHED": {
+            "accepted",
+            "accepted_with_qualification",
+            "alternatives_preserved",
+            "review_required",
+            "unavailable",
+        },
+        "STRONGLY_SUPPORTED": set(all_dispositions),
+        "TENTATIVE": {
+            "accepted_with_qualification",
+            "alternatives_preserved",
+            "abstained",
+            "review_required",
+            "unavailable",
+        },
+        "UNRESOLVED": {
+            "alternatives_preserved",
+            "abstained",
+            "review_required",
+            "unavailable",
+        },
+        "CONFLICTING": {
+            "alternatives_preserved",
+            "abstained",
+            "review_required",
+            "unavailable",
+        },
+        "UNASSESSED": {
+            "alternatives_preserved",
+            "abstained",
+            "review_required",
+            "unavailable",
+        },
+    }[assessment_level]
+
+    for disposition_index, disposition in enumerate(all_dispositions):
+        alternatives: tuple[ClaimAlternative, ...] = ()
+        alternative_set = None
+        if disposition == "alternatives_preserved":
+            alternatives = (
+                ClaimAlternative(
+                    alternative_id="alternative:matrix",
+                    payload=ClaimPayload(
+                        subject=claim_value_from_python("page-1"),
+                        predicate="has_layout",
+                        object=claim_value_from_python("two_columns"),
+                    ),
+                    rationale="A competing interpretation remains viable.",
+                    supporting_evidence=(
+                        _reference("evidence:matrix-alternative", "c" * 64),
+                    ),
+                ),
+            )
+            alternative_set = ClaimAlternativeSetSemantics(
+                relationship="exclusive",
+                is_exhaustive=False,
+            )
+
+        disposition_detail = None
+        supporting_evidence = (
+            _reference("evidence:matrix-primary", "d" * 64),
+        )
+        if disposition == "abstained":
+            supporting_evidence = ()
+            disposition_detail = ClaimDispositionDetail(
+                reason_code="insufficient_source_evidence",
+                explanation="The available evidence does not support a singular assertion.",
+            )
+        elif disposition == "unavailable":
+            supporting_evidence = ()
+            disposition_detail = ClaimDispositionDetail(
+                reason_code="required_observation_unavailable",
+                explanation="The required source observation is unavailable.",
+                next_action="Capture the missing source observation.",
+            )
+
+        claim_arguments = {
+            "alternatives": alternatives,
+            "alternative_set": alternative_set,
+            "assessment_level": assessment_level,
+            "disposition": disposition,
+            "disposition_detail": disposition_detail,
+        }
+        if disposition in accepted_dispositions:
+            claim = _claim(
+                UUID(int=1000 + disposition_index),
+                supporting_evidence,
+                **claim_arguments,
+            )
+            assert claim.assessment.level == assessment_level
+            assert claim.disposition == disposition
+        else:
+            with pytest.raises(ValidationError):
+                _claim(
+                    UUID(int=1000 + disposition_index),
+                    supporting_evidence,
+                    **claim_arguments,
+                )
+
+
 def test_claim_set_does_not_count_transitive_support_evidence_as_independent() -> None:
     root_claim_id = UUID("00000000-0000-0000-0000-000000000036")
     intermediate_claim_id = UUID("00000000-0000-0000-0000-000000000037")
@@ -769,6 +892,52 @@ def test_uncertainty_propagates_only_through_material_support_dependencies() -> 
     assert all(item.assessment_level == "UNRESOLVED" for item in impacts)
     assert all(item.caused_by_claim_id == root_id for item in impacts)
     assert claim_set.claims[0].assessment.level == "TENTATIVE"
+
+
+@pytest.mark.parametrize(
+    ("relationship", "is_exhaustive"),
+    (
+        ("exclusive", False),
+        ("exclusive", True),
+        ("non_exclusive", False),
+        ("non_exclusive", True),
+    ),
+)
+def test_alternative_set_semantics_matrix_survives_claim_set_reload(
+    relationship: Literal["exclusive", "non_exclusive"],
+    is_exhaustive: bool,
+) -> None:
+    alternative = ClaimAlternative(
+        alternative_id="alternative:semantics-matrix",
+        payload=ClaimPayload(
+            subject=claim_value_from_python("page-1"),
+            predicate="has_layout",
+            object=claim_value_from_python("two_columns"),
+        ),
+        rationale="This candidate is supported by the captured block geometry.",
+        supporting_evidence=(
+            _reference("evidence:semantics-alternative", "e" * 64),
+        ),
+        assessment="TENTATIVE",
+    )
+    semantics = ClaimAlternativeSetSemantics(
+        relationship=relationship,
+        is_exhaustive=is_exhaustive,
+    )
+    claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000053"),
+        (_reference("evidence:semantics-primary", "f" * 64),),
+        alternatives=(alternative,),
+        alternative_set=semantics,
+        disposition="alternatives_preserved",
+        assessment_level="UNRESOLVED",
+    )
+
+    claim_set = ClaimSet(claims=(claim,))
+    reloaded = ClaimSet.model_validate_json(claim_set.model_dump_json())
+
+    assert reloaded == claim_set
+    assert reloaded.claims[0].alternative_set == semantics
 
 
 def test_alternatives_counter_evidence_and_output_lineage_survive_reload() -> None:
@@ -1198,6 +1367,44 @@ def test_source_scoped_review_crop_matches_the_bound_observation_page() -> None:
             evidence_summary="The crop is from another physical page.",
             required_decision="confirm_claim",
             created_at=datetime(2026, 12, 11, 13, 21, tzinfo=timezone.utc),
+        )
+
+
+def test_source_scoped_review_crop_fails_closed_without_a_physical_page() -> None:
+    archive, source_index = _archive_and_index()
+    metadata_entry = _entry_for_stable_id(source_index, "document-metadata")
+    assert metadata_entry.scope_kind == "document"
+    assert metadata_entry.page_number is None
+    observation_id = source_observation_id(archive.archive_id, metadata_entry)
+    claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000054"),
+        (_reference("evidence:source-without-page", observation_id),),
+        scope_kind="source",
+        page_number=None,
+        source_observation_id_value=observation_id,
+        disposition="review_required",
+    )
+    claim_set = ClaimSet(claims=(claim,))
+    evidence_index = build_claim_evidence_index(archive, source_index, claim_set)
+    crop_reference = ReviewArtifactReference(
+        artifact_id="review-crop:unknown-physical-page",
+        sha256="7" * 64,
+        media_type="image/png",
+        page_number=1,
+    )
+
+    with pytest.raises(ValueError, match="unique known physical page"):
+        build_claim_review_packet(
+            archive,
+            source_index,
+            claim_set,
+            evidence_index,
+            claim.claim_id,
+            packet_id=UUID("00000000-0000-0000-0000-000000000055"),
+            crop_render_references=(crop_reference,),
+            evidence_summary="The source observation has no unique physical page.",
+            required_decision="confirm_claim",
+            created_at=datetime(2026, 12, 11, 13, 22, tzinfo=timezone.utc),
         )
 
 
