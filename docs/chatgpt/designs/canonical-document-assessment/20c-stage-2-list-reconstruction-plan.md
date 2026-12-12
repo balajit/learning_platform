@@ -22,7 +22,9 @@ The current canonical model already declares:
 - A list may contain list-item children.
 - A list item may contain block/inline children, including an existing paragraph.
 
-Stage 1 creates paragraph-candidate roots and text-segment children. The existing `CanonicalDocumentBuilder` supports adding roots/children and marking source inventory entries consumed, but it does not currently provide a safe root-to-child reparent/wrap operation. The Stage 2 implementation must add only the minimal graph operation required for this transformation.
+P1 profile version 2 now captures PyMuPDF `Document.to_chunks()` list metadata in the document-scoped `layout_lists` facet. P2 indexes and reverse-resolves that collection. The metadata includes layout-derived list groups/items with text, page and bbox; it is evidence, not proof of native/tagged list semantics. Provider chunk IDs are positional trace only and are never used as identity.
+
+The existing Stage 1 implementation emits paragraph-candidate roots and text-segment children for text spans. Its currently qualified scope predates list metadata capture. Before Stage 2 integration, Stage 1 must be amended so spans confidently mapped to provider list items are not emitted as paragraph candidates and remain available for Stage 2. The existing `CanonicalDocumentBuilder` supports adding roots/children and marking source inventory entries consumed; Stage 2 must add only the minimal graph operation actually required by the chosen direct projection path, not assume paragraph wrapping is the default.
 
 ## 2. Non-negotiable identity invariant
 
@@ -41,30 +43,34 @@ Never use mutable list position, current root index, worker completion order, or
 
 ## 3. Target transformation
 
-For a list item whose paragraph is already established by Stage 1, preserve the existing paragraph and its text segments. Wrap it in newly derived list structures:
+**Primary path — P1 metadata is present and reconciles to original RAWDICT spans.** Create the list structure directly; do not create an intermediate paragraph and do not wrap a Stage 1 paragraph:
 
 ```text
 LIST (new derived ID)
   LIST_ITEM (new derived ID)
-    PARAGRAPH (existing Stage 1 ID)
-      TEXT_SEGMENT (existing Stage 1 ID)
+    TEXT_SEGMENT (new derived ID from original text-span source ID)
 ```
 
-For multiple items, the list container ID derives from the ordered membership/source identity set; each item ID derives from its own marker/item source identities. Existing paragraph/segment identities remain intact unless a separately justified source-range split is required.
+For wrapped/multi-line item content, the `LIST_ITEM` owns the necessary content children directly. A paragraph child may be used only when it is an independently justified content structure inside the item; the item itself must begin as `LIST_ITEM`, not as a paragraph later reclassified. New list/list-item/content projection IDs are deterministic and derived from the original marker/item source identities and, where splitting is necessary, exact source character ranges. Original source IDs and archived text remain unchanged.
+
+**Conditional fallback — P1 list metadata is absent or unusable.** A paragraph-to-list reclassification may be considered only when later independent evidence supports a list interpretation and the exact source marker/item boundaries can be established. It is not a default transformation or a required step for every list. If the source cannot be mapped reliably, preserve the source as unresolved/ordinary flow and do not force a list.
+
+For multiple items, the list container ID derives from the ordered set of original item/marker source identities; each item ID derives from its own source identities plus a stable role/version discriminator. Never derive identity from provider chunk position, mutable root index or display page label.
 
 The specialist must not construct a second CanonicalDocument. It operates on the single B working document and reconciles directly against sealed A and the P2 source index.
 
 ## 4. Source ownership and marker treatment
 
-- The terminal source unit is the captured text span, consistent with the Stage 1/P4 accounting model.
+- The terminal source unit is the captured text span, consistent with the Stage 1/P4 accounting model. PyMuPDF list item metadata is a document-scoped P1/P2 evidence collection, not a replacement source identity.
 - Every text span receives exactly one Stage 2 disposition within the declared profile: represented as list marker/item content, retained as ordinary flow, or an explicit unresolved/unsupported/unavailable outcome.
+- Map each provider list item using its page, bbox and item text to the original P1 RAWDICT spans. Require a deterministic, auditable mapping; use P2 to resolve the `layout_lists` collection and the original span observations. Do not use provider chunk IDs or chunk array positions as identity.
 - Marker text and item text must remain recoverable from original archived spans.
 - A marker in its own source span retains that source span identity.
 - A marker embedded in a text span is identified by an exact source character range. Do not edit the archived text or mint a replacement source identity.
 - Any split canonical projections receive derived element IDs from the original source span ID plus exact ranges; transformation lineage must point back to the original span and account for the complete source range.
 - Do not duplicate a marker as ordinary paragraph text and list marker content without an explicit projection/ownership rule. A semantic marker field may project a source substring, but it must not silently create a second independently owned source unit.
 
-If the current archive does not provide enough evidence to establish a marker boundary/range, preserve the original span as unresolved/ordinary flow and do not split it.
+If the archive does not provide enough evidence to establish a marker boundary/range, preserve the original span as unresolved/ordinary flow and do not split it. If P1 layout metadata positively identifies a list item but its text/bbox cannot be reconciled to original spans, do not send those spans through paragraph composition; retain an explicit unresolved disposition for specialist adjudication.
 
 ## 5. Detection scope
 
@@ -138,11 +144,12 @@ Luna executes the stage-local behavioral tests and records exact commit/results.
 
 1. Add list specialist contracts/probe and tests for candidate evidence without mutating B.
 2. Implement conservative grouping and P3 claims/alternatives.
-3. Add the minimal builder wrap/reparent operation with graph-integrity tests.
-4. Project qualified list/list-item nodes into the single B document while retaining existing paragraph/segment identities.
-5. Add archive-backed end-to-end tests, reconciliation and round-trip coverage.
-6. Have Luna execute the stage-local suite; review the exact commit and results.
-7. Integrate the specialist into the P4 orchestration path. Do not start Stage 3 until Stage 2's stage-local behavioral gate and integration review are complete.
+3. Amend Stage 1 to exclude confidently mapped provider list-item spans from paragraph-candidate output; add a regression proving no intermediate paragraph is created for them.
+4. Add the minimal builder operation required for direct `LIST` / `LIST_ITEM` insertion and graph-integrity tests.
+5. Project qualified list/list-item nodes into the single B document, deriving new IDs from original source identities and preserving any retained pre-existing canonical identities.
+6. Add archive-backed end-to-end tests, reconciliation and round-trip coverage.
+7. Have Luna execute the stage-local suite; review the exact commit and results.
+8. Integrate the specialist into the P4 orchestration path. Do not start Stage 3 until Stage 2's stage-local behavioral gate and integration review are complete.
 
 ## 11. Explicit exclusions
 

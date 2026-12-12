@@ -67,3 +67,11 @@ Stage 2 must preserve the same rule: new list/list-item container identities are
 The reported specialist and Pipeline V1 test suites passed, and Ruff/mypy passed on the implementation tree committed as `6e4805db`. The qualification is limited by the provenance gaps listed above and by the explicit paragraph-boundary alternatives limitation. No final P4 CI result is claimed; that gate is deferred to the end of P4 as directed by the owner.
 
 This verdict does not qualify other P4 specialists or establish global PDF support. The final P4 gate must still run the approved CI population and review all specialist qualification records together.
+
+
+
+## P1 layout-list metadata compatibility note — 2026-12-12
+
+This Stage 1 qualification record predates P1 capture profile version 2 and does not qualify list-aware behavior. P1 now archives PyMuPDF `Document.to_chunks()` list metadata as a P2-resolvable `layout_lists` collection. The currently qualified Stage 1 implementation was not tested against that new facet and its paragraph-candidate behavior must not be treated as correct for source spans positively identified as list items.
+
+Before P4 Stage 2 is integrated, Stage 1 must be amended and behaviorally retested so that confidently mapped PyMuPDF list-item spans are not emitted as paragraph candidates or consumed as ordinary paragraph flow. The Stage 1 and Stage 2 source dispositions must leave those original span identities available for direct `LIST_ITEM` projection. The existing Stage 1 verdict remains limited to its original tested commit and scope; it does not qualify this new list-sensitive path. The final P4-wide CI gate remains at the end of P4.

@@ -457,3 +457,19 @@ uv run --locked pytest --ignore=tests/integration -m "not integration and not sl
 These post-change results qualify the P2-owned R01, R02, R05, and R11 criteria. R03/R04/R06/R10/R12 remain VERIFIED at their P2-owned scope. Hosted CI is separately deferred to performance optimization by owner decision.
 
 **P4 transfers remain mandatory and deferred:** P4-ACC-01 through P4-ACC-07 retain specialist output cardinality, family terminal units, exactly-one dispositions, split/merge lineage, identity/lineage reconciliation, first real consumer wiring, and specialist behavioral tests. No P4 transfer is marked complete by this P2 update.
+
+
+
+### 13.5 Layout-list evidence added to the P1/P2 observation contract — 2026-12-12
+
+P1 profile version 2 declares `layout_lists` as an optional document-scoped facet. The isolated document capture archives the selected `Chunk.metadata` fields from `Document.to_chunks()` under `document_observations[0].layout_lists`. P2 treats that value as one collection-level observation, includes its explicit status in document facet coverage, and reverse-resolves it through the exact JSON pointer `/0/layout_lists`.
+
+This is intentionally a collection-level identity. P2 does not invent one `SourceAddress` per provider list item and does not treat provider chunk IDs or chunk order as stable identity. The list group/item data is evidence for P4; P4 must map it to the original P1 RAWDICT span observations and use those immutable source IDs as the basis for derived canonical list/list-item identities.
+
+Expected coverage semantics:
+- `observed`: the collection is non-empty and P2 indexes it;
+- `checked_absent`: the API completed with an empty collection and P2 records successful absence in coverage without inventing an entry;
+- `partial`: any available metadata remains indexed, while the incomplete status remains visible;
+- `unsupported` / `capture_failed`: no successful absence is inferred and no collection entry is fabricated.
+
+The P2 resolver verifies the archived collection after archive reload and without reopening the PDF. This extends P2's existing generic facet-collection contract; it does not add semantic list classification, per-item terminal units, or canonical elements to P2.

@@ -225,3 +225,26 @@ These changes remain IMPLEMENTED, not VERIFIED, until Luna executes the updated 
 | P1-R14 — Document-worker failure classification | DERIVED_REQUIREMENT from isolated worker failure transparency | Publish and validate a bounded error envelope; preserve the encrypted-PDF ValueError contract while keeping abrupt worker crashes distinct. | IMPLEMENTED; execution pending |
 
 Tests are authored but not executed by ChatGPT. Luna must run the P1 unit and integration suites, Ruff and mypy, and report exact commands and outcomes. These changes do not qualify P1 by themselves.
+
+
+
+### 11.5 P1 layout-derived list metadata capture — 2026-12-12
+
+**Owner-approved prerequisite for P4 Stage 2:** capture PyMuPDF's list metadata before any P4 specialist attempts list classification. The pinned profile is now version 2 and declares the optional document-scoped `layout_lists` facet and the `Document.to_chunks()` API.
+
+The document-scoped PyMuPDF session calls `Document.to_chunks()` once per document, inside the existing isolated document-capture worker and its time/RSS/result-size supervision. It archives only the chunk metadata needed for list reconstruction: provider chunk trace ID, page range, bboxes, content types, source layout element IDs, and `Chunk.metadata.lists` groups/items. It does not archive the retrieval chunk text or tagged content. Diagnostics are retained separately.
+
+The `layout_lists` facet is explicit:
+- `observed`: one or more list groups/items were returned;
+- `checked_absent`: the API completed and no list metadata was detected;
+- `partial`: PyMuPDF indicated list content but its list group metadata was incomplete, or a chunk metadata record was malformed;
+- `unsupported`: the installed provider does not expose `Document.to_chunks()`;
+- `capture_failed`: the provider call failed.
+
+This facet is optional: a layout-list failure does not invalidate otherwise successful RAWDICT capture. It must not be interpreted as proof that the PDF has no lists.
+
+**Identity rule:** `Chunk.id` is a chunk-position identifier and is archived only as trace context. It is not a source identity, group identity, or canonical identity. P1 does not mint list/list-item `SourceAddress` values from chunk order. Original RAWDICT text-span identities remain authoritative. P4 must map provider list item text/page/bbox evidence back to those original observations and derive new canonical IDs from the matched original source IDs.
+
+PyMuPDF documents `Chunk.metadata.types` values such as `"list"` as layout-derived content types, and `Chunk.metadata.lists` as groups with item text, page and bbox. This is provider layout interpretation, not proof of native/tagged PDF list semantics. P4 must retain ambiguity and abstain when the metadata cannot be reconciled to original source spans.
+
+The P1–P2 regression `tests/unit/pipeline/v1/test_layout_list_capture.py` verifies metadata-only capture, omission of chunk text, archive sealing/reload, document-facet coverage and P2 reverse resolution. The test injects a deterministic `to_chunks()` result so the archive/index plumbing is testable independently of PyMuPDF's layout classifier. A separately adjudicated real-PDF fixture is still required to qualify detection quality.

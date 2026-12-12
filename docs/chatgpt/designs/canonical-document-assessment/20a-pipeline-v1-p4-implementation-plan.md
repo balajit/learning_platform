@@ -166,6 +166,15 @@ Current V1 capture already stores image resources and RAWDICT image occurrences,
 
 The notation specialist must keep SD-06 neutral script-position/attachment evidence separate from SD-05 notation recognition, SD-07 neutral geometry separate from structural interpretation, SD-08 inline interleaving separate from expression parsing, and SD-09 display placement separate from recognition outcome. The dependency graph must be acyclic.
 
+
+### 4.6 Layout-derived list metadata
+
+P1 profile version 2 captures `Document.to_chunks()` once in the isolated document worker and archives `Chunk.metadata.types`, `Chunk.metadata.lists`, page ranges, bboxes and layout element IDs. P2 indexes the non-empty `layout_lists` collection as a document-scoped facet and resolves it from the sealed archive. Chunk IDs remain provider-local positional trace only; they are not identities.
+
+PyMuPDF's `"list"` type and list groups are layout-derived classification evidence, not proof of native/tagged list semantics. The provider item text/page/bbox must be reconciled to original P1 RAWDICT spans. P1/P2 do not create list canonical nodes or new per-item source identities.
+
+**P4 consequence:** Stage 1 must not emit a paragraph candidate for source spans that are positively mapped to a PyMuPDF list item. Those spans remain available for direct Stage 2 projection as `LIST_ITEM` content. Stage 2's primary path creates `LIST` / `LIST_ITEM` directly; it does not wrap a Stage 1 paragraph. Paragraph-to-list reclassification is a conditional fallback only when P1 list metadata is absent/unusable and independent evidence later justifies that interpretation. If metadata cannot be reconciled safely, preserve the source as unresolved/ordinary flow rather than forcing a list.
+
 ## 5. Exploration artifact evidence
 
 The committed artifacts are empirical API observations, not adjudicated specialist outputs. They are useful for selecting behavioral cases and identifying API failure modes; they must not be promoted to golden expected results without source/PDF adjudication.
