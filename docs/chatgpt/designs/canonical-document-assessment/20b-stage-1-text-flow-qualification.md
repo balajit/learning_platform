@@ -80,7 +80,7 @@ Before P4 Stage 2 is integrated, Stage 1 must be amended and behaviorally retest
 
 ## P4 Stage 1 v1.1 — list-metadata deferral amendment (not yet qualified)
 
-**Implementation commit:** `a6a18d0c29bf6c59a634fd81d3dfb50b2bc30ed8` plus follow-up source-mapping hardening `24c8d37bd6afa1ac5be85fc3b7e953fdf73fec4e`.
+**Implementation commits:** `a6a18d0c29bf6c59a634fd81d3dfb50b2bc30ed8`, `24c8d37bd6afa1ac5be85fc3b7e953fdf73fec4e`, `8631c5f3dd5773a2792385492d7fd0e614aa657e`, `073aee1d8ed5bd093af261706b3bc5477f3f8f84`, and `0469c2bbf8ddd0728cad6efa795cf00895bd7c3d` (current Stage 1 v1.1 source tree).
 
 P1/P2 now expose the optional `layout_lists` collection. Stage 1 v1.1 consumes that collection through the P2 resolver and reserves RAWDICT spans whose page/bbox falls within a provider list-item observation. When item geometry is unavailable or too tight, it attempts an exact contiguous source-text match on the same physical page. Reserved spans receive one explicit `unresolved` Stage 1 disposition, are not marked consumed in B's page inventory, and are excluded from paragraph candidate composition. A gap left by reserved native lines is a hard line-flow boundary; list-only native blocks also interrupt cross-block boundary claims.
 
