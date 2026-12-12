@@ -208,7 +208,7 @@ class _IncompleteListChunkedDocument:
 
     def to_dicts(self, *, include_tagged: bool = True) -> list[dict[str, Any]]:
         assert include_tagged is False
-        return [{"id": "c0", "metadata": {"types": ["list"], "lists": []}}]
+        return [{"id": "c0", "metadata": {"types": ["list"], "lists": "malformed"}}]
 
 
 class _BrokenChunkedDocument:
