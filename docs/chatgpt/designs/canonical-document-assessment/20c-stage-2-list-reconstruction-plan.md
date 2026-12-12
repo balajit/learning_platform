@@ -146,7 +146,7 @@ Luna executes the stage-local behavioral tests and records exact commit/results.
 
 1. Add list specialist contracts/probe and tests for candidate evidence without mutating B.
 2. Implement conservative grouping and P3 claims/alternatives.
-3. Amend Stage 1 to exclude confidently mapped provider list-item spans from paragraph-candidate output; add a regression proving no intermediate paragraph is created for them.
+3. Verify Stage 1 v1.1's list-span deferral regressions and confirm deferred source spans remain unconsumed and available to Stage 2; do not integrate until Luna has executed the stage-local tests.
 4. Use existing builder `add_root` / `add_child` operations for direct `LIST` / `LIST_ITEM` insertion. Add a narrow reparent operation only if the conditional metadata-absent fallback is approved and implemented.
 5. Project qualified list/list-item nodes into the single B document, deriving new IDs from original source identities and preserving any retained pre-existing canonical identities.
 6. Add archive-backed end-to-end tests, reconciliation and round-trip coverage.
