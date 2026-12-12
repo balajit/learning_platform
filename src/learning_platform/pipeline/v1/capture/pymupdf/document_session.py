@@ -54,13 +54,19 @@ def _capture_layout_lists(
                 continue
             raw_types = metadata.get("types", [])
             raw_lists = metadata.get("lists", [])
-            if not isinstance(raw_types, (list, tuple)) or not isinstance(raw_lists, (list, tuple)):
+            if isinstance(raw_types, (list, tuple)):
+                types = [str(item) for item in raw_types]
+            else:
+                types = []
                 malformed = True
-                continue
-            types = [str(item) for item in raw_types]
+            if isinstance(raw_lists, (list, tuple)):
+                list_groups = list(raw_lists)
+            else:
+                list_groups = []
+                malformed = True
             has_list_type = has_list_type or "list" in types
-            has_list_groups = has_list_groups or bool(raw_lists)
-            if "list" not in types and not raw_lists:
+            has_list_groups = has_list_groups or bool(list_groups)
+            if "list" not in types and not list_groups:
                 continue
             records.append({
                 # Chunk IDs are provider-local positional trace only, never identity.
@@ -70,7 +76,7 @@ def _capture_layout_lists(
                 "bboxes": metadata.get("bboxes", []),
                 "types": types,
                 "element_ids": metadata.get("element_ids", []),
-                "lists": list(raw_lists),
+                "lists": list_groups,
             })
 
         diagnostics_value = getattr(chunked_document, "diagnostics", {})
