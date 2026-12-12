@@ -392,10 +392,12 @@ def _layout_list_span_ids(
                     item_page = raw_bbox[0]
                 if item_page is None:
                     item_page = page_start if page_start == page_end else None
-                if item_page is not None and (
-                    type(item_page) is not int or item_page != page_number
-                ):
-                    continue
+                if item_page is not None:
+                    if type(item_page) is not int:
+                        has_unmapped_item = True
+                        continue
+                    if item_page != page_number:
+                        continue
                 if item_page is None:
                     has_unmapped_item = True
                     continue
