@@ -177,15 +177,13 @@ This is a construction-progress index, not a copy of source observations. It doe
 
 This repository is in active development. There are no production CanonicalDocument V1 archives, snapshots, or persisted Pipeline V1 outputs that require migration or backward compatibility. Therefore:
 
-1. **Design the correct current contract.** Do not preserve an inferior or superseded design merely because it has already been implemented in this development branch.
-2. **No compatibility workarounds inside V1.** Do not add adapters, shims, dual code paths, deprecated aliases, fallback branches, compatibility serializers, or parallel implementations solely to keep earlier V1 code working.
-3. **Change contracts directly and coherently.** When a V1 contract changes, update its producers, consumers, models, builders, resolvers, tests, fixtures, and documentation together. Remove obsolete code and tests.
-4. **No development-data migrations.** Do not create migrations, archive readers, snapshot converters, backfills, or version-bridging logic for development-only artifacts or data that has no production consumer. Regenerate fixtures and recapture source inputs when required.
-5. **Do not weaken invariants for compatibility.** Source identity, immutable source evidence, provenance, deterministic derived identity, A immutability, B-to-A traceability, graph validity, and explicit source dispositions remain mandatory.
-6. **Do not confuse source identity with schema compatibility.** Source identities are immutable facts. Derived structures receive new deterministic identities derived from their original source identities. A schema or internal API change must not rewrite source identity.
-7. **Real external compatibility is a separate future decision.** Only when a real production consumer or persisted production dataset exists may compatibility or migration work be proposed. It requires an explicit owner-approved integration decision and must not shape or complicate the development-time CanonicalDocument/Pipeline V1 design by anticipation.
+1. **Design the correct current implementation.** Do not preserve an inferior or superseded implementation merely because it has already been written in this development branch.
+2. **No implementation compatibility workarounds.** Do not add adapters, shims, dual code paths, deprecated aliases, fallback branches, compatibility serializers, or parallel implementations solely to keep earlier V1 code working.
+3. **Change internal contracts directly and coherently.** When an internal V1 contract changes, update its in-repository producers, consumers, tests, fixtures, and documentation together. Remove obsolete code and tests.
+4. **No development-artifact migrations.** Do not create migrations, archive readers, snapshot converters, backfills, or version-bridging logic for development-only artifacts or data that has no production consumer. Regenerate development fixtures and artifacts as needed.
+5. **Real external compatibility is a separate future decision.** Only an actual external production consumer or persisted production dataset can justify compatibility work. Such work requires a separate, explicit integration decision and must not shape or complicate the development-time implementation by anticipation.
 
-This rule applies to CanonicalDocument V1, Pipeline V1, their capture/archive contracts, intermediate artifacts, specialist APIs, serialization, tests, and documentation. It supersedes older statements in design history that imply development-time compatibility with prior V1 implementations, snapshots, archives, or internal APIs. It does not authorize changing immutable source evidence or relaxing the source-identity invariant.
+This rule applies to source code, internal APIs, serializers, tests, fixtures, and implementation documentation across CanonicalDocument V1 and Pipeline V1. It supersedes older statements that imply development-time compatibility with earlier V1 implementations or development artifacts.
 
 ## 1. Purpose and governing direction
 
