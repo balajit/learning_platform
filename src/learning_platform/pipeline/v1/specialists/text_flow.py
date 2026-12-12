@@ -364,20 +364,45 @@ def _layout_list_span_ids(
                 if not isinstance(item, Mapping):
                     continue
                 item_bbox = _layout_list_item_bbox(item, chunk_record, page_number)
-                if item_bbox is None:
+                if item_bbox is not None:
+                    tolerance = 1.0
+                    for span in spans:
+                        if span.bounds is None:
+                            continue
+                        x0, y0, x1, y1 = span.bounds
+                        if (
+                            x0 >= item_bbox[0] - tolerance
+                            and y0 >= item_bbox[1] - tolerance
+                            and x1 <= item_bbox[2] + tolerance
+                            and y1 <= item_bbox[3] + tolerance
+                        ):
+                            reserved.add(span.source_address.stable_id)
                     continue
-                tolerance = 1.0
-                for span in spans:
-                    if span.bounds is None:
-                        continue
-                    x0, y0, x1, y1 = span.bounds
-                    if (
-                        x0 >= item_bbox[0] - tolerance
-                        and y0 >= item_bbox[1] - tolerance
-                        and x1 <= item_bbox[2] + tolerance
-                        and y1 <= item_bbox[3] + tolerance
-                    ):
-                        reserved.add(span.source_address.stable_id)
+
+                # When provider item geometry is missing, use an exact contiguous
+                # text match within this physical page. This is a fallback mapping
+                # only; source identities still come from the original RAWDICT spans.
+                item_text = item.get("text")
+                if not isinstance(item_text, str) or not item_text.strip():
+                    continue
+                normalized_item = " ".join(item_text.split())
+                ordered_spans = sorted(
+                    spans, key=lambda span: span.source_address.native_position
+                )
+                for start_index in range(len(ordered_spans)):
+                    candidate_spans: list[CapturedTextSpan] = []
+                    for candidate in ordered_spans[start_index:]:
+                        candidate_spans.append(candidate)
+                        candidate_text = " ".join(
+                            " ".join(span.text for span in candidate_spans).split()
+                        )
+                        if candidate_text == normalized_item:
+                            reserved.update(
+                                span.source_address.stable_id for span in candidate_spans
+                            )
+                            break
+                        if len(candidate_text) > len(normalized_item):
+                            break
     return reserved
 
 
@@ -581,6 +606,10 @@ class TextFlowSpecialist:
                         }
                     ),
                 ))
+            else:
+                # Keep an empty block edge as a barrier so a list-only native block
+                # cannot make the preceding and following prose blocks appear adjacent.
+                block_edges.append((block.source_address.stable_id, -1, (), -1, ()))
             for group in groups:
                 if group.boundary_reason is not None and (
                     "unavailable" in group.boundary_reason or "not measurable" in group.boundary_reason
