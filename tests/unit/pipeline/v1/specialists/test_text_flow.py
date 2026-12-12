@@ -3,7 +3,10 @@ from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import (
     CapturedTextBlock,
     CapturedTextSpan,
 )
-from learning_platform.pipeline.v1.specialists.text_flow import compose_text_lines
+from learning_platform.pipeline.v1.specialists.text_flow import (
+    _layout_list_span_ids,
+    compose_text_lines,
+)
 
 
 def _span(block: int, line: int, span: int, text: str, x0: float, y0: float):
@@ -186,3 +189,39 @@ def test_skipped_native_line_is_a_hard_paragraph_boundary() -> None:
     assert groups[1].boundary_reason == (
         "one or more intervening native lines are owned by another specialist"
     )
+
+
+def test_layout_list_metadata_without_item_details_defers_the_page() -> None:
+    spans = (
+        _span(0, 0, 0, "ordinary text", 10, 10),
+        _span(0, 1, 0, "another line", 10, 30),
+    )
+
+    reserved = _layout_list_span_ids(
+        ({"types": ["list"], "page_start": 1, "page_end": 1, "lists": []},),
+        1,
+        spans,
+    )
+
+    assert reserved == {span.source_address.stable_id for span in spans}
+
+
+def test_layout_list_item_text_fallback_resolves_original_spans() -> None:
+    spans = (
+        _span(0, 0, 0, "1.", 10, 10),
+        _span(0, 0, 1, " A list item", 20, 10),
+        _span(0, 1, 0, "ordinary paragraph", 10, 30),
+    )
+
+    reserved = _layout_list_span_ids(
+        ({
+            "types": ["list"],
+            "page_start": 1,
+            "page_end": 1,
+            "lists": [{"items": [{"text": "1. A list item", "page": 1}]}],
+        },),
+        1,
+        spans,
+    )
+
+    assert reserved == {"span-0-0-0", "span-0-0-1"}
