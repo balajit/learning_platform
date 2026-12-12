@@ -165,3 +165,24 @@ def test_text_probe_selects_page_when_p2_has_addressable_spans():
     proposal = TextFlowSpecialist().probe(index, 4)
     assert proposal.status == "applicable"
     assert proposal.evidence_source_ids == ("span-4-1",)
+
+
+def test_skipped_native_line_is_a_hard_paragraph_boundary() -> None:
+    block = _block(
+        [
+            _span(0, 0, 0, "ordinary before", 10, 10),
+            _span(0, 2, 0, "ordinary after", 10, 30),
+        ],
+        [
+            {"line_index": 0, "bounds": (10, 10, 100, 20), "direction": (1, 0), "writing_mode": 0},
+            {"line_index": 2, "bounds": (10, 30, 100, 40), "direction": (1, 0), "writing_mode": 0},
+        ],
+    )
+
+    groups = compose_text_lines(block)
+
+    assert len(groups) == 2
+    assert all(len(group.line_indices) == 1 for group in groups)
+    assert groups[1].boundary_reason == (
+        "one or more intervening native lines are owned by another specialist"
+    )

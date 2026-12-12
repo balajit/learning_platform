@@ -578,6 +578,7 @@ class TextFlowSpecialist:
                 span_records.append(resolved_span)
             for span in span_records:
                 if span.source_address.stable_id in deferred_list_item_source_ids:
+                    # P4 – Stage 1: reserve provider-classified list content for direct Stage 2 construction.
                     dispositions.append(SourceDisposition(
                         source_id=span.source_address.stable_id,
                         source_kind="text_span",

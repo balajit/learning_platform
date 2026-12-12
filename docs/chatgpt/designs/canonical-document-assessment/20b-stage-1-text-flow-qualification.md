@@ -75,3 +75,17 @@ This verdict does not qualify other P4 specialists or establish global PDF suppo
 This Stage 1 qualification record predates P1 capture profile version 2 and does not qualify list-aware behavior. P1 now archives PyMuPDF `Document.to_chunks()` list metadata as a P2-resolvable `layout_lists` collection. The currently qualified Stage 1 implementation was not tested against that new facet and its paragraph-candidate behavior must not be treated as correct for source spans positively identified as list items.
 
 Before P4 Stage 2 is integrated, Stage 1 must be amended and behaviorally retested so that confidently mapped PyMuPDF list-item spans are not emitted as paragraph candidates or consumed as ordinary paragraph flow. The Stage 1 and Stage 2 source dispositions must leave those original span identities available for direct `LIST_ITEM` projection. The existing Stage 1 verdict remains limited to its original tested commit and scope; it does not qualify this new list-sensitive path. The final P4-wide CI gate remains at the end of P4.
+
+
+
+## P4 Stage 1 v1.1 — list-metadata deferral amendment (not yet qualified)
+
+**Implementation commit:** `a6a18d0c29bf6c59a634fd81d3dfb50b2bc30ed8` plus follow-up source-mapping hardening `24c8d37bd6afa1ac5be85fc3b7e953fdf73fec4e`.
+
+P1/P2 now expose the optional `layout_lists` collection. Stage 1 v1.1 consumes that collection through the P2 resolver and reserves RAWDICT spans whose page/bbox falls within a provider list-item observation. When item geometry is unavailable or too tight, it attempts an exact contiguous source-text match on the same physical page. Reserved spans receive one explicit `unresolved` Stage 1 disposition, are not marked consumed in B's page inventory, and are excluded from paragraph candidate composition. A gap left by reserved native lines is a hard line-flow boundary; list-only native blocks also interrupt cross-block boundary claims.
+
+This is a handoff to P4 Stage 2, not a semantic list classification by Stage 1. Stage 2 must still reconcile item text/page/bbox to the original P1 source spans before creating `LIST` / `LIST_ITEM`. The original `SourceAddress.stable_id` values and archived text remain unchanged. If provider metadata is absent, the original Stage 1 paragraph-flow behavior remains. Paragraph-to-list reclassification remains a conditional fallback, not the default.
+
+A new end-to-end regression, `test_provider_list_metadata_prevents_intermediate_paragraph_creation`, verifies that a provider-identified item creates no intermediate paragraph or text-segment nodes and leaves its original source spans available for Stage 2. A line-gap regression verifies that ordinary text is not joined across a native line reserved for another specialist.
+
+**Execution status:** tests have been authored but have not been executed by Luna in this handoff. Therefore the existing Stage 1 v1.0 verdict remains limited to its exact earlier commit/scope; v1.1 is pending stage-local behavioral execution and review. The final CI qualification remains the single P4-wide gate at the end of P4.

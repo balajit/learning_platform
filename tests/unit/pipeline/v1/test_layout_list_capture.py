@@ -10,13 +10,13 @@ import pymupdf
 from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
 from learning_platform.pipeline.v1.admission.source_admission import AdmittedSource
 from learning_platform.pipeline.v1.capture.archive import load_capture_archive
+from learning_platform.pipeline.v1.capture.contracts import CaptureProfile
 from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
 from learning_platform.pipeline.v1.capture.pymupdf.document_session import (
     _capture_layout_lists,
     IsolatedDocumentCapture,
     PyMuPDFDocumentSession,
 )
-from learning_platform.pipeline.v1.capture.contracts import CaptureProfile
 from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     SourceObservationResolver,

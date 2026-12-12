@@ -288,12 +288,13 @@ Each stage below delivers one specialization. A stage is not complete when its d
 
 **Purpose:** First integrated vertical slice and first production consumer of P2 and P3.
 
-**Inputs:** P1 RAWDICT/text-span observations, page geometry, P2 index/resolver, A and mapping report, P3 claims.
+**Inputs:** P1 RAWDICT/text-span observations and page geometry, P2 index/resolver including `layout_lists`, A and mapping report, P3 claims.
 
 **Terminal unit:** the captured text span (`text_span` SourceAddress), not its containing block/line and not derived word/character views. Character offsets may refine a span-derived split, but the span remains the resolvable source parent.
 
 **Specialist responsibilities**
 - Establish page-local text flow from original RAWDICT hierarchy and source order.
+- Use P2-resolved P1 layout-list metadata to reserve list-item spans for Stage 2; do not create paragraph candidates or mark those spans consumed in Stage 1.
 - Group spans/lines into paragraph candidates only when source grouping, direction, geometry and context support it.
 - Resolve P1/P2 `layout_lists` evidence and reserve confidently mapped list-item spans for Stage 2; do not emit those spans as paragraph candidates or mark them consumed as ordinary paragraph flow.
 - Preserve line/span sequence separately from reconstructed paragraph order.

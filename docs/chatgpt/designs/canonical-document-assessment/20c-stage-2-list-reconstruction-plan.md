@@ -9,7 +9,7 @@ Approved implementation scope for the next P4 specialist. This document is a des
 | Repository | `balajit/learning_platform` |
 | Branch baseline | `feat/dev_canonical_model_impl_p4` |
 | Baseline commit | `781c8b8aa47f81d0374ac40a94197ffab624d587` (P1/P2 layout-list capture and indexing extension; Stage 1 qualification remains at its exact earlier commit) |
-| Dependency | Stage 1 `text_flow` v1.0 |
+| Dependency | Stage 1 `text_flow` v1.1 (list-metadata deferral amendment; stage-local execution pending) |
 | Specialist | `list_reconstruction` v1.0 (proposed identifier) |
 | CI policy | No per-stage CI gate; final CI qualification is performed once at the end of P4. Stage-local behavioral tests remain required. |
 
@@ -24,7 +24,7 @@ The current canonical model already declares:
 
 P1 profile version 2 now captures PyMuPDF `Document.to_chunks()` list metadata in the document-scoped `layout_lists` facet. P2 indexes and reverse-resolves that collection. The metadata includes layout-derived list groups/items with text, page and bbox; it is evidence, not proof of native/tagged list semantics. Provider chunk IDs are positional trace only and are never used as identity.
 
-The existing Stage 1 implementation emits paragraph-candidate roots and text-segment children for text spans. Its currently qualified scope predates list metadata capture. Before Stage 2 integration, Stage 1 must be amended so spans confidently mapped to provider list items are not emitted as paragraph candidates and remain available for Stage 2. The existing `CanonicalDocumentBuilder` supports adding roots/children and marking source inventory entries consumed. The primary direct projection can use those existing operations; it does not require root-to-child reparenting. A narrow reparent operation is a separate, conditional requirement only if the metadata-absent fallback is later implemented.
+Stage 1 v1.1 now consumes P2-resolved provider list metadata and reserves spans mapped by item page/bbox (with exact same-page text matching as a fallback). Those spans receive an unresolved handoff disposition, are not consumed as ordinary flow, and are not emitted as paragraph candidates. This amendment has a new end-to-end regression but is not yet behaviorally qualified; Luna execution is pending. The existing `CanonicalDocumentBuilder` supports adding roots/children and marking source inventory entries consumed. The primary direct projection can use those existing operations; it does not require root-to-child reparenting. A narrow reparent operation is a separate, conditional requirement only if the metadata-absent fallback is later implemented.
 
 ## 2. Non-negotiable identity invariant
 
