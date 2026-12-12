@@ -85,6 +85,56 @@ def _normalized(value: str) -> str:
     return " ".join(value.split())
 
 
+def _captured_source_text(spans: Sequence[CapturedTextSpan]) -> str:
+    """Join same-line spans exactly and preserve native line/block boundaries."""
+    ordered = sorted(spans, key=lambda span: span.source_address.native_position)
+    pieces: list[str] = []
+    previous: tuple[int, ...] | None = None
+    for span in ordered:
+        position = span.source_address.native_position
+        if previous is not None:
+            if position[:1] != previous[:1]:
+                pieces.append("\\n\\n")
+            elif position[:2] != previous[:2]:
+                pieces.append("\\n")
+        pieces.append(span.text)
+        previous = position
+    return "".join(pieces)
+
+
+def _marker_source_range(span: CapturedTextSpan, marker: str | None) -> tuple[int, int] | None:
+    if marker is None or not span.text:
+        return None
+    if _MARKER_ONLY.fullmatch(span.text) is not None:
+        return (0, len(span.text))
+    match = _BULLET.match(span.text)
+    token = match.group(1) if match is not None else None
+    if match is None:
+        match = _DECIMAL.match(span.text)
+        token = f"{match.group(1)}{match.group(2)}" if match is not None else None
+    if match is None or token != marker:
+        return None
+    return (0, match.end())
+
+
+def _item_text_projections(item: "_MappedItem") -> tuple[tuple[CapturedTextSpan, int, int, str], ...] | None:
+    """Return content-only projections; marker ranges remain owned by LIST_ITEM."""
+    marker_found = item.marker is None
+    projections: list[tuple[CapturedTextSpan, int, int, str]] = []
+    for span in item.spans:
+        if not span.text:
+            continue
+        marker_range = _marker_source_range(span, item.marker)
+        if marker_range is not None:
+            marker_found = True
+            start, end = marker_range
+            if end < len(span.text):
+                projections.append((span, end, len(span.text), span.text[end:]))
+        else:
+            projections.append((span, 0, len(span.text), span.text))
+    return tuple(projections) if marker_found else None
+
+
 def _without_marker(value: str) -> str:
     return _normalized(_BULLET.sub("", value, count=1) if _BULLET.match(value)
                        else _DECIMAL.sub("", value, count=1) if _DECIMAL.match(value)
@@ -257,7 +307,7 @@ def _exact_text_candidates(
         candidate: list[CapturedTextSpan] = []
         for span in ordered[start:]:
             candidate.append(span)
-            source_text = _normalized(" ".join(item.text for item in candidate))
+            source_text = _normalized(_captured_source_text(candidate))
             if source_text == expected or _without_marker(source_text) == expected:
                 matches.append(tuple(candidate))
                 break
@@ -299,7 +349,7 @@ def _map_item(
         selected.sort(key=lambda span: span.source_address.native_position)
         ids = [span.source_address.stable_id for span in selected]
         if len(ids) == len(set(ids)) and set(ids).issubset(deferred_ids):
-            source_text = " ".join(span.text for span in selected)
+            source_text = _captured_source_text(selected)
             if _text_matches(source_text, item_text):
                 content_spans = tuple(span for span in selected if span.text)
                 if content_spans:
@@ -321,7 +371,7 @@ def _map_item(
     ids = [span.source_address.stable_id for span in candidate]
     if len(ids) != len(set(ids)) or not set(ids).issubset(deferred_ids):
         return None
-    if not _text_matches(" ".join(span.text for span in candidate), item_text):
+    if not _text_matches(_captured_source_text(candidate), item_text):
         return None
     content_spans = tuple(span for span in candidate if span.text)
     return content_spans or None
@@ -404,6 +454,33 @@ def _bounds(spans: Sequence[CapturedTextSpan]) -> SpatialBounds | None:
         x1=max(span.bounds[2] for span in bounded if span.bounds is not None),
         y1=max(span.bounds[3] for span in bounded if span.bounds is not None),
         coordinate_space=next(iter(spaces)),
+    )
+
+
+def _validate_group_source_order(group: _MappedGroup, page_spans: Sequence[CapturedTextSpan]) -> bool:
+    """Reject provider order disagreement and interleaved non-empty source text."""
+    ordered_page = sorted(page_spans, key=lambda span: span.source_address.native_position)
+    positions = {span.source_address.stable_id: span.source_address.native_position for span in ordered_page}
+    selected_ids: list[str] = []
+    previous_end: tuple[int, ...] | None = None
+    for item in group.items:
+        item_positions = [span.source_address.native_position for span in item.spans]
+        if not item_positions or item_positions != sorted(item_positions):
+            return False
+        if len({span.source_address.stable_id for span in item.spans}) != len(item.spans):
+            return False
+        if previous_end is not None and item_positions[0] <= previous_end:
+            return False
+        previous_end = item_positions[-1]
+        selected_ids.extend(span.source_address.stable_id for span in item.spans)
+    if not selected_ids or len(selected_ids) != len(set(selected_ids)):
+        return False
+    selected = set(selected_ids)
+    first, last = positions[selected_ids[0]], positions[selected_ids[-1]]
+    return all(
+        not (first <= span.source_address.native_position <= last and span.text.strip())
+        or span.source_address.stable_id in selected
+        for span in ordered_page
     )
 
 
@@ -698,7 +775,7 @@ class ListReconstructionSpecialist:
                 if spans is None:
                     item_valid = False
                     break
-                source_text = " ".join(span.text for span in spans)
+                source_text = _captured_source_text(spans)
                 marker_info = _marker_info(source_text)
                 marker = marker_info[0] if marker_info is not None and marker_info[1] != "unsupported" else None
                 family = marker_info[1] if marker_info is not None else None
@@ -720,7 +797,11 @@ class ListReconstructionSpecialist:
                 unsupported_hierarchy = True
                 continue
             group = _classify_group(mapped_items)
-            if group is None:
+            if (
+                group is None
+                or not _validate_group_source_order(group, page_spans)
+                or any(_item_text_projections(item) is None for item in group.items)
+            ):
                 continue
             mapped_groups.append(group)
             accepted_group_indexes.append(all_group_index)
@@ -928,6 +1009,15 @@ class ListReconstructionSpecialist:
                 source_ids = tuple(span.source_address.stable_id for span in item.spans)
                 item_id = _derived_id("list-item", *source_ids)
                 item_ids.append(item_id)
+                item_projections = _item_text_projections(item)
+                if item_projections is None:
+                    raise ValueError("accepted list item has no exact marker source range")
+                marker_ranges = [
+                    {"source_id": span.source_address.stable_id,
+                     "start": marker_range[0], "end": marker_range[1]}
+                    for span in item.spans
+                    if (marker_range := _marker_source_range(span, item.marker)) is not None
+                ]
                 item_element = DocumentElement(
                     id=item_id,
                     type=ElementType.LIST_ITEM,
@@ -942,18 +1032,19 @@ class ListReconstructionSpecialist:
                         "source_native_positions": [
                             list(span.source_address.native_position) for span in item.spans
                         ],
-                        "text_preservation": "exact_captured_span_text",
+                        "text_ownership": "marker_owned_by_list_item_content_owned_by_text_segments",
+                        "marker_source_ranges": marker_ranges,
                     },
                 )
                 builder.add_child(list_id, item_element)
                 output_ids.append(str(item_id))
                 segment_ids: list[UUID] = []
-                for segment_sequence, span in enumerate(item.spans):
+                segment_id_by_source: dict[str, UUID] = {}
+                for segment_sequence, (span, range_start, range_end, content_text) in enumerate(item_projections):
                     source_id = span.source_address.stable_id
-                    if not span.text:
-                        continue
-                    segment_id = _derived_id("text-segment", source_id)
+                    segment_id = _derived_id("text-segment", source_id, str(range_start), str(range_end))
                     segment_ids.append(segment_id)
+                    segment_id_by_source[source_id] = segment_id
                     segment = DocumentElement(
                         id=segment_id,
                         type=ElementType.TEXT_SEGMENT,
@@ -970,11 +1061,12 @@ class ListReconstructionSpecialist:
                             ) if span.bounds is not None else None
                         ),
                         source_addresses=[span.source_address],
-                        payload=TextSegmentPayload(text=span.text, style=span.style),
+                        payload=TextSegmentPayload(text=content_text, style=span.style),
                         metadata={
                             "p4_specialist": self.specialist_id,
                             "source_native_position": list(span.source_address.native_position),
-                            "text_preservation": "exact_captured_span_text",
+                            "source_text_range": {"start": range_start, "end": range_end},
+                            "text_ownership": "content_only_marker_excluded",
                         },
                     )
                     builder.add_child(item_id, segment)
@@ -990,7 +1082,8 @@ class ListReconstructionSpecialist:
                             disposition="represented",
                             canonical_target_ids=(
                                 str(list_id), str(item_id),
-                                str(_derived_id("text-segment", source_id)),
+                                *((str(segment_id_by_source[source_id]),)
+                                  if source_id in segment_id_by_source else ()),
                             ),
                             reason="original RAWDICT span is represented under a directly created LIST_ITEM",
                         ))

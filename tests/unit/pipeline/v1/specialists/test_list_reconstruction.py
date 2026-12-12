@@ -37,11 +37,15 @@ from learning_platform.pipeline.v1.specialists.list_reconstruction import (
     _map_item,
     _marker_info,
     _MappedItem,
+    _captured_source_text,
+    _item_text_projections,
+    _validate_group_source_order,
 )
 from learning_platform.pipeline.v1.specialists.text_flow import (
     TextFlowInput,
     TextFlowSpecialist,
     _layout_list_span_ids,
+    _captured_source_text as _text_flow_captured_source_text,
 )
 
 def _limits() -> ProcessingLimits:
@@ -344,8 +348,24 @@ def test_stage2_reconstructs_numbered_list_directly_and_preserves_archive_lineag
         == ElementType.LIST_ITEM
         for segment in segments
     )
-    expected_text = [span.text for span in page_spans if span.text]
+    expected_text = [
+        projection[3]
+        for item in sorted(items, key=lambda value: value.sequence)
+        for projection in _item_text_projections(_MappedItem(
+            spans=tuple(
+                span for span in page_spans
+                if span.source_address.stable_id in {
+                    address.stable_id for address in item.source_addresses
+                }
+            ),
+            marker=item.payload.marker,
+            marker_family="numbered",
+            marker_number=item.sequence + 1,
+        )) or ()
+    ]
     assert [segment.payload.text for segment in segments] == expected_text
+    assert all(segment.payload.text.strip() for segment in segments)
+    assert all(item.metadata["marker_source_ranges"] for item in items)
     assert not any(
         element.type == ElementType.PARAGRAPH
         and any(address.stable_id in expected_source_ids for address in element.source_addresses)
@@ -641,3 +661,53 @@ def test_list_root_is_inserted_into_existing_page_source_order_without_replacing
         and sequence.origin == "rawdict_source_order_with_list_projection"
     )
     assert page_sequence.node_ids == result.working_document.roots
+
+
+def test_source_text_joining_never_invents_same_line_spaces() -> None:
+    first = _span(0, 0, 0, "accel", (20.0, 20.0, 40.0, 30.0))
+    second = _span(0, 0, 1, "eration", (40.0, 20.0, 65.0, 30.0))
+    next_line = _span(0, 1, 0, "continued", (20.0, 35.0, 70.0, 45.0))
+    assert _captured_source_text((first, second)) == "acceleration"
+    assert _captured_source_text((first, second, next_line)) == "acceleration\\ncontinued"
+
+
+def test_text_flow_list_reservation_uses_source_faithful_span_joining() -> None:
+    first = _span(0, 0, 0, "accel", (20.0, 20.0, 40.0, 30.0))
+    second = _span(0, 0, 1, "eration", (40.0, 20.0, 65.0, 30.0))
+    assert _text_flow_captured_source_text((first, second)) == "acceleration"
+
+
+def test_embedded_marker_is_owned_by_list_item_not_text_segment() -> None:
+    span = _span(0, 0, 0, "1. First item", (20.0, 20.0, 90.0, 30.0))
+    projections = _item_text_projections(_MappedItem((span,), "1.", "numbered", 1))
+    assert projections == ((span, 2, len(span.text), " First item"),)
+
+
+def test_separate_marker_span_has_provenance_but_no_content_projection() -> None:
+    marker = _span(0, 0, 0, "1.", (20.0, 20.0, 31.0, 30.0))
+    content = _span(0, 0, 1, "First item", (35.0, 20.0, 90.0, 30.0))
+    projections = _item_text_projections(_MappedItem((marker, content), "1.", "numbered", 1))
+    assert projections == ((content, 0, len(content.text), "First item"),)
+
+
+def test_group_source_order_rejects_interleaved_unrelated_text() -> None:
+    first = _span(0, 0, 0, "1. First", (20.0, 20.0, 80.0, 30.0))
+    unrelated = _span(0, 1, 0, "Unrelated paragraph", (20.0, 35.0, 110.0, 45.0))
+    second = _span(0, 2, 0, "2. Second", (20.0, 50.0, 90.0, 60.0))
+    group = _classify_group((
+        _MappedItem((first,), "1.", "numbered", 1),
+        _MappedItem((second,), "2.", "numbered", 2),
+    ))
+    assert group is not None
+    assert not _validate_group_source_order(group, (first, unrelated, second))
+
+
+def test_group_source_order_accepts_contiguous_ordered_items() -> None:
+    first = _span(0, 0, 0, "1. First", (20.0, 20.0, 80.0, 30.0))
+    second = _span(0, 1, 0, "2. Second", (20.0, 35.0, 90.0, 45.0))
+    group = _classify_group((
+        _MappedItem((first,), "1.", "numbered", 1),
+        _MappedItem((second,), "2.", "numbered", 2),
+    ))
+    assert group is not None
+    assert _validate_group_source_order(group, (first, second))

@@ -185,3 +185,30 @@ No footnote detection/association, table reconstruction, global section hierarch
 **Qualification gap:** no independently adjudicated real-PDF list page has yet been identified in the current fixture inventory. The generated PDF is controlled synthetic evidence only; it does not establish broad PDF list behavior. Add a source-adjudicated real-PDF list fixture and expected canonical outcome before claiming full Stage 2 behavioral qualification. This is an explicit outstanding acceptance item, not a reason to add PDF-specific heuristics.
 
 **Integration status:** the specialist exposes a registry registration function, but no P4 orchestration call site currently exists in the repository. Integration review must confirm the caller passes the Stage 1 result and the same B document, then run the complete page workflow. The specialist is not yet declared globally enabled or P4-complete.
+
+
+## 13. P4 – Stage 2 source ownership, ordering and text reconstruction decisions
+
+### Marker/text ownership
+
+The LIST_ITEM owns the semantic marker. A marker-only source span remains in the list item's source provenance and `metadata.marker_source_ranges`, but is not emitted as a TEXT_SEGMENT. When a marker is embedded in a captured span, the marker occupies an exact half-open source character range and the content segment occupies the complementary suffix range. The content segment identity is derived from the original source stable ID and exact range. Original `SourceAddress.stable_id` and archived text are never changed. If the marker cannot be located exactly in one of the mapped source spans, the candidate is not projected.
+
+Ranges are measured in Python Unicode code points against the exact archived `CapturedTextSpan.text`; they are not byte offsets, normalized-text offsets, or display-string offsets. A split must account for the complete source string without gaps or overlaps.
+
+### Source-order and interleaving validation
+
+Before a provider group is accepted, every item must map to unique spans in strictly increasing native source order. Provider item order must agree with source order. The union of mapped item spans must be contiguous across non-empty captured text spans: an unrelated non-empty span between the first and last candidate positions invalidates the group. Overlapping or reordered groups remain unresolved. This is a physical RAWDICT source-order check, not a claim about human reading order or multi-column reading sequence.
+
+### Source-faithful span joining
+
+Same-native-line spans are concatenated exactly, with no inserted separator. A native line boundary contributes a line break; a native block boundary contributes a paragraph break. Provider matching may normalize existing whitespace after this reconstruction, but it must not invent spaces between spans. Cross-block boundaries remain explicit in reconstructed text. Any later geometric inference of missing spaces is a separate specialist decision and is not part of list reconstruction.
+
+### Independently adjudicated real-PDF fixture
+
+Synthetic PDFs remain necessary for isolated boundary cases but are not acceptance evidence for general PDF behavior. Stage 2 qualification requires at least one real, repository-owned PDF page whose list boundaries, item order, marker text, and source ranges are adjudicated from the rendered page independently of PyMuPDF `layout_lists`. The adjudication record must include the PDF path and checksum, physical page number, rendered-page review, expected list/item structure, marker ownership/ranges, and source-span lineage assertions.
+
+The existing fixture inventory includes real candidates such as `tests/unit/fixtures/pdfs/n_worksheet.pdf`, `tests/unit/fixtures/pdfs/ap_p0075.pdf`, and `tests/unit/fixtures/pdfs/t_kinematics.pdf`. The fixture README does not identify an adjudicated list page. This implementation review did not have access to rendered binary PDF pages, so it does not invent an expected structure or label a candidate adjudicated. Real-PDF acceptance remains an explicit qualification blocker until a reviewer inspects a rendered candidate and records the expected outcome. Inspect existing candidates before adding another fixture; do not create PDF-specific heuristics or duplicate source material.
+
+### Behavioral evidence added
+
+The Stage 2 unit tests cover same-line concatenation without fabricated spaces, native line-boundary preservation, embedded-marker projection, separate marker-only span ownership, ordered contiguous group acceptance, and interleaving rejection. The archive-backed Stage 2 test asserts content-only text segments and marker source-range metadata. The real-PDF adjudication requirement remains outstanding and is not waived by these synthetic tests.

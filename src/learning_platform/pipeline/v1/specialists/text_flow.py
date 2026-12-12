@@ -343,6 +343,23 @@ def _layout_list_item_bbox(
     return (x0, y0, x1, y1)
 
 
+def _captured_source_text(spans: Sequence[CapturedTextSpan]) -> str:
+    """Join same-line spans exactly and preserve native line/block boundaries."""
+    ordered = sorted(spans, key=lambda span: span.source_address.native_position)
+    pieces: list[str] = []
+    previous: tuple[int, ...] | None = None
+    for span in ordered:
+        position = span.source_address.native_position
+        if previous is not None:
+            if position[:1] != previous[:1]:
+                pieces.append("\\n\\n")
+            elif position[:2] != previous[:2]:
+                pieces.append("\\n")
+        pieces.append(span.text)
+        previous = position
+    return "".join(pieces)
+
+
 def _layout_list_span_ids(
     layout_records: Sequence[Mapping[str, Any]],
     page_number: int,
@@ -439,15 +456,10 @@ def _layout_list_span_ids(
                 normalized_item = " ".join(item_text.split())
 
                 def matches_provider_text(source_ids: set[str]) -> bool:
-                    source_text = " ".join(
-                        " ".join(
-                            span.text for span in sorted(
-                                (span for span in spans
-                                 if span.source_address.stable_id in source_ids),
-                                key=lambda span: span.source_address.native_position,
-                            )
-                        ).split()
-                    )
+                    source_text = " ".join(_captured_source_text([
+                        span for span in spans
+                        if span.source_address.stable_id in source_ids
+                    ]).split())
                     without_marker = re.sub(
                         r"^\s*(?:[•‣◦▪▫⁃]|\d{1,3}[.)])\s*",
                         "",
@@ -468,7 +480,7 @@ def _layout_list_span_ids(
                         for candidate in ordered_spans[start_index:]:
                             candidate_spans.append(candidate)
                             candidate_text = " ".join(
-                                " ".join(span.text for span in candidate_spans).split()
+                                _captured_source_text(candidate_spans).split()
                             )
                             without_marker = re.sub(
                                 r"^\s*(?:[•‣◦▪▫⁃]|\d{1,3}[.)])\s*",
