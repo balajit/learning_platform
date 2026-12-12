@@ -122,6 +122,7 @@ def _item_text_projections(
 ) -> tuple[tuple[CapturedTextSpan, int, int, str], ...] | None:
     """Return content-only projections; marker ranges remain owned by LIST_ITEM."""
     marker_found = item.marker is None
+    marker_range_count = 0
     projections: list[tuple[CapturedTextSpan, int, int, str]] = []
     for span in item.spans:
         if not span.text:
@@ -129,11 +130,14 @@ def _item_text_projections(
         marker_range = _marker_source_range(span, item.marker)
         if marker_range is not None:
             marker_found = True
+            marker_range_count += 1
             start, end = marker_range
             if end < len(span.text):
                 projections.append((span, end, len(span.text), span.text[end:]))
         else:
             projections.append((span, 0, len(span.text), span.text))
+    if item.marker is not None and marker_range_count != 1:
+        return None
     return tuple(projections) if marker_found else None
 
 
@@ -812,7 +816,6 @@ class ListReconstructionSpecialist:
                 if spans is None:
                     item_valid = False
                     break
-                source_text = _captured_source_text(spans)
                 marker_info = _marker_info_for_spans(spans)
                 marker = marker_info[0] if marker_info is not None and marker_info[1] != "unsupported" else None
                 family = marker_info[1] if marker_info is not None else None

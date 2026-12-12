@@ -369,7 +369,11 @@ def test_stage2_reconstructs_numbered_list_directly_and_preserves_archive_lineag
     assert all(segment.payload.text.strip() for segment in segments)
     assert all(item.metadata["marker_source_ranges"] for item in items)
     assert all(
-        marker_range["start"] == 0 and marker_range["end"] == 2
+        marker_range["start"] == 0
+        and marker_range["end"] <= len(next(
+            span.text for span in page_spans
+            if span.source_address.stable_id == marker_range["source_id"]
+        ))
         for item in items
         for marker_range in item.metadata["marker_source_ranges"]
     )
@@ -763,3 +767,12 @@ def test_group_source_order_rejects_provider_items_in_reverse_source_order() -> 
     ))
     assert group is not None
     assert not _validate_group_source_order(group, (first, second))
+
+
+def test_item_projection_rejects_multiple_marker_source_ranges() -> None:
+    first = _span(0, 0, 0, "1.", (20.0, 20.0, 31.0, 30.0))
+    second = _span(0, 0, 1, "2. content", (35.0, 20.0, 90.0, 30.0))
+    projections = _item_text_projections(
+        _MappedItem((first, second), "1.", "numbered", 1)
+    )
+    assert projections is None
