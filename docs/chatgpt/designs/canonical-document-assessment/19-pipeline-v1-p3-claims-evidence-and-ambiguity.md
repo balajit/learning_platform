@@ -5,7 +5,7 @@
 
 > **Decision update — 2026-12-08:** P3 is a V1-owned contract and implementation effort. Existing claim/provenance logic may be inspected for ideas but must not be copied wholesale or changed in place. Claims, evidence, alternatives and transformations must support the central acceptance objective: no unaccounted source loss and no malformed canonical representation or data. 
 
-**Status:** P3 contract implementation committed; behavioral qualification remains in progress — SD-20 disposition reconciliation is complete, and the behavioral suite is pending execution  
+**Status:** P3 contract implementation and qualification are in progress — the current working tree passes the 36-test P3 behavioral suite; full CI-equivalent qualification remains open while four legacy pipeline failures are investigated
 **Depends on:** Parts 14–18; specifically the V1 contracts established by P0, immutable source evidence and identity from P1, and the archive-derived observation index, reverse resolver and profile-relative coverage from P2  
 **Design authority:** SD-20; shared by every specialist owner
 
@@ -70,6 +70,8 @@ Reuse the qualitative levels from SD-20 (ESTABLISHED, STRONGLY_SUPPORTED, TENTAT
 
 These are claim-assessment outcomes, not a second source-evidence disposition vocabulary. Canonical source dispositions remain governed by Canonical Document Contract v1 §9; the explicit mappings in SD-20 §4.4 remain authoritative. A claim may be unresolved while all source atoms are faithfully preserved and accounted for. Conversely, a high-confidence claim cannot override a failed source-accounting gate. Numeric confidence is not required and must not be introduced without a task-specific independently adjudicated calibration set.
 
+Assessment and disposition must not contradict each other: `ESTABLISHED` cannot be paired with `abstained`, because abstention means the requested assertion is unsupported or contradictory. Existing validation also prevents unresolved, conflicting or unassessed claims from being accepted and requires tentative claims to remain qualified.
+
 An `alternatives_preserved` claim records whether its alternatives are mutually exclusive or non-exclusive and whether the candidate set is exhaustive. Every alternative carries its own rationale and evidence. A human adjudication that accepts an alternative records that exact `selected_alternative_id`; an accepted status without that field accepts the claim's primary payload.
 
 ## 6. Dependency and blast-radius policy
@@ -86,6 +88,7 @@ Evidence independence must be explicit enough to avoid confidence laundering: te
 - Review packets include crop/render references, source locators, alternatives, evidence summary, affected dependents and required decision.
 - Human review creates a new append-only, versioned adjudication record containing the exact claim-assessment disposition, rationale and evidence inspected; it does not rewrite the original machine claim. When an alternative is selected, the adjudication records its exact alternative ID. A later adjudication explicitly supersedes the prior record.
 - The typed review packet is bounded and binds the claim-set revision, archive identity and claim-evidence-index digest. It carries evidence-reference IDs, source-observation locators, external-source/adjudication IDs, alternatives, crop/render artifact references, affected dependent claims, an evidence summary and the required decision.
+- At review-packet construction, crop pages are checked against the claim's physical page; for source-scoped claims this page is derived from the exact bound P2 observation, and crops fail closed when that observation has no unique known page. The P3 index's canonical digest and construction invariants are rechecked at public binding and resolution boundaries, not only when the model is first created.
 - A review outcome can trigger a new derived result version and reconciliation run. The new result receives derived element IDs linked to the prior result and the adjudication/repair operation; the prior IDs and artifacts remain immutable.
 
 ## 8. Quality gates
@@ -106,6 +109,10 @@ P3 defines serializable, immutable run-scoped contracts: a `ClaimSet`, its archi
 ## 10. Tests and P3 exit criteria
 
 Test serialization/reload of all six SD-20 claim-assessment dispositions, assessment/disposition consistency, alternative-set exclusivity/exhaustiveness and per-alternative evidence, selected-alternative adjudication and adjudication evidence, unavailable next actions, invalid evidence refs, exact P1 source identity, archive/index mismatch, single and batched archive resolution, out-of-scope and page-bound region references, cycles, transitive dependency-strengthening prevention, correlated evidence, fail-closed unsupported layout/render correlation, support/constraint-local uncertainty propagation, context-only non-propagation, abstention and transitive bounded review-packet construction. The behavioral suite is `tests/unit/pipeline/v1/test_claim_contracts.py`; it builds a sealed P1 archive fixture, invokes the production P2 index/resolver and exercises P3 behavior without mocks. The tests qualify contract mechanics; they are not a substitute for independently adjudicated specialist fixtures. P4 must still qualify specialist claims against independently adjudicated source-to-output expectations. Tests must verify accepted and rejected cases and prove that unresolved claims remain auditable without blocking unrelated capabilities.
+
+Current working-tree evidence: `uv run pytest -q tests/unit/pipeline/v1/test_claim_contracts.py` — 36 passed, 1 warning. This includes negative checks for an altered P3 index digest at binding, single-resolution and batch-resolution entry points; a foreign-page crop for a source-scoped claim whose explicit page number is absent; and the contradictory `ESTABLISHED`/`abstained` pair. This focused result does not qualify the full CI-equivalent suite or any P4 specialist behavior.
+
+Broader V1 regression evidence: `uv run pytest -q tests/unit/pipeline/v1` — 160 passed, 6 warnings in 278.72 seconds. This exercises the P1/P2 archive, observation-index and capture contracts together with P3; it does not qualify the four outstanding legacy pipeline failures or specialist behavior in P4.
 
 P3 exits when:
 - the shared typed claim/evidence/alternative/assessment/dependency/abstention/review contract is implemented and versioned, using the six SD-20 claim-assessment dispositions without redefining Canonical Document Contract source dispositions;

@@ -128,6 +128,11 @@ class ClaimEvidenceIndex(BaseModel):
 
     @model_validator(mode="after")
     def validate_index(self) -> ClaimEvidenceIndex:
+        self._validate_integrity()
+        return self
+
+    def _validate_integrity(self) -> None:
+        """Recheck construction invariants at every public consumption boundary."""
         reference_ids = [item.evidence_reference_id for item in self.entries]
         if len(reference_ids) != len(set(reference_ids)):
             raise ValueError("claim evidence index contains duplicate reference IDs")
@@ -156,7 +161,6 @@ class ClaimEvidenceIndex(BaseModel):
         ):
             if any(character not in "0123456789abcdef" for character in digest):
                 raise ValueError(f"{digest_name} must be lowercase hexadecimal")
-        return self
 
     def resolve_reference(
         self,
@@ -165,6 +169,7 @@ class ClaimEvidenceIndex(BaseModel):
         evidence_reference: ClaimEvidenceReference,
     ) -> tuple[Any, ...]:
         """Resolve one archive-backed reference after re-verifying its full P2 binding."""
+        self._validate_integrity()
         if self.archive_id != archive.archive_id:
             raise ValueError("claim evidence index belongs to a different capture archive")
         if self.source_observation_index_sha256 != source_index.index_sha256:
@@ -277,6 +282,7 @@ class ClaimEvidenceIndex(BaseModel):
         source_index: SourceObservationIndex,
     ) -> dict[tuple[str, ...], SourceObservationEntry]:
         """Check every P3 location against its supplied P2 identity without I/O."""
+        self._validate_integrity()
         if self.archive_id != archive.archive_id:
             raise ValueError("claim evidence index belongs to a different capture archive")
         if self.source_observation_index_sha256 != source_index.index_sha256:
@@ -590,8 +596,31 @@ def build_claim_review_packet(
         raise ValueError("review packets are only created for unresolved or actionable claims")
     if not evidence_summary.strip():
         raise ValueError("review packet requires a concise evidence summary")
-    if claim.scope.page_number is not None and any(
-        item.page_number != claim.scope.page_number
+    review_page_number = claim.scope.page_number
+    if claim.scope.scope_kind == "source":
+        scoped_observation_id = claim.scope.source_observation_id
+        scoped_locations = [
+            item for item in evidence_index.entries
+            if item.source_observation_id == scoped_observation_id
+        ]
+        if not scoped_locations:
+            raise ValueError(
+                "source-scoped review claim is missing its observation from the bound P3 evidence index"
+            )
+        scoped_page_numbers = {item.page_number for item in scoped_locations}
+        if len(scoped_page_numbers) != 1 or None in scoped_page_numbers:
+            if crop_render_references:
+                raise ValueError(
+                    "source-scoped review crops require one known physical page"
+                )
+        else:
+            review_page_number = next(iter(scoped_page_numbers))
+    if crop_render_references and review_page_number is None:
+        raise ValueError(
+            "review crops require a claim scope bound to a physical page"
+        )
+    if any(
+        item.page_number != review_page_number
         for item in crop_render_references
     ):
         raise ValueError("review crop/render references must match the claim's physical page")

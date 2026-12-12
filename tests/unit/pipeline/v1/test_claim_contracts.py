@@ -47,8 +47,7 @@ from learning_platform.pipeline.v1.inventory.source_observation_index import (
 # Reuse the established P1/P2 archive fixture rather than inventing a P3-only
 # archive shape. The fixture is a sealed CaptureArchive accepted by the real P2
 # index builder and reverse resolver.
-from test_source_observation_index import _archive
-
+from tests.unit.pipeline.v1.test_source_observation_index import _archive
 
 _DOCUMENT_ID = "sha256:" + "a" * 64
 _EMPTY_CONFIGURATION = ClaimObjectValue(kind="object", fields=())
@@ -498,6 +497,20 @@ def test_p3_evidence_index_is_bound_to_the_exact_archive_and_p2_index() -> None:
     with pytest.raises(ValueError, match="different P2 observation index"):
         evidence_index.verify_binding(archive, mismatched_index_digest)
 
+    altered_evidence_index = evidence_index.model_copy(
+        update={"index_sha256": "0" * 64}
+    )
+    with pytest.raises(ValueError, match="digest does not match its contents"):
+        altered_evidence_index.verify_binding(archive, source_index)
+    with pytest.raises(ValueError, match="digest does not match its contents"):
+        altered_evidence_index.resolve_reference(
+            archive, source_index, evidence_reference
+        )
+    with pytest.raises(ValueError, match="digest does not match its contents"):
+        altered_evidence_index.resolve_archive_references(
+            archive, source_index, (evidence_reference,)
+        )
+
 
 def test_correlated_pymupdf_observations_count_as_one_independent_support_group() -> None:
     archive, source_index = _archive_and_index()
@@ -572,6 +585,7 @@ def test_claim_set_rejects_dependency_cycles_and_unjustified_strengthening() -> 
         first_id,
         (_reference("evidence:weak", first_observation, group_id="inherited"),),
         assessment_level="UNRESOLVED",
+        disposition="review_required",
     )
     stronger_claim = _claim(
         second_id,
@@ -617,6 +631,20 @@ def test_claim_disposition_cannot_overstate_its_assessment(
             (_reference("evidence:assessment-disposition", "a" * 64),),
             assessment_level=assessment_level,
             disposition=disposition,
+        )
+
+
+def test_established_claim_cannot_be_abstained() -> None:
+    with pytest.raises(ValidationError, match="ESTABLISHED claims cannot be abstained"):
+        _claim(
+            UUID("00000000-0000-0000-0000-000000000048"),
+            (_reference("evidence:established-abstention", "b" * 64),),
+            assessment_level="ESTABLISHED",
+            disposition="abstained",
+            disposition_detail=ClaimDispositionDetail(
+                reason_code="insufficient_source_evidence",
+                explanation="The claim was incorrectly marked established and abstained.",
+            ),
         )
 
 
@@ -1118,6 +1146,59 @@ def test_bounded_review_packet_contains_source_locators_alternatives_and_depende
     assert contextual_claim_id not in packet.affected_dependent_claim_ids
     assert packet.crop_render_references == (crop_reference,)
     assert type(packet).model_validate_json(packet.model_dump_json()) == packet
+
+
+def test_source_scoped_review_crop_matches_the_bound_observation_page() -> None:
+    archive, source_index = _archive_and_index()
+    text_entry = _entry_for_stable_id(source_index, "span-0-0-0")
+    observation_id = source_observation_id(archive.archive_id, text_entry)
+    claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000050"),
+        (_reference("evidence:source-scoped-review", observation_id),),
+        scope_kind="source",
+        page_number=None,
+        source_observation_id_value=observation_id,
+        disposition="review_required",
+    )
+    claim_set = ClaimSet(claims=(claim,))
+    evidence_index = build_claim_evidence_index(archive, source_index, claim_set)
+    crop_reference = ReviewArtifactReference(
+        artifact_id="review-crop:source-page",
+        sha256="8" * 64,
+        media_type="image/png",
+        page_number=1,
+    )
+
+    packet = build_claim_review_packet(
+        archive,
+        source_index,
+        claim_set,
+        evidence_index,
+        claim.claim_id,
+        packet_id=UUID("00000000-0000-0000-0000-000000000051"),
+        crop_render_references=(crop_reference,),
+        evidence_summary="The source-scoped interpretation requires review.",
+        required_decision="confirm_claim",
+        created_at=datetime(2026, 12, 11, 13, 20, tzinfo=timezone.utc),
+    )
+
+    assert packet.crop_render_references == (crop_reference,)
+    foreign_page_crop = crop_reference.model_copy(
+        update={"artifact_id": "review-crop:foreign-page", "page_number": 2}
+    )
+    with pytest.raises(ValueError, match="match the claim's physical page"):
+        build_claim_review_packet(
+            archive,
+            source_index,
+            claim_set,
+            evidence_index,
+            claim.claim_id,
+            packet_id=UUID("00000000-0000-0000-0000-000000000052"),
+            crop_render_references=(foreign_page_crop,),
+            evidence_summary="The crop is from another physical page.",
+            required_decision="confirm_claim",
+            created_at=datetime(2026, 12, 11, 13, 21, tzinfo=timezone.utc),
+        )
 
 
 def test_review_packet_builder_rejects_claims_already_adjudicated_as_accepted() -> None:

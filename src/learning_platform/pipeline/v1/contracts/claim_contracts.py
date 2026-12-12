@@ -479,6 +479,12 @@ class MaterialClaim(BaseModel):
         if self.disposition == "alternatives_preserved" and not self.alternatives:
             raise ValueError("alternatives_preserved claims require at least one alternative")
 
+        if (
+            self.assessment.level == "ESTABLISHED"
+            and self.disposition == "abstained"
+        ):
+            raise ValueError("ESTABLISHED claims cannot be abstained")
+
         if self.disposition in {"accepted", "accepted_with_qualification"}:
             if self.assessment.level in {"UNRESOLVED", "CONFLICTING", "UNASSESSED"}:
                 raise ValueError(
