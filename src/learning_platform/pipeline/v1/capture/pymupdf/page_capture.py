@@ -439,7 +439,10 @@ class PyMuPDFPageCaptureWorker:
                     values = list(method() or [])
                     for index, value in enumerate(values):
                         if isinstance(value, Mapping):
-                            record = dict(value)
+                            record = {
+                                str(name): _json_safe(field_value)
+                                for name, field_value in value.items()
+                            }
                         else:
                             record = {
                                 name: _json_safe(getattr(value, name))
@@ -456,7 +459,7 @@ class PyMuPDFPageCaptureWorker:
                             kind=kind,
                             position=(index,),
                             payload=record,
-                            bounds=record.get("rect"),
+                            bounds=record.get("rect", record.get("from")),
                         ))
                     facets.append(CapturedFacetOutcome(
                         facet=facet_name, status="observed" if values else "checked_absent"

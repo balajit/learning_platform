@@ -132,6 +132,42 @@ def test_pdf_capture_archives_native_text_geometry_and_drawing_evidence(tmp_path
         for item in mapped.mapping_report.observations
     )
 
+def test_real_pdf_link_rectangles_survive_capture_and_archive_reload(tmp_path) -> None:
+    source = (
+        Path(__file__).resolve().parents[4]
+        / "docs"
+        / "chatgpt"
+        / "testdata"
+        / "chem_p12.pdf"
+    )
+    result = _capture(
+        source,
+        tmp_path,
+        max_pages=2,
+        max_text_bytes=1_000_000,
+        max_drawings_per_page=10_000,
+        max_image_bytes=10_000_000,
+        max_image_width=10_000,
+        max_image_height=10_000,
+        max_image_pixels=100_000_000,
+        max_page_seconds=120.0,
+        max_document_seconds=240.0,
+        max_document_worker_rss_bytes=2_000_000_000,
+        max_temp_storage_bytes=20_000_000,
+    )
+    loaded = load_capture_archive(result.archive_path)
+    assert loaded.manifest.page_outcomes[0].status == "captured"
+
+    captured_page = ArchiveToMapperAdapter().to_mapper_input(loaded).pages[0]
+    links = [item for item in captured_page.native_objects if item.kind == "link"]
+    assert len(links) >= 2
+    assert all(
+        isinstance(item.payload.get("from"), list)
+        and len(item.payload["from"]) == 4
+        for item in links
+    )
+    assert all(item.bounds is not None for item in links)
+
 def test_pdf_capture_externalizes_image_bytes_and_verifies_asset_digest(tmp_path) -> None:
     source = tmp_path / "image.pdf"
     _make_pdf(source, image=True)
