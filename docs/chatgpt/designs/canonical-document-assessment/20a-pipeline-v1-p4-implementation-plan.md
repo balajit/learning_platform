@@ -2,9 +2,9 @@
 
 > **Status:** Proposed execution plan for owner review. This document decomposes Part 20 into independently deliverable specializations and records capture-contract gates discovered during source inspection. It does not authorize changes to P1 capture, the legacy pipeline, or unrelated production code.
 >
-> **Repository:** \`balajit/learning_platform\`  
-> **Branch:** \`feat/dev_canonical_model_impl_p4\`  
-> **Planning baseline:** \`4d56be5354794c76cf7801206e6c2a361519063a\` (P3-qualified HEAD)  
+> **Repository:** `balajit/learning_platform`  
+> **Branch:** `feat/dev_canonical_model_impl_p4`  
+> **Planning baseline:** `4d56be5354794c76cf7801206e6c2a361519063a` (P3-qualified HEAD)  
 > **Primary design authority:** Part 20, with Parts 15–19 and SD-01–SD-23 as supporting contracts.
 
 ## 1. Executive recommendation
@@ -37,25 +37,25 @@ The plan deliberately does not create a generic terminal-accounting engine. Each
 The branch contains the P1–P3 foundation:
 
 - P1 capture contracts, PyMuPDF page capture, archive, immutable observations, source identity and page outcomes.
-- P2 archive-derived \`SourceObservationIndex\`, typed evidence locations, reverse resolution, profile-relative coverage and \`InventoryReconciliationResult\`.
-- P3 typed claim/evidence/alternative/dependency/abstention/review contracts and archive-bound \`ClaimEvidenceIndex\`.
-- A mechanical \`PdfMapperPmpToCdMapper\` that maps captured observations into baseline A and a \`BaselineMappingReport\`.
-- \`CanonicalDocumentMould\` with a sealed baseline snapshot and independent working-copy boundary.
+- P2 archive-derived `SourceObservationIndex`, typed evidence locations, reverse resolution, profile-relative coverage and `InventoryReconciliationResult`.
+- P3 typed claim/evidence/alternative/dependency/abstention/review contracts and archive-bound `ClaimEvidenceIndex`.
+- A mechanical `PdfMapperPmpToCdMapper` that maps captured observations into baseline A and a `BaselineMappingReport`.
+- `CanonicalDocumentMould` with a sealed baseline snapshot and independent working-copy boundary.
 
-There is no \`pipeline/v1/specialists/\` package, P4 page-result contract, specialist probe, B assembler, or P4 behavioral test package at this baseline. Part 20's proposed package and file names are targets, not existing APIs.
+There is no `pipeline/v1/specialists/` package, P4 page-result contract, specialist probe, B assembler, or P4 behavioral test package at this baseline. Part 20's proposed package and file names are targets, not existing APIs.
 
 ### 2.2 Existing source and canonical contracts
 
 The V1 capture worker records:
 
 - page geometry and coordinate-space metadata;
-- unsorted \`Page.get_text("rawdict")\` output with the configured flags;
+- unsorted `Page.get_text("rawdict")` output with the configured flags;
 - typed text block/span observations and source addresses;
-- image resources from \`Page.get_images(full=True)\` and payloads from \`Document.extract_image(xref)\`;
+- image resources from `Page.get_images(full=True)` and payloads from `Document.extract_image(xref)`;
 - image occurrences from type-1 RAWDICT blocks, including their block index, bounds, transform, dimensions and asset digest;
-- default \`Page.get_drawings()\` records;
+- default `Page.get_drawings()` records;
 - links, annotations and widgets;
-- \`Page.get_texttrace()\` and \`Page.get_bboxlog()\` when available;
+- `Page.get_texttrace()` and `Page.get_bboxlog()` when available;
 - facet status and explicit failure outcomes.
 
 The complete RAWDICT payload is retained in the archive. The typed mapper projection exposes text spans, bounds and style, while the raw archive retains the nested character records and original block/line/span structure. P2 indexes typed text block/span addresses and native observation addresses; consumers must resolve through the supplied archive/index rather than reopen the PDF.
@@ -71,7 +71,7 @@ The format-neutral CanonicalDocument already supports sections, headings, paragr
 - P4 owns family terminal units, exact dispositions, split/merge lineage and B-to-A reconciliation.
 - P5 owns document-wide context, cross-page continuation, global hierarchy/relationships and certification.
 - OCR is out of scope.
-- Do not modify \`pipeline/document/\` or use its mutable models as V1 runtime dependencies. Inspect and selectively reimplement proven behavior under \`pipeline/v1/specialists/\`.
+- Do not modify `pipeline/document/` or use its mutable models as V1 runtime dependencies. Inspect and selectively reimplement proven behavior under `pipeline/v1/specialists/`.
 
 ## 3. Review of Part 20 against the solution documents
 
@@ -106,62 +106,62 @@ The proposed stage order below also makes one explicit refinement: qualify and i
 
 ## 4. PyMuPDF 2.2 API assessment
 
-The repository pins \`pymupdf>=2.2,<2.3\`; the exploration artifacts report PyMuPDF 2.2 and MuPDF 1.28.6. The following rules are based on SD-11 and the SD-01–SD-19 API reviews, checked against the current V1 capture call graph.
+The repository pins `pymupdf>=2.2,<2.3`; the exploration artifacts report PyMuPDF 2.2 and MuPDF 1.28.6. The following rules are based on SD-11 and the SD-01–SD-19 API reviews, checked against the current V1 capture call graph.
 
 ### 4.1 Text and reading order
 
 | API | What it provides | P4 use and restriction |
 |---|---|---|
-| \`Page.get_text("rawdict", sort=False, flags=...)\` | Block → line → span → character hierarchy, text, character origin/bbox, line direction and writing mode, span style/flags. | Primary immutable text evidence. Preserve native sequence and exact flags. P4 consumes the archived result. |
-| \`Page.get_text("dict", sort=False, flags=...)\` | Span-level text/style and image block metadata. | Complementary view only; do not count it as independent terminal content. |
-| \`Page.get_text("words", sort=False)\` | Word text, bbox and block/line/word indices. | Derived convenience view, not the terminal text inventory or a replacement for span/character identity. |
-| \`Page.get_texttrace()\` | Character/glyph paint observations, glyph IDs, origin/bbox, direction, bidi, opacity, layer and sequence number. | Diagnostic/corroborating evidence. It is not one-to-one with RAWDICT and does not define human reading order. |
-| \`Page.get_bboxlog()\` | Page paint-event sequence and event bounds. | Paint/overlap evidence. Its sequence may correlate with drawing/text trace \`seqno\`; it is not semantic order. |
-| \`Document.to_json()\`, \`to_markdown()\`, \`to_text()\` | PyMuPDF 2.2 integrated layout/grouping interpretations and presentation projections. | Optional derived hypotheses. Never replace raw observations or treat layout labels as source-authored semantics. Not currently part of the V1 archive. |
+| `Page.get_text("rawdict", sort=False, flags=...)` | Block → line → span → character hierarchy, text, character origin/bbox, line direction and writing mode, span style/flags. | Primary immutable text evidence. Preserve native sequence and exact flags. P4 consumes the archived result. |
+| `Page.get_text("dict", sort=False, flags=...)` | Span-level text/style and image block metadata. | Complementary view only; do not count it as independent terminal content. |
+| `Page.get_text("words", sort=False)` | Word text, bbox and block/line/word indices. | Derived convenience view, not the terminal text inventory or a replacement for span/character identity. |
+| `Page.get_texttrace()` | Character/glyph paint observations, glyph IDs, origin/bbox, direction, bidi, opacity, layer and sequence number. | Diagnostic/corroborating evidence. It is not one-to-one with RAWDICT and does not define human reading order. |
+| `Page.get_bboxlog()` | Page paint-event sequence and event bounds. | Paint/overlap evidence. Its sequence may correlate with drawing/text trace `seqno`; it is not semantic order. |
+| `Document.to_json()`, `to_markdown()`, `to_text()` | PyMuPDF 2.2 integrated layout/grouping interpretations and presentation projections. | Optional derived hypotheses. Never replace raw observations or treat layout labels as source-authored semantics. Not currently part of the V1 archive. |
 
-The current profile uses \`TEXT_PRESERVE_WHITESPACE\`, \`TEXT_PRESERVE_LIGATURES\` and \`TEXT_PRESERVE_IMAGES\`, with \`sort_text=False\`. The typed span address is the current text terminal identity. Characters remain nested RAWDICT evidence; words, lines and blocks are not additional text owners.
+The current profile uses `TEXT_PRESERVE_WHITESPACE`, `TEXT_PRESERVE_LIGATURES` and `TEXT_PRESERVE_IMAGES`, with `sort_text=False`. The typed span address is the current text terminal identity. Characters remain nested RAWDICT evidence; words, lines and blocks are not additional text owners.
 
-The SD-06 superscript indication is the TextPage span flag \`TEXT_FONT_SUPERSCRIPT\`. It is not a per-character RAWDICT flag and is not present in text-trace flags. Preserve the original span flags and do not infer exponent/charge/isotope semantics from typographic position alone.
+The SD-06 superscript indication is the TextPage span flag `TEXT_FONT_SUPERSCRIPT`. It is not a per-character RAWDICT flag and is not present in text-trace flags. Preserve the original span flags and do not infer exponent/charge/isotope semantics from typographic position alone.
 
 ### 4.2 Tables
 
 | API | What it provides | P4 use and restriction |
 |---|---|---|
-| \`Page.find_tables(...)\` | Native table candidate discovery and a page-bound TableFinder/Table result. | Candidate generator only. Materialize all required fields while the page is alive. |
-| \`Table.bbox\`, \`cells\`, \`rows\`, \`row_count\`, \`col_count\`, \`header\` | Candidate bounds and reported topology/header information. | Preserve physical observations and logical topology separately. Keep \`None\` slots and irregular structures. |
-| \`Table.extract()\` | Extracted cell text matrix. | Cross-check only. Reconcile text back to archived source spans; do not replace RAWDICT text with extracted strings. |
-| \`TableFinder\` \`paths\` input | Reuses captured drawing paths. | Use when the initial capture call owns both drawing and table observation, avoiding a second drawing extraction. |
+| `Page.find_tables(...)` | Native table candidate discovery and a page-bound TableFinder/Table result. | Candidate generator only. Materialize all required fields while the page is alive. |
+| `Table.bbox`, `cells`, `rows`, `row_count`, `col_count`, `header` | Candidate bounds and reported topology/header information. | Preserve physical observations and logical topology separately. Keep `None` slots and irregular structures. |
+| `Table.extract()` | Extracted cell text matrix. | Cross-check only. Reconcile text back to archived source spans; do not replace RAWDICT text with extracted strings. |
+| `TableFinder` `paths` input | Reuses captured drawing paths. | Use when the initial capture call owns both drawing and table observation, avoiding a second drawing extraction. |
 
-PyMuPDF 2.2's default \`find_tables()\` path is layout-gated (\`use_layout=True\`). \`use_layout=False\` is a materially different pure-line path. \`union=True\` fuses layout and line candidates; \`refine=True\` derives a revised cell grid using text/shading. They are distinct algorithmic attempts, not independent source observations. The \`text\` strategy is especially prone to broad false positives. The SD-10 rule is therefore retained: default \`find_tables()\` is the mandatory baseline; an alternate is run only to test a recorded source-evidence hypothesis. No production strategy sweep or fixture-specific tolerance tuning.
+PyMuPDF 2.2's default `find_tables()` path is layout-gated (`use_layout=True`). `use_layout=False` is a materially different pure-line path. `union=True` fuses layout and line candidates; `refine=True` derives a revised cell grid using text/shading. They are distinct algorithmic attempts, not independent source observations. The `text` strategy is especially prone to broad false positives. The SD-10 rule is therefore retained: default `find_tables()` is the mandatory baseline; an alternate is run only to test a recorded source-evidence hypothesis. No production strategy sweep or fixture-specific tolerance tuning.
 
-**Capture dependency:** the current V1 capture profile and page worker do not call \`Page.find_tables()\` or archive its candidate output. Because V1 specialists must consume sealed archive evidence and must not reopen the PDF, the table specialist cannot simply call this API later. Before the table stage can qualify, an owner-approved P1 capture-contract extension must materialize the selected table candidate attempt(s), arguments/version, candidate bounds, cells/rows/header and explicit outcome into the archive with deterministic observation identity. P2 must then index and reverse-resolve those observations. Do not derive candidate identity from an unqualified list index or invent semantic table IDs.
+**Capture dependency:** the current V1 capture profile and page worker do not call `Page.find_tables()` or archive its candidate output. Because V1 specialists must consume sealed archive evidence and must not reopen the PDF, the table specialist cannot simply call this API later. Before the table stage can qualify, an owner-approved P1 capture-contract extension must materialize the selected table candidate attempt(s), arguments/version, candidate bounds, cells/rows/header and explicit outcome into the archive with deterministic observation identity. P2 must then index and reverse-resolve those observations. Do not derive candidate identity from an unqualified list index or invent semantic table IDs.
 
 ### 4.3 Images and figures
 
 | API | What it provides | P4 use and restriction |
 |---|---|---|
-| \`Page.get_images(full=True)\` | Resource references and mask-related resource data. | Resource census, not placement count. |
-| \`Document.extract_image(xref)\` | Resource payload bytes/metadata. | Archive asset extraction; retain digest and source resource identity. |
-| \`Page.get_image_info(hashes=True, xrefs=True)\` | Occurrence bbox/transform/dimensions/digest and xref when recoverable. | Preferred occurrence inventory and resource correlation. |
-| \`Page.get_image_rects(xref, transform=True)\` | Placement rectangles/transforms for a resource. | Fallback/cross-check, not a replacement for occurrence identity. |
+| `Page.get_images(full=True)` | Resource references and mask-related resource data. | Resource census, not placement count. |
+| `Document.extract_image(xref)` | Resource payload bytes/metadata. | Archive asset extraction; retain digest and source resource identity. |
+| `Page.get_image_info(hashes=True, xrefs=True)` | Occurrence bbox/transform/dimensions/digest and xref when recoverable. | Preferred occurrence inventory and resource correlation. |
+| `Page.get_image_rects(xref, transform=True)` | Placement rectangles/transforms for a resource. | Fallback/cross-check, not a replacement for occurrence identity. |
 | RAWDICT type-1 image blocks | Image placement bounds, transform and payload in the text-page view. | Current V1 occurrence evidence. Preserve occurrence separately from shared resource. |
 
-Current V1 capture already stores image resources and RAWDICT image occurrences, including an occurrence address and transform/bounds. It does not call \`get_image_info()\`. Start with the existing archived occurrence/resource records. If the chosen fixture requires an occurrence-to-xref or mask relationship not recoverable from those records, make that a narrowly scoped P1 capture extension before claiming the capability.
+Current V1 capture already stores image resources and RAWDICT image occurrences, including an occurrence address and transform/bounds. It does not call `get_image_info()`. Start with the existing archived occurrence/resource records. If the chosen fixture requires an occurrence-to-xref or mask relationship not recoverable from those records, make that a narrowly scoped P1 capture extension before claiming the capability.
 
 ### 4.4 Vector graphics and paint
 
-- Current V1 capture calls \`Page.get_drawings()\` with default options and captures \`Page.get_bboxlog()\`.
+- Current V1 capture calls `Page.get_drawings()` with default options and captures `Page.get_bboxlog()`.
 - SD-17 requires preserving path item order, curve/control-point geometry, fill/stroke/opacity/width, sequence/layer and the distinction between painted paths and clip/group records.
-- \`Page.get_drawings(extended=True)\` exposes clip/group context. The exploration records use extended drawings; the current V1 capture does not.
-- The SD-17 review records paint-log events such as \`fill-shade\` that are not ordinary drawing paths. A complete vector account cannot be inferred from a drawing-path count.
+- `Page.get_drawings(extended=True)` exposes clip/group context. The exploration records use extended drawings; the current V1 capture does not.
+- The SD-17 review records paint-log events such as `fill-shade` that are not ordinary drawing paths. A complete vector account cannot be inferred from a drawing-path count.
 - Before vector qualification, compare the exact P1 capture output with the stage's independently adjudicated fixtures. If clip/group or layer evidence is required, add an approved capture-contract extension (including the relevant extended drawing and paint-log options); do not reopen the PDF in P4.
 
 ### 4.5 Mathematical/scientific notation and fonts
 
 - RAWDICT provides character text, origin/bbox, span style and line direction/writing mode.
 - Text trace provides a separate glyph/paint view, including glyph IDs and sequence. Do not join it to RAWDICT by array index.
-- \`Page.get_drawings()\` provides path primitives; \`get_bboxlog()\` provides paint sequence evidence. A path is not automatically a fraction bar, radical, arrow or vector accent.
-- \`Page.get_fonts(full=True)\` / \`Document.get_page_fonts(..., full=True)\` and \`Document.extract_font(xref)\` are targeted font-resource APIs. SD-23 says to use them when font/glyph ambiguity materially affects canonical content, not as an unconditional broad font framework.
+- `Page.get_drawings()` provides path primitives; `get_bboxlog()` provides paint sequence evidence. A path is not automatically a fraction bar, radical, arrow or vector accent.
+- `Page.get_fonts(full=True)` / `Document.get_page_fonts(..., full=True)` and `Document.extract_font(xref)` are targeted font-resource APIs. SD-23 says to use them when font/glyph ambiguity materially affects canonical content, not as an unconditional broad font framework.
 - Math token IDs may be deterministic derived children of a resolved text-span source, using explicit character-offset ranges and a rule/profile version. The parent span remains the P2-resolvable source observation. Do not pretend a token offset is an independently captured SourceAddress.
 
 The notation specialist must keep SD-06 neutral script-position/attachment evidence separate from SD-05 notation recognition, SD-07 neutral geometry separate from structural interpretation, SD-08 inline interleaving separate from expression parsing, and SD-09 display placement separate from recognition outcome. The dependency graph must be acyclic.
@@ -172,7 +172,7 @@ The committed artifacts are empirical API observations, not adjudicated speciali
 
 ### 5.1 Document exploration
 
-\`artifacts/pymupdf-document-exploration-v1\` contains nine document captures, including the 18-page AP Physics review and one-page samples for tables, chemistry, equations and quantities. The captures report PyMuPDF 2.2.
+`artifacts/pymupdf-document-exploration-v1` contains nine document captures, including the 18-page AP Physics review and one-page samples for tables, chemistry, equations and quantities. The captures report PyMuPDF 2.2.
 
 The AP Physics sample has materially different page text profiles: some pages have several RAWDICT blocks but zero extracted words, while other pages have hundreds of words. This reinforces the rule that word counts are not the source inventory and that empty/partial text views must be interpreted alongside image/facet coverage.
 
@@ -182,13 +182,13 @@ The focused image artifacts report the following examples:
 
 | Fixture | Image occurrences | Image resources | Extended drawing records |
 |---|---:|---:|---:|
-| \`a2_p09\` | 31 | 28 | 1,021 |
-| \`a2_p19\` | 0 | 0 | 2,061 |
-| \`bigler_p314\` | 17 | 7 | 176 |
-| \`chem_p12\` | 11 | 13 | 1,315 |
-| \`e_equations\` | 17 | 15 | 209 |
-| \`t_periodic\` | 0 | 0 | 549 |
-| \`t_quantities\` | 16 | 16 | 1,225 |
+| `a2_p09` | 31 | 28 | 1,021 |
+| `a2_p19` | 0 | 0 | 2,061 |
+| `bigler_p314` | 17 | 7 | 176 |
+| `chem_p12` | 11 | 13 | 1,315 |
+| `e_equations` | 17 | 15 | 209 |
+| `t_periodic` | 0 | 0 | 549 |
+| `t_quantities` | 16 | 16 | 1,225 |
 
 These results prove why resource and occurrence counts must remain distinct. They also show that a page can contain extensive vector content with no raster images, and that extended drawing record counts include clip/group context rather than a count of semantic graphics. The figure probe must not classify a page by image count or raw drawing count.
 
@@ -196,15 +196,15 @@ These results prove why resource and occurrence counts must remain distinct. The
 
 The seven PyMuPDF 2.2 V4 focused table artifacts record the default/layout-gated attempt and alternate line/union/refinement attempts. Reported candidate counts are non-monotonic:
 
-| Fixture | Default | \`lines, use_layout=False\` | Interpretation constraint |
+| Fixture | Default | `lines, use_layout=False` | Interpretation constraint |
 |---|---:|---:|---|
-| \`a2_p09\` | 2 | 4 | Alternate paths produce different segmentation; the SD-10 adjudication identifies four source tables and documents over-merged alternatives. |
-| \`a2_p19\` | 1 | 1 | Equal count does not establish correct boundaries; SD-10 records partial and over-merged candidates. |
-| \`bigler_p314\` | 0 | 1 | A candidate may be a framed problem panel rather than a semantic table. |
-| \`chem_p12\` | 0 | 0 | Zero candidates is not proof that all page content is non-tabular. |
-| \`e_equations\` | 0 | 1 | A pure-line candidate can be a false positive over equation/prose content. |
-| \`t_periodic\` | 1 | 2 | One logical chart can have disjoint grid regions; counts do not define ownership. |
-| \`t_quantities\` | 1 | 0 | An alternate can remove a baseline candidate; no attempt is a monotonic superset. |
+| `a2_p09` | 2 | 4 | Alternate paths produce different segmentation; the SD-10 adjudication identifies four source tables and documents over-merged alternatives. |
+| `a2_p19` | 1 | 1 | Equal count does not establish correct boundaries; SD-10 records partial and over-merged candidates. |
+| `bigler_p314` | 0 | 1 | A candidate may be a framed problem panel rather than a semantic table. |
+| `chem_p12` | 0 | 0 | Zero candidates is not proof that all page content is non-tabular. |
+| `e_equations` | 0 | 1 | A pure-line candidate can be a false positive over equation/prose content. |
+| `t_periodic` | 1 | 2 | One logical chart can have disjoint grid regions; counts do not define ownership. |
+| `t_quantities` | 1 | 0 | An alternate can remove a baseline candidate; no attempt is a monotonic superset. |
 
 The V4 artifact records six named attempts, including layout-enabled, pure-line, union and refined variants. These are exploration evidence, not a production recommendation to execute all six. SD-10's narrower production rule controls: default baseline plus a hypothesis-driven alternate only when independent source evidence predicts a miss or degradation. The separate SD-10 adversarial review also warns that some source descriptions conflict with captured geometry; the original PDF and targeted visual adjudication remain the authority.
 
@@ -213,8 +213,8 @@ The V4 artifact records six named attempts, including layout-enabled, pure-line,
 ### 6.1 Shared execution flow
 
 1. Load the sealed P1 archive and verify its manifest/source identity.
-2. Rebuild/verify the P2 \`SourceObservationIndex\`; reverse-resolve every observation used by the specialist.
-3. Load immutable baseline A and its \`BaselineMappingReport\`.
+2. Rebuild/verify the P2 `SourceObservationIndex`; reverse-resolve every observation used by the specialist.
+3. Load immutable baseline A and its `BaselineMappingReport`.
 4. Run the explainable probe against archive facets, source observations, page geometry and already-qualified specialist outputs. It returns zero or more applicable specialist proposals per page/region.
 5. Resolve only the evidence required by the selected specialist through the P2 resolver. No live PyMuPDF objects or PDF reopening are allowed.
 6. Execute the specialist and emit an immutable, typed intermediate result with source bindings, claims/alternatives, transformations, family accounting, findings and explicit profile status.
@@ -234,7 +234,7 @@ Introduce only the shared records required by the first real specialization:
 - A dumb B builder with explicit operations for adding/reparenting/resequencing elements and validating graph invariants.
 - A family-specific reconciliation result that consumes P2 inventory and specialist-owned terminal units. Do not make the common envelope imply one universal terminal-unit model.
 
-Use Pydantic frozen models and typed unions where values are known. Avoid opaque \`dict[str, Any]\` for semantic result contracts; raw provider payloads remain in the immutable archive and are referenced by P2 evidence locations.
+Use Pydantic frozen models and typed unions where values are known. Avoid opaque `dict[str, Any]` for semantic result contracts; raw provider payloads remain in the immutable archive and are referenced by P2 evidence locations.
 
 ### 6.3 Probe behavior
 
@@ -243,7 +243,7 @@ The probe is a scheduler, not a classifier:
 - It may select text, table, image, vector and notation specialists simultaneously.
 - It records which source facet/observation triggered the selection and why.
 - It can return uncertain or unavailable when capture evidence is insufficient.
-- A missing implementation is \`not_implemented\`, not \`not_applicable\`.
+- A missing implementation is `not_implemented`, not `not_applicable`.
 - It must not turn “no image resource” into “no figure”; vector-only figures remain possible.
 - It must not turn “no table candidate” into “no table”; candidate detection is not a completeness census.
 - It does not decide paragraph, table, figure, equation or caption semantics. Those are specialist claims.
@@ -257,7 +257,7 @@ Each stage below delivers one specialization. A stage is not complete when its d
 **Purpose:** Establish the smallest execution boundary needed to add specialists independently.
 
 **Deliverables**
-- \`pipeline/v1/specialists/\` package and registry/probe contracts.
+- `pipeline/v1/specialists/` package and registry/probe contracts.
 - Immutable page-result envelope and specialist input contract using archive/index/A references.
 - Deterministic derived-ID allocator.
 - Minimal B builder and validation boundary; no semantic inference in the builder.
@@ -279,7 +279,7 @@ Each stage below delivers one specialization. A stage is not complete when its d
 
 **Inputs:** P1 RAWDICT/text-span observations, page geometry, P2 index/resolver, A and mapping report, P3 claims.
 
-**Terminal unit:** the captured text span (\`text_span\` SourceAddress), not its containing block/line and not derived word/character views. Character offsets may refine a span-derived split, but the span remains the resolvable source parent.
+**Terminal unit:** the captured text span (`text_span` SourceAddress), not its containing block/line and not derived word/character views. Character offsets may refine a span-derived split, but the span remains the resolvable source parent.
 
 **Specialist responsibilities**
 - Establish page-local text flow from original RAWDICT hierarchy and source order.
@@ -340,14 +340,14 @@ Each stage below delivers one specialization. A stage is not complete when its d
 
 **Purpose:** First complex structural specialization, dependent on Stage 1 text ownership.
 
-**Capture prerequisite:** An owner-approved P1 capture-contract extension is required because current V1 capture does not call \`Page.find_tables()\`. The extension must materialize page-bound TableFinder results while the PyMuPDF page is alive, record exact runtime/configuration/outcome, provide deterministic candidate-observation identity, and preserve candidate bounds/cells/rows/header. P2 must index and reverse-resolve the resulting evidence before this stage starts. This is a blocking prerequisite, not permission to change P1.
+**Capture prerequisite:** An owner-approved P1 capture-contract extension is required because current V1 capture does not call `Page.find_tables()`. The extension must materialize page-bound TableFinder results while the PyMuPDF page is alive, record exact runtime/configuration/outcome, provide deterministic candidate-observation identity, and preserve candidate bounds/cells/rows/header. P2 must index and reverse-resolve the resulting evidence before this stage starts. This is a blocking prerequisite, not permission to change P1.
 
 **Responsibilities**
 - Detect page-local table candidates and adjudicate table identity separately from boundary support.
-- Preserve each attempt's provenance; use default \`find_tables()\` as baseline.
+- Preserve each attempt's provenance; use default `find_tables()` as baseline.
 - Run an alternate only for a recorded source-evidence hypothesis; do not execute the full exploration matrix in production.
 - Establish each boundary edge from independent drawing/text/image evidence; keep unresolved edges unresolved.
-- Reconstruct physical slots and logical topology separately, preserving \`None\` slots, empty cells, spans/merged cells and irregular topology.
+- Reconstruct physical slots and logical topology separately, preserving `None` slots, empty cells, spans/merged cells and irregular topology.
 - Assign existing text spans to cells without copying/recreating text; support rich cell content through canonical child elements.
 - Keep table title/caption ownership separate from grid bounds.
 
@@ -372,7 +372,7 @@ Each stage below delivers one specialization. A stage is not complete when its d
 - Preserve bbox, transform, dimensions, colorspace, mask/soft-mask and payload-availability outcomes.
 - Keep repeated placements distinct; do not use resource count as occurrence or figure count.
 
-**Capture gate:** Current capture has resource records and RAWDICT image occurrences but not \`Page.get_image_info(hashes=True, xrefs=True)\`. Use existing records if they support exact occurrence/resource linkage for the selected fixtures. If not, request a narrowly scoped P1 extension before claiming xref/hash/mask-level completeness.
+**Capture gate:** Current capture has resource records and RAWDICT image occurrences but not `Page.get_image_info(hashes=True, xrefs=True)`. Use existing records if they support exact occurrence/resource linkage for the selected fixtures. If not, request a narrowly scoped P1 extension before claiming xref/hash/mask-level completeness.
 
 **Acceptance**
 - Every captured resource and occurrence has a separate, exact disposition.
@@ -393,7 +393,7 @@ Each stage below delivers one specialization. A stage is not complete when its d
 - Build neutral spatial/containment/connectivity relationships before any semantic graphic interpretation.
 - Keep table rules and mathematical marks available to their owning specialists; do not claim exclusive path ownership from proximity.
 
-**Capture gate:** Current V1 capture calls default \`Page.get_drawings()\`, not \`get_drawings(extended=True)\`; the paint log is captured without the extended layer option. The stage may qualify only the evidence actually captured. If clip/group/layer fidelity is needed by the adjudicated fixtures, obtain owner approval for the P1 capture extension first.
+**Capture gate:** Current V1 capture calls default `Page.get_drawings()`, not `get_drawings(extended=True)`; the paint log is captured without the extended layer option. The stage may qualify only the evidence actually captured. If clip/group/layer fidelity is needed by the adjudicated fixtures, obtain owner approval for the P1 capture extension first.
 
 **Acceptance**
 - Every captured path/event receives an explicit disposition or remains unresolved/unsupported.
@@ -467,7 +467,7 @@ Each stage below delivers one specialization. A stage is not complete when its d
 - Establish local order only when supported by family sequence, layout evidence and source rendering.
 - Keep rawdict extraction order, text-trace paint order, layout-derived order and reconstructed reading order as separate sequences.
 
-**Capture gate:** Current P1 capture does not archive \`Document.to_json()\` layout output. It is an optional derived hypothesis in SD-02/SD-18, not a prerequisite for every simple page region. Do not call it later from a reopened PDF. If the selected page-region profile depends on that interpretation, request an approved P1 capture extension.
+**Capture gate:** Current P1 capture does not archive `Document.to_json()` layout output. It is an optional derived hypothesis in SD-02/SD-18, not a prerequisite for every simple page region. Do not call it later from a reopened PDF. If the selected page-region profile depends on that interpretation, request an approved P1 capture extension.
 
 **Acceptance**
 - Every region/relationship has source evidence, coordinate frame, origin and uncertainty.
@@ -487,7 +487,7 @@ Instantiate Part 20's P4-ACC requirements for each stage, rather than marking th
 | P4-ACC-03 — exactly-one disposition | Reject missing, duplicate and contradictory dispositions for every declared terminal unit. |
 | P4-ACC-04 — split/merge lineage | Deterministic child identity, exact source-range partition, no gaps/overlap unless duplication is explicit, and every merge parent retained. |
 | P4-ACC-05 — identity/lineage reconciliation | Reconcile exact source units to B targets; fail closed on dangling, foreign, duplicate, contradictory or unaccounted evidence. |
-| P4-ACC-06 — first real consumer | Stage 1 must wire the P2 index and typed \`InventoryReconciliationResult\` into the actual specialist/orchestration call graph. No parallel inventory runner/report owner. |
+| P4-ACC-06 — first real consumer | Stage 1 must wire the P2 index and typed `InventoryReconciliationResult` into the actual specialist/orchestration call graph. No parallel inventory runner/report owner. |
 | P4-ACC-07 — behavioral qualification | Execute family mechanics, contract, workflow and end-to-end tests from archived evidence through B, reconciliation and serialization/reload. Record exact commit, commands, executor results, durations and warnings. |
 
 A family can be NOT_APPLICABLE, UNSUPPORTED, UNAVAILABLE or BLOCKED under a profile. It cannot be marked reconciled merely because it emitted zero outputs.
@@ -529,8 +529,8 @@ The four legacy equation/render/table full-suite failures tracked during P3 rema
 
 ## 10. Migration, compatibility and operational strategy
 
-- Add P4 code under \`pipeline/v1/specialists/\`, \`pipeline/v1/page/\` and the minimum required \`pipeline/v1/structure/\` modules.
-- Do not change legacy \`pipeline/document/\` behavior or imports.
+- Add P4 code under `pipeline/v1/specialists/`, `pipeline/v1/page/` and the minimum required `pipeline/v1/structure/` modules.
+- Do not change legacy `pipeline/document/` behavior or imports.
 - Keep the P1 archive and P2 index backward-readable. Any capture schema/profile change must be versioned and tested against old archives.
 - If a stage requires new capture evidence, add it as an additive facet/observation with explicit API/config/version and failure outcomes; do not silently change the meaning of an existing facet.
 - Rebuild the P2 index from the updated archive and verify every new observation resolves before the specialist consumes it.
@@ -543,9 +543,9 @@ The four legacy equation/render/table full-suite failures tracked during P3 rema
 | Risk / decision | Consequence | Required treatment |
 |---|---|---|
 | Part 20 sequencing ambiguity | Could delay the first integration or conflict with the requested one-specialization-per-stage delivery. | Confirm per-specialist isolate → integrate sequencing before implementation. |
-| Table finder observations absent from P1 | Table specialist cannot use \`find_tables()\` without violating the archive-only boundary. | Owner-approved P1 capture extension plus P2 index qualification before Stage 4. |
+| Table finder observations absent from P1 | Table specialist cannot use `find_tables()` without violating the archive-only boundary. | Owner-approved P1 capture extension plus P2 index qualification before Stage 4. |
 | Candidate identity from finder output | Incidental candidate order is not a valid semantic identity. | Define deterministic observation identity in the capture contract; fail closed on collisions/unstable members. |
-| Image occurrence/resource linkage | Current RAWDICT occurrences may not expose every preferred \`get_image_info()\` correlation field. | Qualify existing archived evidence first; extend P1 only for demonstrated missing fields. |
+| Image occurrence/resource linkage | Current RAWDICT occurrences may not expose every preferred `get_image_info()` correlation field. | Qualify existing archived evidence first; extend P1 only for demonstrated missing fields. |
 | Extended drawing context absent | Default drawings may not preserve clip/group/layer context needed for full vector fidelity. | Scope claims to captured evidence or obtain an approved P1 extension. |
 | Font/glyph ambiguity | Unicode text may not identify the intended visible glyph. | Preserve uncertainty; targeted font-resource capture only when materially required. |
 | Layout JSON absent from P1 archive | P4 cannot invoke document layout analysis on a reopened PDF. | Use direct evidence for initial stages; add optional P1 capture only if a named profile requires it. |
@@ -558,7 +558,7 @@ The four legacy equation/render/table full-suite failures tracked during P3 rema
 1. Approve or reject the per-specialist isolate → integrate sequencing refinement to Part 20.
 2. Confirm that the first text specialization is paragraph composition only, with lists and footnotes delivered as their own subsequent stages.
 3. Authorize the P1 table-observation capture-contract extension when Stage 4 is ready; do not bundle it into Stage 0 or Stage 1.
-4. Decide whether the first figure profile requires \`get_image_info()\` and extended drawing/paint capture, based on fixture evidence rather than broad API collection.
+4. Decide whether the first figure profile requires `get_image_info()` and extended drawing/paint capture, based on fixture evidence rather than broad API collection.
 
 ## 12. Prioritized execution checklist
 
@@ -575,4 +575,4 @@ The four legacy equation/render/table full-suite failures tracked during P3 rema
 
 ## 13. Review boundary
 
-This plan is based on repository source, Part 20, Parts 15–19, the solution documents in \`docs/chatgpt/ideas/solutions\`, and the committed PyMuPDF exploration artifacts at the planning baseline. No production code or tests were changed and no tests were executed while preparing it. The capture-contract changes identified above are dependencies requiring separate owner authorization; this plan does not authorize them.
+This plan is based on repository source, Part 20, Parts 15–19, the solution documents in `docs/chatgpt/ideas/solutions`, and the committed PyMuPDF exploration artifacts at the planning baseline. No production code or tests were changed and no tests were executed while preparing it. The capture-contract changes identified above are dependencies requiring separate owner authorization; this plan does not authorize them.
