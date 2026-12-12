@@ -345,9 +345,9 @@ def _layout_list_span_ids(
 ) -> set[str]:
     """Reserve RAWDICT spans inside provider list-item boxes for direct Stage 2 projection.
 
-    The provider item bbox is a conservative ownership hint here, not a final
-    source-text match. Stage 2 must still reconcile item text and geometry to
-    the exact original spans before creating LIST_ITEM nodes.
+    The provider item bbox/text is a conservative ownership hint here, not a
+    final source-text match. Stage 2 must reconcile item text and geometry to
+    exact original spans before creating LIST_ITEM nodes.
     """
     reserved: set[str] = set()
     for chunk_record in layout_records:
@@ -363,7 +363,21 @@ def _layout_list_span_ids(
             for item in raw_items:
                 if not isinstance(item, Mapping):
                     continue
+                raw_bbox = item.get("bbox")
+                item_page = item.get("page", item.get("page_number"))
+                if item_page is None and isinstance(raw_bbox, Sequence) and not isinstance(
+                    raw_bbox, (str, bytes)
+                ) and len(raw_bbox) == 5:
+                    item_page = raw_bbox[0]
+                if item_page is None:
+                    page_start = chunk_record.get("page_start")
+                    page_end = chunk_record.get("page_end")
+                    item_page = page_start if page_start == page_end else None
+                if type(item_page) is not int or item_page != page_number:
+                    continue
+
                 item_bbox = _layout_list_item_bbox(item, chunk_record, page_number)
+                matched_by_geometry = False
                 if item_bbox is not None:
                     tolerance = 1.0
                     for span in spans:
@@ -377,11 +391,13 @@ def _layout_list_span_ids(
                             and y1 <= item_bbox[3] + tolerance
                         ):
                             reserved.add(span.source_address.stable_id)
+                            matched_by_geometry = True
+                if matched_by_geometry:
                     continue
 
-                # When provider item geometry is missing, use an exact contiguous
-                # text match within this physical page. This is a fallback mapping
-                # only; source identities still come from the original RAWDICT spans.
+                # If item geometry is absent or too tight, use exact contiguous
+                # text matches on this physical page. Duplicate matches are all
+                # reserved; Stage 2 must disambiguate them before canonical output.
                 item_text = item.get("text")
                 if not isinstance(item_text, str) or not item_text.strip():
                     continue
@@ -404,7 +420,6 @@ def _layout_list_span_ids(
                         if len(candidate_text) > len(normalized_item):
                             break
     return reserved
-
 
 def _resolved_layout_list_records(
     source_index: SourceObservationIndex,
