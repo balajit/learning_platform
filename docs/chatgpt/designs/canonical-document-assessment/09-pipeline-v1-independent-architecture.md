@@ -22,6 +22,14 @@ These are the first implementation increments, followed by the new capture/evide
 
 **End-state:** Pipeline V1 produces one authoritative `CanonicalDocumentV1`. The legacy `models.document.CanonicalDocument` and legacy pipeline are migration inputs only and are retired by the end of the implementation phase, after downstream consumers and persisted snapshots have been migrated or explicitly projected. There is no dual-authority period.
 
+## 1.1 Development-phase clean-design rule
+
+Pipeline V1 is being built as a clean implementation. There are no production Pipeline V1 archives or persisted V1 outputs to migrate. Do not keep earlier V1 implementations functional through adapters, compatibility shims, dual paths, deprecated APIs, fallback serializers, or schema bridges. When a V1 stage contract changes, update every in-repository producer and consumer together, update tests and fixtures, and remove superseded code. Recreate development fixtures and capture artifacts as needed.
+
+The legacy `pipeline/document/` code is reference material, not a compatibility target. Do not preserve legacy behavior inside Pipeline V1. Source identity and provenance are different: original source identities and captured evidence remain immutable, while derived structures receive new deterministic identities derived from their source identities.
+
+Any future compatibility requirement must be justified by an actual external production consumer or persisted production dataset and approved as a separate integration decision. It must not influence the development-time V1 architecture.
+
 ## 2. Scope and non-goals
 
 ### In scope
@@ -309,19 +317,18 @@ Then expand in risk order: character anomalies/ligatures and multi-code-point va
 
 The first slice is not a reason to discard other source observations. Even when the semantic slice is text-only, the capture profile and source mould must account for all required observation families and explicitly record unimplemented/unsupported interpretation capabilities.
 
-## 10. Migration and retirement strategy
+## 10. Legacy boundary and future production integration
 
-The target state is V1-only. Do not maintain two independently writable canonical models.
+The development-phase rule in §1.1 governs all Pipeline V1 implementation work:
 
-1. **Build V1 in isolation:** new package, model contract, mapper, source mould and tests. Legacy production continues unchanged during development.
-2. **Dual-read validation, not dual-write authority:** for the same immutable source input, run V1 in shadow/qualification mode and compare outcomes to legacy only as a diagnostic. Legacy output is not the expected truth where it conflicts with SDs/source evidence.
-3. **Consumer adaptation:** update Book/API/persistence consumers to accept V1 explicitly. Define one-way legacy snapshot reader/adapter only where existing stored records require it. Do not convert V1 back into legacy as a permanent path.
-4. **Persistence cutover:** version snapshot schema and ensure identity, digest, reload, selection and current-run publication semantics remain correct. Migration/backfill plan must cover existing snapshots and rollback.
-5. **Cutover gate:** V1 source-fidelity, certification, consumer and operational acceptance criteria pass on the qualification corpus. Route new processing to V1.
-6. **Retire legacy:** remove legacy canonical construction and old pipeline runtime paths after data/consumer compatibility is proven. Retain legacy snapshot read support only for the documented retention window; do not continue legacy writes.
-7. **Close phase:** V1 is the only canonical producer and authoritative model. Remove compatibility shims that are no longer required and record the retirement decision.
+- The legacy `pipeline/document/` implementation is reference material only. It is not a runtime dependency, compatibility target, or source of required behavior.
+- Pipeline V1 must not contain compatibility adapters, shims, dual implementations, fallback branches, or old-contract support solely to keep earlier V1 development code working.
+- No migration, backfill, archive converter, snapshot bridge, or legacy V1 reader is required for development-only artifacts or data.
+- A change to a V1 contract is made directly. Update all affected V1 producers, consumers, tests, fixtures, and documentation together; remove the superseded implementation.
+- Comparing a new V1 result with legacy output may be used as diagnostic research only where it provides independent evidence. It must not constrain V1 behavior or preserve legacy defects.
+- Future Book/API/persistence integration is a separate phase. If actual production consumers or persisted production records then require compatibility, define the smallest justified boundary in that integration design. Do not pre-build it into Pipeline V1.
 
-Do not define the migration as a field-by-field rename from legacy to V1. Some legacy assumptions are precisely what V1 must not preserve. Reconcile from source evidence where possible; mark irrecoverable historical source facts as unavailable rather than fabricate them during backfill.
+The end state of this development effort is one coherent V1 pipeline and one authoritative CanonicalDocument contract, not a V1 implementation carrying its own development history as compatibility baggage.
 
 ## 11. Testing and qualification strategy
 

@@ -173,6 +173,20 @@ The page input contract carries an explicit `source_elements` list of `SourceAdd
 
 This is a construction-progress index, not a copy of source observations. It does not replace the authoritative archive-derived capture observation inventory, family-specific terminal accounting, or the mapper's mapping-fidelity report defined in Part 18. The full source evidence remains in the immutable capture archive. Individual canonical elements do not carry document or inventory references; the `CanonicalDocument` owns the inventory.
 
+## Development-phase clean-design rule — authoritative owner decision (2026-12-12)
+
+This repository is in active development. There are no production CanonicalDocument V1 archives, snapshots, or persisted Pipeline V1 outputs that require migration or backward compatibility. Therefore:
+
+1. **Design the correct current contract.** Do not preserve an inferior or superseded design merely because it has already been implemented in this development branch.
+2. **No compatibility workarounds inside V1.** Do not add adapters, shims, dual code paths, deprecated aliases, fallback branches, compatibility serializers, or parallel implementations solely to keep earlier V1 code working.
+3. **Change contracts directly and coherently.** When a V1 contract changes, update its producers, consumers, models, builders, resolvers, tests, fixtures, and documentation together. Remove obsolete code and tests.
+4. **No development-data migrations.** Do not create migrations, archive readers, snapshot converters, backfills, or version-bridging logic for development-only artifacts or data that has no production consumer. Regenerate fixtures and recapture source inputs when required.
+5. **Do not weaken invariants for compatibility.** Source identity, immutable source evidence, provenance, deterministic derived identity, A immutability, B-to-A traceability, graph validity, and explicit source dispositions remain mandatory.
+6. **Do not confuse source identity with schema compatibility.** Source identities are immutable facts. Derived structures receive new deterministic identities derived from their original source identities. A schema or internal API change must not rewrite source identity.
+7. **Real external compatibility is a separate future decision.** Only when a real production consumer or persisted production dataset exists may compatibility or migration work be proposed. It requires an explicit owner-approved integration decision and must not shape or complicate the development-time CanonicalDocument/Pipeline V1 design by anticipation.
+
+This rule applies to CanonicalDocument V1, Pipeline V1, their capture/archive contracts, intermediate artifacts, specialist APIs, serialization, tests, and documentation. It supersedes older statements in design history that imply development-time compatibility with prior V1 implementations, snapshots, archives, or internal APIs. It does not authorize changing immutable source evidence or relaxing the source-identity invariant.
+
 ## 1. Purpose and governing direction
 
 This document defines the evolving V1 contract for the Learning Platform's canonical document representation. The authoritative 2026-12-08 decisions in §§0.1–0.2 supersede conflicting historical descriptions below. The PDF V1 contract produces one direct-mapped baseline (A) and one pipeline-produced specialized document (B), with evidence-aware B-to-A reconciliation. Downstream Book projection is outside the current scope.
@@ -719,16 +733,19 @@ A future API projection must:
 
 The existing singular `DocumentTreeResponse.root` is a legacy compatibility shape. This design does not authorize changing it. A migration must define a versioned `roots[]` contract or a documented presentation wrapper and preserve existing clients during transition. It must never silently return only the first root while claiming the entire document tree is present.
 
-## 14. Compatibility and migration principles
+## 14. Development compatibility and future external integration
 
-- Existing extraction archive schema and evidence IDs remain readable; canonical schema version is independent.
-- Existing `ContentBlock` discriminators and payloads remain supported during a defined compatibility window.
-- New nested list/table content must not be introduced by silently changing the meaning of existing fields.
-- Existing snapshots remain immutable. New validators classify legacy defects; they do not rewrite historical content.
-- API changes are versioned and consumer compatibility is tested.
-- Existing Book assembly and source accounting must be tested against multi-root documents before root/API migration.
-- The first implementation proposal must identify any migration needed for document identity, canonical schema version, typed provenance, relationship indexes and nested content.
-- No migration or implementation is authorized by this contract.
+The development-phase clean-design rule in §0.5 is authoritative. There is no production CanonicalDocument V1 archive or snapshot corpus to migrate, and no earlier development-only V1 contract is entitled to compatibility support.
+
+- Do not retain legacy `ContentBlock` discriminators, obsolete V1 fields, or old internal APIs merely to keep superseded development code functioning.
+- Do not add compatibility windows, snapshot converters, archive readers, fallback serializers, dual implementations, or migration/backfill machinery for development-only artifacts.
+- When the V1 contract changes, update all in-repository producers and consumers together and remove the superseded implementation and tests.
+- Deterministic serialization/reload is required for the current contract; backward compatibility with obsolete development snapshots is not.
+- Preserve immutable source evidence and source identity. A contract change may require recapturing/rebuilding derived artifacts, but it must never mutate or replace original source identities.
+- API, Book, and other real external-consumer compatibility is outside the CanonicalDocument V1 development contract. Address it only in a separately authorized future integration design if actual external consumers or persisted production data require it.
+- Schema versioning describes the current serialized contract; it is not permission to maintain multiple development-time schema paths.
+
+This section supersedes any conflicting historical compatibility or migration language elsewhere in this contract.
 
 ## 15. Required invariants — acceptance oracle for future implementation
 

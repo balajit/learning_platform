@@ -151,6 +151,10 @@ This is a design recommendation, not implementation authorization.
 
 No learning-intelligence or knowledge-management builder is part of these phases.
 
+## Development-phase clean-design rule
+
+Apply the authoritative rule in [Canonical Document Contract v1 §0.5](../canonical-document-contract-v1.md): there is no production CanonicalDocument V1 dataset to migrate. Do not preserve superseded V1 models, payloads, APIs, snapshots, or serialization paths for compatibility. Change the current contract and all in-repository producers/consumers/tests together; delete obsolete paths. Any genuine production consumer compatibility is a separate future integration decision, not a constraint on the development design.
+
 ## 7. Highest-priority findings
 
 | ID | Priority | Finding | Action |

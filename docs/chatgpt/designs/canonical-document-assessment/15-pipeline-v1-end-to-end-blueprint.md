@@ -12,6 +12,12 @@
 
 ---
 
+## Development-phase clean-design rule
+
+This blueprint follows [Canonical Document Contract v1 §0.5](../canonical-document-contract-v1.md). Pipeline V1 has no production persisted data or archive corpus requiring migration. Do not preserve obsolete V1 code paths, stage contracts, archive formats, or internal APIs for backward compatibility. Change the current V1 contract directly and update all affected producers, consumers, tests, fixtures, and documentation in the same implementation sequence. Delete superseded code. Do not add adapters, shims, dual paths, fallback behavior, or migration machinery solely to keep previous development iterations running.
+
+This rule does not weaken the immutable-source requirements: original source identities and captured evidence never change; derived structures get new deterministic identities based on their source lineage. External production integration is a later, separately approved concern.
+
 ## 1. Executive decision
 
 Build one document pipeline with two execution scopes:

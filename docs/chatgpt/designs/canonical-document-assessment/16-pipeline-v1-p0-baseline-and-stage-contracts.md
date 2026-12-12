@@ -9,6 +9,10 @@
 **Depends on:** Parts 09, 14 and 15  
 **Outcome:** Approved pipeline blueprint, stage I/O contracts, transformation policy, quality-gate matrix, source-family accounting matrix and implementation backlog.
 
+## Development-phase clean-design rule
+
+P0/Pipeline V1 design and implementation must apply [Canonical Document Contract v1 §0.5](../canonical-document-contract-v1.md). There is no production V1 archive/snapshot data to migrate. Do not keep superseded V1 internals working through compatibility wrappers or parallel paths. When a stage contract changes, update its producer, consumers, tests, fixtures, and documentation together, and remove obsolete code. Preserve source identity and evidence invariants; do not preserve obsolete implementation behavior. Real external consumer compatibility, if required later, belongs to a separately authorized integration phase.
+
 ## 1. Objective
 
 P0 turns the target architecture into an implementable contract. It is not a production coding phase. It inspects the current repository, resolves ownership and compatibility decisions, and freezes the interfaces that P1–P7 must implement.

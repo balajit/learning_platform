@@ -147,6 +147,10 @@ The proposed formal contract is recorded in [canonical-document-contract-v1.md](
 **V1 package-boundary note:** The target implementation layout is `src/learning_platform/pipeline/v1/` (not `pipeline/v1/pdf/`). V1 stage logic, contracts and intermediate artifacts belong there. SQLAlchemy `*Row` models and `*Repository` classes remain under `src/learning_platform/infrastructure/persistence/`; no `pipeline/v1/persistence/` package is proposed. See Part 15 §11 and Part 16 §4.
 
 
+## Development-phase clean-design rule (2026-12-12)
+
+The authoritative rule is [Canonical Document Contract v1 §0.5](../canonical-document-contract-v1.md). CanonicalDocument V1 and Pipeline V1 are in development; no production V1 persisted data or archives exist to migrate. Do not add compatibility shims, adapters, parallel implementations, deprecated aliases, fallback serializers, or migrations to preserve earlier development-only V1 logic. Change the current contract directly, update all affected producers/consumers/tests/fixtures/docs together, and delete obsolete paths. Preserve immutable source identities, provenance, deterministic derived identities, A immutability, and B-to-A traceability. Actual external production compatibility is a separate future integration decision, not a design constraint now.
+
 ## Confirmed implementation decisions (2026-12-08)
 
 - V1 is a new implementation. Existing `pipeline/document/` remains untouched until V1 passes full validation.
@@ -158,4 +162,5 @@ The proposed formal contract is recorded in [canonical-document-contract-v1.md](
 - Detailed diagnostic artifacts are opt-in and page-targetable; math and tables require particularly rich traceability.
 - Certification demonstrates source accounting and faithful, structurally valid canonical representation without loss or malformed data.
 - The canonical container/content composition is resolved in the V1 model: typed structural and content-bearing elements share one ordered hierarchy; semantic parent-child rules are validated.
+- Development-time compatibility with superseded V1 internals or artifacts is explicitly rejected; update contracts and all in-repository dependents together, and remove obsolete paths.
 - Application integration starts only after the PDF-to-canonical pipeline is fully qualified.
