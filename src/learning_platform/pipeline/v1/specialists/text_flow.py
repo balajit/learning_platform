@@ -343,17 +343,33 @@ def _layout_list_span_ids(
     page_number: int,
     spans: Sequence[CapturedTextSpan],
 ) -> set[str]:
-    """Reserve RAWDICT spans inside provider list-item boxes for direct Stage 2 projection.
+    """Reserve RAWDICT spans for direct Stage 2 projection when P1 reports list content.
 
-    The provider item bbox/text is a conservative ownership hint here, not a
-    final source-text match. Stage 2 must reconcile item text and geometry to
-    exact original spans before creating LIST_ITEM nodes.
+    Item bboxes/text are conservative ownership hints, not final semantic proof.
+    Stage 2 must reconcile item metadata to exact original spans before creating
+    LIST_ITEM nodes. Incomplete provider item metadata reserves the affected page
+    as unresolved rather than allowing a paragraph to be created by default.
     """
     reserved: set[str] = set()
     for chunk_record in layout_records:
         raw_groups = chunk_record.get("lists", [])
         if not isinstance(raw_groups, Sequence) or isinstance(raw_groups, (str, bytes)):
-            continue
+            raw_groups = ()
+        types = chunk_record.get("types", [])
+        provider_reports_list = (
+            isinstance(types, Sequence)
+            and not isinstance(types, (str, bytes))
+            and "list" in types
+        )
+        page_start = chunk_record.get("page_start")
+        page_end = chunk_record.get("page_end")
+        chunk_covers_page = (
+            type(page_start) is int
+            and type(page_end) is int
+            and page_start <= page_number <= page_end
+        )
+        item_count = 0
+        has_unmapped_item = False
         for group in raw_groups:
             if not isinstance(group, Mapping):
                 continue
@@ -363,6 +379,7 @@ def _layout_list_span_ids(
             for item in raw_items:
                 if not isinstance(item, Mapping):
                     continue
+                item_count += 1
                 raw_bbox = item.get("bbox")
                 item_page = item.get("page", item.get("page_number"))
                 if item_page is None and isinstance(raw_bbox, Sequence) and not isinstance(
@@ -370,14 +387,17 @@ def _layout_list_span_ids(
                 ) and len(raw_bbox) == 5:
                     item_page = raw_bbox[0]
                 if item_page is None:
-                    page_start = chunk_record.get("page_start")
-                    page_end = chunk_record.get("page_end")
                     item_page = page_start if page_start == page_end else None
-                if type(item_page) is not int or item_page != page_number:
+                if item_page is not None and (
+                    type(item_page) is not int or item_page != page_number
+                ):
+                    continue
+                if item_page is None:
+                    has_unmapped_item = True
                     continue
 
+                before_item = len(reserved)
                 item_bbox = _layout_list_item_bbox(item, chunk_record, page_number)
-                matched_by_geometry = False
                 if item_bbox is not None:
                     tolerance = 1.0
                     for span in spans:
@@ -391,34 +411,41 @@ def _layout_list_span_ids(
                             and y1 <= item_bbox[3] + tolerance
                         ):
                             reserved.add(span.source_address.stable_id)
-                            matched_by_geometry = True
-                if matched_by_geometry:
-                    continue
 
-                # If item geometry is absent or too tight, use exact contiguous
-                # text matches on this physical page. Duplicate matches are all
-                # reserved; Stage 2 must disambiguate them before canonical output.
-                item_text = item.get("text")
-                if not isinstance(item_text, str) or not item_text.strip():
-                    continue
-                normalized_item = " ".join(item_text.split())
-                ordered_spans = sorted(
-                    spans, key=lambda span: span.source_address.native_position
-                )
-                for start_index in range(len(ordered_spans)):
-                    candidate_spans: list[CapturedTextSpan] = []
-                    for candidate in ordered_spans[start_index:]:
-                        candidate_spans.append(candidate)
-                        candidate_text = " ".join(
-                            " ".join(span.text for span in candidate_spans).split()
+                if len(reserved) == before_item:
+                    # Exact contiguous text matching is a fallback when provider
+                    # geometry is absent, rotated differently, or too tight.
+                    item_text = item.get("text")
+                    if isinstance(item_text, str) and item_text.strip():
+                        normalized_item = " ".join(item_text.split())
+                        ordered_spans = sorted(
+                            spans, key=lambda span: span.source_address.native_position
                         )
-                        if candidate_text == normalized_item:
-                            reserved.update(
-                                span.source_address.stable_id for span in candidate_spans
-                            )
-                            break
-                        if len(candidate_text) > len(normalized_item):
-                            break
+                        for start_index in range(len(ordered_spans)):
+                            candidate_spans: list[CapturedTextSpan] = []
+                            for candidate in ordered_spans[start_index:]:
+                                candidate_spans.append(candidate)
+                                candidate_text = " ".join(
+                                    " ".join(span.text for span in candidate_spans).split()
+                                )
+                                if candidate_text == normalized_item:
+                                    reserved.update(
+                                        span.source_address.stable_id
+                                        for span in candidate_spans
+                                    )
+                                    break
+                                if len(candidate_text) > len(normalized_item):
+                                    break
+                    if len(reserved) == before_item:
+                        has_unmapped_item = True
+
+        # PyMuPDF can report a list type while omitting usable item details. Do
+        # not turn the affected text into a paragraph by default; defer the page
+        # to Stage 2 with explicit unresolved source dispositions.
+        if provider_reports_list and chunk_covers_page and (
+            item_count == 0 or has_unmapped_item
+        ):
+            reserved.update(span.source_address.stable_id for span in spans)
     return reserved
 
 def _resolved_layout_list_records(
