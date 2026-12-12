@@ -742,6 +742,9 @@ def test_real_pdf_capture_archive_builds_reverse_resolvable_source_index(
     ).get("page_labels", [])
     if document_page_labels:
         expected_entry_keys.add(("facet", "document", "", "page_labels"))
+    document_layout_lists = loaded.evidence.document_observations[0].get("layout_lists", [])
+    if document_layout_lists:
+        expected_entry_keys.add(("facet", "document", "", "layout_lists"))
     for page_number, envelope in enumerate(loaded.evidence.page_observations, start=1):
         for facet_name in ("texttrace", "bboxlog"):
             collection = envelope.get(facet_name)
