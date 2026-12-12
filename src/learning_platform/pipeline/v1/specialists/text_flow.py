@@ -318,7 +318,11 @@ def _layout_list_item_bbox(
     else:
         return None
 
-    item_page = item.get("page", item.get("page_number", bbox_page))
+    item_page = item.get("page")
+    if item_page is None:
+        item_page = item.get("page_number")
+    if item_page is None:
+        item_page = bbox_page
     if item_page is None:
         page_start = chunk_record.get("page_start")
         page_end = chunk_record.get("page_end")
