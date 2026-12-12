@@ -51,7 +51,7 @@ def create_pymupdf_capture_profile(
 
     return CaptureProfile(
         profile_id="pymupdf-native",
-        profile_version="1",
+        profile_version="2",
         api_calls=(
             "Document.metadata",
             "Document.get_toc",
@@ -61,6 +61,7 @@ def create_pymupdf_capture_profile(
             "Page.cropbox",
             "Page.rotation",
             "Page.get_text(rawdict, sort=False)",
+            "Document.to_chunks() -> Chunk.metadata.lists/types",
             "Page.get_images(full=True)",
             "Document.extract_image(xref)",
             "Page.get_drawings",
@@ -76,6 +77,7 @@ def create_pymupdf_capture_profile(
         normalization_policy="none",
         required_facets=("geometry", "text"),
         optional_facets=(
+            "layout_lists",
             "metadata",
             "navigation",
             "page_labels",

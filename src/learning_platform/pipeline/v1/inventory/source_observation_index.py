@@ -1044,7 +1044,7 @@ def _require_document_support_when_retained(
         raise ValueError("retained raw document fact is missing its supporting location")
 
 
-_DOCUMENT_FACETS = {"metadata", "navigation", "page_labels"}
+_DOCUMENT_FACETS = {"metadata", "navigation", "page_labels", "layout_lists"}
 
 
 def _build_coverage(
@@ -1147,6 +1147,8 @@ def _facet_location(
 ) -> tuple[ArchiveSection, str]:
     if scope_kind == "document" and facet_name == "page_labels":
         return "document_observations", "/0/navigation/page_labels"
+    if scope_kind == "document" and facet_name == "layout_lists":
+        return "document_observations", "/0/layout_lists"
     if scope_kind == "page" and facet_name in {"texttrace", "bboxlog"} and page_number is not None:
         return "page_observations", f"/{page_number - 1}/{facet_name}"
     raise ValueError(f"no collection-level identity contract for {scope_kind}:{facet_name}")
@@ -1167,13 +1169,18 @@ def _add_raw_facet_entries(
         navigation = document_observations[0].get("navigation", {})
         if isinstance(navigation, Mapping) and "page_labels" in navigation:
             candidates.append(("document", None, "page_labels", navigation["page_labels"]))
-    page_labels_coverage = coverage_by_key.get(("document", None, "page_labels"))
-    if (
-        page_labels_coverage is not None
-        and page_labels_coverage.status in {"observed", "partial"}
-        and not any(candidate[2] == "page_labels" for candidate in candidates)
-    ):
-        raise ValueError("page_labels has an observed/partial outcome but no archived collection")
+        if "layout_lists" in document_observations[0]:
+            candidates.append(("document", None, "layout_lists", document_observations[0]["layout_lists"]))
+    for facet_name in ("page_labels", "layout_lists"):
+        facet_coverage = coverage_by_key.get(("document", None, facet_name))
+        if (
+            facet_coverage is not None
+            and facet_coverage.status in {"observed", "partial"}
+            and not any(candidate[2] == facet_name for candidate in candidates)
+        ):
+            raise ValueError(
+                f"{facet_name} has an observed/partial outcome but no archived collection"
+            )
     for page_number, (_index, envelope) in page_envelopes.items():
         for facet in ("texttrace", "bboxlog"):
             if facet in envelope:

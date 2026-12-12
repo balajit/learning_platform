@@ -18,6 +18,89 @@ from learning_platform.pipeline.v1.capture.contracts import (
 )
 
 
+def _capture_layout_lists(
+    document: Any,
+) -> tuple[list[dict[str, Any]], dict[str, Any], CapturedFacetOutcome]:
+    """Capture PyMuPDF's layout-derived list metadata without chunk text or chunk IDs as identity."""
+    to_chunks = getattr(document, "to_chunks", None)
+    if not callable(to_chunks):
+        return [], {}, CapturedFacetOutcome(
+            facet="layout_lists",
+            status="unsupported",
+            detail="installed PyMuPDF runtime does not expose Document.to_chunks",
+        )
+
+    try:
+        chunked_document = to_chunks()
+        to_dicts = getattr(chunked_document, "to_dicts", None)
+        if not callable(to_dicts):
+            raise TypeError("Document.to_chunks result does not expose to_dicts")
+        chunks = to_dicts(include_tagged=False)
+        if not isinstance(chunks, (list, tuple)):
+            raise TypeError("ChunkedDocument.to_dicts did not return a sequence")
+
+        records: list[dict[str, Any]] = []
+        has_list_type = False
+        has_list_groups = False
+        malformed = False
+        for chunk in chunks:
+            if not isinstance(chunk, Mapping):
+                malformed = True
+                continue
+            metadata = chunk.get("metadata")
+            if not isinstance(metadata, Mapping):
+                malformed = True
+                continue
+            raw_types = metadata.get("types", [])
+            raw_lists = metadata.get("lists", [])
+            if not isinstance(raw_types, (list, tuple)) or not isinstance(raw_lists, (list, tuple)):
+                malformed = True
+                continue
+            types = [str(item) for item in raw_types]
+            has_list_type = has_list_type or "list" in types
+            has_list_groups = has_list_groups or bool(raw_lists)
+            if "list" not in types and not raw_lists:
+                continue
+            records.append({
+                # Chunk IDs are provider-local positional trace only, never identity.
+                "provider_chunk_id": str(chunk.get("id") or ""),
+                "page_start": metadata.get("page_start"),
+                "page_end": metadata.get("page_end"),
+                "bboxes": _json_safe(metadata.get("bboxes", [])),
+                "types": types,
+                "element_ids": _json_safe(metadata.get("element_ids", [])),
+                "lists": _json_safe(raw_lists),
+            })
+
+        diagnostics_value = getattr(chunked_document, "diagnostics", {})
+        diagnostics = (
+            _json_safe(diagnostics_value)
+            if isinstance(diagnostics_value, Mapping)
+            else {"value": _json_safe(diagnostics_value)}
+        )
+        if malformed or (has_list_type and not has_list_groups):
+            outcome = CapturedFacetOutcome(
+                facet="layout_lists",
+                status="partial",
+                detail=(
+                    "PyMuPDF reported list content but list group metadata was incomplete"
+                    if has_list_type and not has_list_groups
+                    else "one or more chunk metadata records could not be interpreted"
+                ),
+            )
+        elif has_list_groups:
+            outcome = CapturedFacetOutcome(facet="layout_lists", status="observed")
+        else:
+            outcome = CapturedFacetOutcome(facet="layout_lists", status="checked_absent")
+        return records, diagnostics, outcome
+    except Exception as exc:
+        return [], {"error_type": type(exc).__name__}, CapturedFacetOutcome(
+            facet="layout_lists",
+            status="capture_failed",
+            detail=type(exc).__name__,
+        )
+
+
 class PyMuPDFDocumentSession:
     """Own one live PyMuPDF document handle; never return it in capture results."""
 
@@ -138,6 +221,15 @@ class PyMuPDFDocumentSession:
         else:
             observations["navigation"]["page_labels_status"] = "unsupported"
             facets.append(CapturedFacetOutcome(facet="page_labels", status="unsupported"))
+
+        # P1 – capture layout-derived list metadata once at document scope. The
+        # provider chunk IDs are retained only as trace context; they are positional
+        # and must never become source or canonical identities.
+        if "layout_lists" in (*self._profile.required_facets, *self._profile.optional_facets):
+            layout_lists, layout_diagnostics, layout_outcome = _capture_layout_lists(self.document)
+            observations["layout_lists"] = layout_lists
+            observations["layout_lists_diagnostics"] = layout_diagnostics
+            facets.append(layout_outcome)
 
         return observations, tuple(native_objects), tuple(facets)
 
