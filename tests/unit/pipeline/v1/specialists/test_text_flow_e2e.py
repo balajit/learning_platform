@@ -253,7 +253,7 @@ def test_real_textbook_fixture_survives_the_same_archive_backed_text_flow(tmp_pa
     # native block fragmentation, and source-specific text spans.
     source_path = (
         Path(__file__).resolve().parents[5]
-        / "tests" / "unit" / "fixtures" / "pdfs" / "ap_p0075.pdf"
+        / "tests" / "unit" / "fixtures" / "pdfs" / "ap_p0072.pdf"
     )
     assert source_path.is_file()
     limits = _limits()

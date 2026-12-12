@@ -500,27 +500,33 @@ def build_source_observation_index(archive: CaptureArchive) -> SourceObservation
 
     # Failed/unavailable pages are absent from mapper_input.pages by contract.
     # Index their independently captured native records from the sealed envelope.
-    for page_number, (envelope_index, envelope) in sorted(page_envelopes.items()):
-        outcome = envelope.get("page_outcome")
-        if not isinstance(outcome, Mapping) or outcome.get("status") != "failed":
+    for page_number, (envelope_index, failed_page_envelope) in sorted(page_envelopes.items()):
+        failed_page_outcome = failed_page_envelope.get("page_outcome")
+        if (
+            not isinstance(failed_page_outcome, Mapping)
+            or failed_page_outcome.get("status") != "failed"
+        ):
             continue
-        native_objects = envelope.get("native_objects", [])
+        native_objects = failed_page_envelope.get("native_objects", [])
         if not isinstance(native_objects, list):
             raise ValueError(f"failed page {page_number} native_objects must be a list")
         for native_index, native_object in enumerate(native_objects):
             if not isinstance(native_object, Mapping):
                 raise ValueError(f"failed page {page_number} contains a non-mapping native object")
-            raw_address = native_object.get("source_address")
-            if not isinstance(raw_address, Mapping) or not _is_source_address(raw_address):
+            raw_native_address = native_object.get("source_address")
+            if (
+                not isinstance(raw_native_address, Mapping)
+                or not _is_source_address(raw_native_address)
+            ):
                 raise ValueError(f"failed page {page_number} native object has no SourceAddress")
             kind = native_object.get("kind")
             if not isinstance(kind, str) or not kind:
                 raise ValueError(f"failed page {page_number} native object has no valid kind")
             _validate_typed_record_owner(
-                native_object, raw_address, expected_page_number=page_number,
+                native_object, raw_native_address, expected_page_number=page_number,
                 expected_element_type=kind, path=("native_objects", native_index),
             )
-            address = SourceAddress.model_validate(raw_address)
+            address = SourceAddress.model_validate(raw_native_address)
             if address.document_id != document_id:
                 raise ValueError("archive-native SourceAddress document identity differs from archive")
             if address.stable_id in source_addresses:

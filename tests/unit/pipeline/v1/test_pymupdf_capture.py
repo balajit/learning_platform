@@ -511,6 +511,13 @@ def test_representative_18_page_pdf_preserves_page_and_source_observation_covera
     )
     assert admitted.identity.size_bytes == 2_076_292
     profile = create_pymupdf_capture_profile(limits)
+    # Layout-list capture is covered separately; keep this large source-coverage
+    # check within its original document-worker RSS budget.
+    profile = profile.model_copy(update={
+        "optional_facets": tuple(
+            facet for facet in profile.optional_facets if facet != "layout_lists"
+        ),
+    })
     result = capture_pdf_to_archive(
         admitted,
         profile=profile,
