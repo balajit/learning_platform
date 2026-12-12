@@ -404,6 +404,7 @@ def _layout_list_span_ids(
                 item_bbox = _layout_list_item_bbox(item, chunk_record, page_number)
                 if item_bbox is not None:
                     tolerance = 1.0
+                    matched_line_keys: set[tuple[int, int]] = set()
                     for span in spans:
                         if span.bounds is None:
                             continue
@@ -414,6 +415,15 @@ def _layout_list_span_ids(
                             and x1 <= item_bbox[2] + tolerance
                             and y1 <= item_bbox[3] + tolerance
                         ):
+                            reserved.add(span.source_address.stable_id)
+                            position = span.source_address.native_position
+                            if len(position) == 3:
+                                matched_line_keys.add((position[0], position[1]))
+                    # A marker can be a separate span just outside the provider's
+                    # item bbox while sharing the same native RAWDICT line.
+                    for span in spans:
+                        position = span.source_address.native_position
+                        if len(position) == 3 and (position[0], position[1]) in matched_line_keys:
                             reserved.add(span.source_address.stable_id)
 
                 if len(reserved) == before_item:
