@@ -21,6 +21,14 @@ from learning_platform.models.v1.document import (
     TextSegmentPayload,
 )
 from learning_platform.pipeline.v1.capture.archive import CaptureArchive
+from learning_platform.pipeline.v1.contracts.claim_contracts import (
+    ClaimAssessment, ClaimEvidenceReference, ClaimMethod, ClaimObjectValue,
+    ClaimOutputReference, ClaimPayload, ClaimScope, ClaimSet,
+    EvidenceCorrelationGroup, MaterialClaim, claim_value_from_python,
+)
+from learning_platform.pipeline.v1.integrity import (
+    ClaimEvidenceIndex, build_claim_evidence_index, source_observation_id,
+)
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     InventoryReconciliationResult,
     SourceObservationEntry,
@@ -52,6 +60,21 @@ from learning_platform.pipeline.v1.specialists.registry import (
 _NAMESPACE = UUID("bdc52e6c-50b2-5d6f-89aa-7d9f2c3b5b32")
 
 
+class TextLineBoundaryDecision(BaseModel):
+    """One evidence-backed decision for an adjacent pair of native text lines."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    previous_block_source_id: str = Field(min_length=1)
+    current_block_source_id: str = Field(min_length=1)
+    previous_line_index: int = Field(ge=0)
+    current_line_index: int = Field(ge=0)
+    decision: Literal["join_candidate", "preserve_separate_flow_units"]
+    reason: str = Field(min_length=1)
+    previous_span_ids: tuple[str, ...]
+    current_span_ids: tuple[str, ...]
+
+
 class TextLineGroup(BaseModel):
     """A conservative line group; status does not assert heading/list semantics."""
 
@@ -61,6 +84,7 @@ class TextLineGroup(BaseModel):
     span_ids: tuple[str, ...]
     grouping_status: str = Field(min_length=1)
     boundary_reason: str | None = None
+    boundary_decisions: tuple[TextLineBoundaryDecision, ...] = ()
     evidence: tuple[str, ...] = ()
 
 
@@ -77,6 +101,8 @@ class TextFlowExecutionResult:
 
     page_result: TextFlowPageResult
     working_document: CanonicalDocument
+    claim_set: ClaimSet
+    claim_evidence_index: ClaimEvidenceIndex
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,20 +237,35 @@ def compose_text_lines(block: CapturedTextBlock) -> tuple[TextLineGroup, ...]:
     typical_height = median(heights) if heights else 0.0
     groups: list[list[tuple[int, tuple[CapturedTextSpan, ...], tuple[float, float, float, float] | None, Mapping[str, Any] | None]]] = []
     boundary_reasons: list[str] = []
+    decisions_by_group: list[list[TextLineBoundaryDecision]] = []
     for record in line_records:
         if not groups:
             groups.append([record])
             boundary_reasons.append("first line in native block")
+            decisions_by_group.append([])
             continue
+        previous_record = groups[-1][-1]
         join, reason = _can_join_lines(
-            groups[-1][-1][2], record[2], groups[-1][-1][3], record[3]
+            previous_record[2], record[2], previous_record[3], record[3]
+        )
+        decision = TextLineBoundaryDecision(
+            previous_block_source_id=block.source_address.stable_id,
+            current_block_source_id=block.source_address.stable_id,
+            previous_line_index=previous_record[0],
+            current_line_index=record[0],
+            decision="join_candidate" if join else "preserve_separate_flow_units",
+            reason=reason,
+            previous_span_ids=tuple(item.source_address.stable_id for item in previous_record[1]),
+            current_span_ids=tuple(item.source_address.stable_id for item in record[1]),
         )
         if join:
             groups[-1].append(record)
             boundary_reasons[-1] = reason
+            decisions_by_group[-1].append(decision)
         else:
             groups.append([record])
             boundary_reasons.append(reason)
+            decisions_by_group.append([decision])
     results: list[TextLineGroup] = []
     for group_index, group in enumerate(groups):
         spans = tuple(span for item in group for span in item[1])
@@ -233,6 +274,7 @@ def compose_text_lines(block: CapturedTextBlock) -> tuple[TextLineGroup, ...]:
             span_ids=tuple(item.source_address.stable_id for item in spans),
             grouping_status="multi_line_candidate" if len(group) > 1 else "single_line_flow_unit",
             boundary_reason=boundary_reasons[group_index],
+            boundary_decisions=tuple(decisions_by_group[group_index]),
             evidence=(
                 "native RAWDICT block and line indices",
                 "line geometry, direction and writing mode",
@@ -328,6 +370,11 @@ class TextFlowSpecialist:
         line_groups: list[TextLineGroup] = []
         paragraph_ids: list[UUID] = []
         output_ids: list[str] = []
+        paragraph_by_line: dict[tuple[str, int], UUID] = {}
+        paragraph_lineage_by_id: dict[str, tuple[str, ...]] = {}
+        boundary_decisions: list[TextLineBoundaryDecision] = []
+        block_edges: list[tuple[str, int, tuple[str, ...], int, tuple[str, ...]]] = []
+        p3_boundary_claims: list[MaterialClaim] = []
         expected_span_ids: set[str] = set()
         declared_span_ids = {
             item.stable_id for item in page.source_elements
@@ -370,6 +417,32 @@ class TextFlowSpecialist:
                 span_records.append(resolved_span)
             groups = compose_text_lines(resolved_block)
             line_groups.extend(groups)
+            boundary_decisions.extend(
+                decision for group in groups for decision in group.boundary_decisions
+            )
+            if groups:
+                first_group, last_group = groups[0], groups[-1]
+                block_edges.append((
+                    block.source_address.stable_id,
+                    first_group.line_indices[0],
+                    tuple(
+                        span_id for span_id in first_group.span_ids
+                        if span_id in {
+                            item.source_address.stable_id
+                            for item in block.spans
+                            if item.source_address.native_position[1] == first_group.line_indices[0]
+                        }
+                    ),
+                    last_group.line_indices[-1],
+                    tuple(
+                        span_id for span_id in last_group.span_ids
+                        if span_id in {
+                            item.source_address.stable_id
+                            for item in block.spans
+                            if item.source_address.native_position[1] == last_group.line_indices[-1]
+                        }
+                    ),
+                ))
             for group in groups:
                 if group.boundary_reason is not None and (
                     "unavailable" in group.boundary_reason or "not measurable" in group.boundary_reason
@@ -436,6 +509,11 @@ class TextFlowSpecialist:
                     segment_elements.append(segment)
                     output_ids.append(str(segment.id))
                 paragraph_ids.append(paragraph_id)
+                paragraph_lineage_by_id[str(paragraph_id)] = tuple(
+                    item.source_address.stable_id for item in nonempty
+                )
+                for line_index in group.line_indices:
+                    paragraph_by_line[(block.source_address.stable_id, line_index)] = paragraph_id
                 output_ids.append(str(paragraph_id))
                 source_ids = tuple(item.source_address.stable_id for item in nonempty)
                 for span in nonempty:
@@ -459,6 +537,136 @@ class TextFlowSpecialist:
 
         if expected_span_ids != declared_span_ids:
             raise ValueError("typed text blocks do not expose every declared text-span source unit")
+
+        for previous_edge, current_edge in zip(block_edges, block_edges[1:]):
+            previous_block_id, _first_prev, _first_prev_ids, last_prev, last_prev_ids = previous_edge
+            current_block_id, first_current, first_current_ids, _last_current, _last_current_ids = current_edge
+            if last_prev_ids and first_current_ids:
+                boundary_decisions.append(TextLineBoundaryDecision(
+                    previous_block_source_id=previous_block_id,
+                    current_block_source_id=current_block_id,
+                    previous_line_index=last_prev,
+                    current_line_index=first_current,
+                    decision="preserve_separate_flow_units",
+                    reason=(
+                        "native RAWDICT text block boundary; cross-block composition is not asserted"
+                    ),
+                    previous_span_ids=last_prev_ids,
+                    current_span_ids=first_current_ids,
+                ))
+
+        # P3 records each material line-boundary decision independently from the
+        # P4 output. These are qualified candidate interpretations, not claims of
+        # semantic paragraph truth or human reading order.
+        page_independence_group_id = (
+            f"text-page:{archive.archive_id}:{inputs.page_number}"
+        )
+        for decision in boundary_decisions:
+            source_ids = tuple(dict.fromkeys((
+                *decision.previous_span_ids, *decision.current_span_ids,
+            )))
+            evidence_references: list[ClaimEvidenceReference] = []
+            for source_id in source_ids:
+                source_entry = next((
+                    item for item in inputs.source_index.entries
+                    if item.reference_kind == "source_address"
+                    and item.source_address is not None
+                    and item.source_address.stable_id == source_id
+                ), None)
+                if source_entry is None:
+                    raise ValueError(f"P2 has no text evidence for P3 boundary source {source_id}")
+                observation_id = source_observation_id(archive.archive_id, source_entry)
+                evidence_references.append(ClaimEvidenceReference(
+                    reference_id=(
+                        f"p4:text-flow:{source_id}:boundary:"
+                        f"{decision.current_block_source_id}:{decision.current_line_index}"
+                    ),
+                    source_kind="archive_observation",
+                    evidence_class="direct_source_observation",
+                    independence_group_id=page_independence_group_id,
+                    source_observation_id=observation_id,
+                ))
+            claim_id = _derived_id(
+                "boundary-claim", inputs.capture.document_id, str(inputs.page_number),
+                decision.previous_block_source_id, decision.current_block_source_id,
+                decision.decision, str(decision.previous_line_index),
+                str(decision.current_line_index), *source_ids,
+            )
+            configuration = claim_value_from_python({
+                "maximum_vertical_gap_in_line_heights": 1.5,
+                "maximum_left_edge_displacement_in_line_heights": 0.75,
+                "maximum_negative_overlap_in_line_heights": 0.25,
+                "rule_version": self.version,
+                "direction_and_writing_mode_must_match": True,
+                "missing_geometry_policy": "preserve_separate_flow_units",
+                "cross_native_block_composition": "not_attempted",
+            })
+            if not isinstance(configuration, ClaimObjectValue):
+                raise TypeError("text-flow claim configuration must be an object")
+            affected_outputs = tuple(dict.fromkeys(
+                str(paragraph_by_line[(block_id, line_index)])
+                for block_id, line_index in (
+                    (decision.previous_block_source_id, decision.previous_line_index),
+                    (decision.current_block_source_id, decision.current_line_index),
+                )
+                if (block_id, line_index) in paragraph_by_line
+            ))
+            p3_boundary_claims.append(MaterialClaim(
+                claim_id=claim_id,
+                claim_type="text_flow_boundary",
+                owner="p4.text_flow",
+                scope=ClaimScope(
+                    scope_kind="page",
+                    document_id=f"sha256:{archive.manifest.source_identity.sha256}",
+                    page_number=inputs.page_number,
+                ),
+                payload=ClaimPayload(
+                    subject=claim_value_from_python({
+                        "previous_block_source_id": decision.previous_block_source_id,
+                        "previous_line_index": decision.previous_line_index,
+                        "previous_line_span_ids": list(decision.previous_span_ids),
+                        "current_block_source_id": decision.current_block_source_id,
+                        "current_line_index": decision.current_line_index,
+                        "current_line_span_ids": list(decision.current_span_ids),
+                    }),
+                    predicate="text_flow_boundary_decision",
+                    object=claim_value_from_python({
+                        "decision": decision.decision,
+                        "reason": decision.reason,
+                        "status": "candidate_only",
+                    }),
+                ),
+                supporting_evidence=tuple(evidence_references),
+                evidence_correlation_groups=(EvidenceCorrelationGroup(
+                    group_id=page_independence_group_id,
+                    basis="same_text_page",
+                    evidence_reference_ids=tuple(
+                        item.reference_id for item in evidence_references
+                    ),
+                ),),
+                method=ClaimMethod.from_configuration(
+                    method_id="p4.text_flow.boundary",
+                    algorithm="native-rawdict-line-geometry-continuity",
+                    version=self.version,
+                    configuration=configuration,
+                ),
+                assessment=ClaimAssessment(
+                    level="TENTATIVE",
+                    rationale=(
+                        "This records a deterministic page-local candidate flow decision "
+                        "from native RAWDICT line geometry and direction. It does not "
+                        "establish semantic paragraph boundaries or human reading order."
+                    ),
+                ),
+                disposition="accepted_with_qualification",
+                canonical_outputs=tuple(
+                    ClaimOutputReference(
+                        output_id=output_id,
+                        parent_lineage=paragraph_lineage_by_id[output_id],
+                    )
+                    for output_id in affected_outputs
+                ),
+            ))
         actual_span_ids = {item.source_id for item in dispositions}
         if actual_span_ids != expected_span_ids or len(dispositions) != len(expected_span_ids):
             raise ValueError("text specialist did not emit exactly one disposition per captured span")
@@ -482,6 +690,13 @@ class TextFlowSpecialist:
         working_document = builder.validate()
         if not inputs.baseline.verify():
             raise ValueError("CanonicalDocument A changed during specialist execution")
+        claim_set = ClaimSet(
+            claims=tuple(sorted(p3_boundary_claims, key=lambda item: str(item.claim_id)))
+        )
+        claim_evidence_index = build_claim_evidence_index(
+            archive, inputs.source_index, claim_set
+        )
+        claim_evidence_index.verify_binding(archive, inputs.source_index)
         page_result = TextFlowPageResult(
             specialist_id=self.specialist_id, specialist_version=self.version,
             page_number=inputs.page_number, status="completed",
@@ -490,7 +705,12 @@ class TextFlowSpecialist:
             output_element_ids=tuple(output_ids), line_groups=tuple(line_groups),
             inventory_reconciliation=reconciliation,
         )
-        return TextFlowExecutionResult(page_result=page_result, working_document=working_document)
+        return TextFlowExecutionResult(
+            page_result=page_result,
+            working_document=working_document,
+            claim_set=claim_set,
+            claim_evidence_index=claim_evidence_index,
+        )
 
 
 def register_text_flow_specialist(registry: SpecialistRegistry) -> TextFlowSpecialist:

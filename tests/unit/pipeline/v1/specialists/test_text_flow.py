@@ -40,6 +40,10 @@ def test_wraps_adjacent_lines_into_one_candidate_when_geometry_supports_it():
     assert groups[0].line_indices == (0, 1)
     assert groups[0].grouping_status == "multi_line_candidate"
     assert groups[0].span_ids == ("span-0-0-0", "span-0-1-0")
+    assert len(groups[0].boundary_decisions) == 1
+    assert groups[0].boundary_decisions[0].decision == "join_candidate"
+    assert groups[0].boundary_decisions[0].previous_line_index == 0
+    assert groups[0].boundary_decisions[0].current_line_index == 1
 
 
 def test_large_vertical_gap_splits_paragraph_candidates():
@@ -54,6 +58,8 @@ def test_large_vertical_gap_splits_paragraph_candidates():
     groups = compose_text_lines(block)
     assert len(groups) == 2
     assert all(item.grouping_status == "single_line_flow_unit" for item in groups)
+    assert groups[1].boundary_decisions[0].decision == "preserve_separate_flow_units"
+    assert "vertical line gap" in groups[1].boundary_decisions[0].reason
 
 
 def test_indent_change_and_rotated_direction_prevent_cross_line_merge():
