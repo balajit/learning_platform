@@ -471,7 +471,7 @@ def _layout_list_span_ids(
                     marker_spans = [
                         span for span in spans
                         if span.source_address.stable_id in source_ids
-                        and re.fullmatch(r"s*(?:[•‣◦▪▫⁃]|d{1,3}[.)])s*", span.text)
+                        and re.fullmatch(r"[ \\t]*(?:[•‣◦▪▫⁃]|[0-9]{1,3}[.)])[ \\t]*", span.text)
                     ]
                     if len(marker_spans) != 1:
                         return False
@@ -481,7 +481,7 @@ def _layout_list_span_ids(
                         and span is not marker_spans[0]
                     ]).split())
                     expected_content = re.sub(
-                        r"^s*(?:[•‣◦▪▫⁃]|d{1,3}[.)])s*",
+                        r"^[ \\t]*(?:[•‣◦▪▫⁃]|[0-9]{1,3}[.)])[ \\t]*",
                         "",
                         normalized_item,
                         count=1,

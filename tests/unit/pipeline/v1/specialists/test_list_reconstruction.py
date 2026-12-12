@@ -368,6 +368,11 @@ def test_stage2_reconstructs_numbered_list_directly_and_preserves_archive_lineag
     assert [segment.payload.text for segment in segments] == expected_text
     assert all(segment.payload.text.strip() for segment in segments)
     assert all(item.metadata["marker_source_ranges"] for item in items)
+    assert all(
+        marker_range["start"] == 0 and marker_range["end"] == 2
+        for item in items
+        for marker_range in item.metadata["marker_source_ranges"]
+    )
     assert not any(
         element.type == ElementType.PARAGRAPH
         and any(address.stable_id in expected_source_ids for address in element.source_addresses)
@@ -722,3 +727,28 @@ def test_separate_marker_span_reconciles_without_inserting_a_space() -> None:
     assert _captured_source_text(spans) == "1.First item"
     assert _marker_info_for_spans(spans) == ("1.", "numbered", 1)
     assert _spans_match_provider_text(spans, "1. First item")
+
+
+def test_stage1_reserves_separate_marker_and_content_without_synthetic_space() -> None:
+    marker = _span(0, 0, 0, "1.", (20.0, 20.0, 31.0, 30.0))
+    content = _span(0, 0, 1, "First item", (35.0, 20.0, 90.0, 30.0))
+    reserved = _layout_list_span_ids(
+        [{
+            "page_start": 1,
+            "page_end": 1,
+            "types": ["list"],
+            "lists": [{
+                "items": [{
+                    "text": "1. First item",
+                    "page": 1,
+                    "bbox": [35.0, 20.0, 95.0, 30.0],
+                }],
+            }],
+        }],
+        1,
+        (marker, content),
+    )
+    assert reserved == {
+        marker.source_address.stable_id,
+        content.source_address.stable_id,
+    }
