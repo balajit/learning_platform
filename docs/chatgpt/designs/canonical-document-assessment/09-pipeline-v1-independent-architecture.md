@@ -26,7 +26,7 @@ These are the first implementation increments, followed by the new capture/evide
 
 Pipeline V1 is being built as a clean implementation. There are no production Pipeline V1 archives or persisted V1 outputs to migrate. Do not keep earlier V1 implementations functional through adapters, compatibility shims, dual paths, deprecated APIs, fallback serializers, or schema bridges. When a V1 stage contract changes, update every in-repository producer and consumer together, update tests and fixtures, and remove superseded code. Recreate development fixtures and capture artifacts as needed.
 
-The legacy `pipeline/document/` code is reference material, not a compatibility target. Do not preserve legacy behavior inside Pipeline V1. Source identity and provenance are different: original source identities and captured evidence remain immutable, while derived structures receive new deterministic identities derived from their source identities.
+The legacy `pipeline/document/` code is reference material, not a compatibility target. Do not preserve legacy implementation behavior inside Pipeline V1.
 
 Any future compatibility requirement must be justified by an actual external production consumer or persisted production dataset and approved as a separate integration decision. It must not influence the development-time V1 architecture.
 
