@@ -157,3 +157,19 @@ P6 persistence and P7 offline corpus qualification consume qualified pipeline ou
 This resolves the phase-gate dependency: **P3 defines and qualifies the shared contract; P4 proves its first production use.** A contract-level fixture producer is sufficient for P3 qualification, while the first real specialist producer remains explicitly P4-owned.
 
 **Implementation boundary:** P3 does not call PyMuPDF or interpret provider ordering APIs. Capture remains the sole owner of those calls; P3 consumes archive-backed P2 identities and locations. The first specialist producer is still P4.
+
+
+
+## 12. PyMuPDF layout-list metadata as P3 evidence — 2026-12-12
+
+P1 profile version 2 captures PyMuPDF `Document.to_chunks()` list metadata, and P2 exposes the non-empty `layout_lists` collection through the existing archive-scoped facet-collection identity and resolver. P3 requires no list-specific schema or code change: `source_observation_id` is derived from the P2 identity key, and the existing `ClaimEvidenceIndex` resolves any P2 observation collection through the generic resolver.
+
+The semantic boundary remains important:
+
+- `Chunk.metadata.types` containing `"list"` and `Chunk.metadata.lists` are provider layout interpretations. They are evidence that PyMuPDF's layout parser detected list-like structure, not proof of native/tagged PDF list semantics.
+- A P3 claim may state that the provider reported a list candidate, with that provenance explicit. A claim that the source is semantically a list requires reconciliation to original P1 RAWDICT spans and the other relevant evidence.
+- The P2 collection identity identifies the archived provider metadata collection, not an individual list item and not a replacement `SourceAddress`.
+- Multiple item records from the same provider chunk/page are correlated observations. P3 must not count them as independent evidence merely because there are multiple items.
+- An absent, unsupported, partial or failed `layout_lists` facet must remain distinct in P2 coverage. P3 must not turn missing provider metadata into a negative claim that no list exists.
+
+P4 Stage 1 may use the provider metadata to reserve spans from paragraph composition. P4 Stage 2 is responsible for exact source-span reconciliation and direct `LIST` / `LIST_ITEM` projection. P3 records material interpretations and their evidence; it does not perform that projection.
