@@ -1,6 +1,7 @@
 from learning_platform.models.v1.document import SourceAddress
 from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import (
-    CapturedTextBlock, CapturedTextSpan,
+    CapturedTextBlock,
+    CapturedTextSpan,
 )
 from learning_platform.pipeline.v1.specialists.text_flow import compose_text_lines
 

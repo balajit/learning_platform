@@ -2,7 +2,10 @@ from types import SimpleNamespace
 
 from learning_platform.pipeline.v1.specialists.contracts import SpecialistProposal
 from learning_platform.pipeline.v1.specialists.registry import (
-    SpecialistDescriptor, SpecialistProbe, SpecialistRegistry, SpecialistRunner,
+    SpecialistDescriptor,
+    SpecialistProbe,
+    SpecialistRegistry,
+    SpecialistRunner,
 )
 
 

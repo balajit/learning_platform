@@ -2,10 +2,10 @@
 
 from learning_platform.pipeline.v1.specialists.contracts import (
     PageSpecialistResult,
+    SourceDisposition,
     SpecialistFinding,
     SpecialistProposal,
     SpecialistStatus,
-    SourceDisposition,
     TransformationRecord,
 )
 from learning_platform.pipeline.v1.specialists.registry import (

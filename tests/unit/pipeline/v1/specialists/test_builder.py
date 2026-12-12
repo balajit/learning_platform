@@ -3,8 +3,15 @@ from uuid import uuid4
 import pytest
 
 from learning_platform.models.v1.document import (
-    CanonicalDocument, DocumentElement, ElementType, PageElementInventory,
-    PageElementInventoryItem, PageGeometry, PageRecord, ReadingOrder, SourceAddress,
+    CanonicalDocument,
+    DocumentElement,
+    ElementType,
+    PageElementInventory,
+    PageElementInventoryItem,
+    PageGeometry,
+    PageRecord,
+    ReadingOrder,
+    SourceAddress,
 )
 from learning_platform.pipeline.v1.specialists.builder import CanonicalDocumentBuilder
 

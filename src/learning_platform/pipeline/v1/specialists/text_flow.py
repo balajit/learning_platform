@@ -22,12 +22,22 @@ from learning_platform.models.v1.document import (
 )
 from learning_platform.pipeline.v1.capture.archive import CaptureArchive
 from learning_platform.pipeline.v1.contracts.claim_contracts import (
-    ClaimAssessment, ClaimEvidenceReference, ClaimMethod, ClaimObjectValue,
-    ClaimOutputReference, ClaimPayload, ClaimScope, ClaimSet,
-    EvidenceCorrelationGroup, MaterialClaim, claim_value_from_python,
+    ClaimAssessment,
+    ClaimEvidenceReference,
+    ClaimMethod,
+    ClaimObjectValue,
+    ClaimOutputReference,
+    ClaimPayload,
+    ClaimScope,
+    ClaimSet,
+    EvidenceCorrelationGroup,
+    MaterialClaim,
+    claim_value_from_python,
 )
 from learning_platform.pipeline.v1.integrity import (
-    ClaimEvidenceIndex, build_claim_evidence_index, source_observation_id,
+    ClaimEvidenceIndex,
+    build_claim_evidence_index,
+    source_observation_id,
 )
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     InventoryReconciliationResult,
@@ -47,9 +57,9 @@ from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import (
 from learning_platform.pipeline.v1.specialists.builder import CanonicalDocumentBuilder
 from learning_platform.pipeline.v1.specialists.contracts import (
     PageSpecialistResult,
-    SpecialistProposal,
     SourceDisposition,
     SpecialistFinding,
+    SpecialistProposal,
     TransformationRecord,
 )
 from learning_platform.pipeline.v1.specialists.registry import (
@@ -296,18 +306,19 @@ class TextFlowSpecialist:
     def probe(
         self, source_index: SourceObservationIndex, page_number: int
     ) -> SpecialistProposal:
-        spans = [
-            item for item in source_index.entries
+        span_ids = tuple(sorted(
+            source_address.stable_id
+            for item in source_index.entries
             if item.reference_kind == "source_address"
-            and item.source_address is not None
-            and item.source_address.page_number == page_number
-            and item.source_address.element_type == "text_span"
-        ]
-        if spans:
+            and (source_address := item.source_address) is not None
+            and source_address.page_number == page_number
+            and source_address.element_type == "text_span"
+        ))
+        if span_ids:
             return SpecialistProposal(
                 specialist_id=self.specialist_id, page_number=page_number,
                 status="applicable",
-                evidence_source_ids=tuple(sorted(item.source_address.stable_id for item in spans)),
+                evidence_source_ids=span_ids,
                 reasons=("P2 contains archive-resolvable text-span source observations",),
             )
         coverage = [
