@@ -13,6 +13,7 @@ from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_arc
 from learning_platform.pipeline.v1.capture.pymupdf.document_session import (
     IsolatedDocumentCapture,
     PyMuPDFDocumentSession,
+    _capture_layout_lists,
 )
 from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
@@ -185,3 +186,69 @@ def test_layout_list_metadata_is_sealed_and_reverse_resolvable(monkeypatch, tmp_
     assert resolved[0] == loaded.evidence.document_observations[0]["layout_lists"]
     assert profile.profile_version == "2"
     assert "Document.to_chunks() -> Chunk.metadata.lists/types" in profile.api_calls
+
+
+class _NoListChunkedDocument:
+    diagnostics = {"chunk_count": 1, "page_count": 1}
+
+    def to_dicts(self, *, include_tagged: bool = True) -> list[dict[str, Any]]:
+        assert include_tagged is False
+        return [{"id": "c0", "metadata": {"types": ["paragraph"], "lists": []}}]
+
+
+class _IncompleteListChunkedDocument:
+    diagnostics = {"chunk_count": 1, "page_count": 1}
+
+    def to_dicts(self, *, include_tagged: bool = True) -> list[dict[str, Any]]:
+        assert include_tagged is False
+        return [{"id": "c0", "metadata": {"types": ["list"], "lists": []}}]
+
+
+class _BrokenChunkedDocument:
+    def to_dicts(self, *, include_tagged: bool = True) -> list[dict[str, Any]]:
+        raise RuntimeError("simulated layout metadata failure")
+
+
+def test_layout_list_capture_distinguishes_successful_absence_and_unsupported() -> None:
+    records, _diagnostics, outcome = _capture_layout_lists(
+        type("DocumentWithoutToChunks", (), {})()
+    )
+    assert records == []
+    assert outcome.status == "unsupported"
+
+    class DocumentWithNoLists:
+        def to_chunks(self) -> _NoListChunkedDocument:
+            return _NoListChunkedDocument()
+
+    records, _diagnostics, outcome = _capture_layout_lists(DocumentWithNoLists())
+    assert records == []
+    assert outcome.status == "checked_absent"
+
+
+def test_layout_list_capture_preserves_partial_and_failed_outcomes() -> None:
+    class DocumentWithIncompleteLists:
+        def to_chunks(self) -> _IncompleteListChunkedDocument:
+            return _IncompleteListChunkedDocument()
+
+    records, _diagnostics, outcome = _capture_layout_lists(DocumentWithIncompleteLists())
+    assert records == [
+        {
+            "provider_chunk_id": "c0",
+            "page_start": None,
+            "page_end": None,
+            "bboxes": [],
+            "types": ["list"],
+            "element_ids": [],
+            "lists": [],
+        }
+    ]
+    assert outcome.status == "partial"
+
+    class DocumentWithBrokenLists:
+        def to_chunks(self) -> _BrokenChunkedDocument:
+            return _BrokenChunkedDocument()
+
+    records, diagnostics, outcome = _capture_layout_lists(DocumentWithBrokenLists())
+    assert records == []
+    assert diagnostics == {"error_type": "RuntimeError"}
+    assert outcome.status == "capture_failed"
