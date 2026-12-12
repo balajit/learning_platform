@@ -8,7 +8,7 @@ Approved implementation scope for the next P4 specialist. This document is a des
 |---|---|
 | Repository | `balajit/learning_platform` |
 | Branch baseline | `feat/dev_canonical_model_impl_p4` |
-| Baseline commit | `0469c2bbf8ddd0728cad6efa795cf00895bd7c3d` (P1/P2 layout-list capture plus Stage 1 v1.1 list-span deferral; Stage 1 v1.1 execution remains pending) |
+| Baseline commit | `c25a79096c40d4e7621e5e9b3fac1a5cb28acbbb` (P1/P2 layout-list capture plus Stage 1 v1.1 list-span deferral and regression coverage; Stage 1 v1.1 execution remains pending) |
 | Dependency | Stage 1 `text_flow` v1.1 (list-metadata deferral amendment; stage-local execution pending) |
 | Specialist | `list_reconstruction` v1.0 (proposed identifier) |
 | CI policy | No per-stage CI gate; final CI qualification is performed once at the end of P4. Stage-local behavioral tests remain required. |
