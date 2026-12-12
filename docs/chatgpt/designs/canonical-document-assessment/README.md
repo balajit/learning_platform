@@ -149,7 +149,7 @@ The proposed formal contract is recorded in [canonical-document-contract-v1.md](
 
 ## Development-phase clean-design rule (2026-12-12)
 
-The authoritative rule is [Canonical Document Contract v1 §0.5](../canonical-document-contract-v1.md). CanonicalDocument V1 and Pipeline V1 are in development; no production V1 persisted data or archives exist to migrate. Do not add compatibility shims, adapters, parallel implementations, deprecated aliases, fallback serializers, or migrations to preserve earlier development-only V1 logic. Change the current contract directly, update all affected producers/consumers/tests/fixtures/docs together, and delete obsolete paths. Preserve immutable source identities, provenance, deterministic derived identities, A immutability, and B-to-A traceability. Actual external production compatibility is a separate future integration decision, not a design constraint now.
+The authoritative rule is [Canonical Document Contract v1 §0.5](../canonical-document-contract-v1.md). CanonicalDocument V1 and Pipeline V1 are in development; no production V1 persisted data or archives exist to migrate. Do not add compatibility shims, adapters, parallel implementations, deprecated aliases, fallback serializers, or migrations to preserve earlier development-only V1 logic. Change the current contract directly, update all affected producers/consumers/tests/fixtures/docs together, and delete obsolete paths. Actual external production compatibility is a separate future integration decision, not a design constraint now.
 
 ## Confirmed implementation decisions (2026-12-08)
 
