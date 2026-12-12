@@ -778,7 +778,7 @@ def test_group_source_order_rejects_provider_items_in_reverse_source_order() -> 
 
 def test_item_projection_rejects_multiple_marker_source_ranges() -> None:
     first = _span(0, 0, 0, "1.", (20.0, 20.0, 31.0, 30.0))
-    second = _span(0, 0, 1, "2. content", (35.0, 20.0, 90.0, 30.0))
+    second = _span(0, 0, 1, "1. content", (35.0, 20.0, 90.0, 30.0))
     projections = _item_text_projections(
         _MappedItem((first, second), "1.", "numbered", 1)
     )
