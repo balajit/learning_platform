@@ -8,13 +8,15 @@ from typing import Any
 import pymupdf
 
 from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
+from learning_platform.pipeline.v1.admission.source_admission import AdmittedSource
 from learning_platform.pipeline.v1.capture.archive import load_capture_archive
 from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
 from learning_platform.pipeline.v1.capture.pymupdf.document_session import (
+    _capture_layout_lists,
     IsolatedDocumentCapture,
     PyMuPDFDocumentSession,
-    _capture_layout_lists,
 )
+from learning_platform.pipeline.v1.capture.contracts import CaptureProfile
 from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     SourceObservationResolver,
@@ -145,7 +147,12 @@ def test_layout_list_metadata_is_sealed_and_reverse_resolvable(monkeypatch, tmp_
         raising=False,
     )
 
-    def capture_document_in_process(source, profile, *, max_result_bytes=None):
+    def capture_document_in_process(
+        source: AdmittedSource,
+        profile: CaptureProfile,
+        *,
+        max_result_bytes: int | None = None,
+    ) -> IsolatedDocumentCapture:
         with PyMuPDFDocumentSession(source, profile) as session:
             observations, native_objects, facets = session.capture_document_facts()
             return IsolatedDocumentCapture(
