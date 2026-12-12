@@ -2,15 +2,15 @@
 
 ## Status
 
-Approved implementation scope for the next P4 specialist. This document is a design/implementation boundary, not a claim that the specialist exists or is integrated.
+Approved P4 Stage 2 scope. Implementation has started; the record below distinguishes implemented code and authored tests from work still awaiting Luna execution and integration review.
 
 | Field | Value |
 |---|---|
 | Repository | `balajit/learning_platform` |
 | Branch baseline | `feat/dev_canonical_model_impl_p4` |
-| Baseline commit | `9ab9c00e49f6f2936ed322cb50642cbdcf7346f9` (P1/P2 layout-list capture plus Stage 1 v1.1 list-span deferral and fail-closed metadata handling; Stage 1 v1.1 execution remains pending) |
-| Dependency | Stage 1 `text_flow` v1.1 (list-metadata deferral amendment; stage-local execution pending) |
-| Specialist | `list_reconstruction` v1.0 (proposed identifier) |
+| Baseline commit | `f87f036a4fa2577ab0a5ca5f66175d008608c327` (P1/P2 layout-list capture and Stage 1 v1.1 deferral; Luna reported stage-local tests passing) |
+| Dependency | Stage 1 `text_flow` v1.1 (list-metadata deferral amendment; stage-local tests reported passing by Luna at `f87f036`) |
+| Specialist | `list_reconstruction` v1.0 (implementation started) |
 | CI policy | No per-stage CI gate; final CI qualification is performed once at the end of P4. Stage-local behavioral tests remain required. |
 
 ## 1. Repository facts
@@ -24,7 +24,7 @@ The current canonical model already declares:
 
 P1 profile version 2 now captures PyMuPDF `Document.to_chunks()` list metadata in the document-scoped `layout_lists` facet. P2 indexes and reverse-resolves that collection. The metadata includes layout-derived list groups/items with text, page and bbox; it is evidence, not proof of native/tagged list semantics. Provider chunk IDs are positional trace only and are never used as identity.
 
-Stage 1 v1.1 now consumes P2-resolved provider list metadata and reserves spans mapped by item page/bbox (with exact same-page text matching as a fallback). When PyMuPDF reports a list type but item metadata is malformed/unmappable, it defers the affected chunk page rather than creating paragraph candidates. Those spans receive an unresolved handoff disposition, are not consumed as ordinary flow, and are not emitted as paragraph candidates. This amendment has a new end-to-end regression but is not yet behaviorally qualified; Luna execution is pending. The existing `CanonicalDocumentBuilder` supports adding roots/children and marking source inventory entries consumed. The primary direct projection can use those existing operations; it does not require root-to-child reparenting. A narrow reparent operation is a separate, conditional requirement only if the metadata-absent fallback is later implemented.
+Stage 1 v1.1 consumes P2-resolved provider list metadata and reserves spans mapped by item page/bbox (with exact same-page text matching as a fallback). When PyMuPDF reports a list type but item metadata is malformed/unmappable, it defers the affected chunk page rather than creating paragraph candidates. Those spans receive an unresolved handoff disposition, are not consumed as ordinary flow, and are not emitted as paragraph candidates. Luna reported the Stage 1 v1.1 list-deferral, capture and P2 source-index tests passing against `f87f036a4fa2577ab0a5ca5f66175d008608c327`; exact v1.1 command lines and environment details were not retained. The Stage 1 handoff is therefore available for Stage 2 implementation.  The existing `CanonicalDocumentBuilder` supports adding roots/children and marking source inventory entries consumed. The primary direct projection can use those existing operations; it does not require root-to-child reparenting. A narrow reparent operation is a separate, conditional requirement only if the metadata-absent fallback is later implemented.
 
 ## 2. Non-negotiable identity invariant
 
@@ -146,7 +146,7 @@ Luna executes the stage-local behavioral tests and records exact commit/results.
 
 1. Add list specialist contracts/probe and tests for candidate evidence without mutating B.
 2. Implement conservative grouping and P3 claims/alternatives.
-3. Verify Stage 1 v1.1's list-span deferral regressions and confirm deferred source spans remain unconsumed and available to Stage 2; do not integrate until Luna has executed the stage-local tests.
+3. Stage 1 v1.1 list-span deferral tests were reported passing by Luna at `f87f036a4fa2577ab0a5ca5f66175d008608c327`; Stage 2 consumes that handoff and verifies the unresolved/pending source-span state again at runtime.
 4. Use existing builder `add_root` / `add_child` operations for direct `LIST` / `LIST_ITEM` insertion. Add a narrow reparent operation only if the conditional metadata-absent fallback is approved and implemented.
 5. Project qualified list/list-item nodes into the single B document, deriving new IDs from original source identities and preserving any retained pre-existing canonical identities.
 6. Add archive-backed end-to-end tests, reconciliation and round-trip coverage.
@@ -156,3 +156,32 @@ Luna executes the stage-local behavioral tests and records exact commit/results.
 ## 11. Explicit exclusions
 
 No footnote detection/association, table reconstruction, global section hierarchy, cross-page list continuation, OCR, or semantic interpretation of list content. Those belong to later specializations or P5.
+
+
+## 12. P4 – Stage 2 implementation record (initial slice)
+
+**Implementation files authored:**
+
+- `src/learning_platform/pipeline/v1/specialists/list_reconstruction.py`
+- `tests/unit/pipeline/v1/specialists/test_list_reconstruction.py`
+
+**Implemented behavior:**
+
+1. `ListReconstructionSpecialist` probes P2 for the document-scoped `layout_lists` facet and page text-span evidence.
+2. Execution requires the Stage 1 `text_flow` v1.1 result. It verifies the sealed archive, P2 index, mapping report, sealed A and Stage 1 deferred-source handoff.
+3. Every Stage 1 deferred text span is resolved again through P2 and must still be pending in B's page inventory and absent from Stage 1 canonical output.
+4. Each provider item is reconciled page-locally using its physical page, bbox and whitespace-normalized exact source text. Ambiguous, overlapping, malformed, unsupported or unmappable candidates are not projected.
+5. The supported marker families in this initial slice are clear bullet glyphs and consecutive decimal numbering. Unsupported alpha/Roman/checkbox and other leading punctuation/symbol/private-use markers, mixed marker families, decimal sequence gaps, and groups without a supported leading marker remain unresolved. Groups with explicit nesting metadata or materially different item left edges (greater than 2 points) are not flattened.
+6. The specialist creates `LIST` → `LIST_ITEM` → `TEXT_SEGMENT` directly in the same B document. It does not create paragraphs and wrap/reparent them. Marker payload is a semantic projection of source text; original text segments retain exact captured span text and the original source-span identities.
+7. New list and list-item IDs derive deterministically from the original ordered source-span identities and a role/version discriminator. Text-segment IDs derive from the original span identity. No provider chunk ID, mutable root index or display page label is used as identity.
+8. Each deferred span receives exactly one Stage 2 disposition: represented, excluded-empty, or unresolved. Only represented/empty spans are consumed in B; unresolved spans remain pending.
+9. P3 claims cover list grouping, item membership and supported marker interpretation. Evidence is bound to the P2 layout-list facet collection and original RAWDICT span observations, with correlation groups distinguishing provider layout analysis from same-page source observations.
+10. The specialist reconciles page-root source order after inserting list roots, preserves sealed A, validates B and returns an archive-bound claim evidence index.
+
+**Not implemented in this initial slice:** metadata-absent paragraph reclassification, source-span splitting, nested-list reconstruction, cross-page continuation, footnotes, and a new generic builder operation. The current direct path uses existing `add_root` / `add_child` / `mark_source_consumed` operations.
+
+**Behavioral tests authored, not yet executed:** the new test module includes archive-backed generated-PDF workflows for decimal and wrapped multi-line list items, a separate-marker-span reconciliation test, conservative marker/sequence and unsupported-glyph tests, a nested/indentation abstention test, an unmappable-metadata abstention test, deterministic repeat projection, source accounting, A immutability, P3 evidence binding, and B serialization/reload. ChatGPT has not executed these tests. Luna must run the stage-local suite against the exact implementation commit and report the commands/results.
+
+**Qualification gap:** no independently adjudicated real-PDF list page has yet been identified in the current fixture inventory. The generated PDF is controlled synthetic evidence only; it does not establish broad PDF list behavior. Add a source-adjudicated real-PDF list fixture and expected canonical outcome before claiming full Stage 2 behavioral qualification. This is an explicit outstanding acceptance item, not a reason to add PDF-specific heuristics.
+
+**Integration status:** the specialist exposes a registry registration function, but no P4 orchestration call site currently exists in the repository. Integration review must confirm the caller passes the Stage 1 result and the same B document, then run the complete page workflow. The specialist is not yet declared globally enabled or P4-complete.

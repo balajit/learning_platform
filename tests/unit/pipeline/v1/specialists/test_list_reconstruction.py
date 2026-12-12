@@ -1,0 +1,605 @@
+"""P4 Stage 2 behavioral tests for archive-backed list reconstruction."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pymupdf
+
+from learning_platform.models.v1.document import (
+    CanonicalDocument,
+    ElementType,
+    SourceAddress,
+)
+from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
+from learning_platform.pipeline.v1.admission.source_admission import AdmittedSource
+from learning_platform.pipeline.v1.capture.archive import load_capture_archive
+from learning_platform.pipeline.v1.capture.contracts import CaptureProfile
+from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
+from learning_platform.pipeline.v1.capture.pymupdf.document_session import (
+    IsolatedDocumentCapture,
+    PyMuPDFDocumentSession,
+)
+from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
+from learning_platform.pipeline.v1.integrity import build_claim_evidence_index
+from learning_platform.pipeline.v1.inventory.source_observation_index import (
+    build_source_observation_index,
+)
+from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
+from learning_platform.pipeline.v1.mapper.canonical_document_mould import CanonicalDocumentMould
+from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import CapturedTextSpan
+from learning_platform.pipeline.v1.specialists.list_reconstruction import (
+    ListReconstructionInput,
+    ListReconstructionSpecialist,
+    _classify_group,
+    _has_nested_or_irregular_structure,
+    _map_item,
+    _marker_info,
+    _MappedItem,
+)
+from learning_platform.pipeline.v1.specialists.text_flow import (
+    TextFlowInput,
+    TextFlowSpecialist,
+)
+
+def _limits() -> ProcessingLimits:
+    return ProcessingLimits(
+        max_source_bytes=1_000_000,
+        max_pages=5,
+        max_text_bytes=100_000,
+        max_drawings_per_page=100,
+        max_image_bytes=100_000,
+        max_image_width=2_000,
+        max_image_height=2_000,
+        max_image_pixels=4_000_000,
+        max_page_seconds=30.0,
+        max_worker_rss_bytes=512_000_000,
+        max_document_seconds=60.0,
+        max_document_worker_rss_bytes=1_000_000_000,
+        max_total_rss_bytes=4_000_000_000,
+        max_workers=1,
+        max_queue_depth=1,
+        max_temp_storage_bytes=5_000_000,
+        max_retries=0,
+        page_chunk_size=1,
+    )
+
+class _FakeChunkedDocument:
+    diagnostics = {"chunk_count": 1, "page_count": 1}
+
+    def __init__(self, items: list[dict[str, Any]]) -> None:
+        self._items = items
+
+    def to_dicts(self, *, include_tagged: bool = True) -> list[dict[str, Any]]:
+        assert include_tagged is False
+        return [{
+            "id": "provider-chunk-trace-only",
+            "text": "provider chunk text is not archived",
+            "metadata": {
+                "page_start": 1,
+                "page_end": 1,
+                "bboxes": [],
+                "types": ["list"],
+                "element_ids": [],
+                "lists": [{"items": self._items, "bboxes": []}],
+            },
+        }]
+
+def _rawdict_list_items(document: pymupdf.Document) -> list[dict[str, Any]]:
+    rawdict = document[0].get_text("rawdict")
+    items: list[dict[str, Any]] = []
+    for block in rawdict["blocks"]:
+        if block.get("type") != 0:
+            continue
+        for line in block.get("lines", []):
+            text = "".join(
+                character["c"]
+                for span in line.get("spans", [])
+                for character in span.get("chars", [])
+            )
+            if text.strip():
+                items.append({
+                    "text": text,
+                    "page": 1,
+                    "bbox": list(line["bbox"]),
+                })
+    return items
+
+def _capture_pipeline(
+    source_path: Path,
+    monkeypatch,
+    tmp_path: Path,
+    *,
+    item_override: list[dict[str, Any]] | None = None,
+):
+    def fake_to_chunks(document: pymupdf.Document) -> _FakeChunkedDocument:
+        return _FakeChunkedDocument(
+            item_override if item_override is not None else _rawdict_list_items(document)
+        )
+
+    monkeypatch.setattr(
+        pymupdf.Document,
+        "to_chunks",
+        fake_to_chunks,
+        raising=False,
+    )
+    limits = _limits()
+    admitted = admit_source(
+        source_path,
+        staging_directory=tmp_path / "staging",
+        limits=limits,
+    )
+
+    def capture_document_in_process(
+        source: AdmittedSource,
+        profile: CaptureProfile,
+        *,
+        max_result_bytes: int | None = None,
+    ) -> IsolatedDocumentCapture:
+        with PyMuPDFDocumentSession(source, profile) as session:
+            observations, native_objects, facets = session.capture_document_facts()
+            return IsolatedDocumentCapture(
+                page_count=session.page_count,
+                document_id=session.document_id,
+                source_name=session.source_name,
+                observations=observations,
+                native_objects=native_objects,
+                facets=facets,
+            )
+
+    monkeypatch.setattr(
+        "learning_platform.pipeline.v1.capture.coordinator.capture_document_isolated",
+        capture_document_in_process,
+    )
+    archive_run = capture_pdf_to_archive(
+        admitted,
+        profile=create_pymupdf_capture_profile(limits),
+        archive_directory=tmp_path / "archive",
+    )
+    archive = load_capture_archive(archive_run.archive_path)
+    capture = ArchiveToMapperAdapter().to_mapper_input(archive)
+    source_index = build_source_observation_index(archive)
+    mould = CanonicalDocumentMould()
+    baseline = mould.create_sealed_baseline(capture)
+    mapping = mould.create_pipeline_document(capture)
+    text_flow = TextFlowSpecialist().run(TextFlowInput(
+        archive=archive,
+        source_index=source_index,
+        baseline=baseline,
+        mapping_report=mapping.mapping_report,
+        capture=capture,
+        working_document=mapping.document,
+        page_number=1,
+    ))
+    return archive, capture, source_index, baseline, mapping, text_flow
+
+def _make_numbered_pdf(path: Path) -> None:
+    document = pymupdf.open()
+    page = document.new_page(width=300, height=400)
+    page.insert_text((40, 60), "1. First item", fontsize=12)
+    page.insert_text((40, 90), "2. Second item", fontsize=12)
+    document.save(path)
+    document.close()
+
+def _span(
+    block: int,
+    line: int,
+    span: int,
+    text: str,
+    bounds: tuple[float, float, float, float],
+) -> CapturedTextSpan:
+    return CapturedTextSpan(
+        source_address=SourceAddress(
+            provider="pymupdf",
+            document_id="doc",
+            page_number=1,
+            element_type="text_span",
+            native_position=(block, line, span),
+            stable_id=f"span-{block}-{line}-{span}",
+        ),
+        text=text,
+        bounds=bounds,
+    )
+
+def test_separate_marker_span_is_reconciled_without_splitting_source_identity() -> None:
+    marker = _span(0, 0, 0, "1.", (20.0, 20.0, 31.0, 30.0))
+    content = _span(1, 0, 0, "First item", (35.0, 20.0, 90.0, 30.0))
+    mapped = _map_item(
+        {"text": "1. First item", "page": 1, "bbox": [35.0, 20.0, 95.0, 30.0]},
+        {"page_start": 1, "page_end": 1},
+        1,
+        (marker, content),
+        {marker.source_address.stable_id, content.source_address.stable_id},
+    )
+    assert mapped == (marker, content)
+    assert mapped[0].source_address.stable_id == "span-0-0-0"
+    assert mapped[1].source_address.stable_id == "span-1-0-0"
+
+def test_embedded_marker_and_decimal_sequence_rules_are_conservative() -> None:
+    assert _marker_info("1. First item") == ("1.", "numbered", 1)
+    assert _marker_info("• First item") == ("•", "bullet", None)
+    assert _marker_info("A. A sentence") == ("", "unsupported", None)
+    assert _marker_info("IV. Roman item") == ("", "unsupported", None)
+    assert _marker_info("☐ Checkbox item") == ("", "unsupported", None)
+
+    bullet = _MappedItem((), "•", "bullet", None)
+    assert _classify_group((bullet,)) is not None
+
+    first = _MappedItem((), "1.", "numbered", 1)
+    second = _MappedItem((), "2.", "numbered", 2)
+    gap = _MappedItem((), "4.", "numbered", 4)
+    assert _classify_group((first, second)) is not None
+    assert _classify_group((first, gap)) is None
+    unmarked = _MappedItem((), None, None, None)
+    assert _classify_group((unmarked, unmarked)) is None
+
+def test_stage2_reconstructs_numbered_list_directly_and_preserves_archive_lineage(
+    monkeypatch, tmp_path
+) -> None:
+    source_path = tmp_path / "numbered-list.pdf"
+    _make_numbered_pdf(source_path)
+    archive, capture, source_index, baseline, mapping, text_flow = _capture_pipeline(
+        source_path, monkeypatch, tmp_path
+    )
+    baseline_json = baseline.canonical_json
+    page_spans = [
+        span for block in capture.pages[0].text_blocks for span in block.spans
+    ]
+    expected_source_ids = {span.source_address.stable_id for span in page_spans}
+    assert set(text_flow.page_result.deferred_list_item_source_ids) == expected_source_ids
+    assert not any(
+        element.type in {ElementType.PARAGRAPH, ElementType.TEXT_SEGMENT}
+        and any(address.stable_id in expected_source_ids for address in element.source_addresses)
+        for element in text_flow.working_document.nodes
+    )
+
+    result = ListReconstructionSpecialist().run(ListReconstructionInput(
+        archive=archive,
+        source_index=source_index,
+        baseline=baseline,
+        mapping_report=mapping.mapping_report,
+        capture=capture,
+        text_flow_result=text_flow,
+    ))
+
+    assert result.page_result.status == "completed"
+    assert result.page_result.unresolved_source_ids == ()
+
+    # Rebuild B independently from the same sealed archive: source-derived IDs
+    # must not depend on object identity, root index, or prior worker execution.
+    repeat_mapping = CanonicalDocumentMould().create_pipeline_document(capture)
+    repeat_text_flow = TextFlowSpecialist().run(TextFlowInput(
+        archive=archive,
+        source_index=source_index,
+        baseline=baseline,
+        mapping_report=repeat_mapping.mapping_report,
+        capture=capture,
+        working_document=repeat_mapping.document,
+        page_number=1,
+    ))
+    repeat_result = ListReconstructionSpecialist().run(ListReconstructionInput(
+        archive=archive,
+        source_index=source_index,
+        baseline=baseline,
+        mapping_report=repeat_mapping.mapping_report,
+        capture=capture,
+        text_flow_result=repeat_text_flow,
+    ))
+    assert repeat_result.page_result.output_element_ids == result.page_result.output_element_ids
+    assert repeat_result.working_document.nodes == result.working_document.nodes
+    assert {item.source_id for item in result.page_result.source_dispositions} == expected_source_ids
+    assert all(item.disposition == "represented" for item in result.page_result.source_dispositions)
+
+    lists = [item for item in result.working_document.nodes if item.type == ElementType.LIST]
+    items = [item for item in result.working_document.nodes if item.type == ElementType.LIST_ITEM]
+    segments = [item for item in result.working_document.nodes if item.type == ElementType.TEXT_SEGMENT]
+    assert len(lists) == 1
+    assert len(items) == 2
+    assert lists[0].payload.style == "numbered"
+    assert lists[0].payload.start == 1
+    assert lists[0].child_ids == [item.id for item in items]
+    assert [item.payload.marker for item in items] == ["1.", "2."]
+    assert all(item.parent_id == lists[0].id for item in items)
+    assert all(
+        next(node for node in result.working_document.nodes if node.id == segment.parent_id).type
+        == ElementType.LIST_ITEM
+        for segment in segments
+    )
+    expected_text = [span.text for span in page_spans if span.text]
+    assert [segment.payload.text for segment in segments] == expected_text
+    assert not any(
+        element.type == ElementType.PARAGRAPH
+        and any(address.stable_id in expected_source_ids for address in element.source_addresses)
+        for element in result.working_document.nodes
+    )
+
+    inventory = next(
+        item for item in result.working_document.page_element_inventory
+        if item.page_number == 1
+    )
+    assert {
+        item.source_id for item in inventory.elements
+        if item.source_id in expected_source_ids and item.status == "consumed"
+    } == expected_source_ids
+    assert result.working_document.reading_order.sequences
+    assert lists[0].id in result.working_document.reading_order.root_ids
+    assert baseline.verify()
+    assert baseline.canonical_json == baseline_json
+
+    assert {claim.claim_type for claim in result.claim_set.claims} == {
+        "list_grouping",
+        "list_item_membership",
+        "list_marker_interpretation",
+    }
+    evidence_index = build_claim_evidence_index(archive, source_index, result.claim_set)
+    assert evidence_index == result.claim_evidence_index
+    evidence_index.verify_binding(archive, source_index)
+    reloaded = CanonicalDocument.model_validate_json(
+        result.working_document.model_dump_json()
+    )
+    assert reloaded == result.working_document
+    reloaded_evidence = type(evidence_index).model_validate_json(
+        evidence_index.model_dump_json()
+    )
+    reloaded_evidence.verify_binding(archive, source_index)
+
+def test_unmappable_provider_item_remains_unresolved_and_unconsumed(
+    monkeypatch, tmp_path
+) -> None:
+    source_path = tmp_path / "unmappable-list.pdf"
+    _make_numbered_pdf(source_path)
+    archive, capture, source_index, baseline, mapping, text_flow = _capture_pipeline(
+        source_path,
+        monkeypatch,
+        tmp_path,
+        item_override=[{
+            "text": "text that is not on this page",
+            "page": 1,
+            "bbox": [200.0, 200.0, 250.0, 230.0],
+        }],
+    )
+    deferred_ids = set(text_flow.page_result.deferred_list_item_source_ids)
+    assert deferred_ids
+
+    result = ListReconstructionSpecialist().run(ListReconstructionInput(
+        archive=archive,
+        source_index=source_index,
+        baseline=baseline,
+        mapping_report=mapping.mapping_report,
+        capture=capture,
+        text_flow_result=text_flow,
+    ))
+
+    assert result.page_result.status == "partial"
+    assert set(result.page_result.unresolved_source_ids) == deferred_ids
+    assert all(item.disposition == "unresolved" for item in result.page_result.source_dispositions)
+    assert not any(
+        element.type in {ElementType.LIST, ElementType.LIST_ITEM}
+        for element in result.working_document.nodes
+    )
+    inventory = next(
+        item for item in result.working_document.page_element_inventory
+        if item.page_number == 1
+    )
+    assert all(
+        item.status == "pending"
+        for item in inventory.elements if item.source_id in deferred_ids
+    )
+
+def test_list_probe_distinguishes_absent_metadata_from_unavailable_metadata() -> None:
+    from types import SimpleNamespace
+
+    specialist = ListReconstructionSpecialist()
+    absent = SimpleNamespace(
+        entries=[],
+        coverage=[SimpleNamespace(
+            scope_kind="document", facet_name="layout_lists", status="checked_absent",
+        )],
+    )
+    unavailable = SimpleNamespace(
+        entries=[],
+        coverage=[SimpleNamespace(
+            scope_kind="document", facet_name="layout_lists", status="capture_failed",
+        )],
+    )
+    assert specialist.probe(absent, 1).status == "not_applicable"
+    assert specialist.probe(unavailable, 1).status == "unavailable"
+    document_facet = SimpleNamespace(
+        entries=[
+            SimpleNamespace(
+                reference_kind="facet_collection",
+                facet_name="layout_lists",
+                source_address=None,
+            ),
+            SimpleNamespace(
+                reference_kind="source_address",
+                facet_name=None,
+                source_address=SimpleNamespace(
+                    page_number=1, element_type="text_span", stable_id="span-1",
+                ),
+            ),
+        ],
+        coverage=[],
+    )
+    assert specialist.probe(document_facet, 1).status == "ambiguous"
+
+def test_nested_or_indented_provider_groups_are_not_flattened() -> None:
+    assert _has_nested_or_irregular_structure(
+        [{"level": 1, "bbox": [20.0, 20.0, 100.0, 30.0]}],
+        1,
+    )
+    assert _has_nested_or_irregular_structure(
+        [
+            {"bbox": [20.0, 20.0, 100.0, 30.0]},
+            {"bbox": [40.0, 40.0, 120.0, 50.0]},
+        ],
+        1,
+    )
+    assert not _has_nested_or_irregular_structure(
+        [
+            {"bbox": [20.0, 20.0, 100.0, 30.0]},
+            {"bbox": [21.0, 40.0, 120.0, 50.0]},
+        ],
+        1,
+    )
+
+def test_wrapped_item_projects_multiple_original_spans_under_one_list_item(
+    monkeypatch, tmp_path
+) -> None:
+    source_path = tmp_path / "wrapped-list.pdf"
+    document = pymupdf.open()
+    page = document.new_page(width=300, height=400)
+    page.insert_text((40, 60), "1. First line", fontsize=12)
+    page.insert_text((55, 76), "continued item", fontsize=12)
+    page.insert_text((40, 110), "2. Second item", fontsize=12)
+    document.save(source_path)
+    document.close()
+
+    with pymupdf.open(source_path) as captured:
+        rawdict = captured[0].get_text("rawdict")
+    lines = [
+        line
+        for block in rawdict["blocks"] if block.get("type") == 0
+        for line in block.get("lines", [])
+    ]
+    assert len(lines) == 3
+
+    def line_text(line: dict[str, Any]) -> str:
+        return "".join(
+            character["c"]
+            for span in line.get("spans", [])
+            for character in span.get("chars", [])
+        )
+
+    first_bounds = lines[0]["bbox"]
+    continuation_bounds = lines[1]["bbox"]
+    second_bounds = lines[2]["bbox"]
+    item_override = [
+        {
+            "text": f"{line_text(lines[0])} {line_text(lines[1])}",
+            "page": 1,
+            "bbox": [
+                min(first_bounds[0], continuation_bounds[0]),
+                min(first_bounds[1], continuation_bounds[1]),
+                max(first_bounds[2], continuation_bounds[2]),
+                max(first_bounds[3], continuation_bounds[3]),
+            ],
+        },
+        {
+            "text": line_text(lines[2]),
+            "page": 1,
+            "bbox": list(second_bounds),
+        },
+    ]
+    archive, capture, source_index, baseline, mapping, text_flow = _capture_pipeline(
+        source_path, monkeypatch, tmp_path, item_override=item_override
+    )
+    result = ListReconstructionSpecialist().run(ListReconstructionInput(
+        archive=archive,
+        source_index=source_index,
+        baseline=baseline,
+        mapping_report=mapping.mapping_report,
+        capture=capture,
+        text_flow_result=text_flow,
+    ))
+
+    assert result.page_result.status == "completed"
+    list_node = next(
+        element for element in result.working_document.nodes
+        if element.type == ElementType.LIST
+    )
+    list_items = [
+        element for element in result.working_document.nodes
+        if element.type == ElementType.LIST_ITEM
+    ]
+    assert len(list_items) == 2
+    first_item = next(
+        element for element in list_items if element.id == list_node.child_ids[0]
+    )
+    assert len(first_item.child_ids) == 2
+    first_item_segments = [
+        next(element for element in result.working_document.nodes if element.id == child_id)
+        for child_id in first_item.child_ids
+    ]
+    assert [segment.payload.text for segment in first_item_segments] == [
+        line_text(lines[0]),
+        line_text(lines[1]),
+    ]
+
+def test_list_root_is_inserted_into_existing_page_source_order_without_replacing_paragraphs(
+    monkeypatch, tmp_path
+) -> None:
+    source_path = tmp_path / "mixed-prose-and-list.pdf"
+    document = pymupdf.open()
+    page = document.new_page(width=300, height=400)
+    page.insert_text((40, 40), "Introductory prose.", fontsize=12)
+    page.insert_text((40, 75), "1. First item", fontsize=12)
+    page.insert_text((40, 105), "2. Second item", fontsize=12)
+    page.insert_text((40, 140), "Closing prose.", fontsize=12)
+    document.save(source_path)
+    document.close()
+
+    with pymupdf.open(source_path) as captured:
+        rawdict = captured[0].get_text("rawdict")
+    lines = [
+        line
+        for block in rawdict["blocks"] if block.get("type") == 0
+        for line in block.get("lines", [])
+    ]
+    assert len(lines) == 4
+
+    def line_text(line: dict[str, Any]) -> str:
+        return "".join(
+            character["c"]
+            for span in line.get("spans", [])
+            for character in span.get("chars", [])
+        )
+
+    item_override = [
+        {
+            "text": line_text(line),
+            "page": 1,
+            "bbox": list(line["bbox"]),
+        }
+        for line in lines[1:3]
+    ]
+    archive, capture, source_index, baseline, mapping, text_flow = _capture_pipeline(
+        source_path, monkeypatch, tmp_path, item_override=item_override
+    )
+    paragraphs_before = [
+        element.id for element in text_flow.working_document.nodes
+        if element.type == ElementType.PARAGRAPH
+    ]
+    assert len(paragraphs_before) == 2
+
+    result = ListReconstructionSpecialist().run(ListReconstructionInput(
+        archive=archive,
+        source_index=source_index,
+        baseline=baseline,
+        mapping_report=mapping.mapping_report,
+        capture=capture,
+        text_flow_result=text_flow,
+    ))
+
+    roots = [
+        next(element for element in result.working_document.nodes if element.id == root_id)
+        for root_id in result.working_document.roots
+    ]
+    assert [element.type for element in roots] == [
+        ElementType.PARAGRAPH,
+        ElementType.LIST,
+        ElementType.PARAGRAPH,
+    ]
+    paragraphs_after = [
+        element.id for element in result.working_document.nodes
+        if element.type == ElementType.PARAGRAPH
+    ]
+    assert paragraphs_after == paragraphs_before
+    assert result.working_document.reading_order.root_ids == result.working_document.roots
+    page_sequence = next(
+        sequence for sequence in result.working_document.reading_order.sequences
+        if sequence.scope == "page" and sequence.page_number == 1
+        and sequence.origin == "rawdict_source_order_with_list_projection"
+    )
+    assert page_sequence.node_ids == result.working_document.roots

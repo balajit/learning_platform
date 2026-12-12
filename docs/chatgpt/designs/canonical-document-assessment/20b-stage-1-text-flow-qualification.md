@@ -72,9 +72,9 @@ This verdict does not qualify other P4 specialists or establish global PDF suppo
 
 ## P1 layout-list metadata compatibility note — 2026-12-12
 
-This Stage 1 qualification record predates P1 capture profile version 2 and does not qualify list-aware behavior. P1 now archives PyMuPDF `Document.to_chunks()` list metadata as a P2-resolvable `layout_lists` collection. The currently qualified Stage 1 implementation was not tested against that new facet and its paragraph-candidate behavior must not be treated as correct for source spans positively identified as list items.
+This Stage 1 v1.0 qualification record predates P1 capture profile version 2 and does not qualify list-aware behavior. P1 archives PyMuPDF `Document.to_chunks()` list metadata as a P2-resolvable `layout_lists` collection. The original v1.0 implementation must not be treated as correct for source spans positively identified as list items.
 
-Before P4 Stage 2 is integrated, Stage 1 must be amended and behaviorally retested so that confidently mapped PyMuPDF list-item spans are not emitted as paragraph candidates or consumed as ordinary paragraph flow. The Stage 1 and Stage 2 source dispositions must leave those original span identities available for direct `LIST_ITEM` projection. The existing Stage 1 verdict remains limited to its original tested commit and scope; it does not qualify this new list-sensitive path. The final P4-wide CI gate remains at the end of P4.
+The Stage 1 v1.1 amendment below now reserves mapped provider list-item spans from paragraph composition, leaves them unconsumed and hands them to P4 Stage 2. Luna reported the v1.1 stage-local capture, text-flow and P2 tests passing at commit `f87f036a4fa2577ab0a5ca5f66175d008608c327`. This closes the Stage 1 list-deferral dependency for starting Stage 2; it does not qualify the Stage 2 implementation or the final P4 pipeline. The final P4-wide CI gate remains at the end of P4.
 
 
 
@@ -88,4 +88,6 @@ This is a handoff to P4 Stage 2, not a semantic list classification by Stage 1. 
 
 A new end-to-end regression, `test_provider_list_metadata_prevents_intermediate_paragraph_creation`, verifies that a provider-identified item creates no intermediate paragraph or text-segment nodes and leaves its original source spans available for Stage 2. A line-gap regression verifies that ordinary text is not joined across a native line reserved for another specialist.
 
-**Execution status:** tests have been authored but have not been executed by Luna in this handoff. Therefore the existing Stage 1 v1.0 verdict remains limited to its exact earlier commit/scope; v1.1 is pending stage-local behavioral execution and review. The final CI qualification remains the single P4-wide gate at the end of P4.
+**Stage-local execution evidence:** Luna reported the Stage 1 v1.1 test run against branch commit `f87f036a4fa2577ab0a5ca5f66175d008608c327` as passing: 36 tests across layout-list capture, PyMuPDF capture, text-flow unit and text-flow end-to-end coverage, plus 43 source-observation-index tests. Exact v1.1 command lines, durations and environment details were not retained in the handoff and are not reconstructed here.
+
+**Execution status:** STAGE-LOCAL BEHAVIORAL TESTS REPORTED PASSING — Stage 1 v1.1 list-deferral scope. The original v1.0 verdict remains limited to its exact earlier implementation tree; v1.1 has its own test evidence above. This is not a per-stage CI gate or final P4 qualification. The only P4-wide CI gate remains at P4 closure.
