@@ -1044,6 +1044,8 @@ def _require_document_support_when_retained(
         raise ValueError("retained raw document fact is missing its supporting location")
 
 
+# P2 – index P1 layout-list metadata as one archive-resolvable document facet;
+# do not mint per-item SourceAddress identities from provider chunk positions.
 _DOCUMENT_FACETS = {"metadata", "navigation", "page_labels", "layout_lists"}
 
 
