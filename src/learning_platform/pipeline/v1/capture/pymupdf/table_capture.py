@@ -124,6 +124,20 @@ def capture_table_attempts(page: Any, *, pymupdf_version: str, mupdf_version: st
         ("layout_line_union_refined", "derived", {
             "union": True, "use_layout": True, "refine": True,
         }),
+        ("lines_strict_layout_disabled", "alternate", {
+            "strategy": "lines_strict", "use_layout": False,
+        }),
+        ("text_layout_disabled", "alternate", {
+            "strategy": "text", "use_layout": False,
+        }),
+        ("vertical_text_horizontal_lines", "alternate", {
+            "vertical_strategy": "text", "horizontal_strategy": "lines",
+            "use_layout": False,
+        }),
+        ("vertical_lines_horizontal_text", "alternate", {
+            "vertical_strategy": "lines", "horizontal_strategy": "text",
+            "use_layout": False,
+        }),
     )
     records: list[dict[str, Any]] = []
     for attempt_index, (name, family, kwargs) in enumerate(attempts):
@@ -134,7 +148,9 @@ def capture_table_attempts(page: Any, *, pymupdf_version: str, mupdf_version: st
             "provider": "pymupdf",
             "pymupdf_version": pymupdf_version,
             "mupdf_version": mupdf_version,
-            "kwargs": _json_value(kwargs),
+            "requested_kwargs": _json_value(kwargs),
+            "effective_kwargs": _json_value(kwargs),
+            "default_policy": "PyMuPDF 2.2 defaults for omitted arguments",
         }
         try:
             finder = page.find_tables(**kwargs)
