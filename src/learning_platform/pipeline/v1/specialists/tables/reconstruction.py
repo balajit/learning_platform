@@ -325,25 +325,33 @@ def _content_assignments(
         matches = [
             cell for cell in cells
             if cell.bounds is not None
-            and cell.bounds[0] <= center[0] <= cell.bounds[2]
-            and cell.bounds[1] <= center[1] <= cell.bounds[3]
+            and bounds[0] < cell.bounds[2]
+            and bounds[2] > cell.bounds[0]
+            and bounds[1] < cell.bounds[3]
+            and bounds[3] > cell.bounds[1]
         ]
-        if len(matches) == 1:
+        contained = [
+            cell for cell in matches
+            if cell.bounds is not None and _contains(cell.bounds, bounds)
+        ]
+        if len(contained) == 1 and len(matches) == 1:
             assignments.append(TableContentAssignment(
                 source_id=source_id, source_kind=source_kind, candidate_id=candidate_id,
-                cell_slot_id=matches[0].slot_id, status="assigned",
-                evidence=("source observation center lies in exactly one native cell geometry",),
+                cell_slot_id=contained[0].slot_id, status="assigned",
+                evidence=("complete source observation bounds are contained by exactly one native cell",),
             ))
-        elif len(matches) > 1:
+        elif matches:
             assignments.append(TableContentAssignment(
                 source_id=source_id, source_kind=source_kind, candidate_id=candidate_id,
                 status="ambiguous",
                 candidate_cell_slot_ids=tuple(sorted(cell.slot_id for cell in matches)),
-                evidence=("source observation center lies in overlapping native cell geometries",),
+                evidence=("source observation crosses or overlaps native cell boundaries",),
             ))
         elif region_bounds is not None and (
-            region_bounds[0] <= center[0] <= region_bounds[2]
-            and region_bounds[1] <= center[1] <= region_bounds[3]
+            region_bounds[0] < bounds[2]
+            and region_bounds[2] > bounds[0]
+            and region_bounds[1] < bounds[3]
+            and region_bounds[3] > bounds[1]
         ):
             assignments.append(TableContentAssignment(
                 source_id=source_id, source_kind=source_kind, candidate_id=candidate_id,
