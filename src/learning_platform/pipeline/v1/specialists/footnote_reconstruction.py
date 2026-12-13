@@ -77,6 +77,7 @@ _NAMESPACE = UUID("5b9f0d2e-62a5-5e5c-9d58-5df8e39e2f17")
 # TEXT_FONT_SUPERSCRIPT; no provider objects or live PDF calls are used here.
 _PYMUPDF_TEXT_FONT_SUPERSCRIPT = 1
 _MARKER = re.compile(r"^\s*(?P<label>\d{1,3}|[*†‡])\s*$")
+_UNICODE_SUPERSCRIPT_SUFFIX = re.compile(r"(?P<label>[⁰¹²³⁴⁵⁶⁷⁸⁹]+)$")
 _BODY = re.compile(r"^\s*(?P<label>\d{1,3}|[*†‡])(?P<punct>[.)])?\s+(?=\S)")
 _BODY_PREFIX = re.compile(r"^\s*(?P<label>\d{1,3}|[*†‡])(?P<punct>[.)])?")
 _END_PUNCTUATION = frozenset(".,;:!?)]}")
@@ -148,12 +149,18 @@ def _join_source_spans(spans: Sequence[CapturedTextSpan]) -> str:
     return "".join(pieces)
 
 
-def _marker_range(text: str) -> tuple[str, int, int] | None:
+def _marker_range(text: str) -> tuple[str, int, int, str] | None:
     match = _MARKER.fullmatch(text)
-    if match is None:
-        return None
-    start, end = match.span("label")
-    return _label_key(match.group("label")), start, end
+    if match is not None:
+        start, end = match.span("label")
+        return _label_key(match.group("label")), start, end, "span_label"
+    # Unicode superscript digits can occur inside an otherwise ordinary text span.
+    # Their exact code-point range is retained; only the comparison label is normalized.
+    match = _UNICODE_SUPERSCRIPT_SUFFIX.search(text)
+    if match is not None:
+        start, end = match.span("label")
+        return _label_key(match.group("label")), start, end, "unicode_superscript_character"
+    return None
 
 
 def _source_order(addresses: Sequence[Any]) -> tuple[int, ...]:
@@ -490,7 +497,7 @@ class FootnoteReconstructionSpecialist:
             marker_range = _marker_range(span.text)
             if marker_range is None:
                 continue
-            label, start, end = marker_range
+            label, start, end, marker_shape = marker_range
             position = span.source_address.native_position
             line_spans = spans_by_line.get((position[0], position[1]), [])
             previous_spans = [
@@ -516,17 +523,21 @@ class FootnoteReconstructionSpecialist:
                     geometric_raise = True
             signals = tuple(
                 signal for signal, enabled in (
+                    ("unicode_superscript_character", marker_shape == "unicode_superscript_character"),
                     ("native_superscript_flag", native_superscript),
                     ("raised_small_span_geometry", geometric_raise),
                 ) if enabled
             )
             if not signals:
                 continue
-            preceding_punctuation = (
-                previous is not None
-                and previous.text.rstrip() != ""
-                and previous.text.rstrip()[-1] in _END_PUNCTUATION
+            marker_prefix = span.text[:start].rstrip()
+            preceding_character = (
+                marker_prefix[-1] if marker_prefix else (
+                    previous.text.rstrip()[-1]
+                    if previous is not None and previous.text.rstrip() else ""
+                )
             )
+            preceding_punctuation = preceding_character in _END_PUNCTUATION
             candidate_id = str(_derived_id(
                 "marker_candidate", source_id, str(start), str(end), self.version
             ))
