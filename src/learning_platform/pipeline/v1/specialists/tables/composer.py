@@ -274,6 +274,7 @@ class TableComposer:
                 alternatives[candidate_id].region.local_rotation_degrees
                 for candidate_id in group.candidate_ids
                 if candidate_id in alternatives
+                and alternatives[candidate_id].region.bounds is not None
             )
             for group in inputs.page_result.logical_groups
         }
