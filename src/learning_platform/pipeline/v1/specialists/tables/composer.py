@@ -266,6 +266,7 @@ def reconcile_table_result(
             "Every accepted table source unit has exactly one disposition.",
             "Every native positional slot has exactly one terminal disposition.",
             "Every emitted cell target is verified in CanonicalDocument B.",
+            "Cross-cell source observations are not split; they remain explicitly unresolved.",
             "Baseline A and its mapping report remain immutable.",
         ),
     )
