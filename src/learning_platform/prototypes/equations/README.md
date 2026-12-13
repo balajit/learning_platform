@@ -49,9 +49,9 @@ Every glyph in GeometryReconstruction.glyphs receives exactly one terminal dispo
 - multiply_assigned: consumed by incompatible ownership roles or relationships.
 - incorrectly_assigned: its visible character is surplus relative to the expected source operand, or it belongs to an unmatched extra relation.
 
-The report also emits independent boolean defect flags and independent index lists for unassigned, multiply assigned and incorrectly assigned glyphs. A glyph can therefore appear in more than one defect list; the terminal disposition is a summary classification, not a substitute for those independent audits.
+All character observations emitted by the PDF reader are retained in the geometry model, even when no bounding box is available. Unpositioned observations are excluded from geometric grouping but still receive a terminal ownership disposition. The report also emits independent boolean defect flags and independent index lists for unassigned, multiply assigned and incorrectly assigned glyphs. A glyph can therefore appear in more than one defect list; the terminal disposition is a summary classification, not a substitute for those independent audits.
 
-ownership_accounting_complete means every glyph already observed by this text-glyph reconstruction pass has exactly one terminal disposition and every referenced glyph index is valid. It does not mean every visible mark on the PDF page was recovered: image-only equations, vector-outline text, clipped/unsupported text and other unobserved page content are outside this guarantee.
+ownership_accounting_complete means every character observation emitted by the PDF reader has exactly one terminal disposition and every referenced glyph index is valid. It does not mean every visible mark on the PDF page was recovered: image-only equations, vector-outline text, clipped/unsupported text and other unobserved page content are outside this guarantee.
 
 ### Nested relationships
 
