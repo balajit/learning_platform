@@ -1,0 +1,447 @@
+"""Canonical B composition for explicitly accepted P4 table alternatives."""
+from __future__ import annotations
+
+import hashlib
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID, uuid5
+
+from learning_platform.models.v1.document import (
+    CanonicalDocument,
+    DocumentElement,
+    ElementType,
+    FormFieldPayload,
+    GraphicPayload,
+    ImagePayload,
+    LinkPayload,
+    NativeObjectRecord,
+    SourceAddress,
+    SpatialBounds,
+    TableCellPayload,
+    TablePayload,
+    TableRowPayload,
+    TextSegmentPayload,
+)
+from learning_platform.pipeline.v1.mapper.canonical_document_mould import SealedCanonicalDocument
+from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import CapturedTextBlock
+from learning_platform.pipeline.v1.specialists.builder import CanonicalDocumentBuilder
+from learning_platform.pipeline.v1.specialists.contracts import (
+    SourceDisposition,
+    SpecialistFinding,
+    TransformationRecord,
+)
+from learning_platform.pipeline.v1.specialists.tables.contracts import (
+    TablePageResult,
+    TableTopologyAlternative,
+)
+
+_NAMESPACE = UUID("e5cb2a9c-88b9-5e45-a5e7-4a7f0a7a4f83")
+
+
+def _id(kind: str, *parts: str) -> UUID:
+    digest = hashlib.sha256("\\x1f".join(parts).encode("utf-8")).hexdigest()
+    return uuid5(_NAMESPACE, f"p4-table-v1:{kind}:{digest}")
+
+
+def _bounds(value: tuple[float, float, float, float] | None) -> SpatialBounds | None:
+    if value is None:
+        return None
+    return SpatialBounds(
+        x0=value[0], y0=value[1], x1=value[2], y1=value[3],
+        coordinate_space="mupdf-top-left-y-down-unrotated",
+    )
+
+
+def _placement_spans(alternative: TableTopologyAlternative) -> dict[tuple[int, int], tuple[int, int]]:
+    rows = alternative.placements.get("rows", [])
+    result: dict[tuple[int, int], tuple[int, int]] = {}
+    if not isinstance(rows, list):
+        return result
+    for row_index, row in enumerate(rows):
+        if not isinstance(row, list):
+            continue
+        for column_index, cell in enumerate(row):
+            if not isinstance(cell, dict) or cell.get("status") != "available":
+                continue
+            spans = []
+            for name in ("rowspan", "colspan"):
+                raw = cell.get(name)
+                value = raw.get("value") if isinstance(raw, dict) and raw.get("status") == "available" else 1
+                spans.append(value if isinstance(value, int) and value > 0 else 1)
+            result[(row_index, column_index)] = (spans[0], spans[1])
+    return result
+
+
+@dataclass(frozen=True, slots=True)
+class TableCompositionInput:
+    page_result: TablePageResult
+    working_document: CanonicalDocument
+    baseline: SealedCanonicalDocument
+    text_blocks: tuple[CapturedTextBlock, ...]
+    native_objects: tuple[NativeObjectRecord, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class TableCompositionResult:
+    page_result: TablePageResult
+    working_document: CanonicalDocument
+    reserved_text_source_ids: tuple[str, ...]
+
+
+class TableComposer:
+    """Apply only caller-adjudicated table candidates to the shared CanonicalDocument B."""
+
+    def compose(self, inputs: TableCompositionInput) -> TableCompositionResult:
+        if not inputs.baseline.verify():
+            raise ValueError("sealed CanonicalDocument A failed integrity verification")
+        baseline_document = inputs.baseline.load_document()
+        if baseline_document.document_id != inputs.working_document.document_id:
+            raise ValueError("CanonicalDocument A and B must share logical document identity")
+        if inputs.page_result.status not in {"completed", "partial"}:
+            raise ValueError("table composition requires a completed or partial analysis result")
+        if not inputs.page_result.selected_candidate_ids:
+            return TableCompositionResult(
+                page_result=inputs.page_result,
+                working_document=inputs.working_document,
+                reserved_text_source_ids=(),
+            )
+
+        text_by_id = {
+            span.source_address.stable_id: span
+            for block in inputs.text_blocks for span in block.spans
+        }
+        native_by_id = {
+            item.source_address.stable_id: item for item in inputs.native_objects
+        }
+        alternatives = {
+            item.candidate_id: item for item in inputs.page_result.alternatives
+        }
+        builder = CanonicalDocumentBuilder(inputs.working_document)
+        output_ids: list[str] = []
+        dispositions: dict[str, SourceDisposition] = {}
+        transformations: list[TransformationRecord] = []
+        reserved_text_ids: set[str] = set()
+        selected_content_owners: dict[str, str] = {}
+
+        for candidate_id in inputs.page_result.selected_candidate_ids:
+            alternative = alternatives[candidate_id]
+            assignments_by_cell: dict[str, list[Any]] = {}
+            for assignment in alternative.content_assignments:
+                if assignment.status == "outside_region":
+                    continue
+                if assignment.status == "assigned" and assignment.cell_slot_id is not None:
+                    prior_owner = selected_content_owners.get(assignment.source_id)
+                    if prior_owner is not None and prior_owner != assignment.cell_slot_id:
+                        raise ValueError(
+                            f"source observation {assignment.source_id} is assigned to multiple selected cells"
+                        )
+                    selected_content_owners[assignment.source_id] = assignment.cell_slot_id
+                    assignments_by_cell.setdefault(assignment.cell_slot_id, []).append(assignment)
+                elif assignment.source_kind == "text_span" and assignment.status in {
+                    "ambiguous", "unassigned", "geometry_unavailable",
+                }:
+                    if assignment.source_id in dispositions:
+                        raise ValueError(f"duplicate table disposition for {assignment.source_id}")
+                    dispositions[assignment.source_id] = SourceDisposition(
+                        source_id=assignment.source_id,
+                        source_kind="text_span",
+                        disposition="unresolved",
+                        reason=f"table cell ownership is {assignment.status}",
+                    )
+
+            candidate_text_ids = tuple(sorted(
+                assignment.source_id
+                for assignment in alternative.content_assignments
+                if assignment.source_kind == "text_span" and assignment.status == "assigned"
+            ))
+            table_id = _id("table", candidate_id)
+            component_bounds = (
+                (alternative.region.bounds,) if alternative.region.bounds is not None else ()
+            )
+            row_widths = [len(row) for row in alternative.rows]
+            has_irregular_slots = (
+                len(set(row_widths)) > 1
+                or any(slot.state == "missing_none" for row in alternative.rows for slot in row)
+            )
+            header = alternative.header
+            external_header = (
+                header if isinstance(header, dict)
+                and isinstance(header.get("external"), dict)
+                and header["external"].get("value") is True
+                else None
+            )
+            table_element = DocumentElement(
+                id=table_id,
+                type=ElementType.TABLE,
+                page_number=inputs.page_result.page_number,
+                sequence=len(inputs.working_document.roots),
+                bounds=_bounds(alternative.region.bounds),
+                source_addresses=[
+                    text_by_id[source_id].source_address
+                    for source_id in candidate_text_ids if source_id in text_by_id
+                ],
+                payload=TablePayload(
+                    layout="irregular" if has_irregular_slots else "grid",
+                    native_row_count=alternative.row_count,
+                    native_column_count=alternative.column_count,
+                    attempt_id=alternative.attempt_id,
+                    candidate_id=candidate_id,
+                    region_components=component_bounds,
+                    coordinate_space=alternative.region.coordinate_space,
+                    external_header=external_header,
+                    native_extract_comparison_only=True,
+                ),
+                metadata={
+                    "p4_specialist": "table_reconstruction",
+                    "native_attempt_family": alternative.attempt_family,
+                    "native_table_index": alternative.table_index,
+                    "edge_support": [
+                        item.model_dump(mode="json") for item in alternative.region.edge_support
+                    ],
+                    "native_extract_projection": alternative.native_extract_projection,
+                    "native_header": header,
+                    "reading_order_status": "source_order_only",
+                },
+            )
+            builder.add_root(table_element)
+            output_ids.append(str(table_id))
+            row_ids: list[UUID] = []
+            placements = _placement_spans(alternative)
+
+            for row_index, slots in enumerate(alternative.rows):
+                row_id = _id("row", candidate_id, str(row_index))
+                row_element = DocumentElement(
+                    id=row_id,
+                    type=ElementType.TABLE_ROW,
+                    parent_id=table_id,
+                    page_number=inputs.page_result.page_number,
+                    sequence=row_index,
+                    payload=TableRowPayload(row_index=row_index),
+                    metadata={"native_row_index": row_index},
+                )
+                builder.add_child(table_id, row_element)
+                row_ids.append(row_id)
+                output_ids.append(str(row_id))
+
+                for slot in slots:
+                    if slot.state == "missing_none":
+                        continue
+                    cell_id = _id("cell", candidate_id, slot.slot_id)
+                    row_span, column_span = placements.get(
+                        (slot.row_index, slot.column_index), (1, 1)
+                    )
+                    cell_assignments = assignments_by_cell.get(slot.slot_id, [])
+                    cell_source_addresses: list[SourceAddress] = []
+                    for assignment in cell_assignments:
+                        source = text_by_id.get(assignment.source_id)
+                        if source is not None:
+                            cell_source_addresses.append(source.source_address)
+                        native = native_by_id.get(assignment.source_id)
+                        if native is not None:
+                            cell_source_addresses.append(native.source_address)
+
+                    cell_element = DocumentElement(
+                        id=cell_id,
+                        type=ElementType.TABLE_CELL,
+                        parent_id=row_id,
+                        page_number=inputs.page_result.page_number,
+                        sequence=slot.column_index,
+                        bounds=_bounds(slot.bounds),
+                        source_addresses=cell_source_addresses,
+                        payload=TableCellPayload(
+                            row_index=slot.row_index,
+                            column_index=slot.column_index,
+                            slot_state=slot.state,
+                            slot_id=slot.slot_id,
+                            source_cell_index=slot.source_cell_index,
+                            row_span=row_span,
+                            column_span=column_span,
+                        ),
+                        metadata={
+                            "native_slot_state": slot.state,
+                            "native_row_index": slot.row_index,
+                            "native_column_index": slot.column_index,
+                            "annotation_source_ids": [
+                                item.source_id for item in cell_assignments
+                                if item.source_kind == "annotation"
+                            ],
+                        },
+                    )
+                    builder.add_child(row_id, cell_element)
+                    output_ids.append(str(cell_id))
+
+                    ordered_assignments = sorted(
+                        cell_assignments,
+                        key=lambda item: (
+                            text_by_id[item.source_id].source_address.native_position
+                            if item.source_id in text_by_id else (10**9,)
+                        ),
+                    )
+                    child_sequence = 0
+                    for assignment in ordered_assignments:
+                        source_id = assignment.source_id
+                        span = text_by_id.get(source_id)
+                        native = native_by_id.get(source_id)
+                        if span is not None:
+                            if source_id in reserved_text_ids:
+                                raise ValueError(f"text source {source_id} was consumed twice")
+                            segment_id = _id("text-segment", source_id)
+                            segment = DocumentElement(
+                                id=segment_id,
+                                type=ElementType.TEXT_SEGMENT,
+                                parent_id=cell_id,
+                                page_number=inputs.page_result.page_number,
+                                sequence=child_sequence,
+                                bounds=_bounds(span.bounds),
+                                source_addresses=[span.source_address],
+                                payload=TextSegmentPayload(text=span.text, style=span.style),
+                                metadata={
+                                    "p4_specialist": "table_reconstruction",
+                                    "text_preservation": "exact_captured_span_text",
+                                    "source_native_position": list(span.source_address.native_position),
+                                },
+                            )
+                            builder.add_child(cell_id, segment)
+                            builder.mark_source_consumed(
+                                inputs.page_result.page_number, source_id
+                            )
+                            reserved_text_ids.add(source_id)
+                            dispositions[source_id] = SourceDisposition(
+                                source_id=source_id,
+                                source_kind="text_span",
+                                disposition="represented",
+                                canonical_target_ids=(str(cell_id), str(segment_id)),
+                                reason="exact captured text span is represented inside its accepted table cell",
+                            )
+                            output_ids.append(str(segment_id))
+                            child_sequence += 1
+                            continue
+                        if native is None:
+                            continue
+                        child = self._native_child(
+                            native, cell_id, inputs.page_result.page_number, child_sequence
+                        )
+                        if child is not None:
+                            builder.add_child(cell_id, child)
+                            output_ids.append(str(child.id))
+                            child_sequence += 1
+
+            if candidate_text_ids:
+                transformations.append(TransformationRecord(
+                    transformation_id=str(_id("transformation", candidate_id, *candidate_text_ids)),
+                    operation="compose_table_cells_from_native_topology",
+                    rule_version="1.0",
+                    input_source_ids=candidate_text_ids,
+                    output_element_ids=tuple(
+                        output_id for output_id in output_ids
+                        if output_id == str(table_id) or output_id in {
+                            str(node_id) for node_id in row_ids
+                        }
+                    ),
+                    evidence=(
+                        f"native attempt {alternative.attempt_id}",
+                        "P2 reverse-resolved RAWDICT source spans",
+                        "cell-center containment assignment",
+                        "Table.extract() retained only as a comparison projection",
+                    ),
+                ))
+
+        if len(dispositions) != len(set(dispositions)):
+            raise ValueError("table specialist produced duplicate source dispositions")
+        if not inputs.baseline.verify():
+            raise ValueError("CanonicalDocument A changed during table composition")
+        working_document = builder.validate()
+        page_result = inputs.page_result.model_copy(update={
+            "status": "partial" if any(
+                item.disposition == "unresolved" for item in dispositions.values()
+            ) else "completed",
+            "source_dispositions": tuple(sorted(dispositions.values(), key=lambda item: item.source_id)),
+            "transformations": tuple(transformations),
+            "output_element_ids": tuple(output_ids),
+            "findings": tuple(inputs.page_result.findings) + (
+                SpecialistFinding(
+                    code="TABLE_CANONICAL_COMPOSITION_APPLIED",
+                    severity="info",
+                    message="Explicitly accepted native topology was composed into the shared CanonicalDocument B.",
+                    source_ids=tuple(sorted(reserved_text_ids)),
+                ),
+            ),
+        })
+        return TableCompositionResult(
+            page_result=page_result,
+            working_document=working_document,
+            reserved_text_source_ids=tuple(sorted(reserved_text_ids)),
+        )
+
+    @staticmethod
+    def _native_child(
+        native: NativeObjectRecord,
+        parent_id: UUID,
+        page_number: int,
+        sequence: int,
+    ) -> DocumentElement | None:
+        bounds = native.bounds
+        spatial = None if bounds is None else SpatialBounds(
+            x0=bounds.x0, y0=bounds.y0, x1=bounds.x1, y1=bounds.y1,
+            coordinate_space=bounds.coordinate_space,
+        )
+        common = {
+            "parent_id": parent_id,
+            "page_number": page_number,
+            "sequence": sequence,
+            "bounds": spatial,
+            "source_addresses": [native.source_address],
+            "metadata": {
+                "p4_specialist": "table_reconstruction",
+                "native_object_kind": native.kind,
+            },
+        }
+        if native.kind == "image_occurrence":
+            return DocumentElement(
+                id=_id("image", native.source_address.stable_id),
+                type=ElementType.IMAGE,
+                payload=ImagePayload(
+                    resource_id=native.payload.get("asset_sha256"),
+                ),
+                **common,
+            )
+        if native.kind == "drawing":
+            return DocumentElement(
+                id=_id("graphic", native.source_address.stable_id),
+                type=ElementType.GRAPHIC,
+                payload=GraphicPayload(graphic_kind="vector"),
+                **common,
+            )
+        if native.kind == "link":
+            target = native.payload.get("uri")
+            if target is None and native.payload.get("page") is not None:
+                target = f"page:{native.payload['page']}"
+            if not target:
+                return None
+            return DocumentElement(
+                id=_id("link", native.source_address.stable_id),
+                type=ElementType.LINK,
+                payload=LinkPayload(target=str(target), target_kind="unknown"),
+                **common,
+            )
+        if native.kind == "widget":
+            field_type = str(native.payload.get("field_type", "")).lower()
+            field_kind = (
+                "checkbox" if "check" in field_type else
+                "radio" if "radio" in field_type else
+                "signature" if "sign" in field_type else
+                "text" if field_type else "unknown"
+            )
+            return DocumentElement(
+                id=_id("form-field", native.source_address.stable_id),
+                type=ElementType.FORM_FIELD,
+                payload=FormFieldPayload(
+                    field_kind=field_kind,
+                    label=native.payload.get("field_name"),
+                    value=native.payload.get("field_value"),
+                ),
+                **common,
+            )
+        # Annotations remain first-class native observations. The cell metadata
+        # carries their relation without inventing an annotation semantic type.
+        return None
