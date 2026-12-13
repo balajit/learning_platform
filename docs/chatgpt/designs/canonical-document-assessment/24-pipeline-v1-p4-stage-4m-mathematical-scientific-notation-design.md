@@ -632,7 +632,7 @@ These decisions require prototype evidence and a separate implementation plan. T
 
 
 
-**Prototype sequencing update (2026-12-13):** The first implementation activity is an isolated LaTeX/PDF equation-processing prototype. It will use a broad representative corpus, typed Pydantic observations, a symbolic parser and a PDF observation driver to establish empirical capability and failure boundaries before the Stage 4_M contract is finalized. The prototype is research tooling and does not alter P1/P2/P3 or CanonicalDocument production contracts.
+**Prototype implementation update (2026-12-13):** An isolated equation-processing prototype now exists under `src/learning_platform/prototypes/equations/`, with its driver at `scripts/run_equation_processing_prototype.py` and a 68-entry curated corpus fixture. The first run generated and read a 68-page PDF, preserving 12,463 character observations, 1,871 text-trace records and 64 drawing records. With SymPy 1.14.0 and its Lark backend, the corpus produced 2 parsed, 2 ambiguous, 10 explicitly unsupported and 54 failed symbolic parse outcomes. These results show why TeX compilation, symbolic parsing and PDF evidence capture must be measured independently. The prototype is research tooling and does not alter P1/P2/P3 or CanonicalDocument production contracts.
 
 ## 15. Reviewed source documents
 
