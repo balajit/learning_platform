@@ -718,6 +718,13 @@ class TableReconstructionSpecialist:
                 message="Native candidates were preserved but none was promoted without explicit adjudication.",
                 source_ids=tuple(item.candidate_id for item in alternatives),
             ),)
+        elif selected:
+            findings += (SpecialistFinding(
+                code="TABLE_CANDIDATES_EXPLICITLY_ACCEPTED",
+                severity="info",
+                message="Candidate IDs were explicitly supplied by the caller; no detector output was automatically promoted.",
+                source_ids=tuple(sorted(selected)),
+            ),)
         return TablePageResult(
             page_number=inputs.page_number,
             status=status,
