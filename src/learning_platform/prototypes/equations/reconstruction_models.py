@@ -3,10 +3,16 @@
 from __future__ import annotations
 
 from typing import Literal
+
 from pydantic import Field
+
 from learning_platform.prototypes.equations.models import PrototypeModel
 
-ExpressionKind = Literal["sequence", "group", "symbol", "number", "operator", "command", "fraction", "radical", "script", "environment", "text", "unknown"]
+ExpressionKind = Literal[
+    "sequence", "group", "symbol", "number", "operator", "command",
+    "fraction", "radical", "script", "environment", "text", "unknown",
+]
+
 
 class SourceExpressionNode(PrototypeModel):
     node_id: str
@@ -16,12 +22,14 @@ class SourceExpressionNode(PrototypeModel):
     source_start: int = Field(ge=0)
     source_end: int = Field(ge=0)
 
+
 class SourceExpressionTree(PrototypeModel):
     entry_id: str
     source_latex: str
     parser_version: str
     root: SourceExpressionNode
     diagnostics: tuple[str, ...] = ()
+
 
 class GlyphBox(PrototypeModel):
     value: str
@@ -34,6 +42,7 @@ class GlyphBox(PrototypeModel):
     span_index: int = Field(ge=0)
     character_index: int = Field(ge=0)
 
+
 class GeometricRelationCandidate(PrototypeModel):
     relation: Literal["fraction_bar", "superscript", "subscript", "radical_sign", "delimiter_pair", "matrix_region", "accent"]
     source_glyph_indices: tuple[int, ...]
@@ -41,16 +50,31 @@ class GeometricRelationCandidate(PrototypeModel):
     evidence: tuple[str, ...]
     confidence: float = Field(ge=0, le=1)
 
+
+class LayoutRelation(PrototypeModel):
+    """A proposed operand-ownership edge grounded in two-dimensional layout."""
+
+    relation: Literal["fraction", "superscript", "subscript", "radical"]
+    anchor_glyph_indices: tuple[int, ...]
+    operand_groups: tuple[tuple[str, tuple[int, ...]], ...]
+    bbox: tuple[float, float, float, float] | None = None
+    evidence: tuple[str, ...]
+    confidence: float = Field(ge=0, le=1)
+
+
 class GeometryReconstruction(PrototypeModel):
     entry_id: str
     page_index: int = Field(ge=0)
     glyphs: tuple[GlyphBox, ...]
     candidates: tuple[GeometricRelationCandidate, ...]
+    relations: tuple[LayoutRelation, ...] = ()
     diagnostics: tuple[str, ...] = ()
+
 
 class StructuralFeatureCount(PrototypeModel):
     feature: str
     count: int = Field(ge=0)
+
 
 class ReconstructionComparison(PrototypeModel):
     entry_id: str
@@ -59,8 +83,12 @@ class ReconstructionComparison(PrototypeModel):
     matched_features: tuple[str, ...] = ()
     missing_features: tuple[str, ...] = ()
     extra_candidates: tuple[str, ...] = ()
-    status: Literal["presence_match", "partial_presence", "presence_mismatch", "not_comparable"]
+    matched_relationships: tuple[str, ...] = ()
+    unresolved_relationships: tuple[str, ...] = ()
+    extra_relationships: tuple[str, ...] = ()
+    status: Literal["relationship_match", "partial_relationship_match", "relationship_mismatch", "not_comparable"]
     notes: tuple[str, ...] = ()
+
 
 class EquationReconstructionCase(PrototypeModel):
     entry_id: str
@@ -68,8 +96,9 @@ class EquationReconstructionCase(PrototypeModel):
     geometry: GeometryReconstruction
     comparison: ReconstructionComparison
 
+
 class EquationReconstructionReport(PrototypeModel):
-    report_version: str = "1.0"
+    report_version: str = "2.0"
     parser_version: str
     case_count: int = Field(ge=1)
     cases: tuple[EquationReconstructionCase, ...]
