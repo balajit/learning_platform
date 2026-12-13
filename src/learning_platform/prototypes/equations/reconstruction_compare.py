@@ -90,6 +90,7 @@ def _expected_relations(root: SourceExpressionNode) -> tuple[_ExpectedRelation, 
         current = ancestors
         if node.kind in _STRUCTURAL_KINDS:
             rels: list[tuple[RelationKind, tuple[tuple[str, str | None], ...]]] = []
+            missing_script_relations: list[RelationKind] = []
             if node.kind == "fraction":
                 if len(node.children) >= 2:
                     rels = [("fraction", (("numerator", _source_text(node.children[0])),
@@ -102,22 +103,34 @@ def _expected_relations(root: SourceExpressionNode) -> tuple[_ExpectedRelation, 
                 markers = tuple(marker for marker in node.value if marker in "^_")
                 if len(node.children) >= 2 and markers:
                     for index, marker in enumerate(markers):
-                        if index + 1 >= len(node.children):
-                            continue
                         relation: RelationKind = "superscript" if marker == "^" else "subscript"
+                        if index + 1 >= len(node.children):
+                            missing_script_relations.append(relation)
+                            continue
                         rels.append((relation, (("base", _source_text(node.children[0])),
                                                 ("script", _source_text(node.children[index + 1])))))
             if not rels:
-                relation: RelationKind = "fraction" if node.kind == "fraction" else "radical" if node.kind == "radical" else "superscript"
+                relation: RelationKind = (
+                    "fraction" if node.kind == "fraction"
+                    else "radical" if node.kind == "radical"
+                    else "superscript" if "^" in node.value
+                    else "subscript"
+                )
                 result.append(_ExpectedRelation(node.node_id, relation, (),
                     ancestors[-1] if ancestors else None, len(ancestors),
                     (f"{node.kind}-node-missing-or-invalid-operands",)))
+                current_relation = relation
             else:
                 for relation, operands in rels:
                     result.append(_ExpectedRelation(node.node_id, relation, operands,
                         ancestors[-1] if ancestors else None, len(ancestors)))
+                current_relation = rels[0][0]
+            for relation in missing_script_relations:
+                result.append(_ExpectedRelation(node.node_id, relation, (),
+                    ancestors[-1] if ancestors else None, len(ancestors),
+                    ("script-marker-without-corresponding-operand",)))
             # A script with both ^ and _ represents two relation edges on one AST node.
-            current = ancestors + (f"{rels[0][0]}:{node.node_id}",)
+            current = ancestors + (f"{current_relation}:{node.node_id}",)
         for child in node.children:
             visit(child, current)
 
