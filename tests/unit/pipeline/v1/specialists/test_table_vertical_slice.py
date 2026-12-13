@@ -119,6 +119,8 @@ def test_ruled_table_is_captured_indexed_composed_and_reserved_from_text_flow(tm
     assert table_result.page_result.status == "partial"
     assert table_result.page_result.inventory_reconciliation == reconciliation
     assert table_result.claim_set.claims
+    assert any(item.claim_type == "table_candidate_topology" for item in table_result.claim_set.claims)
+    assert any(item.claim_type == "table_cell_content_ownership" for item in table_result.claim_set.claims)
     table_result.claim_evidence_index.verify_binding(archive, source_index)
     assert table_result.page_result.reconciliation is not None
     assert table_result.page_result.reconciliation.status in {"reconciled", "partial"}
