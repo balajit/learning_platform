@@ -9,7 +9,6 @@ from learning_platform.pipeline.v1.inventory.source_observation_index import (
     InventoryReconciliationResult,
     SourceObservationIndex,
     SourceObservationResolver,
-    SourceObservationEntry,
     reconcile_source_observation_index,
 )
 from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
