@@ -412,7 +412,7 @@ class TableReconstructionSpecialist:
                         )),
                         discrepancy_codes=("native_extract_is_comparison_only",),
                     )
-                    for row in slots for slot in row if slot.state != "missing_none"
+                    for row in slots for slot in row if slot.state not in {"missing_none", "covered_by_span"}
                 )
                 alternatives.append(TableTopologyAlternative(
                     candidate_id=candidate_id,
