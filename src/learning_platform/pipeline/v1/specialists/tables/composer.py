@@ -489,6 +489,9 @@ class TableComposer:
                                     f"no canonical cell-content element type is defined for {native.kind}"
                                 ),
                             )
+                        builder.mark_source_consumed(
+                            inputs.page_result.page_number, source_id
+                        )
 
             if candidate_text_ids:
                 transformations.append(TransformationRecord(
