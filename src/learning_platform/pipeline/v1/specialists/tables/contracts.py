@@ -16,6 +16,7 @@ class TableEdgeSupport(BaseModel):
     coverage_ratio: float | None = Field(default=None, ge=0, le=1)
     source_ids: tuple[str, ...] = ()
     reason: str = Field(min_length=1)
+    coordinate_space: Literal["page", "component_local", "unresolved"] = "page"
 
 
 class TableRegionComponent(BaseModel):

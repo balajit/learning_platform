@@ -195,7 +195,50 @@ def _line_segments(native_objects: Sequence[NativeObjectRecord]) -> tuple[tuple[
 def _edge_support(
     bounds: tuple[float, float, float, float],
     line_segments: Sequence[tuple[str, tuple[float, float], tuple[float, float]]],
+    *,
+    local_rotation_degrees: float | None = None,
 ) -> tuple[TableEdgeSupport, ...]:
+    coordinate_space = "page"
+    if local_rotation_degrees is not None and abs(local_rotation_degrees) > 1:
+        quarter_turn = round(local_rotation_degrees / 90.0) * 90.0
+        if abs(local_rotation_degrees - quarter_turn) > 1.0:
+            return tuple(TableEdgeSupport(
+                edge=edge,
+                status="unresolved",
+                reason=(
+                    "non-orthogonal local rotation cannot be qualified from an "
+                    "axis-aligned candidate bbox; preserve page-space geometry"
+                ),
+                coordinate_space="unresolved",
+            ) for edge in ("top", "right", "bottom", "left"))
+
+        center = ((bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2)
+        radians = math.radians(-quarter_turn)
+        cosine, sine = math.cos(radians), math.sin(radians)
+
+        def to_local(point: tuple[float, float]) -> tuple[float, float]:
+            dx, dy = point[0] - center[0], point[1] - center[1]
+            return (
+                center[0] + cosine * dx - sine * dy,
+                center[1] + sine * dx + cosine * dy,
+            )
+
+        corners = tuple(to_local(point) for point in (
+            (bounds[0], bounds[1]), (bounds[2], bounds[1]),
+            (bounds[2], bounds[3]), (bounds[0], bounds[3]),
+        ))
+        bounds = (
+            min(point[0] for point in corners),
+            min(point[1] for point in corners),
+            max(point[0] for point in corners),
+            max(point[1] for point in corners),
+        )
+        line_segments = tuple(
+            (source_id, to_local(p0), to_local(p1))
+            for source_id, p0, p1 in line_segments
+        )
+        coordinate_space = "component_local"
+
     x0, y0, x1, y1 = bounds
     width, height = x1 - x0, y1 - y0
     tolerance = max(1.5, min(width, height) * 0.015)
@@ -255,6 +298,7 @@ def _edge_support(
                 if status == "partially_supported" else
                 "only the native table candidate bbox supports this edge; no independent line match"
             ),
+            coordinate_space=coordinate_space,
         ))
     return tuple(results)
 
@@ -533,15 +577,18 @@ class TableReconstructionSpecialist:
                 alignment_source_ids, alignment_axes = _alignment_evidence(
                     bbox, inputs.text_blocks
                 )
+                local_rotation = _local_rotation(bbox, inputs.text_blocks)
                 region = TableRegionComponent(
                     component_id=f"{candidate_id}:component:0",
                     page_number=inputs.page_number,
                     bounds=bbox,
-                    local_rotation_degrees=_local_rotation(bbox, inputs.text_blocks),
+                    local_rotation_degrees=local_rotation,
                     alignment_source_ids=alignment_source_ids,
                     alignment_axes=alignment_axes,
                     edge_support=(
-                        _edge_support(bbox, line_segments) if bbox is not None else tuple(
+                        _edge_support(
+                            bbox, line_segments, local_rotation_degrees=local_rotation
+                        ) if bbox is not None else tuple(
                             TableEdgeSupport(
                                 edge=edge, status="unresolved",
                                 reason="native table candidate did not expose valid bounds",

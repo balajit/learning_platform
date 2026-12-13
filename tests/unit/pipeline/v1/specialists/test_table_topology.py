@@ -97,6 +97,36 @@ def test_rectangle_drawing_is_independent_support_for_each_table_edge() -> None:
     assert all(item.coverage_ratio == 1.0 for item in support)
 
 
+
+def test_rotated_table_boundaries_are_checked_in_component_local_frame() -> None:
+    segments = (
+        ("top-source", (0, 0), (100, 0)),
+        ("right-source", (100, 0), (100, 50)),
+        ("bottom-source", (0, 50), (100, 50)),
+        ("left-source", (0, 0), (0, 50)),
+    )
+
+    support = _edge_support((0, 0, 100, 50), segments, local_rotation_degrees=90)
+
+    assert {item.edge for item in support} == {"top", "right", "bottom", "left"}
+    assert all(item.status == "supported" for item in support)
+    assert {item.coordinate_space for item in support} == {"component_local"}
+    assert {item.source_ids[0] for item in support} == {
+        "top-source", "right-source", "bottom-source", "left-source",
+    }
+
+
+def test_non_orthogonal_rotation_keeps_boundary_support_unresolved() -> None:
+    support = _edge_support(
+        (0, 0, 100, 50),
+        (("top-source", (0, 0), (100, 0)),),
+        local_rotation_degrees=30,
+    )
+
+    assert all(item.status == "unresolved" for item in support)
+    assert all(item.coordinate_space == "unresolved" for item in support)
+
+
 def test_partial_rule_support_is_not_misreported_as_a_complete_edge() -> None:
     support = _edge_support(
         (0, 0, 100, 50),
