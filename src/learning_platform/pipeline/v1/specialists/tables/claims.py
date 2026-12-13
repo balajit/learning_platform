@@ -15,6 +15,7 @@ from learning_platform.pipeline.v1.contracts.claim_contracts import (
     ClaimPayload,
     ClaimScope,
     ClaimSet,
+    EvidenceClass,
     EvidenceCorrelationGroup,
     MaterialClaim,
     claim_value_from_python,
@@ -79,7 +80,7 @@ def _evidence(
     entry: SourceObservationEntry,
     reference_id: str,
     independence_group_id: str,
-    evidence_class: str = "direct_source_observation",
+    evidence_class: EvidenceClass = "direct_source_observation",
 ) -> ClaimEvidenceReference:
     return ClaimEvidenceReference(
         reference_id=reference_id,
