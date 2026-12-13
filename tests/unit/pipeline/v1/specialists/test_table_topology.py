@@ -9,6 +9,7 @@ from learning_platform.pipeline.v1.specialists.tables.reconstruction import (
     _alignment_evidence,
     _edge_support,
     _line_segments,
+    _local_rotation,
     _row_slots,
 )
 
@@ -139,3 +140,30 @@ def test_borderless_candidate_retains_repeated_text_alignment_evidence() -> None
 
     assert set(source_ids) == {f"span-{index}" for index in range(4)}
     assert set(axes) == {"vertical_columns", "horizontal_rows"}
+
+
+def test_locally_rotated_table_region_preserves_captured_text_direction() -> None:
+    span = CapturedTextSpan(
+        source_address=SourceAddress(
+            provider="pymupdf", document_id="doc", page_number=1,
+            element_type="text_span", native_position=(0, 0, 0),
+            stable_id="rotated-span",
+        ),
+        text="rotated",
+        bounds=(20, 20, 30, 50),
+        coordinate_space="mupdf-top-left-y-down-unrotated",
+        style={},
+    )
+    block = CapturedTextBlock(
+        source_address=SourceAddress(
+            provider="pymupdf", document_id="doc", page_number=1,
+            element_type="text_block", native_position=(0,), stable_id="rotated-block",
+        ),
+        bounds=(20, 20, 30, 50),
+        coordinate_space="mupdf-top-left-y-down-unrotated",
+        spans=[span],
+        line_geometry=[{"bounds": [20, 20, 30, 50], "direction": [0, 1]}],
+        native_block_type=0,
+    )
+
+    assert _local_rotation((0, 0, 100, 100), (block,)) == 90.0
