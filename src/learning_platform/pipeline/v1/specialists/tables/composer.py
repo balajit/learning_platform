@@ -117,6 +117,11 @@ class TableComposer:
         alternatives = {
             item.candidate_id: item for item in inputs.page_result.alternatives
         }
+        logical_table_ids = {
+            candidate_id: group.logical_table_id
+            for group in inputs.page_result.logical_groups
+            for candidate_id in group.candidate_ids
+        }
         builder = CanonicalDocumentBuilder(inputs.working_document)
         output_ids: list[str] = []
         dispositions: dict[str, SourceDisposition] = {}
@@ -190,6 +195,7 @@ class TableComposer:
                     native_column_count=alternative.column_count,
                     attempt_id=alternative.attempt_id,
                     candidate_id=candidate_id,
+                    logical_table_id=logical_table_ids.get(candidate_id, candidate_id),
                     region_components=component_bounds,
                     region_component_rotations=(alternative.region.local_rotation_degrees,),
                     coordinate_space=alternative.region.coordinate_space,
@@ -206,6 +212,9 @@ class TableComposer:
                     ],
                     "native_extract_projection": alternative.native_extract_projection,
                     "native_header": header,
+                    "native_header_rows": alternative.header_rows,
+                    "native_section_rows": alternative.section_rows,
+                    "logical_table_group": logical_table_ids.get(candidate_id, candidate_id),
                     "reading_order_status": "source_order_only",
                 },
             )
