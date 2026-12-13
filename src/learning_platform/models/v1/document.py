@@ -409,7 +409,9 @@ _ALLOWED_CHILDREN: dict[ElementType, set[ElementType]] = {
     ElementType.LINK: {ElementType.TEXT_SEGMENT},
     ElementType.TABLE: {ElementType.TABLE_ROW, ElementType.CAPTION},
     ElementType.TABLE_ROW: {ElementType.TABLE_CELL},
-    ElementType.TABLE_CELL: _BLOCK | _INLINE | {ElementType.SECTION, ElementType.FORM_FIELD},
+    ElementType.TABLE_CELL: _BLOCK | _INLINE | {
+        ElementType.SECTION, ElementType.FORM_FIELD, ElementType.IMAGE, ElementType.GRAPHIC,
+    },
     ElementType.LIST: {ElementType.LIST_ITEM},
     ElementType.LIST_ITEM: _BLOCK | _INLINE | {ElementType.SECTION},
     ElementType.FIGURE: {ElementType.IMAGE, ElementType.GRAPHIC, ElementType.CAPTION},
