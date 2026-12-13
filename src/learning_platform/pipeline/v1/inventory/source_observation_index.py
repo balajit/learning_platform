@@ -1159,6 +1159,8 @@ def _facet_location(
         return "document_observations", "/0/layout_lists"
     if scope_kind == "page" and facet_name in {"texttrace", "bboxlog"} and page_number is not None:
         return "page_observations", f"/{page_number - 1}/{facet_name}"
+    if scope_kind == "page" and facet_name == "tables" and page_number is not None:
+        return "page_observations", f"/{page_number - 1}/tables/attempts"
     raise ValueError(f"no collection-level identity contract for {scope_kind}:{facet_name}")
 
 
@@ -1203,6 +1205,20 @@ def _add_raw_facet_entries(
                     f"page {page_number} {facet} has an observed/partial outcome "
                     "but no archived collection"
                 )
+
+        table_evidence = envelope.get("tables")
+        if isinstance(table_evidence, Mapping) and "attempts" in table_evidence:
+            candidates.append(("page", page_number, "tables", table_evidence["attempts"]))
+        table_coverage = coverage_by_key.get(("page", page_number, "tables"))
+        if (
+            table_coverage is not None
+            and table_coverage.status in {"observed", "partial"}
+            and not isinstance(table_evidence, Mapping)
+        ):
+            raise ValueError(
+                f"page {page_number} tables has an observed/partial outcome "
+                "but no archived attempt collection"
+            )
 
     for candidate_scope, candidate_page_number, facet_name, value in candidates:
         coverage_item = coverage_by_key.get(
