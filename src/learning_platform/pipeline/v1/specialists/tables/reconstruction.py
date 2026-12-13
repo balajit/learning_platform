@@ -69,6 +69,58 @@ def _contains(outer: tuple[float, float, float, float], inner: tuple[float, floa
     )
 
 
+def _alignment_evidence(
+    bounds: tuple[float, float, float, float] | None,
+    text_blocks: Sequence[CapturedTextBlock],
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    if bounds is None:
+        return (), ()
+    x0, y0, x1, y1 = bounds
+    tolerance = max(1.0, min(x1 - x0, y1 - y0) * 0.01)
+    spans = [
+        span for block in text_blocks for span in block.spans
+        if span.bounds is not None
+        and bounds[0] <= _center(span.bounds)[0] <= bounds[2]
+        and bounds[1] <= _center(span.bounds)[1] <= bounds[3]
+    ]
+    evidence_ids: set[str] = set()
+    axes: set[str] = set()
+
+    def clusters(field: int) -> list[list[Any]]:
+        ordered = sorted(
+            spans,
+            key=lambda span: (span.bounds[field], span.source_address.stable_id),
+        )
+        groups: list[list[Any]] = []
+        for span in ordered:
+            coordinate = span.bounds[field]
+            if not groups or abs(coordinate - groups[-1][0].bounds[field]) > tolerance:
+                groups.append([span])
+            else:
+                groups[-1].append(span)
+        return groups
+
+    for field in (0, 2):
+        for group in clusters(field):
+            row_positions = {
+                round(_center(span.bounds)[1] / tolerance)
+                for span in group
+            }
+            if len(group) >= 2 and len(row_positions) >= 2:
+                axes.add("vertical_columns")
+                evidence_ids.update(span.source_address.stable_id for span in group)
+    for field in (1, 3):
+        for group in clusters(field):
+            column_positions = {
+                round(_center(span.bounds)[0] / tolerance)
+                for span in group
+            }
+            if len(group) >= 2 and len(column_positions) >= 2:
+                axes.add("horizontal_rows")
+                evidence_ids.update(span.source_address.stable_id for span in group)
+    return tuple(sorted(evidence_ids)), tuple(sorted(axes))
+
+
 def _local_rotation(
     bounds: tuple[float, float, float, float] | None,
     text_blocks: Sequence[CapturedTextBlock],
@@ -465,11 +517,16 @@ class TableReconstructionSpecialist:
                     continue
                 bbox = _bounds(_available(raw_table.get("bbox")))
                 candidate_id = f"{attempt_id}:table:{table_index}"
+                alignment_source_ids, alignment_axes = _alignment_evidence(
+                    bbox, inputs.text_blocks
+                )
                 region = TableRegionComponent(
                     component_id=f"{candidate_id}:component:0",
                     page_number=inputs.page_number,
                     bounds=bbox,
                     local_rotation_degrees=_local_rotation(bbox, inputs.text_blocks),
+                    alignment_source_ids=alignment_source_ids,
+                    alignment_axes=alignment_axes,
                     edge_support=(
                         _edge_support(bbox, line_segments) if bbox is not None else tuple(
                             TableEdgeSupport(
