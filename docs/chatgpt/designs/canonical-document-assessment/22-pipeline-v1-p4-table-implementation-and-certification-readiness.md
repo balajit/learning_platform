@@ -1,7 +1,7 @@
 # 22 — P4 Table Vertical Slice: Implementation and Certification Readiness
 
 > **Branch:** \`feat/dev_canonical_model_impl_p4\`  
-> **Implementation baseline:** \`f48e4ddba3698ea5319a8ae7745c4c24cb070d42\`  
+> **Implementation baseline:** \`adede6ae5e4277e4d7cdb556a9c2654e31518160\`  
 > **Date:** 2026-12-13  
 > **Related design:** \`19-pipeline-v1-p4-table-reconstruction-design-review.md\`  
 > **Stage contract:** \`20-pipeline-v1-p4-specialist-vertical-slices.md\`
@@ -103,12 +103,14 @@ Focused local command for a maintainer with the repository checked out:
 
 \`\`\`bash
 uv run --locked pytest \\
+  tests/unit/models/v1/test_document.py \\
   tests/unit/pipeline/v1/test_table_capture.py \\
   tests/unit/pipeline/v1/test_table_facet_inventory.py \\
   tests/unit/pipeline/v1/test_pymupdf_capture.py \\
   tests/unit/pipeline/v1/specialists/test_table_topology.py \\
   tests/unit/pipeline/v1/specialists/test_table_composer.py \\
-  tests/unit/pipeline/v1/specialists/test_table_vertical_slice.py
+  tests/unit/pipeline/v1/specialists/test_table_vertical_slice.py \\
+  tests/integration/document/test_p4_stage4_real_pdf.py
 \`\`\`
 
 ## 7. Migration and compatibility
