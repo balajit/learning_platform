@@ -191,6 +191,7 @@ class TableComposer:
                     attempt_id=alternative.attempt_id,
                     candidate_id=candidate_id,
                     region_components=component_bounds,
+                    region_component_rotations=(alternative.region.local_rotation_degrees,),
                     coordinate_space=alternative.region.coordinate_space,
                     external_header=external_header,
                     native_extract_comparison_only=True,
@@ -199,6 +200,7 @@ class TableComposer:
                     "p4_specialist": "table_reconstruction",
                     "native_attempt_family": alternative.attempt_family,
                     "native_table_index": alternative.table_index,
+                    "local_rotation_degrees": alternative.region.local_rotation_degrees,
                     "edge_support": [
                         item.model_dump(mode="json") for item in alternative.region.edge_support
                     ],
