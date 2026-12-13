@@ -18,7 +18,10 @@ from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_arc
 from learning_platform.pipeline.v1.capture.pymupdf import page_process
 from learning_platform.pipeline.v1.capture.pymupdf.document_session import PyMuPDFDocumentSession
 from learning_platform.pipeline.v1.capture.pymupdf.page_capture import PyMuPDFPageCaptureWorker
-from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile, pymupdf_runtime
+from learning_platform.pipeline.v1.capture.pymupdf.profile import (
+    create_pymupdf_capture_profile,
+    pymupdf_runtime,
+)
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     SourceObservationResolver,
     build_source_observation_index,

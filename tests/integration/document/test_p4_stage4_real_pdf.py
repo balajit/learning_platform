@@ -16,12 +16,16 @@ from learning_platform.models.v1.document import CanonicalDocument, ElementType
 from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
 from learning_platform.pipeline.v1.capture.archive import load_capture_archive
 from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
-from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
+from learning_platform.pipeline.v1.capture.pymupdf.profile import (
+    create_pymupdf_capture_profile,
+)
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     build_source_observation_index,
 )
 from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
-from learning_platform.pipeline.v1.mapper.canonical_document_mould import CanonicalDocumentMould
+from learning_platform.pipeline.v1.mapper.canonical_document_mould import (
+    CanonicalDocumentMould,
+)
 from learning_platform.pipeline.v1.specialists.tables.vertical_slice import (
     TableVerticalSliceInput,
     run_table_vertical_slice,

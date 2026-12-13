@@ -6,16 +6,16 @@ from uuid import uuid4
 
 from learning_platform.models.v1.document import (
     CanonicalDocument,
-    NativeObjectRecord,
     ElementType,
+    NativeObjectRecord,
     PageElementInventory,
     PageElementInventoryItem,
     PageGeometry,
     PageRecord,
     ReadingOrder,
     SourceAddress,
-    TableCellPayload,
     SpatialBounds,
+    TableCellPayload,
     TableRowPayload,
 )
 from learning_platform.pipeline.v1.mapper.canonical_document_mould import SealedCanonicalDocument
