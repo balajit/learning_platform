@@ -29,7 +29,7 @@ def compare_structures(entry_id: str, source_root: SourceExpressionNode, geometr
             missing.append(f"{feature}:{expected}")
     for feature, actual in observed.items():
         if actual > 0 and source.get(feature, 0) == 0:
-            extra.append(feature))
+            extra.append(feature)
     comparable = any(source.values())
     status: Literal["presence_match", "partial_presence", "presence_mismatch", "not_comparable"] = "not_comparable" if not comparable else "presence_match" if not missing and not extra else "partial_presence" if matched else "presence_mismatch"
     return ReconstructionComparison(entry_id=entry_id, source_features=src, observed_candidates=obs,
