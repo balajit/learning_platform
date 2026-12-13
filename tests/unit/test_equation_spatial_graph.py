@@ -10,9 +10,11 @@ from learning_platform.prototypes.equations.models import (
     LineObservation,
     PageObservation,
     SpanObservation,
+    TextTraceCharacter,
+    TextTraceObservation,
 )
 from learning_platform.prototypes.equations.reconstruction_models import GlyphBox, LayoutRelation
-from learning_platform.prototypes.equations.spatial_graph import resolve_layout_graph
+from learning_platform.prototypes.equations.spatial_graph import build_page_spatial_map, resolve_layout_graph
 
 
 def _span(text: str, x: float, y: float, *, size: float = 12.0) -> SpanObservation:
@@ -179,7 +181,7 @@ def test_global_resolver_preserves_tied_conflicting_parses() -> None:
             anchor_glyph_indices=(),
             operand_groups=(("numerator", (0,)), ("denominator", (1, 3))),
             evidence=("candidate-b",),
-            confidence=0.7,
+            confidence=0.8,
         ),
     )
 
@@ -234,3 +236,95 @@ def test_global_resolver_abstains_on_incomplete_operand_groups() -> None:
     assert resolved.selected_relation_indices == ()
     assert resolved.unresolved_relation_indices == (0,)
     assert any("empty-required-operand" in item for item in resolved.diagnostics)
+
+
+def _fraction(numerator: tuple[int, ...], denominator: tuple[int, ...], confidence: float = 0.5, group: str | None = None) -> LayoutRelation:
+    return LayoutRelation(
+        relation="fraction",
+        anchor_glyph_indices=(),
+        operand_groups=(("numerator", numerator), ("denominator", denominator)),
+        evidence=("test",),
+        confidence=confidence,
+        candidate_group_id=group,
+    )
+
+
+def test_duplicate_relation_hypotheses_emit_one_slt_node() -> None:
+    resolved = resolve_layout_graph((_fraction((0,), (1,)), _fraction((0,), (1,), 0.8)))
+    assert resolved.selected_relation_indices == (1,)
+    assert resolved.duplicate_relation_groups == ((0, 1),)
+    assert len(resolved.slt_nodes) == 1
+
+
+def test_nested_child_must_fit_inside_one_parent_operand_role() -> None:
+    parent = _fraction((0, 1, 2), (3, 4), 0.9)
+    child = LayoutRelation(
+        relation="radical",
+        anchor_glyph_indices=(1,),
+        operand_groups=(("radicand", (3,)),),
+        evidence=("cross-role",),
+        confidence=0.8,
+    )
+    resolved = resolve_layout_graph((parent, child))
+    assert resolved.selected_relation_indices == (0,)
+    assert resolved.unresolved_relation_indices == (1,)
+    assert len(resolved.slt_nodes) == 1
+    assert resolved.slt_root_node_ids == ("slt-relation-0",)
+
+
+def test_global_alternatives_combine_independent_conflict_components() -> None:
+    relations = (
+        _fraction((0,), (1, 2), 0.5, "bar-a"),
+        _fraction((0, 2), (1,), 0.5, "bar-a"),
+        _fraction((3,), (4, 5), 0.5, "bar-b"),
+        _fraction((3, 5), (4,), 0.5, "bar-b"),
+    )
+    resolved = resolve_layout_graph(relations)
+    assert resolved.selected_relation_indices == ()
+    assert {item.relation_indices for item in resolved.alternatives} == {
+        (0, 2), (0, 3), (1, 2), (1, 3)
+    }
+    assert resolved.alternatives_complete
+
+
+def test_confidence_prefers_stronger_candidate_to_two_weak_alternatives() -> None:
+    relations = (
+        _fraction((0,), (1,), 0.99),
+        _fraction((0, 2), (1,), 0.10),
+        _fraction((0,), (1, 2), 0.10),
+    )
+    resolved = resolve_layout_graph(relations)
+    assert resolved.selected_relation_indices == (0,)
+
+
+def test_same_detector_group_conflicts_even_without_shared_glyphs() -> None:
+    resolved = resolve_layout_graph((
+        _fraction((0,), (1,), 0.6, "bar"),
+        _fraction((2,), (3,), 0.6, "bar"),
+    ))
+    assert resolved.selected_relation_indices == ()
+    assert {item.relation_indices for item in resolved.alternatives} == {(0,), (1,)}
+
+
+def test_text_trace_characters_are_first_class_spatial_nodes() -> None:
+    page = _page().model_copy(update={
+        "text_traces": (
+            TextTraceObservation(
+                index=7, font="TraceFont", size=11.0, sequence_number=42,
+                writing_mode=0, bidi_level=0, direction=(1.0, 0.0),
+                character_count=2, text="xy",
+                characters=(
+                    TextTraceCharacter(value="x", glyph_id=120, origin=(20, 32), bbox=(20, 20, 27, 32)),
+                    TextTraceCharacter(value="y", glyph_id=121, origin=(28, 32), bbox=None),
+                ),
+            ),
+        )
+    })
+    spatial_map = build_page_spatial_map(page, (), ())
+    trace_nodes = [node for node in spatial_map.nodes if node.kind == "text_trace"]
+    assert len(trace_nodes) == 2
+    assert trace_nodes[0].node_id == "p0:t7:c0"
+    assert trace_nodes[0].glyph_id == 120
+    assert trace_nodes[0].sequence_number == 42
+    assert trace_nodes[1].bbox is None
+    assert trace_nodes[1].value == "y"

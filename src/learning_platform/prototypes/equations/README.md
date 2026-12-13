@@ -84,15 +84,15 @@ The next evaluation should run the full 68-entry generated corpus, inspect per-e
 
 The geometry pass now emits a page-wide spatial map alongside the existing relation hypotheses:
 
-- source-addressable glyph, drawing and image observation nodes in one page coordinate system;
+- source-addressable RAWDICT glyph, text-trace character, drawing and image observation nodes in one page coordinate system; text-trace nodes retain trace/character identity, glyph ID, origin, paint sequence, writing mode, bidi level and direction independently of RAWDICT glyph nodes; bbox-less observations remain in the source inventory;
 - page, provider-block, provider-line and connected-component region hypotheses that may overlap;
 - LOS edges and blocked/non-LOS horizontal candidates with intervening glyph evidence;
 - cross-line above/below candidates and structural edges tied to existing operand hypotheses;
-- a deterministic global resolver that enforces component ownership, permits strict nested containment, and selects a unique maximum compatible parse only when one exists;
-- tied parses remain explicit alternatives; incomplete or over-limit candidates are unresolved rather than guessed;
+- a deterministic confidence-weighted global resolver that collapses duplicate ownership hypotheses, rejects nesting that crosses parent operand roles, and permits a child only when all its components fit within one parent operand;
+- equal-distance detector rows remain competing candidates; alternatives combine independent conflict components into complete page-level parses, while candidate/alternative limits explicitly mark the result incomplete;
 - selected relations are projected into an internal Symbol Layout Tree (SLT).
 
-The spatial map is an evidence index, not a semantic partition. LOS is not proof of attachment, and provider block/line groups are hypotheses rather than hard ownership boundaries. This is an experimental baseline; it does not yet replace the production math reconstruction path or implement a learned MathSeer parser.
+The spatial map is an evidence index, not a semantic partition. Relation-tagged structural edges are consumed by the resolver as a connectivity/ownership check; LOS, blocked-LOS and above/below edges remain geometric evidence and are not treated as semantic proof of attachment. Provider block/line groups are hypotheses rather than hard ownership boundaries. Text-trace observations are deliberately retained as a separate channel: they may duplicate or disagree with RAWDICT glyphs and are not merged or allowed to overwrite them. This remains an experimental baseline; it does not replace the production math reconstruction path or implement a learned MathSeer parser.
 
 The generated corpus run includes the spatial map and graph-resolution records in each geometry case in reconstruction_report.json. Run the focused graph tests with:
 

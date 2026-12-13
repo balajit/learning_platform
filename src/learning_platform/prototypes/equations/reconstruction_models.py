@@ -60,6 +60,7 @@ class LayoutRelation(PrototypeModel):
     bbox: tuple[float, float, float, float] | None = None
     evidence: tuple[str, ...]
     confidence: float = Field(ge=0, le=1)
+    candidate_group_id: str | None = None
 
 
 class OperandValidation(PrototypeModel):
@@ -90,22 +91,29 @@ class SpatialObservationNode(PrototypeModel):
     """One immutable, source-addressable page observation in the spatial map."""
 
     node_id: str
-    kind: Literal["glyph", "drawing", "image"]
+    kind: Literal["glyph", "drawing", "image", "text_trace"]
     page_index: int = Field(ge=0)
-    bbox: tuple[float, float, float, float]
+    bbox: tuple[float, float, float, float] | None = None
     value: str = ""
     source_index: int = Field(ge=0)
     block_index: int | None = None
     line_index: int | None = None
     span_index: int | None = None
     character_index: int | None = None
+    trace_character_index: int | None = None
+    glyph_id: int | None = None
+    origin: tuple[float, float] | None = None
+    sequence_number: int | None = None
+    writing_mode: int | None = None
+    bidi_level: int | None = None
+    direction: tuple[float, float] | None = None
 
 
 class RegionHypothesis(PrototypeModel):
     """Overlapping region proposal; never a source owner or hard partition."""
 
     region_id: str
-    kind: Literal["page", "block", "line", "connected_component"]
+    kind: Literal["page", "block", "line", "connected_component", "text_trace"]
     bbox: tuple[float, float, float, float]
     node_ids: tuple[str, ...]
     evidence: tuple[str, ...]
@@ -163,6 +171,8 @@ class GraphResolution(PrototypeModel):
     slt_nodes: tuple[SymbolLayoutNode, ...] = ()
     slt_root_node_ids: tuple[str, ...] = ()
     diagnostics: tuple[str, ...] = ()
+    duplicate_relation_groups: tuple[tuple[int, ...], ...] = ()
+    alternatives_complete: bool = True
 
 
 class GeometryReconstruction(PrototypeModel):

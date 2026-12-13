@@ -72,29 +72,34 @@ class GeometryReconstructor:
                 i for i, glyph in enumerate(glyphs)
                 if _overlaps_x(glyph, x0, x1) and glyph.bbox[1] >= bar_y
             ]
-            numerator = _nearest_aligned_group(upper, glyphs, bar_y, above=True)
-            denominator = _nearest_aligned_group(lower, glyphs, bar_y, above=False)
-            targets = tuple(sorted(set(numerator + denominator)))
+            numerator_options = _nearest_aligned_groups(upper, glyphs, bar_y, above=True)
+            denominator_options = _nearest_aligned_groups(lower, glyphs, bar_y, above=False)
+            targets = tuple(sorted({i for group in numerator_options + denominator_options for i in group}))
             candidates.append(GeometricRelationCandidate(
                 relation="fraction_bar", source_glyph_indices=(),
                 target_glyph_indices=targets,
                 evidence=(f"pdf-drawing-index:{drawing.index}",
                           f"drawing-bbox:{drawing.bbox}",
                           "horizontal-rule-separates-upper-and-lower-glyph-groups"),
-                confidence=0.55 if numerator and denominator else 0.25,
+                confidence=0.55 if numerator_options and denominator_options else 0.25,
             ))
-            if numerator and denominator:
-                relations.append(LayoutRelation(
-                    relation="fraction", anchor_glyph_indices=(),
-                    operand_groups=(("numerator", tuple(numerator)),
-                                    ("denominator", tuple(denominator))),
-                    bbox=(x0, min(glyphs[i].bbox[1] for i in numerator),
-                          x1, max(glyphs[i].bbox[3] for i in denominator)),
-                    evidence=(f"drawing-index:{drawing.index}",
-                              "numerator-and-denominator-selected-by-bar-relative-position",
-                              "operand-groups-restricted-to-rule-horizontal-extent"),
-                    confidence=0.55,
-                ))
+            if numerator_options and denominator_options:
+                for numerator_option_index, numerator in enumerate(numerator_options):
+                    for denominator_option_index, denominator in enumerate(denominator_options):
+                        relations.append(LayoutRelation(
+                            relation="fraction", anchor_glyph_indices=(),
+                            operand_groups=(("numerator", tuple(numerator)),
+                                            ("denominator", tuple(denominator))),
+                            bbox=(x0, min(glyphs[i].bbox[1] for i in numerator),
+                                  x1, max(glyphs[i].bbox[3] for i in denominator)),
+                            evidence=(f"drawing-index:{drawing.index}",
+                                      "numerator-and-denominator-selected-by-bar-relative-position",
+                                      "operand-groups-restricted-to-rule-horizontal-extent",
+                                      f"numerator-row-option:{numerator_option_index}",
+                                      f"denominator-row-option:{denominator_option_index}"),
+                            confidence=0.55,
+                            candidate_group_id=f"fraction-bar:{drawing.index}",
+                        ))
 
         # Scripts are small, vertically displaced groups adjacent to a base.
         for key, indices in line_groups.items():
@@ -184,7 +189,7 @@ class GeometryReconstructor:
         glyph_tuple = tuple(glyphs)
         relation_tuple = tuple(relations)
         spatial_map = build_page_spatial_map(page, glyph_tuple, relation_tuple)
-        graph_resolution = resolve_layout_graph(relation_tuple)
+        graph_resolution = resolve_layout_graph(relation_tuple, spatial_map=spatial_map)
         return GeometryReconstruction(
             entry_id=entry_id, page_index=page.page_index,
             glyphs=glyph_tuple, candidates=tuple(candidates),
@@ -199,9 +204,11 @@ class GeometryReconstructor:
         )
 
 
-def _nearest_aligned_group(
-    candidates: list[int], glyphs: list[GlyphBox], bar_y: float, *, above: bool
-) -> list[int]:
+def _nearest_aligned_groups(
+    candidates: list[int], glyphs: list[GlyphBox], bar_y: float, *,
+    above: bool, tie_tolerance: float = 0.75,
+) -> list[list[int]]:
+    """Return every equally-near provider row instead of silently choosing one."""
     if not candidates:
         return []
     rows: dict[tuple[int, int], list[int]] = defaultdict(list)
@@ -214,8 +221,12 @@ def _nearest_aligned_group(
             return bar_y - max(glyphs[i].bbox[3] for i in row)
         return min(glyphs[i].bbox[1] for i in row) - bar_y
 
-    selected = min(rows.values(), key=distance)
-    return sorted(selected, key=lambda i: glyphs[i].bbox[0])
+    ordered = sorted(rows.values(), key=lambda row: (distance(row), min(glyphs[i].bbox[0] for i in row)))
+    nearest = distance(ordered[0])
+    return [
+        sorted(row, key=lambda i: glyphs[i].bbox[0])
+        for row in ordered if abs(distance(row) - nearest) <= tie_tolerance
+    ]
 
 
 def _radical_operand_group(
