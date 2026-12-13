@@ -96,7 +96,8 @@ def run_prototype(
                 "Source operand tokens are visible-character projections for the supported LaTeX subset; unsupported commands and environments remain unscorable.",
                 "The geometry report separately records reader-reported, geometry-input and preserved character-observation counts; ownership dispositions include every preserved observation, including those without geometry. Image-only, vector-outline or otherwise unobserved page content remains outside the accounting population.",
                 "Observed containment is inferred only from strict glyph-membership inclusion; this does not establish semantic equivalence or universal source-to-glyph alignment.",
-                "Per-relation precision and recall are character-multiset metrics and must be evaluated on held-out expressions."))
+                "Per-relation precision and recall are strict exact-relationship metrics; visible-character token precision and recall are reported separately.",
+                "Strict per-relation metrics remain undefined for a relation type containing any unscorable expected relationship; evaluate reported metrics on held-out expressions."))
         (output_dir / "reconstruction_report.json").write_text(
             reconstruction_report.model_dump_json(indent=2), encoding="utf-8")
     report = EquationExperimentReport(
