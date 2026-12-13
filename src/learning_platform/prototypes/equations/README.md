@@ -32,7 +32,7 @@ The default PDF build compiles the checked-in research corpus and uses -no-shell
 
 The corpus contains 68 representative examples across higher mathematics, numerical analysis, physics and chemistry. It is broad coverage, not an exhaustive enumeration of every subdiscipline. Chemistry entries using mhchem are marked syntax_only for the SymPy pass: the TeX compiler can typeset their notation, but a chemistry-aware semantic parser is a separate future experiment.
 
-The PDF reader remains an observation collector. The separate experimental geometry pass now proposes fraction-bar, script and visible-radical candidates; it does not yet infer operand attachment, matrix row/column structure, vector accents, chemical species, reaction states or equation ownership. Those are the next questions to investigate using the known TeX source and rendered PDF as paired evidence.
+The PDF reader remains an observation collector. The experimental geometry pass proposes fraction-bar, script and visible-radical candidates and now emits tentative operand groups for fractions, scripts and visible radicals. Those groups are validated against the paired LaTeX source where the limited source projection supports comparison. Matrix row/column structure, vector accents, chemical species, reaction states and equation ownership remain outside the current prototype scope.
 
 No production CanonicalDocument model, P1/P2/P3 capture contract, pipeline registry, persistence, API, migration or legacy parser is changed by this prototype.
 
