@@ -79,11 +79,12 @@ def _evidence(
     entry: SourceObservationEntry,
     reference_id: str,
     independence_group_id: str,
+    evidence_class: str = "direct_source_observation",
 ) -> ClaimEvidenceReference:
     return ClaimEvidenceReference(
         reference_id=reference_id,
         source_kind="archive_observation",
-        evidence_class="direct_source_observation",
+        evidence_class=evidence_class,
         independence_group_id=independence_group_id,
         source_observation_id=source_observation_id(archive.archive_id, entry),
     )
@@ -116,6 +117,7 @@ def build_table_claims(
                 archive, table_collection_entry,
                 f"p4:table:{alternative.candidate_id}:native-attempt-collection",
                 page_group,
+                evidence_class="derived_observation",
             ))
         edge_source_ids = {
             source_id
@@ -239,6 +241,7 @@ def build_table_claims(
                     archive, table_collection_entry,
                     f"p4:table:{alternative.candidate_id}:content-attempt:{assignment.source_id}",
                     page_group,
+                    evidence_class="derived_observation",
                 ))
             disposition = dispositions.get(assignment.source_id)
             output_refs = tuple(
