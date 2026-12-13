@@ -81,6 +81,7 @@ class TablePayload(BaseModel):
     candidate_id: str | None = None
     logical_table_id: str | None = None
     region_components: tuple[tuple[float, float, float, float], ...] = ()
+    region_component_ids: tuple[str, ...] = ()
     region_component_rotations: tuple[float | None, ...] = ()
     coordinate_space: str | None = None
     external_header: dict[str, Any] | None = None
