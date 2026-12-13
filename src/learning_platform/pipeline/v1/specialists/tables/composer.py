@@ -329,6 +329,8 @@ class TableComposer:
                     "native_attempt_family": alternative.attempt_family,
                     "native_table_index": alternative.table_index,
                     "local_rotation_degrees": alternative.region.local_rotation_degrees,
+                    "text_alignment_source_ids": list(alternative.region.alignment_source_ids),
+                    "text_alignment_axes": list(alternative.region.alignment_axes),
                     "edge_support": [
                         item.model_dump(mode="json") for item in alternative.region.edge_support
                     ],
