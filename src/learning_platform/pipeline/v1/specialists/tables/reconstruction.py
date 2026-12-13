@@ -342,14 +342,6 @@ class TableReconstructionSpecialist:
             and item.page_number == page_number
             and item.facet_name == "tables"
         ]
-        if entries:
-            return SpecialistProposal(
-                specialist_id=self.specialist_id,
-                page_number=page_number,
-                status="applicable",
-                evidence_source_ids=(":".join(entries[0].identity_key),),
-                reasons=("P2 indexes a page-scoped native table-attempt collection",),
-            )
         coverage = [
             item for item in source_index.coverage
             if item.scope_kind == "page" and item.page_number == page_number
@@ -361,6 +353,14 @@ class TableReconstructionSpecialist:
             status, reason = "unavailable", "table attempt capture is unavailable or incomplete"
         elif coverage and all(item.status in {"checked_absent", "not_applicable"} for item in coverage):
             status, reason = "not_applicable", "table capture completed with no native table candidates"
+        elif entries and any(item.status in {"observed", "partial"} for item in coverage):
+            return SpecialistProposal(
+                specialist_id=self.specialist_id,
+                page_number=page_number,
+                status="applicable",
+                evidence_source_ids=(":".join(entries[0].identity_key),),
+                reasons=("P2 indexes a page-scoped native table-attempt collection with successful or partial capture",),
+            )
         else:
             status, reason = "unavailable", "P2 has no table attempt collection or conclusive coverage"
         return SpecialistProposal(
@@ -484,9 +484,16 @@ class TableReconstructionSpecialist:
             for assignment in alternative.content_assignments
             if assignment.source_kind == "text_span" and assignment.status == "assigned"
         }
+        successful_attempts = [
+            item for item in attempts if item.get("status") == "available"
+        ]
+        failed_attempts = [
+            item for item in attempts if item.get("status") != "available"
+        ]
         status = (
+            "unavailable" if not successful_attempts else
+            "partial" if failed_attempts or (alternatives and not selected) else
             "completed" if selected and alternatives else
-            "partial" if alternatives else
             "not_applicable"
         )
         findings = (
