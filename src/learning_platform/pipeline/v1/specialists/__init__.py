@@ -15,6 +15,16 @@ from learning_platform.pipeline.v1.specialists.list_reconstruction import (
     ListReconstructionSpecialist,
     register_list_reconstruction_specialist,
 )
+from learning_platform.pipeline.v1.specialists.footnote_reconstruction import (
+    FootnoteAssociationDecision,
+    FootnoteCandidate,
+    FootnoteCandidateDisposition,
+    FootnotePageResult,
+    FootnoteReconstructionExecutionResult,
+    FootnoteReconstructionInput,
+    FootnoteReconstructionSpecialist,
+    register_footnote_reconstruction_specialist,
+)
 from learning_platform.pipeline.v1.specialists.registry import (
     SpecialistDescriptor,
     SpecialistProbe,
@@ -48,6 +58,17 @@ __all__ += [
     "TextFlowPageResult",
     "TextFlowSpecialist",
     "register_text_flow_specialist",
+]
+
+__all__ += [
+    "FootnoteAssociationDecision",
+    "FootnoteCandidate",
+    "FootnoteCandidateDisposition",
+    "FootnotePageResult",
+    "FootnoteReconstructionExecutionResult",
+    "FootnoteReconstructionInput",
+    "FootnoteReconstructionSpecialist",
+    "register_footnote_reconstruction_specialist",
 ]
 
 __all__ += [
