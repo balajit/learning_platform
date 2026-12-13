@@ -288,19 +288,31 @@ def build_page_spatial_map(
         if root_left != root_right:
             parent[max(root_left, root_right)] = min(root_left, root_right)
 
+    structural_targets: dict[str, set[int]] = defaultdict(set)
     for edge in edges:
-        if edge.relation not in {
-            "line_of_sight", "horizontal_continuation", "structural_candidate"
-        }:
-            continue
-        left = edge.source_node_id.rsplit(":g", 1)
-        right = edge.target_node_id.rsplit(":g", 1)
-        if len(left) != 2 or len(right) != 2:
-            continue
-        try:
-            union(int(left[1]), int(right[1]))
-        except (IndexError, ValueError):
-            continue
+        if edge.relation in {"line_of_sight", "horizontal_continuation"}:
+            left = edge.source_node_id.rsplit(":g", 1)
+            right = edge.target_node_id.rsplit(":g", 1)
+            if len(left) == 2 and len(right) == 2:
+                try:
+                    union(int(left[1]), int(right[1]))
+                except (IndexError, ValueError):
+                    pass
+        elif edge.relation == "structural_candidate":
+            relation_key = next(
+                (item for item in edge.evidence if item.startswith("layout-relation-index:")),
+                None,
+            )
+            target = edge.target_node_id.rsplit(":g", 1)
+            if relation_key is not None and len(target) == 2:
+                try:
+                    structural_targets[relation_key].add(int(target[1]))
+                except ValueError:
+                    pass
+    for indices in structural_targets.values():
+        ordered_targets = sorted(indices)
+        for target_index in ordered_targets[1:]:
+            union(ordered_targets[0], target_index)
     components: dict[int, list[int]] = defaultdict(list)
     for index in range(len(glyphs)):
         components[find(index)].append(index)

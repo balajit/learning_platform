@@ -229,6 +229,8 @@ def test_layout_reconstructor_attaches_superscript_to_nearest_base() -> None:
     geometry = GeometryReconstructor().reconstruct("script-case", page)
     superscript = next(item for item in geometry.relations if item.relation == "superscript")
     assert superscript.operand_groups == (("base", (0,)), ("script", (1,)))
+    assert geometry.graph_resolution is not None
+    assert geometry.graph_resolution.selected_relation_indices == (0,)
 
 
 

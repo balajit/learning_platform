@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 from learning_platform.prototypes.equations.driver import run_prototype
@@ -46,7 +47,7 @@ def main() -> None:
     print(f"observed_drawings={sum(len(page.drawings) for page in pages)}")
     reconstruction_path = args.output_dir / "reconstruction_report.json"
     if reconstruction_path.is_file():
-        reconstruction = __import__("json").loads(
+        reconstruction = json.loads(
             reconstruction_path.read_text(encoding="utf-8")
         )
         cases = reconstruction.get("cases", [])

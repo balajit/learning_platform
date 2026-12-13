@@ -193,7 +193,7 @@ def test_checked_in_pdf_runs_through_production_pipeline_without_tex_sidecar(tmp
 
     # Unsupported source constructs remain unscorable; the comparator must
     # account for them rather than treating them as reconstruction failures.
-    assert len(source_comparable) + sum(item is None for item in source_fingerprints) == len(
-        reference_segments
-    )
+    assert sum(source_comparable.values()) + sum(
+        item is None for item in source_fingerprints
+    ) == len(reference_segments)
     assert structurally_matched <= min(sum(source_comparable.values()), sum(output_comparable.values()))
