@@ -402,16 +402,26 @@ class TableComposer:
                 and header["external"].get("value") is True
                 else None
             )
+            region_source_ids = {
+                source_id
+                for edge in alternative.region.edge_support
+                for source_id in edge.source_ids
+            } | set(alternative.region.alignment_source_ids)
+            table_source_addresses = []
+            for source_id in sorted(set(candidate_text_ids) | region_source_ids):
+                source = text_by_id.get(source_id)
+                native = native_by_id.get(source_id)
+                if source is not None:
+                    table_source_addresses.append(source.source_address)
+                elif native is not None:
+                    table_source_addresses.append(native.source_address)
             table_element = DocumentElement(
                 id=table_id,
                 type=ElementType.TABLE,
                 page_number=inputs.page_result.page_number,
                 sequence=len(inputs.working_document.roots),
                 bounds=_bounds(alternative.region.bounds),
-                source_addresses=[
-                    text_by_id[source_id].source_address
-                    for source_id in candidate_text_ids if source_id in text_by_id
-                ],
+                source_addresses=table_source_addresses,
                 payload=TablePayload(
                     layout="irregular" if has_irregular_slots else "grid",
                     header_row_count=len(header_levels) if header_levels else None,
@@ -437,6 +447,7 @@ class TableComposer:
                     "local_rotation_degrees": alternative.region.local_rotation_degrees,
                     "text_alignment_source_ids": list(alternative.region.alignment_source_ids),
                     "text_alignment_axes": list(alternative.region.alignment_axes),
+                    "boundary_source_ids": sorted(region_source_ids),
                     "edge_support": [
                         item.model_dump(mode="json") for item in alternative.region.edge_support
                     ],
