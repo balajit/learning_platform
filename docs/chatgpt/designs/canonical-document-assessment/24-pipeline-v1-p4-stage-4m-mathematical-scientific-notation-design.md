@@ -5,7 +5,7 @@
 **Repository baseline:** `feat/dev_canonical_model_impl_p4`  
 **Scope:** P4 Stage 4_M mathematical/scientific notation capability, including standalone expressions, paragraph interleaving, list-item/worked-step content and table-cell content  
 **Primary solution contracts:** SD-05 through SD-09  
-**Related architecture:** Parts 09, 10, 11, 12, 14–20, 20a and Canonical Document Contract v1
+**Related architecture:** Parts 09, 10, 11, 12, 14–20, 20a, 22 and Canonical Document Contract v1
 
 ---
 

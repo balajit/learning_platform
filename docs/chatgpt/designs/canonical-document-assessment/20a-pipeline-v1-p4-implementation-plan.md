@@ -495,7 +495,7 @@ Each stage below delivers one specialization. A stage is not complete when its d
 
 The former Stage 8 notation slot is retired. Its responsibilities and acceptance criteria are moved forward into **Stage 4_M** above. The detailed architecture remains in Part 12 and is operationalized by [24 — Stage 4_M mathematical/scientific notation design](24-pipeline-v1-p4-stage-4m-mathematical-scientific-notation-design.md).
 
-### Stage 9 — Page regions and page-local order specialization
+### Stage 8 — Page regions and page-local order specialization
 
 **Purpose:** Provide page-frame, region and spatial relationship context without replacing family ownership or claiming reading order from geometry alone.
 
