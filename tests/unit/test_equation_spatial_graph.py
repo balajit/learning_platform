@@ -328,3 +328,19 @@ def test_text_trace_characters_are_first_class_spatial_nodes() -> None:
     assert trace_nodes[0].sequence_number == 42
     assert trace_nodes[1].bbox is None
     assert trace_nodes[1].value == "y"
+    assert any(region.kind == "text_trace" for region in spatial_map.regions)
+
+
+def test_resolver_consumes_relation_tagged_spatial_edges() -> None:
+    page = _page()
+    glyphs = GeometryReconstructor().reconstruct("graph-input", page).glyphs
+    relation = _fraction((0,), (1,))
+    spatial_map = build_page_spatial_map(page, glyphs, (relation,))
+    assert any(edge.relation == "structural_candidate" for edge in spatial_map.candidate_edges)
+    assert resolve_layout_graph((relation,), spatial_map=spatial_map).selected_relation_indices == (0,)
+
+    disconnected_map = spatial_map.model_copy(update={"candidate_edges": ()})
+    disconnected = resolve_layout_graph((relation,), spatial_map=disconnected_map)
+    assert disconnected.selected_relation_indices == ()
+    assert disconnected.unresolved_relation_indices == (0,)
+    assert any("spatial-graph-ownership-disconnected" in item for item in disconnected.diagnostics)

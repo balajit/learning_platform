@@ -56,6 +56,7 @@ def build_page_spatial_map(
 ) -> PageSpatialMap:
     """Index all captured page observations and generate LOS/non-LOS candidates."""
     nodes: list[SpatialObservationNode] = []
+    trace_regions: list[RegionHypothesis] = []
     glyph_node_ids: list[str] = []
     glyphs_by_line: dict[tuple[int, int], list[int]] = defaultdict(list)
     glyphs_by_block: dict[int, list[int]] = defaultdict(list)
@@ -82,8 +83,6 @@ def build_page_spatial_map(
 
     drawing_node_ids: dict[int, str] = {}
     for drawing in page.drawings:
-        if drawing.bbox is None:
-            continue
         node_id = f"p{page.page_index}:d{drawing.index}"
         drawing_node_ids[drawing.index] = node_id
         nodes.append(
@@ -98,7 +97,7 @@ def build_page_spatial_map(
         )
 
     for block in page.blocks:
-        if block.image is None or block.image.bbox is None:
+        if block.image is None:
             continue
         nodes.append(
             SpatialObservationNode(
@@ -112,6 +111,58 @@ def build_page_spatial_map(
             )
         )
 
+    # Text traces are independent PDF observations, not aliases for RAWDICT glyphs.
+    for trace in page.text_traces:
+        trace_node_ids: list[str] = []
+        trace_boxes: list[tuple[float, float, float, float]] = []
+        if trace.characters:
+            for trace_character_index, character in enumerate(trace.characters):
+                trace_node_id = f"p{page.page_index}:t{trace.index}:c{trace_character_index}"
+                trace_node_ids.append(trace_node_id)
+                if character.bbox is not None:
+                    trace_boxes.append(character.bbox)
+                nodes.append(SpatialObservationNode(
+                    node_id=trace_node_id,
+                    kind="text_trace", page_index=page.page_index,
+                    bbox=character.bbox, value=character.value,
+                    source_index=trace.index, trace_character_index=trace_character_index,
+                    glyph_id=character.glyph_id, origin=character.origin,
+                    sequence_number=trace.sequence_number, writing_mode=trace.writing_mode,
+                    bidi_level=trace.bidi_level, direction=trace.direction,
+                ))
+        elif trace.text:
+            trace_node_id = f"p{page.page_index}:t{trace.index}"
+            trace_node_ids.append(trace_node_id)
+            nodes.append(SpatialObservationNode(
+                node_id=trace_node_id, kind="text_trace",
+                page_index=page.page_index, value=trace.text, source_index=trace.index,
+                sequence_number=trace.sequence_number, writing_mode=trace.writing_mode,
+                bidi_level=trace.bidi_level, direction=trace.direction,
+            ))
+        if trace_boxes:
+            trace_regions.append(RegionHypothesis(
+                region_id=f"p{page.page_index}:region:text-trace:{trace.index}",
+                kind="text_trace", bbox=_union_bbox(trace_boxes),
+                node_ids=tuple(trace_node_ids),
+                evidence=("single-pymupdf-text-trace-observation",),
+            ))
+
+    # Preserve RAWDICT characters lacking geometry in the source inventory.
+    for block in page.blocks:
+        for line in block.lines:
+            for span in line.spans:
+                for character in span.characters:
+                    if character.bbox is not None:
+                        continue
+                    nodes.append(SpatialObservationNode(
+                        node_id=(f"p{page.page_index}:graw:{block.index}:"
+                                 f"{line.index}:{span.index}:{character.index}"),
+                        kind="glyph", page_index=page.page_index, value=character.value,
+                        source_index=character.index, block_index=block.index,
+                        line_index=line.index, span_index=span.index,
+                        character_index=character.index, origin=character.origin,
+                    ))
+
     edges: list[SpatialCandidateEdge] = []
     edge_counter = 0
     for line_key, indices in sorted(glyphs_by_line.items()):
@@ -119,7 +170,7 @@ def build_page_spatial_map(
         for position, source_index in enumerate(ordered):
             source = glyphs[source_index]
             # Bounded forward look keeps candidate generation practical on dense pages.
-            for target_index in ordered[position + 1 : position + 9]:
+            for target_position, target_index in enumerate(ordered[position + 1 : position + 9], start=position + 1):
                 target = glyphs[target_index]
                 if target.bbox[0] < source.bbox[2]:
                     continue
@@ -127,7 +178,7 @@ def build_page_spatial_map(
                 corridor_bottom = min(source.bbox[3], target.bbox[3])
                 blockers = [
                     index
-                    for index in ordered[position + 1 : ordered.index(target_index)]
+                    for index in ordered[position + 1 : target_position]
                     if glyphs[index].bbox[0] < target.bbox[0]
                     and glyphs[index].bbox[2] > source.bbox[2]
                     and glyphs[index].bbox[1] < corridor_bottom
@@ -216,6 +267,8 @@ def build_page_spatial_map(
                     continue
                 if drawing_index in drawing_node_ids:
                     source_ids.append(drawing_node_ids[drawing_index])
+        if not source_ids and target_indices:
+            source_ids = [glyph_node_ids[target_indices[0]]]
         for source_id in source_ids:
             for target_index in target_indices:
                 target_id = glyph_node_ids[target_index]
@@ -237,7 +290,7 @@ def build_page_spatial_map(
                 )
                 edge_counter += 1
 
-    regions: list[RegionHypothesis] = []
+    regions: list[RegionHypothesis] = list(trace_regions)
     if nodes:
         regions.append(
             RegionHypothesis(
@@ -349,8 +402,6 @@ def _component_roles(relation: LayoutRelation) -> dict[int, str]:
             roles[index] = role
     for index in relation.anchor_glyph_indices:
         if index in roles:
-            # Script relations list their base both as anchor and as the
-            # explicit "base" operand. That is one component, not a conflict.
             if roles[index] == "base":
                 continue
             return {}
@@ -358,69 +409,114 @@ def _component_roles(relation: LayoutRelation) -> dict[int, str]:
     return roles
 
 
+def _can_nest(parent: LayoutRelation, child: LayoutRelation) -> bool:
+    """A child is nested only when all components belong to one parent operand."""
+    parent_roles, child_roles = _component_roles(parent), _component_roles(child)
+    if not parent_roles or not child_roles:
+        return False
+    child_components, parent_components = set(child_roles), set(parent_roles)
+    if not child_components < parent_components:
+        return False
+    return any(child_components.issubset(set(indices)) for _, indices in parent.operand_groups)
+
+
 def _conflicts(left: LayoutRelation, right: LayoutRelation) -> bool:
     left_roles, right_roles = _component_roles(left), _component_roles(right)
     if not left_roles or not right_roles:
         return True
+    if left.candidate_group_id and left.candidate_group_id == right.candidate_group_id:
+        return True
     left_components, right_components = set(left_roles), set(right_roles)
-    shared = left_components & right_components
-    if not shared:
+    if not (left_components & right_components):
         return False
-    # A strict containment relationship is compatible and represents nesting.
-    if left_components < right_components or right_components < left_components:
-        return False
+    if left_components < right_components:
+        return not _can_nest(right, left)
+    if right_components < left_components:
+        return not _can_nest(left, right)
     if left_components == right_components:
         return left.relation != right.relation or left_roles != right_roles
-    # Partial component overlap cannot be represented by a single ownership tree.
     return True
 
 
-def _maximum_compatible_sets(
+def _relation_signature(relation: LayoutRelation) -> tuple[object, ...]:
+    return relation.relation, tuple(sorted(_component_roles(relation).items()))
+
+
+def _maximum_weight_compatible_sets(
     indices: tuple[int, ...],
     conflicts: dict[int, set[int]],
+    weights: dict[int, float],
     *,
     result_limit: int = 64,
 ) -> tuple[tuple[tuple[int, ...], ...], bool]:
-    """Return every maximum independent set, bounded and deterministic."""
-    best_size = -1
+    """Return maximum-confidence compatible sets, bounded and deterministic."""
+    best_score = float("-inf")
     results: list[tuple[int, ...]] = []
     overflow = False
+    tolerance = 1e-9
+    suffix_weight = [0.0] * (len(indices) + 1)
+    for position in range(len(indices) - 1, -1, -1):
+        suffix_weight[position] = suffix_weight[position + 1] + max(0.0, weights[indices[position]])
 
-    def visit(position: int, chosen: list[int]) -> None:
-        nonlocal best_size, results, overflow
-        if len(chosen) + len(indices) - position < best_size:
+    def visit(position: int, chosen: list[int], score: float) -> None:
+        nonlocal best_score, results, overflow
+        if score + suffix_weight[position] < best_score - tolerance:
             return
         if position == len(indices):
             candidate = tuple(chosen)
-            if len(candidate) > best_size:
-                best_size, results, overflow = len(candidate), [candidate], False
-            elif len(candidate) == best_size:
-                if candidate not in results:
-                    if len(results) >= result_limit:
-                        overflow = True
-                    else:
-                        results.append(candidate)
+            if score > best_score + tolerance:
+                best_score, results, overflow = score, [candidate], False
+            elif abs(score - best_score) <= tolerance and candidate not in results:
+                if len(results) >= result_limit:
+                    overflow = True
+                else:
+                    results.append(candidate)
             return
         current = indices[position]
         if not any(current in conflicts[item] for item in chosen):
             chosen.append(current)
-            visit(position + 1, chosen)
+            visit(position + 1, chosen, score + weights[current])
             chosen.pop()
-        visit(position + 1, chosen)
+        visit(position + 1, chosen, score)
 
-    visit(0, [])
+    visit(0, [], 0.0)
     return tuple(sorted(results)), overflow
 
 
-def resolve_layout_graph(relations: tuple[LayoutRelation, ...]) -> GraphResolution:
-    """Resolve all relation candidates under global component-ownership constraints.
+def _relation_graph_connected(
+    relation_index: int, relation: LayoutRelation, spatial_map: PageSpatialMap
+) -> bool:
+    required = {f"p{spatial_map.page_index}:g{index}" for index in set(_component_roles(relation))}
+    if len(required) <= 1:
+        return True
+    adjacency: dict[str, set[str]] = defaultdict(set)
+    marker = f"layout-relation-index:{relation_index}"
+    for edge in spatial_map.candidate_edges:
+        if edge.relation == "structural_candidate" and marker in edge.evidence:
+            adjacency[edge.source_node_id].add(edge.target_node_id)
+            adjacency[edge.target_node_id].add(edge.source_node_id)
+    if not required.issubset(adjacency):
+        return False
+    reached: set[str] = set()
+    stack = [min(required)]
+    while stack:
+        current = stack.pop()
+        if current in reached:
+            continue
+        reached.add(current)
+        stack.extend(adjacency[current] - reached)
+    return required.issubset(reached)
 
-    A unique maximum compatible set is selected. Tied parses are retained as
-    alternatives and none of their conflicting candidates is silently chosen.
-    """
+
+def resolve_layout_graph(
+    relations: tuple[LayoutRelation, ...],
+    spatial_map: PageSpatialMap | None = None,
+) -> GraphResolution:
+    """Resolve by confidence under page-wide component ownership constraints."""
     valid: list[int] = []
     unresolved: set[int] = set()
     diagnostics: list[str] = []
+    duplicate_groups: list[tuple[int, ...]] = []
     for index, relation in enumerate(relations):
         roles = _component_roles(relation)
         required = {
@@ -435,24 +531,38 @@ def resolve_layout_graph(relations: tuple[LayoutRelation, ...]) -> GraphResoluti
         elif any(not group for role, group in relation.operand_groups if role in required):
             unresolved.add(index)
             diagnostics.append(f"relation-{index}:empty-required-operand")
+        elif spatial_map is not None and not _relation_graph_connected(index, relation, spatial_map):
+            unresolved.add(index)
+            diagnostics.append(f"relation-{index}:spatial-graph-ownership-disconnected")
         else:
             valid.append(index)
 
+    signatures: dict[tuple[object, ...], list[int]] = defaultdict(list)
+    for index in valid:
+        signatures[_relation_signature(relations[index])].append(index)
+    canonical: list[int] = []
+    for indices in signatures.values():
+        ordered = sorted(indices)
+        representative = max(ordered, key=lambda item: (relations[item].confidence, -item))
+        canonical.append(representative)
+        if len(ordered) > 1:
+            duplicate_groups.append(tuple(ordered))
+            diagnostics.append(f"duplicate-relations-{','.join(map(str, ordered))}:collapsed-to-{representative}")
+    valid = sorted(canonical)
+
     conflict_graph: dict[int, set[int]] = {index: set() for index in valid}
     for offset, left_index in enumerate(valid):
-        for right_index in valid[offset + 1 :]:
+        for right_index in valid[offset + 1:]:
             if _conflicts(relations[left_index], relations[right_index]):
                 conflict_graph[left_index].add(right_index)
                 conflict_graph[right_index].add(left_index)
 
-    # Connected components of the conflict graph can be resolved independently.
-    unseen = set(valid)
-    selected: set[int] = set()
-    alternatives: list[GraphAlternative] = []
+    unseen, selected = set(valid), set()
+    ambiguous_components: list[tuple[tuple[int, ...], ...]] = []
+    incomplete_ambiguity = False
     while unseen:
         seed = min(unseen)
-        stack = [seed]
-        component: set[int] = set()
+        stack, component = [seed], set()
         while stack:
             current = stack.pop()
             if current in component:
@@ -466,63 +576,65 @@ def resolve_layout_graph(relations: tuple[LayoutRelation, ...]) -> GraphResoluti
         ordered = tuple(sorted(component))
         if len(ordered) > 16:
             unresolved.update(ordered)
-            diagnostics.append(
-                f"conflict-component-{ordered[0]}:candidate-limit-exceeded-abstained"
-            )
+            diagnostics.append(f"conflict-component-{ordered[0]}:candidate-limit-exceeded-abstained")
+            incomplete_ambiguity = True
             continue
-        maximum_sets, overflow = _maximum_compatible_sets(ordered, conflict_graph)
+        weights = {index: relations[index].confidence for index in ordered}
+        maximum_sets, overflow = _maximum_weight_compatible_sets(ordered, conflict_graph, weights)
         if len(maximum_sets) == 1 and not overflow:
             selected.update(maximum_sets[0])
         else:
             unresolved.update(ordered)
             if overflow:
-                diagnostics.append(
-                    f"conflict-component-{ordered[0]}:alternative-limit-exceeded-abstained"
-                )
-            for alternative_index, candidate_set in enumerate(maximum_sets):
-                alternatives.append(
-                    GraphAlternative(
-                        alternative_id=f"alternative-{ordered[0]}-{alternative_index}",
-                        relation_indices=candidate_set,
-                        reason="multiple-maximum-compatible-global-parses",
-                    )
-                )
+                diagnostics.append(f"conflict-component-{ordered[0]}:alternative-limit-exceeded-abstained")
+                incomplete_ambiguity = True
+            else:
+                ambiguous_components.append(maximum_sets)
 
-    slt: list[SymbolLayoutNode] = []
-    component_sets = {
-        index: set(_component_roles(relations[index]))
-        for index in selected
-    }
+    alternatives: list[GraphAlternative] = []
+    alternatives_complete = not incomplete_ambiguity
+    if ambiguous_components and not incomplete_ambiguity:
+        total = 1
+        for component_sets in ambiguous_components:
+            total *= len(component_sets)
+        if total > 64:
+            alternatives_complete = False
+            diagnostics.append("global-alternative-limit-exceeded-abstained")
+        else:
+            from itertools import product
+            for alternative_index, choices in enumerate(product(*ambiguous_components)):
+                parse = set(selected)
+                for choice in choices:
+                    parse.update(choice)
+                alternatives.append(GraphAlternative(
+                    alternative_id=f"global-alternative-{alternative_index}",
+                    relation_indices=tuple(sorted(parse)),
+                    reason="complete-page-parse-across-independent-conflict-components",
+                ))
+
+    component_sets = {index: set(_component_roles(relations[index])) for index in selected}
     parent_for: dict[int, int] = {}
-    for child_index, child_components in component_sets.items():
-        possible_parents = [
-            parent_index
-            for parent_index, parent_components in component_sets.items()
-            if child_index != parent_index and child_components < parent_components
+    for child_index in component_sets:
+        parents = [
+            parent_index for parent_index in component_sets
+            if child_index != parent_index and _can_nest(relations[parent_index], relations[child_index])
         ]
-        if possible_parents:
-            parent_for[child_index] = min(
-                possible_parents, key=lambda index: (len(component_sets[index]), index)
-            )
+        if parents:
+            parent_for[child_index] = min(parents, key=lambda index: (len(component_sets[index]), index))
     children: dict[int, list[int]] = defaultdict(list)
     for child_index, parent_index in parent_for.items():
         children[parent_index].append(child_index)
-    for index in sorted(selected):
-        relation = relations[index]
-        slt.append(
-            SymbolLayoutNode(
-                node_id=f"slt-relation-{index}",
-                relation=relation.relation,
-                component_glyph_indices=tuple(sorted(component_sets[index])),
-                operand_groups=relation.operand_groups,
-                child_node_ids=tuple(
-                    f"slt-relation-{child}" for child in sorted(children[index])
-                ),
-            )
+    slt = [
+        SymbolLayoutNode(
+            node_id=f"slt-relation-{index}",
+            relation=relations[index].relation,
+            component_glyph_indices=tuple(sorted(component_sets[index])),
+            operand_groups=relations[index].operand_groups,
+            child_node_ids=tuple(f"slt-relation-{child}" for child in sorted(children[index])),
         )
-    roots = tuple(
-        f"slt-relation-{index}" for index in sorted(selected) if index not in parent_for
-    )
+        for index in sorted(selected)
+    ]
+    roots = tuple(f"slt-relation-{index}" for index in sorted(selected) if index not in parent_for)
     return GraphResolution(
         selected_relation_indices=tuple(sorted(selected)),
         alternatives=tuple(alternatives),
@@ -530,4 +642,6 @@ def resolve_layout_graph(relations: tuple[LayoutRelation, ...]) -> GraphResoluti
         slt_nodes=tuple(slt),
         slt_root_node_ids=roots,
         diagnostics=tuple(diagnostics),
+        duplicate_relation_groups=tuple(sorted(duplicate_groups)),
+        alternatives_complete=alternatives_complete,
     )
