@@ -1,0 +1,633 @@
+# 24 — Pipeline V1 P4 Stage 4_M: Mathematical and Scientific Notation Design
+
+**Status:** Detailed architecture and execution design — documentation only; implementation authorization is separate  
+**Decision date:** 2026-12-13  
+**Repository baseline:** `feat/dev_canonical_model_impl_p4`  
+**Scope:** P4 Stage 4_M mathematical/scientific notation capability, including standalone expressions, paragraph interleaving, list-item/worked-step content and table-cell content  
+**Primary solution contracts:** SD-05 through SD-09  
+**Related architecture:** Parts 09, 10, 11, 12, 14–20, 20a and Canonical Document Contract v1
+
+---
+
+## 1. Executive decision
+
+Mathematical and scientific notation is pulled forward as **P4 Stage 4_M**, immediately after the already sequenced text-flow, list and footnote stages and before **Stage 4_T textbook table certification**.
+
+This is a dependency change, not a cosmetic renumbering. Textbook table fidelity cannot be certified while formulae, scripts, operators, fractions, units, chemical notation and display equations inside table cells are not represented by the same qualified capability used elsewhere in the document.
+
+Stage 4_M must qualify one shared notation capability across four existing owner contexts:
+
+1. **Standalone notation:** an independent inline or display expression with its own source-backed identity and layout.
+2. **Paragraphs:** prose and inline/display notation interleaved without rewriting, detaching or reordering either.
+3. **Lists:** notation inside list-item content and worked-problem steps, preserving item ownership and step order.
+4. **Tables:** notation inside independently established table cells, preserving row/cell ownership and rich cell sequence.
+
+The same notation representation and grammar apply in all four contexts. Context adapters may differ; there must not be four independent math parsers.
+
+**Stage 4_M is a source-reconstruction capability, not a symbolic reasoning engine.** It records what the source presents, the evidence supporting its structure, the alternatives that remain, and the rendering projections that can be derived. It does not solve, simplify, balance, validate or silently correct mathematics or science.
+
+Stage 4_T may continue detector, boundary, topology and non-mathematical table work. It may not claim textbook mixed-content table certification until Stage 4_M has passed all four owner-context gates, including table-cell notation.
+
+This document consolidates the earlier Phase 4 architecture in Part 12, the focused solution designs SD-05–SD-09, the LaTeX vocabulary/solution bank, and the earlier domain-aware scientific-equation proposal. It operationalizes those designs for the current P1–P3/P4 repository state. Where historical documents assume a legacy model or legacy parser, the current V1 repository contracts and the decisions below take precedence.
+
+## 2. Current-state assessment
+
+### 2.1 Verified Pipeline V1 foundation
+
+The current branch provides the following relevant substrate:
+
+- P1 owns the PyMuPDF document/page capture session and sealed archive. The current capture path preserves unsorted RAWDICT text observations, typed text span observations and source addresses, page geometry/coordinate metadata, drawing observations, links, annotations, widgets, text trace and bbox-log evidence when available.
+- P2 builds the source observation index from the sealed archive and supports reverse resolution. Stage 4_M must consume these resolved observations; it must not reopen the PDF or create a second extraction pass.
+- P3 provides material claims, evidence, alternatives, dependency scope, abstention and review contracts.
+- The V1 mapper creates immutable baseline CanonicalDocument A. Specialists collectively build one B through the V1 mould/builder boundary. A is never mutated.
+- P4 table work has already established a real table topology/cell ownership path, but its textbook mixed-content and cell-level source adjudication gates remain open.
+- Stage 1 TextFlow, Stage 2 lists and Stage 3 footnotes have their own implementation/qualification records and are the intended preceding owners for paragraph, list-item and footnote boundaries.
+
+The current V1 canonical model is not yet a complete math model. In `src/learning_platform/models/v1/document.py`, `EquationPayload` currently carries optional `latex`, `mathml`, `plain_text`, a display flag and a label. That is useful as a lightweight projection but does not, by itself, represent source token identity, parse alternatives, script attachments, expression-internal geometry, mixed-content atom accounting, display-line groups or independent reconstruction/rendering outcomes.
+
+The canonical element hierarchy already includes paragraph, text segment, equation, list/list item, table/row/cell and graphic-related element kinds. The design should evolve this existing V1 hierarchy and its typed payload/relationship contracts; it must not create a second CanonicalDocument, a parallel sentence tree or a separate document envelope.
+
+### 2.2 Historical GPT design assumptions that require care
+
+The earlier 2026-11-30 scientific-equation proposal describes a legacy path and references legacy modules such as `markers.py`, `math_helper.py`, `math_reconstruction.py`, `emit.py` and the legacy `Equation` content model. It proposes building domain-aware profiles around an existing geometry-aware parser.
+
+That document remains useful for its domain scope, status separation, symbol-registry governance, chemistry/physics constraints, worked-problem representation, security and resource limits. It is **not evidence that those legacy modules are part of the V1 execution path**, and it does not authorize importing the legacy pipeline into V1. The V1 design must independently qualify its contracts against the current capture archive, P2 resolver and CanonicalDocument V1 model.
+
+The 2026-12-07 LaTeX symbol vocabulary and equation reconstruction solution bank is a research vocabulary and solution bank, not a fixed glyph set or a mandate to reproduce LaTeX commands. It correctly separates authoring commands, rendered glyphs/layout and mathematical/scientific roles. V1 observes rendered source evidence; it generally cannot recover the author's original TeX commands or macro definitions.
+
+### 2.3 Strengths and gaps
+
+**Strengths**
+- Source evidence, interpretation, verification and canonical projection already have separate architectural boundaries.
+- Capture is immutable and archive-backed; P2 identity and P3 evidence contracts are reusable.
+- Existing content ownership can represent equations inside paragraphs, list items and table cells.
+- The focused SD-05–SD-09 designs define acyclic specialist responsibilities and extensive adversarial behavior.
+- The existing table implementation provides a concrete target for cell-owner integration rather than requiring math to invent table topology.
+
+**Gaps**
+- No Stage 4_M production specialist or V1 typed notation contract is qualified.
+- The existing Equation payload is too shallow for source-faithful reconstruction.
+- The actual captured source modalities are not uniformly sufficient for every proposed notation capability; capture profile qualification must name what is available and what is missing.
+- The selected real-PDF corpus contains useful physics, chemistry, quantities and equation examples, but independent visual/cell-level adjudication is incomplete.
+- Rendering parity and source-render fallback behavior are not yet certified.
+- Generalized parser selection, grammar coverage, convention profiles and resource limits remain design/prototype decisions.
+
+## 3. Goals, non-goals and capability boundary
+
+### 3.1 Goals
+
+Stage 4_M must:
+
+- Recognize source-backed mathematical/scientific candidate regions without using a single regex or a language-model guess as proof.
+- Preserve original characters, glyph/source references, geometry, font/style facts, direction, reading order and drawing/image references.
+- Produce bounded lexical and syntactic alternatives using one compositional grammar.
+- Reconstruct supported scripts, fractions, radicals, delimiters, matrices/arrays, operator limits and vector accents only when source evidence supports their component relationships.
+- Distinguish inline notation from display placement without conflating placement with recognition.
+- Preserve multi-line equations, aligned derivations, equation systems and independent neighboring equations as distinct structures or explicit alternatives.
+- Interleave notation with prose, list content and table-cell content inside the already established owner.
+- Preserve equations and notation within physics/chemistry worked examples without inventing meaning, missing steps, coefficients, units or signs.
+- Emit typed, deterministic, source-addressed intermediate artifacts and canonical projections.
+- Account for every declared text/graphic terminal unit exactly once or explicitly record unresolved, unsupported, unavailable, excluded or failed outcomes.
+- Retain a faithful source-render/image fallback where structured reconstruction cannot be certified.
+
+### 3.2 Explicit non-goals
+
+- Equation solving, symbolic simplification, proof checking, algebraic equivalence or mathematical correctness.
+- Dimensional analysis, unit conversion, physical-law validation or inference of what a variable means.
+- Chemical balancing, reaction-mechanism inference, molecular property validation or chemistry correctness.
+- OCR/vision reconstruction of image-only formulas, scanned equations or unknown glyphs.
+- Chemical skeletal/bond-line structure interpretation; these remain Phase 3 graphic content.
+- General font engine implementation; targeted font/glyph investigation is owned by the relevant source/glyph capability.
+- Cross-page equation continuation, cross-page systems or document-wide equation-reference resolution; PD-19/P5 owns these.
+- Rebuilding page/column layout; consume established page/region/reading-order context.
+- Replacing table topology, list hierarchy, paragraph composition or source inventory.
+- Generating instructional explanations or transforming source content into a pedagogical solution.
+
+### 3.3 Domain meaning is deliberately constrained
+
+**Mathematics:** recognize configured notation syntax and its source-supported structure. Do not claim theorem validity or evaluate the expression.
+
+**Physics:** recognize configured patterns involving quantities, units, vectors, derivatives, integrals, operators, relations and uncertainty notation. A pattern such as `F=ma` may be a mathematical relation and a physics-style pattern; its physical meaning is not proven by those characters alone.
+
+**Chemistry:** recognize case-sensitive element-symbol candidates, formula groups, atom-count scripts, charges/isotopes, coefficients, species separators, reaction arrows, phases and supported arrow conditions. Ordinary words that resemble element symbols remain ambiguous without sufficient source structure.
+
+**Scientific graphics:** retain paths, arrows, diagrams and image-backed marks as graphic observations. A nearby formula must not synthesize text or molecular connectivity from strokes.
+
+## 4. Architectural principles and ownership
+
+The governing model is:
+
+1. **Capture facts:** immutable source observations from P1.
+2. **Inventory:** P2 stable source identities, reverse resolution and profile-relative coverage.
+3. **Claims:** P3 material decisions, alternatives, evidence and abstention.
+4. **Neutral evidence:** position, baseline, geometry, drawing and paint facts without mathematical-role labels.
+5. **Notation interpretation:** lexical identity, grammar productions, parse alternatives and supported expression structure.
+6. **Owner composition:** exact inline sequence inside paragraph/list-item/table-cell owners and separate display layout.
+7. **Canonical projection:** typed V1 content/relationships into B.
+8. **Reconciliation/certification:** source-atom accounting, lineage, capability profile and corpus evidence.
+
+No stage may silently perform another stage's responsibility because a preferred input is missing. Missing evidence reduces the supported outcome; it does not authorize guessing.
+
+### 4.1 Single source mould and no PDF reopening
+
+P1's sealed archive is the sole source evidence authority. Stage 4_M resolves source observations through P2 and may use deterministic test adapters that construct the same input contract. It must not call PyMuPDF, reopen the source PDF or derive a second source identity stream.
+
+### 4.2 One canonical document A/B boundary
+
+A remains immutable. Stage 4_M emits typed intermediate artifacts and contributes to the one B document. It must not create a second CanonicalDocument or a mutable shadow document tree. Every canonical transformation preserves the established origin/composite identity and complete split/merge ancestry rules in Canonical Document Contract v1.
+
+### 4.3 Acyclic dependency graph
+
+```text
+P1 sealed source observations + P2 source index + PD-00/page context
+                 |                              |
+                 v                              v
+       SD-06 neutral script evidence    SD-07 Phase 1 neutral geometry
+                 \                              /
+                  \                            /
+                   v                          v
+                   SD-05 lexical/notation recognition
+                               |
+                               v
+                   SD-07 Phase 2 candidate-bound structures
+                               |
+                    +----------+-----------+
+                    |                      |
+                    v                      v
+              SD-08 inline mix         SD-09 display layout
+                    |                      |
+                    +----------+-----------+
+                               |
+                    owner-specific composition
+                paragraph / list item / table cell
+                               |
+                    CanonicalDocument B builder
+                               |
+                  source reconciliation/certify
+```
+
+Rules:
+- SD-06 does not depend on SD-05 to identify raised/lowered position or neutral base candidates.
+- SD-07 Phase 1 emits measured neutral geometry only. It may inform SD-05.
+- SD-05 emits candidate regions and parse alternatives.
+- SD-07 Phase 2 consumes SD-05 candidates and neutral geometry; it must not feed its output back into the same SD-05 recognition pass.
+- SD-08 preserves inline source sequence within an existing logical owner; it does not parse expressions or invent paragraph/list/cell boundaries.
+- SD-09 handles display placement, line grouping, alignment and labels; it does not upgrade a recognition outcome.
+- Table/list/paragraph owners are inputs. Mathematical notation must not create or reclassify those owners.
+
+## 5. Specialist responsibilities and processing order
+
+### 5.1 P1/P2 source qualification
+
+Required observations for each declared capability:
+- RAWDICT character records with original text, origin/bbox and their parent block/line/span addresses.
+- Dict/span/line style, font, size, flags, direction and writing-mode context.
+- Exact capture options, clipping/page coordinate context and source ordering.
+- Text trace and bbox-log sequence evidence where captured and required.
+- Drawing primitives and relevant paint/clip/group context where captured and required.
+- Image observations when notation is image-backed; preserve image identity without claiming OCR.
+- Existing paragraph/list/table owner source references and page/column boundaries.
+
+The current P1 path has RAWDICT, span, drawing, text-trace and bbox-log evidence, but the Stage 4_M qualification must verify the exact profile/version and facet outcome for each fixture. Text trace is not one-to-one with RAWDICT and must never be joined by array index. Default drawing capture may not expose all extended clipping/group information. If a capability depends on evidence not archived, request a narrow, versioned P1 extension before implementation; never reopen the PDF from P4.
+
+### 5.2 SD-06 — neutral script position and attachment
+
+For each candidate line/run:
+- Establish a local writing-direction basis from line direction/wmode.
+- Project character origins and bboxes into along-line and normal axes.
+- Establish local baseline clusters using ordinary-sized neighboring text.
+- Preserve native TextPage superscript span flags exactly; do not claim a native subscript flag where none is provided.
+- Record measured raised/lowered/baseline/unresolved position, normalized displacement/size, source order and geometry.
+- Identify plausible base atom/group candidates within the same owner and source boundary.
+- Attach only when a deterministic, versioned rule profile leaves one supported candidate; otherwise retain alternatives/unattached status.
+
+Position, attachment and semantic role are separate. Raised text may be an exponent, footnote, ordinal, charge or isotope; lowered text may be an index or chemical atom count. SD-06 does not choose among these meanings.
+
+### 5.3 SD-07 Phase 1 — neutral expression geometry
+
+Build a bounded evidence graph from text atoms, script runs, drawing primitives and image components. Nodes preserve source identity, modality, raw content, geometry, direction, style, paint sequence and status. Edges may describe measured relations such as above/below, overlaps, aligned, contains, enclosed-by, adjacent-to and possible-base-of.
+
+Candidate-agnostic primitive labels may describe a stroke, curve, enclosure or arrow-like path. They must not claim fraction bar, radical, vector accent, matrix delimiter or chemical bond at this phase.
+
+### 5.4 SD-05 — compositional notation recognition
+
+Tokenize from source observations while preserving original source atoms and lexical alternatives. Do not split arbitrary alphabetic strings into variables or element symbols. Use one bounded, recursive grammar with versioned:
+- lexical vocabulary and symbol aliases;
+- identifier and unit conventions;
+- notation-family productions;
+- precedence/associativity conventions;
+- parser implementation/version;
+- alternative/depth/token/time/memory limits.
+
+Notation families are composable productions, not sequential classifiers: arithmetic/algebra, functions/trigonometry, calculus, sums/products/limits, vectors/vector calculus, matrices/systems, quantities/units, physics-style patterns, chemical formulae/reactions, sets/logic and configured engineering/statistics notation.
+
+The parser must retain competing valid parses and use a packed representation when shared substructure is appropriate. A parser implementation (Earley-style, GLR-style or another bounded generalized approach) is not selected by this design; a prototype must compare ambiguity preservation, determinism, complexity and resource behavior before that decision is recorded.
+
+Recognition outcomes must distinguish at least:
+- explicitly identified by a traceable framework/source marker;
+- structurally recognized by supported grammar and required evidence;
+- pattern-only;
+- partially recognized;
+- ambiguous;
+- unsupported;
+- insufficient evidence;
+- resource-limit exceeded.
+
+A missing grammar match is not proof that a region is prose. Unknown symbols remain represented and unresolved.
+
+### 5.5 SD-07 Phase 2 — candidate-bound structure
+
+Apply bounded detectors only after candidate regions exist:
+- fractions: bar/separator plus supported numerator and denominator components;
+- radicals: radical glyph/path plus supported radicand scope;
+- delimiters: paired/nested/unmatched grouping;
+- matrices/arrays: delimiters or sufficiently strong repeated row/column evidence, without inventing empty cells;
+- large operators: operator identity and upper/lower limit attachment;
+- vector accents: accent relation versus directional/reaction/implication arrow;
+- other supported compound constructs only where source component evidence is explicit.
+
+Preserve accepted, rejected and unresolved alternatives, exact component references and geometry. Table rules, underlines, diagram arrows, clipped strokes and ordinary prose are mandatory negative controls.
+
+### 5.6 SD-08 — inline interleaving
+
+The interleaving unit is the existing logical owner, not a visual line. Within an owner, walk the established source sequence once:
+- emit prose/source atoms unchanged;
+- replace only the exact consumed interval with a notation reference;
+- keep punctuation and whitespace ownership explicit;
+- keep units with quantities;
+- preserve non-contiguous graphical/script components as linked source references;
+- preserve unresolved candidate intervals as unresolved segments;
+- never cross paragraph, list-item, cell, column, caption or other hard owner boundaries.
+
+The same interleaving contract is reused for paragraph, list-item and table-cell owners. It is not a new sentence tree and not a new generic recursive content framework.
+
+### 5.7 SD-09 — display layout
+
+Detect display placement independently of parse success. Use multiple signals such as a supported notation candidate, paragraph-level spacing, separate region membership, alignment, vertically arranged structures and same-band label evidence. Centering, whitespace or an equals sign alone is insufficient.
+
+Keep individual line records before grouping. Distinguish:
+- one expression continued across lines;
+- a derivation sequence of separate expressions;
+- an explicitly grouped equation system;
+- independent neighboring display expressions;
+- explanatory prose, labels, units and annotations.
+
+Equation labels remain separate source elements linked by evidence. Cross-page joining is a P5/PD-19 responsibility; emit local endpoints and unresolved handoffs only.
+
+## 6. Canonical V1 target contract
+
+### 6.1 Design recommendation
+
+Extend the current V1 typed content/evidence contracts with a source-addressed notation interpretation artifact and typed relationships. Keep the document-level notation element in the existing canonical hierarchy. Do not encode the entire expression solely as a LaTeX string or an opaque metadata dictionary.
+
+The expression graph is an interpretation artifact referenced by the canonical notation element. It is not a second document tree and does not replace source observations. The canonical node may expose convenient plain-text/LaTeX/MathML projections, but each is derived, versioned and subordinate to source evidence.
+
+### 6.2 Required contract concepts
+
+Exact class names and field schemas are Stage 4_M.0 design decisions. The contract must be capable of representing:
+
+**Notation candidate / region**
+- stable interpretation ID and owning element/owner reference;
+- ordered source atom/token references;
+- original extracted text/glyph references;
+- lexical alternatives and tokenization boundaries;
+- notation-family pattern labels (not semantic claims);
+- recognition outcome and diagnostics;
+- grammar, vocabulary, convention-profile and parser versions;
+- unresolved/unsupported atoms and reasons.
+
+**Expression graph**
+- typed token, identifier, number, symbol, unary/binary/n-ary operator, relation, group, function application, quantity/unit, array/matrix and supported compound nodes;
+- explicit parent/operand/child relations and source-order sequence;
+- source references and measured geometry for each node/component;
+- alternative graph roots or packed parse alternatives;
+- accepted/rejected/unresolved relation decisions and evidence;
+- deterministic IDs and complete transformation lineage.
+
+**Script evidence**
+- native typography flag and producer provenance;
+- measured position and local baseline group;
+- candidate base atom/group references;
+- attachment disposition and alternatives;
+- notation role assigned only by a supported grammar production.
+
+**Geometric structure**
+- neutral primitive and relation observations;
+- candidate-bound structure type, component membership, measured geometry and coordinate frame;
+- rule-profile/detector version;
+- accepted and rejected alternatives.
+
+**Mixed-content sequence**
+- ordered text/notation/graphic segments inside the existing paragraph/list-item/cell owner;
+- exact source atom membership and punctuation/whitespace ownership;
+- unresolved interval alternatives;
+- no duplicate source text payload.
+
+**Display layout**
+- display candidate/placement outcome separate from recognition outcome;
+- ordered line refs, owner/column refs, geometry and alignment anchors;
+- label source refs and association disposition;
+- continuation/derivation/system relationships;
+- page-local handoff reference for PD-19.
+
+**Rendering projection**
+- renderer name/version/configuration;
+- derived LaTeX and optional MathML;
+- render status and diagnostics;
+- source comparison result/profile;
+- source-render fallback reference/status.
+A successful render never upgrades recognition or reconstruction status.
+
+**Reconciliation**
+- each declared source atom is represented once or explicitly unresolved/unassigned/excluded with reason;
+- every expression/structure/layout relation points to source evidence and producer/version;
+- explicit capture, recognition, structure, interleaving, display, render and reconciliation outcomes;
+- capability/profile-relative coverage.
+
+### 6.3 Do not over-model semantics
+
+The canonical notation model should preserve notation syntax, not introduce semantic physics/chemistry ontology prematurely. For example:
+- A vector accent is a notation relation, not proof that the symbol denotes velocity.
+- A quantity/unit pair is a syntactic relation, not dimensional validation.
+- A formula's element-symbol candidates and subscripts do not establish chemical identity or molecular properties.
+- A reaction's participants and arrow are source-backed notation, not a balanced reaction or mechanism.
+- A worked example may be represented as an ordered source-backed sequence of prompt, prose, equation/substitution/result steps only where the enclosing source structure establishes those relationships. Do not invent a solution graph from nearby equations.
+
+### 6.4 Canonical ownership by context
+
+| Owner context | Owner authority | Stage 4_M behavior |
+|---|---|---|
+| Standalone | Existing page/region or standalone equation owner | Emit one or more notation elements/layout records with source identity and independent placement outcome. |
+| Paragraph | Stage 1 TextFlow paragraph | Insert notation segments into the paragraph's existing ordered mixed-content sequence; do not create a second paragraph. |
+| List item | Stage 2 LIST_ITEM | Insert notation segments within the list item's established content order; preserve marker/item identity and nested-list ownership. |
+| Table cell | Stage 4_T accepted cell slot/owner contract | Insert notation within the cell's rich content sequence; never cross rows/cells or hoist a cell formula to page level. |
+
+The same expression graph and notation profile are used in each context. Only the owner adapter and boundary validation differ.
+
+## 7. Stage 4_M delivery plan
+
+### Stage 4_M.0 — Contract and capability inventory
+
+- Inspect the exact current V1 model, source archive, P2 resolver, P3 claim contracts, B builder and serialization boundary.
+- Define source atom/token identity without inventing SourceAddress members for collection-only evidence.
+- Define typed candidate, parse, script, geometry, mixed-content, display and rendering outcomes.
+- Define deterministic IDs, alternative representation, grammar/profile versioning and resource bounds.
+- Decide the canonical expression graph/reference model and its serialization.
+- Inventory the exact consumer/presentation contract; do not introduce API/persistence changes in this design phase.
+
+**Exit:** approved typed contract and source-to-canonical accounting design; all four owner contexts can be represented without duplicate document trees or opaque metadata.
+
+### Stage 4_M.1 — Source and neutral evidence qualification
+
+- Qualify P1 RAWDICT, span flags, direction/wmode, font/style, drawing, text trace and paint evidence on selected PDFs.
+- Implement/qualify SD-06 baseline/script-position and candidate base attachment.
+- Implement/qualify SD-07 Phase 1 neutral geometry inventory.
+- Include horizontal, rotated, vertical, mixed-font, multi-column, bidirectional and missing-evidence cases.
+- Preserve capture profile and producer versions.
+
+**Exit:** position and geometry are reproducible neutral facts; no exponent, fraction, radical or semantic role is asserted in this slice.
+
+### Stage 4_M.2 — Bounded notation recognition
+
+- Prototype generalized parsing alternatives and packed-forest representation.
+- Define initial versioned symbol/token vocabulary, identifier conventions and precedence profiles.
+- Add core arithmetic/algebra, relations, functions, calculus, quantities/units, vector and matrix syntax, plus bounded chemistry formula/reaction productions.
+- Preserve unknown symbols, lexical alternatives, ambiguity and explicit resource-limit outcomes.
+- Add source-atom/token accounting and deterministic replay.
+
+**Exit:** same source/profile produces deterministic bounded parse candidates with exact provenance and no semantic correctness claims.
+
+### Stage 4_M.3 — Candidate-bound expression geometry
+
+- Implement the qualified SD-07 Phase 2 detectors in dependency order.
+- Add fractions, radicals, delimiters, arrays/matrices, operator limits and vector accents according to reviewed corpus support.
+- Preserve geometry, component membership, conflicts and alternatives.
+- Add table-rule, underline, paragraph-rule, diagram-arrow, clipping and ordinary-text controls.
+
+**Exit:** every accepted geometric structure has source-backed components; ambiguous or unsupported structures remain unresolved.
+
+### Stage 4_M.4 — Paragraph and list composition
+
+- Integrate the same notation representation into Stage 1 paragraph owners and Stage 2 list-item owners.
+- Preserve prose/notation/graphic sequence, punctuation, whitespace and source order.
+- Keep worked-problem prompt, explanatory prose, equation and result as separate ordered items where the source establishes them.
+- Do not reclassify list markers or equations as list items.
+- Test wrapped inline expressions, multi-line paragraphs, nested lists and equations within list steps.
+
+**Exit:** standalone, paragraph and list-item notation pass exact source-atom accounting and serialization/reload.
+
+### Stage 4_M.5 — Table-cell composition
+
+- Consume independently accepted Stage 4_T cell-owner boundaries and exact source-to-cell mapping fixtures.
+- Reuse the same grammar, expression graph, script/geometry and interleaving implementation.
+- Preserve formulae, units, multi-line expressions, chemical species and mixed prose inside cells.
+- Prohibit cross-cell/row/table grouping unless a separate explicit relationship with evidence exists.
+- Exercise merged cells and discontiguous table components without confusing originating slot identity and visible cell ownership.
+
+**Exit:** notation in cells is source-accounted and round-trips while preserving cell ownership. This exit does not itself certify all table topology or textbook table behavior.
+
+### Stage 4_M.6 — Display layout, rendering and corpus certification
+
+- Qualify SD-09 display placement, line grouping, alignment, labels and local derivation/system relationships.
+- Validate derived LaTeX/MathML and student-facing rendering against source renderings.
+- Retain source-render fallback for unsupported, image-only, unknown-glyph or structurally unresolved content.
+- Run archive/reload, B graph validation, P3 evidence checks, reconciliation and deterministic replay.
+- Certify a named grammar/profile and capability matrix across standalone, paragraph, list and table-cell contexts.
+
+**Exit:** Stage 4_M certification names exact supported notation families, owners, corpus, renderer and known unsupported limits. No broad claim of universal math support.
+
+## 8. Stage 4_T table certification dependency
+
+This dependency is intentional and one-way at the certification boundary:
+
+- Stage 4_T detector, boundary, topology, empty/merged-slot, discontiguous-region and non-math content engineering may continue while Stage 4_M is in progress.
+- Stage 4_M may qualify table-cell notation against independently adjudicated cell-owner fixtures and the stable cell contract already being built. This does not require Stage 4_T to be fully certified.
+- Stage 4_T may not certify textbook mixed-content fidelity until Stage 4_M has passed standalone, paragraph, list-item and table-cell qualification.
+- The textbook table acceptance corpus must include math-bearing cells, not just synthetic 2×2 text grids.
+- If Stage 4_M fails in one owner context, the affected Stage 4_T textbook capability is blocked or explicitly profile-excluded; it must not be reported as complete by counting non-math cells.
+
+This avoids a circular dependency: table topology supplies cell ownership; math reconstruction supplies notation content within that owner; final textbook table certification depends on both.
+
+## 9. Testing and corpus qualification
+
+### 9.1 Evidence hierarchy
+
+1. Independently adjudicated source PDFs with exact atom/token/owner expectations.
+2. Adversarial real PDFs with expected ambiguous/unsupported outcomes.
+3. Controlled synthetic PDFs for isolated geometric cases.
+4. Deterministic archive fixtures for failure injection, resolver behavior and reload.
+5. Renderer comparison fixtures tied to source page/crop and declared renderer version.
+
+Natural-language descriptions are useful review aids but are not golden cell geometry or notation truth. Expected outputs require visual adjudication against the original PDF.
+
+### 9.2 Notation-family coverage
+
+Pair every positive with negative/ambiguous cases. Initial coverage must include:
+- arithmetic, algebra, equality/inequality and relation chains;
+- identifiers, Greek symbols, named functions and capitalization ambiguity;
+- fractions, nested fractions, radicals and delimiter scope;
+- subscripts, superscripts, accents, primes and multi-character bases;
+- derivatives, integrals, limits, sums/products and multi-line operators;
+- vectors, dot/cross products, gradient/divergence/curl patterns;
+- matrices, determinants, arrays and systems;
+- quantity/unit pairs, powers, uncertainty and significant notation;
+- chemical formulae, atom counts, charges, isotopes, phases, coefficients, reaction arrows and conditions;
+- unsupported/custom glyphs, image-only formulae, clipped/covered marks and malformed expressions.
+
+### 9.3 Owner-context matrix
+
+| Context | Positive cases | Negative/adversarial cases |
+|---|---|---|
+| Standalone | inline formula, display equation, matrix, derivation, chemical reaction | centered heading, short variable, caption, image-only equation |
+| Paragraph | inline fraction/script/unit, wrapped formula, prose before/after equation | italic variables in prose, punctuation ownership, formula-like words |
+| List item | equation within numbered step, nested-list formula, worked example sequence | equation numbers confused with list markers, numbered prose, nested list boundary |
+| Table cell | quantity/unit, formula, fraction, chemical species, multi-line cell expression | adjacent cell leakage, table rule as fraction bar, header superscript/footnote, merged-slot confusion |
+
+### 9.4 Geometry and layout adversarial cases
+
+- RAWDICT/text-trace cardinality/order differences; no index joins.
+- Native superscript flag on footnote, ordinal or citation.
+- Geometric subscript without native flag.
+- Rotated/vertical/right-to-left/bidirectional text.
+- Mixed font size/style and baseline groups.
+- Fraction bar versus table rule, underline, minus sign or clipped stroke.
+- Radical versus check mark or clipped overbar.
+- Matrix versus prose columns or table.
+- Vector accent versus implication/reaction/diagram arrow.
+- Independent nearby equations versus one continued expression.
+- Aligned derivation versus equation system.
+- Equation label versus operand, footnote, citation or section number.
+- Page-end display candidate requiring P5 handoff.
+- Image-only/custom glyph notation retained unresolved.
+
+### 9.5 Source-accounting assertions
+
+Tests must assert:
+- every declared token/source atom has exactly one terminal disposition;
+- no source atom is silently dropped or multiply consumed;
+- every split has deterministic child IDs and exact source ranges/lineage;
+- every merge retains all parent identities and dispositions;
+- unresolved/unsupported/failed/limit-exceeded outcomes retain source refs;
+- every parse/structure/layout relation has evidence and producer/version;
+- all graph references resolve and no illegal cycles exist;
+- identical archive/profile inputs produce deterministic outputs;
+- A is unchanged and B survives serialization/reload;
+- owner boundaries remain intact in all four contexts.
+
+### 9.6 Certification metrics
+
+Report by notation family and owner context:
+- structurally recognized coverage;
+- precision/false-positive examples;
+- ambiguous and partial rates;
+- unsupported/unavailable rates;
+- script false-attachment rate;
+- geometric structure acceptance/rejection rate;
+- source-atom reconciliation completeness;
+- inline/display grouping fidelity;
+- renderer/source comparison and fallback rate;
+- resource-limit incidence and execution cost.
+
+Aggregate accuracy alone is insufficient. A capability may be certified only for the explicit profile and corpus it passed.
+
+## 10. Rendering, security and operational constraints
+
+### 10.1 Rendering is a derived projection
+
+LaTeX is a useful notation vocabulary and output format, not the source truth. The original PDF generally does not expose author commands/macros. Preserve the original glyph/text and geometry separately from any normalized LaTeX/MathML serialization.
+
+A renderer success proves only that the derived string can be rendered under the recorded renderer/configuration. It does not prove correct source recognition, mathematical validity or visual fidelity. Rendering acceptance compares source crop, structured projection and fallback behavior.
+
+### 10.2 Safe renderer contract
+
+- Use a bounded, allowlisted rendering vocabulary and explicit renderer version/configuration.
+- Do not execute arbitrary author-provided TeX macros or shell-based TeX compilation in the extraction path.
+- Sanitize or reject unsupported commands as derived projection failures while retaining source content.
+- Bound input length, nesting, node count, matrix dimensions and render time/memory.
+- Treat renderer failure as a rendering outcome, not a reconstruction failure if source-backed structure remains valid.
+- Do not persist generated output as source evidence.
+
+### 10.3 Determinism and limits
+
+Version and record token/atom caps, expression depth, node count, alternative count, production expansion, matrix dimensions, renderer input size and execution budgets. Reaching a bound must produce an explicit partial/limit-exceeded result and preserve all remaining source atoms. Never silently truncate parse alternatives and claim completion.
+
+## 11. Risks, alternatives and trade-offs
+
+| Risk/alternative | Assessment and decision |
+|---|---|
+| One LaTeX string as canonical truth | Rejected: loses source identity, ambiguity, geometry, owner sequence and alternatives. Keep LaTeX as a derived projection. |
+| Independent math/physics/chemistry parsers | Rejected: shared notation composes across domains and independent tokenizers conflict. Use one compositional grammar with versioned profiles. |
+| LLM completion of missing symbols | Rejected for source reconstruction: plausibility is not source evidence. Keep unknown/unresolved glyphs. |
+| Native superscript flag means exponent | Rejected: typography is not semantic role. Preserve separate position, attachment and notation role. |
+| Proximity means fraction/ownership | Rejected: geometry must meet detector-specific evidence requirements and preserve alternatives. |
+| Centered text means display equation | Rejected: use multiple independent layout signals and keep placement separate from recognition. |
+| Build a new sentence/table content tree | Rejected: reuse the existing canonical hierarchy and bounded owner sequence. |
+| Finish all tables before math | Rejected for textbook certification: cell notation would remain an unqualified fidelity gap. Continue topology engineering, but gate final textbook certification on Stage 4_M. |
+| Require complete table certification before any cell math test | Rejected: creates a circular dependency. Qualify math-in-cell against stable, independently adjudicated cell-owner fixtures. |
+| Import legacy math parser wholesale | Rejected: legacy code path is not V1 authority; re-evaluate useful algorithms against V1 source and typed contracts. |
+
+## 12. Migration, compatibility and rollout
+
+Pipeline V1 is in development and has no production V1 persisted outputs requiring compatibility shims. Apply the clean-design rule:
+- evolve the current V1 model directly;
+- update producers, consumers, tests and fixtures coherently;
+- remove superseded development-only shapes rather than adding parallel serializers/adapters;
+- do not create database migrations or legacy-pipeline dependencies for this work;
+- keep the legacy `pipeline/document/` untouched.
+
+No persistence, API, Book, StudyPlan or downstream learning-intelligence integration is authorized by this design. Those are later decisions after canonical qualification.
+
+## 13. Open decisions before implementation
+
+1. Exact typed contract and expression graph/alternative representation.
+2. Generalized parser choice and packed-forest strategy.
+3. Initial grammar production inventory and identifier/unit/element-symbol convention profiles.
+4. Precedence/associativity conventions and versioning.
+5. Source atom/token identity and deterministic derived-ID scheme within the existing lineage contract.
+6. Exact P1 profile facets/options required for the selected first corpus.
+7. Geometry detector order, calibrated thresholds and source fixtures.
+8. Renderer and fallback contract, including safe allowlist.
+9. Real-PDF corpus and independent adjudication ownership.
+10. Capability thresholds and certification evidence by notation family and owner context.
+
+These decisions require prototype evidence and a separate implementation plan. This document does not silently resolve them.
+
+## 14. Prioritized implementation recommendation
+
+1. Approve Stage 4_M.0 contract inventory and current V1 model design before writing parser code.
+2. Qualify P1/P2 source evidence against real math-bearing PDFs and identify only the missing capture facets.
+3. Implement neutral script/geometry evidence before semantic grammar.
+4. Prototype and select a bounded generalized parser; establish source-token accounting before broad grammar expansion.
+5. Qualify standalone notation and paragraph/list composition.
+6. Qualify notation inside table cells using stable cell-owner fixtures.
+7. Complete display layout, rendering comparison, archive/reload and capability-specific certification.
+8. Reopen Stage 4_T textbook table certification only after the Stage 4_M four-context gate passes.
+
+## 15. Reviewed source documents
+
+### Focused mathematical/scientific solution designs
+- `docs/chatgpt/ideas/solutions/sd-05-mathematical-content-recognition.md` — compositional grammar, lexical alternatives, parse outcomes, bounded execution, candidate boundaries and source-atom accounting.
+- `docs/chatgpt/ideas/solutions/sd-06-subscript-and-superscript-reconstruction.md` — local writing-direction basis, native superscript provenance, baseline groups, neutral position and base attachment.
+- `docs/chatgpt/ideas/solutions/sd-07-mathematical-expression-structure.md` — two-phase neutral geometry/candidate-bound structure, detector dependencies and drawing/paint limitations.
+- `docs/chatgpt/ideas/solutions/sd-08-inline-mathematics-and-prose-interleaving.md` — exact source sequence, logical-owner boundaries, punctuation/whitespace and non-contiguous components.
+- `docs/chatgpt/ideas/solutions/sd-09-display-mathematics-and-equation-layout.md` — display placement, line grouping, alignment, labels, derivation/system distinction and P5 handoff.
+- `docs/chatgpt/ideas/solutions/latex-symbol-vocabulary-and-equation-reconstruction-solution-bank-20261207.md` — symbol/construct vocabulary, LaTeX ecosystem limitations, solution bank, domain profiles, ambiguity and adversarial corpus.
+
+### Earlier GPT designs and architecture
+- `docs/chatgpt/designs/scientific-equation-handling-design-20261130.md` — domain-aware physics/chemistry and worked-problem goals, status separation, registry, security and rollout phases; legacy-path assumptions are not adopted as V1 implementation facts.
+- `docs/chatgpt/designs/canonical-document-assessment/12-pipeline-v1-phase-4-mathematical-scientific-notation.md` — prior comprehensive Phase 4 architecture and vertical slices; remains the phase-level technical reference.
+- `docs/chatgpt/designs/canonical-document-assessment/20-pipeline-v1-p4-specialist-vertical-slices.md` and `20a-pipeline-v1-p4-implementation-plan.md` — P4 family sequencing, owner contracts and acceptance.
+- `docs/chatgpt/designs/canonical-document-assessment/10-pipeline-v1-phase-2-table-reconstruction.md` — table topology and cell ownership boundary.
+- `docs/chatgpt/designs/canonical-document-assessment/11-pipeline-v1-phase-3-figure-image-graphic-reconstruction.md` — image/vector evidence boundary.
+- `docs/chatgpt/designs/canonical-document-assessment/14-pipeline-v1-phase-6-ambiguity-fidelity-and-completeness.md` — ambiguity, provenance and completeness rules.
+- `docs/chatgpt/designs/canonical-document-contract-v1.md` — CanonicalDocument A/B, identity, transformation lineage and clean-design rules.
+
+### Current repository contracts inspected
+- `src/learning_platform/models/v1/document.py` — current typed element hierarchy and the deliberately shallow EquationPayload baseline.
+- P1 capture contracts, PyMuPDF page capture/profile and archive modules.
+- P2 source observation index and reverse-resolution contracts.
+- P3 claim/evidence/alternative contracts.
+- P4 table specialist contracts, reconstruction and composer.
+- Stage 1 TextFlow, Stage 2 list and Stage 3 footnote planning/qualification records.
+
+**Status:** This document is design only. No mathematical production code, canonical model changes, tests, persistence/API changes, migrations, runtime configuration or legacy pipeline modifications are made by this document.
