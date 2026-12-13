@@ -344,7 +344,7 @@ def _ownership_audit(
         incompatible = False
         for i, (left_id, left_role, _) in enumerate(entries):
             for right_id, right_role, _ in entries[i + 1:]:
-                if ((left_id == right_id and left_role != right_role)
+                if (left_id == right_id
                     or (left_id != right_id and not ancestor_related(left_id, right_id))
                     or left_id.startswith("extra:") or right_id.startswith("extra:")):
                     incompatible = True
@@ -371,6 +371,7 @@ def _ownership_audit(
             multiply.append(glyph_index)
         elif is_incorrect:
             disposition = "incorrectly_assigned"
+        if is_incorrect:
             incorrect.append(glyph_index)
         else:
             disposition = "assigned"
