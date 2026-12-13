@@ -156,7 +156,16 @@ def reconcile_table_result(
                         f"table target {target_id} does not retain source {disposition.source_id}"
                     )
         elif disposition.canonical_target_ids:
-            raise ValueError("unresolved table source cannot claim canonical output targets")
+            for target_id in disposition.canonical_target_ids:
+                target = nodes_by_id.get(target_id)
+                if target is None:
+                    raise ValueError(f"unresolved table source relation {target_id} is dangling in B")
+                if disposition.source_id not in {
+                    address.stable_id for address in target.source_addresses
+                }:
+                    raise ValueError(
+                        f"unresolved table relation {target_id} does not retain source {disposition.source_id}"
+                    )
 
     for output_id in page_result.output_element_ids:
         if output_id not in nodes_by_id:
@@ -534,6 +543,7 @@ class TableComposer:
                                 source_id=source_id,
                                 source_kind=native.kind,
                                 disposition="unresolved",
+                                canonical_target_ids=(str(cell_id),),
                                 reason=(
                                     "annotation remains a native observation; no canonical annotation element type is defined"
                                     if native.kind == "annotation" else
