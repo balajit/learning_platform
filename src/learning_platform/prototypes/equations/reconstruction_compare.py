@@ -302,7 +302,12 @@ def _ownership_audit(
     geometry: GeometryReconstruction, validations: list[RelationshipValidation],
 ) -> tuple[tuple[GlyphOwnershipDisposition, ...], tuple[int, ...], tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
     assignments: dict[int, list[tuple[str, str, Counter[str] | None]]] = defaultdict(list)
-    invalid: set[int] = set()
+    invalid: set[int] = {
+        glyph_index
+        for candidate in geometry.candidates
+        for glyph_index in (*candidate.source_glyph_indices, *candidate.target_glyph_indices)
+        if glyph_index < 0 or glyph_index >= len(geometry.glyphs)
+    }
     source_by_observed = {item.observed_relation_index: item for item in validations
         if item.observed_relation_index is not None}
     for relation_index, relation in enumerate(geometry.relations):
