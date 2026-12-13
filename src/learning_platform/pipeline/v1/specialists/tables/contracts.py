@@ -102,7 +102,7 @@ class TableTopologyAlternative(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
     candidate_id: str = Field(min_length=1)
     attempt_id: str = Field(min_length=1)
-    attempt_family: Literal["baseline", "alternate", "derived", "parameter_probe"]
+    attempt_family: Literal["baseline", "alternate", "union", "derived", "parameter_probe"]
     table_index: int = Field(ge=0)
     region: TableRegionComponent
     row_count: int | None = Field(default=None, ge=0)
