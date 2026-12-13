@@ -563,6 +563,7 @@ class TableReconstructionSpecialist:
                             "covered_by_span" if slot.state == "covered_by_span" else
                             "alternative_not_selected"
                         ),
+                        covered_by_slot_id=slot.covered_by_slot_id,
                         reason=(
                             "native row slot is None; no cell geometry is invented"
                             if slot.state == "missing_none" else
