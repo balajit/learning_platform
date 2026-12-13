@@ -1,0 +1,111 @@
+"""Behavioral tests for the isolated equation-processing prototype."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pymupdf
+import pytest
+
+from learning_platform.prototypes.equations.corpus import load_corpus
+from learning_platform.prototypes.equations.latex_parser import SympyLatexParser
+from learning_platform.prototypes.equations.pdf_builder import render_corpus_tex
+from learning_platform.prototypes.equations.pdf_reader import PyMuPDFEquationReader
+
+CORPUS_PATH = (
+    Path(__file__).parent / "fixtures" / "equations" / "reconstruction_corpus_v1.json.gz"
+)
+
+
+def test_corpus_has_broad_domain_and_topic_coverage() -> None:
+    corpus = load_corpus(CORPUS_PATH)
+    assert len(corpus.entries) == 68
+    assert {entry.domain for entry in corpus.entries} == {
+        "mathematics",
+        "numerical_analysis",
+        "physics",
+        "chemistry",
+    }
+    assert len({entry.topic for entry in corpus.entries}) >= 20
+    assert len({entry.entry_id for entry in corpus.entries}) == len(corpus.entries)
+
+
+def test_latex_parser_parses_fourier_series_and_preserves_source() -> None:
+    corpus = load_corpus(CORPUS_PATH)
+    entry = next(item for item in corpus.entries if item.entry_id == "math-fourier-series")
+    result = SympyLatexParser().parse(entry)
+    assert result.status == "ambiguous"
+    assert result.source_latex == entry.latex
+    assert len(result.alternatives) >= 2
+    assert all("Sum" in alternative for alternative in result.alternatives)
+
+
+def test_latex_parser_does_not_claim_chemical_markup_as_symbolically_parsed() -> None:
+    corpus = load_corpus(CORPUS_PATH)
+    entry = next(item for item in corpus.entries if item.entry_id == "chem-water-reaction")
+    result = SympyLatexParser().parse(entry)
+    assert result.status == "unsupported"
+    assert result.source_latex == entry.latex
+    assert "syntax-only" in result.diagnostics[0]
+
+
+def test_tex_builder_contains_domain_packages_and_each_entry_id() -> None:
+    corpus = load_corpus(CORPUS_PATH)
+    tex = render_corpus_tex(corpus)
+    assert r"\usepackage[version=4]{mhchem}" in tex
+    assert r"\usepackage{amsmath,amssymb,mathtools,bm,esint}" in tex
+    for entry in corpus.entries:
+        assert entry.entry_id in tex
+        assert entry.latex in tex
+
+
+def test_pdf_reader_captures_text_characters_and_geometry(tmp_path: Path) -> None:
+    path = tmp_path / "observation-fixture.pdf"
+    document = pymupdf.open()
+    page = document.new_page(width=300, height=200)
+    page.insert_text((30, 50), "E = mc^2", fontsize=16)
+    page.draw_line((25, 70), (150, 70), width=1)
+    document.save(path)
+    document.close()
+
+    observed = PyMuPDFEquationReader().read(path)
+    assert observed.page_count == 1
+    assert observed.pages[0].text_unsorted.strip() == "E = mc^2"
+    assert observed.pages[0].character_count == len("E = mc^2")
+    assert observed.pages[0].blocks[0].lines[0].spans[0].characters[0].value == "E"
+    assert observed.pages[0].blocks[0].lines[0].spans[0].characters[0].bbox is not None
+    assert observed.pages[0].drawings
+    assert observed.pages[0].text_traces
+    assert observed.pages[0].text_traces[0].characters
+    assert observed.pages[0].span_stream_text
+    assert len(observed.source_sha256) == 64
+
+
+def test_corpus_json_round_trips_through_pydantic() -> None:
+    corpus = load_corpus(CORPUS_PATH)
+    reloaded = type(corpus).model_validate_json(corpus.model_dump_json())
+    assert reloaded == corpus
+    assert json.loads(corpus.model_dump_json())["schema_version"] == "1.0"
+
+
+@pytest.mark.slow
+def test_generated_corpus_pdf_is_readable_end_to_end(tmp_path: Path) -> None:
+    from learning_platform.prototypes.equations.driver import run_prototype
+
+    corpus = load_corpus(CORPUS_PATH)
+    report = run_prototype(corpus_path=CORPUS_PATH, output_dir=tmp_path)
+    observation = report.pdf_observation
+    assert report.pdf_build is not None
+    assert report.pdf_build.status == "compiled"
+    assert report.pdf_build.page_count == len(corpus.entries)
+    assert observation.page_count == len(corpus.entries)
+    assert sum(page.character_count for page in observation.pages) > 1_000
+    assert all(page.blocks for page in observation.pages)
+    assert len(report.page_cases) == len(corpus.entries)
+    for entry, page, case in zip(corpus.entries, observation.pages, report.page_cases, strict=True):
+        assert entry.entry_id in page.text_unsorted
+        assert case.entry_id == entry.entry_id
+        assert case.source_latex == entry.latex
+        assert case.character_stream_text == page.character_stream_text
+        assert case.symbolic_parse_status in {"parsed", "ambiguous", "unsupported", "failed"}

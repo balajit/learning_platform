@@ -9,7 +9,7 @@ from learning_platform.prototypes.equations.driver import run_prototype
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_CORPUS = ROOT / "tests/unit/fixtures/equations/reconstruction_corpus_v1.json"
+DEFAULT_CORPUS = ROOT / "tests/unit/fixtures/equations/reconstruction_corpus_v1.json.gz"
 DEFAULT_OUTPUT = ROOT / "artifacts/equation-processing-prototype-v1"
 
 

@@ -1,0 +1,37 @@
+# Equation-processing prototype
+
+This is an isolated research prototype, not a production pipeline stage. It separates a known LaTeX construction source, TeX compilation and rendering, symbolic parsing, and observations recovered from the resulting PDF.
+
+## Components
+
+- The versioned Pydantic corpus and source references.
+- SymPy's experimental Lark LaTeX-to-symbolic-expression parser. Ambiguity, unsupported domain markup and failures are separate outcomes.
+- A pdfLaTeX builder using amsmath, mathtools, esint, mhchem and siunitx.
+- A PyMuPDF reader capturing text blocks, lines, spans, individual characters, geometry, text traces including glyph IDs, paint/bbox log, drawings and image references.
+- A driver that generates the PDF, reads it, and records one source-to-PDF observation case per corpus entry.
+
+The TeX source is a known oracle for this synthetic corpus; it is not evidence that an arbitrary PDF will expose the same source. A successful symbolic parse does not establish that the PDF reader reconstructed the same expression. TeX compilation establishes that the TeX engine accepted and rendered the source, not that the mathematics is correct.
+
+## Run
+
+The Python project needs its normal dependencies plus the development extra sympy. The curated JSON corpus is gzip-compressed in the repository and the loader decompresses it automatically. PDF generation requires a local TeX distribution providing pdflatex and the packages listed above.
+
+From the repository root, run:
+
+    uv run python scripts/run_equation_processing_prototype.py
+
+To read an existing PDF instead of building the curated PDF, run:
+
+    uv run python scripts/run_equation_processing_prototype.py --input-pdf tests/unit/fixtures/pdfs/e_equations.pdf --skip-pdf-build
+
+The default output directory contains equation-corpus.pdf, its generated .tex source, latex_symbolic_results.json, pdf_observations.json and experiment_report.json.
+
+The PDF builder compiles only the checked-in research corpus, uses -no-shell-escape, and does not compile arbitrary uploaded LaTeX. Existing PDFs are only opened as PDFs by PyMuPDF.
+
+## Current boundaries and next experiments
+
+The corpus contains 68 representative examples across higher mathematics, numerical analysis, physics and chemistry. It is broad coverage, not an exhaustive enumeration of every subdiscipline. Chemistry entries using mhchem are marked syntax_only for the SymPy pass: the TeX compiler can typeset their notation, but a chemistry-aware semantic parser is a separate future experiment.
+
+The PDF reader is an observation collector. It does not yet identify equation regions or infer fraction bars, script attachments, matrix row/column structure, vector accents, chemical species, reaction states or equation ownership. Those are the next questions to investigate using the known TeX source and rendered PDF as paired evidence.
+
+No production CanonicalDocument model, P1/P2/P3 capture contract, pipeline registry, persistence, API, migration or legacy parser is changed by this prototype.
