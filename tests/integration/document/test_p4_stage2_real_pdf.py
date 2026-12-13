@@ -76,6 +76,22 @@ def _normalized(text: str) -> str:
     return " ".join(text.split())
 
 
+def _rawdict_source_text(spans: Sequence[CapturedTextSpan]) -> str:
+    ordered = sorted(spans, key=lambda span: span.source_address.native_position)
+    pieces: list[str] = []
+    previous: tuple[int, ...] | None = None
+    for span in ordered:
+        position = span.source_address.native_position
+        if previous is not None:
+            if position[:1] != previous[:1]:
+                pieces.append("\n\n")
+            elif position[:2] != previous[:2]:
+                pieces.append("\n")
+        pieces.append(span.text)
+        previous = position
+    return "".join(pieces)
+
+
 def _layout_list_groups(archive: CaptureArchive) -> list[dict[str, Any]]:
     observations = archive.evidence.document_observations
     assert len(observations) == 1
@@ -105,7 +121,7 @@ def _source_spans_for_item(
     item: dict[str, Any],
     page_spans: Sequence[CapturedTextSpan],
 ) -> tuple[CapturedTextSpan, ...]:
-    """Independently reproduce complete-bbox ownership and adjacent marker inclusion."""
+    """Resolve item spans from the original bbox/text evidence and marker geometry."""
     selected = [span for span in page_spans if _inside(item["bbox"], span)]
     if not selected:
         return ()
@@ -135,7 +151,27 @@ def _source_spans_for_item(
             or abs(marker_candidates[0][0] - marker_candidates[1][0]) > 0.5
         ):
             selected.append(marker_candidates[0][1])
-    return tuple(sorted(selected, key=lambda span: span.source_address.native_position))
+    selected.sort(key=lambda span: span.source_address.native_position)
+
+    expected_text = _normalized(str(item["text"]))
+    if _normalized(_rawdict_source_text(selected)) == expected_text:
+        return tuple(selected)
+
+    ordered_page = sorted(page_spans, key=lambda span: span.source_address.native_position)
+    first_position = selected[0].source_address.native_position
+    first_index = next(
+        index for index, span in enumerate(ordered_page)
+        if span.source_address.native_position == first_position
+    )
+    candidate: list[CapturedTextSpan] = []
+    for span in ordered_page[first_index:]:
+        candidate.append(span)
+        observed_text = _normalized(_rawdict_source_text(candidate))
+        if observed_text == expected_text:
+            return tuple(candidate)
+        if len(observed_text) > len(expected_text) + 8:
+            break
+    return tuple(selected)
 
 
 def _list_markers(

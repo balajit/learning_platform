@@ -34,9 +34,9 @@ from learning_platform.pipeline.v1.specialists.list_reconstruction import (
     ListReconstructionSpecialist,
     _captured_source_text,
     _classify_group,
-    _has_nested_or_irregular_structure,
     _groups_are_consecutive_numbered,
     _groups_follow_source_order,
+    _has_nested_or_irregular_structure,
     _intervening_source_ids,
     _item_text_projections,
     _map_item,
@@ -799,7 +799,7 @@ def test_adjacent_provider_groups_reject_reverse_rawdict_order() -> None:
     assert not _groups_follow_source_order(left, right)
 
 
-def test_nonconsecutive_groups_ignore_intervening_text() -> None:
+def test_intervening_source_ids_report_raw_gap_for_nonconsecutive_groups() -> None:
     first = _span(0, 0, 0, "11. First", (20.0, 20.0, 80.0, 30.0))
     second = _span(0, 1, 0, "12. Second", (20.0, 35.0, 80.0, 45.0))
     gap = _span(0, 2, 0, "Unrelated paragraph", (20.0, 50.0, 140.0, 60.0))
@@ -815,9 +815,11 @@ def test_nonconsecutive_groups_ignore_intervening_text() -> None:
     ))
     assert left is not None and right is not None
     assert not _groups_are_consecutive_numbered(left, right)
-    assert gap.source_address.stable_id not in _intervening_source_ids(
+    # This helper reports physical source spans between groups independently
+    # of whether their markers establish a continuation relationship.
+    assert _intervening_source_ids(
         left, right, (first, second, gap, third, fourth)
-    )
+    ) == {gap.source_address.stable_id}
 
 
 def test_group_source_order_rejects_interleaved_unrelated_text() -> None:
