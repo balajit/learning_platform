@@ -135,7 +135,16 @@ def run_table_vertical_slice(
         verify_source(native.source_address, type(native), native)
     specialist = TableReconstructionSpecialist()
     proposal = specialist.probe(inputs.source_index, inputs.page_number)
-    if proposal.status == "applicable":
+    has_table_collection = any(
+        item.reference_kind == "facet_collection"
+        and item.scope_kind == "page"
+        and item.page_number == inputs.page_number
+        and item.facet_name == "tables"
+        for item in inputs.source_index.entries
+    )
+    if proposal.status == "applicable" or (
+        proposal.status == "not_applicable" and has_table_collection
+    ):
         page_result = specialist.run(TableReconstructionInput(
             archive=inputs.archive,
             source_index=inputs.source_index,
