@@ -23,19 +23,17 @@ def compare_structures(entry_id: str, source_root: SourceExpressionNode, geometr
     matched, missing, extra = [], [], []
     for feature, expected in source.items():
         actual = observed.get(feature, 0)
-        if actual >= expected:
+        if actual > 0:
             matched.append(feature)
-        elif actual:
-            missing.append(f"{feature}:{expected-actual}")
-        elif expected:
+        elif expected > 0:
             missing.append(f"{feature}:{expected}")
     for feature, actual in observed.items():
-        if actual > source.get(feature, 0):
-            extra.append(f"{feature}:{actual-source.get(feature, 0)}")
+        if actual > 0 and source.get(feature, 0) == 0:
+            extra.append(feature))
     comparable = any(source.values())
-    status: Literal["matched", "partial", "mismatch", "not_comparable"] = "not_comparable" if not comparable else "matched" if not missing and not extra else "partial" if matched else "mismatch"
+    status: Literal["presence_match", "partial_presence", "presence_mismatch", "not_comparable"] = "not_comparable" if not comparable else "presence_match" if not missing and not extra else "partial_presence" if matched else "presence_mismatch"
     return ReconstructionComparison(entry_id=entry_id, source_features=src, observed_candidates=obs,
         matched_features=tuple(matched), missing_features=tuple(missing), extra_candidates=tuple(extra),
-        status=status, notes=("Feature counts are diagnostic, not structural equivalence.",
-        "A count match does not prove correct operand attachment.",
+        status=status, notes=("Status checks feature presence only; counts are diagnostic and not structural equivalence.",
+        "One geometric candidate can correspond to multiple source glyphs; counts are not compared one-to-one.",
         "Matrix regions are source-known but not yet inferred from PDF geometry."))
