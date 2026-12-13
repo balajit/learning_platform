@@ -346,6 +346,7 @@ class TableComposer:
                 ),
                 metadata={
                     "p4_specialist": "table_reconstruction",
+                    "candidate_selection": "explicit_caller_adjudication",
                     "native_attempt_family": alternative.attempt_family,
                     "native_table_index": alternative.table_index,
                     "local_rotation_degrees": alternative.region.local_rotation_degrees,
