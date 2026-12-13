@@ -145,5 +145,5 @@ def test_source_pdf_feature_comparison_reports_missing_geometry_candidates() -> 
         word_count_unsorted=0, word_count_sorted=0, character_count=0)
     geometry = GeometryReconstruction(entry_id=entry.entry_id, page_index=0, glyphs=(), candidates=())
     comparison = compare_structures(entry.entry_id, tree.root, geometry)
-    assert comparison.status in {"partial", "mismatch", "not_comparable"}
+    assert comparison.status in {"partial_presence", "presence_mismatch", "not_comparable"}
     assert comparison.entry_id == entry.entry_id
