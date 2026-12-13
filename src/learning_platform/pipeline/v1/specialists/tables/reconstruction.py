@@ -135,34 +135,64 @@ def _edge_support(
     x0, y0, x1, y1 = bounds
     width, height = x1 - x0, y1 - y0
     tolerance = max(1.5, min(width, height) * 0.015)
-    found: dict[str, set[str]] = {edge: set() for edge in ("top", "right", "bottom", "left")}
+    intervals: dict[str, list[tuple[float, float, str]]] = {
+        edge: [] for edge in ("top", "right", "bottom", "left")
+    }
+
     for source_id, p0, p1 in line_segments:
         dx, dy = abs(p1[0] - p0[0]), abs(p1[1] - p0[1])
-        if dx >= width * 0.5 and dy <= tolerance:
-            y = (p0[1] + p1[1]) / 2
-            if abs(y - y0) <= tolerance:
-                found["top"].add(source_id)
-            if abs(y - y1) <= tolerance:
-                found["bottom"].add(source_id)
-        if dy >= height * 0.5 and dx <= tolerance:
-            x = (p0[0] + p1[0]) / 2
-            if abs(x - x0) <= tolerance:
-                found["left"].add(source_id)
-            if abs(x - x1) <= tolerance:
-                found["right"].add(source_id)
-    return tuple(
-        TableEdgeSupport(
+        if dy <= tolerance:
+            left, right = sorted((p0[0], p1[0]))
+            clipped = (max(x0, left), min(x1, right))
+            if clipped[1] > clipped[0]:
+                y = (p0[1] + p1[1]) / 2
+                if abs(y - y0) <= tolerance:
+                    intervals["top"].append((clipped[0], clipped[1], source_id))
+                if abs(y - y1) <= tolerance:
+                    intervals["bottom"].append((clipped[0], clipped[1], source_id))
+        if dx <= tolerance:
+            top, bottom = sorted((p0[1], p1[1]))
+            clipped = (max(y0, top), min(y1, bottom))
+            if clipped[1] > clipped[0]:
+                x = (p0[0] + p1[0]) / 2
+                if abs(x - x0) <= tolerance:
+                    intervals["left"].append((clipped[0], clipped[1], source_id))
+                if abs(x - x1) <= tolerance:
+                    intervals["right"].append((clipped[0], clipped[1], source_id))
+
+    results: list[TableEdgeSupport] = []
+    for edge in ("top", "right", "bottom", "left"):
+        edge_start, edge_end = (x0, x1) if edge in {"top", "bottom"} else (y0, y1)
+        edge_length = edge_end - edge_start
+        spans = sorted((start, end) for start, end, _source in intervals[edge])
+        merged: list[list[float]] = []
+        for start, end in spans:
+            if not merged or start > merged[-1][1]:
+                merged.append([start, end])
+            else:
+                merged[-1][1] = max(merged[-1][1], end)
+        covered = sum(end - start for start, end in merged)
+        ratio = min(1.0, covered / edge_length) if edge_length > 0 else 0.0
+        source_ids = tuple(sorted({source for _start, _end, source in intervals[edge]}))
+        status = (
+            "supported" if ratio >= 0.8 else
+            "partially_supported" if ratio > 0 else
+            "native_candidate_only"
+        )
+        results.append(TableEdgeSupport(
             edge=edge,
-            status="supported" if found[edge] else "native_candidate_only",
-            source_ids=tuple(sorted(found[edge])),
+            status=status,
+            coverage_ratio=ratio,
+            source_ids=source_ids,
             reason=(
-                "independent captured drawing line supports this boundary edge"
-                if found[edge] else
+                "captured drawing segments independently cover at least 80% of this edge"
+                if status == "supported" else
+                "captured drawing segments partially support this edge"
+                if status == "partially_supported" else
                 "only the native table candidate bbox supports this edge; no independent line match"
             ),
-        )
-        for edge in ("top", "right", "bottom", "left")
-    )
+        ))
+    return tuple(results)
 
 
 def _row_slots(
