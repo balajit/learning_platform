@@ -205,6 +205,18 @@ def reconcile_table_result(
     }
     if actual_table_candidates != set(page_result.selected_candidate_ids):
         raise ValueError("CanonicalDocument B table roots differ from accepted table candidates")
+    for table_root in (
+        item for item in working_document.nodes
+        if item.type is ElementType.TABLE
+        and item.page_number == page_result.page_number
+        and item.metadata.get("p4_specialist") == "table_reconstruction"
+    ):
+        root_source_ids = {address.stable_id for address in table_root.source_addresses}
+        for source_id in table_root.metadata.get("boundary_source_ids", []):
+            if source_id not in mapping_by_source or source_id not in root_source_ids:
+                raise ValueError(
+                    f"table boundary evidence {source_id} is not reconciled to A and B"
+                )
 
     emitted = missing = covered = alternative = unresolved = 0
     slot_by_key = {
