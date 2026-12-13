@@ -245,7 +245,6 @@ class TableComposer:
             )
             builder.add_root(table_element)
             output_ids.append(str(table_id))
-            row_ids: list[UUID] = []
             placements = _placement_spans(alternative)
 
             for row_index, slots in enumerate(alternative.rows):
@@ -264,7 +263,6 @@ class TableComposer:
                     metadata={"native_row_index": row_index},
                 )
                 builder.add_child(table_id, row_element)
-                row_ids.append(row_id)
                 output_ids.append(str(row_id))
 
                 for slot in slots:
