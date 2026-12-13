@@ -202,6 +202,7 @@ def test_unpositioned_character_observations_are_preserved_and_accounted() -> No
     assert geometry.glyphs[0].value == "?"
     assert geometry.glyphs[0].bbox is None
     assert result.ownership_accounting_complete is True
+    assert result.end_to_end_glyph_accounting_complete is True
     assert result.unassigned_glyph_indices == (0,)
 
 
