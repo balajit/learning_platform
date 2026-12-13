@@ -25,6 +25,7 @@ from learning_platform.pipeline.v1.specialists.tables.contracts import (
     TableEdgeSupport,
     TablePageResult,
     TableRegionComponent,
+    TableSlotDisposition,
     TableTopologyAlternative,
 )
 
@@ -427,6 +428,25 @@ class TableReconstructionSpecialist:
                 assignments = _content_assignments(
                     candidate_id, slots, inputs.text_blocks, inputs.native_objects, bbox
                 )
+                slot_dispositions = tuple(
+                    TableSlotDisposition(
+                        candidate_id=candidate_id,
+                        slot_id=slot.slot_id,
+                        disposition=(
+                            "missing_none" if slot.state == "missing_none" else
+                            "covered_by_span" if slot.state == "covered_by_span" else
+                            "unresolved"
+                        ),
+                        reason=(
+                            "native row slot is None; no cell geometry is invented"
+                            if slot.state == "missing_none" else
+                            "native merged-cell span covers this positional slot"
+                            if slot.state == "covered_by_span" else
+                            "cell slot is a derived topology unit awaiting candidate adjudication"
+                        ),
+                    )
+                    for row in slots for slot in row
+                )
                 completeness = tuple(
                     TableCellCompleteness(
                         cell_slot_id=slot.slot_id,
@@ -471,6 +491,7 @@ class TableReconstructionSpecialist:
                     markdown_projection=raw_table.get("to_markdown") or {},
                     html_projection=raw_table.get("to_html") or {},
                     content_assignments=assignments,
+                    slot_dispositions=slot_dispositions,
                     completeness=completeness,
                 ))
 
