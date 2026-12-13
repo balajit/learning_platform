@@ -292,6 +292,7 @@ def _content_assignments(
             assignments.append(TableContentAssignment(
                 source_id=source_id, source_kind=source_kind, candidate_id=candidate_id,
                 status="ambiguous",
+                candidate_cell_slot_ids=tuple(sorted(cell.slot_id for cell in matches)),
                 evidence=("source observation center lies in overlapping native cell geometries",),
             ))
         elif region_bounds is not None and (
@@ -482,7 +483,10 @@ class TableReconstructionSpecialist:
                         },
                         unresolved_source_ids=tuple(sorted(
                             item.source_id for item in assignments
-                            if item.cell_slot_id == slot.slot_id
+                            if (
+                                item.cell_slot_id == slot.slot_id
+                                or slot.slot_id in item.candidate_cell_slot_ids
+                            )
                             and item.status in {"ambiguous", "unassigned", "geometry_unavailable"}
                         )),
                         discrepancy_codes=("native_extract_is_comparison_only",),
