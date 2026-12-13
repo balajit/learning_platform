@@ -207,7 +207,16 @@ def reconcile_table_result(
         raise ValueError("CanonicalDocument B table roots differ from accepted table candidates")
 
     emitted = missing = covered = alternative = unresolved = 0
+    slot_by_key = {
+        (item.candidate_id, item.slot_id): item for item in page_result.slot_dispositions
+    }
     for slot in page_result.slot_dispositions:
+        if slot.disposition == "covered_by_span":
+            origin = slot_by_key.get((slot.candidate_id, slot.covered_by_slot_id))
+            if origin is None or origin.disposition not in {
+                "emitted", "alternative_not_selected",
+            }:
+                raise ValueError("merged-cell slot has no reconciled origin cell")
         if slot.disposition == "emitted":
             emitted += 1
             if len(slot.canonical_target_ids) != 1:
