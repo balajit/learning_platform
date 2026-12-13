@@ -93,7 +93,7 @@ def run_prototype(
             cases=reconstruction_cases,
             limitations=("The source parser is a research syntax-tree parser, not a complete TeX engine.",
                 "Operand attachment is experimental and currently limited to fraction rules, single-glyph scripts and visible radical signs; delimiters, matrices, accents and complete chemical notation are not yet reconstructed.",
-                "Relationship comparison requires non-empty operand groups but does not yet prove node-for-node structural equivalence."))
+                "Operand validation compares normalized source operand text with observed glyph-group text and reports character precision/recall; it is not semantic equivalence or universal source-to-glyph alignment."))
         (output_dir / "reconstruction_report.json").write_text(
             reconstruction_report.model_dump_json(indent=2), encoding="utf-8")
     report = EquationExperimentReport(
