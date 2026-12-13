@@ -59,7 +59,7 @@ class ReconstructionComparison(PrototypeModel):
     matched_features: tuple[str, ...] = ()
     missing_features: tuple[str, ...] = ()
     extra_candidates: tuple[str, ...] = ()
-    status: Literal["matched", "partial", "mismatch", "not_comparable"]
+    status: Literal["presence_match", "partial_presence", "presence_mismatch", "not_comparable"]
     notes: tuple[str, ...] = ()
 
 class EquationReconstructionCase(PrototypeModel):
