@@ -160,3 +160,26 @@ class TablePageResult(PageSpecialistResult):
     slot_dispositions: tuple[TableSlotDisposition, ...] = ()
     topology_findings: tuple[str, ...] = ()
     inventory_reconciliation: InventoryReconciliationResult | None = None
+
+    @model_validator(mode="after")
+    def validate_page_accounting(self) -> "TablePageResult":
+        candidate_ids = {item.candidate_id for item in self.alternatives}
+        if len(candidate_ids) != len(self.alternatives):
+            raise ValueError("table page result cannot repeat candidate identities")
+        if len(set(self.selected_candidate_ids)) != len(self.selected_candidate_ids):
+            raise ValueError("selected table candidates cannot be repeated")
+        if not set(self.selected_candidate_ids).issubset(candidate_ids):
+            raise ValueError("selected table candidates must exist in native alternatives")
+        grouped = [
+            candidate_id for group in self.logical_groups for candidate_id in group.candidate_ids
+        ]
+        if len(grouped) != len(set(grouped)):
+            raise ValueError("table candidate cannot belong to multiple logical groups")
+        if not set(grouped).issubset(set(self.selected_candidate_ids)):
+            raise ValueError("logical groups can contain only selected table candidates")
+        slot_keys = [
+            (item.candidate_id, item.slot_id) for item in self.slot_dispositions
+        ]
+        if len(slot_keys) != len(set(slot_keys)):
+            raise ValueError("table slot dispositions must be unique per candidate and slot")
+        return self
