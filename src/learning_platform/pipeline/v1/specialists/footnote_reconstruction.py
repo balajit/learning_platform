@@ -607,14 +607,25 @@ class FootnoteReconstructionSpecialist:
                 _label_key(body_match.group("label"))
             ):
                 continue
-            first_size = _span_size(first_span)
+            paragraph_sizes = [
+                size for span in ordered_spans
+                if (size := _span_size(span)) is not None
+            ]
+            paragraph_size = statistics.median(paragraph_sizes) if paragraph_sizes else None
+            paragraph_bounds = (
+                (
+                    paragraph.bounds.x0, paragraph.bounds.y0,
+                    paragraph.bounds.x1, paragraph.bounds.y1,
+                )
+                if paragraph.bounds is not None else first_span.bounds
+            )
             if (
-                first_size is None
-                or first_size > median_size * self._small_text_ratio
-                or first_span.bounds is None
+                paragraph_size is None
+                or paragraph_size > median_size * self._small_text_ratio
+                or paragraph_bounds is None
             ):
                 continue
-            body_y = first_span.bounds[1]
+            body_y = paragraph_bounds[1]
             if not (
                 page_height * self._bottom_region_start
                 <= body_y
@@ -637,13 +648,6 @@ class FootnoteReconstructionSpecialist:
                 *source_ids,
                 self.version,
             ))
-            paragraph_bounds = (
-                (
-                    paragraph.bounds.x0, paragraph.bounds.y0,
-                    paragraph.bounds.x1, paragraph.bounds.y1,
-                )
-                if paragraph.bounds is not None else first_span.bounds
-            )
             note_body_candidates.append(FootnoteCandidate(
                 candidate_id=candidate_id,
                 candidate_kind="note_body",
@@ -656,7 +660,7 @@ class FootnoteReconstructionSpecialist:
                 canonical_element_id=paragraph.id,
                 native_position=_source_order(paragraph.source_addresses),
                 bounds=paragraph_bounds,
-                font_size=first_size,
+                font_size=paragraph_size,
                 signals=("leading_label", "small_text", "page_bottom_region"),
             ))
 
@@ -686,8 +690,15 @@ class FootnoteReconstructionSpecialist:
                     and body.bounds[1] > marker.bounds[1]
                 )
                 disjoint_sources = not set(marker.source_ids).intersection(body.source_ids)
+                marker_shape_supported = any(
+                    signal in {"unicode_superscript_character", "raised_small_span_geometry"}
+                    for signal in marker.signals
+                )
                 unique_pair = len(matching_markers) == 1 and len(matching_bodies) == 1
-                if unique_pair and ordered and vertical and disjoint_sources and marker.preceding_punctuation:
+                if (
+                    unique_pair and ordered and vertical and disjoint_sources
+                    and marker_shape_supported and marker.preceding_punctuation
+                ):
                     association_id = str(_derived_id(
                         "association", marker.candidate_id, body.candidate_id, self.version
                     ))
@@ -734,6 +745,11 @@ class FootnoteReconstructionSpecialist:
                         reasons.append("note-body geometry is not below the marker")
                     if not disjoint_sources:
                         reasons.append("marker and note body overlap in source ownership")
+                    if not marker_shape_supported:
+                        reasons.append(
+                            "native script flag is not corroborated by raised geometry or "
+                            "an explicit Unicode superscript character"
+                        )
                     if not marker.preceding_punctuation:
                         reasons.append(
                             "marker context is compatible with a superscript/exponent and "
@@ -919,10 +935,14 @@ class FootnoteReconstructionSpecialist:
                 configuration=configuration,
             )
 
-        def payload(subject: Mapping[str, Any], object_value: Mapping[str, Any]) -> ClaimPayload:
+        def payload(
+            subject: Mapping[str, Any],
+            object_value: Mapping[str, Any],
+            predicate: str = "footnote_local_association",
+        ) -> ClaimPayload:
             return ClaimPayload(
                 subject=claim_value_from_python(dict(subject)),
-                predicate="footnote_local_association",
+                predicate=predicate,
                 object=claim_value_from_python(dict(object_value)),
             )
 
@@ -1035,6 +1055,7 @@ class FootnoteReconstructionSpecialist:
                 payload=payload(
                     {"candidate_id": candidate.candidate_id, "candidate_kind": candidate.candidate_kind},
                     {"decision": "unpaired_on_this_page"},
+                    predicate="footnote_candidate_disposition",
                 ),
                 supporting_evidence=refs,
                 evidence_correlation_groups=groups(refs),
