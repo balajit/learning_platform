@@ -53,6 +53,27 @@ def _bounds(value: tuple[float, float, float, float] | None) -> SpatialBounds | 
     )
 
 
+def _header_levels(alternative: TableTopologyAlternative) -> dict[int, int]:
+    raw = alternative.header_rows
+    if not isinstance(raw, dict) or raw.get("status") != "available":
+        return {}
+    value = raw.get("value")
+    if isinstance(value, list):
+        return {
+            row_index: 0 for row_index in value
+            if isinstance(row_index, int) and row_index >= 0
+        }
+    if isinstance(value, dict):
+        rows = value.get("rows", value.get("row_indices", []))
+        if isinstance(rows, list):
+            return {
+                row_index: level
+                for level, row_index in enumerate(rows)
+                if isinstance(row_index, int) and row_index >= 0
+            }
+    return {}
+
+
 def _placement_spans(alternative: TableTopologyAlternative) -> dict[tuple[int, int], tuple[int, int]]:
     rows = alternative.placements.get("rows", [])
     result: dict[tuple[int, int], tuple[int, int]] = {}
@@ -173,6 +194,7 @@ class TableComposer:
                 or any(slot.state == "missing_none" for row in alternative.rows for slot in row)
             )
             header = alternative.header
+            header_levels = _header_levels(alternative)
             external_header = (
                 header if isinstance(header, dict)
                 and isinstance(header.get("external"), dict)
@@ -191,6 +213,7 @@ class TableComposer:
                 ],
                 payload=TablePayload(
                     layout="irregular" if has_irregular_slots else "grid",
+                    header_row_count=len(header_levels) if header_levels else None,
                     native_row_count=alternative.row_count,
                     native_column_count=alternative.column_count,
                     attempt_id=alternative.attempt_id,
@@ -200,6 +223,8 @@ class TableComposer:
                     region_component_rotations=(alternative.region.local_rotation_degrees,),
                     coordinate_space=alternative.region.coordinate_space,
                     external_header=external_header,
+                    native_header_rows=alternative.header_rows,
+                    native_section_rows=alternative.section_rows,
                     native_extract_comparison_only=True,
                 ),
                 metadata={
@@ -231,7 +256,11 @@ class TableComposer:
                     parent_id=table_id,
                     page_number=inputs.page_result.page_number,
                     sequence=row_index,
-                    payload=TableRowPayload(row_index=row_index),
+                    payload=TableRowPayload(
+                        row_index=row_index,
+                        is_header=row_index in header_levels,
+                        header_level=header_levels.get(row_index),
+                    ),
                     metadata={"native_row_index": row_index},
                 )
                 builder.add_child(table_id, row_element)
@@ -269,6 +298,7 @@ class TableComposer:
                             slot_state=slot.state,
                             slot_id=slot.slot_id,
                             source_cell_index=slot.source_cell_index,
+                            is_header=slot.row_index in header_levels,
                             row_span=row_span,
                             column_span=column_span,
                         ),
