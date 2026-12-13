@@ -6,6 +6,8 @@ from pathlib import Path
 import pymupdf
 
 from learning_platform.models.v1.document import CanonicalDocument, ElementType, TablePayload
+from learning_platform.pipeline.v1.contracts.claim_contracts import ClaimSet
+from learning_platform.pipeline.v1.integrity import ClaimEvidenceIndex
 from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
 from learning_platform.pipeline.v1.capture.archive import load_capture_archive
 from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
@@ -16,6 +18,7 @@ from learning_platform.pipeline.v1.inventory.source_observation_index import (
 )
 from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
 from learning_platform.pipeline.v1.mapper.canonical_document_mould import CanonicalDocumentMould
+from learning_platform.pipeline.v1.specialists.tables.contracts import TablePageResult
 from learning_platform.pipeline.v1.specialists.tables.reconstruction import (
     TableReconstructionInput,
     TableReconstructionSpecialist,
@@ -122,6 +125,15 @@ def test_ruled_table_is_captured_indexed_composed_and_reserved_from_text_flow(tm
     assert any(item.claim_type == "table_candidate_topology" for item in table_result.claim_set.claims)
     assert any(item.claim_type == "table_cell_content_ownership" for item in table_result.claim_set.claims)
     table_result.claim_evidence_index.verify_binding(archive, source_index)
+    assert TablePageResult.model_validate_json(
+        table_result.page_result.model_dump_json()
+    ) == table_result.page_result
+    assert ClaimSet.model_validate_json(
+        table_result.claim_set.model_dump_json()
+    ) == table_result.claim_set
+    assert ClaimEvidenceIndex.model_validate_json(
+        table_result.claim_evidence_index.model_dump_json()
+    ) == table_result.claim_evidence_index
     assert table_result.page_result.reconciliation is not None
     assert table_result.page_result.reconciliation.status in {"reconciled", "partial"}
     assert (
