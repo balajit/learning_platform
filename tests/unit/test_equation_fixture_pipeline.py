@@ -149,9 +149,9 @@ def _fingerprint_latex(latex: str, index: int):
 
 
 def test_structural_fingerprint_compares_tree_shape_not_whitespace() -> None:
-    expected = _fingerprint_latex(r"\\frac{x_i^2+1}{y}", 1)
-    whitespace_variant = _fingerprint_latex(r"\\frac{ x_i ^ 2 + 1 }{ y }", 2)
-    different_operand = _fingerprint_latex(r"\\frac{x_i+2}{y}", 3)
+    expected = _fingerprint_latex(r"\frac{x_i^2+1}{y}", 1)
+    whitespace_variant = _fingerprint_latex(r"\frac{ x_i ^ 2 + 1 }{ y }", 2)
+    different_operand = _fingerprint_latex(r"\frac{x_i+2}{y}", 3)
 
     assert expected is not None
     assert whitespace_variant == expected
