@@ -244,8 +244,11 @@ def test_marker_and_note_body_on_different_pages_are_not_associated(tmp_path) ->
             "notes": [],
         },
         {
-            "body": [("Ordinary body text on the next page.", 100, 11)],
-            "notes": [("1. The note is on the following page.", 350, 8)],
+            "body": [
+                ("Ordinary body text on the next page.", 100, 11),
+                ("Endnotes", 220, 11),
+            ],
+            "notes": [("1. The note is on the following page.", 260, 11)],
         },
     ])
     context = _prepare(source_path, tmp_path)
@@ -259,6 +262,7 @@ def test_marker_and_note_body_on_different_pages_are_not_associated(tmp_path) ->
     assert page_one.page_result.candidate_dispositions[0].disposition == "unpaired"
     assert page_two.page_result.marker_candidates == ()
     assert len(page_two.page_result.note_body_candidates) == 1
+    assert "explicit_note_section_heading" in page_two.page_result.note_body_candidates[0].signals
     assert page_two.page_result.candidate_dispositions[0].disposition == "unpaired"
     assert page_two.working_document.footnote_associations == []
 

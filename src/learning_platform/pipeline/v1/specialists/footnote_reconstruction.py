@@ -80,6 +80,10 @@ _MARKER = re.compile(r"^\s*(?P<label>\d{1,3}|[*†‡])\s*$")
 _UNICODE_SUPERSCRIPT_SUFFIX = re.compile(r"(?P<label>[⁰¹²³⁴⁵⁶⁷⁸⁹]+)$")
 _BODY = re.compile(r"^\s*(?P<label>\d{1,3}|[*†‡])(?P<punct>[.)])?\s+(?=\S)")
 _BODY_PREFIX = re.compile(r"^\s*(?P<label>\d{1,3}|[*†‡])(?P<punct>[.)])?")
+_NOTE_SECTION = re.compile(
+    r"(?:footnotes?|endnotes?|notes)(?:\s+(?:and|&)\s+(?:footnotes?|endnotes?))?[:.]?",
+    re.IGNORECASE,
+)
 _END_PUNCTUATION = frozenset(".,;:!?)]}")
 
 
@@ -577,6 +581,41 @@ class FootnoteReconstructionSpecialist:
             item for item in working_document.nodes
             if item.type is ElementType.PARAGRAPH and item.page_number == page_number
         ]
+        note_section_headings: list[tuple[tuple[int, ...], tuple[float, float, float, float]]] = []
+        if page_geometry_usable:
+            for heading in paragraphs:
+                heading_spans = [
+                    span_by_id[address.stable_id]
+                    for address in heading.source_addresses
+                    if address.stable_id in span_by_id
+                ]
+                if (
+                    not heading_spans
+                    or len(heading_spans) != len(heading.source_addresses)
+                    or any(
+                        span.source_address.stable_id not in represented_ids
+                        or span.source_address.stable_id not in segment_by_source
+                        for span in heading_spans
+                    )
+                ):
+                    continue
+                heading_text = " ".join(_join_source_spans(heading_spans).split())
+                if _NOTE_SECTION.fullmatch(heading_text) is None:
+                    continue
+                first_heading_span = min(
+                    heading_spans, key=lambda item: item.source_address.native_position
+                )
+                heading_bounds = (
+                    (
+                        heading.bounds.x0, heading.bounds.y0,
+                        heading.bounds.x1, heading.bounds.y1,
+                    )
+                    if heading.bounds is not None else first_heading_span.bounds
+                )
+                if heading_bounds is not None:
+                    note_section_headings.append((
+                        _source_order(heading.source_addresses), heading_bounds
+                    ))
         for paragraph in paragraphs:
             parent = by_id.get(paragraph.parent_id) if paragraph.parent_id is not None else None
             if parent is not None and parent.type is ElementType.LIST_ITEM:
@@ -619,18 +658,26 @@ class FootnoteReconstructionSpecialist:
                 )
                 if paragraph.bounds is not None else first_span.bounds
             )
-            if (
-                paragraph_size is None
-                or paragraph_size > median_size * self._small_text_ratio
-                or paragraph_bounds is None
-            ):
+            if paragraph_bounds is None:
                 continue
             body_y = paragraph_bounds[1]
-            if not (
-                page_height * self._bottom_region_start
+            small_bottom_note = (
+                paragraph_size is not None
+                and median_size is not None
+                and paragraph_size <= median_size * self._small_text_ratio
+                and page_height * self._bottom_region_start
                 <= body_y
                 <= page_height * self._bottom_region_end
-            ):
+            )
+            body_position = _source_order(paragraph.source_addresses)
+            explicit_note_section = any(
+                heading_position < body_position
+                and body_y > heading_bounds[1]
+                and abs(paragraph_bounds[0] - heading_bounds[0])
+                <= max(8.0, page.geometry.width * 0.03)
+                for heading_position, heading_bounds in note_section_headings
+            )
+            if not (small_bottom_note or explicit_note_section):
                 continue
             label_start = prefix_match.start("label")
             label_end = (
@@ -661,7 +708,11 @@ class FootnoteReconstructionSpecialist:
                 native_position=_source_order(paragraph.source_addresses),
                 bounds=paragraph_bounds,
                 font_size=paragraph_size,
-                signals=("leading_label", "small_text", "page_bottom_region"),
+                signals=(
+                    "leading_label",
+                    *(("small_text", "page_bottom_region") if small_bottom_note else ()),
+                    *(("explicit_note_section_heading",) if explicit_note_section else ()),
+                ),
             ))
 
         markers_by_label: dict[str, list[FootnoteCandidate]] = defaultdict(list)
