@@ -43,7 +43,7 @@ class TableCellSlot(BaseModel):
     slot_id: str = Field(min_length=1)
     row_index: int = Field(ge=0)
     column_index: int = Field(ge=0)
-    state: Literal["geometry", "empty_geometry", "missing_none"]
+    state: Literal["geometry", "empty_geometry", "missing_none", "covered_by_span"]
     bounds: tuple[float, float, float, float] | None = None
     row_span: int = Field(default=1, ge=1)
     column_span: int = Field(default=1, ge=1)
@@ -53,8 +53,8 @@ class TableCellSlot(BaseModel):
     def validate_slot_geometry(self) -> "TableCellSlot":
         if self.state == "geometry" and self.bounds is None:
             raise ValueError("geometry slot requires bounds")
-        if self.state == "missing_none" and self.bounds is not None:
-            raise ValueError("None slot cannot invent geometry")
+        if self.state in {"missing_none", "covered_by_span"} and self.bounds is not None:
+            raise ValueError("missing or span-covered slot cannot invent geometry")
         return self
 
 
