@@ -237,7 +237,7 @@ def build_table_claims(
             if table_collection_entry is not None:
                 assignment_evidence.append(_evidence(
                     archive, table_collection_entry,
-                    f"p4:table:{alternative.candidate_id}:content-attempt",
+                    f"p4:table:{alternative.candidate_id}:content-attempt:{assignment.source_id}",
                     page_group,
                 ))
             disposition = dispositions.get(assignment.source_id)
