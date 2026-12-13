@@ -66,13 +66,13 @@ def _make_pdf(path, *, text: str = "Native capture integration", image: bool = F
     document.save(path)
     document.close()
 
-def _capture(source_path, tmp_path, *, image: bool = False, **limit_overrides: object):
+def _capture(\n    source_path, tmp_path, *, image: bool = False,\n    table_attempts: tuple[str, ...] = ("baseline_default",),\n    **limit_overrides: object,\n):
     admitted = admit_source(
         source_path,
         staging_directory=tmp_path / "private-source",
         limits=_limits(),
     )
-    profile = create_pymupdf_capture_profile(_limits(**limit_overrides))
+    profile = create_pymupdf_capture_profile(\n        _limits(**limit_overrides), table_attempts=table_attempts\n    )
     return capture_pdf_to_archive(
         admitted,
         profile=profile,
@@ -428,6 +428,30 @@ def test_failed_page_retains_and_indexes_independently_captured_native_observati
         assert identity_locations[0].section == "page_observations"
         assert identity_locations[0].path == f"/0/native_objects/{native_index}"
         assert native_record in resolved[entry.identity_key]
+
+
+
+def test_table_attempt_capture_policy_is_part_of_the_sealed_profile(tmp_path) -> None:
+    source = tmp_path / "ruled-table-alternate.pdf"
+    document = pymupdf.open()
+    page = document.new_page(width=300, height=200)
+    for x in (30, 120, 210):
+        page.draw_line((x, 30), (x, 120), color=(0, 0, 0), width=1)
+    for y in (30, 60, 90, 120):
+        page.draw_line((30, y), (210, y), color=(0, 0, 0), width=1)
+    page.insert_text((40, 50), "A", fontsize=10)
+    page.insert_text((130, 50), "B", fontsize=10)
+    document.save(source)
+    document.close()
+
+    names = ("baseline_default", "lines_layout_disabled")
+    result = _capture(source, tmp_path, table_attempts=names)
+    loaded = load_capture_archive(result.archive_path)
+    attempts = loaded.evidence.page_observations[0]["tables"]["attempts"]
+
+    assert loaded.manifest.profile.profile_version == "4"
+    assert loaded.manifest.profile.table_attempts == names
+    assert [item["name"] for item in attempts] == list(names)
 
 
 def test_page_deadline_is_enforced_by_terminating_the_isolated_worker(tmp_path) -> None:
@@ -848,8 +872,8 @@ def test_table_attempts_survive_archive_reload_and_p2_index(tmp_path) -> None:
     envelope = loaded.evidence.page_observations[0]
     table_evidence = envelope["tables"]
     assert table_evidence["schema_version"] == "1"
-    assert table_evidence["attempt_count"] == 10
-    assert len(table_evidence["attempts"]) == 10
+    assert table_evidence["attempt_count"] == 1
+    assert len(table_evidence["attempts"]) == 1
     assert table_evidence["attempts"][0]["family"] == "baseline"
     assert table_evidence["attempts"][0]["requested_kwargs"] == {}
     assert all(
@@ -861,7 +885,7 @@ def test_table_attempts_survive_archive_reload_and_p2_index(tmp_path) -> None:
         item["facet"]: item["status"] for item in envelope["facets"]
     }
     assert facet_status["tables"] == table_evidence["status"]
-    assert loaded.manifest.profile.profile_version == "3"
+    assert loaded.manifest.profile.profile_version == "4"\n    assert loaded.manifest.profile.table_attempts == ("baseline_default",)
 
     index = build_source_observation_index(loaded)
     table_entries = [

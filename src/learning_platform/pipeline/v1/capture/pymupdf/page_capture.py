@@ -508,6 +508,7 @@ class PyMuPDFPageCaptureWorker:
                             getattr(pymupdf, "VersionBind", getattr(pymupdf, "__version__", "unknown"))
                         ),
                         mupdf_version=str(getattr(pymupdf, "VersionFitz", "unknown")),
+                        attempt_names=profile.table_attempts,
                     )
                     raw_observations["tables"] = table_evidence
                     facets.append(CapturedFacetOutcome(

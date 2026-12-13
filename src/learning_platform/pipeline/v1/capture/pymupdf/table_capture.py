@@ -111,36 +111,53 @@ def _materialize_table(table: Any) -> dict[str, Any]:
     }
 
 
-def capture_table_attempts(page: Any, *, pymupdf_version: str, mupdf_version: str) -> dict[str, Any]:
-    """Capture a bounded baseline plus focused independent/derived attempts."""
-    attempts = (
-        ("baseline_default", "baseline", {}),
-        ("lines_layout_enabled", "alternate", {"strategy": "lines", "use_layout": True}),
-        ("lines_layout_disabled", "alternate", {"strategy": "lines", "use_layout": False}),
-        ("lines_layout_disabled_refined", "derived", {
-            "strategy": "lines", "use_layout": False, "refine": True,
-        }),
-        ("layout_line_union", "union", {"union": True, "use_layout": True}),
-        ("layout_line_union_refined", "derived", {
-            "union": True, "use_layout": True, "refine": True,
-        }),
-        ("lines_strict_layout_disabled", "alternate", {
-            "strategy": "lines_strict", "use_layout": False,
-        }),
-        ("text_layout_disabled", "alternate", {
-            "strategy": "text", "use_layout": False,
-        }),
-        ("vertical_text_horizontal_lines", "alternate", {
-            "vertical_strategy": "text", "horizontal_strategy": "lines",
-            "use_layout": False,
-        }),
-        ("vertical_lines_horizontal_text", "alternate", {
-            "vertical_strategy": "lines", "horizontal_strategy": "text",
-            "use_layout": False,
-        }),
-    )
+TABLE_ATTEMPT_SPECS = (
+    ("baseline_default", "baseline", {}),
+    ("lines_layout_enabled", "alternate", {"strategy": "lines", "use_layout": True}),
+    ("lines_layout_disabled", "alternate", {"strategy": "lines", "use_layout": False}),
+    ("lines_layout_disabled_refined", "derived", {
+        "strategy": "lines", "use_layout": False, "refine": True,
+    }),
+    ("layout_line_union", "union", {"union": True, "use_layout": True}),
+    ("layout_line_union_refined", "derived", {
+        "union": True, "use_layout": True, "refine": True,
+    }),
+    ("lines_strict_layout_disabled", "alternate", {
+        "strategy": "lines_strict", "use_layout": False,
+    }),
+    ("text_layout_disabled", "alternate", {"strategy": "text", "use_layout": False}),
+    ("vertical_text_horizontal_lines", "alternate", {
+        "vertical_strategy": "text", "horizontal_strategy": "lines",
+        "use_layout": False,
+    }),
+    ("vertical_lines_horizontal_text", "alternate", {
+        "vertical_strategy": "lines", "horizontal_strategy": "text",
+        "use_layout": False,
+    }),
+)
+TABLE_ATTEMPT_NAMES = tuple(item[0] for item in TABLE_ATTEMPT_SPECS)
+
+
+def capture_table_attempts(
+    page: Any,
+    *,
+    pymupdf_version: str,
+    mupdf_version: str,
+    attempt_names: tuple[str, ...] = ("baseline_default",),
+) -> dict[str, Any]:
+    """Capture the mandatory baseline and only explicitly requested hypotheses."""
+    if not attempt_names or attempt_names[0] != "baseline_default":
+        raise ValueError("table attempts must include baseline_default first")
+    if len(set(attempt_names)) != len(attempt_names):
+        raise ValueError("table attempt names must be unique")
+    specs = {name: (family, kwargs) for name, family, kwargs in TABLE_ATTEMPT_SPECS}
+    unknown = [name for name in attempt_names if name not in specs]
+    if unknown:
+        raise ValueError(f"unsupported table attempt names: {', '.join(unknown)}")
+
     records: list[dict[str, Any]] = []
-    for name, family, kwargs in attempts:
+    for name in attempt_names:
+        family, kwargs = specs[name]
         record: dict[str, Any] = {
             "attempt_id": f"pymupdf-table:{name}:v1",
             "name": name,

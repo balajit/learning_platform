@@ -27,6 +27,7 @@ def create_pymupdf_capture_profile(
     limits: ProcessingLimits,
     *,
     execution_mode: str = "sequential",
+    table_attempts: tuple[str, ...] = ("baseline_default",),
 ) -> CaptureProfile:
     """Create the native-evidence profile for the installed pinned runtime.
 
@@ -51,7 +52,7 @@ def create_pymupdf_capture_profile(
 
     return CaptureProfile(
         profile_id="pymupdf-native",
-        profile_version="3",
+        profile_version="4",
         api_calls=(
             "Document.metadata",
             "Document.get_toc",
@@ -70,9 +71,10 @@ def create_pymupdf_capture_profile(
             "Page.widgets",
             "Page.get_texttrace",
             "Page.get_bboxlog",
-            "Page.find_tables() [bounded baseline, alternate, and derived attempts]",
+            "Page.find_tables() [baseline plus profile-requested alternates]",
         ),
         text_flags=text_flags,
+        table_attempts=table_attempts,
         sort_text=False,
         text_page_reuse=False,
         normalization_policy="none",

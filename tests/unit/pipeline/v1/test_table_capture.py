@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from learning_platform.pipeline.v1.capture.pymupdf.table_capture import (
+    TABLE_ATTEMPT_NAMES,
     capture_table_attempts,
 )
 
@@ -51,28 +52,49 @@ class _Page:
         return _Finder()
 
 
-def test_capture_table_attempts_preserves_independent_attempts_and_none_slots() -> None:
+def test_capture_table_attempts_defaults_to_one_baseline_pass() -> None:
     page = _Page()
-
     result = capture_table_attempts(
         page, pymupdf_version="2.2.test", mupdf_version="mupdf.test"
     )
-
     assert result["status"] == "observed"
-    assert result["attempt_count"] == 10
-    assert len(page.calls) == 10
-    assert page.calls[0] == {}
-    assert result["attempts"][0]["family"] == "baseline"
-    assert result["attempts"][1]["family"] == "alternate"
-    assert result["attempts"][3]["family"] == "derived"
-
+    assert result["attempt_count"] == 1
+    assert page.calls == [{}]
     table = result["attempts"][0]["tables"][0]
     assert table["cells"]["value"][1] is None
     assert table["rows"]["value"][0]["cells"]["value"][1] is None
     assert table["header"]["external"]["value"] is False
     assert table["extract"]["value"] == [["value", None]]
     assert table["placements"]["status"] == "not_populated"
-    assert result["attempts"][0]["pymupdf_version"] == "2.2.test"
+
+
+def test_capture_table_attempts_runs_only_explicitly_requested_alternates() -> None:
+    page = _Page()
+    names = ("baseline_default", "lines_layout_disabled", "lines_strict_layout_disabled")
+    result = capture_table_attempts(
+        page, pymupdf_version="2.2.test", mupdf_version="mupdf.test",
+        attempt_names=names,
+    )
+    assert result["attempt_count"] == len(names)
+    assert [item["name"] for item in result["attempts"]] == list(names)
+    assert page.calls == [
+        {}, {"strategy": "lines", "use_layout": False},
+        {"strategy": "lines_strict", "use_layout": False},
+    ]
+
+
+def test_capture_table_attempts_rejects_invalid_attempt_policies() -> None:
+    page = _Page()
+    for names in ((), ("lines_layout_disabled",), ("baseline_default", "unknown")):
+        try:
+            capture_table_attempts(
+                page, pymupdf_version="2.2.test", mupdf_version="mupdf.test",
+                attempt_names=names,
+            )
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"expected invalid attempt policy: {names}")
 
 
 def test_capture_table_attempts_retains_each_failed_attempt() -> None:
@@ -81,10 +103,10 @@ def test_capture_table_attempts_retains_each_failed_attempt() -> None:
             raise RuntimeError("native detector failed")
 
     result = capture_table_attempts(
-        _FailingPage(), pymupdf_version="2.2.test", mupdf_version="mupdf.test"
+        _FailingPage(), pymupdf_version="2.2.test", mupdf_version="mupdf.test",
+        attempt_names=TABLE_ATTEMPT_NAMES,
     )
-
     assert result["status"] == "capture_failed"
-    assert result["attempt_count"] == 10
+    assert result["attempt_count"] == len(TABLE_ATTEMPT_NAMES)
     assert all(item["status"] == "failed" for item in result["attempts"])
     assert all("RuntimeError" in item["error"] for item in result["attempts"])
