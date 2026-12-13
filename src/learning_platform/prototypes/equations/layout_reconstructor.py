@@ -199,9 +199,12 @@ class GeometryReconstructor:
             entry_id=entry_id, page_index=page.page_index,
             glyphs=tuple(glyphs), candidates=tuple(candidates),
             relations=tuple(relations),
+            reader_character_observation_count=page.character_count,
             input_character_observation_count=input_character_observation_count,
             preserved_character_observation_count=len(glyphs),
-            observation_accounting_complete=(input_character_observation_count == len(glyphs)),
+            observation_accounting_complete=(
+                page.character_count == input_character_observation_count == len(glyphs)
+            ),
             diagnostics=(
                 "Layout relations are hypotheses based on alignment, enclosure, relative scale and adjacency.",
                 "Operand groups are provisional and must be evaluated against the paired source tree.",
