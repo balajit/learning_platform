@@ -624,6 +624,9 @@ class TableComposer:
                             (selected_slot_targets[slot.slot_id],)
                             if disposition == "emitted" else ()
                         ),
+                        covered_by_slot_id=(
+                            slot.covered_by_slot_id if disposition == "covered_by_span" else None
+                        ),
                         reason=reason,
                     ))
 
@@ -641,6 +644,9 @@ class TableComposer:
                         candidate_id=alternative.candidate_id,
                         slot_id=slot.slot_id,
                         disposition=disposition,
+                        covered_by_slot_id=(
+                            slot.covered_by_slot_id if disposition == "covered_by_span" else None
+                        ),
                         reason=(
                             "native None slot retained"
                             if disposition == "missing_none" else
