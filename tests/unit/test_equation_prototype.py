@@ -145,5 +145,81 @@ def test_source_pdf_feature_comparison_reports_missing_geometry_candidates() -> 
         word_count_unsorted=0, word_count_sorted=0, character_count=0)
     geometry = GeometryReconstruction(entry_id=entry.entry_id, page_index=0, glyphs=(), candidates=())
     comparison = compare_structures(entry.entry_id, tree.root, geometry)
-    assert comparison.status in {"partial_presence", "presence_mismatch", "not_comparable"}
+    assert comparison.status in {"partial_relationship_match", "relationship_mismatch", "not_comparable"}
     assert comparison.entry_id == entry.entry_id
+
+
+
+def test_layout_reconstructor_attaches_fraction_operands_by_bar_partition() -> None:
+    from learning_platform.prototypes.equations.layout_reconstructor import GeometryReconstructor
+    from learning_platform.prototypes.equations.models import (
+        BlockObservation, CharacterObservation, DrawingObservation, LineObservation,
+        PageObservation, SpanObservation,
+    )
+    from learning_platform.prototypes.equations.reconstruction_models import SourceExpressionNode
+    from learning_platform.prototypes.equations.reconstruction_compare import compare_structures
+
+    def span(text: str, y0: float, y1: float) -> SpanObservation:
+        chars = tuple(
+            CharacterObservation(index=i, value=char,
+                bbox=(50.0 + i * 9, y0, 58.0 + i * 9, y1),
+                origin=(50.0 + i * 9, y1))
+            for i, char in enumerate(text)
+        )
+        return SpanObservation(index=0, text=text, bbox=(50.0, y0, 58.0 + (len(text)-1)*9, y1),
+            origin=(50.0, y1), font="Test", size=12.0, characters=chars)
+
+    page = PageObservation(
+        page_index=0, width=200, height=120, rotation=0,
+        text_unsorted="a+b c+d", text_sorted="a+b c+d",
+        span_stream_text="a+bc+d", character_stream_text="a+bc+d",
+        blocks=(BlockObservation(index=0, block_type=0, lines=(
+            LineObservation(index=0, bbox=(50, 20, 76, 32), spans=(span("a+b", 20, 32),)),
+            LineObservation(index=1, bbox=(50, 52, 76, 64), spans=(span("c+d", 52, 64),)),
+        )),),
+        drawings=(DrawingObservation(index=0, bbox=(48, 40, 80, 41),
+            item_count=1, width=0.5),),
+        word_count_unsorted=2, word_count_sorted=2, character_count=6,
+    )
+    geometry = GeometryReconstructor().reconstruct("fraction-case", page)
+    fraction = next(item for item in geometry.relations if item.relation == "fraction")
+    groups = {role: indices for role, indices in fraction.operand_groups}
+    assert len(groups["numerator"]) == 3
+    assert len(groups["denominator"]) == 3
+
+    source = SourceExpressionNode(
+        node_id="0", kind="fraction", value="frac",
+        children=(
+            SourceExpressionNode(node_id="0.0", kind="group", source_start=6, source_end=9),
+            SourceExpressionNode(node_id="0.1", kind="group", source_start=9, source_end=12),
+        ), source_start=0, source_end=12,
+    )
+    comparison = compare_structures("fraction-case", source, geometry)
+    assert comparison.status == "relationship_match"
+    assert comparison.matched_relationships == ("fraction:1",)
+
+
+def test_layout_reconstructor_attaches_superscript_to_nearest_base() -> None:
+    from learning_platform.prototypes.equations.layout_reconstructor import GeometryReconstructor
+    from learning_platform.prototypes.equations.models import (
+        BlockObservation, CharacterObservation, LineObservation, PageObservation, SpanObservation,
+    )
+
+    base = CharacterObservation(index=0, value="x", bbox=(20, 30, 30, 45), origin=(20, 45))
+    script = CharacterObservation(index=0, value="2", bbox=(31, 20, 37, 29), origin=(31, 26))
+    base_span = SpanObservation(index=0, text="x", bbox=(20, 30, 30, 45),
+        origin=(20, 45), font="Test", size=12.0, characters=(base,))
+    script_span = SpanObservation(index=1, text="2", bbox=(31, 20, 37, 29),
+        origin=(31, 26), font="Test", size=7.0, characters=(script,))
+    page = PageObservation(
+        page_index=0, width=100, height=100, rotation=0,
+        text_unsorted="x2", text_sorted="x2", span_stream_text="x2",
+        character_stream_text="x2",
+        blocks=(BlockObservation(index=0, block_type=0, lines=(
+            LineObservation(index=0, bbox=(20, 20, 37, 45), spans=(base_span, script_span)),
+        )),),
+        word_count_unsorted=1, word_count_sorted=1, character_count=2,
+    )
+    geometry = GeometryReconstructor().reconstruct("script-case", page)
+    superscript = next(item for item in geometry.relations if item.relation == "superscript")
+    assert superscript.operand_groups == (("base", (0,)), ("script", (1,)))
