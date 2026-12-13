@@ -94,7 +94,7 @@ def run_prototype(
             limitations=("The source parser is a research syntax-tree parser, not a complete TeX engine.",
                 "Operand attachment is experimental and currently limited to fraction rules, single-glyph scripts and visible radical signs; delimiters, matrices, accents and complete chemical notation are not yet reconstructed.",
                 "Source operand tokens are visible-character projections for the supported LaTeX subset; unsupported commands and environments remain unscorable.",
-                "Glyph ownership dispositions include every extracted character observation, including those without geometry; image-only, vector-outline or otherwise unobserved page content remains outside the accounting population.",
+                "The geometry report separately records reader-to-geometry character-observation counts; ownership dispositions include every preserved observation, including those without geometry. Image-only, vector-outline or otherwise unobserved page content remains outside the accounting population.",
                 "Observed containment is inferred only from strict glyph-membership inclusion; this does not establish semantic equivalence or universal source-to-glyph alignment.",
                 "Per-relation precision and recall are character-multiset metrics and must be evaluated on held-out expressions."))
         (output_dir / "reconstruction_report.json").write_text(
