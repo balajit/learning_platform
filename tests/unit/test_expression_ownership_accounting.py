@@ -117,6 +117,8 @@ def test_nested_relationships_have_source_and_observed_containment_and_type_metr
     assert fraction_metrics.observed_relationship_count == 2
     assert fraction_metrics.precision == 1.0
     assert fraction_metrics.recall == 1.0
+    assert fraction_metrics.token_precision == 1.0
+    assert fraction_metrics.token_recall == 1.0
     assert result.ownership_accounting_complete is True
 
 
