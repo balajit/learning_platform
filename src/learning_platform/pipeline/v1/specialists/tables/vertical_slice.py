@@ -8,6 +8,8 @@ from learning_platform.pipeline.v1.capture.archive import CaptureArchive
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     InventoryReconciliationResult,
     SourceObservationIndex,
+    SourceObservationResolver,
+    SourceObservationEntry,
     reconcile_source_observation_index,
 )
 from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
@@ -15,6 +17,8 @@ from learning_platform.pipeline.v1.mapper.canonical_document_mould import Sealed
 from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import (
     BaselineMappingReport,
     CaptureObservationDocument,
+    CapturedTextBlock,
+    CapturedTextSpan,
 )
 from learning_platform.pipeline.v1.specialists.tables.composer import (
     TableComposer,
@@ -82,6 +86,53 @@ def run_table_vertical_slice(
     inventory_reconciliation = reconcile_source_observation_index(
         inputs.archive, inputs.source_index
     )
+    resolved = SourceObservationResolver().resolve_entries(
+        inputs.archive, inputs.source_index
+    )
+    mapping_by_source = {
+        item.source_reference_id: item for item in inputs.mapping_report.observations
+    }
+
+    def verify_source(source_address, model_type, expected):
+        matches = [
+            item for item in inputs.source_index.entries
+            if item.reference_kind == "source_address"
+            and item.source_address is not None
+            and item.source_address.stable_id == source_address.stable_id
+        ]
+        if len(matches) != 1:
+            raise ValueError(
+                f"P2 must contain exactly one source entry for {source_address.stable_id}"
+            )
+        values = resolved.get(matches[0].identity_key)
+        if values is None:
+            raise ValueError(f"P2 resolver did not return {matches[0].identity_key}")
+        records = [
+            value for value in values
+            if isinstance(value, dict) and isinstance(value.get("source_address"), dict)
+        ]
+        if len(records) != 1:
+            raise ValueError(f"source {source_address.stable_id} did not resolve to one record")
+        actual = model_type.model_validate(records[0])
+        if actual != expected:
+            raise ValueError(f"P2-resolved source differs from captured source {source_address.stable_id}")
+        return matches[0]
+
+    for block in page.text_blocks:
+        verify_source(block.source_address, CapturedTextBlock, block)
+        for span in block.spans:
+            verify_source(span.source_address, CapturedTextSpan, span)
+            mapping = mapping_by_source.get(span.source_address.stable_id)
+            expected_disposition = (
+                "intentionally_excluded" if not span.text else "unsupported_by_mapping_contract"
+            )
+            if mapping is None or mapping.disposition != expected_disposition:
+                raise ValueError(
+                    f"baseline mapping report does not account for table text source "
+                    f"{span.source_address.stable_id}"
+                )
+    for native in page.native_objects:
+        verify_source(native.source_address, type(native), native)
     specialist = TableReconstructionSpecialist()
     page_result = specialist.run(TableReconstructionInput(
         archive=inputs.archive,
