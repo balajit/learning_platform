@@ -289,3 +289,12 @@ def test_source_to_layout_validation_keeps_unknown_commands_unscorable() -> None
         if item.role == "numerator")
     assert numerator.status == "unscorable"
     assert numerator.expected_text is None
+
+
+
+def test_relation_matching_uses_global_one_to_one_assignment() -> None:
+    from learning_platform.prototypes.equations.reconstruction_compare import (
+        _maximum_weight_assignment,
+    )
+    # A greedy first-row choice scores 9, but the global assignment scores 16.
+    assert _maximum_weight_assignment([[9, 8], [8, 0]]) == {0: 1, 1: 0}
