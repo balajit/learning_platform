@@ -480,14 +480,14 @@ class TableReconstructionSpecialist:
                         disposition=(
                             "missing_none" if slot.state == "missing_none" else
                             "covered_by_span" if slot.state == "covered_by_span" else
-                            "unresolved"
+                            "alternative_not_selected"
                         ),
                         reason=(
                             "native row slot is None; no cell geometry is invented"
                             if slot.state == "missing_none" else
                             "native merged-cell span covers this positional slot"
                             if slot.state == "covered_by_span" else
-                            "cell slot is a derived topology unit awaiting candidate adjudication"
+                            "cell slot is retained as an unselected native topology alternative"
                         ),
                     )
                     for row in slots for slot in row
@@ -618,6 +618,9 @@ class TableReconstructionSpecialist:
             attempts=attempts,
             alternatives=tuple(alternatives),
             selected_candidate_ids=inputs.accepted_candidate_ids,
+            slot_dispositions=tuple(
+                item for alternative in alternatives for item in alternative.slot_dispositions
+            ),
             logical_groups=inputs.logical_groups,
             reserved_text_source_ids=tuple(sorted(reserved)),
             findings=findings,
