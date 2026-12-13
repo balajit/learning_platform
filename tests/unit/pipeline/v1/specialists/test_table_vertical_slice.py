@@ -93,6 +93,8 @@ def test_ruled_table_is_captured_indexed_composed_and_reserved_from_text_flow(tm
         native_objects=tuple(page.native_objects),
     ))
     assert discovery.alternatives
+    assert discovery.selected_candidate_ids == ()
+    assert discovery.status == "partial"
     candidate = next(
         (item for item in discovery.alternatives if item.attempt_family == "baseline"),
         discovery.alternatives[0],
