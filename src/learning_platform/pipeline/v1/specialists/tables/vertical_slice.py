@@ -5,6 +5,8 @@ from dataclasses import dataclass
 
 from learning_platform.models.v1.document import CanonicalDocument
 from learning_platform.pipeline.v1.capture.archive import CaptureArchive
+from learning_platform.pipeline.v1.integrity import ClaimEvidenceIndex
+from learning_platform.pipeline.v1.contracts.claim_contracts import ClaimSet
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     InventoryReconciliationResult,
     SourceObservationIndex,
@@ -19,6 +21,7 @@ from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import (
     CapturedTextBlock,
     CapturedTextSpan,
 )
+from learning_platform.pipeline.v1.specialists.tables.claims import build_table_claims
 from learning_platform.pipeline.v1.specialists.tables.composer import (
     TableComposer,
     TableCompositionInput,
@@ -49,6 +52,8 @@ class TableVerticalSliceResult:
     working_document: CanonicalDocument
     reserved_text_source_ids: tuple[str, ...]
     inventory_reconciliation: InventoryReconciliationResult
+    claim_set: ClaimSet
+    claim_evidence_index: ClaimEvidenceIndex
 
 
 def run_table_vertical_slice(
@@ -174,9 +179,18 @@ def run_table_vertical_slice(
     ))
     if not inputs.baseline.verify():
         raise ValueError("CanonicalDocument A changed during the P4 table vertical slice")
+    claim_set, claim_evidence_index = build_table_claims(
+        archive=inputs.archive,
+        source_index=inputs.source_index,
+        page_result=composition.page_result,
+        working_document=composition.working_document,
+    )
+    claim_evidence_index.verify_binding(inputs.archive, inputs.source_index)
     return TableVerticalSliceResult(
         page_result=composition.page_result,
         working_document=composition.working_document,
         reserved_text_source_ids=composition.reserved_text_source_ids,
         inventory_reconciliation=inventory_reconciliation,
+        claim_set=claim_set,
+        claim_evidence_index=claim_evidence_index,
     )
