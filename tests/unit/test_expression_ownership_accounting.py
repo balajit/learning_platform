@@ -115,6 +115,8 @@ def test_nested_relationships_have_source_and_observed_containment_and_type_metr
     assert result.matched_containment_edges == ("fraction:outer->fraction:inner",)
     assert result.missing_containment_edges == ()
     assert result.extra_containment_edges == ()
+    assert result.containment_status == "exact"
+    assert result.status == "relationship_match"
     fraction_metrics = next(item for item in result.relation_type_metrics if item.relation == "fraction")
     assert fraction_metrics.expected_relationship_count == 2
     assert fraction_metrics.scorable_expected_relationship_count == 2
@@ -142,6 +144,8 @@ def test_nested_relationships_have_source_and_observed_containment_and_type_metr
     })
     broken_result = compare_structures("nested-fractions-broken", source, broken_geometry)
     assert broken_result.missing_containment_edges == ("fraction:outer->fraction:inner",)
+    assert broken_result.containment_status == "mismatch"
+    assert broken_result.status == "partial_relationship_match"
 
 
 def test_unpositioned_character_observations_are_preserved_and_accounted() -> None:
