@@ -188,7 +188,7 @@ Required observations for each declared capability:
 - Image observations when notation is image-backed; preserve image identity without claiming OCR.
 - Existing paragraph/list/table owner source references and page/column boundaries.
 
-The current P1 path has RAWDICT, span, drawing, text-trace and bbox-log evidence, but the Stage 4_M qualification must verify the exact profile/version and facet outcome for each fixture. Text trace is not one-to-one with RAWDICT and must never be joined by array index. Default drawing capture may not expose all extended clipping/group information. If a capability depends on evidence not archived, request a narrow, versioned P1 extension before implementation; never reopen the PDF from P4.
+The current P1 path has RAWDICT, span, drawing, text-trace and bbox-log evidence, but the Stage 4_M qualification must verify the exact profile/version and facet outcome for each fixture. Text trace is not one-to-one with RAWDICT and must never be joined by array index. Default drawing capture may not expose all extended clipping/group information. The current capture design does not establish a general font-resource inventory or font-program extraction path; use PD-23 targeted font investigation only when a material glyph ambiguity requires it. If a capability depends on evidence not archived, request a narrow, versioned P1 extension before implementation; never reopen the PDF from P4.
 
 ### 5.2 SD-06 — neutral script position and attachment
 
@@ -460,7 +460,23 @@ This avoids a circular dependency: table topology supplies cell ownership; math 
 
 Natural-language descriptions are useful review aids but are not golden cell geometry or notation truth. Expected outputs require visual adjudication against the original PDF.
 
-### 9.2 Notation-family coverage
+### 9.2 Initial real-PDF corpus
+
+The following repository PDFs are candidate qualification sources because earlier design and table-evidence work identifies relevant mathematical/scientific content. They are **not golden oracles** until the exact pages/regions are visually adjudicated and their source atoms/owner relationships are recorded.
+
+| Fixture | Intended qualification value | Caution |
+|---|---|---|
+| `e_equations.pdf` | Equation-rich page, prose/equation boundaries and display-layout false-positive controls | The table adversarial review identifies equation/prose content inside a two-column layout panel; do not infer a table. |
+| `a2_p09.pdf` | Multiple textbook tables with formula/electrical/scientific content | Four table regions are identified in prior table review; exact cell-level math ownership remains to be adjudicated. |
+| `a2_p19.pdf` | Multiple table regions and over-merged native candidates | Do not use native candidate topology as expected cell truth. |
+| `bigler_p314.pdf` | Framed-panel and notation/layout negative controls | Prior table review identifies a false-positive framed panel; use it to guard table-rule/fraction-bar confusion where source evidence permits. |
+| `chem_p12.pdf` | Chemistry notation and assessment-page controls | The table review treats it as a negative table control; visually select actual chemistry notation regions before asserting math positives. |
+| `t_periodic.pdf` | Locally rotated and discontiguous periodic-table/chart content | The source chart is not automatically a table of text-only cells; preserve figure/chart and component ownership. |
+| `t_quantities.pdf` | Quantity/unit notation and math-bearing table cells | Useful for unit retention and cell ownership; source descriptions are not exact notation ground truth. |
+
+Use `docs/chatgpt/testdata/README.md` and `source_descriptions.en.md` as discovery aids only. The original PDFs and archived observations remain authoritative. Record source hashes, page/region identifiers, visual adjudication and unresolved cases before creating strict expected-output assertions.
+
+### 9.3 Notation-family coverage
 
 Pair every positive with negative/ambiguous cases. Initial coverage must include:
 - arithmetic, algebra, equality/inequality and relation chains;
@@ -474,7 +490,7 @@ Pair every positive with negative/ambiguous cases. Initial coverage must include
 - chemical formulae, atom counts, charges, isotopes, phases, coefficients, reaction arrows and conditions;
 - unsupported/custom glyphs, image-only formulae, clipped/covered marks and malformed expressions.
 
-### 9.3 Owner-context matrix
+### 9.4 Owner-context matrix
 
 | Context | Positive cases | Negative/adversarial cases |
 |---|---|---|
@@ -483,7 +499,7 @@ Pair every positive with negative/ambiguous cases. Initial coverage must include
 | List item | equation within numbered step, nested-list formula, worked example sequence | equation numbers confused with list markers, numbered prose, nested list boundary |
 | Table cell | quantity/unit, formula, fraction, chemical species, multi-line cell expression | adjacent cell leakage, table rule as fraction bar, header superscript/footnote, merged-slot confusion |
 
-### 9.4 Geometry and layout adversarial cases
+### 9.5 Geometry and layout adversarial cases
 
 - RAWDICT/text-trace cardinality/order differences; no index joins.
 - Native superscript flag on footnote, ordinal or citation.
@@ -500,7 +516,7 @@ Pair every positive with negative/ambiguous cases. Initial coverage must include
 - Page-end display candidate requiring P5 handoff.
 - Image-only/custom glyph notation retained unresolved.
 
-### 9.5 Source-accounting assertions
+### 9.6 Source-accounting assertions
 
 Tests must assert:
 - every declared token/source atom has exactly one terminal disposition;
@@ -514,7 +530,7 @@ Tests must assert:
 - A is unchanged and B survives serialization/reload;
 - owner boundaries remain intact in all four contexts.
 
-### 9.6 Certification metrics
+### 9.7 Certification metrics
 
 Report by notation family and owner context:
 - structurally recognized coverage;
@@ -605,6 +621,13 @@ These decisions require prototype evidence and a separate implementation plan. T
 
 ## 15. Reviewed source documents
 
+### Source-character, text, geometry and layout prerequisites
+- `docs/chatgpt/ideas/solutions/sd-01-character-extraction-and-identity.md` — character code, CID, glyph ID, Unicode, rendered mark and semantic role are distinct; preserve rawdict and text-trace separately.
+- `docs/chatgpt/ideas/solutions/sd-02-text-ordering-and-reading-sequence.md` — extraction order, paint order, layout-derived order and reading order remain distinct; coordinate sorting is not authoritative.
+- `docs/chatgpt/ideas/solutions/sd-03-text-grouping-and-continuity.md` — preserve native grouping, avoid invented spaces/paragraph boundaries, and use layout grouping only as separately identified evidence.
+- `docs/chatgpt/ideas/solutions/sd-04-text-geometry-and-baseline-reconstruction.md` — preserve coordinate spaces, origins, bboxes, direction and baseline evidence; geometry alone does not assign semantic roles.
+- `docs/chatgpt/ideas/solutions/sd-10-adversarial-evidence-review-20261206.md` — source-PDF evidence limitations, false positives, native candidate caution and rule that descriptions are not golden geometry oracles.
+
 ### Focused mathematical/scientific solution designs
 - `docs/chatgpt/ideas/solutions/sd-05-mathematical-content-recognition.md` — compositional grammar, lexical alternatives, parse outcomes, bounded execution, candidate boundaries and source-atom accounting.
 - `docs/chatgpt/ideas/solutions/sd-06-subscript-and-superscript-reconstruction.md` — local writing-direction basis, native superscript provenance, baseline groups, neutral position and base attachment.
@@ -612,6 +635,13 @@ These decisions require prototype evidence and a separate implementation plan. T
 - `docs/chatgpt/ideas/solutions/sd-08-inline-mathematics-and-prose-interleaving.md` — exact source sequence, logical-owner boundaries, punctuation/whitespace and non-contiguous components.
 - `docs/chatgpt/ideas/solutions/sd-09-display-mathematics-and-equation-layout.md` — display placement, line grouping, alignment, labels, derivation/system distinction and P5 handoff.
 - `docs/chatgpt/ideas/solutions/latex-symbol-vocabulary-and-equation-reconstruction-solution-bank-20261207.md` — symbol/construct vocabulary, LaTeX ecosystem limitations, solution bank, domain profiles, ambiguity and adversarial corpus.
+
+### Cross-cutting integrity and presentation solutions
+- `docs/chatgpt/ideas/solutions/sd-20-structural-ambiguity-and-confidence.md` — claim-level evidence, alternatives, abstention, dependency-aware uncertainty and no universal confidence scalar.
+- `docs/chatgpt/ideas/solutions/sd-21-source-fidelity-and-provenance.md` — immutable capture, honest source locators, transformation lineage and traceable canonical bindings.
+- `docs/chatgpt/ideas/solutions/sd-22-completeness-and-information-loss.md` — profile-relative capture/projection/certification completeness and identity-based accounting.
+- `docs/chatgpt/ideas/solutions/sd-23-font-resource-and-glyph-characterization.md` — font resource/use/glyph/Unicode distinctions, targeted font investigation and source-faithful style preservation.
+- `docs/chatgpt/ideas/solutions/SD-24-student-facing-source-faithful-presentation-20261207.md` — structured reading plus source-page fallback, source navigation and safe degradation.
 
 ### Earlier GPT designs and architecture
 - `docs/chatgpt/designs/scientific-equation-handling-design-20261130.md` — domain-aware physics/chemistry and worked-problem goals, status separation, registry, security and rollout phases; legacy-path assumptions are not adopted as V1 implementation facts.
