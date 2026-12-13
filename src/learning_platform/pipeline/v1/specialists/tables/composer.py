@@ -145,6 +145,7 @@ def reconcile_table_result(
         if disposition.disposition == "represented":
             if not disposition.canonical_target_ids:
                 raise ValueError("represented table source has no canonical target")
+            targets = []
             for target_id in disposition.canonical_target_ids:
                 target = nodes_by_id.get(target_id)
                 if target is None:
@@ -155,6 +156,31 @@ def reconcile_table_result(
                     raise ValueError(
                         f"table target {target_id} does not retain source {disposition.source_id}"
                     )
+                targets.append(target)
+            target_types = [item.type for item in targets]
+            if target_types.count(ElementType.TABLE_CELL) != 1:
+                raise ValueError("represented table content must target exactly one canonical cell")
+            if disposition.source_kind == "text_span":
+                if (
+                    len(targets) != 2
+                    or target_types.count(ElementType.TEXT_SEGMENT) != 1
+                ):
+                    raise ValueError(
+                        "text spans must project to exactly one cell and one text segment"
+                    )
+            elif (
+                len(targets) != 2
+                or not any(
+                    item in {
+                        ElementType.GRAPHIC, ElementType.IMAGE,
+                        ElementType.LINK, ElementType.FORM_FIELD,
+                    }
+                    for item in target_types
+                )
+            ):
+                raise ValueError(
+                    "native cell content must project to exactly one cell and one typed child"
+                )
         elif disposition.canonical_target_ids:
             for target_id in disposition.canonical_target_ids:
                 target = nodes_by_id.get(target_id)
