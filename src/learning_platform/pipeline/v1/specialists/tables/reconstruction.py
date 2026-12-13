@@ -426,7 +426,11 @@ class TableReconstructionSpecialist:
                     flattened_cells=tuple(_available(raw_table.get("cells")) or ()),
                     native_extract_projection=_available(raw_table.get("extract")),
                     header=raw_table.get("header"),
+                    header_rows=raw_table.get("header_rows") or {},
+                    section_rows=raw_table.get("section_rows") or {},
                     placements=raw_table.get("placements") or {},
+                    markdown_projection=raw_table.get("to_markdown") or {},
+                    html_projection=raw_table.get("to_html") or {},
                     content_assignments=assignments,
                     completeness=completeness,
                 ))
