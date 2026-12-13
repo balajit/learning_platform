@@ -59,8 +59,8 @@ def test_capture_table_attempts_preserves_independent_attempts_and_none_slots() 
     )
 
     assert result["status"] == "observed"
-    assert result["attempt_count"] == 6
-    assert len(page.calls) == 6
+    assert result["attempt_count"] == 10
+    assert len(page.calls) == 10
     assert page.calls[0] == {}
     assert result["attempts"][0]["family"] == "baseline"
     assert result["attempts"][1]["family"] == "alternate"
@@ -85,6 +85,6 @@ def test_capture_table_attempts_retains_each_failed_attempt() -> None:
     )
 
     assert result["status"] == "capture_failed"
-    assert result["attempt_count"] == 6
+    assert result["attempt_count"] == 10
     assert all(item["status"] == "failed" for item in result["attempts"])
     assert all("RuntimeError" in item["error"] for item in result["attempts"])
