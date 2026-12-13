@@ -157,6 +157,7 @@ class TableReconciliationReport(BaseModel):
     missing_slot_count: int = Field(ge=0)
     covered_slot_count: int = Field(ge=0)
     alternative_slot_count: int = Field(ge=0)
+    unresolved_slot_count: int = Field(ge=0)
     canonical_output_count: int = Field(ge=0)
     findings: tuple[str, ...] = ()
 
@@ -167,7 +168,7 @@ class TableReconciliationReport(BaseModel):
         if (
             self.emitted_slot_count + self.missing_slot_count
             + self.covered_slot_count + self.alternative_slot_count
-            > self.slot_unit_count
+            + self.unresolved_slot_count != self.slot_unit_count
         ):
             raise ValueError("table slot reconciliation counts exceed declared slot units")
         return self
