@@ -20,6 +20,11 @@ class LatexStructureParser:
     """Parse grouping, scripts, fractions, roots, commands and environments."""
     version = "latex-structure-v1"
 
+    def __init__(self) -> None:
+        self.source = ""
+        self.position = 0
+        self.diagnostics: list[str] = []
+
     def parse(self, entry: EquationCorpusEntry) -> SourceExpressionTree:
         self.source = entry.latex
         self.position = 0
@@ -71,7 +76,7 @@ class LatexStructureParser:
             else:
                 self.diagnostics.append(f"unclosed-group-at:{start}")
             return _Node("group", "", start, self.position, children)
-        if char == "\\\\":
+        if char == "\\":
             return self._command()
         if char.isdigit():
             while self.position < len(self.source) and (self.source[self.position].isdigit() or self.source[self.position] in ".,"):
@@ -85,7 +90,7 @@ class LatexStructureParser:
         start = self.position
         self.position += 1
         if self.position >= len(self.source):
-            return _Node("unknown", "\\\\", start, self.position)
+            return _Node("unknown", "\\", start, self.position)
         if self.source[self.position].isalpha():
             while self.position < len(self.source) and self.source[self.position].isalpha():
                 self.position += 1
@@ -140,7 +145,7 @@ class LatexStructureParser:
             return _Node("unknown", "", self.position, self.position)
         if self.source[self.position] == "{":
             return self._atom()
-        if self.source[self.position] == "\\\\":
+        if self.source[self.position] == "\\":
             return self._command()
         return self._atom()
 
