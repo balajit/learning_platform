@@ -434,7 +434,10 @@ def _relation_type_metrics(
             item.observed_relation_index for item in scorable_validations
             if item.observed_relation_index is not None
         }
-        scorable_observed_count = len(scorable_observed_indices) + len(unmatched_indices)
+        all_expected_scorable = len(scorable_source_ids) == len(source_items)
+        scorable_observed_count = (
+            observed_count if all_expected_scorable else len(scorable_observed_indices)
+        )
         exact_scorable_count = sum(item.status == "exact" for item in scorable_validations)
         unmatched_count = len(unmatched_indices)
         for index in unmatched_indices:
@@ -458,8 +461,10 @@ def _relation_type_metrics(
             unmatched_observed_relationship_count=unmatched_count,
             expected_token_count=expected_tokens, observed_token_count=observed_tokens,
             matched_token_count=matched_tokens,
-            precision=exact_scorable_count / scorable_observed_count if scorable_observed_count else None,
-            recall=exact_scorable_count / len(scorable_source_ids) if scorable_source_ids else None,
+            precision=exact_scorable_count / scorable_observed_count
+                if all_expected_scorable and scorable_observed_count else None,
+            recall=exact_scorable_count / len(scorable_source_ids)
+                if all_expected_scorable and scorable_source_ids else None,
             token_precision=matched_tokens / observed_tokens if observed_tokens else None,
             token_recall=matched_tokens / expected_tokens if expected_tokens else None))
     return tuple(metrics)
