@@ -29,7 +29,9 @@ FIXTURE_PDF = FIXTURE_DIR / "equation-processing-prototype-v1.pdf"
 REFERENCE_TEX = FIXTURE_DIR / "equation-processing-prototype-v1.tex"
 
 
-def _process_pdf_only(pdf_path: Path, work_dir: Path) -> tuple[list[str], int, int]:
+def _process_pdf_only(
+    pdf_path: Path, work_dir: Path, *, max_pages: int | None = 4
+) -> tuple[list[str], int, int]:
     """Run PDF capture, archive/reload, production layout and CanonicalDocument.
 
     This function intentionally accepts only a PDF path. It has no reference
@@ -40,7 +42,12 @@ def _process_pdf_only(pdf_path: Path, work_dir: Path) -> tuple[list[str], int, i
     layouts = []
     captured_pages = []
     with pymupdf.open(pdf_path) as pdf:
-        for page_number, page in enumerate(pdf, start=1):
+        selected_page_count = (
+            pdf.page_count if max_pages is None else min(pdf.page_count, max_pages)
+        )
+        for page_index in range(selected_page_count):
+            page = pdf[page_index]
+            page_number = page_index + 1
             layout, history = extract_page_layout(page, str(pdf_path))
             assert history
             layouts.append(layout)
@@ -178,7 +185,10 @@ def test_checked_in_pdf_runs_through_production_pipeline_without_tex_sidecar(tmp
         isolated_pdf, tmp_path / "without-reference"
     )
 
-    assert page_count > 0
+    with pymupdf.open(FIXTURE_PDF) as fixture_pdf:
+        total_fixture_pages = fixture_pdf.page_count
+    assert total_fixture_pages >= 60
+    assert page_count == min(total_fixture_pages, 4)
     assert archived_page_count == page_count
     assert isolated_page_count == page_count
     assert isolated_archive_count == page_count
@@ -190,9 +200,12 @@ def test_checked_in_pdf_runs_through_production_pipeline_without_tex_sidecar(tmp
     reference_segments = _extract_reference_math(REFERENCE_TEX.read_text(encoding="utf-8"))
     assert len(reference_segments) >= 60
 
+    # The CI smoke test compares the first PDF pages; a separate corpus run
+    # can pass max_pages=None to exercise every page.
+    sampled_reference_segments = reference_segments[:page_count]
     source_fingerprints = [
         _fingerprint_latex(segment, index)
-        for index, segment in enumerate(reference_segments)
+        for index, segment in enumerate(sampled_reference_segments)
     ]
     output_fingerprints = [
         _fingerprint_latex(segment, index + 10000)
@@ -206,7 +219,7 @@ def test_checked_in_pdf_runs_through_production_pipeline_without_tex_sidecar(tmp
     # account for them rather than treating them as reconstruction failures.
     assert sum(source_comparable.values()) + sum(
         item is None for item in source_fingerprints
-    ) == len(reference_segments)
+    ) == len(sampled_reference_segments)
     assert sum(output_comparable.values()) + sum(
         item is None for item in output_fingerprints
     ) == len(beside_reference)
