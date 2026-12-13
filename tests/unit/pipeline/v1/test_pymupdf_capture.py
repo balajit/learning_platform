@@ -66,13 +66,19 @@ def _make_pdf(path, *, text: str = "Native capture integration", image: bool = F
     document.save(path)
     document.close()
 
-def _capture(\n    source_path, tmp_path, *, image: bool = False,\n    table_attempts: tuple[str, ...] = ("baseline_default",),\n    **limit_overrides: object,\n):
+def _capture(
+    source_path, tmp_path, *, image: bool = False,
+    table_attempts: tuple[str, ...] = ("baseline_default",),
+    **limit_overrides: object,
+):
     admitted = admit_source(
         source_path,
         staging_directory=tmp_path / "private-source",
         limits=_limits(),
     )
-    profile = create_pymupdf_capture_profile(\n        _limits(**limit_overrides), table_attempts=table_attempts\n    )
+    profile = create_pymupdf_capture_profile(
+        _limits(**limit_overrides), table_attempts=table_attempts
+    )
     return capture_pdf_to_archive(
         admitted,
         profile=profile,
@@ -885,7 +891,8 @@ def test_table_attempts_survive_archive_reload_and_p2_index(tmp_path) -> None:
         item["facet"]: item["status"] for item in envelope["facets"]
     }
     assert facet_status["tables"] == table_evidence["status"]
-    assert loaded.manifest.profile.profile_version == "4"\n    assert loaded.manifest.profile.table_attempts == ("baseline_default",)
+    assert loaded.manifest.profile.profile_version == "4"
+    assert loaded.manifest.profile.table_attempts == ("baseline_default",)
 
     index = build_source_observation_index(loaded)
     table_entries = [

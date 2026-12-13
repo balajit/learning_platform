@@ -40,7 +40,7 @@ class CaptureProfile(BaseModel):
     profile_version: str = Field(min_length=1)
     api_calls: tuple[str, ...] = ()
     text_flags: tuple[str, ...] = ()
-    table_attempts: tuple[str, ...] = ("baseline_default",)
+    table_attempts: tuple[str, ...] | None = None
     sort_text: bool = False
     text_page_reuse: bool = False
     normalization_policy: Literal["none"] = "none"
@@ -63,10 +63,11 @@ class CaptureProfile(BaseModel):
             raise ValueError("facet declarations must not contain duplicates")
         if groups[0] & groups[1] or groups[0] & groups[2] or groups[1] & groups[2]:
             raise ValueError("each facet must have exactly one required/optional/unsupported policy")
-        if not self.table_attempts or self.table_attempts[0] != "baseline_default":
-            raise ValueError("table capture attempts must include the baseline first")
-        if len(set(self.table_attempts)) != len(self.table_attempts):
-            raise ValueError("table capture attempts must not contain duplicates")
+        if self.table_attempts is not None:
+            if not self.table_attempts or self.table_attempts[0] != "baseline_default":
+                raise ValueError("table capture attempts must include the baseline first")
+            if len(set(self.table_attempts)) != len(self.table_attempts):
+                raise ValueError("table capture attempts must not contain duplicates")
         if not self.api_calls:
             raise ValueError("capture profile must declare its PyMuPDF API calls")
         if self.execution_mode == "sequential" and self.limits.max_workers != 1:

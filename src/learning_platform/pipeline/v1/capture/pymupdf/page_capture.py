@@ -11,7 +11,10 @@ from typing import Any
 
 import pymupdf
 
-from learning_platform.pipeline.v1.capture.pymupdf.table_capture import capture_table_attempts
+from learning_platform.pipeline.v1.capture.pymupdf.table_capture import (
+    TABLE_ATTEMPT_NAMES,
+    capture_table_attempts,
+)
 
 from learning_platform.models.v1.document import (
     NativeObjectRecord,
@@ -508,7 +511,7 @@ class PyMuPDFPageCaptureWorker:
                             getattr(pymupdf, "VersionBind", getattr(pymupdf, "__version__", "unknown"))
                         ),
                         mupdf_version=str(getattr(pymupdf, "VersionFitz", "unknown")),
-                        attempt_names=profile.table_attempts,
+                        attempt_names=profile.table_attempts or TABLE_ATTEMPT_NAMES,
                     )
                     raw_observations["tables"] = table_evidence
                     facets.append(CapturedFacetOutcome(
