@@ -190,8 +190,14 @@ def test_layout_reconstructor_attaches_fraction_operands_by_bar_partition() -> N
     source = SourceExpressionNode(
         node_id="0", kind="fraction", value="frac",
         children=(
-            SourceExpressionNode(node_id="0.0", kind="group", source_start=6, source_end=9),
-            SourceExpressionNode(node_id="0.1", kind="group", source_start=9, source_end=12),
+            SourceExpressionNode(node_id="0.0", kind="group", source_start=6, source_end=9,
+                children=(SourceExpressionNode(node_id="0.0.0", kind="symbol", value="a", source_start=6, source_end=7),
+                          SourceExpressionNode(node_id="0.0.1", kind="operator", value="+", source_start=7, source_end=8),
+                          SourceExpressionNode(node_id="0.0.2", kind="symbol", value="b", source_start=8, source_end=9))),
+            SourceExpressionNode(node_id="0.1", kind="group", source_start=9, source_end=12,
+                children=(SourceExpressionNode(node_id="0.1.0", kind="symbol", value="c", source_start=9, source_end=10),
+                          SourceExpressionNode(node_id="0.1.1", kind="operator", value="+", source_start=10, source_end=11),
+                          SourceExpressionNode(node_id="0.1.2", kind="symbol", value="d", source_start=11, source_end=12))),
         ), source_start=0, source_end=12,
     )
     comparison = compare_structures("fraction-case", source, geometry)
