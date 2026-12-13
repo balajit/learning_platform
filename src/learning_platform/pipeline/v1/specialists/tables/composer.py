@@ -78,26 +78,6 @@ def _header_levels(alternative: TableTopologyAlternative) -> dict[int, int]:
     return {}
 
 
-def _placement_spans(alternative: TableTopologyAlternative) -> dict[tuple[int, int], tuple[int, int]]:
-    rows = alternative.placements.get("rows", [])
-    result: dict[tuple[int, int], tuple[int, int]] = {}
-    if not isinstance(rows, list):
-        return result
-    for row_index, row in enumerate(rows):
-        if not isinstance(row, list):
-            continue
-        for column_index, cell in enumerate(row):
-            if not isinstance(cell, dict) or cell.get("status") != "available":
-                continue
-            spans = []
-            for name in ("rowspan", "colspan"):
-                raw = cell.get(name)
-                value = raw.get("value") if isinstance(raw, dict) and raw.get("status") == "available" else 1
-                spans.append(value if isinstance(value, int) and value > 0 else 1)
-            result[(row_index, column_index)] = (spans[0], spans[1])
-    return result
-
-
 @dataclass(frozen=True, slots=True)
 class TableCompositionInput:
     page_result: TablePageResult
@@ -362,7 +342,6 @@ class TableComposer:
             )
             builder.add_root(table_element)
             output_ids.append(str(table_id))
-            placements = _placement_spans(alternative)
 
             for row_index, slots in enumerate(alternative.rows):
                 row_id = _id("row", candidate_id, str(row_index))
@@ -386,9 +365,7 @@ class TableComposer:
                     if slot.state in {"missing_none", "covered_by_span"}:
                         continue
                     cell_id = _id("cell", candidate_id, slot.slot_id)
-                    row_span, column_span = placements.get(
-                        (slot.row_index, slot.column_index), (1, 1)
-                    )
+                    row_span, column_span = slot.row_span, slot.column_span
                     cell_assignments = assignments_by_cell.get(slot.slot_id, [])
                     cell_source_addresses: list[SourceAddress] = []
                     for assignment in cell_assignments:
