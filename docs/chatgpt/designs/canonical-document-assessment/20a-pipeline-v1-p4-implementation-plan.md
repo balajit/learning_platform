@@ -136,7 +136,7 @@ The SD-06 superscript indication is the TextPage span flag `TEXT_FONT_SUPERSCRIP
 
 PyMuPDF 2.2's default `find_tables()` path is layout-gated (`use_layout=True`). `use_layout=False` is a materially different pure-line path. `union=True` fuses layout and line candidates; `refine=True` derives a revised cell grid using text/shading. They are distinct algorithmic attempts, not independent source observations. The `text` strategy is especially prone to broad false positives. The SD-10 rule is therefore retained: default `find_tables()` is the mandatory baseline; an alternate is run only to test a recorded source-evidence hypothesis. No production strategy sweep or fixture-specific tolerance tuning.
 
-**Capture dependency:** the current V1 capture profile and page worker do not call `Page.find_tables()` or archive its candidate output. Because V1 specialists must consume sealed archive evidence and must not reopen the PDF, the table specialist cannot simply call this API later. Before the table stage can qualify, an owner-approved P1 capture-contract extension must materialize the selected table candidate attempt(s), arguments/version, candidate bounds, cells/rows/header and explicit outcome into the archive with deterministic observation identity. P2 must then index and reverse-resolve those observations. Do not derive candidate identity from an unqualified list index or invent semantic table IDs.
+**Capture dependency — fulfilled on the current branch:** P1 profile v4 and the page worker capture/materialize the mandatory `baseline_default` table attempt and any explicitly selected alternate attempts while the PyMuPDF page is alive. The sealed archive retains attempt identity, configuration/runtime, candidate bounds/cells/rows/header and explicit outcomes; P2 indexes and reverse-resolves the table facet. Alternates are opt-in and must correspond to a recorded source-evidence hypothesis. Do not reopen the PDF in P4, infer candidate identity from an unqualified list index, or invent semantic table IDs. Any additional capture change requires a demonstrated evidence gap and separate approval.
 
 ### 4.3 Images and figures
 
@@ -409,7 +409,7 @@ Each stage below delivers one specialization. A stage is not complete when its d
 
 **Purpose:** First complex structural specialization, dependent on Stage 1 text ownership and Stage 4_M mathematical/scientific notation qualification for textbook mixed-content certification.
 
-**Capture prerequisite:** An owner-approved P1 capture-contract extension is required because current V1 capture does not call `Page.find_tables()`. The extension must materialize page-bound TableFinder results while the PyMuPDF page is alive, record exact runtime/configuration/outcome, provide deterministic candidate-observation identity, and preserve candidate bounds/cells/rows/header. P2 must index and reverse-resolve the resulting evidence before this stage starts. This is a blocking prerequisite, not permission to change P1.
+**Capture prerequisite — fulfilled on this branch:** P1 profile v4 captures the baseline table attempt and caller-selected alternates in the isolated page worker, materializes the page-bound results before page closure, and records the exact attempt/configuration/runtime/outcome. P2 indexes and reverse-resolves the archived table facet. No further P1 change is required to start Stage 4_T unless an independently demonstrated source-evidence gap justifies a separately approved extension.
 
 **Responsibilities**
 - Detect page-local table candidates and adjudicate table identity separately from boundary support.
@@ -608,11 +608,10 @@ The four legacy equation/render/table full-suite failures tracked during P3 rema
 2. Implement and qualify Stage 1 paragraph composition end-to-end. This is the first P4 production consumer and the first P4-ACC-06 gate.
 3. Deliver list and footnote specializations separately.
 5. Deliver Stage 4_M mathematical/scientific notation in the order and owner contexts defined in Part 24; qualify standalone, paragraph, list-item and table-cell content.
-6. Before Stage 4_T textbook table certification, design and authorize the minimal P1 table-candidate observation extension; then update/requalify P2 indexing if still required.
-7. Deliver Stage 4_T table specialization with source-adjudicated fixtures; keep textbook mixed-content certification blocked until all Stage 4_M gates pass.
-8. Deliver image, vector and figure-composition specializations in sequence, extending capture only for proven evidence gaps.
-9. Deliver page regions/local order without absorbing P5 cross-page work.
-10. Close each family independently with exact Luna-run evidence and a named profile. Do not claim global PDF support from a single successful family.
+6. Deliver Stage 4_T table specialization with source-adjudicated fixtures; the P1/P2 table-attempt capture substrate is already present on this branch. Keep textbook mixed-content certification blocked until all Stage 4_M gates pass.
+7. Deliver image, vector and figure-composition specializations in sequence, extending capture only for proven evidence gaps.
+8. Deliver page regions/local order without absorbing P5 cross-page work.
+9. Close each family independently with exact Luna-run evidence and a named profile. Do not claim global PDF support from a single successful family.
 
 ## 13. Review boundary
 
