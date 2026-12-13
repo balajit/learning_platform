@@ -1,7 +1,7 @@
 # 22 — P4 Table Vertical Slice: Implementation and Certification Readiness
 
 > **Branch:** \`feat/dev_canonical_model_impl_p4\`  
-> **Implementation baseline:** \`69ae59d093d1f605de9fd289dfff5a22e3ec61bd\`  
+> **Implementation baseline:** \`f48e4ddba3698ea5319a8ae7745c4c24cb070d42\`  
 > **Date:** 2026-12-13  
 > **Related design:** \`19-pipeline-v1-p4-table-reconstruction-design-review.md\`  
 > **Stage contract:** \`20-pipeline-v1-p4-specialist-vertical-slices.md\`
@@ -80,6 +80,8 @@ New package: \`src/learning_platform/pipeline/v1/specialists/tables/\`
 ## 5. Tests added
 
 - \`tests/unit/pipeline/v1/test_table_capture.py\`
+- \`tests/unit/pipeline/v1/test_pymupdf_capture.py\` — profile-v4 policy, archive round-trip and profile-v3 identity compatibility.
+- \`tests/unit/models/v1/test_document.py\` — schema-v1.2 annotation child contract.
 - \`tests/unit/pipeline/v1/test_table_facet_inventory.py\`
 - \`tests/unit/pipeline/v1/specialists/test_table_topology.py\`
 - \`tests/unit/pipeline/v1/specialists/test_table_composer.py\`

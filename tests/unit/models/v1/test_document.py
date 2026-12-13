@@ -400,7 +400,7 @@ def test_footnote_association_targets_exact_marker_range_and_note_paragraph() ->
     )
 
     restored = CanonicalDocument.model_validate_json(document.model_dump_json())
-    assert restored.schema_version == "1.1"
+    assert restored.schema_version == "1.2"
     assert restored.footnote_associations == [relation]
 
 
