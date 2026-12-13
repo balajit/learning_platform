@@ -13,6 +13,11 @@ from learning_platform.pipeline.v1.specialists.tables.contracts import (
     TableRegionComponent,
     TableTopologyAlternative,
 )
+from learning_platform.pipeline.v1.specialists.tables.vertical_slice import (
+    TableVerticalSliceInput,
+    TableVerticalSliceResult,
+    run_table_vertical_slice,
+)
 from learning_platform.pipeline.v1.specialists.tables.reconstruction import (
     TableReconstructionInput,
     TableReconstructionSpecialist,
@@ -33,4 +38,7 @@ __all__ = [
     "register_table_reconstruction_specialist",
     "TableRegionComponent",
     "TableTopologyAlternative",
+    "TableVerticalSliceInput",
+    "TableVerticalSliceResult",
+    "run_table_vertical_slice",
 ]
