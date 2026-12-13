@@ -117,6 +117,26 @@ def reconcile_table_result(
         item.source_reference_id: item for item in mapping_report.observations
     }
     nodes_by_id = {str(item.id): item for item in working_document.nodes}
+    inventory_by_source = {
+        item.source_id: item
+        for page_inventory in working_document.page_element_inventory
+        if page_inventory.page_number == page_result.page_number
+        for item in page_inventory.elements
+    }
+    selected_assignments = [
+        assignment
+        for alternative in page_result.alternatives
+        if alternative.candidate_id in page_result.selected_candidate_ids
+        for assignment in alternative.content_assignments
+        if assignment.status == "assigned"
+    ]
+    for assignment in selected_assignments:
+        inventory_item = inventory_by_source.get(assignment.source_id)
+        if inventory_item is None or inventory_item.status != "consumed":
+            raise ValueError(
+                f"accepted table source {assignment.source_id} is not terminal in page inventory"
+            )
+
     for disposition in page_result.source_dispositions:
         if disposition.source_id not in mapping_by_source:
             raise ValueError(
