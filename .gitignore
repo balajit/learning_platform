@@ -12,6 +12,7 @@ src/*.egg-info/
 .env.*
 !.env.example
 # Runtime artifacts
+artifacts/equation-processing-prototype-v1/
 *.db
 *.sqlite3
 uploads/
