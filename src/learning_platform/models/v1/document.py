@@ -75,15 +75,28 @@ class TablePayload(BaseModel):
     type: Literal["table"] = "table"
     layout: Literal["grid", "irregular", "unknown"] = "unknown"
     header_row_count: int | None = Field(default=None, ge=0)
+    attempt_id: str | None = None
+    candidate_id: str | None = None
+    region_components: tuple[tuple[float, float, float, float], ...] = ()
+    coordinate_space: str | None = None
+    external_header: dict[str, Any] | None = None
+    native_extract_comparison_only: bool = True
 
 
 class TableRowPayload(BaseModel):
     type: Literal["table_row"] = "table_row"
+    row_index: int = Field(default=0, ge=0)
     is_header: bool = False
+    header_level: int | None = Field(default=None, ge=0)
 
 
 class TableCellPayload(BaseModel):
     type: Literal["table_cell"] = "table_cell"
+    row_index: int = Field(default=0, ge=0)
+    column_index: int = Field(default=0, ge=0)
+    slot_state: Literal["geometry", "empty_geometry"] = "geometry"
+    slot_id: str | None = None
+    source_cell_index: int | None = Field(default=None, ge=0)
     row_span: int = Field(default=1, ge=1)
     column_span: int = Field(default=1, ge=1)
     is_header: bool = False
