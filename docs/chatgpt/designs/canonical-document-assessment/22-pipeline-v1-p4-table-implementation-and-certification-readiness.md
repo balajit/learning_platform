@@ -1,7 +1,7 @@
 # 22 — P4 Table Vertical Slice: Implementation and Certification Readiness
 
 > **Branch:** \`feat/dev_canonical_model_impl_p4\`  
-> **Implementation baseline:** \`a623246d6d97472675cf430057b962208136e6d3\`  
+> **Implementation baseline:** \`69ae59d093d1f605de9fd289dfff5a22e3ec61bd\`  
 > **Date:** 2026-12-13  
 > **Related design:** \`19-pipeline-v1-p4-table-reconstruction-design-review.md\`  
 > **Stage contract:** \`20-pipeline-v1-p4-specialist-vertical-slices.md\`
@@ -72,7 +72,7 @@ New package: \`src/learning_platform/pipeline/v1/specialists/tables/\`
 1. **Real-PDF cell adjudication is incomplete.** The ledger now records visually distinct regions and observed detector failures for all seven PDFs. \`a2_p09\` has four visible tables; \`a2_p19\` has three regions but native candidates are over-merged/partial; \`t_quantities\` has five logical columns versus an eight-column native candidate; \`t_periodic\` has a main grid and two detached series with an orientation conflict; \`bigler_p314\` is a confirmed false-positive control; \`chem_p12\` is a negative control; and \`e_equations\` remains ambiguous. Exact cell-level ownership expectations are still required. See \`docs/chatgpt/testdata/p4_stage4_table_adjudication.json\`.
 2. **Equations and lists are not yet reconstructed as typed cell content.** Their text observations remain source-backed, but the cell completeness report marks these semantic modalities unavailable. Integrate the relevant specialist outputs before claiming mixed-content completeness.
 3. **Annotation qualification remains incomplete.** The canonical schema now has a typed \`ANNOTATION\` element and the composer emits source-backed annotation children for uniquely assigned annotations. The contract/composer path has synthetic coverage, but a real-PDF annotation-inside-cell fixture and annotation appearance round-trip qualification remain outstanding.
-4. **Rotated-table support is qualified, not complete.** Local text direction is recorded and page-space geometry is preserved. Boundary-line support is not yet transformed into the component-local coordinate frame or qualified against a rotated real-PDF fixture.
+4. **Rotated-table support is partially implemented.** Orthogonal local rotations (90° increments) now transform captured drawing segments and the candidate frame into component-local coordinates for independent edge support. Non-orthogonal rotations remain explicitly unresolved because an axis-aligned candidate bbox cannot establish their exact local frame. The real periodic-chart fixture still needs to qualify the transformation end to end.
 5. **Cross-cell source splitting is not implemented.** The current safe behavior is explicit ambiguity and no promotion. If certification requires a single source span to be partitioned across cells, deterministic child IDs, exact character partitions and complete ancestry must be added first.
 6. **Discontiguous logical tables are represented as separate component table roots sharing a logical ID.** Consumers must honor that relationship; a single merged rectangular root is intentionally not fabricated.
 7. **Operational cost is not yet benchmarked.** Profile v4 runs one baseline attempt by default and only caller-selected alternates. Measure worker time, memory and archive growth for the explicit multi-attempt table profile before production qualification.
@@ -88,7 +88,7 @@ New package: \`src/learning_platform/pipeline/v1/specialists/tables/\`
 
 The vertical-slice test creates a ruled 2×2 PDF, captures and reloads the archive, builds/reconciles the P2 index, explicitly accepts a native candidate, composes table nodes into B, validates P3 claim evidence, reconciles to A/B, passes reservations to TextFlow, and round-trips the specialist result, claims, evidence index and CanonicalDocument.
 
-The real-PDF fixture ledger is deliberately marked pending rather than treating detector output as golden truth.
+The real-PDF fixture ledger distinguishes visually adjudicated regions, partial topology findings, false positives and unresolved semantic boundaries. It does not treat detector output as golden cell truth.
 
 ## 6. CI and validation
 

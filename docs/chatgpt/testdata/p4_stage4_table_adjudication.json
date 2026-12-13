@@ -163,11 +163,12 @@
       "native_attempt_findings": [
         "baseline_default returns an 18 × 7 main-grid candidate",
         "lines_layout_disabled additionally returns a 14 × 2 detached-series candidate",
-        "Refined attempts alter the matrix dimensions and must not be treated as source truth"
+        "Refined attempts alter the matrix dimensions and must not be treated as source truth",
+        "Orthogonal component-local edge-support transformation is now implemented; real-fixture qualification remains pending."
       ],
       "candidate_disposition": "table_figure_boundary_and_component_local_orientation_unresolved",
       "remaining_work": [
-        "Establish local coordinate frame and transform boundary evidence without mutating page-space geometry",
+        "Qualify component-local boundary support against the original rotated source geometry",
         "Separate the two detached series and prove logical group membership",
         "Decide whether the canonical output is a table, a structured chart, or a figure-owned grid"
       ]
