@@ -25,6 +25,8 @@ class TableRegionComponent(BaseModel):
     bounds: tuple[float, float, float, float] | None = None
     coordinate_space: str = "mupdf-top-left-y-down-unrotated"
     local_rotation_degrees: float | None = None
+    alignment_source_ids: tuple[str, ...] = ()
+    alignment_axes: tuple[Literal["vertical_columns", "horizontal_rows"], ...] = ()
     edge_support: tuple[TableEdgeSupport, ...]
 
     @model_validator(mode="after")
