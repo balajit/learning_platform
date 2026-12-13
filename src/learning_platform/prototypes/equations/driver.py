@@ -1,0 +1,96 @@
+"""Orchestrate corpus parsing, PDF construction and PDF evidence capture."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from learning_platform.prototypes.equations.corpus import load_corpus
+from learning_platform.prototypes.equations.latex_parser import SympyLatexParser
+from learning_platform.prototypes.equations.models import (
+    EquationExperimentReport,
+    EquationPageCase,
+)
+from learning_platform.prototypes.equations.pdf_builder import build_pdf
+from learning_platform.prototypes.equations.pdf_reader import PyMuPDFEquationReader
+
+
+def run_prototype(
+    *,
+    corpus_path: Path,
+    output_dir: Path,
+    input_pdf: Path | None = None,
+    build_corpus_pdf: bool = True,
+) -> EquationExperimentReport:
+    """Run the full experiment and persist its typed observations as JSON."""
+    corpus = load_corpus(corpus_path)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    symbolic_parser = SympyLatexParser()
+    symbolic_results = tuple(symbolic_parser.parse(entry) for entry in corpus.entries)
+    (output_dir / "latex_symbolic_results.json").write_text(
+        json.dumps(
+            [result.model_dump(mode="json") for result in symbolic_results],
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    pdf_build = build_pdf(corpus, output_dir / "equation-corpus.pdf") if build_corpus_pdf else None
+    generated_pdf = Path(pdf_build.output_pdf_path) if pdf_build else None
+    pdf_to_read = input_pdf or generated_pdf
+    if pdf_to_read is None:
+        raise ValueError("provide input_pdf or enable build_corpus_pdf")
+
+    observation = PyMuPDFEquationReader().read(pdf_to_read)
+    page_cases: tuple[EquationPageCase, ...] = ()
+    if input_pdf is None and generated_pdf is not None:
+        if len(observation.pages) != len(corpus.entries):
+            raise ValueError(
+                "generated PDF page count does not match the one-entry-per-page corpus layout"
+            )
+        page_cases = tuple(
+            EquationPageCase(
+                entry_id=entry.entry_id,
+                page_index=page.page_index,
+                source_latex=entry.latex,
+                presentation=entry.presentation,
+                symbolic_parse_status=parse_result.status,
+                observed_text=page.text_unsorted,
+                sorted_text=page.text_sorted,
+                span_stream_text=page.span_stream_text,
+                character_stream_text=page.character_stream_text,
+                character_count=page.character_count,
+                drawing_count=len(page.drawings),
+                image_count=len(page.image_xrefs),
+            )
+            for entry, page, parse_result in zip(
+                corpus.entries, observation.pages, symbolic_results, strict=True
+            )
+        )
+
+    report = EquationExperimentReport(
+        corpus_title=corpus.title,
+        corpus_schema_version=corpus.schema_version,
+        corpus_entry_count=len(corpus.entries),
+        symbolic_parser_results=symbolic_results,
+        pdf_build=pdf_build,
+        page_cases=page_cases,
+        pdf_observation=observation,
+        notes=(
+            "LaTeX source is known construction truth for this synthetic corpus; it is not inferred from the PDF.",
+            "SymPy Lark parsing is an experimental symbolic parser and does not cover all LaTeX or domain notation.",
+            "pdfLaTeX acceptance establishes TeX compilation, not mathematical correctness or recoverability from PDF.",
+            "PyMuPDF observations are captured without equation reconstruction or semantic attachment decisions.",
+            "Generated one-entry-per-page cases retain the source LaTeX beside the observed PDF text and glyph geometry for comparison.",
+        ),
+    )
+    (output_dir / "pdf_observations.json").write_text(
+        observation.model_dump_json(indent=2), encoding="utf-8"
+    )
+    (output_dir / "experiment_report.json").write_text(
+        report.model_dump_json(indent=2), encoding="utf-8"
+    )
+    return report
