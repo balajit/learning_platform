@@ -99,7 +99,10 @@ def test_ruled_table_is_captured_indexed_composed_and_reserved_from_text_flow(tm
     assert discovery.selected_candidate_ids == ()
     assert discovery.status == "partial"
     candidate = next(
-        (item for item in discovery.alternatives if item.attempt_family == "baseline"),
+        (
+            item for item in discovery.alternatives
+            if item.row_count == 2 and item.column_count == 2
+        ),
         discovery.alternatives[0],
     )
 
