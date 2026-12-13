@@ -1,0 +1,111 @@
+"""Integrated P4 table vertical slice: archive/P2 evidence through canonical B."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from learning_platform.models.v1.document import CanonicalDocument
+from learning_platform.pipeline.v1.capture.archive import CaptureArchive
+from learning_platform.pipeline.v1.inventory.source_observation_index import (
+    InventoryReconciliationResult,
+    SourceObservationIndex,
+    reconcile_source_observation_index,
+)
+from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
+from learning_platform.pipeline.v1.mapper.canonical_document_mould import SealedCanonicalDocument
+from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import (
+    BaselineMappingReport,
+    CaptureObservationDocument,
+)
+from learning_platform.pipeline.v1.specialists.tables.composer import (
+    TableComposer,
+    TableCompositionInput,
+)
+from learning_platform.pipeline.v1.specialists.tables.contracts import TablePageResult
+from learning_platform.pipeline.v1.specialists.tables.reconstruction import (
+    TableReconstructionInput,
+    TableReconstructionSpecialist,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class TableVerticalSliceInput:
+    archive: CaptureArchive
+    source_index: SourceObservationIndex
+    baseline: SealedCanonicalDocument
+    mapping_report: BaselineMappingReport
+    capture: CaptureObservationDocument
+    working_document: CanonicalDocument
+    page_number: int
+    accepted_candidate_ids: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class TableVerticalSliceResult:
+    page_result: TablePageResult
+    working_document: CanonicalDocument
+    reserved_text_source_ids: tuple[str, ...]
+    inventory_reconciliation: InventoryReconciliationResult
+
+
+def run_table_vertical_slice(
+    inputs: TableVerticalSliceInput,
+) -> TableVerticalSliceResult:
+    """Validate the A/archive/P2 boundary, analyze, compose, and revalidate B."""
+    if not inputs.baseline.verify():
+        raise ValueError("sealed CanonicalDocument A failed integrity verification")
+    if inputs.source_index.archive_id != inputs.archive.archive_id:
+        raise ValueError("P2 source index belongs to another capture archive")
+    if inputs.mapping_report.archive_id != inputs.archive.archive_id:
+        raise ValueError("baseline mapping report belongs to another capture archive")
+    if inputs.mapping_report.source_sha256 != inputs.archive.manifest.source_identity.sha256:
+        raise ValueError("baseline mapping report source digest differs from the archive")
+    if inputs.baseline.load_mapping_report() != inputs.mapping_report:
+        raise ValueError("mapping report differs from the sealed baseline report")
+    archive_capture = ArchiveToMapperAdapter().to_mapper_input(inputs.archive)
+    if archive_capture != inputs.capture:
+        raise ValueError("specialist capture input differs from the verified sealed archive")
+
+    baseline_document = inputs.baseline.load_document()
+    if baseline_document.document_id != inputs.working_document.document_id:
+        raise ValueError("CanonicalDocument A and B must share logical document identity")
+    if inputs.working_document.document_id != inputs.capture.document_id:
+        raise ValueError("working CanonicalDocument B belongs to another document")
+    extraction = inputs.working_document.metadata.extraction
+    if extraction is None or extraction.archive_id != inputs.archive.archive_id:
+        raise ValueError("working CanonicalDocument B is not bound to this capture archive")
+
+    pages = [item for item in inputs.capture.pages if item.page_number == inputs.page_number]
+    if len(pages) != 1:
+        raise ValueError(f"capture must contain exactly one page {inputs.page_number}")
+    page = pages[0]
+
+    inventory_reconciliation = reconcile_source_observation_index(
+        inputs.archive, inputs.source_index
+    )
+    specialist = TableReconstructionSpecialist()
+    page_result = specialist.run(TableReconstructionInput(
+        archive=inputs.archive,
+        source_index=inputs.source_index,
+        page_number=inputs.page_number,
+        text_blocks=tuple(page.text_blocks),
+        native_objects=tuple(page.native_objects),
+        accepted_candidate_ids=inputs.accepted_candidate_ids,
+    ))
+    page_result = page_result.model_copy(update={
+        "inventory_reconciliation": inventory_reconciliation,
+    })
+    composition = TableComposer().compose(TableCompositionInput(
+        page_result=page_result,
+        working_document=inputs.working_document,
+        baseline=inputs.baseline,
+        text_blocks=tuple(page.text_blocks),
+        native_objects=tuple(page.native_objects),
+    ))
+    if not inputs.baseline.verify():
+        raise ValueError("CanonicalDocument A changed during the P4 table vertical slice")
+    return TableVerticalSliceResult(
+        page_result=composition.page_result,
+        working_document=composition.working_document,
+        reserved_text_source_ids=composition.reserved_text_source_ids,
+        inventory_reconciliation=inventory_reconciliation,
+    )
