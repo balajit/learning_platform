@@ -35,9 +35,9 @@ from learning_platform.pipeline.v1.specialists.list_reconstruction import (
     _captured_source_text,
     _classify_group,
     _has_nested_or_irregular_structure,
-    _item_text_projections,
-    _intervening_source_ids,
     _groups_are_consecutive_numbered,
+    _intervening_source_ids,
+    _item_text_projections,
     _map_item,
     _MappedItem,
     _marker_info,
@@ -743,7 +743,8 @@ def test_separate_marker_span_has_provenance_but_no_content_projection() -> None
     assert projections == ((content, 0, len(content.text), "First item"),)
 
 
-def test_consecutive_numbered_provider_groups_reject_preceding_group_across_source_gap() -> None:
+def test_consecutive_numbered_provider_groups_reject_preceding_group_across_source_gap(
+) -> None:
     first = _span(0, 0, 0, "11. First", (20.0, 20.0, 80.0, 30.0))
     second = _span(0, 1, 0, "12. Second", (20.0, 35.0, 80.0, 45.0))
     continuation = _span(0, 2, 0, "Continuation text", (20.0, 50.0, 180.0, 60.0))
@@ -759,12 +760,14 @@ def test_consecutive_numbered_provider_groups_reject_preceding_group_across_sour
     ))
     assert left is not None and right is not None
     assert _groups_are_consecutive_numbered(left, right)
-    assert _intervening_source_ids(left, right, (first, second, continuation, third, fourth)) == {
-        continuation.source_address.stable_id,
-    }
+    intervening_ids = _intervening_source_ids(
+        left, right, (first, second, continuation, third, fourth)
+    )
+    assert intervening_ids == {continuation.source_address.stable_id}
 
 
-def test_consecutive_numbered_provider_groups_accept_contiguous_source_boundary() -> None:
+def test_consecutive_numbered_provider_groups_accept_contiguous_source_boundary(
+) -> None:
     first = _span(0, 0, 0, "11. First", (20.0, 20.0, 80.0, 30.0))
     second = _span(0, 1, 0, "12. Second", (20.0, 35.0, 80.0, 45.0))
     third = _span(0, 2, 0, "13. Third", (20.0, 50.0, 80.0, 60.0))
@@ -782,7 +785,8 @@ def test_consecutive_numbered_provider_groups_accept_contiguous_source_boundary(
     assert not _intervening_source_ids(left, right, (first, second, third, fourth))
 
 
-def test_nonconsecutive_numbered_provider_groups_do_not_trigger_boundary_rejection() -> None:
+def test_nonconsecutive_numbered_provider_groups_do_not_trigger_boundary_rejection(
+) -> None:
     first = _span(0, 0, 0, "11. First", (20.0, 20.0, 80.0, 30.0))
     second = _span(0, 1, 0, "12. Second", (20.0, 35.0, 80.0, 45.0))
     gap = _span(0, 2, 0, "Unrelated paragraph", (20.0, 50.0, 140.0, 60.0))

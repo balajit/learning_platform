@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -100,6 +101,43 @@ def _inside(item_bbox: Sequence[float], span: CapturedTextSpan) -> bool:
     )
 
 
+def _source_spans_for_item(
+    item: dict[str, Any],
+    page_spans: Sequence[CapturedTextSpan],
+) -> tuple[CapturedTextSpan, ...]:
+    """Independently reproduce complete-bbox ownership and adjacent marker inclusion."""
+    selected = [span for span in page_spans if _inside(item["bbox"], span)]
+    if not selected:
+        return ()
+    first = min(selected, key=lambda span: span.source_address.native_position)
+    first_bounds = first.bounds
+    if first_bounds is not None:
+        marker_candidates: list[tuple[float, CapturedTextSpan]] = []
+        for span in page_spans:
+            if (
+                span in selected
+                or re.fullmatch(r"\s*(?:[•‣◦▪▫⁃]|\d{1,3}[.)])\s*", span.text) is None
+                or span.source_address.native_position >= first.source_address.native_position
+                or span.bounds is None
+            ):
+                continue
+            bounds = span.bounds
+            height = max(first_bounds[3] - first_bounds[1], bounds[3] - bounds[1], 1.0)
+            vertical_overlap = min(first_bounds[3], bounds[3]) - max(
+                first_bounds[1], bounds[1]
+            )
+            gap = first_bounds[0] - bounds[2]
+            if vertical_overlap >= 0.5 * height and 0 <= gap <= max(18.0, 1.5 * height):
+                marker_candidates.append((gap, span))
+        marker_candidates.sort(key=lambda value: value[0])
+        if marker_candidates and (
+            len(marker_candidates) == 1
+            or abs(marker_candidates[0][0] - marker_candidates[1][0]) > 0.5
+        ):
+            selected.append(marker_candidates[0][1])
+    return tuple(sorted(selected, key=lambda span: span.source_address.native_position))
+
+
 def _list_markers(
     node: DocumentElement,
     nodes_by_id: dict[UUID, DocumentElement],
@@ -193,7 +231,7 @@ def test_chem_p12_real_pdf_stage2_candidate_preserves_adjudicated_items(
     preceding_provider_items = preceding_candidates[0]["items"]
     assert _normalized(str(preceding_provider_items[-1]["text"])).endswith("at")
     preceding_spans_by_item = [
-        tuple(span for span in page_spans if _inside(item["bbox"], span))
+        _source_spans_for_item(item, page_spans)
         for item in preceding_provider_items
     ]
     assert all(preceding_spans_by_item)
@@ -213,7 +251,7 @@ def test_chem_p12_real_pdf_stage2_candidate_preserves_adjudicated_items(
     ]
 
     candidate_spans_by_item = [
-        tuple(span for span in page_spans if _inside(item["bbox"], span))
+        _source_spans_for_item(item, page_spans)
         for item in provider_items
     ]
     assert all(candidate_spans_by_item)
