@@ -11,6 +11,7 @@ from learning_platform.pipeline.v1.specialists.tables.contracts import (
     TableEdgeSupport,
     TablePageResult,
     TableRegionComponent,
+    TableSlotDisposition,
     TableTopologyAlternative,
 )
 from learning_platform.pipeline.v1.specialists.tables.vertical_slice import (
@@ -37,6 +38,7 @@ __all__ = [
     "TableReconstructionSpecialist",
     "register_table_reconstruction_specialist",
     "TableRegionComponent",
+    "TableSlotDisposition",
     "TableTopologyAlternative",
     "TableVerticalSliceInput",
     "TableVerticalSliceResult",
