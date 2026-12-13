@@ -360,7 +360,7 @@ Each stage below delivers one specialization. A stage is not complete when its d
 - Ambiguous and unpaired candidates receive deterministic derived candidate IDs, one candidate disposition each, P3 claims/alternatives and source evidence references. Stage 1 remains the owner of text-span source dispositions; Stage 3 does not consume or re-identify those spans.
 - Cross-page/document-wide resolution remains P5. Stage 3 does not create generated hyperlinks, bibliography citations or a generic relationship graph.
 - The checked-in docs/chatgpt/testdata corpus has superscript/exponent and unit examples but no independently adjudicated positive footnote page. Positive, ambiguous-exponent, multiple-marker and cross-page/endnote behavior is therefore covered with controlled PDF fixtures; t_quantities.pdf is a real-PDF false-positive guard. A real-PDF positive footnote fixture remains a qualification gap.
-- Implementation commits: 3b3ab8ad0d3a117e1d81615dcae934681831eb62, 3592a6f39620e75d3a22c8157adc6fa909a1664a, 443391c2d4d9a9c1ee60e92c16debd9a1810bb84, a960806d6e9b9d5fdeb3d65324970f32d43599e0, fc32c1c8709e2a9715c2f662b11f1740b2c987a9, 06de615c84341875d7334adb69fb152ede0ed2fc, and 1ca1fe86c169ac7b89130aa2574c4a2c0082e6e8.
+- Implementation commits: 3b3ab8ad0d3a117e1d81615dcae934681831eb62, 3592a6f39620e75d3a22c8157adc6fa909a1664a, 443391c2d4d9a9c1ee60e92c16debd9a1810bb84, a960806d6e9b9d5fdeb3d65324970f32d43599e0, fc32c1c8709e2a9715c2f662b11f1740b2c987a9, 06de615c84341875d7334adb69fb152ede0ed2fc, 1ca1fe86c169ac7b89130aa2574c4a2c0082e6e8, and 93461ee0bafa3058e5888d95969f0cd7486ca514.
 - Stage-local test commands and outstanding evidence are recorded in 20d — Stage 3 Footnote Reconstruction Qualification.
 
 ### Stage 4 — Table specialization

@@ -2,7 +2,7 @@
 
 **Status:** IMPLEMENTED — PENDING STAGE-LOCAL EXECUTION  
 **Branch:** feat/dev_canonical_model_impl_p4  
-**Implementation baseline:** 1ca1fe86c169ac7b89130aa2574c4a2c0082e6e8  
+**Implementation baseline:** 93461ee0bafa3058e5888d95969f0cd7486ca514  
 **Canonical model schema:** 1.1  
 **Specialist rule version:** 1.0
 
@@ -28,7 +28,7 @@ CanonicalDocument schema 1.1 adds one concrete typed relation, FootnoteAssociati
 
 The relation also records physical page, evidence source IDs and rule version. The marker and note body remain in their original text nodes. Stage 3 does not split, copy, reparent, normalize or replace source text, and it does not mint new SourceAddress identities.
 
-The relation is not a LINK, a source-provided reference, or a generic semantic graph edge. It is the narrowly typed footnote relation required by Stage 3. Canonical validation rejects missing targets, wrong target types, cross-page targets, marker-range/text mismatches, foreign note-body source IDs and duplicate relations.
+The relation is not a LINK, a source-provided reference, or a generic semantic graph edge. It is the narrowly typed footnote relation required by Stage 3. Canonical validation rejects missing targets, wrong target types, cross-page or foreign-document sources, marker-range/text mismatches, incomplete note-body source ownership, evidence/source-set mismatches and duplicate relations.
 
 ## 3. Candidate detection and association rules
 
