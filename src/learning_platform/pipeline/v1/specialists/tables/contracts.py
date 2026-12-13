@@ -89,7 +89,11 @@ class TableTopologyAlternative(BaseModel):
     flattened_cells: tuple[Any, ...] = ()
     native_extract_projection: Any = None
     header: dict[str, Any] | None = None
+    header_rows: dict[str, Any] = Field(default_factory=dict)
+    section_rows: dict[str, Any] = Field(default_factory=dict)
     placements: dict[str, Any] = Field(default_factory=dict)
+    markdown_projection: dict[str, Any] = Field(default_factory=dict)
+    html_projection: dict[str, Any] = Field(default_factory=dict)
     content_assignments: tuple[TableContentAssignment, ...] = ()
     completeness: tuple[TableCellCompleteness, ...] = ()
 
