@@ -680,8 +680,14 @@ class TableComposer:
                 type=ElementType.FORM_FIELD,
                 payload=FormFieldPayload(
                     field_kind=field_kind,
-                    label=native.payload.get("field_name"),
-                    value=native.payload.get("field_value"),
+                    label=(
+                        str(native.payload["field_name"])
+                        if native.payload.get("field_name") is not None else None
+                    ),
+                    value=(
+                        str(native.payload["field_value"])
+                        if native.payload.get("field_value") is not None else None
+                    ),
                 ),
                 **common,
             )
