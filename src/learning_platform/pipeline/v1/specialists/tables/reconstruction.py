@@ -455,7 +455,7 @@ class TableReconstructionSpecialist:
         for attempt in attempts:
             attempt_id = str(attempt.get("attempt_id") or "")
             family = str(attempt.get("family") or "")
-            if not attempt_id or family not in {"baseline", "alternate", "derived", "parameter_probe"}:
+            if not attempt_id or family not in {"baseline", "alternate", "union", "derived", "parameter_probe"}:
                 raise ValueError("table attempt lacks stable identity or recognized attempt family")
             raw_tables = attempt.get("tables", [])
             if not isinstance(raw_tables, list):
