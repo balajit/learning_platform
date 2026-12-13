@@ -114,7 +114,10 @@ def test_nested_relationships_have_source_and_observed_containment_and_type_metr
     assert result.multiply_assigned_glyph_indices == ()
     fraction_metrics = next(item for item in result.relation_type_metrics if item.relation == "fraction")
     assert fraction_metrics.expected_relationship_count == 2
+    assert fraction_metrics.scorable_expected_relationship_count == 2
+    assert fraction_metrics.unscorable_expected_relationship_count == 0
     assert fraction_metrics.observed_relationship_count == 2
+    assert fraction_metrics.scorable_observed_relationship_count == 2
     assert fraction_metrics.precision == 1.0
     assert fraction_metrics.recall == 1.0
     assert fraction_metrics.token_precision == 1.0
