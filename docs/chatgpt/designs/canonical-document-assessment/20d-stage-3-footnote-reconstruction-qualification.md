@@ -2,7 +2,7 @@
 
 **Status:** IMPLEMENTED — PENDING STAGE-LOCAL EXECUTION  
 **Branch:** feat/dev_canonical_model_impl_p4  
-**Implementation baseline:** 93461ee0bafa3058e5888d95969f0cd7486ca514  
+**Implementation baseline:** c2617b43fe0dea8c3ac554476541dd2b7b2faeac  
 **Canonical model schema:** 1.1  
 **Specialist rule version:** 1.0
 
@@ -51,7 +51,7 @@ A note-body candidate requires a leading decimal/symbol label and source-backed 
 1. **Page-bottom footnote context:** paragraph text is materially smaller than the page-local median and the paragraph begins in the lower page region (70–96% of the unrotated page height).
 2. **Explicit note-section context:** a preceding page-local heading identifies Notes, Footnotes or Endnotes; the labelled paragraph follows it in source order and aligns with the heading's horizontal region.
 
-The explicit section path allows an endnote body to be preserved on a later page without pretending that it can be linked to a marker on another page. Page geometry is used only when the source coordinate space is the captured unrotated PyMuPDF coordinate system and page rotation is zero.
+The explicit section path allows an endnote body to be preserved on a later page without pretending that it can be linked to a marker on another page. Page geometry is used only when the source coordinate space is the captured unrotated PyMuPDF coordinate system and page rotation is zero. Marker, note-body and section-heading lines must also have captured horizontal left-to-right direction and writing mode 0; vertical, rotated, right-to-left or missing-direction lines remain source content and are explicitly skipped rather than geometrically guessed.
 
 ### 3.3 Conditions for a canonical same-page association
 
@@ -84,6 +84,7 @@ The Stage 3 test module covers:
 | Unique superscript marker plus matching small, page-bottom note body | One typed same-page association; exact source text/ranges survive |
 | Superscript exponent plus coincidentally matching note label | Ambiguous alternatives; no canonical association |
 | Two same-label markers plus one note body | Competing pair hypotheses; no canonical association |
+| Rotated marker line | Direction evidence is retained; no local association is attempted |
 | Marker on one page and labelled Endnotes entry on the next | Both candidates remain page-local and unpaired; no cross-page association |
 | Real t_quantities.pdf superscript powers/units | No footnote relation without complete local evidence |
 
@@ -126,5 +127,6 @@ Stage 3 is not behaviorally qualified until these checks pass and any failures a
 - No adjudicated real-PDF positive footnote fixture is currently present in docs/chatgpt/testdata; generated fixtures prove controlled cases only.
 - The page-bottom and font-size ratios are conservative, versioned heuristics. They are candidate gates, not universal layout truths. Unusual placement, non-decimal labels and ambiguous typography remain unresolved.
 - A native superscript flag alone never creates a canonical relation.
+- Rotated, vertical and right-to-left text lines are not associated by this LTR-only rule; candidate/source content remains preserved and a finding records the abstention.
 - Cross-page footnotes, document-wide endnotes, citation/bibliography matching and navigation are deferred to P5.
 - Stage 4 table reconstruction has not started. Its separate P1 Page.find_tables() capture extension and P2 indexing/reverse-resolution remain prerequisites. No table logic or P1 capture behavior was changed in Stage 3.
