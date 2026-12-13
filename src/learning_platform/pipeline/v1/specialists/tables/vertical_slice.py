@@ -147,9 +147,9 @@ def run_table_vertical_slice(
         and item.facet_name == "tables"
         for item in inputs.source_index.entries
     )
-    if proposal.status == "applicable" or (
-        proposal.status == "not_applicable" and has_table_collection
-    ):
+    if has_table_collection and proposal.status in {
+        "applicable", "not_applicable", "unavailable",
+    }:
         page_result = specialist.run(TableReconstructionInput(
             archive=inputs.archive,
             source_index=inputs.source_index,
