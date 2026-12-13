@@ -140,6 +140,8 @@ def test_real_pdf_link_rectangles_survive_capture_and_archive_reload(tmp_path) -
         / "testdata"
         / "chem_p12.pdf"
     )
+    with pymupdf.open(source) as original_document:
+        original_links = original_document[0].get_links()
     result = _capture(
         source,
         tmp_path,
@@ -156,17 +158,26 @@ def test_real_pdf_link_rectangles_survive_capture_and_archive_reload(tmp_path) -
         max_temp_storage_bytes=20_000_000,
     )
     loaded = load_capture_archive(result.archive_path)
+    loaded.verify()
     assert loaded.manifest.page_outcomes[0].status == "captured"
 
     captured_page = ArchiveToMapperAdapter().to_mapper_input(loaded).pages[0]
     links = [item for item in captured_page.native_objects if item.kind == "link"]
-    assert len(links) >= 2
-    assert all(
-        isinstance(item.payload.get("from"), list)
-        and len(item.payload["from"]) == 4
-        for item in links
-    )
-    assert all(item.bounds is not None for item in links)
+    assert len(links) == len(original_links) >= 2
+    for captured, original in zip(links, original_links, strict=True):
+        expected_from = [float(value) for value in original["from"]]
+        assert captured.payload["from"] == expected_from
+        assert captured.bounds is not None
+        assert (
+            captured.bounds.x0,
+            captured.bounds.y0,
+            captured.bounds.x1,
+            captured.bounds.y1,
+        ) == tuple(expected_from)
+        assert set(original).issubset(captured.payload)
+        for key in ("kind", "xref", "uri", "page"):
+            if key in original:
+                assert captured.payload[key] == original[key]
 
 def test_pdf_capture_externalizes_image_bytes_and_verifies_asset_digest(tmp_path) -> None:
     source = tmp_path / "image.pdf"

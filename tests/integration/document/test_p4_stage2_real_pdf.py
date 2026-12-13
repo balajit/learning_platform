@@ -91,7 +91,13 @@ def _inside(item_bbox: Sequence[float], span: CapturedTextSpan) -> bool:
         return False
     x0, y0, x1, y1 = item_bbox
     sx0, sy0, sx1, sy1 = span.bounds
-    return sx0 < x1 and sx1 > x0 and sy0 < y1 and sy1 > y0
+    tolerance = 1.0
+    return (
+        sx0 >= x0 - tolerance
+        and sy0 >= y0 - tolerance
+        and sx1 <= x1 + tolerance
+        and sy1 <= y1 + tolerance
+    )
 
 
 def _list_markers(
@@ -174,6 +180,31 @@ def test_chem_p12_real_pdf_stage2_candidate_preserves_adjudicated_items(
     ]
     assert len(provider_candidates) == 1
     provider_items = provider_candidates[0]["items"]
+    preceding_markers = ["11.", "12.", "13.", "14."]
+    preceding_candidates = [
+        group for group in provider_groups
+        if [
+            _normalized(str(item.get("text", ""))).split(maxsplit=1)[0]
+            for item in group.get("items", [])
+            if str(item.get("text", "")).strip()
+        ] == preceding_markers
+    ]
+    assert len(preceding_candidates) == 1
+    preceding_provider_items = preceding_candidates[0]["items"]
+    assert _normalized(str(preceding_provider_items[-1]["text"])).endswith("at")
+    preceding_spans_by_item = [
+        tuple(span for span in page_spans if _inside(item["bbox"], span))
+        for item in preceding_provider_items
+    ]
+    assert all(preceding_spans_by_item)
+    preceding_source_ids = {
+        span.source_address.stable_id
+        for spans in preceding_spans_by_item for span in spans
+    }
+    preceding_source_ids.update(
+        span.source_address.stable_id
+        for span in page_spans if span.text in preceding_markers
+    )
     assert [
         _normalized(str(item["text"])) for item in provider_items
     ] == [
@@ -222,6 +253,9 @@ def test_chem_p12_real_pdf_stage2_candidate_preserves_adjudicated_items(
     assert candidate_source_ids.issubset(
         {item.source_id for item in stage1_dispositions if item.disposition == "unresolved"}
     )
+    assert preceding_source_ids.issubset(
+        set(text_flow.page_result.deferred_list_item_source_ids)
+    )
     assert not any(
         node.type in {ElementType.PARAGRAPH, ElementType.TEXT_SEGMENT}
         and candidate_source_ids.intersection(
@@ -246,8 +280,31 @@ def test_chem_p12_real_pdf_stage2_candidate_preserves_adjudicated_items(
     assert len(candidate_dispositions) == len(candidate_source_ids)
     assert {item.source_id for item in candidate_dispositions} == candidate_source_ids
     assert all(item.disposition == "represented" for item in candidate_dispositions)
+    stage2_disposition_ids = [item.source_id for item in stage2_dispositions]
+    assert len(stage2_disposition_ids) == len(set(stage2_disposition_ids))
+    assert set(stage2_disposition_ids) == set(text_flow.page_result.deferred_list_item_source_ids)
+    preceding_dispositions = [
+        item for item in stage2_dispositions if item.source_id in preceding_source_ids
+    ]
+    assert {item.source_id for item in preceding_dispositions} == preceding_source_ids
+    assert all(item.disposition == "unresolved" for item in preceding_dispositions)
+    assert all(
+        "preceding candidate's final item cannot be established as complete" in item.reason
+        for item in preceding_dispositions
+    )
+    assert any(
+        finding.code == "LIST_GROUP_BOUNDARY_SOURCE_GAP"
+        and preceding_source_ids.issubset(set(finding.source_ids))
+        for finding in result.page_result.findings
+    )
 
     nodes_by_id = {node.id: node for node in result.working_document.nodes}
+    assert not any(
+        node.type == ElementType.LIST
+        and isinstance(node.payload, ListPayload)
+        and node.payload.start == 11
+        for node in result.working_document.nodes
+    )
     matching_lists = [
         node for node in result.working_document.nodes
         if node.type == ElementType.LIST
@@ -329,8 +386,24 @@ def test_chem_p12_real_pdf_stage2_candidate_preserves_adjudicated_items(
         if "constant pressure" in span.text or "Charles’s law" in span.text
     ]
     assert continuation_spans
-    assert not candidate_source_ids.intersection(
+    continuation_source_ids = {
         span.source_address.stable_id for span in continuation_spans
+    }
+    assert not candidate_source_ids.intersection(continuation_source_ids)
+    assert not continuation_source_ids.intersection(
+        text_flow.page_result.deferred_list_item_source_ids
+    )
+    stage1_continuation_nodes = [
+        node for node in text_flow.working_document.nodes
+        if node.type in {ElementType.PARAGRAPH, ElementType.TEXT_SEGMENT}
+        and continuation_source_ids.intersection(
+            address.stable_id for address in node.source_addresses
+        )
+    ]
+    assert stage1_continuation_nodes
+    result_nodes_by_id = {node.id: node for node in result.working_document.nodes}
+    assert all(
+        result_nodes_by_id.get(node.id) == node for node in stage1_continuation_nodes
     )
 
     for source_id in candidate_source_ids:

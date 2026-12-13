@@ -529,6 +529,52 @@ def _validate_group_source_order(
     )
 
 
+def _intervening_source_ids(
+    left: _MappedGroup,
+    right: _MappedGroup,
+    page_spans: Sequence[CapturedTextSpan],
+) -> set[str]:
+    """Return unclaimed non-empty source spans between adjacent provider groups."""
+    left_positions = [
+        span.source_address.native_position
+        for item in left.items for span in item.spans
+    ]
+    right_positions = [
+        span.source_address.native_position
+        for item in right.items for span in item.spans
+    ]
+    if not left_positions or not right_positions:
+        return set()
+    left_end = max(left_positions)
+    right_start = min(right_positions)
+    if right_start <= left_end:
+        return set()
+    claimed_ids = {
+        span.source_address.stable_id
+        for group in (left, right)
+        for item in group.items for span in item.spans
+    }
+    return {
+        span.source_address.stable_id
+        for span in page_spans
+        if left_end < span.source_address.native_position < right_start
+        and span.text.strip()
+        and span.source_address.stable_id not in claimed_ids
+    }
+
+
+def _groups_are_consecutive_numbered(left: _MappedGroup, right: _MappedGroup) -> bool:
+    """Whether two provider groups continue the same decimal marker sequence."""
+    left_last = left.items[-1].marker_number if left.items else None
+    right_first = right.items[0].marker_number if right.items else None
+    return (
+        left.style == "numbered"
+        and right.style == "numbered"
+        and left_last is not None
+        and right_first == left_last + 1
+    )
+
+
 def _source_order_key(element: DocumentElement) -> tuple[int, ...]:
     positions = [
         address.native_position
@@ -809,8 +855,9 @@ class ListReconstructionSpecialist:
         mapped_groups: list[_MappedGroup] = []
         group_source_sets: list[set[str]] = []
         accepted_group_indexes: list[int] = []
+        accepted_provider_group_indexes: list[int] = []
         unsupported_hierarchy = False
-        for chunk, _raw_group, raw_items in page_groups:
+        for provider_group_index, (chunk, _raw_group, raw_items) in enumerate(page_groups):
             if not raw_items:
                 continue
             mapped_items: list[_MappedItem] = []
@@ -849,15 +896,48 @@ class ListReconstructionSpecialist:
                 continue
             mapped_groups.append(group)
             accepted_group_indexes.append(all_group_index)
+            accepted_provider_group_indexes.append(provider_group_index)
 
         overlapping_groups: set[int] = set()
         for left in range(len(group_source_sets)):
             for right in range(left + 1, len(group_source_sets)):
                 if group_source_sets[left].intersection(group_source_sets[right]):
                     overlapping_groups.update((left, right))
+        non_overlapping_groups = [
+            (
+                accepted_provider_group_indexes[index],
+                accepted_group_indexes[index],
+                group,
+            )
+            for index, group in enumerate(mapped_groups)
+            if accepted_group_indexes[index] not in overlapping_groups
+        ]
+        boundary_rejected_group_indexes: set[int] = set()
+        boundary_gap_source_ids: set[str] = set()
+        for left_record, right_record in zip(
+            non_overlapping_groups, non_overlapping_groups[1:]
+        ):
+            left_provider_index, left_source_index, left_group = left_record
+            right_provider_index, _right_source_index, right_group = right_record
+            if right_provider_index != left_provider_index + 1:
+                continue
+            if not _groups_are_consecutive_numbered(left_group, right_group):
+                continue
+            gap_ids = _intervening_source_ids(left_group, right_group, page_spans)
+            if gap_ids:
+                boundary_rejected_group_indexes.add(left_source_index)
+                boundary_gap_source_ids.update(gap_ids)
+
+        boundary_rejected_source_ids = (
+            set().union(*(
+                group_source_sets[index] for index in boundary_rejected_group_indexes
+            ))
+            if boundary_rejected_group_indexes else set()
+        )
         valid_groups = [
             group for index, group in enumerate(mapped_groups)
             if accepted_group_indexes[index] not in overlapping_groups
+            and accepted_group_indexes[index] not in boundary_rejected_group_indexes
         ]
         claimed_ids = {
             span.source_address.stable_id
@@ -890,6 +970,19 @@ class ListReconstructionSpecialist:
                 source_ids=tuple(sorted(set().union(*(
                     group_source_sets[index] for index in overlapping_groups
                 )))),
+            ))
+        if boundary_rejected_group_indexes:
+            findings.append(SpecialistFinding(
+                code="LIST_GROUP_BOUNDARY_SOURCE_GAP",
+                severity="warning",
+                message=(
+                    "A consecutive numbered provider group has unclaimed non-empty source "
+                    "text before the next group; the preceding candidate was left unresolved "
+                    "because its final item may continue outside the provider metadata."
+                ),
+                source_ids=tuple(sorted(
+                    boundary_rejected_source_ids | boundary_gap_source_ids
+                )),
             ))
 
         builder = CanonicalDocumentBuilder(working_document)
@@ -1191,14 +1284,20 @@ class ListReconstructionSpecialist:
 
         unresolved_ids = deferred_ids - claimed_ids - empty_deferred_ids
         for source_id in sorted(unresolved_ids):
+            reason = (
+                "a consecutive numbered provider group has intervening unclaimed source "
+                "text, so the preceding candidate's final item cannot be established as complete"
+                if source_id in boundary_rejected_source_ids
+                else (
+                    "P1 list-item metadata could not be mapped uniquely to a supported "
+                    "page-local list group and original RAWDICT source span"
+                )
+            )
             dispositions.append(SourceDisposition(
                 source_id=source_id,
                 source_kind="text_span",
                 disposition="unresolved",
-                reason=(
-                    "P1 list-item metadata could not be mapped uniquely to a supported "
-                    "page-local list group and original RAWDICT source span"
-                ),
+                reason=reason,
             ))
         if unresolved_ids:
             findings.append(SpecialistFinding(

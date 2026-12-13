@@ -36,6 +36,8 @@ from learning_platform.pipeline.v1.specialists.list_reconstruction import (
     _classify_group,
     _has_nested_or_irregular_structure,
     _item_text_projections,
+    _intervening_source_ids,
+    _groups_are_consecutive_numbered,
     _map_item,
     _MappedItem,
     _marker_info,
@@ -739,6 +741,66 @@ def test_separate_marker_span_has_provenance_but_no_content_projection() -> None
     content = _span(0, 0, 1, "First item", (35.0, 20.0, 90.0, 30.0))
     projections = _item_text_projections(_MappedItem((marker, content), "1.", "numbered", 1))
     assert projections == ((content, 0, len(content.text), "First item"),)
+
+
+def test_consecutive_numbered_provider_groups_reject_preceding_group_across_source_gap() -> None:
+    first = _span(0, 0, 0, "11. First", (20.0, 20.0, 80.0, 30.0))
+    second = _span(0, 1, 0, "12. Second", (20.0, 35.0, 80.0, 45.0))
+    continuation = _span(0, 2, 0, "Continuation text", (20.0, 50.0, 180.0, 60.0))
+    third = _span(0, 3, 0, "13. Third", (20.0, 65.0, 80.0, 75.0))
+    fourth = _span(0, 4, 0, "14. Fourth", (20.0, 80.0, 80.0, 90.0))
+    left = _classify_group((
+        _MappedItem((first,), "11.", "numbered", 11),
+        _MappedItem((second,), "12.", "numbered", 12),
+    ))
+    right = _classify_group((
+        _MappedItem((third,), "13.", "numbered", 13),
+        _MappedItem((fourth,), "14.", "numbered", 14),
+    ))
+    assert left is not None and right is not None
+    assert _groups_are_consecutive_numbered(left, right)
+    assert _intervening_source_ids(left, right, (first, second, continuation, third, fourth)) == {
+        continuation.source_address.stable_id,
+    }
+
+
+def test_consecutive_numbered_provider_groups_accept_contiguous_source_boundary() -> None:
+    first = _span(0, 0, 0, "11. First", (20.0, 20.0, 80.0, 30.0))
+    second = _span(0, 1, 0, "12. Second", (20.0, 35.0, 80.0, 45.0))
+    third = _span(0, 2, 0, "13. Third", (20.0, 50.0, 80.0, 60.0))
+    fourth = _span(0, 3, 0, "14. Fourth", (20.0, 65.0, 80.0, 75.0))
+    left = _classify_group((
+        _MappedItem((first,), "11.", "numbered", 11),
+        _MappedItem((second,), "12.", "numbered", 12),
+    ))
+    right = _classify_group((
+        _MappedItem((third,), "13.", "numbered", 13),
+        _MappedItem((fourth,), "14.", "numbered", 14),
+    ))
+    assert left is not None and right is not None
+    assert _groups_are_consecutive_numbered(left, right)
+    assert not _intervening_source_ids(left, right, (first, second, third, fourth))
+
+
+def test_nonconsecutive_numbered_provider_groups_do_not_trigger_boundary_rejection() -> None:
+    first = _span(0, 0, 0, "11. First", (20.0, 20.0, 80.0, 30.0))
+    second = _span(0, 1, 0, "12. Second", (20.0, 35.0, 80.0, 45.0))
+    gap = _span(0, 2, 0, "Unrelated paragraph", (20.0, 50.0, 140.0, 60.0))
+    third = _span(0, 3, 0, "15. Fifth", (20.0, 65.0, 80.0, 75.0))
+    fourth = _span(0, 4, 0, "16. Sixth", (20.0, 80.0, 80.0, 90.0))
+    left = _classify_group((
+        _MappedItem((first,), "11.", "numbered", 11),
+        _MappedItem((second,), "12.", "numbered", 12),
+    ))
+    right = _classify_group((
+        _MappedItem((third,), "15.", "numbered", 15),
+        _MappedItem((fourth,), "16.", "numbered", 16),
+    ))
+    assert left is not None and right is not None
+    assert not _groups_are_consecutive_numbered(left, right)
+    assert gap.source_address.stable_id not in _intervening_source_ids(
+        left, right, (first, second, gap, third, fourth)
+    )
 
 
 def test_group_source_order_rejects_interleaved_unrelated_text() -> None:
