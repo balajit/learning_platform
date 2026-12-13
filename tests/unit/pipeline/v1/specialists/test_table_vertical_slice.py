@@ -119,6 +119,9 @@ def test_ruled_table_is_captured_indexed_composed_and_reserved_from_text_flow(tm
         accepted_candidate_ids=(candidate.candidate_id,),
     ))
 
+    assert candidate.row_count == 2
+    assert candidate.column_count == 2
+    assert [len(row) for row in candidate.rows] == [2, 2]
     assert table_result.page_result.status == "partial"
     assert table_result.page_result.inventory_reconciliation == reconciliation
     assert table_result.claim_set.claims
@@ -154,7 +157,7 @@ def test_ruled_table_is_captured_indexed_composed_and_reserved_from_text_flow(tm
     assert len(tables) == 1
     assert isinstance(tables[0].payload, TablePayload)
     assert tables[0].payload.native_extract_comparison_only is True
-    assert cells
+    assert len(cells) == 4
 
     # The table specialist runs before TextFlow. Exact assigned spans are passed
     # as reservations so the paragraph specialist cannot duplicate cell content.
