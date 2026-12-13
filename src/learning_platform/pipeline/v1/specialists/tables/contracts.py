@@ -81,6 +81,7 @@ class TableSlotDisposition(BaseModel):
         "unresolved", "unsupported", "failed",
     ]
     canonical_target_ids: tuple[str, ...] = ()
+    covered_by_slot_id: str | None = None
     reason: str = Field(min_length=1)
 
     @model_validator(mode="after")
@@ -89,6 +90,10 @@ class TableSlotDisposition(BaseModel):
             raise ValueError("emitted table slots require a canonical cell target")
         if self.disposition != "emitted" and self.canonical_target_ids:
             raise ValueError("non-emitted table slots cannot have canonical targets")
+        if self.disposition == "covered_by_span" and not self.covered_by_slot_id:
+            raise ValueError("span-covered slots require the origin slot identity")
+        if self.disposition != "covered_by_span" and self.covered_by_slot_id is not None:
+            raise ValueError("only span-covered slots can reference a covering slot")
         return self
 
 
