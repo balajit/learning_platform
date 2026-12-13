@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0",
+  "purpose": "P4 table-family adjudication ledger. Native detector output is never treated as golden source truth.",
+  "synthetic_fixtures": [
+    {
+      "fixture_id": "p4_synthetic_ruled_table_2x2_v1",
+      "producer": "tests/unit/pipeline/v1/specialists/test_table_vertical_slice.py::_ruled_table_pdf",
+      "source_pdf": "generated during the test",
+      "expected_semantics": {
+        "table_count": 1,
+        "row_count": 2,
+        "column_count": 2,
+        "cells": [
+          ["Quantity", "Value"],
+          ["Mass", "12 kg"]
+        ]
+      },
+      "adjudication": "encoded_by_fixture_generator",
+      "qualification": "Synthetic structural oracle only; does not qualify real-document precision or recall."
+    }
+  ],
+  "real_pdf_positive_candidates": [
+    {
+      "fixture": "a2_p09.pdf",
+      "regions": ["Tables M-P"],
+      "status": "pending_visual_adjudication",
+      "known_content": ["formula cells", "circuit symbols", "resistivity data"]
+    },
+    {
+      "fixture": "a2_p19.pdf",
+      "regions": ["Tables JJ-LL"],
+      "status": "pending_visual_adjudication"
+    },
+    {
+      "fixture": "t_quantities.pdf",
+      "regions": ["Table C"],
+      "status": "pending_visual_adjudication",
+      "known_content": ["shared units", "irregular cell relationships"]
+    },
+    {
+      "fixture": "t_periodic.pdf",
+      "regions": ["Figure CC main grid", "detached series"],
+      "status": "pending_visual_adjudication",
+      "known_content": ["discontiguous components", "multi-level headers", "locally rotated content"]
+    }
+  ],
+  "negative_controls": [
+    {
+      "fixture": "e_equations.pdf",
+      "status": "pending_visual_adjudication",
+      "purpose": "Prevent equation layouts and aligned formula blocks from being promoted as tables."
+    },
+    {
+      "fixture": "bigler_p314.pdf",
+      "status": "pending_visual_adjudication",
+      "purpose": "Prevent framed non-table panels from being promoted as tables."
+    },
+    {
+      "fixture": "chem_p12.pdf",
+      "status": "pending_visual_adjudication",
+      "purpose": "Negative/control page for numbered assessment content."
+    }
+  ],
+  "certification_rule": "Do not mark the table family VERIFIED until every positive region and negative control has independent visual adjudication, source-to-cell expectations, and passing end-to-end evidence."
+}
