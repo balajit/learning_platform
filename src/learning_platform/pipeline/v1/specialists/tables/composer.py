@@ -323,6 +323,15 @@ class TableComposer:
             )
             for group in inputs.page_result.logical_groups
         }
+        logical_component_ids = {
+            group.logical_table_id: tuple(
+                alternatives[candidate_id].region.component_id
+                for candidate_id in group.candidate_ids
+                if candidate_id in alternatives
+                and alternatives[candidate_id].region.bounds is not None
+            )
+            for group in inputs.page_result.logical_groups
+        }
         builder = CanonicalDocumentBuilder(inputs.working_document)
         output_ids: list[str] = []
         dispositions: dict[str, SourceDisposition] = {}
@@ -373,6 +382,9 @@ class TableComposer:
             component_rotations = logical_rotations.get(
                 logical_table_id, (alternative.region.local_rotation_degrees,)
             )
+            component_ids = logical_component_ids.get(
+                logical_table_id, (alternative.region.component_id,)
+            )
             row_widths = [len(row) for row in alternative.rows]
             has_irregular_slots = (
                 len(set(row_widths)) > 1
@@ -405,6 +417,7 @@ class TableComposer:
                     candidate_id=candidate_id,
                     logical_table_id=logical_table_id,
                     region_components=component_bounds,
+                    region_component_ids=component_ids,
                     region_component_rotations=component_rotations,
                     coordinate_space=alternative.region.coordinate_space,
                     external_header=external_header,
