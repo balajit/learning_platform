@@ -12,7 +12,8 @@ from learning_platform.pipeline.v1.specialists.contracts import PageSpecialistRe
 class TableEdgeSupport(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
     edge: Literal["top", "right", "bottom", "left"]
-    status: Literal["supported", "native_candidate_only", "unsupported", "unresolved"]
+    status: Literal["supported", "partially_supported", "native_candidate_only", "unsupported", "unresolved"]
+    coverage_ratio: float | None = Field(default=None, ge=0, le=1)
     source_ids: tuple[str, ...] = ()
     reason: str = Field(min_length=1)
 
