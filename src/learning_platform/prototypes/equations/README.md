@@ -8,7 +8,9 @@ This is an isolated research prototype, not a production pipeline stage. It sepa
 - SymPy's experimental Lark LaTeX-to-symbolic-expression parser. Ambiguity, unsupported domain markup and failures are separate outcomes.
 - A pdfLaTeX builder using amsmath, mathtools, esint, mhchem and siunitx.
 - A PyMuPDF reader capturing text blocks, lines, spans, individual characters, geometry, text traces including glyph IDs, paint/bbox log, drawings and image references.
-- A driver that generates the PDF, reads it, and records one source-to-PDF observation case per corpus entry.
+- A source LaTeX syntax-tree parser for a limited expression subset.
+- A geometry reconstructor that emits provisional layout relations and glyph memberships.
+- A source-to-layout evaluator that validates operand membership, nested containment and expression-level glyph ownership.
 
 The TeX source is a known oracle for this synthetic corpus; it is not evidence that an arbitrary PDF will expose the same source. A successful symbolic parse does not establish that the PDF reader reconstructed the same expression. TeX compilation establishes that the TeX engine accepted and rendered the source, not that the mathematics is correct.
 
@@ -24,57 +26,52 @@ To read an existing PDF instead of building the curated PDF, run:
 
     uv run python scripts/run_equation_processing_prototype.py --input-pdf tests/unit/fixtures/pdfs/e_equations.pdf --skip-pdf-build
 
-The default output directory contains equation-corpus.pdf, its generated .tex source, latex_symbolic_results.json, experiment_report.json (typed PDF observations) and reconstruction_report.json (source trees, geometry candidates and comparisons).
+The default output directory contains equation-corpus.pdf, its generated .tex source, latex_symbolic_results.json, experiment_report.json (typed PDF observations) and reconstruction_report.json (source trees, geometry relations, ownership audits and comparisons).
 
 The default PDF build compiles the checked-in research corpus and uses -no-shell-escape. A custom corpus path is accepted for controlled experiments, but must be trusted input: TeX is not a sandbox and arbitrary uploaded LaTeX must not be compiled. Existing PDFs are only opened as PDFs by PyMuPDF.
+
+## Reconstruction iteration 5: complete expression ownership accounting
+
+The evaluator now treats the source expression and the observed layout as hierarchical ownership graphs rather than comparing only operand strings.
+
+### Source-side expectations
+
+- Each supported fraction, radical and script operand carries an explicit expected visible-character token sequence.
+- The expected relationship records its source AST node, nearest structural parent and depth.
+- Unsupported or unmapped LaTeX operands remain unscorable; the evaluator does not invent token identities.
+
+### Observed glyph accounting
+
+Every glyph in GeometryReconstruction.glyphs receives exactly one terminal disposition in glyph_ownership:
+
+- assigned: referenced by a supported operand or anchor and not identified as defective.
+- unassigned: not referenced by any reconstructed operand or anchor.
+- multiply_assigned: consumed by incompatible ownership roles or relationships.
+- incorrectly_assigned: its visible character is surplus relative to the expected source operand, or it belongs to an unmatched extra relation.
+
+The report also emits independent boolean defect flags and independent index lists for unassigned, multiply assigned and incorrectly assigned glyphs. A glyph can therefore appear in more than one defect list; the terminal disposition is a summary classification, not a substitute for those independent audits.
+
+ownership_accounting_complete means every glyph already observed by this text-glyph reconstruction pass has exactly one terminal disposition and every referenced glyph index is valid. It does not mean every visible mark on the PDF page was recovered: image-only equations, vector-outline text, clipped/unsupported text and other unobserved page content are outside this guarantee.
+
+### Nested relationships
+
+- The source graph records containment from structural AST ancestry.
+- The observed graph records a parent-child edge only when the child's glyph membership is a strict subset of the parent's membership.
+- Shared glyph membership between an ancestor and descendant is permitted. Overlap between incompatible roles or unrelated relationships is reported as multiply assigned.
+- Observed containment is a geometric membership fact, not proof that the PDF layout relation has the correct mathematical meaning.
+
+### Evaluation
+
+For each relationship type (fraction, superscript, subscript and radical), the report includes expected/observed relationship counts, exact relationship count, unmatched observed relationship count, expected/observed/matched visible-character token counts, precision and recall. Aggregate metrics remain for continuity with the earlier experiment.
+
+Precision and recall are character-multiset measures over the limited source projection. They do not establish token order, semantic equivalence, or a complete one-to-one source-character-to-PDF-glyph mapping. Extra observed relationships contribute their glyph characters to the per-type precision denominator. Keep held-out expressions separate from examples used to tune layout rules.
 
 ## Current boundaries and next experiments
 
 The corpus contains 68 representative examples across higher mathematics, numerical analysis, physics and chemistry. It is broad coverage, not an exhaustive enumeration of every subdiscipline. Chemistry entries using mhchem are marked syntax_only for the SymPy pass: the TeX compiler can typeset their notation, but a chemistry-aware semantic parser is a separate future experiment.
 
-The PDF reader remains an observation collector. The experimental geometry pass proposes fraction-bar, script and visible-radical candidates and now emits tentative operand groups for fractions, scripts and visible radicals. Those groups are validated against the paired LaTeX source where the limited source projection supports comparison. Matrix row/column structure, vector accents, chemical species, reaction states and equation ownership remain outside the current prototype scope.
+The geometry pass currently proposes fraction-rule, single-glyph script and visible-radical relations. Multi-character scripts, compound bases, nested fraction extent, radical overbars, delimiters, matrix cells, vector accents, chemical species and reaction states remain incomplete. The source parser's environment bodies are not yet recursively parsed.
+
+The next validation step is to run the complete 68-entry generated corpus, inspect ownership defect counts and per-type metrics, and manually review representative false attachments and misses. Do not tune layout rules on the same examples used to report final accuracy.
 
 No production CanonicalDocument model, P1/P2/P3 capture contract, pipeline registry, persistence, API, migration or legacy parser is changed by this prototype.
-
-
-## Reconstruction iteration
-
-The second iteration added a source-side LaTeX syntax tree and a PDF-side geometric candidate extractor. The third iteration now builds operand-ownership hypotheses from two-dimensional visual grouping:
-
-- latex_structure.py builds typed nodes for groups, symbols, numbers, operators, commands, fractions, radicals, scripts and environments. Unknown commands are retained.
-- layout_reconstructor.py turns observed glyphs into positioned records and emits candidate fraction bars, scripts and radical signs with their evidence.
-- reconstruction_compare.py compares source and observed feature presence, while retaining counts as diagnostics and recording missing/extra features.
-- reconstruction_report.json preserves the source tree, PDF glyphs, candidate relations and comparison per page.
-
-The current comparison is a diagnostic baseline: feature presence is not proof that operands were attached correctly. It identifies which visual structures are observable and where a richer layout graph is needed. Matrix cells, radical operands, fraction numerator/denominator ownership and complete chemical structures remain future work.
-
-
-### Reconstruction iteration 3: visual grouping and operand ownership
-
-The reconstruction pass uses cues that make two-dimensional notation legible to a human reader:
-
-- **Partition and enclosure:** a horizontal fraction rule divides the nearest aligned glyph rows into numerator and denominator groups.
-- **Alignment and relative scale:** a smaller glyph displaced vertically from the main baseline is considered a script candidate.
-- **Adjacency:** the nearest preceding full-size glyph is proposed as the script's base.
-- **Anchoring and region grouping:** a visible radical glyph anchors a right-adjacent radicand region on the same extracted line.
-- **Evidence retention:** every relation records glyph indices, named operand groups, geometric evidence and an experimental confidence value.
-
-The report now differentiates a detected visual feature from a relation with non-empty operand groups. A feature-presence match is not treated as a structural match. Even a relationship match is only a scoped experimental result: the current algorithm does not yet guarantee complete multi-glyph base grouping, nested fraction ownership, radical overbar extent, delimiter enclosure, matrix cell ownership, or exact correspondence to source AST nodes. PDF line segmentation and font metrics can still cause incorrect or missing relations.
-
-The next validation step is to evaluate these operand groups against the paired LaTeX source across the full corpus, including false attachments and missed attachments—not merely count successful candidates.
-
-
-### Reconstruction iteration 4: source-to-layout operand validation
-
-The source AST now supplies expected operand text for supported fraction, radical and script nodes. The PDF layout graph supplies observed glyph membership for the corresponding named operand roles. A maximum-weight one-to-one assignment pairs source relationships with same-kind observed relations using normalized operand overlap, avoiding source-order-dependent greedy pairing.
-
-Each operand validation reports expected text, observed glyph text, matched characters, missing characters, unexpected characters, exactness, precision and recall. Repeated glyph indices assigned to multiple roles within one relation are surfaced as ownership conflicts. Relation-level results distinguish exact, partial, mismatched, unresolved and unscorable cases. The report also includes aggregate character precision/recall and counts of exact, expected and extra observed relationships.
-
-Important scope limits:
-
-- Text comparison is a conservative visible-token projection, not a TeX engine or a semantic parser. A small explicit command-to-Unicode map is supported; unmapped commands and environments remain unscorable.
-- Precision/recall are character-multiset measures within supported operand text. They do not establish ordering, mathematical equivalence, complete source-to-glyph alignment, or correctness of the geometric hypothesis.
-- Nested structures can legitimately share glyphs across parent and child relations. The current ownership-conflict check is intentionally limited to overlapping roles within an individual relation.
-- The current geometry grouping still has known limitations for multi-character scripts, compound bases, nested fractions, radical extent, delimiters and matrix cells.
-
-The next evaluation should run the full 68-entry generated corpus, inspect per-entry false attachments and misses, and report micro and per-relation metrics. Do not tune the layout rules against the same examples used to report final accuracy; reserve held-out expressions for validation.
