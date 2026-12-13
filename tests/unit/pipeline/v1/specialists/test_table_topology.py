@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from learning_platform.models.v1.document import NativeObjectRecord, SourceAddress
 from learning_platform.pipeline.v1.specialists.tables.reconstruction import (
     _edge_support,
+    _line_segments,
     _row_slots,
 )
 
@@ -62,3 +64,32 @@ def test_table_boundary_edges_are_supported_independently() -> None:
     assert {item.source_ids[0] for item in support} == {
         "top-source", "right-source", "bottom-source", "left-source",
     }
+
+
+def test_rectangle_drawing_is_independent_support_for_each_table_edge() -> None:
+    drawing = NativeObjectRecord(
+        kind="drawing",
+        page_number=1,
+        source_address=SourceAddress(
+            provider="pymupdf", document_id="doc", page_number=1,
+            element_type="drawing", native_position=(0,), stable_id="drawing-0",
+        ),
+        payload={"items": [["re", [0, 0, 100, 50], None]]},
+    )
+
+    support = _edge_support((0, 0, 100, 50), _line_segments((drawing,)))
+
+    assert all(item.status == "supported" for item in support)
+    assert all(item.coverage_ratio == 1.0 for item in support)
+
+
+def test_partial_rule_support_is_not_misreported_as_a_complete_edge() -> None:
+    support = _edge_support(
+        (0, 0, 100, 50),
+        (("short-top-rule", (0, 0), (30, 0)),),
+    )
+    by_edge = {item.edge: item for item in support}
+
+    assert by_edge["top"].status == "partially_supported"
+    assert by_edge["top"].coverage_ratio == 0.3
+    assert by_edge["right"].status == "native_candidate_only"
