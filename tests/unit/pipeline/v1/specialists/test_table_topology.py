@@ -1,7 +1,12 @@
 from __future__ import annotations
 
 from learning_platform.models.v1.document import NativeObjectRecord, SourceAddress
+from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import (
+    CapturedTextBlock,
+    CapturedTextSpan,
+)
 from learning_platform.pipeline.v1.specialists.tables.reconstruction import (
+    _alignment_evidence,
     _edge_support,
     _line_segments,
     _row_slots,
@@ -99,3 +104,38 @@ def test_partial_rule_support_is_not_misreported_as_a_complete_edge() -> None:
     assert by_edge["top"].status == "partially_supported"
     assert by_edge["top"].coverage_ratio == 0.3
     assert by_edge["right"].status == "native_candidate_only"
+
+
+def test_borderless_candidate_retains_repeated_text_alignment_evidence() -> None:
+    spans = []
+    for index, bounds in enumerate((
+        (10, 10, 25, 20), (60, 10, 75, 20),
+        (10, 40, 25, 50), (60, 40, 75, 50),
+    )):
+        spans.append(CapturedTextSpan(
+            source_address=SourceAddress(
+                provider="pymupdf", document_id="doc", page_number=1,
+                element_type="text_span", native_position=(0, index, 0),
+                stable_id=f"span-{index}",
+            ),
+            text=f"value-{index}",
+            bounds=bounds,
+            coordinate_space="mupdf-top-left-y-down-unrotated",
+            style={},
+        ))
+    block = CapturedTextBlock(
+        source_address=SourceAddress(
+            provider="pymupdf", document_id="doc", page_number=1,
+            element_type="text_block", native_position=(0,), stable_id="block",
+        ),
+        bounds=(10, 10, 75, 50),
+        coordinate_space="mupdf-top-left-y-down-unrotated",
+        spans=spans,
+        line_geometry=[],
+        native_block_type=0,
+    )
+
+    source_ids, axes = _alignment_evidence((0, 0, 100, 70), (block,))
+
+    assert set(source_ids) == {f"span-{index}" for index in range(4)}
+    assert set(axes) == {"vertical_columns", "horizontal_rows"}
