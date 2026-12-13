@@ -126,6 +126,7 @@ class TextFlowInput:
     capture: CaptureObservationDocument
     working_document: CanonicalDocument
     page_number: int
+    reserved_source_ids: tuple[str, ...] = ()
 
 
 def _derived_id(kind: str, *parts: str) -> UUID:
@@ -696,6 +697,14 @@ class TextFlowSpecialist:
                     raise ValueError("baseline mapping report does not account for the captured text span")
                 span_records.append(resolved_span)
             for span in span_records:
+                if span.source_address.stable_id in inputs.reserved_source_ids:
+                    dispositions.append(SourceDisposition(
+                        source_id=span.source_address.stable_id,
+                        source_kind="text_span",
+                        disposition="unresolved",
+                        reason="source span is reserved for accepted P4 table-cell ownership",
+                    ))
+                    continue
                 if span.source_address.stable_id in deferred_list_item_source_ids:
                     # P4 – Stage 1: reserve provider-classified list content for direct Stage 2 construction.
                     dispositions.append(SourceDisposition(
@@ -711,6 +720,7 @@ class TextFlowSpecialist:
                 "spans": [
                     span for span in span_records
                     if span.source_address.stable_id not in deferred_list_item_source_ids
+                    and span.source_address.stable_id not in inputs.reserved_source_ids
                 ],
             })
             groups = compose_text_lines(flow_block)
@@ -839,6 +849,13 @@ class TextFlowSpecialist:
 
         if expected_span_ids != declared_span_ids:
             raise ValueError("typed text blocks do not expose every declared text-span source unit")
+        if inputs.reserved_source_ids:
+            findings.append(SpecialistFinding(
+                code="TEXT_SPANS_RESERVED_FOR_TABLE_CELLS",
+                severity="info",
+                message="Accepted table topology reserved exact source spans for table-cell composition.",
+                source_ids=tuple(sorted(inputs.reserved_source_ids)),
+            ))
         if deferred_list_item_source_ids:
             findings.append(SpecialistFinding(
                 code="TEXT_SPANS_RESERVED_FOR_LIST_SPECIALIST",
