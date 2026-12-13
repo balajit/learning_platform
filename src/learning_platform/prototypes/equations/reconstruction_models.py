@@ -123,6 +123,8 @@ class RelationTypeMetrics(PrototypeModel):
     matched_token_count: int = Field(ge=0)
     precision: float | None = Field(default=None, ge=0, le=1)
     recall: float | None = Field(default=None, ge=0, le=1)
+    token_precision: float | None = Field(default=None, ge=0, le=1)
+    token_recall: float | None = Field(default=None, ge=0, le=1)
 
 
 class GeometryReconstruction(PrototypeModel):
