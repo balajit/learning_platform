@@ -51,7 +51,7 @@ def create_pymupdf_capture_profile(
 
     return CaptureProfile(
         profile_id="pymupdf-native",
-        profile_version="2",
+        profile_version="3",
         api_calls=(
             "Document.metadata",
             "Document.get_toc",
@@ -70,6 +70,7 @@ def create_pymupdf_capture_profile(
             "Page.widgets",
             "Page.get_texttrace",
             "Page.get_bboxlog",
+            "Page.find_tables() [bounded baseline, alternate, and derived attempts]",
         ),
         text_flags=text_flags,
         sort_text=False,
@@ -88,6 +89,7 @@ def create_pymupdf_capture_profile(
             "widgets",
             "texttrace",
             "bboxlog",
+            "tables",
         ),
         unsupported_facets=("ocr",),
         execution_mode="sequential",
