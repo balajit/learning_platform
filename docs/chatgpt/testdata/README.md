@@ -24,6 +24,12 @@ The descriptions are a first transcription baseline, not yet a fully adjudicated
 
 Before using these descriptions as strict behavioral test expectations, review them against the corresponding PDF page images and complete the explicitly identified transcription gaps. Do not derive expected text from CanonicalDocument output.
 
+## Footnote candidate coverage
+
+The current source corpus contains superscript/exponent and unit notation, but the independent English descriptions do not identify an adjudicated positive footnote page. In particular, t_quantities.pdf contains superscripted powers/units and is used as a real-PDF false-positive guard; a2_p19.pdf also contains superscripted unit text. These are not positive footnote examples.
+
+The Stage 3 specialist tests therefore use controlled, generated PDFs for a uniquely labelled page-local footnote, a superscript exponent with a coincidentally matching note label, multiple same-label markers, and a marker/note body split across pages with an explicit Endnotes section. Those tests qualify bounded behavior, not the general prevalence or recall of footnote layouts. A real-PDF positive footnote page must be independently adjudicated before making that broader claim.
+
 ## Source-fidelity integration fixture
 
 `tests/integration/document/test_pdf_source_fidelity.py` maps each of the eight original PDFs directly from its checked-in bytes and checks source identity, page geometry, document metadata, text block/line/span content and styling, word tuples, rawdict character records, embedded image blocks and fingerprints, table candidate row/column/cell geometry and extracted cell values, text-paint traces, paint-operation order, image resources/placements, links, annotations, widgets, drawings, and CanonicalDocument JSON round-tripping. These are per-object source-to-canonical assertions, not count-only inventory checks. The test writes a machine-readable JSON fidelity report into pytest's temporary directory for each fixture.

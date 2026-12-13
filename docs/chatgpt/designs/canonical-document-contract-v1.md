@@ -1,7 +1,7 @@
 # Canonical Document Contract v1
 
-**Status:** Evolving V1 implementation contract — source-baseline and stage-snapshot decision recorded 2026-12-08  
-**Version:** 1.0  
+**Status:** Evolving V1 implementation contract — source-baseline and stage-snapshot decision recorded 2026-12-08; page-local footnote association added in schema 1.1 on 2026-12-13  
+**Version:** 1.1  
 **Repository:** `balajit/learning_platform`  
 **Source inspection branch:** `intg/main_with_content_model`  
 **Inspected HEAD:** `95eaaddfa32cf3b1ecac9aeff5d12a8beac2c776`  

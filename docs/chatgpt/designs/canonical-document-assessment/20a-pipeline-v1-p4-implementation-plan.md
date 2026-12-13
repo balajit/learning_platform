@@ -351,6 +351,18 @@ Each stage below delivers one specialization. A stage is not complete when its d
 - Unresolved or unpaired candidates remain visible and auditable.
 - Page-boundary and false-positive fixtures are included.
 
+**Implementation record — 2026-12-13**
+- **Status:** IMPLEMENTED — PENDING STAGE-LOCAL EXECUTION. Stage-local behavioral qualification is not claimed until the recorded checks pass.
+- The canonical model is now schema 1.1 with one explicit FootnoteAssociation relation. It references an existing TEXT_SEGMENT exact marker range and an existing note-body PARAGRAPH; it does not duplicate or rewrite either source text.
+- The Stage 3 specialist is pipeline/v1/specialists/footnote_reconstruction.py. It consumes Stage 1 text flow, Stage 2 list accounting where relevant, the verified P1 archive, P2 reverse-resolved source observations, sealed A and the shared B.
+- Marker and note-body candidates are detected independently. Marker evidence includes Unicode superscript characters, native script flags and raised-small-span geometry; a native flag alone is insufficient for an accepted association. Note-body evidence includes a leading label plus either smaller text in the page-bottom region or a source-ordered explicit Notes/Footnotes/Endnotes section.
+- A canonical association requires an exact comparison-label match, a unique one-to-one same-page pair, source order, lower-page geometry, disjoint source ownership, corroborated marker shape and sentence-boundary punctuation. Nearest-position proximity alone is never sufficient.
+- Ambiguous and unpaired candidates receive deterministic derived candidate IDs, one candidate disposition each, P3 claims/alternatives and source evidence references. Stage 1 remains the owner of text-span source dispositions; Stage 3 does not consume or re-identify those spans.
+- Cross-page/document-wide resolution remains P5. Stage 3 does not create generated hyperlinks, bibliography citations or a generic relationship graph.
+- The checked-in docs/chatgpt/testdata corpus has superscript/exponent and unit examples but no independently adjudicated positive footnote page. Positive, ambiguous-exponent, multiple-marker and cross-page/endnote behavior is therefore covered with controlled PDF fixtures; t_quantities.pdf is a real-PDF false-positive guard. A real-PDF positive footnote fixture remains a qualification gap.
+- Implementation commits: 3b3ab8ad0d3a117e1d81615dcae934681831eb62, 3592a6f39620e75d3a22c8157adc6fa909a1664a, 443391c2d4d9a9c1ee60e92c16debd9a1810bb84, a960806d6e9b9d5fdeb3d65324970f32d43599e0, fc32c1c8709e2a9715c2f662b11f1740b2c987a9, 06de615c84341875d7334adb69fb152ede0ed2fc, and 1ca1fe86c169ac7b89130aa2574c4a2c0082e6e8.
+- Stage-local test commands and outstanding evidence are recorded in 20d — Stage 3 Footnote Reconstruction Qualification.
+
 ### Stage 4 — Table specialization
 
 **Purpose:** First complex structural specialization, dependent on Stage 1 text ownership.
