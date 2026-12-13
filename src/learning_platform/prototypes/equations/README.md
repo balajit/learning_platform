@@ -32,7 +32,7 @@ The default PDF build compiles the checked-in research corpus and uses -no-shell
 
 The corpus contains 68 representative examples across higher mathematics, numerical analysis, physics and chemistry. It is broad coverage, not an exhaustive enumeration of every subdiscipline. Chemistry entries using mhchem are marked syntax_only for the SymPy pass: the TeX compiler can typeset their notation, but a chemistry-aware semantic parser is a separate future experiment.
 
-The PDF reader is an observation collector. It does not yet identify equation regions or infer fraction bars, script attachments, matrix row/column structure, vector accents, chemical species, reaction states or equation ownership. Those are the next questions to investigate using the known TeX source and rendered PDF as paired evidence.
+The PDF reader remains an observation collector. The separate experimental geometry pass now proposes fraction-bar, script and visible-radical candidates; it does not yet infer operand attachment, matrix row/column structure, vector accents, chemical species, reaction states or equation ownership. Those are the next questions to investigate using the known TeX source and rendered PDF as paired evidence.
 
 No production CanonicalDocument model, P1/P2/P3 capture contract, pipeline registry, persistence, API, migration or legacy parser is changed by this prototype.
 
@@ -43,7 +43,7 @@ The second iteration adds a source-side LaTeX syntax tree and a PDF-side geometr
 
 - latex_structure.py builds typed nodes for groups, symbols, numbers, operators, commands, fractions, radicals, scripts and environments. Unknown commands are retained.
 - layout_reconstructor.py turns observed glyphs into positioned records and emits candidate fraction bars, scripts and radical signs with their evidence.
-- reconstruction_compare.py compares source feature counts with observed candidate counts and records missing/extra features.
+- reconstruction_compare.py compares source and observed feature presence, while retaining counts as diagnostics and recording missing/extra features.
 - reconstruction_report.json preserves the source tree, PDF glyphs, candidate relations and comparison per page.
 
-The current comparison is a diagnostic baseline: a count match is not proof that operands were attached correctly. It identifies which visual structures are observable and where a richer layout graph is needed. Matrix cells, radical operands, fraction numerator/denominator ownership and complete chemical structures remain future work.
+The current comparison is a diagnostic baseline: feature presence is not proof that operands were attached correctly. It identifies which visual structures are observable and where a richer layout graph is needed. Matrix cells, radical operands, fraction numerator/denominator ownership and complete chemical structures remain future work.
