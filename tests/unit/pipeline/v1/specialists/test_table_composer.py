@@ -32,6 +32,7 @@ from learning_platform.pipeline.v1.specialists.tables.contracts import (
     TablePageResult,
     TableRegionComponent,
     TableLogicalGroup,
+    TableSlotDisposition,
     TableTopologyAlternative,
 )
 
@@ -116,6 +117,10 @@ def test_table_composer_builds_cell_content_and_marks_exact_source_consumed() ->
         page_number=1, status="partial",
         alternatives=(alternative,),
         selected_candidate_ids=(candidate_id,),
+        slot_dispositions=(TableSlotDisposition(
+            candidate_id=candidate_id, slot_id=slot.slot_id,
+            disposition="alternative_not_selected", reason="awaiting composition",
+        ),),
     )
 
     result = TableComposer().compose(TableCompositionInput(
@@ -195,6 +200,12 @@ def test_discontiguous_components_keep_one_logical_table_identity() -> None:
         page_number=1, status="partial",
         alternatives=(alt_a, alt_b),
         selected_candidate_ids=(candidate_a, candidate_b),
+        slot_dispositions=(
+            TableSlotDisposition(candidate_id=candidate_a, slot_id=slot_a.slot_id,
+                                 disposition="alternative_not_selected", reason="awaiting composition"),
+            TableSlotDisposition(candidate_id=candidate_b, slot_id=slot_b.slot_id,
+                                 disposition="alternative_not_selected", reason="awaiting composition"),
+        ),
         logical_groups=(TableLogicalGroup(
             logical_table_id="logical-table-1",
             candidate_ids=(candidate_a, candidate_b),
