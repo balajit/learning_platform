@@ -332,7 +332,7 @@ def _row_slots(
     covered: set[tuple[int, int]] = set()
     for row in rows:
         for slot in row:
-            if slot.state != "geometry" or (
+            if slot.state not in {"geometry", "empty_geometry"} or (
                 slot.row_span == 1 and slot.column_span == 1
             ):
                 continue
