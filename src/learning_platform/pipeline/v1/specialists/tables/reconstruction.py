@@ -329,7 +329,7 @@ def _row_slots(
 
     # A None slot covered by an explicit native span is not a missing source
     # position. Keep it distinct from both a true missing slot and an empty cell.
-    covered: set[tuple[int, int]] = set()
+    covered: dict[tuple[int, int], str] = {}
     for row in rows:
         for slot in row:
             if slot.state not in {"geometry", "empty_geometry"} or (
@@ -340,11 +340,19 @@ def _row_slots(
                 for column_index in range(
                     slot.column_index, slot.column_index + slot.column_span
                 ):
-                    if (row_index, column_index) != (slot.row_index, slot.column_index):
-                        covered.add((row_index, column_index))
+                    coordinate = (row_index, column_index)
+                    if coordinate == (slot.row_index, slot.column_index):
+                        continue
+                    prior = covered.get(coordinate)
+                    if prior is not None and prior != slot.slot_id:
+                        raise ValueError("native merged-cell placements overlap inconsistently")
+                    covered[coordinate] = slot.slot_id
     return tuple(
         tuple(
-            slot.model_copy(update={"state": "covered_by_span"})
+            slot.model_copy(update={
+                "state": "covered_by_span",
+                "covered_by_slot_id": covered[(slot.row_index, slot.column_index)],
+            })
             if slot.state == "missing_none"
             and (slot.row_index, slot.column_index) in covered
             else slot
