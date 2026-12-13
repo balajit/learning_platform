@@ -23,7 +23,10 @@ from learning_platform.models.v1.document import (
     TextSegmentPayload,
 )
 from learning_platform.pipeline.v1.mapper.canonical_document_mould import SealedCanonicalDocument
-from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import CapturedTextBlock
+from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import (
+    BaselineMappingReport,
+    CapturedTextBlock,
+)
 from learning_platform.pipeline.v1.specialists.builder import CanonicalDocumentBuilder
 from learning_platform.pipeline.v1.specialists.contracts import (
     SourceDisposition,
@@ -32,6 +35,7 @@ from learning_platform.pipeline.v1.specialists.contracts import (
 )
 from learning_platform.pipeline.v1.specialists.tables.contracts import (
     TablePageResult,
+    TableReconciliationReport,
     TableSlotDisposition,
     TableTopologyAlternative,
 )
@@ -101,6 +105,7 @@ class TableCompositionInput:
     baseline: SealedCanonicalDocument
     text_blocks: tuple[CapturedTextBlock, ...]
     native_objects: tuple[NativeObjectRecord, ...]
+    mapping_report: BaselineMappingReport | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,6 +113,109 @@ class TableCompositionResult:
     page_result: TablePageResult
     working_document: CanonicalDocument
     reserved_text_source_ids: tuple[str, ...]
+
+
+def reconcile_table_result(
+    *,
+    baseline: SealedCanonicalDocument,
+    mapping_report: BaselineMappingReport,
+    page_result: TablePageResult,
+    working_document: CanonicalDocument,
+) -> TableReconciliationReport:
+    """Reconcile accepted table source units and derived slots against baseline A and B."""
+    if not baseline.verify():
+        raise ValueError("sealed CanonicalDocument A failed integrity verification")
+    if baseline.load_mapping_report() != mapping_report:
+        raise ValueError("table reconciliation mapping report differs from sealed baseline A")
+    baseline_document = baseline.load_document()
+    if baseline_document.document_id != working_document.document_id:
+        raise ValueError("table reconciliation compares different logical documents")
+    if not page_result.composition_applied:
+        raise ValueError("table reconciliation requires canonical composition to be applied")
+
+    mapping_by_source = {
+        item.source_reference_id: item for item in mapping_report.observations
+    }
+    nodes_by_id = {str(item.id): item for item in working_document.nodes}
+    for disposition in page_result.source_dispositions:
+        if disposition.source_id not in mapping_by_source:
+            raise ValueError(
+                f"table source {disposition.source_id} is absent from baseline mapping report"
+            )
+        if disposition.disposition == "represented":
+            if not disposition.canonical_target_ids:
+                raise ValueError("represented table source has no canonical target")
+            for target_id in disposition.canonical_target_ids:
+                target = nodes_by_id.get(target_id)
+                if target is None:
+                    raise ValueError(f"table source target {target_id} is dangling in B")
+                if disposition.source_id not in {
+                    address.stable_id for address in target.source_addresses
+                }:
+                    raise ValueError(
+                        f"table target {target_id} does not retain source {disposition.source_id}"
+                    )
+        elif disposition.canonical_target_ids:
+            raise ValueError("unresolved table source cannot claim canonical output targets")
+
+    for output_id in page_result.output_element_ids:
+        if output_id not in nodes_by_id:
+            raise ValueError(f"table specialist output {output_id} is missing from B")
+
+    emitted = missing = covered = alternative = unresolved = 0
+    for slot in page_result.slot_dispositions:
+        if slot.disposition == "emitted":
+            emitted += 1
+            if len(slot.canonical_target_ids) != 1:
+                raise ValueError("emitted table slot must resolve to exactly one canonical cell")
+            cell = nodes_by_id.get(slot.canonical_target_ids[0])
+            if cell is None or cell.type is not ElementType.TABLE_CELL:
+                raise ValueError("emitted table slot target is not a canonical table cell")
+            if getattr(cell.payload, "slot_id", None) != slot.slot_id:
+                raise ValueError("canonical table cell slot identity differs from its terminal unit")
+        elif slot.disposition == "missing_none":
+            missing += 1
+        elif slot.disposition == "covered_by_span":
+            covered += 1
+        elif slot.disposition == "alternative_not_selected":
+            alternative += 1
+        else:
+            unresolved += 1
+        if slot.disposition != "emitted" and any(
+            getattr(node.payload, "slot_id", None) == slot.slot_id
+            for node in working_document.nodes
+            if node.type is ElementType.TABLE_CELL
+        ):
+            raise ValueError("non-emitted table slot unexpectedly has a canonical cell")
+
+    represented = sum(
+        item.disposition == "represented" for item in page_result.source_dispositions
+    )
+    unresolved_sources = len(page_result.source_dispositions) - represented
+    status = "partial" if unresolved_sources or unresolved else "reconciled"
+    if not baseline.verify():
+        raise ValueError("baseline A changed during table-to-B reconciliation")
+    return TableReconciliationReport(
+        baseline_document_id=baseline_document.document_id,
+        page_number=page_result.page_number,
+        status=status,
+        source_unit_count=len(page_result.source_dispositions),
+        represented_source_count=represented,
+        unresolved_source_count=unresolved_sources,
+        slot_unit_count=len(page_result.slot_dispositions),
+        emitted_slot_count=emitted,
+        missing_slot_count=missing,
+        covered_slot_count=covered,
+        alternative_slot_count=alternative,
+        unresolved_slot_count=unresolved,
+        canonical_output_count=len(page_result.output_element_ids),
+        findings=(
+            "Every accepted table source unit has exactly one disposition.",
+            "Every native positional slot has exactly one terminal disposition.",
+            "Every emitted cell target is verified in CanonicalDocument B.",
+            "Baseline A and its mapping report remain immutable.",
+        ),
+    )
 
 
 class TableComposer:
