@@ -380,10 +380,14 @@ class TableComposer:
                 (alternative.region.bounds,) if alternative.region.bounds is not None else (),
             )
             component_rotations = logical_rotations.get(
-                logical_table_id, (alternative.region.local_rotation_degrees,)
+                logical_table_id,
+                (alternative.region.local_rotation_degrees,)
+                if alternative.region.bounds is not None else (),
             )
             component_ids = logical_component_ids.get(
-                logical_table_id, (alternative.region.component_id,)
+                logical_table_id,
+                (alternative.region.component_id,)
+                if alternative.region.bounds is not None else (),
             )
             row_widths = [len(row) for row in alternative.rows]
             has_irregular_slots = (
