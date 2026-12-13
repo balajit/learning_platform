@@ -15,7 +15,7 @@ from learning_platform.pipeline.v1.inventory.source_observation_index import (
 from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import (
     CapturedTextBlock,
 )
-from learning_platform.pipeline.v1.specialists.contracts import SpecialistProposal
+from learning_platform.pipeline.v1.specialists.contracts import SpecialistFinding, SpecialistProposal
 from learning_platform.pipeline.v1.specialists.registry import SpecialistDescriptor, SpecialistRegistry
 from learning_platform.pipeline.v1.specialists.tables.contracts import (
     TableCellCompleteness,
@@ -388,12 +388,36 @@ class TableReconstructionSpecialist:
             for assignment in alternative.content_assignments
             if assignment.source_kind == "text_span" and assignment.status == "assigned"
         }
-        status = "completed" if alternatives else "not_applicable"
-        findings = (
-            "Native attempts are alternatives; no detector result is treated as source truth.",
-            "Table.extract() is retained only as a comparison projection.",
-            "Cell completeness remains partial/unavailable until all relevant modalities are adjudicated.",
+        status = (
+            "completed" if selected and alternatives else
+            "partial" if alternatives else
+            "not_applicable"
         )
+        findings = (
+            SpecialistFinding(
+                code="TABLE_NATIVE_ALTERNATIVES_RETAINED",
+                severity="info",
+                message="Native attempts remain independent alternatives; no detector result is treated as source truth.",
+                source_ids=tuple(sorted({item.attempt_id for item in alternatives})),
+            ),
+            SpecialistFinding(
+                code="TABLE_EXTRACT_COMPARISON_ONLY",
+                severity="info",
+                message="Table.extract() is retained only as a comparison projection.",
+            ),
+            SpecialistFinding(
+                code="TABLE_CELL_COMPLETENESS_UNQUALIFIED",
+                severity="warning",
+                message="Cell completeness remains partial/unavailable until relevant modalities are adjudicated.",
+            ),
+        )
+        if alternatives and not selected:
+            findings += (SpecialistFinding(
+                code="TABLE_CANDIDATES_REQUIRE_ADJUDICATION",
+                severity="warning",
+                message="Native candidates were preserved but none was promoted without explicit adjudication.",
+                source_ids=tuple(item.candidate_id for item in alternatives),
+            ),)
         return TablePageResult(
             page_number=inputs.page_number,
             status=status,
@@ -403,6 +427,11 @@ class TableReconstructionSpecialist:
             selected_candidate_ids=inputs.accepted_candidate_ids,
             reserved_text_source_ids=tuple(sorted(reserved)),
             findings=findings,
+            topology_findings=(
+                "Native attempts are independent alternatives.",
+                "Table.extract() is a comparison projection only.",
+                "Missing None slots are not regularized into canonical cells.",
+            ),
         )
 
 
