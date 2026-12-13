@@ -179,6 +179,67 @@ Rules:
 - SD-09 handles display placement, line grouping, alignment and labels; it does not upgrade a recognition outcome.
 - Table/list/paragraph owners are inputs. Mathematical notation must not create or reclassify those owners.
 
+### 4.4 Hybrid page-map and symbol-layout graph architecture
+
+Stage 4_M uses one hybrid reconstruction architecture: a **page-wide spatial map** supplies complete, coordinate-faithful evidence; a **MathSeer-inspired symbol-layout graph** proposes relationships; and a **global, constraint-aware graph resolver** constructs expression structure. These are complementary layers, not competing algorithms.
+
+The page map answers *what was observed, where it is, and which observations may participate in the same visual structure*. The symbol-layout graph answers *which components may be related and what geometric evidence supports each relationship*. The global resolver answers *which mutually consistent set of relationships forms the supported expression structure*. No single layer substitutes for the others.
+
+#### A. Page-wide spatial map (evidence layer)
+
+- Build one page-coordinate-space inventory from every relevant P1/P2 observation: text characters and spans, glyph/source identities, drawing primitives and path items, image placements, clipping/group/paint evidence where captured, and page/line/column context.
+- Preserve original source identities, coordinate frames, transformations, geometry, direction/wmode, style, provider grouping and paint sequence. The map is an index over immutable observations, not a replacement for them.
+- Maintain a spatial index only to make candidate lookup efficient. The index/grid is not a semantic partition and must not define mathematical membership.
+- Discover candidate mathematical regions dynamically from multiple independent observations such as symbol density, alignment, baseline continuity, drawing geometry, whitespace, enclosure and existing owner context. A region is a hypothesis, not a hard container: hypotheses may overlap, split or merge as evidence is evaluated.
+- Permit candidate relationships to cross region-hypothesis boundaries when source geometry supports them. Do not permit them to cross hard ownership boundaries such as page, column, paragraph, list item or table cell unless an explicit upstream relationship contract authorizes that scope.
+- Keep page-wide spatial organization distinct from reading order, semantic ownership and expression structure. Coordinate sorting, paint order, provider block order and a fixed grid are not authoritative reading order.
+
+#### B. Symbol/primitive relationship graph (candidate layer)
+
+Create graph nodes for source-backed symbols, text atoms/runs, script groups, drawing primitives, image components and framework-provided math components. Create directed candidate edges for relationships such as:
+- line-of-sight (LOS) / visual adjacency in the local writing direction;
+- horizontal continuation and same-baseline sequence;
+- superscript/subscript/base attachment candidates;
+- above/below, numerator/denominator and operator/limit candidates;
+- enclosure, delimiter pairing, containment and radical/radicand scope;
+- alignment, row/column membership and matrix/array candidates;
+- arrow/accent attachment and other source-supported geometric relations.
+
+LOS is a **candidate-generation mechanism**, inspired by MathSeer-style symbol-layout parsing; it is not a truth rule. A direct LOS edge may be absent for a valid relationship because an intervening symbol or long script blocks the sight line. Conversely, a visible LOS edge may connect unrelated neighboring content. Therefore:
+- retain LOS and non-LOS candidate relations together;
+- record source nodes, direction, intervening/occluding observations, geometric measurements, coordinate frame, producer and rule version for each edge;
+- do not discard an otherwise supported relation merely because LOS is blocked;
+- do not accept a relation merely because LOS exists;
+- preserve alternative edges and unresolved relations.
+
+#### C. Global graph resolution and Symbol Layout Tree (interpretation layer)
+
+After SD-05 has produced notation candidates and lexical/grammar alternatives, resolve the candidate graph globally within each permitted expression scope. The resolver must consider the complete candidate structure rather than attaching each symbol independently to its nearest neighbor.
+
+The initial resolver is deterministic and evidence/constraint driven. Its constraints include source-component exclusivity, source order and writing direction, grammar compatibility, explicit enclosure/nesting, candidate structural rules, hard owner boundaries, and consistency of parent/operand relationships. It must:
+- select only relationships whose declared preconditions are satisfied;
+- prevent incompatible double ownership of a component;
+- permit nested structures only when containment and component membership are supported;
+- preserve competing graph parses when more than one remains supported;
+- emit an unresolved/partial outcome rather than force a complete tree when evidence is insufficient;
+- retain the original candidate graph, rejected alternatives and decision evidence alongside the selected structure.
+
+The selected expression structure is represented internally as a **Symbol Layout Tree (SLT)** or a bounded forest/packed set of alternatives where ambiguity remains. The SLT is a Stage 4_M interpretation artifact, not a second CanonicalDocument, not a replacement for the source map, and not a new document-content hierarchy. CanonicalDocument B references the resulting typed notation artifact through the existing canonical ownership boundary.
+
+A learned graph parser or edge-scoring model may be evaluated later, including approaches inspired by MathSeer's QD-GGA work, but is not the initial implementation decision. Do not assume the research model, training data, or its graph optimization procedure can be transplanted directly. First establish a deterministic baseline and measure it on independently annotated positive, negative and ambiguous examples. Any later learned resolver must preserve alternatives, expose evidence/provenance, obey resource bounds and demonstrate held-out improvement over the baseline.
+
+#### D. Feedback and invariants
+
+The selected expression structure may identify missing or mis-scoped components and request a revised *region hypothesis* or candidate expansion. This is a bounded feedback loop between region discovery and graph construction, not a feedback path into the same SD-05 recognition pass. Every iteration is versioned and deterministic for the same inputs/profile.
+
+Preserve these invariants:
+- page observations remain immutable and independently addressable;
+- region hypotheses never erase or own source observations;
+- candidate edges and selected edges remain separately inspectable;
+- no global resolver may cross a hard owner boundary;
+- no accepted relationship is based solely on proximity, LOS, paint order, font size or a single geometric measurement;
+- unresolved alternatives and unconsumed source atoms remain visible to reconciliation.
+
 ## 5. Specialist responsibilities and processing order
 
 ### 5.1 P1/P2 source qualification
@@ -208,13 +269,17 @@ For each candidate line/run:
 
 Position, attachment and semantic role are separate. Raised text may be an exponent, footnote, ordinal, charge or isotope; lowered text may be an index or chemical atom count. SD-06 does not choose among these meanings.
 
-### 5.3 SD-07 Phase 1 — neutral expression geometry
+### 5.3 SD-07 Phase 1 — page-wide spatial map and neutral relationship graph
 
-Build a bounded evidence graph from text atoms, script runs, drawing primitives and image components. Nodes preserve source identity, modality, raw content, geometry, direction, style, paint sequence and status. Edges record geometric facts and relations computed from captured coordinates under explicitly defined deterministic geometric predicates, such as above/below, intersection/overlap, exact alignment where defined, containment, enclosure and adjacency where source geometry establishes it. Preserve the coordinate frame, transform and predicate definition used for every derived relation.
+Build one page-wide spatial map from the complete relevant P1/P2 observation inventory, not a set of isolated expression boxes. The map contains text atoms/runs, script observations, drawing primitives/path items, image placements and framework-provided components. Preserve source identity, modality, raw content, geometry, direction/wmode, style, provider grouping, paint sequence, clipping/group context where captured, page/column membership and status. All geometry remains in its original declared coordinate frame; every transform used for comparison is recorded.
 
-Avoid arbitrary epsilon values, calibrated distance bands, proximity scores or fuzzy geometric classifications as default design choices. If a prototype evaluates tolerance-based relationships, record the coordinate precision, parameter values and observed error cases. When the available evidence does not distinguish interpretations, retain an unknown/unresolved outcome. Geometric measurements and relations are evidence; they do not by themselves establish mathematical meaning or semantic ownership.
+Discover overlapping, revisable region hypotheses from page-wide evidence (for example symbol density, alignment, baseline continuity, drawing geometry, whitespace and enclosure). Regions organize candidate search; they do not become hard containers or source owners. A spatial index may accelerate lookup but no fixed grid or cell boundary may define expression membership. Candidate relationships may cross region-hypothesis boundaries where evidence supports them, but not hard page/column/paragraph/list-item/table-cell boundaries.
 
-Candidate-agnostic primitive labels may describe a source stroke, curve, enclosure or arrow-like path only where the primitive's source evidence supports that description. They must not claim fraction bar, radical, vector accent, matrix delimiter or chemical bond at this phase.
+Construct a candidate relationship graph over the map. Nodes retain exact source references. Edges record neutral measured relations and candidate links, including LOS in the local writing direction, horizontal continuation, same-baseline sequence, above/below, overlap/intersection, alignment, enclosure/containment, possible script/base attachment and possible row/column relationships. LOS is one candidate signal, not a mandatory edge and not proof of semantic attachment: occlusion can hide a valid relationship, while visible LOS can connect unrelated content. Retain non-LOS candidates and record intervening observations, geometry, coordinate frame, producer and rule version.
+
+This phase remains candidate-agnostic. It may identify geometric primitives (stroke, curve, enclosure, arrow-like path) and neutral spatial relations, but must not label a path as a fraction bar, radical, vector accent, matrix delimiter or chemical bond. It may emit region hypotheses and neutral graph evidence for SD-05. Preserve the complete map and graph without consuming or reassigning source observations.
+
+Avoid arbitrary epsilon values, calibrated distance bands, proximity scores or fuzzy geometric classifications as default design choices. If a prototype evaluates tolerances or candidate scoring, record coordinate precision, parameter values, training/validation split where applicable, and observed error cases. Measurements are evidence, not semantic conclusions. When evidence does not distinguish interpretations, retain an unknown/unresolved outcome.
 
 ### 5.4 SD-05 — compositional notation recognition
 
@@ -242,9 +307,9 @@ Recognition outcomes must distinguish at least:
 
 A missing grammar match is not proof that a region is prose. Unknown symbols remain represented and unresolved.
 
-### 5.5 SD-07 Phase 2 — candidate-bound structure
+### 5.5 SD-07 Phase 2 — candidate-bound structure and global resolution
 
-Apply bounded, explicitly specified structural rules only after candidate regions exist. Each rule must declare required source components, admissible source relationships, exclusions, version and exact evidence references. A rule may accept a structure only when all required preconditions are evidenced and no competing supported interpretation remains:
+After SD-05 emits candidate notation regions and grammar alternatives, project the page-wide candidate graph onto each permitted candidate scope and resolve structures globally. Do not run independent nearest-neighbor attachment decisions and then attempt to repair conflicts afterward. Apply bounded, explicitly specified structural rules only when their complete component membership and preconditions are evidenced. Each rule must declare required source components, admissible LOS and non-LOS relationships, exclusions, hard owner scope, version and exact evidence references. A rule may accept a structure only when all required preconditions are evidenced and no competing supported interpretation remains:
 - fractions: a source-supported separator/bar component and independently supported numerator and denominator component membership/scope;
 - radicals: a source-supported radical glyph/path and explicitly supported radicand scope;
 - delimiters: source-supported delimiter identities and pairing/nesting relationships; unmatched delimiters remain unmatched;
@@ -253,7 +318,9 @@ Apply bounded, explicitly specified structural rules only after candidate region
 - vector accents: source-supported accent component and attachment evidence, distinguished from arrow-like marks only when their source identity/structure supports that distinction;
 - other compound constructs only where source component identity and relationships are explicitly supported.
 
-Avoid selecting a candidate solely by nearest distance, highest score, calibrated threshold, font-size ratio or weighted evidence. Compare candidate approaches against source-backed positive and negative cases; if multiple interpretations remain supported, preserve alternatives and abstain from asserting the structure. Preserve exact component references, coordinate frames and geometry. Table rules, underlines, diagram arrows, clipped strokes and ordinary prose are mandatory negative controls.
+Resolve overlapping candidate structures under global consistency constraints: source-component exclusivity, grammar/production compatibility, source order and writing direction, delimiter/containment consistency, explicit owner boundaries and the structural preconditions above. A component may participate in nested structures only when parent/child membership is supported. Preserve incompatible candidate parses when no declared constraint resolves them; do not force a single tree.
+
+Do not select a relationship solely by nearest distance, LOS visibility, highest score, calibrated threshold, font-size ratio or weighted evidence. The initial resolver is deterministic and constraint-driven. If later experiments evaluate scored or learned graph parsing, compare them against the deterministic baseline on independently annotated held-out cases and retain all candidate edges and alternatives. Preserve geometry, component membership, conflicts and rejected alternatives. Table rules, underlines, diagram arrows, clipped strokes and ordinary prose are mandatory negative controls.
 
 ### 5.6 SD-08 — inline interleaving
 
@@ -320,10 +387,12 @@ Exact class names and field schemas are Stage 4_M.0 design decisions. The contra
 - notation role assigned only by a supported grammar production and independently supported source attachment.
 
 **Geometric structure**
+- page-map and region-hypothesis references;
 - neutral primitive and relation observations;
+- LOS and non-LOS candidate edges with occlusion/intervening-observation evidence;
 - candidate-bound structure type, component membership, measured geometry and coordinate frame;
 - explicit structural predicate/rule and version, including all required preconditions and exclusions;
-- accepted, rejected and unresolved alternatives with supporting evidence. Record the rationale and corpus evidence behind each acceptance decision.
+- accepted, rejected and unresolved alternatives with supporting evidence, including global resolver decisions and version. Record the rationale and corpus evidence behind each acceptance decision.
 
 **Mixed-content sequence**
 - ordered text/notation/graphic segments inside the existing paragraph/list-item/cell owner;
@@ -397,7 +466,8 @@ The same expression graph and notation profile are used in each context. Only th
 
 ### Stage 4_M.2 — Bounded notation recognition
 
-- Prototype generalized parsing alternatives and packed-forest representation.
+- Prototype generalized parsing alternatives and packed-forest representation over the candidate graph; preserve distinct lexical/grammar alternatives through graph resolution.
+- Establish the deterministic global-constraint resolver and Symbol Layout Tree (SLT) output before considering learned edge scoring or graph parsing.
 - Define initial versioned symbol/token vocabulary, identifier conventions and precedence profiles.
 - Add core arithmetic/algebra, relations, functions, calculus, quantities/units, vector and matrix syntax, plus bounded chemistry formula/reaction productions.
 - Preserve unknown symbols, lexical alternatives, ambiguity and explicit resource-limit outcomes.
@@ -407,8 +477,8 @@ The same expression graph and notation profile are used in each context. Only th
 
 ### Stage 4_M.3 — Candidate-bound expression geometry
 
-- Implement SD-07 Phase 2 structural rules in dependency order, with explicit source-component preconditions, exclusions and evidence.
-- Add fractions, radicals, delimiters, arrays/matrices, operator limits and vector accents only where their component relationships are supported by source evidence; otherwise preserve unresolved alternatives. Evaluate reconstruction strategies against the prototype corpus and its negative controls.
+- Implement SD-07 Phase 2 over the page-wide candidate graph, with global consistency constraints and explicit source-component preconditions, exclusions and evidence.
+- Add fractions, radicals, delimiters, arrays/matrices, operator limits and vector accents only where their component relationships are supported by source evidence; otherwise preserve unresolved alternatives. Evaluate LOS and non-LOS candidate generation, region feedback and global resolution against the prototype corpus and its negative controls.
 - Preserve geometry, component membership, conflicts and alternatives.
 - Add table-rule, underline, paragraph-rule, diagram-arrow, clipping and ordinary-text controls.
 
@@ -510,8 +580,14 @@ Pair every positive with negative/ambiguous cases. Initial coverage must include
 ### 9.5 Geometry and layout adversarial cases
 
 - RAWDICT/text-trace cardinality/order differences; no index joins.
+- LOS blocked by intervening symbols/scripts or drawing components; visible LOS to unrelated neighboring content.
+- Page-map region hypotheses that overlap, split or merge; candidate edges crossing region hypotheses but respecting hard owner boundaries.
+- Global resolver conflicts: competing base attachments, shared path ownership, nested structures, alternative parses and deterministic abstention.
 - Exact-coordinate, transformed-coordinate and provider-precision cases; no arbitrary epsilon/tolerance decisions.
-- Geometric near-ties and overlapping candidate attachments; preserve alternatives rather than ranking candidates.
+- Geometric near-ties, blocked LOS edges, misleading visible LOS edges and overlapping candidate attachments; preserve alternatives rather than forcing a local ranking.
+- Relationships crossing overlapping region hypotheses versus relationships that must stop at hard page/column/paragraph/list-item/table-cell boundaries.
+- Nested fractions/radicals/scripts and multi-character bases requiring globally consistent component ownership.
+- Region split/merge feedback after graph resolution identifies omitted components or an over-broad candidate scope.
 - Native superscript flag on footnote, ordinal or citation.
 - Geometric subscript without native flag.
 - Rotated/vertical/right-to-left/bidirectional text.
@@ -536,11 +612,26 @@ Tests must assert:
 - unresolved/unsupported/failed/limit-exceeded outcomes retain source refs;
 - every parse/structure/layout relation has evidence and producer/version;
 - all graph references resolve and no illegal cycles exist;
-- identical archive/profile inputs produce deterministic outputs;
+- identical archive/profile inputs produce deterministic outputs, including page maps, region hypotheses, candidate graphs and resolver decisions;
 - A is unchanged and B survives serialization/reload;
 - owner boundaries remain intact in all four contexts.
 
-### 9.7 Certification metrics
+### 9.7 Reference-oracle isolation for the equation-processing PDF/TeX fixture
+
+The checked-in pair `docs/chatgpt/testdata/equation-processing-prototype-v1.pdf` and `equation-processing-prototype-v1.tex` is a controlled reconstruction fixture. The PDF is the **only input** to the PDF-processing pipeline. The TeX file is reference material available only to the test harness/comparator; it is not a pipeline input, configuration source, parser hint, sidecar, prompt or dependency.
+
+The test has two strictly separated paths:
+
+1. **Processing path:** PDF bytes -> normal P1 capture/archive -> P2 source index/resolution -> complete production PDF-to-CanonicalDocument pipeline -> CanonicalDocument B -> extracted reconstructed notation output.
+2. **Reference path:** original TeX fixture -> test-harness reference parser/normalizer -> structural LaTeX comparison against the reconstructed notation output.
+
+The comparator evaluates structural equivalence, not byte-for-byte or whitespace-sensitive string equality. It must report unsupported/unscorable source constructs separately from a reconstruction miss; the source reference may not make an otherwise unsupported pipeline result appear successful.
+
+Enforce the isolation invariant: processing output must be identical whether the TeX reference is present or absent from the test harness. No production stage, prototype driver, capture/archive artifact or runtime configuration may read or infer from the reference TeX. A test must prove this by running the PDF-processing path without mounting/providing the TeX file and comparing its output with the normal harness run. The harness may load both artifacts, but only the PDF branch enters processing.
+
+This fixture is a controlled corpus source, not a replacement for independently adjudicated real-PDF pages. Its TeX reference is an oracle for structural comparison only; it does not establish that every visible PDF construct is recoverable from the captured evidence. Preserve unsupported/ambiguous outcomes honestly.
+
+### 9.8 Certification metrics
 
 Report by notation family and owner context:
 - structurally recognized coverage;
@@ -585,7 +676,10 @@ Version and record token/atom caps, expression depth, node count, alternative co
 | Independent math/physics/chemistry parsers | Rejected: shared notation composes across domains and independent tokenizers conflict. Use one compositional grammar with versioned profiles. |
 | LLM completion of missing symbols | Rejected for source reconstruction: plausibility is not source evidence. Keep unknown/unresolved glyphs. |
 | Native superscript flag means exponent | Rejected: typography is not semantic role. Preserve separate position, attachment and notation role. |
-| Proximity means fraction/ownership | Risk: proximity or distance can be mistaken for proof of attachment, fraction membership or ownership. Treat it as one candidate observation rather than a semantic conclusion; compare approaches against annotated cases and preserve alternatives when evidence is insufficient. |
+| Proximity or LOS means fraction/ownership | Risk: proximity or a visible LOS edge can be mistaken for proof of attachment, fraction membership or ownership; blocked LOS can hide a valid relation. Treat LOS and other geometric relations as candidate edges only, retain occlusion evidence and non-LOS alternatives, and resolve globally under explicit constraints. |
+| Local nearest-neighbor reconstruction | Rejected as the global strategy: independent local attachments can conflict on nested structures, multi-character bases and shared drawing components. Use a page-wide map, candidate relationship graph and deterministic global resolver; preserve unresolved graph alternatives. |
+| Fixed page grid or hard region partition | Rejected as semantic authority: expressions can cross arbitrary grid/region boundaries and region hypotheses can overlap or change. Use global page coordinates and a spatial index only for lookup; regions remain revisable hypotheses. |
+| Immediate learned MathSeer-style graph parser | Deferred: QD-GGA-inspired learned parsing may be a later experiment, but no model or training corpus is selected. First establish a deterministic baseline and compare on independently annotated held-out cases. |
 | Centered text means display equation | Rejected: use multiple independent layout signals and keep placement separate from recognition. |
 | Build a new sentence/table content tree | Rejected: reuse the existing canonical hierarchy and bounded owner sequence. |
 | Finish all tables before math | Rejected for textbook certification: cell notation would remain an unqualified fidelity gap. Continue topology engineering, but gate final textbook certification on Stage 4_M. |
@@ -611,7 +705,7 @@ No persistence, API, Book, StudyPlan or downstream learning-intelligence integra
 4. Precedence/associativity conventions and versioning.
 5. Source atom/token identity and deterministic derived-ID scheme within the existing lineage contract.
 6. Exact P1 profile facets/options required for the selected first corpus.
-7. Geometry predicate/rule definitions, coordinate-frame and provider-precision assumptions, detector order and source fixtures. Use the prototype to compare candidate approaches; document any thresholding or scoring experiment, its rationale and measured failure modes before deciding whether it belongs in a later implementation.
+7. Page-map inventory and region-hypothesis rules; LOS/non-LOS candidate-edge definitions, occlusion handling, coordinate-frame/provider-precision assumptions, global resolver constraints, SLT/alternative representation and source fixtures. Use the prototype to compare candidate approaches; document any thresholding, scoring or learned-parser experiment, its rationale and measured failure modes before deciding whether it belongs in a later implementation.
 8. Renderer and fallback contract, including safe allowlist.
 9. Real-PDF corpus and independent adjudication ownership.
 10. Capability thresholds and certification evidence by notation family and owner context.
@@ -621,16 +715,19 @@ These decisions require prototype evidence and a separate implementation plan. T
 ## 14. Prioritized implementation recommendation
 
 1. Build and evaluate the isolated equation-processing prototype against a broad, controlled LaTeX/PDF corpus before freezing Stage 4_M contracts.
-2. Use the observed parser, geometry and PDF-extraction failure modes to define the Stage 4_M.0 contract inventory and current V1 model design.
-3. Qualify P1/P2 source evidence against real math-bearing PDFs and identify only the missing capture facets.
-4. Implement neutral script/geometry evidence using the simplest approaches supported by prototype evidence; document any more complex candidate strategies and their measured trade-offs.
-4. Prototype and select a bounded generalized parser; establish source-token accounting before broad grammar expansion.
-5. Qualify standalone notation and paragraph/list composition.
-6. Qualify notation inside table cells using stable cell-owner fixtures.
-7. Complete display layout, rendering comparison, archive/reload and capability-specific certification.
-8. Reopen Stage 4_T textbook table certification only after the Stage 4_M four-context gate passes.
+2. Qualify the page-wide spatial map against the complete P1/P2 observation inventory; keep source identity, coordinates, region hypotheses and owner boundaries explicit.
+3. Establish LOS and non-LOS candidate-edge generation, including blocked/misleading LOS controls, without treating edges as semantic truth.
+4. Implement a deterministic global-constraint resolver and SLT/packed alternatives; compare any later learned graph parser against this baseline on held-out annotated pages.
+5. Use observed parser, graph, geometry and PDF-extraction failure modes to define the Stage 4_M.0 contract inventory and current V1 model design.
+6. Qualify P1/P2 source evidence against real math-bearing PDFs and identify only the missing capture facets.
+7. Qualify standalone notation and paragraph/list composition.
+8. Qualify notation inside table cells using stable cell-owner fixtures.
+9. Complete display layout, rendering comparison, archive/reload and capability-specific certification.
+10. Reopen Stage 4_T textbook table certification only after the Stage 4_M four-context gate passes.
 
 
+
+**Hybrid reconstruction design update (2026-12-13):** Stage 4_M now specifies a page-wide spatial map, revisable region hypotheses, LOS and non-LOS symbol/primitive candidate edges, and a deterministic global constraint resolver that emits an SLT or explicit alternatives. This is a design decision for the next prototype/qualification iteration, not a claim that these components have been implemented or that MathSeer/QD-GGA has been adopted.
 
 **Prototype implementation update (2026-12-13):** An isolated equation-processing prototype now exists under `src/learning_platform/prototypes/equations/`, with its driver at `scripts/run_equation_processing_prototype.py` and a 68-entry curated corpus fixture. The first run generated and read a 68-page PDF, preserving 12,463 character observations, 1,871 text-trace records and 64 drawing records. With SymPy 1.14.0 and its Lark backend, the corpus produced 2 parsed, 2 ambiguous, 10 explicitly unsupported and 54 failed symbolic parse outcomes. These results show why TeX compilation, symbolic parsing and PDF evidence capture must be measured independently. The prototype is research tooling and does not alter P1/P2/P3 or CanonicalDocument production contracts.
 
