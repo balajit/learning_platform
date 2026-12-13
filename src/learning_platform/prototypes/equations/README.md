@@ -62,3 +62,19 @@ The reconstruction pass uses cues that make two-dimensional notation legible to 
 The report now differentiates a detected visual feature from a relation with non-empty operand groups. A feature-presence match is not treated as a structural match. Even a relationship match is only a scoped experimental result: the current algorithm does not yet guarantee complete multi-glyph base grouping, nested fraction ownership, radical overbar extent, delimiter enclosure, matrix cell ownership, or exact correspondence to source AST nodes. PDF line segmentation and font metrics can still cause incorrect or missing relations.
 
 The next validation step is to evaluate these operand groups against the paired LaTeX source across the full corpus, including false attachments and missed attachments—not merely count successful candidates.
+
+
+### Reconstruction iteration 4: source-to-layout operand validation
+
+The source AST now supplies expected operand text for supported fraction, radical and script nodes. The PDF layout graph supplies observed glyph membership for the corresponding named operand roles. A deterministic one-to-one matching pass pairs source relationships with same-kind observed relations, preferring the pairing with the greatest shared operand characters.
+
+Each operand validation reports expected text, observed glyph text, matched characters, missing characters, unexpected characters, exactness, precision and recall. Repeated glyph indices assigned to multiple roles within one relation are surfaced as ownership conflicts. Relation-level results distinguish exact, partial, mismatched, unresolved and unscorable cases. The report also includes aggregate character precision/recall and counts of exact, expected and extra observed relationships.
+
+Important scope limits:
+
+- Text comparison is a conservative visible-token projection, not a TeX engine or a semantic parser. A small explicit command-to-Unicode map is supported; unmapped commands and environments remain unscorable.
+- Precision/recall are character-multiset measures within supported operand text. They do not establish ordering, mathematical equivalence, complete source-to-glyph alignment, or correctness of the geometric hypothesis.
+- Nested structures can legitimately share glyphs across parent and child relations. The current ownership-conflict check is intentionally limited to overlapping roles within an individual relation.
+- The current geometry grouping still has known limitations for multi-character scripts, compound bases, nested fractions, radical extent, delimiters and matrix cells.
+
+The next evaluation should run the full 68-entry generated corpus, inspect per-entry false attachments and misses, and report micro and per-relation metrics. Do not tune the layout rules against the same examples used to report final accuracy; reserve held-out expressions for validation.
