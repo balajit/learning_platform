@@ -8,7 +8,7 @@ from __future__ import annotations
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass
-from typing import Iterator
+from typing import Iterator, Literal
 
 from learning_platform.prototypes.equations.reconstruction_models import (
     GeometryReconstruction, LayoutRelation, OperandValidation,
@@ -20,7 +20,7 @@ from learning_platform.prototypes.equations.reconstruction_models import (
 @dataclass(frozen=True)
 class _ExpectedRelation:
     node_id: str
-    relation: str
+    relation: Literal["fraction", "superscript", "subscript", "radical"]
     operands: tuple[tuple[str, str | None], ...]
     diagnostics: tuple[str, ...] = ()
 
@@ -100,7 +100,9 @@ def _expected_relations(root: SourceExpressionNode) -> tuple[_ExpectedRelation, 
             markers = tuple(marker for marker in node.value if marker in "^_")
             if len(node.children) >= 2 and markers:
                 for index, marker in enumerate(markers):
-                    relation = "superscript" if marker == "^" else "subscript"
+                    relation: Literal["superscript", "subscript"] = (
+                        "superscript" if marker == "^" else "subscript"
+                    )
                     if index + 1 >= len(node.children):
                         result.append(_ExpectedRelation(node.node_id, relation, (),
                             ("script-marker-without-corresponding-operand",)))
@@ -151,7 +153,9 @@ def _operand_validation(
     precision = matched / observed_total if observed_total else (1.0 if not expected_total else 0.0)
     recall = matched / expected_total if expected_total else (1.0 if not observed_total else 0.0)
     exact = expected == observed and not ownership_conflicts
-    status = "exact" if exact else "partial" if matched else "mismatch"
+    status: Literal["exact", "partial", "mismatch"] = (
+        "exact" if exact else "partial" if matched else "mismatch"
+    )
     return OperandValidation(role=role, expected_text=expected, observed_text=observed,
         matched_characters=matched,
         missing_text="".join(char * count for char, count in sorted(missing.items())),
@@ -176,7 +180,7 @@ def _validate_relation(
         operands.append(_operand_validation(role, expected_text, text, conflicts))
     states = {item.status for item in operands}
     if not operands or states == {"unscorable"}:
-        status = "unscorable"
+        status: Literal["exact", "partial", "mismatch", "unresolved", "unscorable"] = "unscorable"
     elif all(item.exact for item in operands):
         status = "exact"
     elif any(item.matched_characters for item in operands):
@@ -349,8 +353,15 @@ def compare_structures(
     comparable = bool(expected) and any(operand.expected_text is not None
         for item in validations for operand in item.operands)
     all_exact = comparable and all(item.status == "exact" for item in validations) and not extras
-    status = ("not_comparable" if not comparable else "relationship_match" if all_exact
-        else "partial_relationship_match" if exact_count + partial_count else "relationship_mismatch")
+    status: Literal[
+        "not_comparable", "relationship_match",
+        "partial_relationship_match", "relationship_mismatch",
+    ] = (
+        "not_comparable" if not comparable
+        else "relationship_match" if all_exact
+        else "partial_relationship_match" if exact_count + partial_count
+        else "relationship_mismatch"
+    )
     return ReconstructionComparison(entry_id=entry_id, source_features=source_features,
         observed_candidates=candidate_features, matched_features=matched_features,
         missing_features=missing_features, extra_candidates=extra_candidates,
