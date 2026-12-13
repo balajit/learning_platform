@@ -32,6 +32,7 @@ from learning_platform.pipeline.v1.specialists.contracts import (
 )
 from learning_platform.pipeline.v1.specialists.tables.contracts import (
     TablePageResult,
+    TableSlotDisposition,
     TableTopologyAlternative,
 )
 
@@ -122,6 +123,7 @@ class TableComposer:
         transformations: list[TransformationRecord] = []
         reserved_text_ids: set[str] = set()
         selected_content_owners: dict[str, str] = {}
+        selected_slot_targets: dict[str, str] = {}
 
         for candidate_id in inputs.page_result.selected_candidate_ids:
             alternative = alternatives[candidate_id]
@@ -270,6 +272,7 @@ class TableComposer:
                     )
                     builder.add_child(row_id, cell_element)
                     output_ids.append(str(cell_id))
+                    selected_slot_targets[slot.slot_id] = str(cell_id)
 
                     ordered_assignments = sorted(
                         cell_assignments,
@@ -359,6 +362,57 @@ class TableComposer:
                         "Table.extract() retained only as a comparison projection",
                     ),
                 ))
+            for row in alternative.rows:
+                for slot in row:
+                    if slot.state == "missing_none":
+                        disposition, reason = (
+                            "missing_none", "native None slot is retained without a canonical cell"
+                        )
+                    elif slot.state == "covered_by_span":
+                        disposition, reason = (
+                            "covered_by_span", "native merged-cell span covers this positional slot"
+                        )
+                    elif slot.slot_id in selected_slot_targets:
+                        disposition, reason = (
+                            "emitted", "accepted topology slot is represented by a canonical table cell"
+                        )
+                    else:
+                        disposition, reason = (
+                            "unresolved", "accepted topology slot did not produce a canonical cell"
+                        )
+                    slot_dispositions.append(TableSlotDisposition(
+                        candidate_id=candidate_id,
+                        slot_id=slot.slot_id,
+                        disposition=disposition,
+                        canonical_target_ids=(
+                            (selected_slot_targets[slot.slot_id],)
+                            if disposition == "emitted" else ()
+                        ),
+                        reason=reason,
+                    ))
+
+        for alternative in inputs.page_result.alternatives:
+            if alternative.candidate_id in inputs.page_result.selected_candidate_ids:
+                continue
+            for row in alternative.rows:
+                for slot in row:
+                    disposition = (
+                        "missing_none" if slot.state == "missing_none" else
+                        "covered_by_span" if slot.state == "covered_by_span" else
+                        "alternative_not_selected"
+                    )
+                    slot_dispositions.append(TableSlotDisposition(
+                        candidate_id=alternative.candidate_id,
+                        slot_id=slot.slot_id,
+                        disposition=disposition,
+                        reason=(
+                            "native None slot retained"
+                            if disposition == "missing_none" else
+                            "slot is covered by a merged-cell span"
+                            if disposition == "covered_by_span" else
+                            "candidate remains an unselected native alternative"
+                        ),
+                    ))
 
         if len(dispositions) != len(set(dispositions)):
             raise ValueError("table specialist produced duplicate source dispositions")
@@ -370,6 +424,7 @@ class TableComposer:
             "source_dispositions": tuple(sorted(dispositions.values(), key=lambda item: item.source_id)),
             "transformations": tuple(transformations),
             "output_element_ids": tuple(output_ids),
+            "slot_dispositions": tuple(slot_dispositions),
             "findings": tuple(inputs.page_result.findings) + (
                 SpecialistFinding(
                     code="TABLE_CANONICAL_COMPOSITION_APPLIED",
