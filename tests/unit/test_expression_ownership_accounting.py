@@ -118,3 +118,56 @@ def test_nested_relationships_have_source_and_observed_containment_and_type_metr
     assert fraction_metrics.precision == 1.0
     assert fraction_metrics.recall == 1.0
     assert result.ownership_accounting_complete is True
+
+
+def test_unpositioned_character_observations_are_preserved_and_accounted() -> None:
+    from learning_platform.prototypes.equations.layout_reconstructor import GeometryReconstructor
+    from learning_platform.prototypes.equations.models import (
+        BlockObservation,
+        CharacterObservation,
+        LineObservation,
+        PageObservation,
+        SpanObservation,
+    )
+
+    character = CharacterObservation(index=0, value="?", bbox=None, origin=None)
+    span = SpanObservation(
+        index=0,
+        text="?",
+        bbox=None,
+        origin=None,
+        font="Unknown",
+        size=12.0,
+        characters=(character,),
+    )
+    page = PageObservation(
+        page_index=0,
+        width=100,
+        height=100,
+        rotation=0,
+        text_unsorted="?",
+        text_sorted="?",
+        span_stream_text="?",
+        character_stream_text="?",
+        blocks=(BlockObservation(index=0, block_type=0, lines=(
+            LineObservation(index=0, bbox=None, spans=(span,)),
+        )),),
+        word_count_unsorted=1,
+        word_count_sorted=1,
+        character_count=1,
+    )
+    geometry = GeometryReconstructor().reconstruct("unpositioned", page)
+    source = SourceExpressionNode(
+        node_id="root",
+        kind="sequence",
+        source_start=0,
+        source_end=1,
+    )
+
+    result = compare_structures("unpositioned", source, geometry)
+
+    assert len(geometry.glyphs) == 1
+    assert geometry.glyphs[0].value == "?"
+    assert geometry.glyphs[0].bbox is None
+    assert result.ownership_accounting_complete is True
+    assert result.unassigned_glyph_indices == (0,)
