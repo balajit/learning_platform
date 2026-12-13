@@ -37,6 +37,7 @@ class ElementType(StrEnum):
     QUESTION_OPTION = "question_option"
     FORM_AREA = "form_area"
     FORM_FIELD = "form_field"
+    ANNOTATION = "annotation"
     LINED_FIELD_GROUP = "lined_field_group"
     TABLE_OF_CONTENTS = "table_of_contents"
     TOC_ENTRY = "toc_entry"
@@ -189,6 +190,16 @@ class FormFieldPayload(BaseModel):
     value: str | None = None
 
 
+class AnnotationPayload(BaseModel):
+    type: Literal["annotation"] = "annotation"
+    annotation_kind: str = "unknown"
+    content: str | None = None
+    title: str | None = None
+    author: str | None = None
+    subject: str | None = None
+    flags: int | None = None
+
+
 class LinedFieldGroupPayload(BaseModel):
     type: Literal["lined_field_group"] = "lined_field_group"
     label: str | None = None
@@ -262,6 +273,7 @@ ElementPayload = Annotated[
     | QuestionOptionPayload
     | FormAreaPayload
     | FormFieldPayload
+    | AnnotationPayload
     | LinedFieldGroupPayload
     | TableOfContentsPayload
     | TocEntryPayload
@@ -397,6 +409,7 @@ class DocumentElement(BaseModel):
             ElementType.EXERCISE,
             ElementType.QUESTION,
             ElementType.FORM_FIELD,
+            ElementType.ANNOTATION,
             ElementType.TOC_ENTRY,
             ElementType.METADATA_BLOCK,
             ElementType.REFERENCE,
@@ -419,7 +432,7 @@ _BLOCK = {
     ElementType.FORM_AREA, ElementType.LINED_FIELD_GROUP, ElementType.TABLE_OF_CONTENTS,
     ElementType.METADATA_BLOCK, ElementType.NOTE, ElementType.CALLOUT,
     ElementType.REFERENCE, ElementType.PAGE_BREAK,
-    ElementType.PAGE_HEADER, ElementType.PAGE_FOOTER,
+    ElementType.PAGE_HEADER, ElementType.PAGE_FOOTER, ElementType.ANNOTATION,
 }
 _ALLOWED_CHILDREN: dict[ElementType, set[ElementType]] = {
     ElementType.SECTION: _BLOCK | {ElementType.SECTION},
@@ -431,6 +444,7 @@ _ALLOWED_CHILDREN: dict[ElementType, set[ElementType]] = {
     ElementType.TABLE_ROW: {ElementType.TABLE_CELL},
     ElementType.TABLE_CELL: _BLOCK | _INLINE | {
         ElementType.SECTION, ElementType.FORM_FIELD, ElementType.IMAGE, ElementType.GRAPHIC,
+        ElementType.ANNOTATION,
     },
     ElementType.LIST: {ElementType.LIST_ITEM},
     ElementType.LIST_ITEM: _BLOCK | _INLINE | {ElementType.SECTION},
@@ -539,7 +553,7 @@ class FootnoteAssociation(BaseModel):
 class CanonicalDocument(BaseModel):
     """Format-neutral canonical document envelope; schema version is metadata."""
 
-    schema_version: str = "1.1"
+    schema_version: str = "1.2"
     document_id: str
     source: str = ""
     metadata: DocumentMetadata = Field(default_factory=DocumentMetadata)

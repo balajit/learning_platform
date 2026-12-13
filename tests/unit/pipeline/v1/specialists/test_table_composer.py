@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from learning_platform.models.v1.document import (
     CanonicalDocument,
+    NativeObjectRecord,
     ElementType,
     PageElementInventory,
     PageElementInventoryItem,
@@ -14,6 +15,7 @@ from learning_platform.models.v1.document import (
     ReadingOrder,
     SourceAddress,
     TableCellPayload,
+    SpatialBounds,
     TableRowPayload,
 )
 from learning_platform.pipeline.v1.mapper.canonical_document_mould import SealedCanonicalDocument
@@ -70,9 +72,14 @@ def test_table_composer_builds_cell_content_and_marks_exact_source_consumed() ->
         )],
         page_element_inventory=[PageElementInventory(
             page_number=1,
-            elements=[PageElementInventoryItem(
-                source_id=source.stable_id, type="text_span", status="pending"
-            )],
+            elements=[
+                PageElementInventoryItem(
+                    source_id=source.stable_id, type="text_span", status="pending"
+                ),
+                PageElementInventoryItem(
+                    source_id="annotation-1", type="annotation", status="pending"
+                ),
+            ],
         )],
         reading_order=ReadingOrder(root_ids=[]),
     )
@@ -103,15 +110,39 @@ def test_table_composer_builds_cell_content_and_marks_exact_source_consumed() ->
             reason="native candidate bbox only",
         ) for edge in ("top", "right", "bottom", "left")),
     )
+    annotation = NativeObjectRecord(
+        kind="annotation",
+        page_number=1,
+        source_address=SourceAddress(
+            provider="pymupdf", document_id=document_id, page_number=1,
+            element_type="annotation", native_position=(0,), stable_id="annotation-1",
+        ),
+        bounds=SpatialBounds(
+            x0=12, y0=22, x1=28, y1=28,
+            coordinate_space="mupdf-top-left-y-down-unrotated",
+        ),
+        payload={
+            "type": [0, "Text"],
+            "info": {"content": "Check this value", "title": "Teacher", "subject": "Review"},
+            "flags": 4,
+        },
+    )
     alternative = TableTopologyAlternative(
         candidate_id=candidate_id, attempt_id="attempt-1",
         attempt_family="baseline", table_index=0, region=region,
         row_count=1, column_count=1, rows=((slot,),),
-        content_assignments=(TableContentAssignment(
-            source_id=source.stable_id, source_kind="text_span",
-            candidate_id=candidate_id, cell_slot_id=slot.slot_id,
-            status="assigned", evidence=("center containment",),
-        ),),
+        content_assignments=(
+            TableContentAssignment(
+                source_id=source.stable_id, source_kind="text_span",
+                candidate_id=candidate_id, cell_slot_id=slot.slot_id,
+                status="assigned", evidence=("complete text-span containment",),
+            ),
+            TableContentAssignment(
+                source_id="annotation-1", source_kind="annotation",
+                candidate_id=candidate_id, cell_slot_id=slot.slot_id,
+                status="assigned", evidence=("annotation rectangle contained by one cell",),
+            ),
+        ),
     )
     page_result = TablePageResult(
         page_number=1, status="partial",
@@ -125,14 +156,21 @@ def test_table_composer_builds_cell_content_and_marks_exact_source_consumed() ->
 
     result = TableComposer().compose(TableCompositionInput(
         page_result=page_result, working_document=working, baseline=baseline,
-        text_blocks=(block,), native_objects=(),
+        text_blocks=(block,), native_objects=(annotation,),
     ))
 
     nodes = {item.id: item for item in result.working_document.nodes}
     table = next(item for item in nodes.values() if item.type is ElementType.TABLE)
     row = nodes[table.child_ids[0]]
     cell = nodes[row.child_ids[0]]
-    text = nodes[cell.child_ids[0]]
+    text = nodes[next(
+        child_id for child_id in cell.child_ids
+        if nodes[child_id].type is ElementType.TEXT_SEGMENT
+    )]
+    annotation_node = nodes[next(
+        child_id for child_id in cell.child_ids
+        if nodes[child_id].type is ElementType.ANNOTATION
+    )]
 
     assert table.payload.native_row_count == 1
     assert row.payload == TableRowPayload(row_index=0)
@@ -143,7 +181,19 @@ def test_table_composer_builds_cell_content_and_marks_exact_source_consumed() ->
     assert text.payload.text == "Cell value"
     assert result.reserved_text_source_ids == (source.stable_id,)
     assert result.working_document.page_element_inventory[0].elements[0].status == "consumed"
-    assert result.page_result.source_dispositions[0].disposition == "represented"
+    dispositions = {item.source_id: item for item in result.page_result.source_dispositions}
+    assert dispositions[source.stable_id].disposition == "represented"
+    assert dispositions["annotation-1"].disposition == "represented"
+    assert annotation_node.payload.annotation_kind == "Text"
+    assert annotation_node.payload.content == "Check this value"
+    assert annotation_node.payload.author == "Teacher"
+    assert annotation_node.metadata["native_annotation_payload"] == annotation.payload
+    inventory = {
+        item.source_id: item.status
+        for item in result.working_document.page_element_inventory[0].elements
+    }
+    assert inventory[source.stable_id] == "consumed"
+    assert inventory["annotation-1"] == "consumed"
     assert result.page_result.slot_dispositions[0].disposition == "emitted"
     assert result.page_result.slot_dispositions[0].canonical_target_ids == (str(cell.id),)
     assert baseline.verify()

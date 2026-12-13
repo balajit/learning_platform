@@ -4,6 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from learning_platform.models.v1.document import (
+    AnnotationPayload,
     CanonicalDocument,
     DocumentElement,
     ElementType,
@@ -139,6 +140,31 @@ def test_paragraph_accepts_inline_text_equation_and_link_label() -> None:
 
     assert document.reading_order.root_ids == [paragraph.id]
 
+
+
+def test_table_cell_can_own_a_typed_annotation_child() -> None:
+    table = _element(ElementType.TABLE)
+    row = _element(ElementType.TABLE_ROW, parent_id=table.id)
+    cell = _element(ElementType.TABLE_CELL, parent_id=row.id)
+    annotation = _element(
+        ElementType.ANNOTATION,
+        parent_id=cell.id,
+        payload=AnnotationPayload(
+            annotation_kind="Text",
+            content="Teacher note",
+            title="Instructor",
+            subject="Feedback",
+            flags=4,
+        ),
+    )
+    table.child_ids = [row.id]
+    row.child_ids = [cell.id]
+    cell.child_ids = [annotation.id]
+
+    document = _document([table, row, cell, annotation], [table])
+
+    assert document.schema_version == "1.2"
+    assert document.nodes[3].payload.content == "Teacher note"
 
 def test_rejects_semantically_invalid_parent_child_relationship() -> None:
     table = _element(ElementType.TABLE)

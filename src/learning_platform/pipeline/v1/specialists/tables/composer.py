@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass
+from collections.abc import Mapping
 from typing import Any
 from uuid import UUID, uuid5
 
 from learning_platform.models.v1.document import (
+    AnnotationPayload,
     CanonicalDocument,
     DocumentElement,
     ElementType,
@@ -549,7 +551,7 @@ class TableComposer:
                             ],
                             "unresolved_native_source_ids": [
                                 item.source_id for item in cell_assignments
-                                if item.source_kind not in {"text_span", "drawing", "image_occurrence", "link", "widget"}
+                                if item.source_kind not in {"text_span", "drawing", "image_occurrence", "link", "widget", "annotation"}
                             ],
                         },
                     )
@@ -820,6 +822,33 @@ class TableComposer:
                 ),
                 **common,
             )
-        # Annotations remain first-class native observations. The cell metadata
-        # carries their relation without inventing an annotation semantic type.
+        if native.kind == "annotation":
+            raw_type = native.payload.get("type")
+            if isinstance(raw_type, (list, tuple)) and raw_type:
+                annotation_kind = str(raw_type[-1])
+            elif raw_type is not None:
+                annotation_kind = str(raw_type)
+            else:
+                annotation_kind = "unknown"
+            raw_info = native.payload.get("info")
+            info = raw_info if isinstance(raw_info, Mapping) else {}
+            raw_flags = native.payload.get("flags")
+            return DocumentElement(
+                id=_id("annotation", native.source_address.stable_id),
+                type=ElementType.ANNOTATION,
+                payload=AnnotationPayload(
+                    annotation_kind=annotation_kind,
+                    content=(str(info["content"]) if info.get("content") is not None else None),
+                    title=(str(info["title"]) if info.get("title") is not None else None),
+                    author=(str(info["title"]) if info.get("title") is not None else None),
+                    subject=(str(info["subject"]) if info.get("subject") is not None else None),
+                    flags=(int(raw_flags) if isinstance(raw_flags, int) else None),
+                ),
+                metadata={
+                    **common["metadata"],
+                    "native_annotation_payload": native.payload,
+                    "annotation_representation": "typed_source_backed_child",
+                },
+                **{key: value for key, value in common.items() if key != "metadata"},
+            )
         return None
