@@ -533,7 +533,7 @@ class TableReconstructionSpecialist:
                         key=lambda span: span.source_address.native_position,
                     )
                     source_value = "".join(span.text for span in assigned_spans)
-                    if native_value == source_value:
+                    if ("" if native_value is None else native_value) == source_value:
                         return ("native_extract_matches_source_spans",)
                     return ("native_extract_differs_from_source_spans",)
 
