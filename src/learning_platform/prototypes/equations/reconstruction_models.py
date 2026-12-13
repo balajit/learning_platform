@@ -62,6 +62,30 @@ class LayoutRelation(PrototypeModel):
     confidence: float = Field(ge=0, le=1)
 
 
+class OperandValidation(PrototypeModel):
+    role: str
+    expected_text: str | None
+    observed_text: str
+    matched_characters: int = Field(ge=0)
+    missing_text: str = ""
+    unexpected_text: str = ""
+    precision: float | None = Field(default=None, ge=0, le=1)
+    recall: float | None = Field(default=None, ge=0, le=1)
+    exact: bool = False
+    status: Literal["exact", "partial", "mismatch", "unscorable"]
+    ownership_conflicts: tuple[int, ...] = ()
+    diagnostics: tuple[str, ...] = ()
+
+
+class RelationshipValidation(PrototypeModel):
+    source_node_id: str
+    relation: Literal["fraction", "superscript", "subscript", "radical"]
+    observed_relation_index: int | None = None
+    operands: tuple[OperandValidation, ...]
+    status: Literal["exact", "partial", "mismatch", "unresolved", "unscorable"]
+    diagnostics: tuple[str, ...] = ()
+
+
 class GeometryReconstruction(PrototypeModel):
     entry_id: str
     page_index: int = Field(ge=0)
@@ -86,6 +110,12 @@ class ReconstructionComparison(PrototypeModel):
     matched_relationships: tuple[str, ...] = ()
     unresolved_relationships: tuple[str, ...] = ()
     extra_relationships: tuple[str, ...] = ()
+    relationship_validations: tuple[RelationshipValidation, ...] = ()
+    validation_precision: float | None = Field(default=None, ge=0, le=1)
+    validation_recall: float | None = Field(default=None, ge=0, le=1)
+    exact_relationship_count: int = Field(default=0, ge=0)
+    expected_relationship_count: int = Field(default=0, ge=0)
+    extra_observed_relationship_count: int = Field(default=0, ge=0)
     status: Literal["relationship_match", "partial_relationship_match", "relationship_mismatch", "not_comparable"]
     notes: tuple[str, ...] = ()
 
@@ -98,7 +128,7 @@ class EquationReconstructionCase(PrototypeModel):
 
 
 class EquationReconstructionReport(PrototypeModel):
-    report_version: str = "2.0"
+    report_version: str = "3.0"
     parser_version: str
     case_count: int = Field(ge=1)
     cases: tuple[EquationReconstructionCase, ...]
