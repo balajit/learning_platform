@@ -14,7 +14,7 @@ The TeX source is a known oracle for this synthetic corpus; it is not evidence t
 
 ## Run
 
-The Python project needs its normal dependencies plus the development extra sympy. The curated JSON corpus is gzip-compressed in the repository and the loader decompresses it automatically. PDF generation requires a local TeX distribution providing pdflatex and the packages listed above.
+The Python project needs its normal dependencies plus the development extras sympy and lark. The curated JSON corpus is gzip-compressed in the repository and the loader decompresses it automatically. PDF generation requires a local TeX distribution providing pdflatex and the packages listed above.
 
 From the repository root, run:
 
@@ -26,7 +26,7 @@ To read an existing PDF instead of building the curated PDF, run:
 
 The default output directory contains equation-corpus.pdf, its generated .tex source, latex_symbolic_results.json, pdf_observations.json and experiment_report.json.
 
-The PDF builder compiles only the checked-in research corpus, uses -no-shell-escape, and does not compile arbitrary uploaded LaTeX. Existing PDFs are only opened as PDFs by PyMuPDF.
+The default PDF build compiles the checked-in research corpus and uses -no-shell-escape. A custom corpus path is accepted for controlled experiments, but must be trusted input: TeX is not a sandbox and arbitrary uploaded LaTeX must not be compiled. Existing PDFs are only opened as PDFs by PyMuPDF.
 
 ## Current boundaries and next experiments
 
