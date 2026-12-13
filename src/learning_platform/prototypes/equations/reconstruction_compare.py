@@ -443,8 +443,10 @@ def _relation_type_metrics(
             unmatched_observed_relationship_count=unmatched_count,
             expected_token_count=expected_tokens, observed_token_count=observed_tokens,
             matched_token_count=matched_tokens,
-            precision=matched_tokens / observed_tokens if observed_tokens else None,
-            recall=matched_tokens / expected_tokens if expected_tokens else None))
+            precision=sum(item.status == "exact" for item in result_items) / observed_count if observed_count else None,
+            recall=sum(item.status == "exact" for item in result_items) / len(source_items) if source_items else None,
+            token_precision=matched_tokens / observed_tokens if observed_tokens else None,
+            token_recall=matched_tokens / expected_tokens if expected_tokens else None))
     return tuple(metrics)
 
 
