@@ -160,6 +160,7 @@ class TablePageResult(PageSpecialistResult):
     slot_dispositions: tuple[TableSlotDisposition, ...] = ()
     topology_findings: tuple[str, ...] = ()
     inventory_reconciliation: InventoryReconciliationResult | None = None
+    composition_applied: bool = False
 
     @model_validator(mode="after")
     def validate_page_accounting(self) -> "TablePageResult":
@@ -182,4 +183,25 @@ class TablePageResult(PageSpecialistResult):
         ]
         if len(slot_keys) != len(set(slot_keys)):
             raise ValueError("table slot dispositions must be unique per candidate and slot")
+        expected_slot_keys = {
+            (alternative.candidate_id, slot.slot_id)
+            for alternative in self.alternatives
+            for row in alternative.rows for slot in row
+        }
+        if set(slot_keys) != expected_slot_keys:
+            raise ValueError("every native table slot must have exactly one terminal slot disposition")
+        if self.composition_applied:
+            selected = set(self.selected_candidate_ids)
+            expected_source_ids = {
+                assignment.source_id
+                for alternative in self.alternatives
+                if alternative.candidate_id in selected
+                for assignment in alternative.content_assignments
+                if assignment.status != "outside_region"
+            }
+            disposition_ids = [item.source_id for item in self.source_dispositions]
+            if len(disposition_ids) != len(set(disposition_ids)):
+                raise ValueError("table source observations must have exactly one disposition")
+            if set(disposition_ids) != expected_source_ids:
+                raise ValueError("table source dispositions do not exactly cover accepted candidate content")
         return self
