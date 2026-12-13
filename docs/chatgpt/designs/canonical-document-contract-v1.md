@@ -535,6 +535,14 @@ A source-provided link/reference remains associated with the content element tha
 
 The source element owns its source-provided references. A document-wide lookup index may be derived for efficient lookup, but it is not a second source of truth. Do not introduce a general semantic relationship graph in v1.
 
+### 7.5 Page-local footnote associations
+
+A footnote association is a distinct typed relationship, not a generated hyperlink or generic cross-reference. It may be recorded only when the marker and note-body labels match exactly after comparison-only normalization, the marker has native superscript or independently supported raised-small-text evidence, source sequence and page geometry are consistent, and the page-local candidate pair is unique. A superscript/exponent candidate without these additional signals remains unresolved.
+
+The canonical relation references the existing marker text segment and an existing note-body paragraph. It retains the marker's exact source-span identity and character range, the note paragraph's source identities, physical page, and evidence provenance. It does not duplicate or rewrite either text. Ambiguous, multiple, unpaired, and cross-page candidates remain in the specialist result/claims and do not become canonical associations. Cross-page and document-wide resolution belongs to P5.
+
+This is one concrete typed relationship required by the P4 Stage 3 source contract; it does not introduce a general-purpose relationship graph. Source-provided links/references continue to follow §7.4 unchanged.
+
 ## 8. Source evidence and provenance
 
 ### 8.1 Evidence ownership boundary

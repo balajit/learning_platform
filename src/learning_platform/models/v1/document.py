@@ -466,10 +466,43 @@ class ReadingOrder(BaseModel):
     status: str = "not_established"
 
 
+class FootnoteAssociation(BaseModel):
+    """Typed page-local relation from an exact marker range to a note paragraph."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    association_id: str = Field(min_length=1)
+    marker_element_id: UUID
+    marker_source_id: str = Field(min_length=1)
+    marker_start: int = Field(ge=0)
+    marker_end: int = Field(gt=0)
+    marker_text: str = Field(min_length=1)
+    note_body_element_id: UUID
+    note_body_source_ids: tuple[str, ...] = Field(min_length=1)
+    page_number: int = Field(ge=1)
+    evidence_source_ids: tuple[str, ...] = Field(min_length=2)
+    rule_version: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_source_ranges(self) -> "FootnoteAssociation":
+        if self.marker_end - self.marker_start != len(self.marker_text):
+            raise ValueError("footnote marker range length must equal its exact source text")
+        if len(set(self.note_body_source_ids)) != len(self.note_body_source_ids):
+            raise ValueError("footnote note-body source IDs must be unique")
+        if self.marker_source_id in self.note_body_source_ids:
+            raise ValueError("footnote marker and note body cannot share a source span")
+        required_evidence = {self.marker_source_id, *self.note_body_source_ids}
+        if not required_evidence.issubset(self.evidence_source_ids):
+            raise ValueError("footnote association evidence must include marker and note-body sources")
+        if len(set(self.evidence_source_ids)) != len(self.evidence_source_ids):
+            raise ValueError("footnote association evidence source IDs must be unique")
+        return self
+
+
 class CanonicalDocument(BaseModel):
     """Format-neutral canonical document envelope; schema version is metadata."""
 
-    schema_version: str = "1.0"
+    schema_version: str = "1.1"
     document_id: str
     source: str = ""
     metadata: DocumentMetadata = Field(default_factory=DocumentMetadata)
@@ -478,6 +511,7 @@ class CanonicalDocument(BaseModel):
     roots: list[UUID] = Field(default_factory=list)
     nodes: list[DocumentElement] = Field(default_factory=list)
     reading_order: ReadingOrder = Field(default_factory=ReadingOrder)
+    footnote_associations: list[FootnoteAssociation] = Field(default_factory=list)
     native_objects: list[NativeObjectRecord] = Field(default_factory=list)
     diagnostics: list[str] = Field(default_factory=list)
 
@@ -552,6 +586,48 @@ class CanonicalDocument(BaseModel):
                 parent = by_id.get(element.parent_id)
                 if parent is None or element.id not in parent.child_ids:
                     raise ValueError(f"missing or inconsistent parent for element {element.id}")
+
+        association_ids = [item.association_id for item in self.footnote_associations]
+        if len(set(association_ids)) != len(association_ids):
+            raise ValueError("footnote association IDs must be unique")
+        association_pairs: set[tuple[UUID, int, int, UUID]] = set()
+        for association in self.footnote_associations:
+            marker = by_id.get(association.marker_element_id)
+            note_body = by_id.get(association.note_body_element_id)
+            if marker is None or note_body is None:
+                raise ValueError("footnote association references a missing canonical element")
+            if marker.type is not ElementType.TEXT_SEGMENT or not isinstance(
+                marker.payload, TextSegmentPayload
+            ):
+                raise ValueError("footnote marker target must be a text segment")
+            if note_body.type is not ElementType.PARAGRAPH:
+                raise ValueError("footnote note-body target must be a paragraph")
+            if marker.page_number != association.page_number or (
+                note_body.page_number != association.page_number
+            ):
+                raise ValueError("footnote association targets must remain on its physical page")
+            if association.page_number not in known_page_numbers:
+                raise ValueError("footnote association references an unknown physical page")
+            marker_source_ids = {item.stable_id for item in marker.source_addresses}
+            if association.marker_source_id not in marker_source_ids:
+                raise ValueError("footnote marker source does not belong to its target text segment")
+            marker_text = marker.payload.text[
+                association.marker_start:association.marker_end
+            ]
+            if marker_text != association.marker_text:
+                raise ValueError("footnote marker range does not match exact canonical source text")
+            note_source_ids = {item.stable_id for item in note_body.source_addresses}
+            if not set(association.note_body_source_ids).issubset(note_source_ids):
+                raise ValueError("footnote note-body sources do not belong to its target paragraph")
+            pair = (
+                association.marker_element_id,
+                association.marker_start,
+                association.marker_end,
+                association.note_body_element_id,
+            )
+            if pair in association_pairs:
+                raise ValueError("duplicate footnote marker-to-note-body association")
+            association_pairs.add(pair)
 
         visited: set[UUID] = set()
         active: set[UUID] = set()

@@ -3,7 +3,11 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from learning_platform.models.v1.document import CanonicalDocument, DocumentElement
+from learning_platform.models.v1.document import (
+    CanonicalDocument,
+    DocumentElement,
+    FootnoteAssociation,
+)
 
 
 class CanonicalDocumentBuilder:
@@ -30,6 +34,17 @@ class CanonicalDocumentBuilder:
             raise ValueError("child parent_id must match the requested parent")
         self._add(element)
         parent.child_ids.append(element.id)
+
+    def add_footnote_association(self, association: FootnoteAssociation) -> None:
+        """Add one explicit typed relation without changing source-node ownership."""
+        if any(
+            item.association_id == association.association_id
+            for item in self.document.footnote_associations
+        ):
+            raise ValueError(
+                f"footnote association already exists: {association.association_id}"
+            )
+        self.document.footnote_associations.append(association)
 
     def _add(self, element: DocumentElement) -> None:
         if element.id in self._nodes:

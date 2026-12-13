@@ -9,6 +9,7 @@ from learning_platform.models.v1.document import (
     ElementType,
     EquationPayload,
     ExtractionBinding,
+    FootnoteAssociation,
     GraphicPayload,
     ImagePayload,
     ListPayload,
@@ -315,3 +316,119 @@ def test_table_cell_can_own_direct_inline_content_without_paragraph_wrapper() ->
     )
 
     assert document.nodes[2].child_ids == [text.id, equation.id, listing.id]
+
+
+
+def test_footnote_association_targets_exact_marker_range_and_note_paragraph() -> None:
+    from learning_platform.models.v1.document import PageGeometry, PageRecord, SourceAddress
+
+    marker_source = SourceAddress(
+        provider="pymupdf", document_id="test-document", page_number=1,
+        element_type="text_span", native_position=(0, 0, 1), stable_id="marker-source",
+    )
+    note_source = SourceAddress(
+        provider="pymupdf", document_id="test-document", page_number=1,
+        element_type="text_span", native_position=(1, 0, 0), stable_id="note-source",
+    )
+    anchor = DocumentElement(
+        id=uuid4(), type=ElementType.PARAGRAPH, page_number=1,
+        child_ids=[], source_addresses=[],
+    )
+    marker = DocumentElement(
+        id=uuid4(), type=ElementType.TEXT_SEGMENT, parent_id=anchor.id,
+        page_number=1, source_addresses=[marker_source],
+        payload=TextSegmentPayload(text="A result.1"),
+    )
+    anchor.child_ids = [marker.id]
+    note_body = DocumentElement(
+        id=uuid4(), type=ElementType.PARAGRAPH, page_number=1,
+        source_addresses=[note_source],
+    )
+    relation = FootnoteAssociation(
+        association_id="footnote-association-1",
+        marker_element_id=marker.id,
+        marker_source_id="marker-source",
+        marker_start=9,
+        marker_end=10,
+        marker_text="1",
+        note_body_element_id=note_body.id,
+        note_body_source_ids=("note-source",),
+        page_number=1,
+        evidence_source_ids=("marker-source", "note-source"),
+        rule_version="1.0",
+    )
+    document = CanonicalDocument(
+        document_id="test-document",
+        pages=[PageRecord(
+            page_number=1,
+            geometry=PageGeometry(width=300, height=400),
+            source_address=SourceAddress(
+                provider="pymupdf", document_id="test-document", page_number=1,
+                element_type="page", native_position=(0,), stable_id="page-source",
+            ),
+        )],
+        roots=[anchor.id, note_body.id],
+        nodes=[anchor, marker, note_body],
+        reading_order=ReadingOrder(root_ids=[anchor.id, note_body.id]),
+        footnote_associations=[relation],
+    )
+
+    restored = CanonicalDocument.model_validate_json(document.model_dump_json())
+    assert restored.schema_version == "1.1"
+    assert restored.footnote_associations == [relation]
+
+
+def test_rejects_footnote_association_with_inexact_marker_source_range() -> None:
+    from learning_platform.models.v1.document import PageGeometry, PageRecord, SourceAddress
+
+    marker_source = SourceAddress(
+        provider="pymupdf", document_id="test-document", page_number=1,
+        element_type="text_span", native_position=(0, 0, 1), stable_id="marker-source",
+    )
+    note_source = SourceAddress(
+        provider="pymupdf", document_id="test-document", page_number=1,
+        element_type="text_span", native_position=(1, 0, 0), stable_id="note-source",
+    )
+    anchor = DocumentElement(
+        id=uuid4(), type=ElementType.PARAGRAPH, page_number=1,
+        child_ids=[], source_addresses=[],
+    )
+    marker = DocumentElement(
+        id=uuid4(), type=ElementType.TEXT_SEGMENT, parent_id=anchor.id,
+        page_number=1, source_addresses=[marker_source],
+        payload=TextSegmentPayload(text="A result.1"),
+    )
+    anchor.child_ids = [marker.id]
+    note_body = DocumentElement(
+        id=uuid4(), type=ElementType.PARAGRAPH, page_number=1,
+        source_addresses=[note_source],
+    )
+    relation = FootnoteAssociation(
+        association_id="footnote-association-1",
+        marker_element_id=marker.id,
+        marker_source_id="marker-source",
+        marker_start=8,
+        marker_end=10,
+        marker_text="1",
+        note_body_element_id=note_body.id,
+        note_body_source_ids=("note-source",),
+        page_number=1,
+        evidence_source_ids=("marker-source", "note-source"),
+        rule_version="1.0",
+    )
+    with pytest.raises(ValidationError, match="marker range does not match"):
+        CanonicalDocument(
+            document_id="test-document",
+            pages=[PageRecord(
+                page_number=1,
+                geometry=PageGeometry(width=300, height=400),
+                source_address=SourceAddress(
+                    provider="pymupdf", document_id="test-document", page_number=1,
+                    element_type="page", native_position=(0,), stable_id="page-source",
+                ),
+            )],
+            roots=[anchor.id, note_body.id],
+            nodes=[anchor, marker, note_body],
+            reading_order=ReadingOrder(root_ids=[anchor.id, note_body.id]),
+            footnote_associations=[relation],
+        )
