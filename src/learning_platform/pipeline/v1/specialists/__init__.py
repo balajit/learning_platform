@@ -33,6 +33,12 @@ from learning_platform.pipeline.v1.specialists.registry import (
 )
 from learning_platform.pipeline.v1.specialists.tables import (
     TableCellCompleteness,
+    TableEdgeSupport,
+    TableRegionComponent,
+    TableComposer,
+    TableCompositionInput,
+    TableCompositionResult,
+    build_table_claims,
     TableCellSlot,
     TableContentAssignment,
     TableLogicalGroup,
@@ -98,6 +104,12 @@ __all__ += [
 
 __all__ += [
     "TableCellCompleteness",
+    "TableEdgeSupport",
+    "TableRegionComponent",
+    "TableComposer",
+    "TableCompositionInput",
+    "TableCompositionResult",
+    "build_table_claims",
     "TableCellSlot",
     "TableContentAssignment",
     "TableLogicalGroup",
