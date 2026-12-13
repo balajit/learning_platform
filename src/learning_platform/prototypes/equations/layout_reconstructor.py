@@ -19,7 +19,7 @@ from learning_platform.prototypes.equations.reconstruction_models import (
 
 
 def _overlaps_x(glyph: GlyphBox, left: float, right: float) -> bool:
-    return glyph.bbox[2] >= left and glyph.bbox[0] <= right
+    return glyph.bbox is not None and glyph.bbox[2] >= left and glyph.bbox[0] <= right
 
 
 def _line_groups(glyphs: list[GlyphBox]) -> dict[tuple[int, int], list[int]]:
@@ -38,14 +38,15 @@ class GeometryReconstructor:
             for line in block.lines:
                 for span in line.spans:
                     for character in span.characters:
-                        if character.bbox is not None:
-                            glyphs.append(GlyphBox(
-                                value=character.value, bbox=character.bbox,
-                                origin=character.origin, font=span.font,
-                                font_size=span.size, block_index=block.index,
-                                line_index=line.index, span_index=span.index,
-                                character_index=character.index,
-                            ))
+                        # Preserve every PyMuPDF character observation, including those
+                        # for which no usable bounding box was returned.
+                        glyphs.append(GlyphBox(
+                            value=character.value, bbox=character.bbox,
+                            origin=character.origin, font=span.font,
+                            font_size=span.size, block_index=block.index,
+                            line_index=line.index, span_index=span.index,
+                            character_index=character.index,
+                        ))
 
         candidates: list[GeometricRelationCandidate] = []
         relations: list[LayoutRelation] = []
@@ -62,11 +63,11 @@ class GeometryReconstructor:
             bar_y = (y0 + y1) / 2
             upper = [
                 i for i, glyph in enumerate(glyphs)
-                if _overlaps_x(glyph, x0, x1) and glyph.bbox[3] <= bar_y
+                if _overlaps_x(glyph, x0, x1) and glyph.bbox is not None and glyph.bbox[3] <= bar_y
             ]
             lower = [
                 i for i, glyph in enumerate(glyphs)
-                if _overlaps_x(glyph, x0, x1) and glyph.bbox[1] >= bar_y
+                if _overlaps_x(glyph, x0, x1) and glyph.bbox is not None and glyph.bbox[1] >= bar_y
             ]
             numerator = _nearest_aligned_group(upper, glyphs, bar_y, above=True)
             denominator = _nearest_aligned_group(lower, glyphs, bar_y, above=False)
@@ -108,12 +109,13 @@ class GeometryReconstructor:
             if not baseline_values:
                 continue
             baseline = median(baseline_values)
-            ordered = sorted(indices, key=lambda i: (glyphs[i].bbox[0], glyphs[i].bbox[1]))
+            positioned_indices = [i for i in indices if glyphs[i].bbox is not None]
+            ordered = sorted(positioned_indices, key=lambda i: (glyphs[i].bbox[0], glyphs[i].bbox[1]))
             for position, script_index in enumerate(ordered):
                 script = glyphs[script_index]
                 if script.font_size is None or script.font_size >= reference_size * 0.92:
                     continue
-                if script.origin is None:
+                if script.bbox is None or script.origin is None:
                     continue
                 delta = script.origin[1] - baseline
                 relation_type = "superscript" if delta < 0 else "subscript" if delta > 0 else None
@@ -121,7 +123,8 @@ class GeometryReconstructor:
                     continue
                 preceding = [
                     i for i in ordered[:position]
-                    if glyphs[i].bbox[2] <= script.bbox[0] + reference_size * 0.15
+                    if glyphs[i].bbox is not None and script.bbox is not None
+                    and glyphs[i].bbox[2] <= script.bbox[0] + reference_size * 0.15
                     and script.bbox[0] - glyphs[i].bbox[2] <= reference_size * 1.5
                     and glyphs[i].font_size is not None
                     and glyphs[i].font_size >= reference_size * 0.92
@@ -157,10 +160,13 @@ class GeometryReconstructor:
                 evidence=("observed-radical-glyph", f"glyph:{radical.value}"),
                 confidence=0.9,
             ))
+            if radical.bbox is None:
+                continue
             same_line = line_groups.get((radical.block_index, radical.line_index), [])
             right_side = [
                 i for i in same_line
-                if glyphs[i].bbox[0] >= radical.bbox[2] - 0.1
+                if glyphs[i].bbox is not None
+                and glyphs[i].bbox[0] >= radical.bbox[2] - 0.1
                 and glyphs[i].bbox[1] <= radical.bbox[3]
             ]
             if right_side:
@@ -185,6 +191,7 @@ class GeometryReconstructor:
                 "Layout relations are hypotheses based on alignment, enclosure, relative scale and adjacency.",
                 "Operand groups are provisional and must be evaluated against the paired source tree.",
                 "PDF text extraction line segmentation may split a visual expression into multiple spans or lines.",
+                "All extracted character observations are retained; observations without bounding boxes remain unpositioned and are excluded from geometric grouping.",
             ),
         )
 
@@ -197,12 +204,14 @@ def _nearest_aligned_group(
     rows: dict[tuple[int, int], list[int]] = defaultdict(list)
     for index in candidates:
         glyph = glyphs[index]
-        rows[(glyph.block_index, glyph.line_index)].append(index)
+        if glyph.bbox is not None:
+            rows[(glyph.block_index, glyph.line_index)].append(index)
 
     def distance(row: list[int]) -> float:
+        positioned = [glyphs[i].bbox for i in row if glyphs[i].bbox is not None]
         if above:
-            return bar_y - max(glyphs[i].bbox[3] for i in row)
-        return min(glyphs[i].bbox[1] for i in row) - bar_y
+            return bar_y - max(bbox[3] for bbox in positioned)
+        return min(bbox[1] for bbox in positioned) - bar_y
 
     selected = min(rows.values(), key=distance)
     return sorted(selected, key=lambda i: glyphs[i].bbox[0])
@@ -211,7 +220,9 @@ def _nearest_aligned_group(
 def _radical_operand_group(
     radical: GlyphBox, candidates: list[int], glyphs: list[GlyphBox]
 ) -> list[int]:
-    ordered = sorted(candidates, key=lambda i: glyphs[i].bbox[0])
+    assert radical.bbox is not None
+    positioned = [i for i in candidates if glyphs[i].bbox is not None]
+    ordered = sorted(positioned, key=lambda i: glyphs[i].bbox[0])
     selected: list[int] = []
     previous_right = radical.bbox[2]
     scale = max(radical.bbox[2] - radical.bbox[0], 1.0)
