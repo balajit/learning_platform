@@ -178,7 +178,9 @@ def _validate_relation(
     groups = {role: indices for role, indices in observed.operand_groups} if observed else {}
     role_indices = {role: _valid_indices(indices, geometry) for role, indices in groups.items()}
     if observed:
-        role_indices["anchor"] = _valid_indices(observed.anchor_glyph_indices, geometry)
+        grouped_indices = {index for indices in role_indices.values() for index in indices}
+        if not set(observed.anchor_glyph_indices).issubset(grouped_indices):
+            role_indices["anchor"] = _valid_indices(observed.anchor_glyph_indices, geometry)
     all_indices = [index for indices in role_indices.values() for index in indices]
     repeated = {index for index, count in Counter(all_indices).items() if count > 1}
     operands = []
@@ -400,8 +402,13 @@ def _relation_type_metrics(
         matched_tokens = sum(operand.matched_characters for item in result_items
             for operand in item.operands if operand.expected_text is not None)
         observed_count = sum(item.relation == relation for item in geometry.relations)
-        unmatched_count = sum(index not in used_observed and item.relation == relation
-            for index, item in enumerate(geometry.relations))
+        unmatched_indices = [index for index, item in enumerate(geometry.relations)
+            if index not in used_observed and item.relation == relation]
+        unmatched_count = len(unmatched_indices)
+        for index in unmatched_indices:
+            relation_members = _relation_members(geometry.relations[index], geometry)
+            observed_tokens += sum(len(geometry.glyphs[glyph_index].value)
+                for glyph_index in relation_members)
         metrics.append(RelationTypeMetrics(relation=relation,
             expected_relationship_count=len(source_items), observed_relationship_count=observed_count,
             exact_relationship_count=sum(item.status == "exact" for item in result_items),
