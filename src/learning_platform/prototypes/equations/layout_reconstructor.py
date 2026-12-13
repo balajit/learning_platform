@@ -16,6 +16,10 @@ from learning_platform.prototypes.equations.reconstruction_models import (
     GlyphBox,
     LayoutRelation,
 )
+from learning_platform.prototypes.equations.spatial_graph import (
+    build_page_spatial_map,
+    resolve_layout_graph,
+)
 
 
 def _overlaps_x(glyph: GlyphBox, left: float, right: float) -> bool:
@@ -177,10 +181,16 @@ class GeometryReconstructor:
                         confidence=0.4,
                     ))
 
+        glyph_tuple = tuple(glyphs)
+        relation_tuple = tuple(relations)
+        spatial_map = build_page_spatial_map(page, glyph_tuple, relation_tuple)
+        graph_resolution = resolve_layout_graph(relation_tuple)
         return GeometryReconstruction(
             entry_id=entry_id, page_index=page.page_index,
-            glyphs=tuple(glyphs), candidates=tuple(candidates),
-            relations=tuple(relations),
+            glyphs=glyph_tuple, candidates=tuple(candidates),
+            relations=relation_tuple,
+            spatial_map=spatial_map,
+            graph_resolution=graph_resolution,
             diagnostics=(
                 "Layout relations are hypotheses based on alignment, enclosure, relative scale and adjacency.",
                 "Operand groups are provisional and must be evaluated against the paired source tree.",

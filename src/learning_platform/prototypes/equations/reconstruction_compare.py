@@ -340,7 +340,6 @@ def compare_structures(
     unresolved = tuple(f"{item.relation}:{item.source_node_id}" for item in validations
         if item.status in {"unresolved", "unscorable"})
     matched = tuple(f"{item.relation}:{item.source_node_id}" for item in validations if item.status == "exact")
-    extras = tuple(f"{relation.relation}:{index}" for index, relation in available)
     expected_chars = observed_chars = matched_chars = 0
     for validation in validations:
         for operand in validation.operands:

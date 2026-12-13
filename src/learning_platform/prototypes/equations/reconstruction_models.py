@@ -86,12 +86,93 @@ class RelationshipValidation(PrototypeModel):
     diagnostics: tuple[str, ...] = ()
 
 
+class SpatialObservationNode(PrototypeModel):
+    """One immutable, source-addressable page observation in the spatial map."""
+
+    node_id: str
+    kind: Literal["glyph", "drawing", "image"]
+    page_index: int = Field(ge=0)
+    bbox: tuple[float, float, float, float]
+    value: str = ""
+    source_index: int = Field(ge=0)
+    block_index: int | None = None
+    line_index: int | None = None
+    span_index: int | None = None
+    character_index: int | None = None
+
+
+class RegionHypothesis(PrototypeModel):
+    """Overlapping region proposal; never a source owner or hard partition."""
+
+    region_id: str
+    kind: Literal["page", "block", "line", "connected_component"]
+    bbox: tuple[float, float, float, float]
+    node_ids: tuple[str, ...]
+    evidence: tuple[str, ...]
+
+
+class SpatialCandidateEdge(PrototypeModel):
+    """Candidate geometric relationship with its evidence channel."""
+
+    edge_id: str
+    source_node_id: str
+    target_node_id: str
+    relation: Literal[
+        "line_of_sight", "horizontal_continuation", "above_below",
+        "structural_candidate",
+    ]
+    channel: Literal["los", "non_los", "geometry"]
+    evidence: tuple[str, ...]
+    measurements: dict[str, float] = Field(default_factory=dict)
+
+
+class PageSpatialMap(PrototypeModel):
+    """Page-wide coordinate-faithful map and revisable region hypotheses."""
+
+    page_index: int = Field(ge=0)
+    coordinate_system: str
+    nodes: tuple[SpatialObservationNode, ...]
+    regions: tuple[RegionHypothesis, ...]
+    candidate_edges: tuple[SpatialCandidateEdge, ...]
+
+
+class GraphAlternative(PrototypeModel):
+    """One globally compatible parse retained when resolution is ambiguous."""
+
+    alternative_id: str
+    relation_indices: tuple[int, ...]
+    reason: str
+
+
+class SymbolLayoutNode(PrototypeModel):
+    """A selected structural relation in the Symbol Layout Tree."""
+
+    node_id: str
+    relation: Literal["fraction", "superscript", "subscript", "radical"]
+    component_glyph_indices: tuple[int, ...]
+    operand_groups: tuple[tuple[str, tuple[int, ...]], ...]
+    child_node_ids: tuple[str, ...] = ()
+
+
+class GraphResolution(PrototypeModel):
+    """Deterministic global resolution; alternatives are never silently discarded."""
+
+    selected_relation_indices: tuple[int, ...] = ()
+    alternatives: tuple[GraphAlternative, ...] = ()
+    unresolved_relation_indices: tuple[int, ...] = ()
+    slt_nodes: tuple[SymbolLayoutNode, ...] = ()
+    slt_root_node_ids: tuple[str, ...] = ()
+    diagnostics: tuple[str, ...] = ()
+
+
 class GeometryReconstruction(PrototypeModel):
     entry_id: str
     page_index: int = Field(ge=0)
     glyphs: tuple[GlyphBox, ...]
     candidates: tuple[GeometricRelationCandidate, ...]
     relations: tuple[LayoutRelation, ...] = ()
+    spatial_map: PageSpatialMap | None = None
+    graph_resolution: GraphResolution | None = None
     diagnostics: tuple[str, ...] = ()
 
 
