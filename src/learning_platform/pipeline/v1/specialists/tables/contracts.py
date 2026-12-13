@@ -5,6 +5,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from learning_platform.pipeline.v1.specialists.contracts import PageSpecialistResult
+
 
 class TableEdgeSupport(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -100,15 +102,16 @@ class TableTopologyAlternative(BaseModel):
         return self
 
 
-class TablePageResult(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
+class TablePageResult(PageSpecialistResult):
     specialist_id: str = "table_reconstruction"
     specialist_version: str = "1.0"
-    page_number: int = Field(ge=1)
-    status: Literal["completed", "partial", "not_applicable", "unavailable", "failed"]
+    status: Literal[
+        "completed", "partial", "not_applicable", "unavailable", "unsupported",
+        "not_implemented", "failed",
+    ]
     attempt_collection_id: str | None = None
     attempts: tuple[dict[str, Any], ...] = ()
     alternatives: tuple[TableTopologyAlternative, ...] = ()
     selected_candidate_ids: tuple[str, ...] = ()
     reserved_text_source_ids: tuple[str, ...] = ()
-    findings: tuple[str, ...] = ()
+    topology_findings: tuple[str, ...] = ()
