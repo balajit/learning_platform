@@ -117,6 +117,18 @@ def _line_segments(native_objects: Sequence[NativeObjectRecord]) -> tuple[tuple[
         for drawing_item in raw_items:
             if not isinstance(drawing_item, Sequence) or len(drawing_item) < 2:
                 continue
+            if drawing_item[0] == "re":
+                rect = _bounds(drawing_item[1])
+                if rect is None:
+                    continue
+                x0, y0, x1, y1 = rect
+                result.extend((
+                    (item.source_address.stable_id, (x0, y0), (x1, y0)),
+                    (item.source_address.stable_id, (x1, y0), (x1, y1)),
+                    (item.source_address.stable_id, (x1, y1), (x0, y1)),
+                    (item.source_address.stable_id, (x0, y1), (x0, y0)),
+                ))
+                continue
             if drawing_item[0] != "l" or len(drawing_item) < 3:
                 continue
             try:
