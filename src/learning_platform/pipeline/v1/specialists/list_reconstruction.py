@@ -563,6 +563,19 @@ def _intervening_source_ids(
     }
 
 
+def _groups_follow_source_order(left: _MappedGroup, right: _MappedGroup) -> bool:
+    """Require adjacent provider groups to agree with original RAWDICT order."""
+    left_positions = [
+        span.source_address.native_position
+        for item in left.items for span in item.spans
+    ]
+    right_positions = [
+        span.source_address.native_position
+        for item in right.items for span in item.spans
+    ]
+    return bool(left_positions and right_positions and max(left_positions) < min(right_positions))
+
+
 def _groups_are_consecutive_numbered(left: _MappedGroup, right: _MappedGroup) -> bool:
     """Whether two provider groups continue the same decimal marker sequence."""
     left_last = left.items[-1].marker_number if left.items else None
@@ -914,12 +927,18 @@ class ListReconstructionSpecialist:
         ]
         boundary_rejected_group_indexes: set[int] = set()
         boundary_gap_source_ids: set[str] = set()
+        source_order_rejected_group_indexes: set[int] = set()
         for left_record, right_record in zip(
             non_overlapping_groups, non_overlapping_groups[1:]
         ):
             left_provider_index, left_source_index, left_group = left_record
-            right_provider_index, _right_source_index, right_group = right_record
+            right_provider_index, right_source_index, right_group = right_record
             if right_provider_index != left_provider_index + 1:
+                continue
+            if not _groups_follow_source_order(left_group, right_group):
+                source_order_rejected_group_indexes.update((
+                    left_source_index, right_source_index,
+                ))
                 continue
             if not _groups_are_consecutive_numbered(left_group, right_group):
                 continue
@@ -934,10 +953,17 @@ class ListReconstructionSpecialist:
             ))
             if boundary_rejected_group_indexes else set()
         )
+        source_order_rejected_source_ids = (
+            set().union(*(
+                group_source_sets[index] for index in source_order_rejected_group_indexes
+            ))
+            if source_order_rejected_group_indexes else set()
+        )
         valid_groups = [
             group for index, group in enumerate(mapped_groups)
             if accepted_group_indexes[index] not in overlapping_groups
             and accepted_group_indexes[index] not in boundary_rejected_group_indexes
+            and accepted_group_indexes[index] not in source_order_rejected_group_indexes
         ]
         claimed_ids = {
             span.source_address.stable_id
@@ -970,6 +996,16 @@ class ListReconstructionSpecialist:
                 source_ids=tuple(sorted(set().union(*(
                     group_source_sets[index] for index in overlapping_groups
                 )))),
+            ))
+        if source_order_rejected_group_indexes:
+            findings.append(SpecialistFinding(
+                code="LIST_GROUP_SOURCE_ORDER_CONFLICT",
+                severity="warning",
+                message=(
+                    "Adjacent provider list groups disagree with original RAWDICT source order; "
+                    "both groups were left unresolved rather than projected in provider order."
+                ),
+                source_ids=tuple(sorted(source_order_rejected_source_ids)),
             ))
         if boundary_rejected_group_indexes:
             findings.append(SpecialistFinding(
@@ -1284,15 +1320,21 @@ class ListReconstructionSpecialist:
 
         unresolved_ids = deferred_ids - claimed_ids - empty_deferred_ids
         for source_id in sorted(unresolved_ids):
-            reason = (
-                "a consecutive numbered provider group has intervening unclaimed source "
-                "text, so the preceding candidate's final item cannot be established as complete"
-                if source_id in boundary_rejected_source_ids
-                else (
+            if source_id in source_order_rejected_source_ids:
+                reason = (
+                    "adjacent provider list groups disagree with original RAWDICT source order; "
+                    "neither group can be projected in provider order"
+                )
+            elif source_id in boundary_rejected_source_ids:
+                reason = (
+                    "a consecutive numbered provider group has intervening unclaimed source "
+                    "text, so the preceding candidate's final item cannot be established as complete"
+                )
+            else:
+                reason = (
                     "P1 list-item metadata could not be mapped uniquely to a supported "
                     "page-local list group and original RAWDICT source span"
                 )
-            )
             dispositions.append(SourceDisposition(
                 source_id=source_id,
                 source_kind="text_span",
