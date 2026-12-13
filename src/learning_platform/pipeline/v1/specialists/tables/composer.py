@@ -167,14 +167,14 @@ class TableComposer:
                         )
                     selected_content_owners[assignment.source_id] = assignment.cell_slot_id
                     assignments_by_cell.setdefault(assignment.cell_slot_id, []).append(assignment)
-                elif assignment.source_kind == "text_span" and assignment.status in {
+                elif assignment.status in {
                     "ambiguous", "unassigned", "geometry_unavailable",
                 }:
                     if assignment.source_id in dispositions:
                         raise ValueError(f"duplicate table disposition for {assignment.source_id}")
                     dispositions[assignment.source_id] = SourceDisposition(
                         source_id=assignment.source_id,
-                        source_kind="text_span",
+                        source_kind=assignment.source_kind,
                         disposition="unresolved",
                         reason=f"table cell ownership is {assignment.status}",
                     )
@@ -378,14 +378,18 @@ class TableComposer:
                                 reason="source-backed native object is represented inside its accepted table cell",
                             )
                             child_sequence += 1
-                        elif native.kind == "annotation":
+                        else:
                             if source_id in dispositions:
-                                raise ValueError(f"duplicate annotation disposition for {source_id}")
+                                raise ValueError(f"duplicate native-object disposition for {source_id}")
                             dispositions[source_id] = SourceDisposition(
                                 source_id=source_id,
-                                source_kind="annotation",
+                                source_kind=native.kind,
                                 disposition="unresolved",
-                                reason="annotation remains a native observation; no canonical annotation element type is defined",
+                                reason=(
+                                    "annotation remains a native observation; no canonical annotation element type is defined"
+                                    if native.kind == "annotation" else
+                                    f"no canonical cell-content element type is defined for {native.kind}"
+                                ),
                             )
 
             if candidate_text_ids:
@@ -459,12 +463,14 @@ class TableComposer:
         if not inputs.baseline.verify():
             raise ValueError("CanonicalDocument A changed during table composition")
         working_document = builder.validate()
-        page_result = inputs.page_result.model_copy(update={
+        page_result = TablePageResult.model_validate({
+            **inputs.page_result.model_dump(mode="python"),
             "status": "partial",
             "source_dispositions": tuple(sorted(dispositions.values(), key=lambda item: item.source_id)),
             "transformations": tuple(transformations),
             "output_element_ids": tuple(output_ids),
             "slot_dispositions": tuple(slot_dispositions),
+            "composition_applied": True,
             "findings": tuple(inputs.page_result.findings) + (
                 SpecialistFinding(
                     code="TABLE_CANONICAL_COMPOSITION_APPLIED",
