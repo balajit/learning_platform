@@ -826,3 +826,49 @@ def test_real_pdf_capture_archive_builds_reverse_resolvable_source_index(
         item.scope_kind == "page" and item.facet_name == "text" and item.status == "observed"
         for item in index.coverage
     )
+
+
+def test_table_attempts_survive_archive_reload_and_p2_index(tmp_path) -> None:
+    source = tmp_path / "ruled-table.pdf"
+    document = pymupdf.open()
+    page = document.new_page(width=300, height=200)
+    for x in (30, 120, 210):
+        page.draw_line((x, 30), (x, 120), color=(0, 0, 0), width=1)
+    for y in (30, 60, 90, 120):
+        page.draw_line((30, y), (210, y), color=(0, 0, 0), width=1)
+    page.insert_text((40, 50), "A", fontsize=10)
+    page.insert_text((130, 50), "B", fontsize=10)
+    page.insert_text((40, 80), "1", fontsize=10)
+    page.insert_text((130, 80), "2", fontsize=10)
+    document.save(source)
+    document.close()
+
+    result = _capture(source, tmp_path)
+    loaded = load_capture_archive(result.archive_path)
+    envelope = loaded.evidence.page_observations[0]
+    table_evidence = envelope["tables"]
+    assert table_evidence["schema_version"] == "1"
+    assert table_evidence["attempt_count"] == 6
+    assert len(table_evidence["attempts"]) == 6
+    assert table_evidence["attempts"][0]["family"] == "baseline"
+    assert table_evidence["attempts"][0]["kwargs"] == {}
+    assert all(
+        item["pymupdf_version"] and item["mupdf_version"]
+        for item in table_evidence["attempts"]
+    )
+
+    facet_status = {
+        item["facet"]: item["status"] for item in envelope["facets"]
+    }
+    assert facet_status["tables"] == table_evidence["status"]
+    assert loaded.manifest.capture_profile.profile_version == "3"
+
+    index = build_source_observation_index(loaded)
+    table_entries = [
+        item for item in index.entries
+        if item.reference_kind == "facet_collection" and item.facet_name == "tables"
+    ]
+    assert len(table_entries) == 1
+    resolved = SourceObservationResolver().resolve_entries(loaded, index)
+    assert resolved[table_entries[0].identity_key][0] == table_evidence["attempts"]
+    assert reconcile_source_observation_index(loaded, index).archive_id == loaded.archive_id
