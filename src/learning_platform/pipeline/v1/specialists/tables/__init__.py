@@ -12,6 +12,7 @@ from learning_platform.pipeline.v1.specialists.tables.contracts import (
     TablePageResult,
     TableLogicalGroup,
     TableRegionComponent,
+    TableReconciliationReport,
     TableSlotDisposition,
     TableTopologyAlternative,
 )
@@ -40,6 +41,7 @@ __all__ = [
     "TableReconstructionSpecialist",
     "register_table_reconstruction_specialist",
     "TableRegionComponent",
+    "TableReconciliationReport",
     "TableSlotDisposition",
     "TableTopologyAlternative",
     "TableVerticalSliceInput",
