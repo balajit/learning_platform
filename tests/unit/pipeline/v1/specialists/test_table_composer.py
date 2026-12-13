@@ -31,6 +31,7 @@ from learning_platform.pipeline.v1.specialists.tables.contracts import (
     TableEdgeSupport,
     TablePageResult,
     TableRegionComponent,
+    TableLogicalGroup,
     TableTopologyAlternative,
 )
 
@@ -141,3 +142,76 @@ def test_table_composer_builds_cell_content_and_marks_exact_source_consumed() ->
     assert result.page_result.slot_dispositions[0].disposition == "emitted"
     assert result.page_result.slot_dispositions[0].canonical_target_ids == (str(cell.id),)
     assert baseline.verify()
+
+
+def test_discontiguous_components_keep_one_logical_table_identity(tmp_path) -> None:
+    document_id = "grouped-document"
+    page_address = SourceAddress(
+        provider="pymupdf", document_id=document_id, page_number=1,
+        element_type="page", stable_id="group-page",
+    )
+    working = CanonicalDocument(
+        document_id=document_id,
+        pages=[PageRecord(
+            page_number=1, geometry=PageGeometry(width=100, height=100),
+            source_address=page_address,
+        )],
+        reading_order=ReadingOrder(root_ids=[]),
+    )
+    baseline = _sealed(working)
+    candidate_a = "attempt-a:table:0"
+    candidate_b = "attempt-b:table:0"
+    region_a = TableRegionComponent(
+        component_id="component-a", page_number=1, bounds=(0, 0, 40, 40),
+        edge_support=tuple(TableEdgeSupport(
+            edge=edge, status="native_candidate_only", reason="native bbox only"
+        ) for edge in ("top", "right", "bottom", "left")),
+    )
+    region_b = TableRegionComponent(
+        component_id="component-b", page_number=1, bounds=(60, 60, 100, 100),
+        edge_support=tuple(TableEdgeSupport(
+            edge=edge, status="native_candidate_only", reason="native bbox only"
+        ) for edge in ("top", "right", "bottom", "left")),
+    )
+    slot_a = TableCellSlot(
+        slot_id="slot-a", row_index=0, column_index=0,
+        state="geometry", bounds=(0, 0, 40, 40),
+    )
+    slot_b = TableCellSlot(
+        slot_id="slot-b", row_index=0, column_index=0,
+        state="geometry", bounds=(60, 60, 100, 100),
+    )
+    alt_a = TableTopologyAlternative(
+        candidate_id=candidate_a, attempt_id="attempt-a",
+        attempt_family="baseline", table_index=0, region=region_a,
+        row_count=1, column_count=1, rows=((slot_a,),),
+    )
+    alt_b = TableTopologyAlternative(
+        candidate_id=candidate_b, attempt_id="attempt-b",
+        attempt_family="alternate", table_index=0, region=region_b,
+        row_count=1, column_count=1, rows=((slot_b,),),
+    )
+    page_result = TablePageResult(
+        page_number=1, status="partial",
+        alternatives=(alt_a, alt_b),
+        selected_candidate_ids=(candidate_a, candidate_b),
+        logical_groups=(TableLogicalGroup(
+            logical_table_id="logical-table-1",
+            candidate_ids=(candidate_a, candidate_b),
+            relationship="two detached components adjudicated as one logical table",
+            evidence=("independent source review",),
+        ),),
+    )
+
+    result = TableComposer().compose(TableCompositionInput(
+        page_result=page_result, working_document=working, baseline=baseline,
+        text_blocks=(), native_objects=(),
+    ))
+    tables = [
+        item for item in result.working_document.nodes
+        if item.type is ElementType.TABLE
+    ]
+
+    assert len(tables) == 2
+    assert {item.payload.logical_table_id for item in tables} == {"logical-table-1"}
+    assert {item.payload.candidate_id for item in tables} == {candidate_a, candidate_b}
