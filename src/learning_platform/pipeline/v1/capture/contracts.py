@@ -63,6 +63,8 @@ class CaptureProfile(BaseModel):
             raise ValueError("facet declarations must not contain duplicates")
         if groups[0] & groups[1] or groups[0] & groups[2] or groups[1] & groups[2]:
             raise ValueError("each facet must have exactly one required/optional/unsupported policy")
+        if self.profile_version == "4" and self.table_attempts is None:
+            raise ValueError("profile-v4 must declare its table attempt policy")
         if self.table_attempts is not None:
             if not self.table_attempts or self.table_attempts[0] != "baseline_default":
                 raise ValueError("table capture attempts must include the baseline first")

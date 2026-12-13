@@ -12,13 +12,13 @@ import pytest
 
 from learning_platform.models.v1.document import SourceAddress
 from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
-from learning_platform.pipeline.v1.capture.archive import load_capture_archive
-from learning_platform.pipeline.v1.capture.contracts import PageWorkItem
+from learning_platform.pipeline.v1.capture.archive import CaptureManifest, load_capture_archive
+from learning_platform.pipeline.v1.capture.contracts import CapturePageOutcome, PageWorkItem
 from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
 from learning_platform.pipeline.v1.capture.pymupdf import page_process
 from learning_platform.pipeline.v1.capture.pymupdf.document_session import PyMuPDFDocumentSession
 from learning_platform.pipeline.v1.capture.pymupdf.page_capture import PyMuPDFPageCaptureWorker
-from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
+from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile, pymupdf_runtime
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     SourceObservationResolver,
     build_source_observation_index,
@@ -856,6 +856,53 @@ def test_real_pdf_capture_archive_builds_reverse_resolvable_source_index(
         item.scope_kind == "page" and item.facet_name == "text" and item.status == "observed"
         for item in index.coverage
     )
+
+
+
+def test_legacy_profile_v3_manifest_identity_remains_unchanged(tmp_path) -> None:
+    source = tmp_path / "legacy-profile-source.pdf"
+    _make_pdf(source)
+    admitted = admit_source(
+        source,
+        staging_directory=tmp_path / "legacy-staging",
+        limits=_limits(),
+    )
+    limits = _limits()
+    current_profile = create_pymupdf_capture_profile(limits)
+    legacy_profile = current_profile.model_copy(update={
+        "profile_version": "3",
+        "table_attempts": None,
+        "api_calls": tuple(
+            "Page.find_tables() [bounded baseline, alternate, and derived attempts]"
+            if item.startswith("Page.find_tables()") else item
+            for item in current_profile.api_calls
+        ),
+    })
+    runtime = pymupdf_runtime()
+    legacy_configuration = legacy_profile.model_dump(mode="json")
+    legacy_configuration.pop("table_attempts", None)
+    identity = admitted.identity.capture_identity(
+        capture_schema_version="1",
+        capture_profile_id=legacy_profile.profile_id,
+        capture_profile_version="3",
+        pymupdf_version=runtime.pymupdf_version,
+        mupdf_version=runtime.mupdf_version,
+        python_version=runtime.python_version,
+        configuration=legacy_configuration,
+    )
+
+    manifest = CaptureManifest(
+        capture_identity=identity,
+        source_identity=admitted.identity,
+        profile=legacy_profile,
+        runtime=runtime,
+        expected_page_count=1,
+        page_outcomes=(CapturePageOutcome(page_index=0, status="captured"),),
+        evidence_sha256="a" * 64,
+    )
+
+    assert manifest.capture_identity == identity
+    assert manifest.profile.table_attempts is None
 
 
 def test_table_attempts_survive_archive_reload_and_p2_index(tmp_path) -> None:

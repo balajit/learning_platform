@@ -839,7 +839,6 @@ class TableComposer:
                 payload=AnnotationPayload(
                     annotation_kind=annotation_kind,
                     content=(str(info["content"]) if info.get("content") is not None else None),
-                    title=(str(info["title"]) if info.get("title") is not None else None),
                     author=(str(info["title"]) if info.get("title") is not None else None),
                     subject=(str(info["subject"]) if info.get("subject") is not None else None),
                     flags=(int(raw_flags) if isinstance(raw_flags, int) else None),

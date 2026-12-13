@@ -6,6 +6,7 @@ import platform
 
 from learning_platform.pipeline.v1.admission.processing_limits import ProcessingLimits
 from learning_platform.pipeline.v1.capture.contracts import CaptureProfile, CaptureRuntime
+from learning_platform.pipeline.v1.capture.pymupdf.table_capture import TABLE_ATTEMPT_NAMES
 
 
 def pymupdf_runtime() -> CaptureRuntime:
@@ -35,6 +36,14 @@ def create_pymupdf_capture_profile(
     and normalized text are derived views and are not part of this profile.
     """
     import pymupdf
+
+    if not table_attempts or table_attempts[0] != "baseline_default":
+        raise ValueError("table attempts must include baseline_default first")
+    if len(set(table_attempts)) != len(table_attempts):
+        raise ValueError("table attempt names must be unique")
+    unknown_attempts = [name for name in table_attempts if name not in TABLE_ATTEMPT_NAMES]
+    if unknown_attempts:
+        raise ValueError(f"unsupported table attempt names: {', '.join(unknown_attempts)}")
 
     if execution_mode != "sequential":
         raise ValueError(
@@ -71,7 +80,7 @@ def create_pymupdf_capture_profile(
             "Page.widgets",
             "Page.get_texttrace",
             "Page.get_bboxlog",
-            "Page.find_tables() [baseline plus profile-requested alternates]",
+            f"Page.find_tables() [attempts: {", ".join(table_attempts)}]",
         ),
         text_flags=text_flags,
         table_attempts=table_attempts,
