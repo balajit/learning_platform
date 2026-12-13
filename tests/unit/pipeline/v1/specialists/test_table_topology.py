@@ -16,7 +16,7 @@ def test_native_row_slots_preserve_missing_empty_and_merged_positions() -> None:
     table = {
         "rows": _available([
             {"cells": _available([(0, 0, 10, 10), None, "invalid-bounds"])},
-            {"cells": _available([(0, 10, 10, 20)])},
+            {"cells": _available([None, None, (30, 10, 40, 20)])},
         ]),
         "placements": {
             "status": "available",
@@ -28,8 +28,12 @@ def test_native_row_slots_preserve_missing_empty_and_merged_positions() -> None:
                     {"status": "available",
                      "rowspan": _available(1), "colspan": _available(1)},
                 ],
-                [{"status": "available",
-                  "rowspan": _available(1), "colspan": _available(1)}],
+                [
+                    {"status": "empty_slot"},
+                    {"status": "empty_slot"},
+                    {"status": "available",
+                     "rowspan": _available(1), "colspan": _available(1)},
+                ],
             ],
         },
     }
@@ -44,9 +48,11 @@ def test_native_row_slots_preserve_missing_empty_and_merged_positions() -> None:
     ]
     assert rows[0][0].row_span == 2
     assert rows[0][0].column_span == 2
-    assert rows[1][0].state == "geometry"
+    assert [slot.state for slot in rows[1]] == [
+        "covered_by_span", "covered_by_span", "geometry",
+    ]
     assert rows[0][2].source_cell_index == 2
-    assert rows[1][0].source_cell_index == 3
+    assert rows[1][2].source_cell_index == 5
 
 
 def test_table_boundary_edges_are_supported_independently() -> None:
