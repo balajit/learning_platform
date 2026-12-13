@@ -11,6 +11,8 @@ from typing import Any
 
 import pymupdf
 
+from learning_platform.pipeline.v1.capture.pymupdf.table_capture import capture_table_attempts
+
 from learning_platform.models.v1.document import (
     NativeObjectRecord,
     PageGeometry,
@@ -494,6 +496,50 @@ class PyMuPDFPageCaptureWorker:
                     ))
                     failures.append({
                         "facet": facet_name,
+                        "error": type(exc).__name__,
+                        "message": str(exc),
+                    })
+
+            if "tables" in (*profile.required_facets, *profile.optional_facets):
+                try:
+                    table_evidence = capture_table_attempts(
+                        page,
+                        pymupdf_version=str(
+                            getattr(pymupdf, "VersionBind", getattr(pymupdf, "__version__", "unknown"))
+                        ),
+                        mupdf_version=str(getattr(pymupdf, "VersionFitz", "unknown")),
+                    )
+                    raw_observations["tables"] = table_evidence
+                    facets.append(CapturedFacetOutcome(
+                        facet="tables",
+                        status=table_evidence["status"],
+                        detail=(
+                            "one or more native table attempts failed"
+                            if table_evidence["status"] == "partial" else None
+                        ),
+                    ))
+                    if table_evidence["status"] in {"partial", "capture_failed"}:
+                        failures.append({
+                            "facet": "tables",
+                            "error": "table_attempt_capture_incomplete",
+                            "failed_attempts": [
+                                item["attempt_id"] for item in table_evidence["attempts"]
+                                if item["status"] == "failed"
+                            ],
+                        })
+                except Exception as exc:
+                    raw_observations["tables"] = {
+                        "schema_version": "1",
+                        "status": "capture_failed",
+                        "attempt_count": 0,
+                        "attempts": [],
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                    facets.append(CapturedFacetOutcome(
+                        facet="tables", status="capture_failed", detail=type(exc).__name__
+                    ))
+                    failures.append({
+                        "facet": "tables",
                         "error": type(exc).__name__,
                         "message": str(exc),
                     })
