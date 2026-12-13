@@ -202,7 +202,7 @@ def test_layout_reconstructor_attaches_fraction_operands_by_bar_partition() -> N
     )
     comparison = compare_structures("fraction-case", source, geometry)
     assert comparison.status == "relationship_match"
-    assert comparison.matched_relationships == ("fraction:1",)
+    assert comparison.matched_relationships == ("fraction:0",)
 
 
 def test_layout_reconstructor_attaches_superscript_to_nearest_base() -> None:
