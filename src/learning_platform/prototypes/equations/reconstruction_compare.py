@@ -578,16 +578,23 @@ def compare_structures(
     recall = matched_chars / expected_chars if expected_chars else None
     comparable = bool(expected) and any(operand.expected_text is not None
         for item in validations for operand in item.operands)
-    all_exact = comparable and all(item.status == "exact" for item in validations) and not extras
+    containment = _build_containment(expected, geometry)
+    matched_containment, missing_containment, extra_containment = _containment_validation(
+        expected, validations, containment
+    )
+    expected_containment_count = len(matched_containment) + len(missing_containment)
+    containment_status: Literal["exact", "mismatch", "not_applicable"] = (
+        "not_applicable" if expected_containment_count == 0 and not extra_containment
+        else "exact" if not missing_containment and not extra_containment
+        else "mismatch"
+    )
+    all_exact = (comparable and all(item.status == "exact" for item in validations)
+        and not extras and containment_status != "mismatch")
     status: Literal["not_comparable", "relationship_match", "partial_relationship_match", "relationship_mismatch"] = (
         "not_comparable" if not comparable else "relationship_match" if all_exact
         else "partial_relationship_match" if exact_count + partial_count else "relationship_mismatch")
 
     ownership, unassigned, multiply, incorrect, invalid = _ownership_audit(geometry, validations)
-    containment = _build_containment(expected, geometry)
-    matched_containment, missing_containment, extra_containment = _containment_validation(
-        expected, validations, containment
-    )
     per_type = _relation_type_metrics(expected, validations, geometry, used_observed)
     accounted = len(ownership)
     return ReconstructionComparison(entry_id=entry_id, source_features=source_features,
@@ -597,7 +604,7 @@ def compare_structures(
         extra_relationships=extras, relationship_validations=tuple(validations),
         containment_edges=containment, matched_containment_edges=matched_containment,
         missing_containment_edges=missing_containment, extra_containment_edges=extra_containment,
-        glyph_ownership=ownership,
+        containment_status=containment_status, glyph_ownership=ownership,
         unassigned_glyph_indices=unassigned, multiply_assigned_glyph_indices=multiply,
         incorrectly_assigned_glyph_indices=incorrect, invalid_glyph_references=invalid,
         glyph_count=len(geometry.glyphs), accounted_glyph_count=accounted,
