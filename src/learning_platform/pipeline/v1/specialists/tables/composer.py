@@ -161,6 +161,15 @@ def reconcile_table_result(
     for output_id in page_result.output_element_ids:
         if output_id not in nodes_by_id:
             raise ValueError(f"table specialist output {output_id} is missing from B")
+    actual_table_candidates = {
+        item.payload.candidate_id
+        for item in working_document.nodes
+        if item.type is ElementType.TABLE
+        and item.page_number == page_result.page_number
+        and item.metadata.get("p4_specialist") == "table_reconstruction"
+    }
+    if actual_table_candidates != set(page_result.selected_candidate_ids):
+        raise ValueError("CanonicalDocument B table roots differ from accepted table candidates")
 
     emitted = missing = covered = alternative = unresolved = 0
     for slot in page_result.slot_dispositions:
