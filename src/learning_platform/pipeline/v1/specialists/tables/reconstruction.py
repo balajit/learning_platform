@@ -465,6 +465,20 @@ class TableReconstructionSpecialist:
                                 item.cell_slot_id == slot.slot_id and item.source_kind.startswith("image")
                                 and item.status == "assigned" for item in assignments
                             ) else "unavailable",
+                            "links": "partial" if any(
+                                item.cell_slot_id == slot.slot_id and item.source_kind == "link"
+                                and item.status == "assigned" for item in assignments
+                            ) else "unavailable",
+                            "annotations": "partial" if any(
+                                item.cell_slot_id == slot.slot_id and item.source_kind == "annotation"
+                                and item.status == "assigned" for item in assignments
+                            ) else "unavailable",
+                            "widgets": "partial" if any(
+                                item.cell_slot_id == slot.slot_id and item.source_kind == "widget"
+                                and item.status == "assigned" for item in assignments
+                            ) else "unavailable",
+                            "equations": "unavailable",
+                            "lists": "unavailable",
                         },
                         unresolved_source_ids=tuple(sorted(
                             item.source_id for item in assignments
