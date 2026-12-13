@@ -277,7 +277,7 @@ def test_source_to_layout_validation_keeps_unknown_commands_unscorable() -> None
         GeometryReconstruction, LayoutRelation,
     )
     entry = load_corpus(CORPUS_PATH).entries[0].model_copy(update={
-        "latex": r"\\frac{\\unknownsymbol}{x}"})
+        "latex": r"\frac{\unknownsymbol{x}"})
     tree = LatexStructureParser().parse(entry)
     geometry = GeometryReconstruction(entry_id=entry.entry_id, page_index=0,
         glyphs=(), candidates=(), relations=(LayoutRelation(
