@@ -161,6 +161,7 @@ def run_table_vertical_slice(
         baseline=inputs.baseline,
         text_blocks=tuple(page.text_blocks),
         native_objects=tuple(page.native_objects),
+        mapping_report=inputs.mapping_report,
     ))
     if not inputs.baseline.verify():
         raise ValueError("CanonicalDocument A changed during the P4 table vertical slice")
