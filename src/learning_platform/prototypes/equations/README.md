@@ -24,7 +24,7 @@ To read an existing PDF instead of building the curated PDF, run:
 
     uv run python scripts/run_equation_processing_prototype.py --input-pdf tests/unit/fixtures/pdfs/e_equations.pdf --skip-pdf-build
 
-The default output directory contains equation-corpus.pdf, its generated .tex source, latex_symbolic_results.json and experiment_report.json (which contains the typed PDF observations).
+The default output directory contains equation-corpus.pdf, its generated .tex source, latex_symbolic_results.json, experiment_report.json (typed PDF observations) and reconstruction_report.json (source trees, geometry candidates and comparisons).
 
 The default PDF build compiles the checked-in research corpus and uses -no-shell-escape. A custom corpus path is accepted for controlled experiments, but must be trusted input: TeX is not a sandbox and arbitrary uploaded LaTeX must not be compiled. Existing PDFs are only opened as PDFs by PyMuPDF.
 
