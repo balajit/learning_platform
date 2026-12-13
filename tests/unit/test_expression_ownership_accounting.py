@@ -167,6 +167,7 @@ def test_unpositioned_character_observations_are_preserved_and_accounted() -> No
     result = compare_structures("unpositioned", source, geometry)
 
     assert len(geometry.glyphs) == 1
+    assert geometry.reader_character_observation_count == 1
     assert geometry.input_character_observation_count == 1
     assert geometry.preserved_character_observation_count == 1
     assert geometry.observation_accounting_complete is True
