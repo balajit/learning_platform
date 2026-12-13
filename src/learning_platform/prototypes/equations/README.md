@@ -66,7 +66,7 @@ The next validation step is to evaluate these operand groups against the paired 
 
 ### Reconstruction iteration 4: source-to-layout operand validation
 
-The source AST now supplies expected operand text for supported fraction, radical and script nodes. The PDF layout graph supplies observed glyph membership for the corresponding named operand roles. A deterministic one-to-one matching pass pairs source relationships with same-kind observed relations, preferring the pairing with the greatest shared operand characters.
+The source AST now supplies expected operand text for supported fraction, radical and script nodes. The PDF layout graph supplies observed glyph membership for the corresponding named operand roles. A maximum-weight one-to-one assignment pairs source relationships with same-kind observed relations using normalized operand overlap, avoiding source-order-dependent greedy pairing.
 
 Each operand validation reports expected text, observed glyph text, matched characters, missing characters, unexpected characters, exactness, precision and recall. Repeated glyph indices assigned to multiple roles within one relation are surfaced as ownership conflicts. Relation-level results distinguish exact, partial, mismatched, unresolved and unscorable cases. The report also includes aggregate character precision/recall and counts of exact, expected and extra observed relationships.
 
