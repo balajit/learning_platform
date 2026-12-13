@@ -32,7 +32,8 @@ def compare_structures(entry_id: str, source_root: SourceExpressionNode, geometr
     for feature, actual in observed.items():
         if actual > source.get(feature, 0):
             extra.append(f"{feature}:{actual-source.get(feature, 0)}")
-    status: Literal["matched", "partial", "mismatch", "not_comparable"] = "not_comparable" if not source else "matched" if not missing and not extra else "partial" if matched else "mismatch"
+    comparable = any(source.values())
+    status: Literal["matched", "partial", "mismatch", "not_comparable"] = "not_comparable" if not comparable else "matched" if not missing and not extra else "partial" if matched else "mismatch"
     return ReconstructionComparison(entry_id=entry_id, source_features=src, observed_candidates=obs,
         matched_features=tuple(matched), missing_features=tuple(missing), extra_candidates=tuple(extra),
         status=status, notes=("Feature counts are diagnostic, not structural equivalence.",
