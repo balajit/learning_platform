@@ -97,14 +97,14 @@ class TableComposer:
         baseline_document = inputs.baseline.load_document()
         if baseline_document.document_id != inputs.working_document.document_id:
             raise ValueError("CanonicalDocument A and B must share logical document identity")
-        if inputs.page_result.status not in {"completed", "partial"}:
-            raise ValueError("table composition requires a completed or partial analysis result")
         if not inputs.page_result.selected_candidate_ids:
             return TableCompositionResult(
                 page_result=inputs.page_result,
                 working_document=inputs.working_document,
                 reserved_text_source_ids=(),
             )
+        if inputs.page_result.status not in {"completed", "partial"}:
+            raise ValueError("selected table candidates require a completed or partial analysis result")
 
         text_by_id = {
             span.source_address.stable_id: span
