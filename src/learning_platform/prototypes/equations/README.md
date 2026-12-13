@@ -62,9 +62,9 @@ observation_accounting_complete verifies that no character observation was lost 
 
 ### Evaluation
 
-For each relationship type (fraction, superscript, subscript and radical), the report includes expected/observed relationship counts, exact relationship count, unmatched observed relationship count, expected/observed/matched visible-character token counts, precision and recall. Aggregate metrics remain for continuity with the earlier experiment.
+For each relationship type (fraction, superscript, subscript and radical), the report includes strict relationship precision/recall (exact relationships divided by observed/expected relationships), expected/observed/exact counts, unmatched observed relationship count, and separate visible-character token precision/recall with expected/observed/matched token counts. Aggregate token metrics remain for continuity with the earlier experiment.
 
-Precision and recall are character-multiset measures over the limited source projection. They do not establish token order, semantic equivalence, or a complete one-to-one source-character-to-PDF-glyph mapping. Extra observed relationships contribute their glyph characters to the per-type precision denominator. Keep held-out expressions separate from examples used to tune layout rules.
+Relationship precision/recall require exact operand ownership for a true positive; partial and mismatched relationships do not count as exact. Token precision/recall are character-multiset measures over the limited source projection. Neither establishes semantic equivalence or a complete one-to-one source-character-to-PDF-glyph mapping. Extra observed relationships contribute their glyph characters to the per-type precision denominator. Keep held-out expressions separate from examples used to tune layout rules.
 
 ## Current boundaries and next experiments
 
