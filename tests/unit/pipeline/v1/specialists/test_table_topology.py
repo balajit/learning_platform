@@ -162,7 +162,10 @@ def test_locally_rotated_table_region_preserves_captured_text_direction() -> Non
         bounds=(20, 20, 30, 50),
         coordinate_space="mupdf-top-left-y-down-unrotated",
         spans=[span],
-        line_geometry=[{"bounds": [20, 20, 30, 50], "direction": [0, 1]}],
+        line_geometry=[
+            {"bounds": [20, 20, 30, 50], "direction": [0, 1]},
+            {"bounds": [40, 20, 50, 50], "direction": [0, 1]},
+        ],
         native_block_type=0,
     )
 
