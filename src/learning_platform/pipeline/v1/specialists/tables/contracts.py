@@ -5,6 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from learning_platform.pipeline.v1.inventory.source_observation_index import InventoryReconciliationResult
 from learning_platform.pipeline.v1.specialists.contracts import PageSpecialistResult
 
 
@@ -115,3 +116,4 @@ class TablePageResult(PageSpecialistResult):
     selected_candidate_ids: tuple[str, ...] = ()
     reserved_text_source_ids: tuple[str, ...] = ()
     topology_findings: tuple[str, ...] = ()
+    inventory_reconciliation: InventoryReconciliationResult | None = None
