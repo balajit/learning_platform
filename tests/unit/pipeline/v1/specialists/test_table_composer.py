@@ -144,7 +144,7 @@ def test_table_composer_builds_cell_content_and_marks_exact_source_consumed() ->
     assert baseline.verify()
 
 
-def test_discontiguous_components_keep_one_logical_table_identity(tmp_path) -> None:
+def test_discontiguous_components_keep_one_logical_table_identity() -> None:
     document_id = "grouped-document"
     page_address = SourceAddress(
         provider="pymupdf", document_id=document_id, page_number=1,
