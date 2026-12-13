@@ -128,6 +128,10 @@ The governing model is:
 
 No stage may silently perform another stage's responsibility because a preferred input is missing. Missing evidence reduces the supported outcome; it does not authorize guessing.
 
+**Governing principle:** Preserve everything. Interpret only what the evidence supports. Never guess. Never silently discard. Never certify what has not been independently verified.
+
+**No-heuristic constraint:** Stage 4_M must not use arbitrary numeric thresholds, proximity scores, confidence scores, weighted rankings, nearest-candidate selection or other heuristic scoring to decide lexical identity, semantic role, attachment, component membership, expression structure, ownership or certification. Numerical values may be preserved as source observations or used in deterministic geometric calculations, coordinate transforms, exact comparisons and rendering diagnostics. Such measurements are evidence, not semantic decisions. A structural decision requires an explicit, versioned rule whose preconditions are satisfied by traceable source evidence; if more than one interpretation remains supported, preserve the alternatives and abstain. Resource limits are operational safeguards, not evidence and not permission to discard unprocessed source atoms.
+
 ### 4.1 Single source mould and no PDF reopening
 
 P1's sealed archive is the sole source evidence authority. Stage 4_M resolves source observations through P2 and may use deterministic test adapters that construct the same input contract. It must not call PyMuPDF, reopen the source PDF or derive a second source identity stream.
@@ -197,17 +201,20 @@ For each candidate line/run:
 - Project character origins and bboxes into along-line and normal axes.
 - Establish local baseline clusters using ordinary-sized neighboring text.
 - Preserve native TextPage superscript span flags exactly; do not claim a native subscript flag where none is provided.
-- Record measured raised/lowered/baseline/unresolved position, normalized displacement/size, source order and geometry.
-- Identify plausible base atom/group candidates within the same owner and source boundary.
-- Attach only when a deterministic, versioned rule profile leaves one supported candidate; otherwise retain alternatives/unattached status.
+- Record native position flags, source order, coordinate frame, original origins/bboxes and any derived geometric relations without converting measurements into semantic roles.
+- Identify all base atom/group candidates justified by explicit source grouping, source relationships or declared structural constraints within the same owner and source boundary. Do not rank candidates by distance, size similarity or a numeric score.
+- Attach only when an explicit, versioned structural rule is satisfied and exactly one candidate remains supported by the evidence. If zero or multiple candidates remain, preserve the position evidence and all supported alternatives as unattached/unresolved.
+- Do not use normalized displacement, font-size ratios, baseline-distance cutoffs or calibrated numeric thresholds as attachment or semantic-role decision criteria. Derived measurements may be retained for inspection and deterministic geometry operations, but cannot independently authorize an attachment.
 
 Position, attachment and semantic role are separate. Raised text may be an exponent, footnote, ordinal, charge or isotope; lowered text may be an index or chemical atom count. SD-06 does not choose among these meanings.
 
 ### 5.3 SD-07 Phase 1 — neutral expression geometry
 
-Build a bounded evidence graph from text atoms, script runs, drawing primitives and image components. Nodes preserve source identity, modality, raw content, geometry, direction, style, paint sequence and status. Edges may describe measured relations such as above/below, overlaps, aligned, contains, enclosed-by, adjacent-to and possible-base-of.
+Build a bounded evidence graph from text atoms, script runs, drawing primitives and image components. Nodes preserve source identity, modality, raw content, geometry, direction, style, paint sequence and status. Edges record geometric facts and relations computed from captured coordinates under explicitly defined deterministic geometric predicates, such as above/below, intersection/overlap, exact alignment where defined, containment, enclosure and adjacency where source geometry establishes it. Preserve the coordinate frame, transform and predicate definition used for every derived relation.
 
-Candidate-agnostic primitive labels may describe a stroke, curve, enclosure or arrow-like path. They must not claim fraction bar, radical, vector accent, matrix delimiter or chemical bond at this phase.
+Do not introduce arbitrary epsilon values, calibrated distance bands, proximity scores or fuzzy geometric classifications. If source coordinate representation or provider precision cannot establish a relation under the declared predicate, record it as unknown/unresolved rather than forcing a classification. Geometric measurements and relations remain neutral evidence; they do not themselves establish mathematical meaning or semantic ownership.
+
+Candidate-agnostic primitive labels may describe a source stroke, curve, enclosure or arrow-like path only where the primitive's source evidence supports that description. They must not claim fraction bar, radical, vector accent, matrix delimiter or chemical bond at this phase.
 
 ### 5.4 SD-05 — compositional notation recognition
 
@@ -237,16 +244,16 @@ A missing grammar match is not proof that a region is prose. Unknown symbols rem
 
 ### 5.5 SD-07 Phase 2 — candidate-bound structure
 
-Apply bounded detectors only after candidate regions exist:
-- fractions: bar/separator plus supported numerator and denominator components;
-- radicals: radical glyph/path plus supported radicand scope;
-- delimiters: paired/nested/unmatched grouping;
-- matrices/arrays: delimiters or sufficiently strong repeated row/column evidence, without inventing empty cells;
-- large operators: operator identity and upper/lower limit attachment;
-- vector accents: accent relation versus directional/reaction/implication arrow;
-- other supported compound constructs only where source component evidence is explicit.
+Apply bounded, explicitly specified structural rules only after candidate regions exist. Each rule must declare required source components, admissible source relationships, exclusions, version and exact evidence references. A rule may accept a structure only when all required preconditions are evidenced and no competing supported interpretation remains:
+- fractions: a source-supported separator/bar component and independently supported numerator and denominator component membership/scope;
+- radicals: a source-supported radical glyph/path and explicitly supported radicand scope;
+- delimiters: source-supported delimiter identities and pairing/nesting relationships; unmatched delimiters remain unmatched;
+- matrices/arrays: explicit delimiters and/or a documented structural arrangement whose complete row/column membership is established by source evidence; never infer cells from a numeric repetition/proximity score or invent empty cells;
+- large operators: source-supported operator identity and explicit upper/lower limit attachment evidence;
+- vector accents: source-supported accent component and attachment evidence, distinguished from arrow-like marks only when their source identity/structure supports that distinction;
+- other compound constructs only where source component identity and relationships are explicitly supported.
 
-Preserve accepted, rejected and unresolved alternatives, exact component references and geometry. Table rules, underlines, diagram arrows, clipped strokes and ordinary prose are mandatory negative controls.
+Do not select a candidate by nearest distance, highest score, calibrated threshold, font-size ratio or weighted evidence. If a rule's preconditions are not met, or multiple interpretations remain supported, preserve alternatives and abstain from asserting the structure. Preserve exact component references, coordinate frames and geometry. Table rules, underlines, diagram arrows, clipped strokes and ordinary prose are mandatory negative controls.
 
 ### 5.6 SD-08 — inline interleaving
 
@@ -263,7 +270,7 @@ The same interleaving contract is reused for paragraph, list-item and table-cell
 
 ### 5.7 SD-09 — display layout
 
-Detect display placement independently of parse success. Use multiple signals such as a supported notation candidate, paragraph-level spacing, separate region membership, alignment, vertically arranged structures and same-band label evidence. Centering, whitespace or an equals sign alone is insufficient.
+Represent display placement as a separate evidence-backed claim. Use established owner/region membership and explicit layout relationships from the upstream page/region model. Preserve spacing, alignment, line arrangement and label positions as observations; do not use centering, whitespace magnitude, numeric alignment tolerances, weighted signals or a score to classify display placement. A display outcome may be accepted only when a versioned rule's declared structural preconditions are satisfied by source evidence. Otherwise retain display placement as unresolved. Centering, whitespace or an equals sign alone is insufficient.
 
 Keep individual line records before grouping. Distinguish:
 - one expression continued across lines;
@@ -300,22 +307,23 @@ Exact class names and field schemas are Stage 4_M.0 design decisions. The contra
 - typed token, identifier, number, symbol, unary/binary/n-ary operator, relation, group, function application, quantity/unit, array/matrix and supported compound nodes;
 - explicit parent/operand/child relations and source-order sequence;
 - source references and measured geometry for each node/component;
+- coordinate frame and provenance for every derived geometric relation;
 - alternative graph roots or packed parse alternatives;
-- accepted/rejected/unresolved relation decisions and evidence;
+- accepted/rejected/unresolved relation decisions, explicit rule ID/version and evidence;
 - deterministic IDs and complete transformation lineage.
 
 **Script evidence**
 - native typography flag and producer provenance;
-- measured position and local baseline group;
-- candidate base atom/group references;
-- attachment disposition and alternatives;
-- notation role assigned only by a supported grammar production.
+- measured position, original geometry and local baseline evidence without threshold-based semantic classification;
+- all source-supported candidate base atom/group references, without numeric ranking;
+- attachment disposition, governing structural rule/version and alternatives;
+- notation role assigned only by a supported grammar production and independently supported source attachment.
 
 **Geometric structure**
 - neutral primitive and relation observations;
 - candidate-bound structure type, component membership, measured geometry and coordinate frame;
-- rule-profile/detector version;
-- accepted and rejected alternatives.
+- explicit structural predicate/rule and version, including all required preconditions and exclusions;
+- accepted, rejected and unresolved alternatives with supporting evidence. No numeric threshold or candidate score may decide acceptance.
 
 **Mixed-content sequence**
 - ordered text/notation/graphic segments inside the existing paragraph/list-item/cell owner;
@@ -380,8 +388,8 @@ The same expression graph and notation profile are used in each context. Only th
 ### Stage 4_M.1 — Source and neutral evidence qualification
 
 - Qualify P1 RAWDICT, span flags, direction/wmode, font/style, drawing, text trace and paint evidence on selected PDFs.
-- Implement/qualify SD-06 baseline/script-position and candidate base attachment.
-- Implement/qualify SD-07 Phase 1 neutral geometry inventory.
+- Implement/qualify SD-06 source-backed script-position evidence and attachment only under explicit structural constraints; prohibit distance/ratio thresholds and candidate scoring.
+- Implement/qualify SD-07 Phase 1 neutral geometry inventory using declared deterministic geometric predicates; prohibit heuristic thresholds and fuzzy candidate selection.
 - Include horizontal, rotated, vertical, mixed-font, multi-column, bidirectional and missing-evidence cases.
 - Preserve capture profile and producer versions.
 
@@ -399,8 +407,8 @@ The same expression graph and notation profile are used in each context. Only th
 
 ### Stage 4_M.3 — Candidate-bound expression geometry
 
-- Implement the qualified SD-07 Phase 2 detectors in dependency order.
-- Add fractions, radicals, delimiters, arrays/matrices, operator limits and vector accents according to reviewed corpus support.
+- Implement SD-07 Phase 2 structural rules in dependency order, with explicit source-component preconditions, exclusions and evidence.
+- Add fractions, radicals, delimiters, arrays/matrices, operator limits and vector accents only where their complete component relationships are established; otherwise preserve unresolved alternatives. Do not use calibrated thresholds or numerical candidate selection.
 - Preserve geometry, component membership, conflicts and alternatives.
 - Add table-rule, underline, paragraph-rule, diagram-arrow, clipping and ordinary-text controls.
 
@@ -502,6 +510,8 @@ Pair every positive with negative/ambiguous cases. Initial coverage must include
 ### 9.5 Geometry and layout adversarial cases
 
 - RAWDICT/text-trace cardinality/order differences; no index joins.
+- Exact-coordinate, transformed-coordinate and provider-precision cases; no arbitrary epsilon/tolerance decisions.
+- Geometric near-ties and overlapping candidate attachments; preserve alternatives rather than ranking candidates.
 - Native superscript flag on footnote, ordinal or citation.
 - Geometric subscript without native flag.
 - Rotated/vertical/right-to-left/bidirectional text.
@@ -537,8 +547,8 @@ Report by notation family and owner context:
 - precision/false-positive examples;
 - ambiguous and partial rates;
 - unsupported/unavailable rates;
-- script false-attachment rate;
-- geometric structure acceptance/rejection rate;
+- script attachment outcomes and unresolved-alternative rate;
+- structural-rule acceptance/rejection/abstention rates by rule and evidence profile;
 - source-atom reconciliation completeness;
 - inline/display grouping fidelity;
 - renderer/source comparison and fallback rate;
@@ -575,7 +585,7 @@ Version and record token/atom caps, expression depth, node count, alternative co
 | Independent math/physics/chemistry parsers | Rejected: shared notation composes across domains and independent tokenizers conflict. Use one compositional grammar with versioned profiles. |
 | LLM completion of missing symbols | Rejected for source reconstruction: plausibility is not source evidence. Keep unknown/unresolved glyphs. |
 | Native superscript flag means exponent | Rejected: typography is not semantic role. Preserve separate position, attachment and notation role. |
-| Proximity means fraction/ownership | Rejected: geometry must meet detector-specific evidence requirements and preserve alternatives. |
+| Proximity means fraction/ownership | Rejected: proximity or distance is not proof of attachment, fraction membership or ownership. Require explicit source-backed component relationships and deterministic structural predicates; preserve alternatives and abstain when evidence is insufficient. |
 | Centered text means display equation | Rejected: use multiple independent layout signals and keep placement separate from recognition. |
 | Build a new sentence/table content tree | Rejected: reuse the existing canonical hierarchy and bounded owner sequence. |
 | Finish all tables before math | Rejected for textbook certification: cell notation would remain an unqualified fidelity gap. Continue topology engineering, but gate final textbook certification on Stage 4_M. |
@@ -601,7 +611,7 @@ No persistence, API, Book, StudyPlan or downstream learning-intelligence integra
 4. Precedence/associativity conventions and versioning.
 5. Source atom/token identity and deterministic derived-ID scheme within the existing lineage contract.
 6. Exact P1 profile facets/options required for the selected first corpus.
-7. Geometry detector order, calibrated thresholds and source fixtures.
+7. Geometry predicate/rule definitions, coordinate-frame and provider-precision assumptions, detector order and source fixtures. Arbitrary calibrated thresholds and numeric candidate-selection rules are prohibited.
 8. Renderer and fallback contract, including safe allowlist.
 9. Real-PDF corpus and independent adjudication ownership.
 10. Capability thresholds and certification evidence by notation family and owner context.
@@ -612,7 +622,7 @@ These decisions require prototype evidence and a separate implementation plan. T
 
 1. Approve Stage 4_M.0 contract inventory and current V1 model design before writing parser code.
 2. Qualify P1/P2 source evidence against real math-bearing PDFs and identify only the missing capture facets.
-3. Implement neutral script/geometry evidence before semantic grammar.
+3. Implement neutral script/geometry evidence before semantic grammar, using source-backed structural constraints rather than calibrated thresholds or numeric candidate selection.
 4. Prototype and select a bounded generalized parser; establish source-token accounting before broad grammar expansion.
 5. Qualify standalone notation and paragraph/list composition.
 6. Qualify notation inside table cells using stable cell-owner fixtures.
