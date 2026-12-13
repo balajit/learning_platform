@@ -79,6 +79,7 @@ class TablePayload(BaseModel):
     native_column_count: int | None = Field(default=None, ge=0)
     attempt_id: str | None = None
     candidate_id: str | None = None
+    logical_table_id: str | None = None
     region_components: tuple[tuple[float, float, float, float], ...] = ()
     region_component_rotations: tuple[float | None, ...] = ()
     coordinate_space: str | None = None
