@@ -112,6 +112,9 @@ def test_nested_relationships_have_source_and_observed_containment_and_type_metr
     assert any(edge.parent_id == "fraction:outer" and edge.child_id == "fraction:inner" for edge in source_edges)
     assert any(edge.parent_id == "layout:0" and edge.child_id == "layout:1" for edge in observed_edges)
     assert result.multiply_assigned_glyph_indices == ()
+    assert result.matched_containment_edges == ("fraction:outer->fraction:inner",)
+    assert result.missing_containment_edges == ()
+    assert result.extra_containment_edges == ()
     fraction_metrics = next(item for item in result.relation_type_metrics if item.relation == "fraction")
     assert fraction_metrics.expected_relationship_count == 2
     assert fraction_metrics.scorable_expected_relationship_count == 2
