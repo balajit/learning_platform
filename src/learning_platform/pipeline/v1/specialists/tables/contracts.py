@@ -128,6 +128,20 @@ class TableTopologyAlternative(BaseModel):
         return self
 
 
+class TableLogicalGroup(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    logical_table_id: str = Field(min_length=1)
+    candidate_ids: tuple[str, ...] = Field(min_length=2)
+    relationship: str = Field(min_length=1)
+    evidence: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def validate_candidates(self) -> "TableLogicalGroup":
+        if len(set(self.candidate_ids)) != len(self.candidate_ids):
+            raise ValueError("logical table group cannot repeat a component candidate")
+        return self
+
+
 class TablePageResult(PageSpecialistResult):
     specialist_id: str = "table_reconstruction"
     specialist_version: str = "1.0"
@@ -139,6 +153,7 @@ class TablePageResult(PageSpecialistResult):
     attempts: tuple[dict[str, Any], ...] = ()
     alternatives: tuple[TableTopologyAlternative, ...] = ()
     selected_candidate_ids: tuple[str, ...] = ()
+    logical_groups: tuple[TableLogicalGroup, ...] = ()
     reserved_text_source_ids: tuple[str, ...] = ()
     slot_dispositions: tuple[TableSlotDisposition, ...] = ()
     topology_findings: tuple[str, ...] = ()
