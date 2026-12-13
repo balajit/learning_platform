@@ -670,6 +670,8 @@ class TextFlowSpecialist:
         }
         if declared_span_ids != indexed_span_ids:
             raise ValueError("P2 text-span inventory differs from the page's declared source elements")
+        if not set(inputs.reserved_source_ids).issubset(declared_span_ids):
+            raise ValueError("table reservation references text spans outside the captured page inventory")
 
         for block in sorted(page.text_blocks, key=lambda item: item.source_address.native_position):
             block_entry = _source_entry(inputs.source_index, block.source_address)
