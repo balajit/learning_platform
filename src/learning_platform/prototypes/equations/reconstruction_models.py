@@ -33,7 +33,7 @@ class SourceExpressionTree(PrototypeModel):
 
 class GlyphBox(PrototypeModel):
     value: str
-    bbox: tuple[float, float, float, float]
+    bbox: tuple[float, float, float, float] | None = None
     origin: tuple[float, float] | None = None
     font: str | None = None
     font_size: float | None = None
