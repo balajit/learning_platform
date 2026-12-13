@@ -225,4 +225,6 @@ def test_discontiguous_components_keep_one_logical_table_identity() -> None:
 
     assert len(tables) == 2
     assert {item.payload.logical_table_id for item in tables} == {"logical-table-1"}
+    assert all(len(item.payload.region_components) == 2 for item in tables)
+    assert all(len(item.payload.region_component_rotations) == 2 for item in tables)
     assert {item.payload.candidate_id for item in tables} == {candidate_a, candidate_b}
