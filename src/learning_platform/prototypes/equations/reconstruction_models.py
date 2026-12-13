@@ -115,7 +115,10 @@ class GlyphOwnershipDisposition(PrototypeModel):
 class RelationTypeMetrics(PrototypeModel):
     relation: Literal["fraction", "superscript", "subscript", "radical"]
     expected_relationship_count: int = Field(ge=0)
+    scorable_expected_relationship_count: int = Field(ge=0)
+    unscorable_expected_relationship_count: int = Field(ge=0)
     observed_relationship_count: int = Field(ge=0)
+    scorable_observed_relationship_count: int = Field(ge=0)
     exact_relationship_count: int = Field(ge=0)
     unmatched_observed_relationship_count: int = Field(ge=0)
     expected_token_count: int = Field(ge=0)
