@@ -1029,7 +1029,7 @@ class TextFlowSpecialist:
         page_result = TextFlowPageResult(
             specialist_id=self.specialist_id, specialist_version=self.version,
             page_number=inputs.page_number,
-            status="partial" if deferred_list_item_source_ids else "completed",
+            status="partial" if (deferred_list_item_source_ids or inputs.reserved_source_ids) else "completed",
             source_dispositions=tuple(sorted(dispositions, key=lambda item: item.source_id)),
             transformations=tuple(transformations), findings=tuple(findings),
             output_element_ids=tuple(output_ids), line_groups=tuple(line_groups),
