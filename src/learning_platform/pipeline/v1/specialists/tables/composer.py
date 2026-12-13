@@ -124,6 +124,7 @@ class TableComposer:
         reserved_text_ids: set[str] = set()
         selected_content_owners: dict[str, str] = {}
         selected_slot_targets: dict[str, str] = {}
+        slot_dispositions: list[TableSlotDisposition] = []
 
         for candidate_id in inputs.page_result.selected_candidate_ids:
             alternative = alternatives[candidate_id]
