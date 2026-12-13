@@ -223,3 +223,63 @@ def test_layout_reconstructor_attaches_superscript_to_nearest_base() -> None:
     geometry = GeometryReconstructor().reconstruct("script-case", page)
     superscript = next(item for item in geometry.relations if item.relation == "superscript")
     assert superscript.operand_groups == (("base", (0,)), ("script", (1,)))
+
+
+
+def test_source_to_layout_operand_validation_reports_exact_fraction_and_errors() -> None:
+    from learning_platform.prototypes.equations.reconstruction_models import (
+        GeometryReconstruction, GlyphBox, LayoutRelation, SourceExpressionNode,
+    )
+    source = SourceExpressionNode(node_id="0", kind="fraction", value="frac",
+        children=(
+            SourceExpressionNode(node_id="0.0", kind="group", source_start=6, source_end=9,
+                children=(SourceExpressionNode(node_id="0.0.0", kind="symbol", value="x", source_start=6, source_end=7),
+                          SourceExpressionNode(node_id="0.0.1", kind="operator", value="+", source_start=7, source_end=8),
+                          SourceExpressionNode(node_id="0.0.2", kind="number", value="1", source_start=8, source_end=9))),
+            SourceExpressionNode(node_id="0.1", kind="group", source_start=10, source_end=11,
+                children=(SourceExpressionNode(node_id="0.1.0", kind="symbol", value="y", source_start=10, source_end=11),)),
+        ), source_start=0, source_end=12)
+    glyphs = tuple(GlyphBox(value=value, bbox=(float(i * 10), 10, float(i * 10 + 8), 20),
+        block_index=0, line_index=0, span_index=0, character_index=i)
+        for i, value in enumerate("x+1y"))
+    geometry = GeometryReconstruction(entry_id="fraction-validation", page_index=0,
+        glyphs=glyphs, candidates=(), relations=(LayoutRelation(
+            relation="fraction", anchor_glyph_indices=(),
+            operand_groups=(("numerator", (0, 1, 2)), ("denominator", (3,))),
+            evidence=("test-fixture",), confidence=1.0),))
+    result = compare_structures("fraction-validation", source, geometry)
+    assert result.status == "relationship_match"
+    assert result.validation_precision == 1.0
+    assert result.validation_recall == 1.0
+    assert result.exact_relationship_count == 1
+    assert all(item.exact for item in result.relationship_validations[0].operands)
+
+    incorrect_geometry = geometry.model_copy(update={"relations": (LayoutRelation(
+        relation="fraction", anchor_glyph_indices=(),
+        operand_groups=(("numerator", (0, 1)), ("denominator", (3,))),
+        evidence=("incorrect-membership",), confidence=0.5),)})
+    incorrect = compare_structures("fraction-validation", source, incorrect_geometry)
+    assert incorrect.status == "partial_relationship_match"
+    numerator = next(item for item in incorrect.relationship_validations[0].operands
+        if item.role == "numerator")
+    assert numerator.missing_text == "1"
+    assert numerator.recall < 1.0
+
+
+def test_source_to_layout_validation_keeps_unknown_commands_unscorable() -> None:
+    from learning_platform.prototypes.equations.reconstruction_models import (
+        GeometryReconstruction, LayoutRelation,
+    )
+    entry = load_corpus(CORPUS_PATH).entries[0].model_copy(update={
+        "latex": r"\\frac{\\unknownsymbol}{x}"})
+    tree = LatexStructureParser().parse(entry)
+    geometry = GeometryReconstruction(entry_id=entry.entry_id, page_index=0,
+        glyphs=(), candidates=(), relations=(LayoutRelation(
+            relation="fraction", anchor_glyph_indices=(),
+            operand_groups=(("numerator", ()), ("denominator", ())),
+            evidence=("empty-test",), confidence=0.1),))
+    result = compare_structures(entry.entry_id, tree.root, geometry)
+    numerator = next(item for item in result.relationship_validations[0].operands
+        if item.role == "numerator")
+    assert numerator.status == "unscorable"
+    assert numerator.expected_text is None
