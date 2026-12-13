@@ -180,3 +180,36 @@ def test_unpositioned_character_observations_are_preserved_and_accounted() -> No
     assert geometry.glyphs[0].bbox is None
     assert result.ownership_accounting_complete is True
     assert result.unassigned_glyph_indices == (0,)
+
+
+def test_unscorable_source_operand_does_not_create_false_assignment_or_relation_metrics() -> None:
+    source = _fraction(
+        "unsupported-fraction",
+        _leaf("unknown", "unknown-command", kind="command"),
+        _leaf("denominator", "y"),
+    )
+    geometry = GeometryReconstruction(
+        entry_id="unsupported-fraction",
+        page_index=0,
+        glyphs=(_glyph("?", 0), _glyph("y", 1)),
+        candidates=(),
+        relations=(
+            LayoutRelation(
+                relation="fraction",
+                anchor_glyph_indices=(),
+                operand_groups=(("numerator", (0,)), ("denominator", (1,))),
+                evidence=("test-fixture",),
+                confidence=1.0,
+            ),
+        ),
+    )
+
+    result = compare_structures("unsupported-fraction", source, geometry)
+    metrics = next(item for item in result.relation_type_metrics if item.relation == "fraction")
+
+    assert metrics.expected_relationship_count == 1
+    assert metrics.scorable_expected_relationship_count == 0
+    assert metrics.unscorable_expected_relationship_count == 1
+    assert metrics.precision is None
+    assert metrics.recall is None
+    assert result.incorrectly_assigned_glyph_indices == ()
