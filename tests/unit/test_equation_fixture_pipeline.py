@@ -148,6 +148,17 @@ def _fingerprint_latex(latex: str, index: int):
     return _structural_fingerprint(tree.root)
 
 
+def test_structural_fingerprint_compares_tree_shape_not_whitespace() -> None:
+    expected = _fingerprint_latex(r"\\frac{x_i^2+1}{y}", 1)
+    whitespace_variant = _fingerprint_latex(r"\\frac{ x_i ^ 2 + 1 }{ y }", 2)
+    different_operand = _fingerprint_latex(r"\\frac{x_i+2}{y}", 3)
+
+    assert expected is not None
+    assert whitespace_variant == expected
+    assert different_operand is not None
+    assert different_operand != expected
+
+
 def test_checked_in_pdf_runs_through_production_pipeline_without_tex_sidecar(tmp_path) -> None:
     assert FIXTURE_PDF.is_file()
     assert REFERENCE_TEX.is_file()
@@ -196,4 +207,9 @@ def test_checked_in_pdf_runs_through_production_pipeline_without_tex_sidecar(tmp
     assert sum(source_comparable.values()) + sum(
         item is None for item in source_fingerprints
     ) == len(reference_segments)
-    assert structurally_matched <= min(sum(source_comparable.values()), sum(output_comparable.values()))
+    assert sum(output_comparable.values()) + sum(
+        item is None for item in output_fingerprints
+    ) == len(beside_reference)
+    assert structurally_matched <= min(
+        sum(source_comparable.values()), sum(output_comparable.values())
+    )
