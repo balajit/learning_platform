@@ -596,34 +596,37 @@ class TableReconstructionSpecialist:
                         return ("native_extract_matches_source_spans",)
                     return ("native_extract_differs_from_source_spans",)
 
+                def modality_state(slot: TableCellSlot, source_kind: str) -> str:
+                    assigned = any(
+                        item.cell_slot_id == slot.slot_id
+                        and item.source_kind == source_kind
+                        and item.status == "assigned"
+                        for item in assignments
+                    )
+                    unresolved = any(
+                        slot.slot_id in item.candidate_cell_slot_ids
+                        and item.source_kind == source_kind
+                        and item.status in {"ambiguous", "unassigned", "geometry_unavailable"}
+                        for item in assignments
+                    )
+                    if source_kind == "text_span":
+                        if assigned and not unresolved:
+                            return "complete"
+                        if assigned or unresolved:
+                            return "partial"
+                        return "not_applicable"
+                    return "partial" if assigned or unresolved else "unavailable"
+
                 completeness = tuple(
                     TableCellCompleteness(
                         cell_slot_id=slot.slot_id,
                         modality_status={
-                            "text": "partial" if any(
-                                item.cell_slot_id == slot.slot_id and item.source_kind == "text_span"
-                                and item.status == "assigned" for item in assignments
-                            ) else "unavailable",
-                            "drawings": "partial" if any(
-                                item.cell_slot_id == slot.slot_id and item.source_kind == "drawing"
-                                and item.status == "assigned" for item in assignments
-                            ) else "unavailable",
-                            "images": "partial" if any(
-                                item.cell_slot_id == slot.slot_id and item.source_kind.startswith("image")
-                                and item.status == "assigned" for item in assignments
-                            ) else "unavailable",
-                            "links": "partial" if any(
-                                item.cell_slot_id == slot.slot_id and item.source_kind == "link"
-                                and item.status == "assigned" for item in assignments
-                            ) else "unavailable",
-                            "annotations": "partial" if any(
-                                item.cell_slot_id == slot.slot_id and item.source_kind == "annotation"
-                                and item.status == "assigned" for item in assignments
-                            ) else "unavailable",
-                            "widgets": "partial" if any(
-                                item.cell_slot_id == slot.slot_id and item.source_kind == "widget"
-                                and item.status == "assigned" for item in assignments
-                            ) else "unavailable",
+                            "text": modality_state(slot, "text_span"),
+                            "drawings": modality_state(slot, "drawing"),
+                            "images": modality_state(slot, "image_occurrence"),
+                            "links": modality_state(slot, "link"),
+                            "annotations": modality_state(slot, "annotation"),
+                            "widgets": modality_state(slot, "widget"),
                             "equations": "unavailable",
                             "lists": "unavailable",
                         },
