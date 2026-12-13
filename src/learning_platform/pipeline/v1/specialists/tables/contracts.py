@@ -232,6 +232,16 @@ class TablePageResult(PageSpecialistResult):
         }
         if set(slot_keys) != expected_slot_keys:
             raise ValueError("every native table slot must have exactly one terminal slot disposition")
+        slot_by_key = {
+            (item.candidate_id, item.slot_id): item for item in self.slot_dispositions
+        }
+        for item in self.slot_dispositions:
+            if item.disposition == "covered_by_span":
+                origin = slot_by_key.get((item.candidate_id, item.covered_by_slot_id))
+                if origin is None or origin.disposition not in {
+                    "emitted", "alternative_not_selected",
+                }:
+                    raise ValueError("merged-cell covered slot has no valid origin disposition")
         if self.composition_applied:
             selected = set(self.selected_candidate_ids)
             expected_source_ids = {
