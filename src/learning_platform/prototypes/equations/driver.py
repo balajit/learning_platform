@@ -87,9 +87,6 @@ def run_prototype(
             "Generated one-entry-per-page cases retain the source LaTeX beside the observed PDF text and glyph geometry for comparison.",
         ),
     )
-    (output_dir / "pdf_observations.json").write_text(
-        observation.model_dump_json(indent=2), encoding="utf-8"
-    )
     (output_dir / "experiment_report.json").write_text(
         report.model_dump_json(indent=2), encoding="utf-8"
     )
