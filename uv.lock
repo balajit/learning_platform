@@ -1998,11 +1998,13 @@ dependencies = [
 dev = [
     { name = "aiosqlite" },
     { name = "httpx" },
+    { name = "lark" },
     { name = "mypy" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "pytest-xdist" },
     { name = "ruff" },
+    { name = "sympy" },
 ]
 
 [package.metadata]
@@ -2052,6 +2054,7 @@ dev = [
     { name = "pytest-asyncio", specifier = ">=0.24.0" },
     { name = "pytest-xdist", specifier = ">=3.6.0" },
     { name = "ruff", specifier = ">=0.8.0" },
+    { name = "sympy", specifier = ">=1.14,<1.15" },
 ]
 
 [[package]]
