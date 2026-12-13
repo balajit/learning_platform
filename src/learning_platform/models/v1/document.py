@@ -84,6 +84,8 @@ class TablePayload(BaseModel):
     region_component_rotations: tuple[float | None, ...] = ()
     coordinate_space: str | None = None
     external_header: dict[str, Any] | None = None
+    native_header_rows: dict[str, Any] = Field(default_factory=dict)
+    native_section_rows: dict[str, Any] = Field(default_factory=dict)
     native_extract_comparison_only: bool = True
 
 
