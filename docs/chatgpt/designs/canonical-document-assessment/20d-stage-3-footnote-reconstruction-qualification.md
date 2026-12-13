@@ -2,7 +2,7 @@
 
 **Status:** IMPLEMENTED — PENDING STAGE-LOCAL EXECUTION  
 **Branch:** feat/dev_canonical_model_impl_p4  
-**Implementation baseline:** c2617b43fe0dea8c3ac554476541dd2b7b2faeac  
+**Implementation baseline:** 231d7729c80b41a127e239c6574f33ba07ea6e2e  
 **Canonical model schema:** 1.1  
 **Specialist rule version:** 1.0
 
@@ -37,10 +37,9 @@ The relation is not a LINK, a source-provided reference, or a generic semantic g
 A marker candidate is source-bound to a captured text span and exact character offsets. Candidate shapes include:
 
 - Unicode superscript digits at the end of a source text span (for example, ¹ or ²);
-- plain numeric/symbol marker spans with the captured PyMuPDF superscript flag;
-- plain numeric/symbol marker spans with independently corroborating raised-small-span geometry.
+- plain numeric/symbol marker spans with the captured PyMuPDF TextPage superscript flag.
 
-The captured script flag is retained as evidence, not treated as proof by itself. A native flag without raised geometry or an explicit Unicode superscript character cannot establish a canonical association.
+The captured script flag is retained as candidate evidence, not treated as proof by itself. A native flag can participate in an association only when the exact same-page label match, unique pairing, source order, note-body geometry and sentence-boundary context also support the footnote role. No geometric script-position threshold is introduced before SD-06 calibration on labelled positive and negative examples.
 
 Supported comparison labels are decimal labels and the symbols asterisk, dagger and double dagger. Comparison-only NFKC normalization allows a superscript digit to match its ordinary printed note label; the exact source marker text remains unchanged in B and in the association.
 
@@ -62,7 +61,7 @@ All of the following must hold:
 - the note body follows the marker in original source order;
 - the note body is geometrically below the marker;
 - marker and note-body source ownership is disjoint;
-- marker shape is supported by an explicit Unicode superscript character or raised-small-span geometry (not only a native flag);
+- marker typography is supported by an explicit Unicode superscript character or captured native TextPage superscript flag; the native flag is never sufficient without all other local association evidence;
 - the marker follows sentence-boundary punctuation.
 
 If any condition fails, the pair remains ambiguous or unpaired. No nearest-position fallback exists. A superscript exponent such as x² remains a candidate; if a matching 2. note body happens to exist, the missing sentence-boundary evidence keeps the pair ambiguous rather than asserting a footnote.
@@ -126,7 +125,7 @@ Stage 3 is not behaviorally qualified until these checks pass and any failures a
 
 - No adjudicated real-PDF positive footnote fixture is currently present in docs/chatgpt/testdata; generated fixtures prove controlled cases only.
 - The page-bottom and font-size ratios are conservative, versioned heuristics. They are candidate gates, not universal layout truths. Unusual placement, non-decimal labels and ambiguous typography remain unresolved.
-- A native superscript flag alone never creates a canonical relation.
+- A native superscript flag alone never creates a canonical relation. Raised-small-span geometric classification is deferred until SD-06's normalized script thresholds are calibrated on labelled examples.
 - Rotated, vertical and right-to-left text lines are not associated by this LTR-only rule; candidate/source content remains preserved and a finding records the abstention.
 - Cross-page footnotes, document-wide endnotes, citation/bibliography matching and navigation are deferred to P5.
 - Stage 4 table reconstruction has not started. Its separate P1 Page.find_tables() capture extension and P2 indexing/reverse-resolution remain prerequisites. No table logic or P1 capture behavior was changed in Stage 3.
