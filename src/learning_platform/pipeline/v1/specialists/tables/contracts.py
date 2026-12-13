@@ -68,6 +68,26 @@ class TableContentAssignment(BaseModel):
     evidence: tuple[str, ...] = ()
 
 
+class TableSlotDisposition(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    candidate_id: str = Field(min_length=1)
+    slot_id: str = Field(min_length=1)
+    disposition: Literal[
+        "emitted", "missing_none", "covered_by_span", "alternative_not_selected",
+        "unresolved", "unsupported", "failed",
+    ]
+    canonical_target_ids: tuple[str, ...] = ()
+    reason: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_target(self) -> "TableSlotDisposition":
+        if self.disposition == "emitted" and not self.canonical_target_ids:
+            raise ValueError("emitted table slots require a canonical cell target")
+        if self.disposition != "emitted" and self.canonical_target_ids:
+            raise ValueError("non-emitted table slots cannot have canonical targets")
+        return self
+
+
 class TableCellCompleteness(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
     cell_slot_id: str = Field(min_length=1)
@@ -95,6 +115,7 @@ class TableTopologyAlternative(BaseModel):
     markdown_projection: dict[str, Any] = Field(default_factory=dict)
     html_projection: dict[str, Any] = Field(default_factory=dict)
     content_assignments: tuple[TableContentAssignment, ...] = ()
+    slot_dispositions: tuple[TableSlotDisposition, ...] = ()
     completeness: tuple[TableCellCompleteness, ...] = ()
 
     @model_validator(mode="after")
@@ -119,5 +140,6 @@ class TablePageResult(PageSpecialistResult):
     alternatives: tuple[TableTopologyAlternative, ...] = ()
     selected_candidate_ids: tuple[str, ...] = ()
     reserved_text_source_ids: tuple[str, ...] = ()
+    slot_dispositions: tuple[TableSlotDisposition, ...] = ()
     topology_findings: tuple[str, ...] = ()
     inventory_reconciliation: InventoryReconciliationResult | None = None
