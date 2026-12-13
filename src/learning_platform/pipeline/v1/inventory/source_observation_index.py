@@ -1233,7 +1233,7 @@ def _add_raw_facet_entries(
         if (
             coverage_item is not None
             and coverage_item.status not in {None, "observed", "partial"}
-            and not (facet_name == "tables" and coverage_item.status == "capture_failed")
+            and not (facet_name == "tables" and coverage_item.status in {"capture_failed", "checked_absent"})
         ):
             raise ValueError(
                 f"{facet_name} collection is non-empty but coverage status is "
