@@ -237,3 +237,41 @@ def test_unscorable_source_operand_does_not_create_false_assignment_or_relation_
     assert metrics.precision is None
     assert metrics.recall is None
     assert result.incorrectly_assigned_glyph_indices == ()
+
+
+def test_extra_observed_relation_reduces_per_type_precision_and_is_reported() -> None:
+    source = _fraction("expected", _leaf("n", "x"), _leaf("d", "y"))
+    geometry = GeometryReconstruction(
+        entry_id="extra-relation",
+        page_index=0,
+        glyphs=tuple(_glyph(value, index) for index, value in enumerate("xyz")),
+        candidates=(),
+        relations=(
+            LayoutRelation(
+                relation="fraction",
+                anchor_glyph_indices=(),
+                operand_groups=(("numerator", (0,)), ("denominator", (1,))),
+                evidence=("correct-relation",),
+                confidence=1.0,
+            ),
+            LayoutRelation(
+                relation="fraction",
+                anchor_glyph_indices=(),
+                operand_groups=(("numerator", (2,)), ("denominator", ())),
+                evidence=("extra-relation",),
+                confidence=0.5,
+            ),
+        ),
+    )
+
+    result = compare_structures("extra-relation", source, geometry)
+    metrics = next(item for item in result.relation_type_metrics if item.relation == "fraction")
+
+    assert result.extra_observed_relationship_count == 1
+    assert metrics.expected_relationship_count == 1
+    assert metrics.observed_relationship_count == 2
+    assert metrics.exact_relationship_count == 1
+    assert metrics.precision == 0.5
+    assert metrics.recall == 1.0
+    assert metrics.token_precision == 2 / 3
+    assert result.incorrectly_assigned_glyph_indices == (2,)
