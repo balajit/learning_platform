@@ -301,7 +301,8 @@ def _build_containment(
 def _ownership_audit(
     geometry: GeometryReconstruction, validations: list[RelationshipValidation],
 ) -> tuple[tuple[GlyphOwnershipDisposition, ...], tuple[int, ...], tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
-    assignments: dict[int, list[tuple[str, str, Counter[str] | None]]] = defaultdict(list)
+    assignments: dict[int, list[tuple[str, str]]] = defaultdict(list)
+    role_members: dict[tuple[str, str], list[int]] = defaultdict(list)
     invalid: set[int] = {
         glyph_index
         for candidate in geometry.candidates
@@ -310,11 +311,13 @@ def _ownership_audit(
     }
     source_by_observed = {item.observed_relation_index: item for item in validations
         if item.observed_relation_index is not None}
+    expected_roles_by_relationship: dict[str, dict[str, Counter[str] | None]] = {}
+
     for relation_index, relation in enumerate(geometry.relations):
         validation = source_by_observed.get(relation_index)
         relation_id = (f"{validation.relation}:{validation.source_node_id}" if validation
                        else f"extra:{relation.relation}:{relation_index}")
-        expected_roles = {
+        expected_roles_by_relationship[relation_id] = {
             operand.role: Counter(operand.expected_tokens) if operand.expected_text is not None else None
             for operand in validation.operands
         } if validation else {}
@@ -324,16 +327,36 @@ def _ownership_audit(
         if relation.anchor_glyph_indices and not set(relation.anchor_glyph_indices).issubset(grouped_indices):
             role_groups.append(("anchor", relation.anchor_glyph_indices))
         for role, indices in role_groups:
-            expected_counter = expected_roles.get(role, Counter())
             for glyph_index in indices:
                 if glyph_index < 0 or glyph_index >= len(geometry.glyphs):
                     invalid.add(glyph_index)
                     continue
-                assignments[glyph_index].append((
-                    relation_id, role, expected_counter.copy() if expected_counter is not None else None
-                ))
+                assignments[glyph_index].append((relation_id, role))
+                role_members[(relation_id, role)].append(glyph_index)
+
+    # Determine surplus glyphs once per relationship-role rather than rescanning
+    # every role's complete membership for each individual glyph.
+    incorrectly_assigned: set[int] = set()
+    for (relation_id, role), members in role_members.items():
+        expected_roles = expected_roles_by_relationship.get(relation_id, {})
+        if relation_id.startswith("extra:") or role not in expected_roles:
+            incorrectly_assigned.update(members)
+            continue
+        expected_counter = expected_roles[role]
+        if expected_counter is None:
+            # The source operand is explicitly unscorable; do not turn uncertainty
+            # into a false positive ownership error.
+            continue
+        remaining = expected_counter.copy()
+        for glyph_index in sorted(members):
+            value = _normalize(geometry.glyphs[glyph_index].value)
+            if remaining[value] > 0:
+                remaining[value] -= 1
+            else:
+                incorrectly_assigned.add(glyph_index)
 
     parent_map = {item.relationship_id: item.parent_relationship_id for item in validations}
+
     def ancestor_related(left: str, right: str) -> bool:
         if left == right:
             return False
@@ -351,49 +374,28 @@ def _ownership_audit(
     unassigned: list[int] = []
     multiply: list[int] = []
     incorrect: list[int] = []
-    for glyph_index, _glyph in enumerate(geometry.glyphs):
+    for glyph_index in range(len(geometry.glyphs)):
         entries = assignments.get(glyph_index, [])
         is_unassigned = not entries
-        incompatible = False
-        for i, (left_id, _left_role, _) in enumerate(entries):
-            for right_id, _right_role, _ in entries[i + 1:]:
-                if (left_id == right_id
-                    or (left_id != right_id and not ancestor_related(left_id, right_id))
-                    or left_id.startswith("extra:") or right_id.startswith("extra:")):
-                    incompatible = True
-
-        is_incorrect = False
-        for relation_id, role, expected_counter in entries:
-            if relation_id.startswith("extra:") or role not in {
-                operand.role for item in validations if item.observed_relation_index is not None
-                and f"{item.relation}:{item.source_node_id}" == relation_id for operand in item.operands
-            }:
-                is_incorrect = True
-                continue
-            if expected_counter is None:
-                # The source operand is explicitly unscorable; do not turn uncertainty
-                # into a false positive ownership error.
-                continue
-            role_entries = [(idx, entry) for idx, values in assignments.items() for entry in values
-                if entry[0] == relation_id and entry[1] == role]
-            remaining = expected_counter.copy()
-            for assigned_index, _ in sorted(role_entries, key=lambda pair: pair[0]):
-                value = _normalize(geometry.glyphs[assigned_index].value)
-                if remaining[value] > 0:
-                    remaining[value] -= 1
-                elif assigned_index == glyph_index:
-                    is_incorrect = True
+        incompatible = any(
+            left_id == right_id
+            or not ancestor_related(left_id, right_id)
+            or left_id.startswith("extra:")
+            or right_id.startswith("extra:")
+            for index, (left_id, _left_role) in enumerate(entries)
+            for right_id, _right_role in entries[index + 1:]
+        )
+        is_incorrect = glyph_index in incorrectly_assigned
         if is_unassigned:
             disposition = "unassigned"
             unassigned.append(glyph_index)
+        elif incompatible:
+            disposition = "multiply_assigned"
+            multiply.append(glyph_index)
+        elif is_incorrect:
+            disposition = "incorrectly_assigned"
         else:
-            if incompatible:
-                disposition = "multiply_assigned"
-                multiply.append(glyph_index)
-            elif is_incorrect:
-                disposition = "incorrectly_assigned"
-            else:
-                disposition = "assigned"
+            disposition = "assigned"
         if is_incorrect:
             incorrect.append(glyph_index)
         records.append(GlyphOwnershipDisposition(glyph_index=glyph_index,
