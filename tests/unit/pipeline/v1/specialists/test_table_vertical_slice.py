@@ -1,0 +1,170 @@
+"""P1→P2→P4 table-to-canonical-B vertical-slice integration."""
+from __future__ import annotations
+
+from pathlib import Path
+
+import pymupdf
+
+from learning_platform.models.v1.document import CanonicalDocument, ElementType, TablePayload
+from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
+from learning_platform.pipeline.v1.capture.archive import load_capture_archive
+from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
+from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
+from learning_platform.pipeline.v1.inventory.source_observation_index import (
+    build_source_observation_index,
+    reconcile_source_observation_index,
+)
+from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
+from learning_platform.pipeline.v1.mapper.canonical_document_mould import CanonicalDocumentMould
+from learning_platform.pipeline.v1.specialists.tables.reconstruction import (
+    TableReconstructionInput,
+    TableReconstructionSpecialist,
+)
+from learning_platform.pipeline.v1.specialists.tables.vertical_slice import (
+    TableVerticalSliceInput,
+    run_table_vertical_slice,
+)
+from learning_platform.pipeline.v1.specialists.text_flow import TextFlowInput, TextFlowSpecialist
+
+
+def _limits() -> ProcessingLimits:
+    return ProcessingLimits(
+        max_source_bytes=5_000_000,
+        max_pages=5,
+        max_text_bytes=100_000,
+        max_drawings_per_page=500,
+        max_image_bytes=2_000_000,
+        max_image_width=4000,
+        max_image_height=4000,
+        max_image_pixels=8_000_000,
+        max_page_seconds=60.0,
+        max_worker_rss_bytes=512_000_000,
+        max_document_seconds=120.0,
+        max_document_worker_rss_bytes=1_000_000_000,
+        max_total_rss_bytes=4_000_000_000,
+        max_workers=1,
+        max_queue_depth=1,
+        max_temp_storage_bytes=10_000_000,
+        max_retries=0,
+        page_chunk_size=1,
+    )
+
+
+def _ruled_table_pdf(path: Path) -> None:
+    document = pymupdf.open()
+    page = document.new_page(width=300, height=180)
+    for x in (30, 150, 270):
+        page.draw_line((x, 30), (x, 130), color=(0, 0, 0), width=1)
+    for y in (30, 80, 130):
+        page.draw_line((30, y), (270, y), color=(0, 0, 0), width=1)
+    page.insert_text((45, 60), "Quantity", fontsize=10, fontname="helv")
+    page.insert_text((165, 60), "Value", fontsize=10, fontname="helv")
+    page.insert_text((45, 110), "Mass", fontsize=10, fontname="helv")
+    page.insert_text((165, 110), "12 kg", fontsize=10, fontname="helv")
+    document.save(path)
+    document.close()
+
+
+def test_ruled_table_is_captured_indexed_composed_and_reserved_from_text_flow(tmp_path) -> None:
+    source = tmp_path / "ruled-table.pdf"
+    _ruled_table_pdf(source)
+    limits = _limits()
+    admitted = admit_source(
+        source, staging_directory=tmp_path / "admitted-source", limits=limits
+    )
+    capture_run = capture_pdf_to_archive(
+        admitted,
+        profile=create_pymupdf_capture_profile(limits),
+        archive_directory=tmp_path / "capture-archive",
+    )
+    archive = load_capture_archive(capture_run.archive_path)
+    archive.verify()
+    capture = ArchiveToMapperAdapter().to_mapper_input(archive)
+    source_index = build_source_observation_index(archive)
+    reconciliation = reconcile_source_observation_index(archive, source_index)
+    page = capture.pages[0]
+
+    specialist = TableReconstructionSpecialist()
+    discovery = specialist.run(TableReconstructionInput(
+        archive=archive,
+        source_index=source_index,
+        page_number=1,
+        text_blocks=tuple(page.text_blocks),
+        native_objects=tuple(page.native_objects),
+    ))
+    assert discovery.alternatives
+    candidate = next(
+        (item for item in discovery.alternatives if item.attempt_family == "baseline"),
+        discovery.alternatives[0],
+    )
+
+    mould = CanonicalDocumentMould()
+    sealed_a = mould.create_sealed_baseline(capture)
+    mapping_b = mould.create_pipeline_document(capture)
+    sealed_a_json = sealed_a.canonical_json
+
+    table_result = run_table_vertical_slice(TableVerticalSliceInput(
+        archive=archive,
+        source_index=source_index,
+        baseline=sealed_a,
+        mapping_report=mapping_b.mapping_report,
+        capture=capture,
+        working_document=mapping_b.document,
+        page_number=1,
+        accepted_candidate_ids=(candidate.candidate_id,),
+    ))
+
+    assert table_result.page_result.status == "partial"
+    assert table_result.page_result.inventory_reconciliation == reconciliation
+    assert table_result.page_result.slot_dispositions
+    assert sealed_a.verify()
+    assert sealed_a.canonical_json == sealed_a_json
+    tables = [
+        item for item in table_result.working_document.nodes
+        if item.type is ElementType.TABLE
+    ]
+    cells = [
+        item for item in table_result.working_document.nodes
+        if item.type is ElementType.TABLE_CELL
+    ]
+    assert len(tables) == 1
+    assert isinstance(tables[0].payload, TablePayload)
+    assert tables[0].payload.native_extract_comparison_only is True
+    assert cells
+
+    # The table specialist runs before TextFlow. Exact assigned spans are passed
+    # as reservations so the paragraph specialist cannot duplicate cell content.
+    text_result = TextFlowSpecialist().run(TextFlowInput(
+        archive=archive,
+        source_index=source_index,
+        baseline=sealed_a,
+        mapping_report=mapping_b.mapping_report,
+        capture=capture,
+        working_document=table_result.working_document,
+        page_number=1,
+        reserved_source_ids=table_result.reserved_text_source_ids,
+    ))
+    assert set(table_result.reserved_text_source_ids).issubset({
+        span.source_address.stable_id
+        for block in page.text_blocks for span in block.spans
+    })
+    table_segments = {
+        source_id
+        for cell in cells
+        for child_id in cell.child_ids
+        for child in table_result.working_document.nodes
+        if child.id == child_id
+        for source_id in (
+            address.stable_id for address in child.source_addresses
+        )
+    }
+    assert set(table_result.reserved_text_source_ids).issubset(table_segments)
+    assert text_result.page_result.status == "partial"
+    assert set(text_result.page_result.deferred_list_item_source_ids).isdisjoint(
+        table_result.reserved_text_source_ids
+    )
+    reloaded = CanonicalDocument.model_validate_json(
+        text_result.working_document.model_dump_json()
+    )
+    assert reloaded == text_result.working_document
+    assert sealed_a.verify()
