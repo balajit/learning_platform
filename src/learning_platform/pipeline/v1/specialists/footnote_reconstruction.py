@@ -328,8 +328,6 @@ class FootnoteReconstructionSpecialist:
     _bottom_region_start = 0.70
     _bottom_region_end = 0.96
     _small_text_ratio = 0.90
-    _raised_text_ratio = 0.85
-    _minimum_raise_points = 1.0
 
     def probe(
         self, source_index: SourceObservationIndex, page_number: int
@@ -563,24 +561,10 @@ class FootnoteReconstructionSpecialist:
             ]
             previous = previous_spans[-1] if previous_spans else None
             native_superscript = bool(_span_flags(span) & _PYMUPDF_TEXT_FONT_SUPERSCRIPT)
-            geometric_raise = False
-            if previous is not None:
-                current_size = _span_size(span)
-                previous_size = _span_size(previous)
-                if (
-                    current_size is not None
-                    and previous_size is not None
-                    and current_size <= previous_size * self._raised_text_ratio
-                    and span.bounds is not None
-                    and previous.bounds is not None
-                    and span.bounds[3] <= previous.bounds[3] - self._minimum_raise_points
-                ):
-                    geometric_raise = True
             signals = tuple(
                 signal for signal, enabled in (
                     ("unicode_superscript_character", marker_shape == "unicode_superscript_character"),
                     ("native_superscript_flag", native_superscript),
-                    ("raised_small_span_geometry", geometric_raise),
                 ) if enabled
             )
             if not signals:
@@ -793,14 +777,10 @@ class FootnoteReconstructionSpecialist:
                     and body.bounds[1] > marker.bounds[1]
                 )
                 disjoint_sources = not set(marker.source_ids).intersection(body.source_ids)
-                marker_shape_supported = any(
-                    signal in {"unicode_superscript_character", "raised_small_span_geometry"}
-                    for signal in marker.signals
-                )
                 unique_pair = len(matching_markers) == 1 and len(matching_bodies) == 1
                 if (
                     unique_pair and ordered and vertical and disjoint_sources
-                    and marker_shape_supported and marker.preceding_punctuation
+                    and marker.preceding_punctuation
                 ):
                     association_id = str(_derived_id(
                         "association", marker.candidate_id, body.candidate_id, self.version
@@ -848,11 +828,6 @@ class FootnoteReconstructionSpecialist:
                         reasons.append("note-body geometry is not below the marker")
                     if not disjoint_sources:
                         reasons.append("marker and note body overlap in source ownership")
-                    if not marker_shape_supported:
-                        reasons.append(
-                            "native script flag is not corroborated by raised geometry or "
-                            "an explicit Unicode superscript character"
-                        )
                     if not marker.preceding_punctuation:
                         reasons.append(
                             "marker context is compatible with a superscript/exponent and "
@@ -1035,7 +1010,6 @@ class FootnoteReconstructionSpecialist:
                 "bottom_region_end": self._bottom_region_end,
                 "bottom_region_start": self._bottom_region_start,
                 "marker_families": ["decimal", "asterisk", "dagger", "double_dagger"],
-                "raised_text_ratio": self._raised_text_ratio,
                 "small_text_ratio": self._small_text_ratio,
                 "version": self.version,
             })
