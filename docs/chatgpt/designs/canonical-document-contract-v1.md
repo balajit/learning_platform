@@ -6,7 +6,7 @@
 **Source inspection branch:** `intg/main_with_content_model`  
 **Inspected HEAD:** `95eaaddfa32cf3b1ecac9aeff5d12a8beac2c776`  
 **Owner authorization:** Evolve the V1 canonical model, direct PyMuPDF baseline mapper, and focused certification tests  
-**Implementation authorization:** The V1 model and direct mapper/baseline are authorized; specialist stage implementations and downstream integrations remain separately gated
+**Implementation authorization:** The V1 model and direct mapper/baseline are authorized; P4 Stage 3 footnote implementation was separately authorized on 2026-12-13; Stage 4 table implementation remains gated on its P1 capture extension and follow-up confirmation
 
 ## 0.1. Authoritative model decision — 2026-12-08
 

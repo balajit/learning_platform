@@ -492,8 +492,8 @@ class FootnoteAssociation(BaseModel):
         if self.marker_source_id in self.note_body_source_ids:
             raise ValueError("footnote marker and note body cannot share a source span")
         required_evidence = {self.marker_source_id, *self.note_body_source_ids}
-        if not required_evidence.issubset(self.evidence_source_ids):
-            raise ValueError("footnote association evidence must include marker and note-body sources")
+        if set(self.evidence_source_ids) != required_evidence:
+            raise ValueError("footnote association evidence must exactly match marker and note-body sources")
         if len(set(self.evidence_source_ids)) != len(self.evidence_source_ids):
             raise ValueError("footnote association evidence source IDs must be unique")
         return self
@@ -608,17 +608,33 @@ class CanonicalDocument(BaseModel):
                 raise ValueError("footnote association targets must remain on its physical page")
             if association.page_number not in known_page_numbers:
                 raise ValueError("footnote association references an unknown physical page")
-            marker_source_ids = {item.stable_id for item in marker.source_addresses}
-            if association.marker_source_id not in marker_source_ids:
+            marker_addresses = {
+                item.stable_id: item for item in marker.source_addresses
+            }
+            marker_address = marker_addresses.get(association.marker_source_id)
+            if marker_address is None:
                 raise ValueError("footnote marker source does not belong to its target text segment")
+            if (
+                marker_address.document_id != self.document_id
+                or marker_address.page_number != association.page_number
+            ):
+                raise ValueError("footnote marker source belongs to another document or page")
             marker_text = marker.payload.text[
                 association.marker_start:association.marker_end
             ]
             if marker_text != association.marker_text:
                 raise ValueError("footnote marker range does not match exact canonical source text")
-            note_source_ids = {item.stable_id for item in note_body.source_addresses}
-            if not set(association.note_body_source_ids).issubset(note_source_ids):
-                raise ValueError("footnote note-body sources do not belong to its target paragraph")
+            note_addresses = {
+                item.stable_id: item for item in note_body.source_addresses
+            }
+            if set(association.note_body_source_ids) != set(note_addresses):
+                raise ValueError("footnote relation must retain every source span of its note paragraph")
+            if any(
+                note_addresses[source_id].document_id != self.document_id
+                or note_addresses[source_id].page_number != association.page_number
+                for source_id in association.note_body_source_ids
+            ):
+                raise ValueError("footnote note-body source belongs to another document or page")
             pair = (
                 association.marker_element_id,
                 association.marker_start,

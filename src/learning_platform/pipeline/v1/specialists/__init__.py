@@ -8,13 +8,6 @@ from learning_platform.pipeline.v1.specialists.contracts import (
     SpecialistStatus,
     TransformationRecord,
 )
-from learning_platform.pipeline.v1.specialists.list_reconstruction import (
-    ListReconstructionExecutionResult,
-    ListReconstructionInput,
-    ListReconstructionPageResult,
-    ListReconstructionSpecialist,
-    register_list_reconstruction_specialist,
-)
 from learning_platform.pipeline.v1.specialists.footnote_reconstruction import (
     FootnoteAssociationDecision,
     FootnoteCandidate,
@@ -24,6 +17,13 @@ from learning_platform.pipeline.v1.specialists.footnote_reconstruction import (
     FootnoteReconstructionInput,
     FootnoteReconstructionSpecialist,
     register_footnote_reconstruction_specialist,
+)
+from learning_platform.pipeline.v1.specialists.list_reconstruction import (
+    ListReconstructionExecutionResult,
+    ListReconstructionInput,
+    ListReconstructionPageResult,
+    ListReconstructionSpecialist,
+    register_list_reconstruction_specialist,
 )
 from learning_platform.pipeline.v1.specialists.registry import (
     SpecialistDescriptor,

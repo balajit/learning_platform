@@ -77,7 +77,7 @@ _NAMESPACE = UUID("5b9f0d2e-62a5-5e5c-9d58-5df8e39e2f17")
 # TEXT_FONT_SUPERSCRIPT; no provider objects or live PDF calls are used here.
 _PYMUPDF_TEXT_FONT_SUPERSCRIPT = 1
 _MARKER = re.compile(r"^\s*(?P<label>\d{1,3}|[*†‡])\s*$")
-_UNICODE_SUPERSCRIPT_SUFFIX = re.compile(r"(?P<label>[⁰¹²³⁴⁵⁶⁷⁸⁹]+)$")
+_UNICODE_SUPERSCRIPT_SUFFIX = re.compile(r"(?P<label>[⁰¹²³⁴⁵⁶⁷⁸⁹]+)\s*$")
 _BODY = re.compile(r"^\s*(?P<label>\d{1,3}|[*†‡])(?P<punct>[.)])?\s+(?=\S)")
 _BODY_PREFIX = re.compile(r"^\s*(?P<label>\d{1,3}|[*†‡])(?P<punct>[.)])?")
 _NOTE_SECTION = re.compile(

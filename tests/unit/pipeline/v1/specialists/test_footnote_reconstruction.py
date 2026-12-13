@@ -167,8 +167,8 @@ def test_unique_page_local_footnote_association_preserves_exact_source_text(tmp_
         for address in item.source_addresses
     ]
     counts = Counter(text_segment_source_ids)
-    page = next(item for item in archive.manifest.page_outcomes if item.page_index == 0)
-    assert page.status == "captured"
+    assert archive.manifest.expected_page_count == 1
+    assert archive.manifest.page_outcomes[0].status == "captured"
     assert all(count == 1 for count in counts.values())
     assert baseline.verify()
     assert baseline.canonical_json == baseline_json
@@ -276,6 +276,7 @@ def test_real_testdata_superscripts_do_not_create_footnote_relations_without_loc
 
     _, _, result = _run_page(context, 1, context[4].document)
 
+    assert result.page_result.marker_candidates
     assert result.working_document.footnote_associations == []
     assert all(
         item.disposition != "associated"
