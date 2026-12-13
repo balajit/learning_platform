@@ -1,0 +1,120 @@
+from __future__ import annotations
+
+from learning_platform.prototypes.equations.reconstruction_compare import compare_structures
+from learning_platform.prototypes.equations.reconstruction_models import (
+    GeometryReconstruction,
+    GlyphBox,
+    LayoutRelation,
+    SourceExpressionNode,
+)
+
+
+def _glyph(value: str, index: int) -> GlyphBox:
+    return GlyphBox(
+        value=value,
+        bbox=(float(index * 10), 10.0, float(index * 10 + 8), 20.0),
+        block_index=0,
+        line_index=0,
+        span_index=0,
+        character_index=index,
+    )
+
+
+def _fraction(node_id: str, numerator: SourceExpressionNode, denominator: SourceExpressionNode) -> SourceExpressionNode:
+    return SourceExpressionNode(
+        node_id=node_id,
+        kind="fraction",
+        value="frac",
+        children=(numerator, denominator),
+        source_start=0,
+        source_end=10,
+    )
+
+
+def _leaf(node_id: str, value: str, kind: str = "symbol") -> SourceExpressionNode:
+    return SourceExpressionNode(
+        node_id=node_id,
+        kind=kind,
+        value=value,
+        source_start=0,
+        source_end=1,
+    )
+
+
+def test_ownership_accounting_reports_unassigned_multiply_and_incorrect_glyphs() -> None:
+    source = _fraction("f0", _leaf("n", "x"), _leaf("d", "y"))
+    geometry = GeometryReconstruction(
+        entry_id="ownership-audit",
+        page_index=0,
+        glyphs=tuple(_glyph(value, index) for index, value in enumerate("xyz?")),
+        candidates=(),
+        relations=(
+            LayoutRelation(
+                relation="fraction",
+                anchor_glyph_indices=(),
+                operand_groups=(("numerator", (0, 2)), ("denominator", (0, 1))),
+                evidence=("test-fixture",),
+                confidence=1.0,
+            ),
+        ),
+    )
+
+    result = compare_structures("ownership-audit", source, geometry)
+
+    assert result.ownership_accounting_complete is True
+    assert result.glyph_count == result.accounted_glyph_count == 4
+    assert result.unassigned_glyph_indices == (3,)
+    assert result.multiply_assigned_glyph_indices == (0,)
+    assert set(result.incorrectly_assigned_glyph_indices) == {0, 2}
+    assert result.glyph_ownership[0].is_multiply_assigned
+    assert result.glyph_ownership[0].is_incorrectly_assigned
+    assert result.glyph_ownership[3].disposition == "unassigned"
+
+
+def test_nested_relationships_have_source_and_observed_containment_and_type_metrics() -> None:
+    inner = _fraction("inner", _leaf("inner-n", "x"), _leaf("inner-d", "y"))
+    outer_numerator = SourceExpressionNode(
+        node_id="outer-n",
+        kind="group",
+        children=(inner,),
+        source_start=0,
+        source_end=4,
+    )
+    source = _fraction("outer", outer_numerator, _leaf("outer-d", "z"))
+
+    geometry = GeometryReconstruction(
+        entry_id="nested-fractions",
+        page_index=0,
+        glyphs=tuple(_glyph(value, index) for index, value in enumerate("xyz")),
+        candidates=(),
+        relations=(
+            LayoutRelation(
+                relation="fraction",
+                anchor_glyph_indices=(),
+                operand_groups=(("numerator", (0, 1)), ("denominator", (2,))),
+                evidence=("outer-region",),
+                confidence=1.0,
+            ),
+            LayoutRelation(
+                relation="fraction",
+                anchor_glyph_indices=(),
+                operand_groups=(("numerator", (0,)), ("denominator", (1,))),
+                evidence=("inner-region",),
+                confidence=1.0,
+            ),
+        ),
+    )
+
+    result = compare_structures("nested-fractions", source, geometry)
+
+    source_edges = [edge for edge in result.containment_edges if edge.layer == "source"]
+    observed_edges = [edge for edge in result.containment_edges if edge.layer == "observed"]
+    assert any(edge.parent_id == "fraction:outer" and edge.child_id == "fraction:inner" for edge in source_edges)
+    assert any(edge.parent_id == "layout:0" and edge.child_id == "layout:1" for edge in observed_edges)
+    assert result.multiply_assigned_glyph_indices == ()
+    fraction_metrics = next(item for item in result.relation_type_metrics if item.relation == "fraction")
+    assert fraction_metrics.expected_relationship_count == 2
+    assert fraction_metrics.observed_relationship_count == 2
+    assert fraction_metrics.precision == 1.0
+    assert fraction_metrics.recall == 1.0
+    assert result.ownership_accounting_complete is True
