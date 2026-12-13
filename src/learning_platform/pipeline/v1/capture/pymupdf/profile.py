@@ -80,7 +80,7 @@ def create_pymupdf_capture_profile(
             "Page.widgets",
             "Page.get_texttrace",
             "Page.get_bboxlog",
-            f"Page.find_tables() [attempts: {", ".join(table_attempts)}]",
+            f"Page.find_tables() [attempts: {', '.join(table_attempts)}]",
         ),
         text_flags=text_flags,
         table_attempts=table_attempts,

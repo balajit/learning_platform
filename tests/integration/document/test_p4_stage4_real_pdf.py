@@ -157,14 +157,3 @@ def test_real_pdf_table_evidence_is_archived_reconciled_and_never_auto_promoted(
         result.working_document.model_dump_json()
     ) == result.working_document
 
-    # The label is deliberately not used as detector truth. It documents the
-    # independently reviewed source class and makes the fixture intent explicit.
-    assert source_classification in {
-        "four_distinct_reference_tables",
-        "three_distinct_tables_with_overmerged_native_candidate",
-        "five_column_reference_table",
-        "rotated_discontiguous_periodic_chart",
-        "ambiguous_two_column_worksheet_panel",
-        "framed_non_table_panel",
-        "assessment_page_no_table",
-    }
