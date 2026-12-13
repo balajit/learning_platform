@@ -1,0 +1,644 @@
+\documentclass[10pt]{article}
+\usepackage[margin=0.72in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,mathtools,bm,esint}
+\usepackage[version=4]{mhchem}
+\usepackage{siunitx}
+\usepackage{microtype}
+\usepackage{enumitem}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\allowdisplaybreaks
+\pagestyle{plain}
+\begin{document}
+
+\begin{center}{\LARGE\bfseries Mathematics, Physics and Chemistry Equation Reconstruction Corpus}\end{center}
+\small A curated, source-attributed LaTeX corpus for studying parsing, typesetting, PDF text extraction, glyph geometry, script attachment, operators, matrices, aligned systems, units, vectors, and chemical notation. The LaTeX source is the construction oracle, not a claim about what a PDF reader can recover.
+\medskip\hrule\medskip
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Algebra: Polynomial identities and nested grouping}\par
+{\small\ttfamily math-polynomial-factorization}\par
+\small Polynomial identities and nested grouping
+\vspace{1.0em}
+\[\displaystyle (x-a)(x-b)(x-c)=x^3-(a+b+c)x^2+(ab+ac+bc)x-abc\]
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Complex analysis: Euler identity and polar representation}\par
+{\small\ttfamily math-complex-euler}\par
+\small Euler identity and polar representation
+\vspace{1.0em}
+\noindent Example in context: $z=re^{i\theta}=r(\cos\theta+i\sin\theta),\qquad e^{i\pi}+1=0$.\par
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Real analysis: Taylor expansion with remainder}\par
+{\small\ttfamily math-taylor-multivariate}\par
+\small Taylor expansion with remainder
+\vspace{1.0em}
+\[\displaystyle f(x)=\sum_{k=0}^{n}\frac{f^{(k)}(a)}{k!}(x-a)^k+R_{n+1}(x)\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Complex analysis: Cauchy integral formula}\par
+{\small\ttfamily math-cauchy-integral}\par
+\small Cauchy integral formula
+\vspace{1.0em}
+\[\displaystyle f^{(n)}(a)=\frac{n!}{2\pi i}\oint_{\gamma}\frac{f(z)}{(z-a)^{n+1}}\,dz\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Complex analysis: Residue theorem}\par
+{\small\ttfamily math-residue-theorem}\par
+\small Residue theorem
+\vspace{1.0em}
+\[\displaystyle \oint_{\gamma}f(z)\,dz=2\pi i\sum_{k=1}^{m}\operatorname{Res}(f,a_k)\]
+\vfill
+{\footnotesize Difficulty: graduate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Harmonic analysis: Fourier series}\par
+{\small\ttfamily math-fourier-series}\par
+\small Fourier series
+\vspace{1.0em}
+\[\displaystyle f(x)=\frac{a_0}{2}+\sum_{n=1}^{\infty}\left(a_n\cos(nx)+b_n\sin(nx)\right)\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+{\footnotesize Reference: NIST DLMF §1.8, Fourier Series}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Harmonic analysis: Fourier coefficient integrals}\par
+{\small\ttfamily math-fourier-coefficients}\par
+\small Fourier coefficient integrals
+\vspace{1.0em}
+\[\displaystyle a_n=\frac{1}{\pi}\int_{-\pi}^{\pi}f(x)\cos(nx)\,dx,\quad b_n=\frac{1}{\pi}\int_{-\pi}^{\pi}f(x)\sin(nx)\,dx\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+{\footnotesize Reference: NIST DLMF §1.8, Fourier Series}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Harmonic analysis: Parseval identity}\par
+{\small\ttfamily math-parseval}\par
+\small Parseval identity
+\vspace{1.0em}
+\[\displaystyle \frac{1}{\pi}\int_{-\pi}^{\pi}|f(x)|^2\,dx=\frac{|a_0|^2}{2}+\sum_{n=1}^{\infty}\left(|a_n|^2+|b_n|^2\right)\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+{\footnotesize Reference: NIST DLMF §1.8, Fourier Series}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Integral transforms: Laplace transform and inverse}\par
+{\small\ttfamily math-laplace-transform}\par
+\small Laplace transform and inverse
+\vspace{1.0em}
+\[\displaystyle \mathcal{L}\{f(t)\}(s)=F(s)=\int_{0}^{\infty}e^{-st}f(t)\,dt,\qquad f(t)=\frac{1}{2\pi i}\int_{\gamma-i\infty}^{\gamma+i\infty}e^{st}F(s)\,ds\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Harmonic analysis: Fourier transform}\par
+{\small\ttfamily math-fourier-transform}\par
+\small Fourier transform
+\vspace{1.0em}
+\[\displaystyle \widehat f(\xi)=\int_{-\infty}^{\infty}f(x)e^{-2\pi i x\xi}\,dx,\qquad f(x)=\int_{-\infty}^{\infty}\widehat f(\xi)e^{2\pi i x\xi}\,d\xi\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Partial differential equations: Heat equation}\par
+{\small\ttfamily math-heat-pde}\par
+\small Heat equation
+\vspace{1.0em}
+\[\displaystyle \frac{\partial u}{\partial t}=\alpha\nabla^2u,\qquad u(x,0)=u_0(x)\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Partial differential equations: Wave equation}\par
+{\small\ttfamily math-wave-pde}\par
+\small Wave equation
+\vspace{1.0em}
+\[\displaystyle \frac{\partial^2u}{\partial t^2}=c^2\frac{\partial^2u}{\partial x^2}\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Vector calculus: Divergence theorem}\par
+{\small\ttfamily math-divergence-theorem}\par
+\small Divergence theorem
+\vspace{1.0em}
+\[\displaystyle \iiint_{V}(\nabla\cdot\mathbf F)\,dV=\oiint_{\partial V}\mathbf F\cdot\mathbf n\,dS\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Vector calculus: Stokes theorem}\par
+{\small\ttfamily math-stokes-theorem}\par
+\small Stokes theorem
+\vspace{1.0em}
+\[\displaystyle \iint_{S}(\nabla\times\mathbf F)\cdot\mathbf n\,dS=\oint_{\partial S}\mathbf F\cdot d\mathbf r\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Linear algebra: Eigenvalues and eigenvectors}\par
+{\small\ttfamily math-eigenvalue-problem}\par
+\small Eigenvalues and eigenvectors
+\vspace{1.0em}
+\[\displaystyle A\mathbf v=\lambda\mathbf v,\qquad\det(A-\lambda I)=0\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Linear algebra: Singular value decomposition}\par
+{\small\ttfamily math-singular-value-decomposition}\par
+\small Singular value decomposition
+\vspace{1.0em}
+\[\displaystyle A=U\Sigma V^{\mathsf T},\qquad U^{\mathsf T}U=I,\quad V^{\mathsf T}V=I\]
+\vfill
+{\footnotesize Difficulty: graduate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Linear algebra: Least squares normal equations}\par
+{\small\ttfamily math-least-squares}\par
+\small Least squares normal equations
+\vspace{1.0em}
+\[\displaystyle A^{\mathsf T}A\widehat{\mathbf x}=A^{\mathsf T}\mathbf b,\qquad\widehat{\mathbf x}=\operatorname*{arg\,min}_{\mathbf x}\|A\mathbf x-\mathbf b\|_2^2\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Probability and statistics: Multivariate normal distribution}\par
+{\small\ttfamily math-gaussian-density}\par
+\small Multivariate normal distribution
+\vspace{1.0em}
+\[\displaystyle p(\mathbf x)=\frac{1}{(2\pi)^{d/2}|\Sigma|^{1/2}}\exp\left[-\frac12(\mathbf x-\boldsymbol\mu)^{\mathsf T}\Sigma^{-1}(\mathbf x-\boldsymbol\mu)\right]\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Probability and statistics: Bayes theorem}\par
+{\small\ttfamily math-bayes-theorem}\par
+\small Bayes theorem
+\vspace{1.0em}
+\[\displaystyle P(H_i\mid E)=\frac{P(E\mid H_i)P(H_i)}{\sum_{j=1}^{n}P(E\mid H_j)P(H_j)}\]
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Optimization: Constrained optimization}\par
+{\small\ttfamily math-lagrange-multipliers}\par
+\small Constrained optimization
+\vspace{1.0em}
+\[\displaystyle \nabla f(\mathbf x)=\lambda\nabla g(\mathbf x),\qquad g(\mathbf x)=0\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Differential equations: Bessel equation}\par
+{\small\ttfamily math-bessel-ode}\par
+\small Bessel equation
+\vspace{1.0em}
+\[\displaystyle x^2y''+xy'+(x^2-\nu^2)y=0\]
+\vfill
+{\footnotesize Difficulty: graduate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Special functions: Gamma and beta functions}\par
+{\small\ttfamily math-gamma-beta}\par
+\small Gamma and beta functions
+\vspace{1.0em}
+\[\displaystyle \Gamma(z)=\int_0^{\infty}t^{z-1}e^{-t}\,dt,\qquad B(x,y)=\frac{\Gamma(x)\Gamma(y)}{\Gamma(x+y)}\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Mathematics — Differential geometry: Tensor calculus}\par
+{\small\ttfamily math-tensor-covariant-derivative}\par
+\small Tensor calculus
+\vspace{1.0em}
+\[\displaystyle \nabla_kT^{ij}=\partial_kT^{ij}+\Gamma^i_{k\ell}T^{\ell j}+\Gamma^j_{k\ell}T^{i\ell}\]
+\vfill
+{\footnotesize Difficulty: graduate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Numerical Analysis — Root finding: Newton-Raphson iteration}\par
+{\small\ttfamily num-newton-raphson}\par
+\small Newton-Raphson iteration
+\vspace{1.0em}
+\[\displaystyle x_{n+1}=x_n-\frac{f(x_n)}{f'(x_n)}\]
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Numerical Analysis — Root finding: Bisection method}\par
+{\small\ttfamily num-bisection}\par
+\small Bisection method
+\vspace{1.0em}
+\[\displaystyle m_n=\frac{a_n+b_n}{2},\qquad f(a_n)f(b_n)<0\]
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Numerical Analysis — Finite differences: Centered derivative approximation}\par
+{\small\ttfamily num-finite-difference}\par
+\small Centered derivative approximation
+\vspace{1.0em}
+\[\displaystyle f'(x)=\frac{f(x+h)-f(x-h)}{2h}+O(h^2)\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Numerical Analysis — Numerical integration: Composite trapezoidal rule}\par
+{\small\ttfamily num-trapezoidal-rule}\par
+\small Composite trapezoidal rule
+\vspace{1.0em}
+\[\displaystyle \int_a^bf(x)\,dx\approx h\left[\frac{f(x_0)+f(x_n)}{2}+\sum_{j=1}^{n-1}f(x_j)\right]\]
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Numerical Analysis — Numerical integration: Composite Simpson rule}\par
+{\small\ttfamily num-simpson-rule}\par
+\small Composite Simpson rule
+\vspace{1.0em}
+\[\displaystyle \int_a^bf(x)\,dx\approx\frac{h}{3}\left[f_0+4\sum_{j=1,\,j\,\mathrm{odd}}^{n-1}f_j+2\sum_{j=2,\,j\,\mathrm{even}}^{n-2}f_j+f_n\right]\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Numerical Analysis — Numerical integration: Gauss-Legendre quadrature}\par
+{\small\ttfamily num-gauss-quadrature}\par
+\small Gauss-Legendre quadrature
+\vspace{1.0em}
+\[\displaystyle \int_{-1}^{1}f(x)\,dx\approx\sum_{i=1}^{n}w_i f(x_i)\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Numerical Analysis — Numerical ODEs: Forward Euler method}\par
+{\small\ttfamily num-forward-euler}\par
+\small Forward Euler method
+\vspace{1.0em}
+\[\displaystyle y_{n+1}=y_n+h f(t_n,y_n)\]
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Numerical Analysis — Numerical ODEs: Classical fourth-order Runge-Kutta}\par
+{\small\ttfamily num-runge-kutta-four}\par
+\small Classical fourth-order Runge-Kutta
+\vspace{1.0em}
+\[\displaystyle \begin{aligned}k_1&=hf(t_n,y_n),\\k_2&=hf(t_n+\tfrac h2,y_n+\tfrac{k_1}{2}),\\k_3&=hf(t_n+\tfrac h2,y_n+\tfrac{k_2}{2}),\\k_4&=hf(t_n+h,y_n+k_3),\\y_{n+1}&=y_n+\tfrac16(k_1+2k_2+2k_3+k_4)\end{aligned}\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+{\footnotesize Reference: NIST DLMF §3.7, Runge-Kutta method}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Numerical Analysis — Numerical PDEs: Crank-Nicolson scheme}\par
+{\small\ttfamily num-crank-nicolson}\par
+\small Crank-Nicolson scheme
+\vspace{1.0em}
+\[\displaystyle \frac{u_j^{n+1}-u_j^n}{\Delta t}=\frac{\alpha}{2\Delta x^2}\left[(u_{j+1}^{n+1}-2u_j^{n+1}+u_{j-1}^{n+1})+(u_{j+1}^{n}-2u_j^{n}+u_{j-1}^{n})\right]\]
+\vfill
+{\footnotesize Difficulty: graduate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Numerical Analysis — Numerical linear algebra: LU factorization}\par
+{\small\ttfamily num-lu-factorization}\par
+\small LU factorization
+\vspace{1.0em}
+\[\displaystyle PA=LU,\qquad L_{ii}=1\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Numerical Analysis — Numerical linear algebra: Jacobi iteration}\par
+{\small\ttfamily num-jacobi-iteration}\par
+\small Jacobi iteration
+\vspace{1.0em}
+\[\displaystyle x_i^{(k+1)}=\frac{1}{a_{ii}}\left(b_i-\sum_{j\ne i}a_{ij}x_j^{(k)}\right)\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Numerical Analysis — Numerical linear algebra: Conjugate gradient update}\par
+{\small\ttfamily num-conjugate-gradient}\par
+\small Conjugate gradient update
+\vspace{1.0em}
+\[\displaystyle \begin{aligned}\alpha_k&=\frac{\mathbf r_k^{\mathsf T}\mathbf r_k}{\mathbf p_k^{\mathsf T}A\mathbf p_k},\quad\mathbf x_{k+1}=\mathbf x_k+\alpha_k\mathbf p_k,\\\mathbf r_{k+1}&=\mathbf r_k-\alpha_kA\mathbf p_k,\quad\beta_k=\frac{\mathbf r_{k+1}^{\mathsf T}\mathbf r_{k+1}}{\mathbf r_k^{\mathsf T}\mathbf r_k},\\\mathbf p_{k+1}&=\mathbf r_{k+1}+\beta_k\mathbf p_k\end{aligned}\]
+\vfill
+{\footnotesize Difficulty: graduate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Numerical Analysis — Error analysis: Richardson extrapolation}\par
+{\small\ttfamily num-richardson-extrapolation}\par
+\small Richardson extrapolation
+\vspace{1.0em}
+\[\displaystyle A(h)=A_0+Ch^p+O(h^{p+1}),\qquad A_R=\frac{2^pA(h/2)-A(h)}{2^p-1}\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Physics — Classical mechanics: Constant-acceleration kinematics}\par
+{\small\ttfamily physics-kinematics}\par
+\small Constant-acceleration kinematics
+\vspace{1.0em}
+\noindent Example in context: $x(t)=x_0+v_0t+\frac12at^2,\qquad v(t)=v_0+at$.\par
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Physics — Classical mechanics: Newton second law in vector form}\par
+{\small\ttfamily physics-newton-vector}\par
+\small Newton second law in vector form
+\vspace{1.0em}
+\[\displaystyle \sum_i\mathbf F_i=m\mathbf a=m\frac{d^2\mathbf r}{dt^2}\]
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Physics — Analytical mechanics: Euler-Lagrange equation}\par
+{\small\ttfamily physics-lagrangian}\par
+\small Euler-Lagrange equation
+\vspace{1.0em}
+\[\displaystyle \frac{d}{dt}\left(\frac{\partial L}{\partial\dot q_i}\right)-\frac{\partial L}{\partial q_i}=0,\qquad L(q,\dot q,t)=T-V\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Physics — Analytical mechanics: Hamilton equations}\par
+{\small\ttfamily physics-hamiltonian}\par
+\small Hamilton equations
+\vspace{1.0em}
+\[\displaystyle \dot q_i=\frac{\partial H}{\partial p_i},\qquad\dot p_i=-\frac{\partial H}{\partial q_i}\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Physics — Electromagnetism: Maxwell equations in differential form}\par
+{\small\ttfamily physics-maxwell-system}\par
+\small Maxwell equations in differential form
+\vspace{1.0em}
+\[\displaystyle \begin{aligned}\nabla\cdot\mathbf E&=\frac{\rho}{\varepsilon_0},&\nabla\cdot\mathbf B&=0,\\\nabla\times\mathbf E&=-\frac{\partial\mathbf B}{\partial t},&\nabla\times\mathbf B&=\mu_0\mathbf J+\mu_0\varepsilon_0\frac{\partial\mathbf E}{\partial t}\end{aligned}\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+{\footnotesize Reference: OpenStax University Physics Vol. 2, Maxwell equations}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Physics — Electromagnetism: Lorentz force}\par
+{\small\ttfamily physics-lorentz-force}\par
+\small Lorentz force
+\vspace{1.0em}
+\[\displaystyle \mathbf F=q\left(\mathbf E+\mathbf v\times\mathbf B\right)\]
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+{\footnotesize Reference: OpenStax University Physics Vol. 2, Maxwell equations and Lorentz force}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Physics — Fluid mechanics: Incompressible Navier-Stokes equation}\par
+{\small\ttfamily physics-navier-stokes}\par
+\small Incompressible Navier-Stokes equation
+\vspace{1.0em}
+\[\displaystyle \rho\left(\frac{\partial\mathbf u}{\partial t}+\mathbf u\cdot\nabla\mathbf u\right)=-\nabla p+\mu\nabla^2\mathbf u+\rho\mathbf f,\qquad\nabla\cdot\mathbf u=0\]
+\vfill
+{\footnotesize Difficulty: graduate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Physics — Fluid mechanics: Continuity equation}\par
+{\small\ttfamily physics-continuity}\par
+\small Continuity equation
+\vspace{1.0em}
+\[\displaystyle \frac{\partial\rho}{\partial t}+\nabla\cdot(\rho\mathbf u)=0\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Physics — Fluid mechanics: Bernoulli equation}\par
+{\small\ttfamily physics-bernoulli}\par
+\small Bernoulli equation
+\vspace{1.0em}
+\[\displaystyle p+\frac12\rho v^2+\rho gh=\text{constant}\]
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Physics — Quantum mechanics: Time-dependent Schrödinger equation}\par
+{\small\ttfamily physics-schrodinger-time}\par
+\small Time-dependent Schrödinger equation
+\vspace{1.0em}
+\[\displaystyle i\hbar\frac{\partial\Psi(\mathbf r,t)}{\partial t}=\left[-\frac{\hbar^2}{2m}\nabla^2+V(\mathbf r,t)\right]\Psi(\mathbf r,t)\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+{\footnotesize Reference: OpenStax University Physics Vol. 3, Schrödinger equation}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Physics — Quantum mechanics: Particle in an infinite square well}\par
+{\small\ttfamily physics-particle-in-box}\par
+\small Particle in an infinite square well
+\vspace{1.0em}
+\[\displaystyle E_n=\frac{n^2\pi^2\hbar^2}{2mL^2},\qquad\psi_n(x)=\sqrt{\frac{2}{L}}\sin\left(\frac{n\pi x}{L}\right),\quad n=1,2,\ldots\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+{\footnotesize Reference: OpenStax University Physics Vol. 3, key equations}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Physics — Quantum mechanics: Quantum harmonic oscillator spectrum}\par
+{\small\ttfamily physics-quantum-oscillator}\par
+\small Quantum harmonic oscillator spectrum
+\vspace{1.0em}
+\[\displaystyle E_n=\left(n+\frac12\right)\hbar\omega,\qquad n=0,1,2,\ldots\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+{\footnotesize Reference: OpenStax University Physics Vol. 3, key equations}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Physics — Quantum mechanics: Heisenberg uncertainty relation}\par
+{\small\ttfamily physics-uncertainty}\par
+\small Heisenberg uncertainty relation
+\vspace{1.0em}
+\[\displaystyle \Delta x\,\Delta p_x\geq\frac{\hbar}{2}\]
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Physics — Statistical mechanics: Canonical partition function}\par
+{\small\ttfamily physics-partition-function}\par
+\small Canonical partition function
+\vspace{1.0em}
+\[\displaystyle Z(\beta)=\sum_r e^{-\beta E_r},\qquad F=-k_BT\ln Z,\qquad U=-\frac{\partial}{\partial\beta}\ln Z\]
+\vfill
+{\footnotesize Difficulty: graduate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Physics — General relativity: Einstein field equations}\par
+{\small\ttfamily physics-einstein-field}\par
+\small Einstein field equations
+\vspace{1.0em}
+\[\displaystyle R_{\mu\nu}-\frac12Rg_{\mu\nu}+\Lambda g_{\mu\nu}=\frac{8\pi G}{c^4}T_{\mu\nu}\]
+\vfill
+{\footnotesize Difficulty: graduate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Physics — Special relativity: Energy-momentum invariant}\par
+{\small\ttfamily physics-relativistic-energy}\par
+\small Energy-momentum invariant
+\vspace{1.0em}
+\[\displaystyle E^2=(pc)^2+(mc^2)^2\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Chemistry — Chemical equations: Synthesis and phase states}\par
+{\small\ttfamily chem-water-reaction}\par
+\small Synthesis and phase states
+\vspace{1.0em}
+\[\displaystyle \ce{2 H2(g) + O2(g) -> 2 H2O(l)}\]
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+{\footnotesize Reference: IUPAC Gold Book, chemical reaction equation}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Chemistry — Chemical equilibrium: Haber process and equilibrium arrow}\par
+{\small\ttfamily chem-haber-equilibrium}\par
+\small Haber process and equilibrium arrow
+\vspace{1.0em}
+\[\displaystyle \ce{N2(g) + 3 H2(g) <=> 2 NH3(g)}\]
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+{\footnotesize Reference: IUPAC Gold Book, chemical reaction equation}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Chemistry — Acid-base chemistry: Neutralization}\par
+{\small\ttfamily chem-neutralization}\par
+\small Neutralization
+\vspace{1.0em}
+\[\displaystyle \ce{H2SO4(aq) + 2 NaOH(aq) -> Na2SO4(aq) + 2 H2O(l)}\]
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Chemistry — Redox chemistry: Balanced ionic redox equation}\par
+{\small\ttfamily chem-dichromate-redox}\par
+\small Balanced ionic redox equation
+\vspace{1.0em}
+\[\displaystyle \ce{Cr2O7^{2-}(aq) + 6 Fe^{2+}(aq) + 14 H+(aq) -> 2 Cr^{3+}(aq) + 6 Fe^{3+}(aq) + 7 H2O(l)}\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Chemistry — Acid-base chemistry: Weak acid equilibrium}\par
+{\small\ttfamily chem-acid-dissociation}\par
+\small Weak acid equilibrium
+\vspace{1.0em}
+\[\displaystyle \ce{HA(aq) + H2O(l) <=> H3O+(aq) + A-(aq)},\qquad K_a=\frac{a_{\ce{H3O+}}a_{\ce{A-}}}{a_{\ce{HA}}}\]
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Chemistry — Chemical equilibrium: Reaction quotient and equilibrium constant}\par
+{\small\ttfamily chem-equilibrium-constant}\par
+\small Reaction quotient and equilibrium constant
+\vspace{1.0em}
+\[\displaystyle K^\circ=\prod_i a_i^{\nu_i}=\exp\left(-\frac{\Delta_rG^\circ}{RT}\right)\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+{\footnotesize Reference: IUPAC Gold Book, standard equilibrium constant}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Chemistry — Chemical kinetics: Arrhenius equation}\par
+{\small\ttfamily chem-arrhenius}\par
+\small Arrhenius equation
+\vspace{1.0em}
+\noindent Example in context: $k=A\exp\left(-\frac{E_a}{RT}\right)$.\par
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+{\footnotesize Reference: IUPAC Gold Book, Arrhenius equation}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Chemistry — Electrochemistry: Nernst equation}\par
+{\small\ttfamily chem-nernst}\par
+\small Nernst equation
+\vspace{1.0em}
+\[\displaystyle E_{\mathrm{eq}}=E^\circ-\frac{RT}{zF}\sum_i\nu_i\ln(a_i)\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+{\footnotesize Reference: IUPAC Gold Book, Nernst equation}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Chemistry — Chemical thermodynamics: Gibbs energy and reaction quotient}\par
+{\small\ttfamily chem-gibbs-equilibrium}\par
+\small Gibbs energy and reaction quotient
+\vspace{1.0em}
+\[\displaystyle \Delta_rG=\Delta_rG^\circ+RT\ln Q,\qquad\Delta_rG^\circ=-RT\ln K^\circ\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Chemistry — Chemical equilibrium: Solubility product}\par
+{\small\ttfamily chem-solubility-product}\par
+\small Solubility product
+\vspace{1.0em}
+\[\displaystyle \ce{Ag2CrO4(s) <=> 2 Ag+(aq) + CrO4^{2-}(aq)},\qquad K_{sp}=a_{\ce{Ag+}}^2a_{\ce{CrO4^{2-}}}\]
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Chemistry — Organic chemistry: Fischer esterification}\par
+{\small\ttfamily chem-esterification}\par
+\small Fischer esterification
+\vspace{1.0em}
+\[\displaystyle \ce{CH3COOH + C2H5OH <=> CH3COOC2H5 + H2O}\qquad\text{acid catalyst, heat}\]
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Chemistry — Chemical notation: Isotopes, charges and states}\par
+{\small\ttfamily chem-isotope-state}\par
+\small Isotopes, charges and states
+\vspace{1.0em}
+\[\displaystyle \ce{^{14}_{6}C -> ^{14}_{7}N + ^{0}_{-1}e + \bar{\nu}_e},\qquad\ce{[Fe(CN)6]^{3-}(aq)}\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Chemistry — Inorganic chemistry: Coordination complexes}\par
+{\small\ttfamily chem-coordination-complex}\par
+\small Coordination complexes
+\vspace{1.0em}
+\[\displaystyle \ce{Fe^{3+}(aq) + 6 CN-(aq) <=> [Fe(CN)6]^{3-}(aq)}\]
+\vfill
+{\footnotesize Difficulty: advanced}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Chemistry — Acid-base chemistry: Henderson-Hasselbalch equation}\par
+{\small\ttfamily chem-buffer-henderson}\par
+\small Henderson-Hasselbalch equation
+\vspace{1.0em}
+\[\displaystyle \mathrm{pH}=\mathrm{p}K_a+\log_{10}\left(\frac{a_{\ce{A-}}}{a_{\ce{HA}}}\right)\]
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Chemistry — Chemical kinetics: First-order integrated rate law}\par
+{\small\ttfamily chem-integrated-rate-law}\par
+\small First-order integrated rate law
+\vspace{1.0em}
+\[\displaystyle \ln\frac{[A]_t}{[A]_0}=-kt,\qquad t_{1/2}=\frac{\ln 2}{k}\]
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+\newpage
+\vspace*{0.4em}
+{\Large\bfseries Chemistry — Physical chemistry: Ideal gas mixture and partial pressure}\par
+{\small\ttfamily chem-gas-law-mixture}\par
+\small Ideal gas mixture and partial pressure
+\vspace{1.0em}
+\[\displaystyle PV=nRT,\qquad P_{\mathrm{tot}}=\sum_i p_i=\sum_i x_iP_{\mathrm{tot}}\]
+\vfill
+{\footnotesize Difficulty: intermediate}\par
+\end{document}

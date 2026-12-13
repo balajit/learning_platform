@@ -91,7 +91,7 @@ class TablePayload(BaseModel):
     native_extract_comparison_only: bool = True
 
     @model_validator(mode="after")
-    def validate_region_components(self) -> "TablePayload":
+    def validate_region_components(self) -> TablePayload:
         lengths = {
             len(value) for value in (
                 self.region_components,
@@ -397,7 +397,7 @@ class DocumentElement(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")
-    def validate_payload_type(self) -> "DocumentElement":
+    def validate_payload_type(self) -> DocumentElement:
         required_payload_types = {
             ElementType.TEXT_SEGMENT,
             ElementType.LINK,
@@ -535,7 +535,7 @@ class FootnoteAssociation(BaseModel):
     rule_version: str = Field(min_length=1)
 
     @model_validator(mode="after")
-    def validate_source_ranges(self) -> "FootnoteAssociation":
+    def validate_source_ranges(self) -> FootnoteAssociation:
         if self.marker_end - self.marker_start != len(self.marker_text):
             raise ValueError("footnote marker range length must equal its exact source text")
         if len(set(self.note_body_source_ids)) != len(self.note_body_source_ids):
@@ -567,7 +567,7 @@ class CanonicalDocument(BaseModel):
     diagnostics: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def validate_element_graph(self) -> "CanonicalDocument":
+    def validate_element_graph(self) -> CanonicalDocument:
         by_id = {element.id: element for element in self.nodes}
         if len(by_id) != len(self.nodes):
             raise ValueError("Canonical element IDs must be unique")

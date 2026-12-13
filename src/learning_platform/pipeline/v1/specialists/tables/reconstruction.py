@@ -7,7 +7,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from learning_platform.models.v1.document import NativeObjectRecord, SourceAddress
+from learning_platform.models.v1.document import NativeObjectRecord
 from learning_platform.pipeline.v1.capture.archive import CaptureArchive
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     SourceObservationIndex,
@@ -15,17 +15,24 @@ from learning_platform.pipeline.v1.inventory.source_observation_index import (
 )
 from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import (
     CapturedTextBlock,
+    CapturedTextSpan,
 )
-from learning_platform.pipeline.v1.specialists.contracts import SpecialistFinding, SpecialistProposal
-from learning_platform.pipeline.v1.specialists.registry import SpecialistDescriptor, SpecialistRegistry
+from learning_platform.pipeline.v1.specialists.contracts import (
+    SpecialistFinding,
+    SpecialistProposal,
+)
+from learning_platform.pipeline.v1.specialists.registry import (
+    SpecialistDescriptor,
+    SpecialistRegistry,
+)
 from learning_platform.pipeline.v1.specialists.tables.contracts import (
     TableCellCompleteness,
     TableCellSlot,
     TableContentAssignment,
     TableEdgeSupport,
+    TableLogicalGroup,
     TablePageResult,
     TableRegionComponent,
-    TableLogicalGroup,
     TableSlotDisposition,
     TableTopologyAlternative,
 )
@@ -39,7 +46,9 @@ def _bounds(value: Any) -> tuple[float, float, float, float] | None:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or len(value) != 4:
         return None
     try:
-        result = tuple(float(item) for item in value)
+        result: tuple[float, float, float, float] = (
+            float(value[0]), float(value[1]), float(value[2]), float(value[3]),
+        )
     except (TypeError, ValueError):
         return None
     if not all(item == item and abs(item) != float("inf") for item in result):
@@ -77,47 +86,52 @@ def _alignment_evidence(
         return (), ()
     x0, y0, x1, y1 = bounds
     tolerance = max(1.0, min(x1 - x0, y1 - y0) * 0.01)
-    spans = [
-        span for block in text_blocks for span in block.spans
-        if span.bounds is not None
-        and bounds[0] <= _center(span.bounds)[0] <= bounds[2]
-        and bounds[1] <= _center(span.bounds)[1] <= bounds[3]
-    ]
+    spans: list[tuple[CapturedTextSpan, tuple[float, float, float, float]]] = []
+    for block in text_blocks:
+        for span in block.spans:
+            span_bounds = span.bounds
+            if span_bounds is None:
+                continue
+            center = _center(span_bounds)
+            if bounds[0] <= center[0] <= bounds[2] and bounds[1] <= center[1] <= bounds[3]:
+                spans.append((span, span_bounds))
     evidence_ids: set[str] = set()
     axes: set[str] = set()
 
-    def clusters(field: int) -> list[list[Any]]:
+    def clusters(
+        field: int,
+    ) -> list[list[tuple[CapturedTextSpan, tuple[float, float, float, float]]]]:
         ordered = sorted(
             spans,
-            key=lambda span: (span.bounds[field], span.source_address.stable_id),
+            key=lambda item: (item[1][field], item[0].source_address.stable_id),
         )
-        groups: list[list[Any]] = []
-        for span in ordered:
-            coordinate = span.bounds[field]
-            if not groups or abs(coordinate - groups[-1][0].bounds[field]) > tolerance:
-                groups.append([span])
+        groups: list[list[tuple[CapturedTextSpan, tuple[float, float, float, float]]]] = []
+        for span, span_bounds in ordered:
+            coordinate = span_bounds[field]
+            if not groups or abs(coordinate - groups[-1][0][1][field]) > tolerance:
+                groups.append([(span, span_bounds)])
             else:
-                groups[-1].append(span)
+                groups[-1].append((span, span_bounds))
         return groups
 
     for field in (0, 2):
         for group in clusters(field):
             row_positions = {
-                round(_center(span.bounds)[1] / tolerance)
-                for span in group
+                round(_center(span_bounds)[1] / tolerance)
+                for _span, span_bounds in group
             }
             if len(group) >= 2 and len(row_positions) >= 2:
                 axes.add("vertical_columns")
-                evidence_ids.update(span.source_address.stable_id for span in group)
+                evidence_ids.update(span.source_address.stable_id for span, _ in group)
     for field in (1, 3):
         for group in clusters(field):
             column_positions = {
-                round(_center(span.bounds)[0] / tolerance)
-                for span in group
+                round(_center(span_bounds)[0] / tolerance)
+                for _span, span_bounds in group
             }
             if len(group) >= 2 and len(column_positions) >= 2:
                 axes.add("horizontal_rows")
-                evidence_ids.update(span.source_address.stable_id for span in group)
+                evidence_ids.update(span.source_address.stable_id for span, _ in group)
     return tuple(sorted(evidence_ids)), tuple(sorted(axes))
 
 
@@ -159,7 +173,7 @@ def _local_rotation(
 
 
 def _line_segments(native_objects: Sequence[NativeObjectRecord]) -> tuple[tuple[str, tuple[float, float], tuple[float, float]], ...]:
-    result = []
+    result: list[tuple[str, tuple[float, float], tuple[float, float]]] = []
     for item in native_objects:
         if item.kind != "drawing":
             continue
@@ -415,6 +429,7 @@ def _content_assignments(
     text_blocks: Sequence[CapturedTextBlock],
     native_objects: Sequence[NativeObjectRecord],
     region_bounds: tuple[float, float, float, float] | None,
+    boundary_source_ids: frozenset[str],
 ) -> tuple[TableContentAssignment, ...]:
     cells = [slot for row in slots for slot in row if slot.state == "geometry" and slot.bounds]
     assignments: list[TableContentAssignment] = []
@@ -602,7 +617,16 @@ class TableReconstructionSpecialist:
                     table_index=table_index, raw_table=raw_table,
                 )
                 assignments = _content_assignments(
-                    candidate_id, slots, inputs.text_blocks, inputs.native_objects, bbox
+                    candidate_id,
+                    slots,
+                    inputs.text_blocks,
+                    inputs.native_objects,
+                    bbox,
+                    frozenset(
+                        source_id
+                        for edge in region.edge_support
+                        for source_id in edge.source_ids
+                    ),
                 )
                 slot_dispositions = tuple(
                     TableSlotDisposition(
@@ -755,7 +779,7 @@ class TableReconstructionSpecialist:
             "completed" if selected and alternatives else
             "not_applicable"
         )
-        findings = (
+        findings: tuple[SpecialistFinding, ...] = (
             SpecialistFinding(
                 code="TABLE_NATIVE_ALTERNATIVES_RETAINED",
                 severity="info",

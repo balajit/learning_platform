@@ -5,7 +5,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from learning_platform.pipeline.v1.inventory.source_observation_index import InventoryReconciliationResult
+from learning_platform.pipeline.v1.inventory.source_observation_index import (
+    InventoryReconciliationResult,
+)
 from learning_platform.pipeline.v1.specialists.contracts import PageSpecialistResult
 
 
@@ -31,7 +33,7 @@ class TableRegionComponent(BaseModel):
     edge_support: tuple[TableEdgeSupport, ...]
 
     @model_validator(mode="after")
-    def validate_edges(self) -> "TableRegionComponent":
+    def validate_edges(self) -> TableRegionComponent:
         expected = {"top", "right", "bottom", "left"}
         if {item.edge for item in self.edge_support} != expected:
             raise ValueError("each table component requires independent support for all four edges")
@@ -52,9 +54,10 @@ class TableCellSlot(BaseModel):
     row_span: int = Field(default=1, ge=1)
     column_span: int = Field(default=1, ge=1)
     source_cell_index: int | None = Field(default=None, ge=0)
+    covered_by_slot_id: str | None = None
 
     @model_validator(mode="after")
-    def validate_slot_geometry(self) -> "TableCellSlot":
+    def validate_slot_geometry(self) -> TableCellSlot:
         if self.state == "geometry" and self.bounds is None:
             raise ValueError("geometry slot requires bounds")
         if self.state in {"missing_none", "covered_by_span"} and self.bounds is not None:
@@ -90,7 +93,7 @@ class TableSlotDisposition(BaseModel):
     reason: str = Field(min_length=1)
 
     @model_validator(mode="after")
-    def validate_target(self) -> "TableSlotDisposition":
+    def validate_target(self) -> TableSlotDisposition:
         if self.disposition == "emitted" and not self.canonical_target_ids:
             raise ValueError("emitted table slots require a canonical cell target")
         if self.disposition != "emitted" and self.canonical_target_ids:
@@ -133,7 +136,7 @@ class TableTopologyAlternative(BaseModel):
     completeness: tuple[TableCellCompleteness, ...] = ()
 
     @model_validator(mode="after")
-    def validate_row_positions(self) -> "TableTopologyAlternative":
+    def validate_row_positions(self) -> TableTopologyAlternative:
         for row_index, row in enumerate(self.rows):
             if any(slot.row_index != row_index for slot in row):
                 raise ValueError("cell row indexes must preserve native row positions")
@@ -150,7 +153,7 @@ class TableLogicalGroup(BaseModel):
     evidence: tuple[str, ...] = ()
 
     @model_validator(mode="after")
-    def validate_candidates(self) -> "TableLogicalGroup":
+    def validate_candidates(self) -> TableLogicalGroup:
         if len(set(self.candidate_ids)) != len(self.candidate_ids):
             raise ValueError("logical table group cannot repeat a component candidate")
         return self
@@ -174,7 +177,7 @@ class TableReconciliationReport(BaseModel):
     findings: tuple[str, ...] = ()
 
     @model_validator(mode="after")
-    def validate_counts(self) -> "TableReconciliationReport":
+    def validate_counts(self) -> TableReconciliationReport:
         if self.represented_source_count + self.unresolved_source_count != self.source_unit_count:
             raise ValueError("table source reconciliation counts do not balance")
         if (
@@ -206,7 +209,7 @@ class TablePageResult(PageSpecialistResult):
     composition_applied: bool = False
 
     @model_validator(mode="after")
-    def validate_page_accounting(self) -> "TablePageResult":
+    def validate_page_accounting(self) -> TablePageResult:
         candidate_ids = {item.candidate_id for item in self.alternatives}
         if len(candidate_ids) != len(self.alternatives):
             raise ValueError("table page result cannot repeat candidate identities")
@@ -238,7 +241,10 @@ class TablePageResult(PageSpecialistResult):
         }
         for item in self.slot_dispositions:
             if item.disposition == "covered_by_span":
-                origin = slot_by_key.get((item.candidate_id, item.covered_by_slot_id))
+                covered_by_slot_id = item.covered_by_slot_id
+                if covered_by_slot_id is None:
+                    raise ValueError("span-covered slots require the origin slot identity")
+                origin = slot_by_key.get((item.candidate_id, covered_by_slot_id))
                 if origin is None or origin.disposition not in {
                     "emitted", "alternative_not_selected",
                 }:

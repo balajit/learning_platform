@@ -57,7 +57,7 @@ def _materialize_table(table: Any) -> dict[str, Any]:
             rows_value = {"status": "failed", "error": f"{type(exc).__name__}: {exc}"}
 
     header_value = _read(table, "header")
-    header = None
+    header: dict[str, Any] | None = None
     if header_value["status"] == "available":
         try:
             native_header = table.header
@@ -111,7 +111,7 @@ def _materialize_table(table: Any) -> dict[str, Any]:
     }
 
 
-TABLE_ATTEMPT_SPECS = (
+TABLE_ATTEMPT_SPECS: tuple[tuple[str, str, dict[str, Any]], ...] = (
     ("baseline_default", "baseline", {}),
     ("lines_layout_enabled", "alternate", {"strategy": "lines", "use_layout": True}),
     ("lines_layout_disabled", "alternate", {"strategy": "lines", "use_layout": False}),

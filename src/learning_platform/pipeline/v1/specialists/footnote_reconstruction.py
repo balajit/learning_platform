@@ -559,7 +559,7 @@ class FootnoteReconstructionSpecialist:
                 and item.source_address.stable_id in paragraph_by_source
                 and paragraph_by_source[item.source_address.stable_id].id == paragraph.id
             ]
-            previous = previous_spans[-1] if previous_spans else None
+            previous_span = previous_spans[-1] if previous_spans else None
             native_superscript = bool(_span_flags(span) & _PYMUPDF_TEXT_FONT_SUPERSCRIPT)
             signals = tuple(
                 signal for signal, enabled in (
@@ -572,8 +572,8 @@ class FootnoteReconstructionSpecialist:
             marker_prefix = span.text[:start].rstrip()
             preceding_character = (
                 marker_prefix[-1] if marker_prefix else (
-                    previous.text.rstrip()[-1]
-                    if previous is not None and previous.text.rstrip() else ""
+                    previous_span.text.rstrip()[-1]
+                    if previous_span is not None and previous_span.text.rstrip() else ""
                 )
             )
             preceding_punctuation = preceding_character in _END_PUNCTUATION

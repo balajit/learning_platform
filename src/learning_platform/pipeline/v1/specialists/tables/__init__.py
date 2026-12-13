@@ -10,22 +10,22 @@ from learning_platform.pipeline.v1.specialists.tables.contracts import (
     TableCellSlot,
     TableContentAssignment,
     TableEdgeSupport,
-    TablePageResult,
     TableLogicalGroup,
-    TableRegionComponent,
+    TablePageResult,
     TableReconciliationReport,
+    TableRegionComponent,
     TableSlotDisposition,
     TableTopologyAlternative,
-)
-from learning_platform.pipeline.v1.specialists.tables.vertical_slice import (
-    TableVerticalSliceInput,
-    TableVerticalSliceResult,
-    run_table_vertical_slice,
 )
 from learning_platform.pipeline.v1.specialists.tables.reconstruction import (
     TableReconstructionInput,
     TableReconstructionSpecialist,
     register_table_reconstruction_specialist,
+)
+from learning_platform.pipeline.v1.specialists.tables.vertical_slice import (
+    TableVerticalSliceInput,
+    TableVerticalSliceResult,
+    run_table_vertical_slice,
 )
 
 __all__ = [

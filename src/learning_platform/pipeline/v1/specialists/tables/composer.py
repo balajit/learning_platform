@@ -202,6 +202,7 @@ def reconcile_table_result(
         item.payload.candidate_id
         for item in working_document.nodes
         if item.type is ElementType.TABLE
+        and isinstance(item.payload, TablePayload)
         and item.page_number == page_result.page_number
         and item.metadata.get("p4_specialist") == "table_reconstruction"
     }
@@ -226,7 +227,10 @@ def reconcile_table_result(
     }
     for slot in page_result.slot_dispositions:
         if slot.disposition == "covered_by_span":
-            origin = slot_by_key.get((slot.candidate_id, slot.covered_by_slot_id))
+            covered_by_slot_id = slot.covered_by_slot_id
+            if covered_by_slot_id is None:
+                raise ValueError("merged-cell slot requires the origin slot identity")
+            origin = slot_by_key.get((slot.candidate_id, covered_by_slot_id))
             if origin is None or origin.disposition not in {
                 "emitted", "alternative_not_selected",
             }:
@@ -759,16 +763,17 @@ class TableComposer:
             x0=bounds.x0, y0=bounds.y0, x1=bounds.x1, y1=bounds.y1,
             coordinate_space=bounds.coordinate_space,
         )
+        metadata: dict[str, Any] = {
+            "p4_specialist": "table_reconstruction",
+            "native_object_kind": native.kind,
+        }
         common = {
             "parent_id": parent_id,
             "page_number": page_number,
             "sequence": sequence,
             "bounds": spatial,
             "source_addresses": [native.source_address],
-            "metadata": {
-                "p4_specialist": "table_reconstruction",
-                "native_object_kind": native.kind,
-            },
+            "metadata": metadata,
         }
         if native.kind == "image_occurrence":
             return DocumentElement(
@@ -844,7 +849,7 @@ class TableComposer:
                     flags=(int(raw_flags) if isinstance(raw_flags, int) else None),
                 ),
                 metadata={
-                    **common["metadata"],
+                    **metadata,
                     "native_annotation_payload": native.payload,
                     "annotation_representation": "typed_source_backed_child",
                 },

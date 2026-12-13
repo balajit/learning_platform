@@ -3,12 +3,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from learning_platform.models.v1.document import CanonicalDocument
+from pydantic import BaseModel
+
+from learning_platform.models.v1.document import CanonicalDocument, SourceAddress
 from learning_platform.pipeline.v1.capture.archive import CaptureArchive
-from learning_platform.pipeline.v1.integrity import ClaimEvidenceIndex
 from learning_platform.pipeline.v1.contracts.claim_contracts import ClaimSet
+from learning_platform.pipeline.v1.integrity import ClaimEvidenceIndex
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     InventoryReconciliationResult,
+    SourceObservationEntry,
     SourceObservationIndex,
     SourceObservationResolver,
     reconcile_source_observation_index,
@@ -17,16 +20,19 @@ from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapper
 from learning_platform.pipeline.v1.mapper.canonical_document_mould import SealedCanonicalDocument
 from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import (
     BaselineMappingReport,
-    CaptureObservationDocument,
     CapturedTextBlock,
     CapturedTextSpan,
+    CaptureObservationDocument,
 )
 from learning_platform.pipeline.v1.specialists.tables.claims import build_table_claims
 from learning_platform.pipeline.v1.specialists.tables.composer import (
     TableComposer,
     TableCompositionInput,
 )
-from learning_platform.pipeline.v1.specialists.tables.contracts import TableLogicalGroup, TablePageResult
+from learning_platform.pipeline.v1.specialists.tables.contracts import (
+    TableLogicalGroup,
+    TablePageResult,
+)
 from learning_platform.pipeline.v1.specialists.tables.reconstruction import (
     TableReconstructionInput,
     TableReconstructionSpecialist,
@@ -98,7 +104,11 @@ def run_table_vertical_slice(
         item.source_reference_id: item for item in inputs.mapping_report.observations
     }
 
-    def verify_source(source_address, model_type, expected):
+    def verify_source(
+        source_address: SourceAddress,
+        model_type: type[BaseModel],
+        expected: BaseModel,
+    ) -> SourceObservationEntry:
         matches = [
             item for item in inputs.source_index.entries
             if item.reference_kind == "source_address"
