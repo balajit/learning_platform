@@ -416,6 +416,11 @@ def _relation_type_metrics(
     for relation in sorted(all_types):
         source_items = [item for item in expected if item.relation == relation]
         result_items = [item for item in validations if item.relation == relation]
+        scorable_source_ids = {
+            item.node_id for item in source_items
+            if item.operands and all(expected_text is not None for _, expected_text in item.operands)
+        }
+        scorable_validations = [item for item in result_items if item.source_node_id in scorable_source_ids]
         expected_tokens = sum(len(operand.expected_tokens) for item in result_items
             for operand in item.operands if operand.expected_text is not None)
         observed_tokens = sum(len(operand.observed_text) for item in result_items
@@ -425,6 +430,12 @@ def _relation_type_metrics(
         observed_count = sum(item.relation == relation for item in geometry.relations)
         unmatched_indices = [index for index, item in enumerate(geometry.relations)
             if index not in used_observed and item.relation == relation]
+        scorable_observed_indices = {
+            item.observed_relation_index for item in scorable_validations
+            if item.observed_relation_index is not None
+        }
+        scorable_observed_count = len(scorable_observed_indices) + len(unmatched_indices)
+        exact_scorable_count = sum(item.status == "exact" for item in scorable_validations)
         unmatched_count = len(unmatched_indices)
         for index in unmatched_indices:
             extra_relation = geometry.relations[index]
@@ -438,13 +449,17 @@ def _relation_type_metrics(
                 if 0 <= glyph_index < len(geometry.glyphs)
             )
         metrics.append(RelationTypeMetrics(relation=relation,
-            expected_relationship_count=len(source_items), observed_relationship_count=observed_count,
-            exact_relationship_count=sum(item.status == "exact" for item in result_items),
+            expected_relationship_count=len(source_items),
+            scorable_expected_relationship_count=len(scorable_source_ids),
+            unscorable_expected_relationship_count=len(source_items) - len(scorable_source_ids),
+            observed_relationship_count=observed_count,
+            scorable_observed_relationship_count=scorable_observed_count,
+            exact_relationship_count=exact_scorable_count,
             unmatched_observed_relationship_count=unmatched_count,
             expected_token_count=expected_tokens, observed_token_count=observed_tokens,
             matched_token_count=matched_tokens,
-            precision=sum(item.status == "exact" for item in result_items) / observed_count if observed_count else None,
-            recall=sum(item.status == "exact" for item in result_items) / len(source_items) if source_items else None,
+            precision=exact_scorable_count / scorable_observed_count if scorable_observed_count else None,
+            recall=exact_scorable_count / len(scorable_source_ids) if scorable_source_ids else None,
             token_precision=matched_tokens / observed_tokens if observed_tokens else None,
             token_recall=matched_tokens / expected_tokens if expected_tokens else None))
     return tuple(metrics)
