@@ -136,7 +136,9 @@ def _valid_indices(indices: tuple[int, ...], geometry: GeometryReconstruction) -
 def _observed_group_text(indices: tuple[int, ...], geometry: GeometryReconstruction) -> str:
     valid = _valid_indices(indices, geometry)
     ordered = sorted(valid, key=lambda index: (
-        geometry.glyphs[index].bbox[0], geometry.glyphs[index].bbox[1], index
+        geometry.glyphs[index].bbox[0] if geometry.glyphs[index].bbox is not None else float("inf"),
+        geometry.glyphs[index].bbox[1] if geometry.glyphs[index].bbox is not None else float("inf"),
+        index,
     ))
     return "".join(geometry.glyphs[index].value for index in ordered)
 
