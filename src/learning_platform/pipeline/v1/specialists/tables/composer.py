@@ -260,6 +260,23 @@ class TableComposer:
             for group in inputs.page_result.logical_groups
             for candidate_id in group.candidate_ids
         }
+        logical_components = {
+            group.logical_table_id: tuple(
+                alternatives[candidate_id].region.bounds
+                for candidate_id in group.candidate_ids
+                if candidate_id in alternatives
+                and alternatives[candidate_id].region.bounds is not None
+            )
+            for group in inputs.page_result.logical_groups
+        }
+        logical_rotations = {
+            group.logical_table_id: tuple(
+                alternatives[candidate_id].region.local_rotation_degrees
+                for candidate_id in group.candidate_ids
+                if candidate_id in alternatives
+            )
+            for group in inputs.page_result.logical_groups
+        }
         builder = CanonicalDocumentBuilder(inputs.working_document)
         output_ids: list[str] = []
         dispositions: dict[str, SourceDisposition] = {}
@@ -302,8 +319,13 @@ class TableComposer:
                 if assignment.source_kind == "text_span" and assignment.status == "assigned"
             ))
             table_id = _id("table", candidate_id)
-            component_bounds = (
-                (alternative.region.bounds,) if alternative.region.bounds is not None else ()
+            logical_table_id = logical_table_ids.get(candidate_id, candidate_id)
+            component_bounds = logical_components.get(
+                logical_table_id,
+                (alternative.region.bounds,) if alternative.region.bounds is not None else (),
+            )
+            component_rotations = logical_rotations.get(
+                logical_table_id, (alternative.region.local_rotation_degrees,)
             )
             row_widths = [len(row) for row in alternative.rows]
             has_irregular_slots = (
@@ -335,9 +357,9 @@ class TableComposer:
                     native_column_count=alternative.column_count,
                     attempt_id=alternative.attempt_id,
                     candidate_id=candidate_id,
-                    logical_table_id=logical_table_ids.get(candidate_id, candidate_id),
+                    logical_table_id=logical_table_id,
                     region_components=component_bounds,
-                    region_component_rotations=(alternative.region.local_rotation_degrees,),
+                    region_component_rotations=component_rotations,
                     coordinate_space=alternative.region.coordinate_space,
                     external_header=external_header,
                     native_header_rows=alternative.header_rows,
@@ -359,7 +381,12 @@ class TableComposer:
                     "native_header": header,
                     "native_header_rows": alternative.header_rows,
                     "native_section_rows": alternative.section_rows,
-                    "logical_table_group": logical_table_ids.get(candidate_id, candidate_id),
+                    "logical_table_group": logical_table_id,
+                    "logical_component_candidate_ids": [
+                        candidate_id
+                        for candidate_id, group_id in logical_table_ids.items()
+                        if group_id == logical_table_id
+                    ] or [candidate_id],
                     "reading_order_status": "source_order_only",
                 },
             )
