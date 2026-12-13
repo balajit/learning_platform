@@ -122,12 +122,14 @@ uv run --locked pytest \\
 
 ## 8. Exit conditions before Luna certification
 
+**New sequencing gate (2026-12-13):** textbook table certification is downstream of Stage 4_M. Detector/topology and non-mathematical table tests may continue, but no textbook table mixed-content certification may be granted until mathematical notation is independently certified in standalone expressions, paragraphs, list items and table cells. The cell-level math gate uses independently adjudicated cell ownership fixtures; it does not require the entire table family to be certified first.
+
 1. Record a passing CI result for the final implementation commit.
 2. Complete cell-level adjudication for every listed real-PDF region; store exact topology, source-to-cell ownership, vector/image/annotation relationships, and unresolved exceptions. Region-level visual adjudication alone is not sufficient.
 3. Add tests for borderless tables, misleading rectangle borders, partial rules, rotated regions, discontiguous components, merged/empty/missing slots, external/multi-level headers, and mixed cell content using the adjudicated source corpus.
-4. Integrate qualified equation/list semantic outputs into cell composition. Complete real-source annotation ownership/appearance qualification for the new typed annotation representation.
+4. Complete Stage 4_M qualification for standalone expressions, paragraphs, list items and table cells; then integrate its qualified notation structures into textbook cell composition. Complete real-source annotation ownership/appearance qualification for the new typed annotation representation.
 5. Decide whether cross-cell source splitting is required. If yes, implement deterministic split lineage and exact source partition tests.
 6. Benchmark the capture attempt policy and archive growth.
 7. Run the P4 acceptance suite and have the independent reviewer verify the source-to-canonical evidence and claim outputs.
 
-**Recommendation:** accept the current work as an implemented, fail-closed P4 table vertical-slice foundation with real-PDF region-level evidence. It is ready for Luna's targeted engineering review, but not yet ready for a VERIFIED certification decision until the remaining cell-ownership, modality and rotation gates are closed.
+**Recommendation:** accept the current work as an implemented, fail-closed P4 table vertical-slice foundation with real-PDF region-level evidence. Keep table topology engineering active, but defer textbook mixed-content certification until Stage 4_M is certified across all four owner contexts. It is ready for Luna's targeted engineering review, but not yet ready for a VERIFIED certification decision until the remaining cell-ownership, modality and rotation gates are closed.

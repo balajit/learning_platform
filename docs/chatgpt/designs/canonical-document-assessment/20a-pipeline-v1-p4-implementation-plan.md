@@ -363,9 +363,51 @@ Each stage below delivers one specialization. A stage is not complete when its d
 - Implementation commits: 3b3ab8ad0d3a117e1d81615dcae934681831eb62, 3592a6f39620e75d3a22c8157adc6fa909a1664a, 443391c2d4d9a9c1ee60e92c16debd9a1810bb84, a960806d6e9b9d5fdeb3d65324970f32d43599e0, fc32c1c8709e2a9715c2f662b11f1740b2c987a9, 06de615c84341875d7334adb69fb152ede0ed2fc, 1ca1fe86c169ac7b89130aa2574c4a2c0082e6e8, and 93461ee0bafa3058e5888d95969f0cd7486ca514, and c2617b43fe0dea8c3ac554476541dd2b7b2faeac, and 231d7729c80b41a127e239c6574f33ba07ea6e2e.
 - Stage-local test commands and outstanding evidence are recorded in 20d — Stage 3 Footnote Reconstruction Qualification.
 
-### Stage 4 — Table specialization
+### Stage 4_M — Mathematical and scientific notation specialization
 
-**Purpose:** First complex structural specialization, dependent on Stage 1 text ownership.
+**Purpose:** Establish a reusable, source-faithful mathematical/scientific notation capability before certifying textbook table content. The capability must work consistently in standalone expressions, paragraph mixed content, list items/worked steps and table cells.
+
+**Prerequisites**
+- Stage 1 TextFlow and Stage 2 list ownership contracts are qualified sufficiently to provide stable paragraph and list-item owners.
+- Stage 3 footnote behavior is qualified sufficiently to prevent raised footnote markers from being misclassified as mathematical scripts.
+- P1 capture and P2 inventory provide exact archived RAWDICT character/span observations, direction/writing mode, font/style/flags, drawings and the available text-trace/paint evidence; no PDF reopening is permitted.
+- P3 claims, alternatives and evidence binding are available.
+- Table cell owner boundaries are available as a stable, independently adjudicated input contract for cell-level math tests. This does not require full Stage 4_T certification.
+
+**Internal dependency order**
+1. Preserve character/glyph observations and derive token ranges from resolved parent spans.
+2. Establish neutral script-position and base-attachment evidence (SD-06).
+3. Establish candidate-agnostic expression geometry relations (SD-07 Phase 1).
+4. Recognize candidate notation regions and bounded compositional parse alternatives (SD-05).
+5. Reconstruct candidate-bound expression structures (SD-07 Phase 2).
+6. Interleave notation with prose inside the existing paragraph/list-item/table-cell owner (SD-08).
+7. Reconstruct display placement, line grouping, alignment and labels (SD-09).
+8. Project into the existing CanonicalDocument B and reconcile exact source atoms, graphic components, relationships and transformation lineage.
+
+**Responsibilities**
+- Keep source glyph identity, lexical token identity, script position, base attachment, notation role, expression structure and semantic interpretation separate.
+- Support a versioned compositional grammar for mathematics, physics-style notation, quantities/units and text-backed chemistry formula/reaction notation.
+- Preserve lexical and parse alternatives, unknown symbols, unsupported constructs, resource-limit outcomes and unresolved ownership.
+- Keep standalone, paragraph, list-item and table-cell ownership boundaries intact; no expression may consume source atoms from another owner.
+- Retain source notation as the authority. LaTeX/MathML are derived projections, not canonical source truth.
+- Do not perform equation solving, symbolic simplification, chemical balancing, dimensional analysis or scientific correctness checking.
+- Image-only equations and unknown glyphs remain source-backed unresolved/unsupported content; OCR/vision is excluded.
+
+**Acceptance**
+- Every source token/graphic atom has one explicit disposition or a documented multi-parent relationship; no silent loss or duplicate ownership.
+- Script position and attachment do not automatically become exponent, subscript, ionic charge, isotope, atom count or footnote semantics.
+- Positive, negative, ambiguous and unsupported cases pass for grammar, script, geometry, inline and display behavior.
+- The same mathematical content is faithfully represented in four owner contexts: standalone, paragraph, list item and table cell.
+- Cell-level math tests use independently established cell boundaries and do not claim full table topology certification.
+- Canonical B preserves exact source mapping, owner hierarchy, alternatives and transformations through serialization/reload.
+- Student-facing rendering is compared with source; unresolved cases retain a faithful source-render fallback.
+- Certification names the exact grammar/profile, notation families, owner contexts, fixture corpus and unsupported limits.
+
+**Table certification dependency:** Stage 4_T may continue detector/topology engineering and non-mathematical tests before Stage 4_M completes. It may not claim textbook table mixed-content certification until Stage 4_M has passed all four owner-context gates, including math inside table cells.
+
+### Stage 4_T — Table specialization and textbook certification
+
+**Purpose:** First complex structural specialization, dependent on Stage 1 text ownership and Stage 4_M mathematical/scientific notation qualification for textbook mixed-content certification.
 
 **Capture prerequisite:** An owner-approved P1 capture-contract extension is required because current V1 capture does not call `Page.find_tables()`. The extension must materialize page-bound TableFinder results while the PyMuPDF page is alive, record exact runtime/configuration/outcome, provide deterministic candidate-observation identity, and preserve candidate bounds/cells/rows/header. P2 must index and reverse-resolve the resulting evidence before this stage starts. This is a blocking prerequisite, not permission to change P1.
 
@@ -449,36 +491,9 @@ Each stage below delivers one specialization. A stage is not complete when its d
 - Multi-panel/shared-caption and unresolved-target cases preserve many-to-many alternatives.
 - Composition, associations and B round-trip without source duplication or loss.
 
-### Stage 8 — Mathematical and scientific notation specialization
+### Historical Stage 8 notation entry — superseded by Stage 4_M
 
-**Purpose:** Reconstruct supported mathematical/scientific structures while retaining exact source tokens, geometry and uncertainty.
-
-**Inputs:** RAWDICT characters/spans, line direction/writing mode, span flags, text-trace and drawing/paint observations where available, and established paragraph/cell/figure ownership.
-
-**Internal dependency order**
-1. Preserve character/glyph observations and derive token ranges from resolved parent spans.
-2. Establish neutral script-position and base-attachment evidence (SD-06), keeping typographic position separate from semantic role.
-3. Establish candidate-agnostic expression geometry relations (SD-07 Phase 1).
-4. Recognize mathematical/scientific candidate regions and notation families (SD-05).
-5. Reconstruct supported expression structures from the neutral evidence (SD-07 Phase 2).
-6. Compose inline notation into the owning prose/cell sequence (SD-08).
-7. Assess display placement, equation line grouping, alignment and labels (SD-09), without claiming cross-page continuation.
-
-**Responsibilities**
-- Keep text token identity, glyph identity, script position, attachment, mathematical role and expression structure distinct.
-- Preserve unsupported symbols and unresolved token ownership.
-- Keep expression geometry bounded by established page/region/paragraph/cell ownership.
-- Do not perform algebraic simplification, symbolic correctness checking or semantic physics validation.
-- Use font-resource extraction only when a material ambiguity requires it.
-
-**Acceptance**
-- Every token/source range has exactly one explicit represented/excluded/unresolved/failed disposition.
-- No token is silently consumed by two structures; multi-parent relationships are explicit where justified.
-- Script position is not automatically an exponent, charge, isotope or footnote role.
-- Fractions, radicals, delimiters, matrices/arrays, operators, vectors, inline expressions and display equations have positive, negative and ambiguous fixtures.
-- Unknown glyphs, clipped/covered marks, unsupported constructs and resource-limit outcomes fail closed.
-- LaTeX/MathML projections are validated as syntax/representation only; no mathematical correctness claim is made.
-- B retains ordered inline prose/math composition and survives serialization/reload.
+The former Stage 8 notation slot is retired. Its responsibilities and acceptance criteria are moved forward into **Stage 4_M** above. The detailed architecture remains in Part 12 and is operationalized by [24 — Stage 4_M mathematical/scientific notation design](24-pipeline-v1-p4-stage-4m-mathematical-scientific-notation-design.md).
 
 ### Stage 9 — Page regions and page-local order specialization
 

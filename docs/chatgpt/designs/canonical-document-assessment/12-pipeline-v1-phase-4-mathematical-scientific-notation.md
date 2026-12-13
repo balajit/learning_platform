@@ -1,6 +1,6 @@
 # 12 — Pipeline V1 Phase 4: Mathematical and Scientific Notation Reconstruction
 
-**Status:** Architecture/design proposal — not implementation authorization  
+**Status:** Phase-level architecture reference; P4 execution is now scheduled as Stage 4_M by the 2026-12-13 sequencing decision. This document remains the detailed phase architecture, while Part 24 is the operational Stage 4_M design.  
 **Branch:** `feat/dev_canonical_model_impl`  
 **Inputs:** SD-05 through SD-09; Pipeline V1 architecture (Part 09); Phase 2 table design (Part 10); Phase 3 figure/graphic design (Part 11)  
 **Scope:** Mathematical and scientific notation recognition, script positioning, expression geometry, inline prose interleaving, and display equation layout, including supported physics and chemistry notation.
@@ -11,6 +11,8 @@
 ---
 
 ## 1. Executive decision
+
+**Execution-order clarification (2026-12-13):** "Phase 4" in this document is the mathematical/scientific capability phase in the broader pipeline architecture. It is not the old P4 table-first implementation slot. Within P4 specialist delivery, mathematical/scientific notation is now **Stage 4_M**, placed after TextFlow, lists and footnotes and before **Stage 4_T** textbook table certification. The stage ordering and table dependency are authoritative in Part 20a and Part 24.
 
 Phase 4 adds an evidence-first mathematical and scientific notation capability to the independent PDF Pipeline V1. It must preserve and reconstruct source-backed notation in mathematics, physics and chemistry while keeping source identity, syntactic structure, layout and scientific interpretation separate.
 
