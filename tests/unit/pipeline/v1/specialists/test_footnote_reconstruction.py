@@ -12,7 +12,6 @@ from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_sour
 from learning_platform.pipeline.v1.capture.archive import load_capture_archive
 from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
 from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
-from learning_platform.pipeline.v1.integrity import build_claim_evidence_index
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     build_source_observation_index,
 )

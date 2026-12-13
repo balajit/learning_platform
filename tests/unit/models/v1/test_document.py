@@ -409,7 +409,7 @@ def test_rejects_footnote_association_with_inexact_marker_source_range() -> None
         marker_source_id="marker-source",
         marker_start=8,
         marker_end=10,
-        marker_text="1",
+        marker_text="x1",
         note_body_element_id=note_body.id,
         note_body_source_ids=("note-source",),
         page_number=1,

@@ -327,13 +327,13 @@ class FootnoteReconstructionSpecialist:
         coverage = [
             item for item in source_index.coverage
             if item.scope_kind == "page" and item.page_number == page_number
-            and item.facet_name in {"text", "rawdict", "text_page"}
+            and item.facet_name == "text"
         ]
         if any(item.status == "unsupported" for item in coverage):
             status, reason = "unsupported", "the capture profile does not support page text evidence"
-        elif any(item.status in {"unavailable", "capture_failed", None} for item in coverage):
+        elif any(item.status in {"unavailable", "capture_failed", "partial", None} for item in coverage):
             status, reason = "unavailable", "page text evidence was not successfully captured"
-        elif coverage and all(item.status in {"checked_absent", "not_applicable"} for item in coverage):
+        elif coverage and all(item.status == "checked_absent" for item in coverage):
             status, reason = "not_applicable", "page text capture completed with no text observations"
         else:
             status, reason = "unavailable", "P2 has no text spans and no conclusive successful-empty outcome"
@@ -372,8 +372,11 @@ class FootnoteReconstructionSpecialist:
             raise ValueError("Stage 3 requires Stage 2 to account for Stage 1 deferred list spans")
         if inputs.list_reconstruction_result is not None:
             list_result = inputs.list_reconstruction_result
-            if list_result.page_result.specialist_id != "list_reconstruction":
-                raise ValueError("Stage 3 list handoff is not a Stage 2 result")
+            if (
+                list_result.page_result.specialist_id != "list_reconstruction"
+                or list_result.page_result.specialist_version != "1.0"
+            ):
+                raise ValueError("Stage 3 requires the Stage 2 list_reconstruction v1.0 handoff")
             if list_result.page_result.page_number != page_number:
                 raise ValueError("Stage 2 and Stage 1 handoffs must identify the same physical page")
             working_document = list_result.working_document
@@ -423,8 +426,18 @@ class FootnoteReconstructionSpecialist:
                     f"{span.source_address.stable_id}"
                 )
         reconciliation = reconcile_source_observation_index(archive, inputs.source_index)
+        if text_flow.page_result.inventory_reconciliation != reconciliation:
+            raise ValueError("Stage 1 inventory reconciliation differs from the current P2 index")
+        if (
+            inputs.list_reconstruction_result is not None
+            and inputs.list_reconstruction_result.page_result.inventory_reconciliation != reconciliation
+        ):
+            raise ValueError("Stage 2 inventory reconciliation differs from the current P2 index")
 
         by_id = {item.id: item for item in working_document.nodes}
+        stage1_nodes = {item.id: item for item in text_flow.working_document.nodes}
+        if any(by_id.get(element_id) != element for element_id, element in stage1_nodes.items()):
+            raise ValueError("Stage 2 changed or removed a Stage 1 canonical element")
         segment_by_source: dict[str, DocumentElement] = {}
         paragraph_by_source: dict[str, DocumentElement] = {}
         for element in working_document.nodes:
@@ -494,6 +507,8 @@ class FootnoteReconstructionSpecialist:
             paragraph = paragraph_by_source.get(source_id)
             if source_id not in represented_ids or segment is None or paragraph is None:
                 continue
+            if getattr(segment.payload, "text", None) != span.text:
+                raise ValueError("Stage 1 text segment differs from its exact P1 source span")
             marker_range = _marker_range(span.text)
             if marker_range is None:
                 continue
@@ -578,6 +593,7 @@ class FootnoteReconstructionSpecialist:
             )
             if any(
                 span.source_address.stable_id not in represented_ids
+                or span.source_address.stable_id not in segment_by_source
                 for span in ordered_spans
             ):
                 continue
