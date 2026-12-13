@@ -611,6 +611,12 @@ def compare_structures(
         ownership_accounting_complete=(accounted == len(geometry.glyphs)
             and tuple(item.glyph_index for item in ownership) == tuple(range(len(geometry.glyphs)))
             and not invalid),
+        end_to_end_glyph_accounting_complete=(
+            geometry.observation_accounting_complete
+            and accounted == len(geometry.glyphs)
+            and tuple(item.glyph_index for item in ownership) == tuple(range(len(geometry.glyphs)))
+            and not invalid
+        ),
         relation_type_metrics=per_type, validation_precision=precision,
         validation_recall=recall, exact_relationship_count=exact_count,
         expected_relationship_count=len(expected), extra_observed_relationship_count=len(extras),
