@@ -590,6 +590,17 @@ class TableComposer:
                 ),
             ),
         })
+        if inputs.mapping_report is not None:
+            reconciliation = reconcile_table_result(
+                baseline=inputs.baseline,
+                mapping_report=inputs.mapping_report,
+                page_result=page_result,
+                working_document=working_document,
+            )
+            page_result = TablePageResult.model_validate({
+                **page_result.model_dump(mode="python"),
+                "reconciliation": reconciliation,
+            })
         return TableCompositionResult(
             page_result=page_result,
             working_document=working_document,
