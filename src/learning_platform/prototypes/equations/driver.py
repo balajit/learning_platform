@@ -106,7 +106,7 @@ def run_prototype(
             "LaTeX source is known construction truth for this synthetic corpus; it is not inferred from the PDF.",
             "SymPy Lark parsing is an experimental symbolic parser and does not cover all LaTeX or domain notation.",
             "pdfLaTeX acceptance establishes TeX compilation, not mathematical correctness or recoverability from PDF.",
-            "PyMuPDF observations are captured without equation reconstruction or semantic attachment decisions.",
+            "PyMuPDF observations are retained; the separate reconstruction report records geometric candidates without claiming semantic attachment correctness.",
             "Generated one-entry-per-page cases retain the source LaTeX beside the observed PDF text and glyph geometry for comparison.",
         ),
     )
