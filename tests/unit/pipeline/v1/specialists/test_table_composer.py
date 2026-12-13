@@ -138,4 +138,6 @@ def test_table_composer_builds_cell_content_and_marks_exact_source_consumed() ->
     assert result.reserved_text_source_ids == (source.stable_id,)
     assert result.working_document.page_element_inventory[0].elements[0].status == "consumed"
     assert result.page_result.source_dispositions[0].disposition == "represented"
+    assert result.page_result.slot_dispositions[0].disposition == "emitted"
+    assert result.page_result.slot_dispositions[0].canonical_target_ids == (str(cell.id),)
     assert baseline.verify()
