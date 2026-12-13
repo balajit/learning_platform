@@ -18,6 +18,12 @@ from learning_platform.prototypes.equations.reconstruction_models import (
 )
 
 
+def _bbox(glyph: GlyphBox) -> tuple[float, float, float, float]:
+    if glyph.bbox is None:
+        raise ValueError("geometric operation requires a positioned glyph")
+    return glyph.bbox
+
+
 def _overlaps_x(glyph: GlyphBox, left: float, right: float) -> bool:
     return glyph.bbox is not None and glyph.bbox[2] >= left and glyph.bbox[0] <= right
 
@@ -85,8 +91,8 @@ class GeometryReconstructor:
                     relation="fraction", anchor_glyph_indices=(),
                     operand_groups=(("numerator", tuple(numerator)),
                                     ("denominator", tuple(denominator))),
-                    bbox=(x0, min(glyphs[i].bbox[1] for i in numerator),
-                          x1, max(glyphs[i].bbox[3] for i in denominator)),
+                    bbox=(x0, min(_bbox(glyphs[i])[1] for i in numerator),
+                          x1, max(_bbox(glyphs[i])[3] for i in denominator)),
                     evidence=(f"drawing-index:{drawing.index}",
                               "numerator-and-denominator-selected-by-bar-relative-position",
                               "operand-groups-restricted-to-rule-horizontal-extent"),
@@ -110,7 +116,7 @@ class GeometryReconstructor:
                 continue
             baseline = median(baseline_values)
             positioned_indices = [i for i in indices if glyphs[i].bbox is not None]
-            ordered = sorted(positioned_indices, key=lambda i: (glyphs[i].bbox[0], glyphs[i].bbox[1]))
+            ordered = sorted(positioned_indices, key=lambda i: (_bbox(glyphs[i])[0], _bbox(glyphs[i])[1]))
             for position, script_index in enumerate(ordered):
                 script = glyphs[script_index]
                 if script.font_size is None or script.font_size >= reference_size * 0.92:
@@ -124,14 +130,14 @@ class GeometryReconstructor:
                 preceding = [
                     i for i in ordered[:position]
                     if glyphs[i].bbox is not None and script.bbox is not None
-                    and glyphs[i].bbox[2] <= script.bbox[0] + reference_size * 0.15
-                    and script.bbox[0] - glyphs[i].bbox[2] <= reference_size * 1.5
+                    and _bbox(glyphs[i])[2] <= _bbox(script)[0] + reference_size * 0.15
+                    and _bbox(script)[0] - _bbox(glyphs[i])[2] <= reference_size * 1.5
                     and glyphs[i].font_size is not None
                     and glyphs[i].font_size >= reference_size * 0.92
                 ]
                 if not preceding:
                     continue
-                base_index = max(preceding, key=lambda i: glyphs[i].bbox[2])
+                base_index = max(preceding, key=lambda i: _bbox(glyphs[i])[2])
                 candidates.append(GeometricRelationCandidate(
                     relation=relation_type, source_glyph_indices=(script_index,),
                     target_glyph_indices=(base_index, script_index),
@@ -143,8 +149,8 @@ class GeometryReconstructor:
                 relations.append(LayoutRelation(
                     relation=relation_type, anchor_glyph_indices=(base_index,),
                     operand_groups=(("base", (base_index,)), ("script", (script_index,))),
-                    bbox=(glyphs[base_index].bbox[0], min(glyphs[base_index].bbox[1], script.bbox[1]),
-                          script.bbox[2], max(glyphs[base_index].bbox[3], script.bbox[3])),
+                    bbox=(_bbox(glyphs[base_index])[0], min(_bbox(glyphs[base_index])[1], _bbox(script)[1]),
+                          _bbox(script)[2], max(_bbox(glyphs[base_index])[3], _bbox(script)[3])),
                     evidence=("smaller-glyph-relative-to-line-scale",
                               "vertical-displacement-from-main-baseline",
                               "nearest-preceding-base-by-horizontal-adjacency"),
@@ -175,9 +181,9 @@ class GeometryReconstructor:
                     relations.append(LayoutRelation(
                         relation="radical", anchor_glyph_indices=(index,),
                         operand_groups=(("radicand", tuple(radicand)),),
-                        bbox=(radical.bbox[0], min(glyphs[i].bbox[1] for i in radicand),
-                              max(glyphs[i].bbox[2] for i in radicand),
-                              max(radical.bbox[3], max(glyphs[i].bbox[3] for i in radicand))),
+                        bbox=(radical.bbox[0], min(_bbox(glyphs[i])[1] for i in radicand),
+                              max(_bbox(glyphs[i])[2] for i in radicand),
+                              max(radical.bbox[3], max(_bbox(glyphs[i])[3] for i in radicand))),
                         evidence=("visible-radical-glyph", "right-adjacent-glyph-region",
                                   "radicand-region-limited-to-same-extraction-line"),
                         confidence=0.4,
@@ -210,11 +216,11 @@ def _nearest_aligned_group(
     def distance(row: list[int]) -> float:
         positioned = [glyphs[i].bbox for i in row if glyphs[i].bbox is not None]
         if above:
-            return bar_y - max(bbox[3] for bbox in positioned)
-        return min(bbox[1] for bbox in positioned) - bar_y
+            return bar_y - max(bbox[3] for bbox in positioned if bbox is not None)
+        return min(bbox[1] for bbox in positioned if bbox is not None) - bar_y
 
     selected = min(rows.values(), key=distance)
-    return sorted(selected, key=lambda i: glyphs[i].bbox[0])
+    return sorted(selected, key=lambda i: _bbox(glyphs[i])[0])
 
 
 def _radical_operand_group(
@@ -222,7 +228,7 @@ def _radical_operand_group(
 ) -> list[int]:
     assert radical.bbox is not None
     positioned = [i for i in candidates if glyphs[i].bbox is not None]
-    ordered = sorted(positioned, key=lambda i: glyphs[i].bbox[0])
+    ordered = sorted(positioned, key=lambda i: _bbox(glyphs[i])[0])
     selected: list[int] = []
     previous_right = radical.bbox[2]
     scale = max(radical.bbox[2] - radical.bbox[0], 1.0)
