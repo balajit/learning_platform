@@ -5,7 +5,8 @@ unhandled syntax are retained as nodes rather than silently discarded.
 """
 from __future__ import annotations
 from dataclasses import dataclass, field
-from learning_platform.prototypes.equations.reconstruction_models import SourceExpressionNode, SourceExpressionTree
+from typing import cast
+from learning_platform.prototypes.equations.reconstruction_models import ExpressionKind, SourceExpressionNode, SourceExpressionTree
 from learning_platform.prototypes.equations.models import EquationCorpusEntry
 
 @dataclass
@@ -156,6 +157,6 @@ class LatexStructureParser:
         return node.value
 
     def _freeze(self, node: _Node, path: str) -> SourceExpressionNode:
-        return SourceExpressionNode(node_id=path, kind=node.kind, value=node.value,
+        return SourceExpressionNode(node_id=path, kind=cast(ExpressionKind, node.kind), value=node.value,
             children=tuple(self._freeze(child, f"{path}.{index}") for index, child in enumerate(node.children)),
             source_start=node.start, source_end=node.end)
