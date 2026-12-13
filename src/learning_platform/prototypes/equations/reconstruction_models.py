@@ -131,6 +131,7 @@ class GeometryReconstruction(PrototypeModel):
     glyphs: tuple[GlyphBox, ...]
     candidates: tuple[GeometricRelationCandidate, ...]
     relations: tuple[LayoutRelation, ...] = ()
+    reader_character_observation_count: int = Field(default=0, ge=0)
     input_character_observation_count: int = Field(default=0, ge=0)
     preserved_character_observation_count: int = Field(default=0, ge=0)
     observation_accounting_complete: bool = False
