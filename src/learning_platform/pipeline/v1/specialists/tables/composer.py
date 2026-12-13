@@ -125,6 +125,7 @@ class TableComposer:
 
         for candidate_id in inputs.page_result.selected_candidate_ids:
             alternative = alternatives[candidate_id]
+            table_output_start = len(output_ids)
             assignments_by_cell: dict[str, list[Any]] = {}
             for assignment in alternative.content_assignments:
                 if assignment.status == "outside_region":
@@ -324,7 +325,25 @@ class TableComposer:
                         if child is not None:
                             builder.add_child(cell_id, child)
                             output_ids.append(str(child.id))
+                            if source_id in dispositions:
+                                raise ValueError(f"duplicate native-object disposition for {source_id}")
+                            dispositions[source_id] = SourceDisposition(
+                                source_id=source_id,
+                                source_kind=native.kind,
+                                disposition="represented",
+                                canonical_target_ids=(str(cell_id), str(child.id)),
+                                reason="source-backed native object is represented inside its accepted table cell",
+                            )
                             child_sequence += 1
+                        elif native.kind == "annotation":
+                            if source_id in dispositions:
+                                raise ValueError(f"duplicate annotation disposition for {source_id}")
+                            dispositions[source_id] = SourceDisposition(
+                                source_id=source_id,
+                                source_kind="annotation",
+                                disposition="unresolved",
+                                reason="annotation remains a native observation; no canonical annotation element type is defined",
+                            )
 
             if candidate_text_ids:
                 transformations.append(TransformationRecord(
@@ -332,12 +351,7 @@ class TableComposer:
                     operation="compose_table_cells_from_native_topology",
                     rule_version="1.0",
                     input_source_ids=candidate_text_ids,
-                    output_element_ids=tuple(
-                        output_id for output_id in output_ids
-                        if output_id == str(table_id) or output_id in {
-                            str(node_id) for node_id in row_ids
-                        }
-                    ),
+                    output_element_ids=tuple(output_ids[table_output_start:]),
                     evidence=(
                         f"native attempt {alternative.attempt_id}",
                         "P2 reverse-resolved RAWDICT source spans",
@@ -352,9 +366,7 @@ class TableComposer:
             raise ValueError("CanonicalDocument A changed during table composition")
         working_document = builder.validate()
         page_result = inputs.page_result.model_copy(update={
-            "status": "partial" if any(
-                item.disposition == "unresolved" for item in dispositions.values()
-            ) else "completed",
+            "status": "partial",
             "source_dispositions": tuple(sorted(dispositions.values(), key=lambda item: item.source_id)),
             "transformations": tuple(transformations),
             "output_element_ids": tuple(output_ids),
