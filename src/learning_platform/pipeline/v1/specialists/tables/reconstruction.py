@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -64,6 +65,43 @@ def _contains(outer: tuple[float, float, float, float], inner: tuple[float, floa
         and inner[2] <= outer[2] + tolerance
         and inner[3] <= outer[3] + tolerance
     )
+
+
+def _local_rotation(
+    bounds: tuple[float, float, float, float] | None,
+    text_blocks: Sequence[CapturedTextBlock],
+) -> float | None:
+    if bounds is None:
+        return None
+    angles: list[float] = []
+    for block in text_blocks:
+        for line in block.line_geometry:
+            if not isinstance(line, Mapping):
+                continue
+            line_bounds = _bounds(line.get("bounds"))
+            direction = line.get("direction")
+            if line_bounds is None or not isinstance(direction, Sequence) or len(direction) != 2:
+                continue
+            center = _center(line_bounds)
+            if not (
+                bounds[0] <= center[0] <= bounds[2]
+                and bounds[1] <= center[1] <= bounds[3]
+            ):
+                continue
+            try:
+                dx, dy = float(direction[0]), float(direction[1])
+            except (TypeError, ValueError):
+                continue
+            if dx == 0 and dy == 0:
+                continue
+            angles.append(math.degrees(math.atan2(dy, dx)))
+    if len(angles) < 2:
+        return None
+    reference = angles[0]
+    if any(abs(((angle - reference + 180) % 360) - 180) > 5 for angle in angles[1:]):
+        return None
+    normalized = ((sum(angles) / len(angles) + 180) % 360) - 180
+    return None if abs(normalized) <= 1 else normalized
 
 
 def _line_segments(native_objects: Sequence[NativeObjectRecord]) -> tuple[tuple[str, tuple[float, float], tuple[float, float]], ...]:
@@ -371,6 +409,7 @@ class TableReconstructionSpecialist:
                     component_id=f"{candidate_id}:component:0",
                     page_number=inputs.page_number,
                     bounds=bbox,
+                    local_rotation_degrees=_local_rotation(bbox, inputs.text_blocks),
                     edge_support=(
                         _edge_support(bbox, line_segments) if bbox is not None else tuple(
                             TableEdgeSupport(
