@@ -1,0 +1,114 @@
+"""Typed intermediate contracts for the P4 table vertical slice."""
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class TableEdgeSupport(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    edge: Literal["top", "right", "bottom", "left"]
+    status: Literal["supported", "native_candidate_only", "unsupported", "unresolved"]
+    source_ids: tuple[str, ...] = ()
+    reason: str = Field(min_length=1)
+
+
+class TableRegionComponent(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    component_id: str = Field(min_length=1)
+    page_number: int = Field(ge=1)
+    bounds: tuple[float, float, float, float] | None = None
+    coordinate_space: str = "mupdf-top-left-y-down-unrotated"
+    local_rotation_degrees: float | None = None
+    edge_support: tuple[TableEdgeSupport, ...]
+
+    @model_validator(mode="after")
+    def validate_edges(self) -> "TableRegionComponent":
+        expected = {"top", "right", "bottom", "left"}
+        if {item.edge for item in self.edge_support} != expected:
+            raise ValueError("each table component requires independent support for all four edges")
+        if self.bounds is not None:
+            x0, y0, x1, y1 = self.bounds
+            if x1 < x0 or y1 < y0:
+                raise ValueError("table component bounds must be ordered")
+        return self
+
+
+class TableCellSlot(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    slot_id: str = Field(min_length=1)
+    row_index: int = Field(ge=0)
+    column_index: int = Field(ge=0)
+    state: Literal["geometry", "empty_geometry", "missing_none"]
+    bounds: tuple[float, float, float, float] | None = None
+    row_span: int = Field(default=1, ge=1)
+    column_span: int = Field(default=1, ge=1)
+    source_cell_index: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def validate_slot_geometry(self) -> "TableCellSlot":
+        if self.state == "geometry" and self.bounds is None:
+            raise ValueError("geometry slot requires bounds")
+        if self.state == "missing_none" and self.bounds is not None:
+            raise ValueError("None slot cannot invent geometry")
+        return self
+
+
+class TableContentAssignment(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    source_id: str = Field(min_length=1)
+    source_kind: str = Field(min_length=1)
+    candidate_id: str = Field(min_length=1)
+    cell_slot_id: str | None = None
+    status: Literal["assigned", "unassigned", "ambiguous", "outside_region", "geometry_unavailable"]
+    evidence: tuple[str, ...] = ()
+
+
+class TableCellCompleteness(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    cell_slot_id: str = Field(min_length=1)
+    modality_status: dict[str, Literal["complete", "partial", "unavailable", "not_applicable"]]
+    unresolved_source_ids: tuple[str, ...] = ()
+    discrepancy_codes: tuple[str, ...] = ()
+
+
+class TableTopologyAlternative(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    candidate_id: str = Field(min_length=1)
+    attempt_id: str = Field(min_length=1)
+    attempt_family: Literal["baseline", "alternate", "derived", "parameter_probe"]
+    table_index: int = Field(ge=0)
+    region: TableRegionComponent
+    row_count: int | None = Field(default=None, ge=0)
+    column_count: int | None = Field(default=None, ge=0)
+    rows: tuple[tuple[TableCellSlot, ...], ...]
+    flattened_cells: tuple[Any, ...] = ()
+    native_extract_projection: Any = None
+    header: dict[str, Any] | None = None
+    placements: dict[str, Any] = Field(default_factory=dict)
+    content_assignments: tuple[TableContentAssignment, ...] = ()
+    completeness: tuple[TableCellCompleteness, ...] = ()
+
+    @model_validator(mode="after")
+    def validate_row_positions(self) -> "TableTopologyAlternative":
+        for row_index, row in enumerate(self.rows):
+            if any(slot.row_index != row_index for slot in row):
+                raise ValueError("cell row indexes must preserve native row positions")
+            if len({slot.column_index for slot in row}) != len(row):
+                raise ValueError("a native row cannot contain duplicate column indexes")
+        return self
+
+
+class TablePageResult(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    specialist_id: str = "table_reconstruction"
+    specialist_version: str = "1.0"
+    page_number: int = Field(ge=1)
+    status: Literal["completed", "partial", "not_applicable", "unavailable", "failed"]
+    attempt_collection_id: str | None = None
+    attempts: tuple[dict[str, Any], ...] = ()
+    alternatives: tuple[TableTopologyAlternative, ...] = ()
+    selected_candidate_ids: tuple[str, ...] = ()
+    reserved_text_source_ids: tuple[str, ...] = ()
+    findings: tuple[str, ...] = ()
