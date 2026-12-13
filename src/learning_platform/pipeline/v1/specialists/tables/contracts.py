@@ -58,6 +58,10 @@ class TableCellSlot(BaseModel):
             raise ValueError("geometry slot requires bounds")
         if self.state in {"missing_none", "covered_by_span"} and self.bounds is not None:
             raise ValueError("missing or span-covered slot cannot invent geometry")
+        if self.state == "covered_by_span" and not self.covered_by_slot_id:
+            raise ValueError("span-covered slots require the merged-cell origin slot")
+        if self.state != "covered_by_span" and self.covered_by_slot_id is not None:
+            raise ValueError("only span-covered slots can reference a merged-cell origin")
         return self
 
 
