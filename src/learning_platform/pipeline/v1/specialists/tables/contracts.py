@@ -144,6 +144,35 @@ class TableLogicalGroup(BaseModel):
         return self
 
 
+class TableReconciliationReport(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    baseline_document_id: str = Field(min_length=1)
+    page_number: int = Field(ge=1)
+    status: Literal["reconciled", "partial", "failed"]
+    source_unit_count: int = Field(ge=0)
+    represented_source_count: int = Field(ge=0)
+    unresolved_source_count: int = Field(ge=0)
+    slot_unit_count: int = Field(ge=0)
+    emitted_slot_count: int = Field(ge=0)
+    missing_slot_count: int = Field(ge=0)
+    covered_slot_count: int = Field(ge=0)
+    alternative_slot_count: int = Field(ge=0)
+    canonical_output_count: int = Field(ge=0)
+    findings: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def validate_counts(self) -> "TableReconciliationReport":
+        if self.represented_source_count + self.unresolved_source_count != self.source_unit_count:
+            raise ValueError("table source reconciliation counts do not balance")
+        if (
+            self.emitted_slot_count + self.missing_slot_count
+            + self.covered_slot_count + self.alternative_slot_count
+            > self.slot_unit_count
+        ):
+            raise ValueError("table slot reconciliation counts exceed declared slot units")
+        return self
+
+
 class TablePageResult(PageSpecialistResult):
     specialist_id: str = "table_reconstruction"
     specialist_version: str = "1.0"
@@ -160,6 +189,7 @@ class TablePageResult(PageSpecialistResult):
     slot_dispositions: tuple[TableSlotDisposition, ...] = ()
     topology_findings: tuple[str, ...] = ()
     inventory_reconciliation: InventoryReconciliationResult | None = None
+    reconciliation: TableReconciliationReport | None = None
     composition_applied: bool = False
 
     @model_validator(mode="after")
