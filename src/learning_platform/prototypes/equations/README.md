@@ -39,7 +39,7 @@ No production CanonicalDocument model, P1/P2/P3 capture contract, pipeline regis
 
 ## Reconstruction iteration
 
-The second iteration adds a source-side LaTeX syntax tree and a PDF-side geometric candidate extractor:
+The second iteration added a source-side LaTeX syntax tree and a PDF-side geometric candidate extractor. The third iteration now builds operand-ownership hypotheses from two-dimensional visual grouping:
 
 - latex_structure.py builds typed nodes for groups, symbols, numbers, operators, commands, fractions, radicals, scripts and environments. Unknown commands are retained.
 - layout_reconstructor.py turns observed glyphs into positioned records and emits candidate fraction bars, scripts and radical signs with their evidence.
@@ -47,3 +47,18 @@ The second iteration adds a source-side LaTeX syntax tree and a PDF-side geometr
 - reconstruction_report.json preserves the source tree, PDF glyphs, candidate relations and comparison per page.
 
 The current comparison is a diagnostic baseline: feature presence is not proof that operands were attached correctly. It identifies which visual structures are observable and where a richer layout graph is needed. Matrix cells, radical operands, fraction numerator/denominator ownership and complete chemical structures remain future work.
+
+
+### Reconstruction iteration 3: visual grouping and operand ownership
+
+The reconstruction pass uses cues that make two-dimensional notation legible to a human reader:
+
+- **Partition and enclosure:** a horizontal fraction rule divides the nearest aligned glyph rows into numerator and denominator groups.
+- **Alignment and relative scale:** a smaller glyph displaced vertically from the main baseline is considered a script candidate.
+- **Adjacency:** the nearest preceding full-size glyph is proposed as the script's base.
+- **Anchoring and region grouping:** a visible radical glyph anchors a right-adjacent radicand region on the same extracted line.
+- **Evidence retention:** every relation records glyph indices, named operand groups, geometric evidence and an experimental confidence value.
+
+The report now differentiates a detected visual feature from a relation with non-empty operand groups. A feature-presence match is not treated as a structural match. Even a relationship match is only a scoped experimental result: the current algorithm does not yet guarantee complete multi-glyph base grouping, nested fraction ownership, radical overbar extent, delimiter enclosure, matrix cell ownership, or exact correspondence to source AST nodes. PDF line segmentation and font metrics can still cause incorrect or missing relations.
+
+The next validation step is to evaluate these operand groups against the paired LaTeX source across the full corpus, including false attachments and missed attachments—not merely count successful candidates.
