@@ -212,6 +212,25 @@ def test_superscript_exponent_with_matching_label_remains_ambiguous(tmp_path) ->
     )
 
 
+def test_rotated_text_line_is_not_associated(tmp_path) -> None:
+    source_path = tmp_path / "rotated-footnote.pdf"
+    document = pymupdf.open()
+    page = document.new_page(width=300, height=400)
+    page.insert_text((40, 100), "A measured result is supported.¹", fontsize=11, rotate=90)
+    page.insert_text((40, 350), "1. This note describes the result.", fontsize=8)
+    document.save(source_path)
+    document.close()
+    context = _prepare(source_path, tmp_path)
+
+    _, _, result = _run_page(context, 1, context[4].document)
+
+    assert result.working_document.footnote_associations == []
+    assert any(
+        finding.code == "FOOTNOTE_NON_LTR_OR_VERTICAL_TEXT_UNRESOLVED"
+        for finding in result.page_result.findings
+    )
+
+
 def test_multiple_same_label_markers_preserve_competing_associations(tmp_path) -> None:
     source_path = tmp_path / "multiple-markers.pdf"
     _write_pdf(source_path, [{

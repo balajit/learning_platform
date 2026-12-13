@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 import statistics
 import unicodedata
@@ -177,6 +178,27 @@ def _source_order(addresses: Sequence[Any]) -> tuple[int, ...]:
 
 def _bounds(span: CapturedTextSpan) -> tuple[float, float, float, float] | None:
     return span.bounds
+
+
+def _is_ltr_horizontal_line(
+    span: CapturedTextSpan,
+    line_geometry: Mapping[tuple[int, int], Mapping[str, Any]],
+) -> bool:
+    position = span.source_address.native_position
+    if len(position) < 2:
+        return False
+    line = line_geometry.get((position[0], position[1]))
+    if line is None or line.get("writing_mode") != 0:
+        return False
+    direction = line.get("direction")
+    if not isinstance(direction, (list, tuple)) or len(direction) != 2:
+        return False
+    dx, dy = direction
+    if any(isinstance(value, bool) or not isinstance(value, (int, float)) for value in direction):
+        return False
+    return math.isclose(float(dx), 1.0, abs_tol=1e-4) and math.isclose(
+        float(dy), 0.0, abs_tol=1e-4
+    )
 
 
 class FootnoteCandidate(BaseModel):
@@ -496,6 +518,17 @@ class FootnoteReconstructionSpecialist:
                 source_ids=tuple(sorted(declared_span_ids)),
             ))
 
+        line_geometry_by_position: dict[tuple[int, int], Mapping[str, Any]] = {}
+        for block in page.text_blocks:
+            block_position = block.source_address.native_position
+            if not block_position:
+                continue
+            for line in block.line_geometry:
+                line_index = line.get("line_index")
+                if isinstance(line_index, int):
+                    line_geometry_by_position[(block_position[0], line_index)] = line
+        non_ltr_or_vertical_source_ids: set[str] = set()
+
         spans_by_line: dict[tuple[int, int], list[CapturedTextSpan]] = defaultdict(list)
         for span in page_spans:
             position = span.source_address.native_position
@@ -510,6 +543,9 @@ class FootnoteReconstructionSpecialist:
             segment = segment_by_source.get(source_id)
             paragraph = paragraph_by_source.get(source_id)
             if source_id not in represented_ids or segment is None or paragraph is None:
+                continue
+            if not _is_ltr_horizontal_line(span, line_geometry_by_position):
+                non_ltr_or_vertical_source_ids.add(source_id)
                 continue
             if getattr(segment.payload, "text", None) != span.text:
                 raise ValueError("Stage 1 text segment differs from its exact P1 source span")
@@ -599,6 +635,14 @@ class FootnoteReconstructionSpecialist:
                     )
                 ):
                     continue
+                if not all(
+                    _is_ltr_horizontal_line(span, line_geometry_by_position)
+                    for span in heading_spans
+                ):
+                    non_ltr_or_vertical_source_ids.update(
+                        span.source_address.stable_id for span in heading_spans
+                    )
+                    continue
                 heading_text = " ".join(_join_source_spans(heading_spans).split())
                 if _NOTE_SECTION.fullmatch(heading_text) is None:
                     continue
@@ -626,6 +670,14 @@ class FootnoteReconstructionSpecialist:
                 if address.stable_id in span_by_id
             ]
             if not paragraph_spans or len(paragraph_spans) != len(paragraph.source_addresses):
+                continue
+            if not all(
+                _is_ltr_horizontal_line(span, line_geometry_by_position)
+                for span in paragraph_spans
+            ):
+                non_ltr_or_vertical_source_ids.update(
+                    span.source_address.stable_id for span in paragraph_spans
+                )
                 continue
             ordered_spans = sorted(
                 paragraph_spans, key=lambda item: item.source_address.native_position
@@ -840,6 +892,16 @@ class FootnoteReconstructionSpecialist:
                 reason=reason,
             ))
 
+        if non_ltr_or_vertical_source_ids:
+            findings.append(SpecialistFinding(
+                code="FOOTNOTE_NON_LTR_OR_VERTICAL_TEXT_UNRESOLVED",
+                severity="info",
+                message=(
+                    "Text with vertical, rotated or right-to-left line progression is retained "
+                    "in Stage 1 source content but excluded from this LTR page-local association rule."
+                ),
+                source_ids=tuple(sorted(non_ltr_or_vertical_source_ids)),
+            ))
         if ambiguous_marker_ids or ambiguous_body_ids:
             findings.append(SpecialistFinding(
                 code="FOOTNOTE_LOCAL_ASSOCIATION_AMBIGUOUS",
