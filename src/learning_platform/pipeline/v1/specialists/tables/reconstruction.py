@@ -16,6 +16,7 @@ from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import (
     CapturedTextBlock,
 )
 from learning_platform.pipeline.v1.specialists.contracts import SpecialistProposal
+from learning_platform.pipeline.v1.specialists.registry import SpecialistDescriptor, SpecialistRegistry
 from learning_platform.pipeline.v1.specialists.tables.contracts import (
     TableCellCompleteness,
     TableCellSlot,
@@ -78,7 +79,6 @@ def _line_segments(native_objects: Sequence[NativeObjectRecord]) -> tuple[tuple[
                 continue
             if drawing_item[0] != "l" or len(drawing_item) < 3:
                 continue
-            start = _bounds((*drawing_item[1], *drawing_item[1])) if False else None
             try:
                 p0 = (float(drawing_item[1][0]), float(drawing_item[1][1]))
                 p1 = (float(drawing_item[2][0]), float(drawing_item[2][1]))
@@ -404,3 +404,19 @@ class TableReconstructionSpecialist:
             reserved_text_source_ids=tuple(sorted(reserved)),
             findings=findings,
         )
+
+
+def register_table_reconstruction_specialist(
+    registry: SpecialistRegistry,
+) -> TableReconstructionSpecialist:
+    """Register the table specialist as an overlapping page-family capability."""
+    specialist = TableReconstructionSpecialist()
+    registry.register(SpecialistDescriptor(
+        specialist_id=specialist.specialist_id,
+        probe=specialist.probe,
+        execute=specialist.run,
+        version=specialist.version,
+        source_element_types=("text_span", "drawing", "image_occurrence", "link", "annotation", "widget"),
+        facet_names=("tables",),
+    ))
+    return specialist
