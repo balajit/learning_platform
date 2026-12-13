@@ -89,6 +89,21 @@ class TablePayload(BaseModel):
     native_section_rows: dict[str, Any] = Field(default_factory=dict)
     native_extract_comparison_only: bool = True
 
+    @model_validator(mode="after")
+    def validate_region_components(self) -> "TablePayload":
+        lengths = {
+            len(value) for value in (
+                self.region_components,
+                self.region_component_ids,
+                self.region_component_rotations,
+            ) if value
+        }
+        if len(lengths) > 1:
+            raise ValueError("table component IDs, geometry and rotations must align")
+        if self.region_components and not self.region_component_ids:
+            raise ValueError("table component geometry requires stable component IDs")
+        return self
+
 
 class TableRowPayload(BaseModel):
     type: Literal["table_row"] = "table_row"
