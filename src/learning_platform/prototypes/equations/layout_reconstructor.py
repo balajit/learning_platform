@@ -243,10 +243,10 @@ def _radical_operand_group(
     scale = max(radical.bbox[2] - radical.bbox[0], 1.0)
     for index in ordered:
         glyph = glyphs[index]
-        if selected and glyph.bbox[0] - previous_right > scale * 1.8:
+        if selected and _bbox(glyph)[0] - previous_right > scale * 1.8:
             break
         if glyph.value in {"+", "−", "-", "=", ","} and selected:
             break
         selected.append(index)
-        previous_right = glyph.bbox[2]
+        previous_right = _bbox(glyph)[2]
     return selected
