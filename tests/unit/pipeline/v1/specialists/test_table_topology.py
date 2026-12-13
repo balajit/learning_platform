@@ -57,6 +57,8 @@ def test_native_row_slots_preserve_missing_empty_and_merged_positions() -> None:
     assert [slot.state for slot in rows[1]] == [
         "covered_by_span", "covered_by_span", "geometry",
     ]
+    assert rows[1][0].covered_by_slot_id == rows[0][0].slot_id
+    assert rows[1][1].covered_by_slot_id == rows[0][0].slot_id
     assert rows[0][2].source_cell_index == 2
     assert rows[1][2].source_cell_index == 5
 
