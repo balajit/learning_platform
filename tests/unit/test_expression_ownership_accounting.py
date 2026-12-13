@@ -216,3 +216,19 @@ def test_unscorable_source_operand_does_not_create_false_assignment_or_relation_
     assert metrics.precision is None
     assert metrics.recall is None
     assert result.incorrectly_assigned_glyph_indices == ()
+
+
+    broken_geometry = geometry.model_copy(update={
+        "relations": (
+            LayoutRelation(
+                relation="fraction",
+                anchor_glyph_indices=(),
+                operand_groups=(("numerator", (0,)), ("denominator", (2,))),
+                evidence=("outer-region-missing-child-glyph",),
+                confidence=0.5,
+            ),
+            geometry.relations[1],
+        )
+    })
+    broken_result = compare_structures("nested-fractions-broken", source, broken_geometry)
+    assert broken_result.missing_containment_edges == ("fraction:outer->fraction:inner",)
