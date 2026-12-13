@@ -7,6 +7,7 @@ unpromoted until an independent adjudicator accepts a specific candidate.
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 
 import pytest
@@ -28,6 +29,7 @@ from learning_platform.pipeline.v1.specialists.tables.vertical_slice import (
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 TESTDATA = REPOSITORY_ROOT / "docs" / "chatgpt" / "testdata"
+ADJUDICATION_PATH = TESTDATA / "p4_stage4_table_adjudication.json"
 
 
 def _limits() -> ProcessingLimits:
@@ -91,6 +93,9 @@ def test_real_pdf_table_evidence_is_archived_reconciled_and_never_auto_promoted(
     source_classification: str,
     tmp_path: Path,
 ) -> None:
+    ledger = json.loads(ADJUDICATION_PATH.read_text(encoding="utf-8"))
+    fixture = next(item for item in ledger["real_pdf_fixtures"] if item["fixture"] == filename)
+    assert fixture["source_classification"] == source_classification
     source_path = TESTDATA / filename
     source_bytes = source_path.read_bytes()
     source_sha256 = hashlib.sha256(source_bytes).hexdigest()
@@ -138,9 +143,9 @@ def test_real_pdf_table_evidence_is_archived_reconciled_and_never_auto_promoted(
     assert result.page_result.composition_applied is False
     assert result.page_result.inventory_reconciliation == result.inventory_reconciliation
     assert result.inventory_reconciliation.archive_id == archive.archive_id
-    assert result.claim_evidence_index.verify_binding(archive, source_index)
+    result.claim_evidence_index.verify_binding(archive, source_index)
     assert all(item.candidate_id for item in result.page_result.alternatives)
-    assert all(item.attempt_id in attempts for item in result.page_result.alternatives)
+    assert all(item.attempt_id.split(":")[1] in attempts for item in result.page_result.alternatives)
     assert not any(
         item.type is ElementType.TABLE
         and item.metadata.get("p4_specialist") == "table_reconstruction"

@@ -1,6 +1,11 @@
 {
-  "schema_version": "1.0",
-  "purpose": "P4 table-family adjudication ledger. Native detector output is never treated as golden source truth.",
+  "schema_version": "1.1",
+  "purpose": "P4 Stage 4 real-PDF source adjudication ledger. Native detector output is evidence, never golden source truth.",
+  "evidence_method": {
+    "page_renders": "Original PDFs rendered by the committed PyMuPDF exploration artifacts under artifacts/pymupdf-document-exploration-v1/.",
+    "corroboration": "docs/chatgpt/testdata/source_descriptions.en.md and the independent focused table exploration JSON under artifacts/pymupdf-table-exploration-v4/.",
+    "limitation": "This pass adjudicates visible region inventory and selected topology facts. It does not yet certify every cell's source ownership or all mixed-content child relationships."
+  },
   "synthetic_fixtures": [
     {
       "fixture_id": "p4_synthetic_ruled_table_2x2_v1",
@@ -11,55 +16,213 @@
         "row_count": 2,
         "column_count": 2,
         "cells": [
-          ["Quantity", "Value"],
-          ["Mass", "12 kg"]
+          [
+            "Quantity",
+            "Value"
+          ],
+          [
+            "Mass",
+            "12 kg"
+          ]
         ]
       },
       "adjudication": "encoded_by_fixture_generator",
       "qualification": "Synthetic structural oracle only; does not qualify real-document precision or recall."
     }
   ],
-  "real_pdf_positive_candidates": [
+  "real_pdf_fixtures": [
     {
       "fixture": "a2_p09.pdf",
-      "regions": ["Tables M-P"],
-      "status": "pending_visual_adjudication",
-      "known_content": ["formula cells", "circuit symbols", "resistivity data"]
+      "source_classification": "four_distinct_reference_tables",
+      "render_artifact": "artifacts/pymupdf-document-exploration-v1/a2_p09.pages/page-0001.png",
+      "source_inventory_status": "visually_adjudicated",
+      "source_regions": [
+        {
+          "label": "Table M",
+          "expected_topology": "3 rows × 3 columns",
+          "content_kinds": [
+            "text",
+            "formulas"
+          ],
+          "topology_status": "visually_adjudicated"
+        },
+        {
+          "label": "Table N",
+          "expected_topology": "14 rows × 3 columns",
+          "content_kinds": [
+            "text",
+            "color-code values"
+          ],
+          "topology_status": "native_topology_conflict"
+        },
+        {
+          "label": "Table O",
+          "expected_topology": "four logical columns; row grouping requires exact transcription",
+          "content_kinds": [
+            "text",
+            "vector circuit symbols"
+          ],
+          "topology_status": "partial"
+        },
+        {
+          "label": "Table P",
+          "expected_topology": "4 rows × 3 columns",
+          "content_kinds": [
+            "text",
+            "resistivity data"
+          ],
+          "topology_status": "visually_adjudicated"
+        }
+      ],
+      "native_attempt_findings": [
+        "baseline_default returns Tables O and P but misses Tables M and N",
+        "lines_layout_disabled returns four candidates, but Table N is only 4 × 3",
+        "lines_layout_disabled_refined returns Table N as 14 × 6, which over-segments its three logical columns"
+      ],
+      "candidate_disposition": "no_candidate_auto_accepted",
+      "remaining_work": [
+        "Resolve Table N's 14 × 3 topology from independent boundary and cell evidence",
+        "Transcribe Table O cell rows and symbol ownership",
+        "Assert exact source-span and vector-path ownership for every accepted cell"
+      ]
     },
     {
       "fixture": "a2_p19.pdf",
-      "regions": ["Tables JJ-LL"],
-      "status": "pending_visual_adjudication"
+      "source_classification": "three_distinct_tables_with_overmerged_native_candidate",
+      "render_artifact": "artifacts/pymupdf-document-exploration-v1/a2_p19.pages/page-0001.png",
+      "source_inventory_status": "visually_adjudicated_regions_only",
+      "source_regions": [
+        {
+          "label": "Table JJ",
+          "expected_topology": "pending cell-level transcription"
+        },
+        {
+          "label": "Table KK",
+          "expected_topology": "pending cell-level transcription"
+        },
+        {
+          "label": "Table LL",
+          "expected_topology": "pending cell-level transcription"
+        }
+      ],
+      "native_attempt_findings": [
+        "baseline_default and lines_layout_enabled return one 51 × 13 candidate spanning visually separate table regions",
+        "lines_layout_disabled and layout_line_union return one candidate for only the lower-right region"
+      ],
+      "candidate_disposition": "over_merged_and_partial_candidates_unresolved",
+      "remaining_work": [
+        "Split the over-merged candidate only when independent boundary evidence supports all resulting regions",
+        "Establish exact cell topology and source ownership for Tables JJ, KK and LL"
+      ]
     },
     {
       "fixture": "t_quantities.pdf",
-      "regions": ["Table C"],
-      "status": "pending_visual_adjudication",
-      "known_content": ["shared units", "irregular cell relationships"]
+      "source_classification": "five_column_reference_table",
+      "render_artifact": "artifacts/pymupdf-document-exploration-v1/t_quantities.pages/page-0001.png",
+      "source_inventory_status": "visually_adjudicated_region_and_column_count",
+      "source_regions": [
+        {
+          "label": "Table C",
+          "expected_topology": "five logical columns with shared-unit and merged-cell relationships",
+          "topology_status": "partial"
+        }
+      ],
+      "native_attempt_findings": [
+        "baseline_default returns one 39 × 8 candidate",
+        "The visual source has five logical columns; the native eight-column matrix is not canonical topology"
+      ],
+      "candidate_disposition": "native_candidate_unresolved_pending_span_and_boundary_reconciliation",
+      "remaining_work": [
+        "Reconcile native placements and independent boundaries into five logical columns",
+        "Adjudicate row-level merged/shared-unit relationships",
+        "Verify exact text ownership and empty-slot dispositions"
+      ]
     },
     {
       "fixture": "t_periodic.pdf",
-      "regions": ["Figure CC main grid", "detached series"],
-      "status": "pending_visual_adjudication",
-      "known_content": ["discontiguous components", "multi-level headers", "locally rotated content"]
-    }
-  ],
-  "negative_controls": [
+      "source_classification": "rotated_discontiguous_periodic_chart",
+      "render_artifact": "artifacts/pymupdf-document-exploration-v1/t_periodic.pages/page-0001.png",
+      "source_inventory_status": "visually_adjudicated_component_inventory",
+      "source_regions": [
+        {
+          "label": "Main periodic grid",
+          "expected_topology": "18 groups × 7 periods in the source chart frame",
+          "topology_status": "native_axis_orientation_conflict"
+        },
+        {
+          "label": "Lanthanide series",
+          "expected_topology": "detached 14-element series",
+          "topology_status": "partial"
+        },
+        {
+          "label": "Actinide series",
+          "expected_topology": "detached 14-element series",
+          "topology_status": "partial"
+        }
+      ],
+      "native_attempt_findings": [
+        "baseline_default returns an 18 × 7 main-grid candidate",
+        "lines_layout_disabled additionally returns a 14 × 2 detached-series candidate",
+        "Refined attempts alter the matrix dimensions and must not be treated as source truth"
+      ],
+      "candidate_disposition": "table_figure_boundary_and_component_local_orientation_unresolved",
+      "remaining_work": [
+        "Establish local coordinate frame and transform boundary evidence without mutating page-space geometry",
+        "Separate the two detached series and prove logical group membership",
+        "Decide whether the canonical output is a table, a structured chart, or a figure-owned grid"
+      ]
+    },
     {
       "fixture": "e_equations.pdf",
-      "status": "pending_visual_adjudication",
-      "purpose": "Prevent equation layouts and aligned formula blocks from being promoted as tables."
+      "source_classification": "ambiguous_two_column_worksheet_panel",
+      "render_artifact": "artifacts/pymupdf-document-exploration-v1/e_equations.pages/page-0001.png",
+      "source_inventory_status": "visually_adjudicated_as_ambiguous",
+      "source_regions": [
+        {
+          "label": "Big Ideas / Details panel",
+          "expected_topology": "two-column framed worksheet layout; one-body-row table interpretation remains possible",
+          "topology_status": "unresolved"
+        }
+      ],
+      "native_attempt_findings": [
+        "baseline_default returns no candidate",
+        "lines_layout_disabled returns one 1 × 2 candidate covering the framed panel"
+      ],
+      "candidate_disposition": "ambiguous_not_promoted",
+      "remaining_work": [
+        "Independent semantic adjudication of table versus worksheet layout",
+        "Keep equation/formula content source-backed and avoid promoting aligned formula blocks by geometry alone"
+      ]
     },
     {
       "fixture": "bigler_p314.pdf",
-      "status": "pending_visual_adjudication",
-      "purpose": "Prevent framed non-table panels from being promoted as tables."
+      "source_classification": "framed_non_table_panel",
+      "render_artifact": "artifacts/pymupdf-document-exploration-v1/bigler_p314.pages/page-0001.png",
+      "source_inventory_status": "visually_adjudicated_negative",
+      "source_regions": [],
+      "native_attempt_findings": [
+        "baseline_default returns no candidate",
+        "lines_layout_disabled returns one 1 × 2 candidate spanning a framed instructional panel"
+      ],
+      "candidate_disposition": "false_positive_candidate_rejected_by_source_review",
+      "remaining_work": [
+        "Retain this as a regression guard against accepting a frame or two-column panel as a table"
+      ]
     },
     {
       "fixture": "chem_p12.pdf",
-      "status": "pending_visual_adjudication",
-      "purpose": "Negative/control page for numbered assessment content."
+      "source_classification": "assessment_page_no_table",
+      "render_artifact": "artifacts/pymupdf-document-exploration-v1/chem_p12.pages/page-0001.png",
+      "source_inventory_status": "visually_adjudicated_negative",
+      "source_regions": [],
+      "native_attempt_findings": [
+        "All six focused exploration strategies return zero table candidates"
+      ],
+      "candidate_disposition": "no_table_region_observed",
+      "remaining_work": [
+        "Retain this as a negative control; zero candidates are not a document-wide proof of absence"
+      ]
     }
   ],
-  "certification_rule": "Do not mark the table family VERIFIED until every positive region and negative control has independent visual adjudication, source-to-cell expectations, and passing end-to-end evidence."
+  "certification_rule": "Do not mark the table family VERIFIED until every positive region and negative control has independent visual adjudication, exact cell topology/source ownership expectations, and passing end-to-end evidence. Ambiguous regions remain unresolved rather than being guessed."
 }
