@@ -436,7 +436,7 @@ def _relation_type_metrics(
             unmatched_observed_relationship_count=unmatched_count,
             expected_token_count=expected_tokens, observed_token_count=observed_tokens,
             matched_token_count=matched_tokens,
-            precision=matched_tokens / observed_tokens if observed_tokens else (1.0 if not expected_tokens else 0.0),
+            precision=matched_tokens / observed_tokens if observed_tokens else None,
             recall=matched_tokens / expected_tokens if expected_tokens else None))
     return tuple(metrics)
 
