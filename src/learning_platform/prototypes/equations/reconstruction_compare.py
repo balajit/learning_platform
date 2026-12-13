@@ -612,6 +612,7 @@ def compare_structures(
             "Nested parent/child relation overlap is permitted only when supported by source-AST ancestry; observed containment uses strict glyph-set inclusion.",
             "Unassigned means not referenced by a supported reconstructed operand or anchor, not that the glyph is absent from the PDF observation stream.",
             "Incorrect assignment is measured against the limited source visible-character projection; unsupported operands remain unscorable.",
-            "Per-relation precision/recall are character-multiset metrics and do not establish semantic equivalence or universal source-to-glyph alignment.",
+            "Per-relation precision/recall count only exact relationships; token_precision/token_recall are character-multiset metrics over the supported source projection.",
+            "Strict per-relation metrics are undefined when any expected relationship of that type is unscorable.",
             "Unmapped commands, environments, image-only content and unsupported notation remain unscorable rather than being guessed.",
         ))
