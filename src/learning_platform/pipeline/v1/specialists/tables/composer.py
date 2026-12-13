@@ -225,7 +225,7 @@ class TableComposer:
                 output_ids.append(str(row_id))
 
                 for slot in slots:
-                    if slot.state == "missing_none":
+                    if slot.state in {"missing_none", "covered_by_span"}:
                         continue
                     cell_id = _id("cell", candidate_id, slot.slot_id)
                     row_span, column_span = placements.get(
