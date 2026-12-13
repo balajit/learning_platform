@@ -418,13 +418,22 @@ class TableComposer:
                     cell_id = _id("cell", candidate_id, slot.slot_id)
                     row_span, column_span = slot.row_span, slot.column_span
                     cell_assignments = assignments_by_cell.get(slot.slot_id, [])
+                    ordered_assignments = sorted(
+                        cell_assignments,
+                        key=lambda item: (
+                            text_by_id[item.source_id].source_address.native_position
+                            if item.source_id in text_by_id else
+                            native_by_id[item.source_id].source_address.native_position
+                            if item.source_id in native_by_id else (10**9,)
+                        ),
+                    )
                     cell_source_addresses: list[SourceAddress] = []
-                    for assignment in cell_assignments:
+                    for assignment in ordered_assignments:
                         source = text_by_id.get(assignment.source_id)
+                        native = native_by_id.get(assignment.source_id)
                         if source is not None:
                             cell_source_addresses.append(source.source_address)
-                        native = native_by_id.get(assignment.source_id)
-                        if native is not None:
+                        elif native is not None:
                             cell_source_addresses.append(native.source_address)
 
                     cell_element = DocumentElement(
@@ -459,13 +468,6 @@ class TableComposer:
                     output_ids.append(str(cell_id))
                     selected_slot_targets[slot.slot_id] = str(cell_id)
 
-                    ordered_assignments = sorted(
-                        cell_assignments,
-                        key=lambda item: (
-                            text_by_id[item.source_id].source_address.native_position
-                            if item.source_id in text_by_id else (10**9,)
-                        ),
-                    )
                     child_sequence = 0
                     for assignment in ordered_assignments:
                         source_id = assignment.source_id
