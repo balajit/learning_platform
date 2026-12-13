@@ -506,6 +506,37 @@ class TableReconstructionSpecialist:
                     )
                     for row in slots for slot in row
                 )
+                extract_projection = _available(raw_table.get("extract"))
+                text_spans_by_id = {
+                    span.source_address.stable_id: span
+                    for block in inputs.text_blocks for span in block.spans
+                }
+
+                def extract_discrepancies(slot: TableCellSlot) -> tuple[str, ...]:
+                    if not isinstance(extract_projection, list):
+                        return ("native_extract_unavailable",)
+                    if slot.row_index >= len(extract_projection):
+                        return ("native_extract_row_missing",)
+                    extracted_row = extract_projection[slot.row_index]
+                    if not isinstance(extracted_row, list) or slot.column_index >= len(extracted_row):
+                        return ("native_extract_column_missing",)
+                    native_value = extracted_row[slot.column_index]
+                    assigned_spans = sorted(
+                        (
+                            text_spans_by_id[item.source_id]
+                            for item in assignments
+                            if item.cell_slot_id == slot.slot_id
+                            and item.source_kind == "text_span"
+                            and item.status == "assigned"
+                            and item.source_id in text_spans_by_id
+                        ),
+                        key=lambda span: span.source_address.native_position,
+                    )
+                    source_value = "".join(span.text for span in assigned_spans)
+                    if native_value == source_value:
+                        return ("native_extract_matches_source_spans",)
+                    return ("native_extract_differs_from_source_spans",)
+
                 completeness = tuple(
                     TableCellCompleteness(
                         cell_slot_id=slot.slot_id,
@@ -545,7 +576,10 @@ class TableReconstructionSpecialist:
                             )
                             and item.status in {"ambiguous", "unassigned", "geometry_unavailable"}
                         )),
-                        discrepancy_codes=("native_extract_is_comparison_only",),
+                        discrepancy_codes=(
+                            "native_extract_is_comparison_only",
+                            *extract_discrepancies(slot),
+                        ),
                     )
                     for row in slots for slot in row if slot.state not in {"missing_none", "covered_by_span"}
                 )
