@@ -140,7 +140,7 @@ def capture_table_attempts(page: Any, *, pymupdf_version: str, mupdf_version: st
         }),
     )
     records: list[dict[str, Any]] = []
-    for attempt_index, (name, family, kwargs) in enumerate(attempts):
+    for name, family, kwargs in attempts:
         record: dict[str, Any] = {
             "attempt_id": f"pymupdf-table:{name}:v1",
             "name": name,
