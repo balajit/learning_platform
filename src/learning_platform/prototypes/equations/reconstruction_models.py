@@ -172,6 +172,7 @@ class ReconstructionComparison(PrototypeModel):
     glyph_count: int = Field(default=0, ge=0)
     accounted_glyph_count: int = Field(default=0, ge=0)
     ownership_accounting_complete: bool = False
+    end_to_end_glyph_accounting_complete: bool = False
     relation_type_metrics: tuple[RelationTypeMetrics, ...] = ()
     validation_precision: float | None = Field(default=None, ge=0, le=1)
     validation_recall: float | None = Field(default=None, ge=0, le=1)
