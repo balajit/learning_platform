@@ -848,10 +848,10 @@ def test_table_attempts_survive_archive_reload_and_p2_index(tmp_path) -> None:
     envelope = loaded.evidence.page_observations[0]
     table_evidence = envelope["tables"]
     assert table_evidence["schema_version"] == "1"
-    assert table_evidence["attempt_count"] == 6
-    assert len(table_evidence["attempts"]) == 6
+    assert table_evidence["attempt_count"] == 10
+    assert len(table_evidence["attempts"]) == 10
     assert table_evidence["attempts"][0]["family"] == "baseline"
-    assert table_evidence["attempts"][0]["kwargs"] == {}
+    assert table_evidence["attempts"][0]["requested_kwargs"] == {}
     assert all(
         item["pymupdf_version"] and item["mupdf_version"]
         for item in table_evidence["attempts"]
