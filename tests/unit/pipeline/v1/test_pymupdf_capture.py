@@ -861,7 +861,7 @@ def test_table_attempts_survive_archive_reload_and_p2_index(tmp_path) -> None:
         item["facet"]: item["status"] for item in envelope["facets"]
     }
     assert facet_status["tables"] == table_evidence["status"]
-    assert loaded.manifest.capture_profile.profile_version == "3"
+    assert loaded.manifest.profile.profile_version == "3"
 
     index = build_source_observation_index(loaded)
     table_entries = [
