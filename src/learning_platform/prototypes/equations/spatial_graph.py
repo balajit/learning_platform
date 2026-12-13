@@ -337,6 +337,10 @@ def _component_roles(relation: LayoutRelation) -> dict[int, str]:
             roles[index] = role
     for index in relation.anchor_glyph_indices:
         if index in roles:
+            # Script relations list their base both as anchor and as the
+            # explicit "base" operand. That is one component, not a conflict.
+            if roles[index] == "base":
+                continue
             return {}
         roles[index] = "anchor"
     return roles

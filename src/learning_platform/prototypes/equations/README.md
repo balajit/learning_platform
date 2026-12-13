@@ -78,3 +78,22 @@ Important scope limits:
 - The current geometry grouping still has known limitations for multi-character scripts, compound bases, nested fractions, radical extent, delimiters and matrix cells.
 
 The next evaluation should run the full 68-entry generated corpus, inspect per-entry false attachments and misses, and report micro and per-relation metrics. Do not tune the layout rules against the same examples used to report final accuracy; reserve held-out expressions for validation.
+
+
+## Hybrid page-map and symbol-layout graph prototype
+
+The geometry pass now emits a page-wide spatial map alongside the existing relation hypotheses:
+
+- source-addressable glyph, drawing and image observation nodes in one page coordinate system;
+- page, provider-block, provider-line and connected-component region hypotheses that may overlap;
+- LOS edges and blocked/non-LOS horizontal candidates with intervening glyph evidence;
+- cross-line above/below candidates and structural edges tied to existing operand hypotheses;
+- a deterministic global resolver that enforces component ownership, permits strict nested containment, and selects a unique maximum compatible parse only when one exists;
+- tied parses remain explicit alternatives; incomplete or over-limit candidates are unresolved rather than guessed;
+- selected relations are projected into an internal Symbol Layout Tree (SLT).
+
+The spatial map is an evidence index, not a semantic partition. LOS is not proof of attachment, and provider block/line groups are hypotheses rather than hard ownership boundaries. This is an experimental baseline; it does not yet replace the production math reconstruction path or implement a learned MathSeer parser.
+
+The generated corpus run includes the spatial map and graph-resolution records in each geometry case in reconstruction_report.json. Run the focused graph tests with:
+
+    uv run pytest tests/unit/test_equation_spatial_graph.py tests/unit/test_equation_prototype.py

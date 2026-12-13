@@ -44,6 +44,21 @@ def main() -> None:
     print(f"pdf_compile_status={report.pdf_build.status if report.pdf_build else 'not-built'}")
     print(f"observed_characters={sum(page.character_count for page in pages)}")
     print(f"observed_drawings={sum(len(page.drawings) for page in pages)}")
+    reconstruction_path = args.output_dir / "reconstruction_report.json"
+    if reconstruction_path.is_file():
+        reconstruction = __import__("json").loads(
+            reconstruction_path.read_text(encoding="utf-8")
+        )
+        cases = reconstruction.get("cases", [])
+        print(f"page_spatial_maps={sum(bool(case.get('geometry', {}).get('spatial_map')) for case in cases)}")
+        print(
+            "globally_selected_relations="
+            f"{sum(len(case.get('geometry', {}).get('graph_resolution', {}).get('selected_relation_indices', [])) for case in cases)}"
+        )
+        print(
+            "unresolved_graph_relations="
+            f"{sum(len(case.get('geometry', {}).get('graph_resolution', {}).get('unresolved_relation_indices', [])) for case in cases)}"
+        )
     print(f"report={args.output_dir / 'experiment_report.json'}")
 
 
