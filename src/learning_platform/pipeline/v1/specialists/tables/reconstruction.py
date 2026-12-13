@@ -347,19 +347,22 @@ def _row_slots(
                     if prior is not None and prior != slot.slot_id:
                         raise ValueError("native merged-cell placements overlap inconsistently")
                     covered[coordinate] = slot.slot_id
-    return tuple(
-        tuple(
-            slot.model_copy(update={
-                "state": "covered_by_span",
-                "covered_by_slot_id": covered[(slot.row_index, slot.column_index)],
-            })
-            if slot.state == "missing_none"
-            and (slot.row_index, slot.column_index) in covered
-            else slot
-            for slot in row
-        )
-        for row in rows
-    )
+    reconciled_rows: list[tuple[TableCellSlot, ...]] = []
+    for row in rows:
+        reconciled_slots: list[TableCellSlot] = []
+        for slot in row:
+            coordinate = (slot.row_index, slot.column_index)
+            origin_slot_id = covered.get(coordinate)
+            if origin_slot_id is not None:
+                if slot.state != "missing_none":
+                    raise ValueError("native merged-cell span overlaps a non-None row slot")
+                slot = slot.model_copy(update={
+                    "state": "covered_by_span",
+                    "covered_by_slot_id": origin_slot_id,
+                })
+            reconciled_slots.append(slot)
+        reconciled_rows.append(tuple(reconciled_slots))
+    return tuple(reconciled_rows)
 
 
 def _content_assignments(
