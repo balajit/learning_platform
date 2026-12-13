@@ -420,9 +420,16 @@ def _relation_type_metrics(
             if index not in used_observed and item.relation == relation]
         unmatched_count = len(unmatched_indices)
         for index in unmatched_indices:
-            relation_members = _relation_members(geometry.relations[index], geometry)
-            observed_tokens += sum(len(geometry.glyphs[glyph_index].value)
-                for glyph_index in relation_members)
+            extra_relation = geometry.relations[index]
+            memberships = [glyph_index for _, indices in extra_relation.operand_groups for glyph_index in indices]
+            grouped_indices = set(memberships)
+            if not set(extra_relation.anchor_glyph_indices).issubset(grouped_indices):
+                memberships.extend(extra_relation.anchor_glyph_indices)
+            observed_tokens += sum(
+                len(geometry.glyphs[glyph_index].value)
+                for glyph_index in memberships
+                if 0 <= glyph_index < len(geometry.glyphs)
+            )
         metrics.append(RelationTypeMetrics(relation=relation,
             expected_relationship_count=len(source_items), observed_relationship_count=observed_count,
             exact_relationship_count=sum(item.status == "exact" for item in result_items),
