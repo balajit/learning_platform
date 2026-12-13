@@ -11,12 +11,15 @@ from learning_platform.prototypes.equations.models import (
     EquationExperimentReport,
     EquationPageCase,
 )
-from learning_platform.prototypes.equations.pdf_builder import build_pdf
-from learning_platform.prototypes.equations.pdf_reader import PyMuPDFEquationReader
 from learning_platform.prototypes.equations.latex_structure import LatexStructureParser
 from learning_platform.prototypes.equations.layout_reconstructor import GeometryReconstructor
+from learning_platform.prototypes.equations.pdf_builder import build_pdf
+from learning_platform.prototypes.equations.pdf_reader import PyMuPDFEquationReader
 from learning_platform.prototypes.equations.reconstruction_compare import compare_structures
-from learning_platform.prototypes.equations.reconstruction_models import EquationReconstructionCase, EquationReconstructionReport
+from learning_platform.prototypes.equations.reconstruction_models import (
+    EquationReconstructionCase,
+    EquationReconstructionReport,
+)
 
 
 def run_prototype(
