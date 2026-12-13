@@ -18,8 +18,14 @@ from learning_platform.prototypes.equations.reconstruction_models import (
 )
 
 
+def _bbox(glyph: GlyphBox) -> tuple[float, float, float, float]:
+    if glyph.bbox is None:
+        raise ValueError("geometric operation requires a positioned glyph")
+    return glyph.bbox
+
+
 def _overlaps_x(glyph: GlyphBox, left: float, right: float) -> bool:
-    return glyph.bbox[2] >= left and glyph.bbox[0] <= right
+    return glyph.bbox is not None and glyph.bbox[2] >= left and glyph.bbox[0] <= right
 
 
 def _line_groups(glyphs: list[GlyphBox]) -> dict[tuple[int, int], list[int]]:
@@ -34,18 +40,25 @@ class GeometryReconstructor:
 
     def reconstruct(self, entry_id: str, page: PageObservation) -> GeometryReconstruction:
         glyphs: list[GlyphBox] = []
+        input_character_observation_count = sum(
+            len(span.characters)
+            for block in page.blocks
+            for line in block.lines
+            for span in line.spans
+        )
         for block in page.blocks:
             for line in block.lines:
                 for span in line.spans:
                     for character in span.characters:
-                        if character.bbox is not None:
-                            glyphs.append(GlyphBox(
-                                value=character.value, bbox=character.bbox,
-                                origin=character.origin, font=span.font,
-                                font_size=span.size, block_index=block.index,
-                                line_index=line.index, span_index=span.index,
-                                character_index=character.index,
-                            ))
+                        # Preserve every PyMuPDF character observation, including those
+                        # for which no usable bounding box was returned.
+                        glyphs.append(GlyphBox(
+                            value=character.value, bbox=character.bbox,
+                            origin=character.origin, font=span.font,
+                            font_size=span.size, block_index=block.index,
+                            line_index=line.index, span_index=span.index,
+                            character_index=character.index,
+                        ))
 
         candidates: list[GeometricRelationCandidate] = []
         relations: list[LayoutRelation] = []
@@ -62,11 +75,11 @@ class GeometryReconstructor:
             bar_y = (y0 + y1) / 2
             upper = [
                 i for i, glyph in enumerate(glyphs)
-                if _overlaps_x(glyph, x0, x1) and glyph.bbox[3] <= bar_y
+                if _overlaps_x(glyph, x0, x1) and glyph.bbox is not None and glyph.bbox[3] <= bar_y
             ]
             lower = [
                 i for i, glyph in enumerate(glyphs)
-                if _overlaps_x(glyph, x0, x1) and glyph.bbox[1] >= bar_y
+                if _overlaps_x(glyph, x0, x1) and glyph.bbox is not None and glyph.bbox[1] >= bar_y
             ]
             numerator = _nearest_aligned_group(upper, glyphs, bar_y, above=True)
             denominator = _nearest_aligned_group(lower, glyphs, bar_y, above=False)
@@ -84,8 +97,8 @@ class GeometryReconstructor:
                     relation="fraction", anchor_glyph_indices=(),
                     operand_groups=(("numerator", tuple(numerator)),
                                     ("denominator", tuple(denominator))),
-                    bbox=(x0, min(glyphs[i].bbox[1] for i in numerator),
-                          x1, max(glyphs[i].bbox[3] for i in denominator)),
+                    bbox=(x0, min(_bbox(glyphs[i])[1] for i in numerator),
+                          x1, max(_bbox(glyphs[i])[3] for i in denominator)),
                     evidence=(f"drawing-index:{drawing.index}",
                               "numerator-and-denominator-selected-by-bar-relative-position",
                               "operand-groups-restricted-to-rule-horizontal-extent"),
@@ -108,12 +121,13 @@ class GeometryReconstructor:
             if not baseline_values:
                 continue
             baseline = median(baseline_values)
-            ordered = sorted(indices, key=lambda i: (glyphs[i].bbox[0], glyphs[i].bbox[1]))
+            positioned_indices = [i for i in indices if glyphs[i].bbox is not None]
+            ordered = sorted(positioned_indices, key=lambda i: (_bbox(glyphs[i])[0], _bbox(glyphs[i])[1]))
             for position, script_index in enumerate(ordered):
                 script = glyphs[script_index]
                 if script.font_size is None or script.font_size >= reference_size * 0.92:
                     continue
-                if script.origin is None:
+                if script.bbox is None or script.origin is None:
                     continue
                 delta = script.origin[1] - baseline
                 relation_type = "superscript" if delta < 0 else "subscript" if delta > 0 else None
@@ -121,14 +135,15 @@ class GeometryReconstructor:
                     continue
                 preceding = [
                     i for i in ordered[:position]
-                    if glyphs[i].bbox[2] <= script.bbox[0] + reference_size * 0.15
-                    and script.bbox[0] - glyphs[i].bbox[2] <= reference_size * 1.5
+                    if glyphs[i].bbox is not None and script.bbox is not None
+                    and _bbox(glyphs[i])[2] <= _bbox(script)[0] + reference_size * 0.15
+                    and _bbox(script)[0] - _bbox(glyphs[i])[2] <= reference_size * 1.5
                     and glyphs[i].font_size is not None
                     and glyphs[i].font_size >= reference_size * 0.92
                 ]
                 if not preceding:
                     continue
-                base_index = max(preceding, key=lambda i: glyphs[i].bbox[2])
+                base_index = max(preceding, key=lambda i: _bbox(glyphs[i])[2])
                 candidates.append(GeometricRelationCandidate(
                     relation=relation_type, source_glyph_indices=(script_index,),
                     target_glyph_indices=(base_index, script_index),
@@ -140,8 +155,8 @@ class GeometryReconstructor:
                 relations.append(LayoutRelation(
                     relation=relation_type, anchor_glyph_indices=(base_index,),
                     operand_groups=(("base", (base_index,)), ("script", (script_index,))),
-                    bbox=(glyphs[base_index].bbox[0], min(glyphs[base_index].bbox[1], script.bbox[1]),
-                          script.bbox[2], max(glyphs[base_index].bbox[3], script.bbox[3])),
+                    bbox=(_bbox(glyphs[base_index])[0], min(_bbox(glyphs[base_index])[1], _bbox(script)[1]),
+                          _bbox(script)[2], max(_bbox(glyphs[base_index])[3], _bbox(script)[3])),
                     evidence=("smaller-glyph-relative-to-line-scale",
                               "vertical-displacement-from-main-baseline",
                               "nearest-preceding-base-by-horizontal-adjacency"),
@@ -157,10 +172,13 @@ class GeometryReconstructor:
                 evidence=("observed-radical-glyph", f"glyph:{radical.value}"),
                 confidence=0.9,
             ))
+            if radical.bbox is None:
+                continue
             same_line = line_groups.get((radical.block_index, radical.line_index), [])
             right_side = [
                 i for i in same_line
-                if glyphs[i].bbox[0] >= radical.bbox[2] - 0.1
+                if glyphs[i].bbox is not None
+                and glyphs[i].bbox[0] >= radical.bbox[2] - 0.1
                 and glyphs[i].bbox[1] <= radical.bbox[3]
             ]
             if right_side:
@@ -169,9 +187,9 @@ class GeometryReconstructor:
                     relations.append(LayoutRelation(
                         relation="radical", anchor_glyph_indices=(index,),
                         operand_groups=(("radicand", tuple(radicand)),),
-                        bbox=(radical.bbox[0], min(glyphs[i].bbox[1] for i in radicand),
-                              max(glyphs[i].bbox[2] for i in radicand),
-                              max(radical.bbox[3], max(glyphs[i].bbox[3] for i in radicand))),
+                        bbox=(radical.bbox[0], min(_bbox(glyphs[i])[1] for i in radicand),
+                              max(_bbox(glyphs[i])[2] for i in radicand),
+                              max(radical.bbox[3], max(_bbox(glyphs[i])[3] for i in radicand))),
                         evidence=("visible-radical-glyph", "right-adjacent-glyph-region",
                                   "radicand-region-limited-to-same-extraction-line"),
                         confidence=0.4,
@@ -181,10 +199,17 @@ class GeometryReconstructor:
             entry_id=entry_id, page_index=page.page_index,
             glyphs=tuple(glyphs), candidates=tuple(candidates),
             relations=tuple(relations),
+            reader_character_observation_count=page.character_count,
+            input_character_observation_count=input_character_observation_count,
+            preserved_character_observation_count=len(glyphs),
+            observation_accounting_complete=(
+                page.character_count == input_character_observation_count == len(glyphs)
+            ),
             diagnostics=(
                 "Layout relations are hypotheses based on alignment, enclosure, relative scale and adjacency.",
                 "Operand groups are provisional and must be evaluated against the paired source tree.",
                 "PDF text extraction line segmentation may split a visual expression into multiple spans or lines.",
+                "All extracted character observations are retained; observations without bounding boxes remain unpositioned and are excluded from geometric grouping.",
             ),
         )
 
@@ -197,30 +222,34 @@ def _nearest_aligned_group(
     rows: dict[tuple[int, int], list[int]] = defaultdict(list)
     for index in candidates:
         glyph = glyphs[index]
-        rows[(glyph.block_index, glyph.line_index)].append(index)
+        if glyph.bbox is not None:
+            rows[(glyph.block_index, glyph.line_index)].append(index)
 
     def distance(row: list[int]) -> float:
+        positioned = [glyphs[i].bbox for i in row if glyphs[i].bbox is not None]
         if above:
-            return bar_y - max(glyphs[i].bbox[3] for i in row)
-        return min(glyphs[i].bbox[1] for i in row) - bar_y
+            return bar_y - max(bbox[3] for bbox in positioned if bbox is not None)
+        return min(bbox[1] for bbox in positioned if bbox is not None) - bar_y
 
     selected = min(rows.values(), key=distance)
-    return sorted(selected, key=lambda i: glyphs[i].bbox[0])
+    return sorted(selected, key=lambda i: _bbox(glyphs[i])[0])
 
 
 def _radical_operand_group(
     radical: GlyphBox, candidates: list[int], glyphs: list[GlyphBox]
 ) -> list[int]:
-    ordered = sorted(candidates, key=lambda i: glyphs[i].bbox[0])
+    assert radical.bbox is not None
+    positioned = [i for i in candidates if glyphs[i].bbox is not None]
+    ordered = sorted(positioned, key=lambda i: _bbox(glyphs[i])[0])
     selected: list[int] = []
     previous_right = radical.bbox[2]
     scale = max(radical.bbox[2] - radical.bbox[0], 1.0)
     for index in ordered:
         glyph = glyphs[index]
-        if selected and glyph.bbox[0] - previous_right > scale * 1.8:
+        if selected and _bbox(glyph)[0] - previous_right > scale * 1.8:
             break
         if glyph.value in {"+", "−", "-", "=", ","} and selected:
             break
         selected.append(index)
-        previous_right = glyph.bbox[2]
+        previous_right = _bbox(glyph)[2]
     return selected

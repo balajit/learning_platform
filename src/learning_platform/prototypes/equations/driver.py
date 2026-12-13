@@ -93,7 +93,11 @@ def run_prototype(
             cases=reconstruction_cases,
             limitations=("The source parser is a research syntax-tree parser, not a complete TeX engine.",
                 "Operand attachment is experimental and currently limited to fraction rules, single-glyph scripts and visible radical signs; delimiters, matrices, accents and complete chemical notation are not yet reconstructed.",
-                "Operand validation compares normalized source operand text with observed glyph-group text and reports character precision/recall; it is not semantic equivalence or universal source-to-glyph alignment."))
+                "Source operand tokens are visible-character projections for the supported LaTeX subset; unsupported commands and environments remain unscorable.",
+                "The geometry report separately records reader-reported, geometry-input and preserved character-observation counts; ownership dispositions include every preserved observation, including those without geometry. Image-only, vector-outline or otherwise unobserved page content remains outside the accounting population.",
+                "Observed containment is inferred only from strict glyph-membership inclusion; this does not establish semantic equivalence or universal source-to-glyph alignment.",
+                "Per-relation precision and recall are strict exact-relationship metrics; visible-character token precision and recall are reported separately.",
+                "Strict per-relation metrics remain undefined for a relation type containing any unscorable expected relationship; evaluate reported metrics on held-out expressions."))
         (output_dir / "reconstruction_report.json").write_text(
             reconstruction_report.model_dump_json(indent=2), encoding="utf-8")
     report = EquationExperimentReport(
