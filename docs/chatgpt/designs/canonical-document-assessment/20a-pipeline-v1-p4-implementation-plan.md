@@ -607,11 +607,11 @@ The four legacy equation/render/table full-suite failures tracked during P3 rema
 1. Implement Stage 0's minimal probe/registry, result envelope, ID allocator and B builder.
 2. Implement and qualify Stage 1 paragraph composition end-to-end. This is the first P4 production consumer and the first P4-ACC-06 gate.
 3. Deliver list and footnote specializations separately.
-5. Deliver Stage 4_M mathematical/scientific notation in the order and owner contexts defined in Part 24; qualify standalone, paragraph, list-item and table-cell content.
-6. Deliver Stage 4_T table specialization with source-adjudicated fixtures; the P1/P2 table-attempt capture substrate is already present on this branch. Keep textbook mixed-content certification blocked until all Stage 4_M gates pass.
-7. Deliver image, vector and figure-composition specializations in sequence, extending capture only for proven evidence gaps.
-8. Deliver page regions/local order without absorbing P5 cross-page work.
-9. Close each family independently with exact Luna-run evidence and a named profile. Do not claim global PDF support from a single successful family.
+4. Deliver Stage 4_M mathematical/scientific notation in the order and owner contexts defined in Part 24; qualify standalone, paragraph, list-item and table-cell content.
+5. Deliver Stage 4_T table specialization with source-adjudicated fixtures; the P1/P2 table-attempt capture substrate is already present on this branch. Keep textbook mixed-content certification blocked until all Stage 4_M gates pass.
+6. Deliver image, vector and figure-composition specializations in sequence, extending capture only for proven evidence gaps.
+7. Deliver page regions/local order without absorbing P5 cross-page work.
+8. Close each family independently with exact Luna-run evidence and a named profile. Do not claim global PDF support from a single successful family.
 
 ## 13. Review boundary
 
