@@ -135,6 +135,8 @@ def _row_slots(
     raw_rows = _available(raw_table.get("rows"))
     if not isinstance(raw_rows, list):
         return ()
+    placements = _available(raw_table.get("placements"))
+    placement_rows = placements.get("rows", []) if isinstance(placements, Mapping) else []
     rows: list[tuple[TableCellSlot, ...]] = []
     flat_index = 0
     for row_index, raw_row in enumerate(raw_rows):
@@ -151,16 +153,67 @@ def _row_slots(
                 "geometry" if cell_bounds is not None else
                 "empty_geometry"
             )
+            placement = None
+            if (
+                isinstance(placement_rows, list)
+                and row_index < len(placement_rows)
+                and isinstance(placement_rows[row_index], list)
+                and column_index < len(placement_rows[row_index])
+            ):
+                placement = placement_rows[row_index][column_index]
+            span_values = []
+            for field in ("rowspan", "colspan"):
+                raw_value = (
+                    placement.get(field)
+                    if isinstance(placement, Mapping)
+                    and placement.get("status") == "available" else None
+                )
+                value = (
+                    raw_value.get("value")
+                    if isinstance(raw_value, Mapping) and raw_value.get("status") == "available"
+                    else 1
+                )
+                span_values.append(value if isinstance(value, int) and value > 0 else 1)
             slots.append(TableCellSlot(
-                slot_id=_stable_id("table-cell-slot-v1", candidate_id, str(row_index), str(column_index)),
+                slot_id=_stable_id(
+                    "table-cell-slot-v1", attempt_id, candidate_id,
+                    str(table_index), str(row_index), str(column_index),
+                ),
                 row_index=row_index,
                 column_index=column_index,
                 state=state,
                 bounds=cell_bounds,
+                row_span=span_values[0],
+                column_span=span_values[1],
                 source_cell_index=cell_index,
             ))
         rows.append(tuple(slots))
-    return tuple(rows)
+
+    # A None slot covered by an explicit native span is not a missing source
+    # position. Keep it distinct from both a true missing slot and an empty cell.
+    covered: set[tuple[int, int]] = set()
+    for row in rows:
+        for slot in row:
+            if slot.state != "geometry" or (
+                slot.row_span == 1 and slot.column_span == 1
+            ):
+                continue
+            for row_index in range(slot.row_index, slot.row_index + slot.row_span):
+                for column_index in range(
+                    slot.column_index, slot.column_index + slot.column_span
+                ):
+                    if (row_index, column_index) != (slot.row_index, slot.column_index):
+                        covered.add((row_index, column_index))
+    return tuple(
+        tuple(
+            slot.model_copy(update={"state": "covered_by_span"})
+            if slot.state == "missing_none"
+            and (slot.row_index, slot.column_index) in covered
+            else slot
+            for slot in row
+        )
+        for row in rows
+    )
 
 
 def _content_assignments(
