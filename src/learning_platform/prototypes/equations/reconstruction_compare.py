@@ -191,9 +191,83 @@ def _validate_relation(
         operands=tuple(operands), status=status, diagnostics=tuple(diagnostics))
 
 
-def _score(validation: RelationshipValidation) -> tuple[int, int]:
-    return (sum(item.matched_characters for item in validation.operands),
-            sum(len(item.expected_text or "") for item in validation.operands))
+def _matching_weight(validation: RelationshipValidation) -> int:
+    """Integer Dice similarity for assigning one source relation to one PDF relation."""
+    expected = sum(len(item.expected_text or "") for item in validation.operands
+        if item.expected_text is not None)
+    observed = sum(len(item.observed_text) for item in validation.operands
+        if item.expected_text is not None)
+    matched = sum(item.matched_characters for item in validation.operands
+        if item.expected_text is not None)
+    denominator = expected + observed
+    return round(100_000 * (2 * matched / denominator)) if denominator else 0
+
+
+def _maximum_weight_assignment(weights: list[list[int]]) -> dict[int, int]:
+    """Solve the rectangular maximum-weight one-to-one assignment in O(n^3)."""
+    if not weights:
+        return {}
+    row_count = len(weights)
+    column_count = max((len(row) for row in weights), default=0)
+    size = max(row_count, column_count)
+    if size == 0:
+        return {}
+    padded = [
+        row + [0] * (size - len(row))
+        for row in weights
+    ]
+    padded.extend([[0] * size for _ in range(size - row_count)])
+    maximum = max((value for row in padded for value in row), default=0)
+    costs = [[maximum - value for value in row] for row in padded]
+
+    # Hungarian algorithm for a square minimum-cost assignment.
+    u = [0] * (size + 1)
+    v = [0] * (size + 1)
+    p = [0] * (size + 1)
+    way = [0] * (size + 1)
+    for i in range(1, size + 1):
+        p[0] = i
+        j0 = 0
+        min_values = [float("inf")] * (size + 1)
+        used = [False] * (size + 1)
+        while True:
+            used[j0] = True
+            i0 = p[j0]
+            delta = float("inf")
+            j1 = 0
+            for j in range(1, size + 1):
+                if used[j]:
+                    continue
+                current = costs[i0 - 1][j - 1] - u[i0] - v[j]
+                if current < min_values[j]:
+                    min_values[j] = current
+                    way[j] = j0
+                if min_values[j] < delta:
+                    delta = min_values[j]
+                    j1 = j
+            for j in range(size + 1):
+                if used[j]:
+                    u[p[j]] += int(delta)
+                    v[j] -= int(delta)
+                else:
+                    min_values[j] -= delta
+            j0 = j1
+            if p[j0] == 0:
+                break
+        while True:
+            j1 = way[j0]
+            p[j0] = p[j1]
+            j0 = j1
+            if j0 == 0:
+                break
+
+    assignment: dict[int, int] = {}
+    for column in range(1, size + 1):
+        row = p[column]
+        if 1 <= row <= row_count and column <= column_count:
+            if weights[row - 1][column - 1] > 0:
+                assignment[row - 1] = column - 1
+    return assignment
 
 
 def compare_structures(
@@ -222,23 +296,41 @@ def compare_structures(
         if count and feature not in set(candidate_names.values()))
 
     expected = _expected_relations(source_root)
-    available = list(enumerate(geometry.relations))
-    validations = []
-    for item in expected:
-        possible = [(index, relation) for index, relation in available if relation.relation == item.relation]
-        if not possible:
-            validations.append(_validate_relation(item, None, None, geometry))
-            continue
-        scored = []
-        for index, relation in possible:
-            trial = _validate_relation(item, relation, index, geometry)
-            matched_chars, expected_chars = _score(trial)
-            scored.append((matched_chars, expected_chars, -index, index, trial))
-        selected = max(scored, key=lambda value: value[:3])
-        selected_index, selected_validation = selected[3], selected[4]
-        validations.append(selected_validation)
-        available = [(index, relation) for index, relation in available if index != selected_index]
+    relation_types = sorted({item.relation for item in expected})
+    validations_by_source: dict[int, RelationshipValidation] = {}
+    used_observed: set[int] = set()
+    for relation_type in relation_types:
+        source_indices = [index for index, item in enumerate(expected)
+            if item.relation == relation_type]
+        observed_indices = [index for index, item in enumerate(geometry.relations)
+            if item.relation == relation_type]
+        trial_validations = [
+            [
+                _validate_relation(expected[source_index], geometry.relations[observed_index],
+                    observed_index, geometry)
+                for observed_index in observed_indices
+            ]
+            for source_index in source_indices
+        ]
+        weights = [[_matching_weight(validation) for validation in row]
+            for row in trial_validations]
+        assignment = _maximum_weight_assignment(weights)
+        for local_source, local_observed in assignment.items():
+            source_index = source_indices[local_source]
+            observed_index = observed_indices[local_observed]
+            validations_by_source[source_index] = trial_validations[local_source][local_observed]
+            used_observed.add(observed_index)
 
+    validations = [
+        validations_by_source[index] if index in validations_by_source
+        else _validate_relation(item, None, None, geometry)
+        for index, item in enumerate(expected)
+    ]
+    extras = tuple(
+        f"{relation.relation}:{index}"
+        for index, relation in enumerate(geometry.relations)
+        if index not in used_observed
+    )
     exact_count = sum(item.status == "exact" for item in validations)
     partial_count = sum(item.status == "partial" for item in validations)
     unresolved = tuple(f"{item.relation}:{item.source_node_id}" for item in validations
@@ -269,7 +361,7 @@ def compare_structures(
         extra_observed_relationship_count=len(extras), status=status,
         notes=(
             "Operand precision/recall are character-multiset metrics over source operands that the limited LaTeX projection can represent.",
-            "Exact relationship match requires exact normalized operand strings and no repeated glyph ownership across roles within a relation.",
+            "Source-to-PDF relation pairing uses a maximum-weight one-to-one assignment; exact match still requires exact normalized operand strings and no repeated glyph ownership across roles within a relation.",
             "Unmapped commands, environments, image-only content and unsupported notation remain unscorable rather than being guessed.",
             "Metrics do not establish semantic equivalence, full glyph recovery, or generalization beyond this corpus and notation subset.",
         ))
