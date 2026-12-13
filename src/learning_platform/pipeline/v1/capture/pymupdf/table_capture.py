@@ -120,7 +120,7 @@ def capture_table_attempts(page: Any, *, pymupdf_version: str, mupdf_version: st
         ("lines_layout_disabled_refined", "derived", {
             "strategy": "lines", "use_layout": False, "refine": True,
         }),
-        ("layout_line_union", "alternate", {"union": True, "use_layout": True}),
+        ("layout_line_union", "union", {"union": True, "use_layout": True}),
         ("layout_line_union_refined", "derived", {
             "union": True, "use_layout": True, "refine": True,
         }),
