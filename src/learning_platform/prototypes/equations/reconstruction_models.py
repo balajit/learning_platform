@@ -163,6 +163,7 @@ class ReconstructionComparison(PrototypeModel):
     matched_containment_edges: tuple[str, ...] = ()
     missing_containment_edges: tuple[str, ...] = ()
     extra_containment_edges: tuple[str, ...] = ()
+    containment_status: Literal["exact", "mismatch", "not_applicable"] = "not_applicable"
     glyph_ownership: tuple[GlyphOwnershipDisposition, ...] = ()
     unassigned_glyph_indices: tuple[int, ...] = ()
     multiply_assigned_glyph_indices: tuple[int, ...] = ()
