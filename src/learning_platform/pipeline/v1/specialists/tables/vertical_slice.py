@@ -23,7 +23,7 @@ from learning_platform.pipeline.v1.specialists.tables.composer import (
     TableComposer,
     TableCompositionInput,
 )
-from learning_platform.pipeline.v1.specialists.tables.contracts import TablePageResult
+from learning_platform.pipeline.v1.specialists.tables.contracts import TableLogicalGroup, TablePageResult
 from learning_platform.pipeline.v1.specialists.tables.reconstruction import (
     TableReconstructionInput,
     TableReconstructionSpecialist,
@@ -40,6 +40,7 @@ class TableVerticalSliceInput:
     working_document: CanonicalDocument
     page_number: int
     accepted_candidate_ids: tuple[str, ...] = ()
+    logical_groups: tuple[TableLogicalGroup, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +143,7 @@ def run_table_vertical_slice(
             text_blocks=tuple(page.text_blocks),
             native_objects=tuple(page.native_objects),
             accepted_candidate_ids=inputs.accepted_candidate_ids,
+            logical_groups=inputs.logical_groups,
         ))
     else:
         page_result = TablePageResult(
