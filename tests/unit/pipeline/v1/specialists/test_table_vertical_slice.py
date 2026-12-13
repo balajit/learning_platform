@@ -116,6 +116,12 @@ def test_ruled_table_is_captured_indexed_composed_and_reserved_from_text_flow(tm
 
     assert table_result.page_result.status == "partial"
     assert table_result.page_result.inventory_reconciliation == reconciliation
+    assert table_result.page_result.reconciliation is not None
+    assert table_result.page_result.reconciliation.status in {"reconciled", "partial"}
+    assert (
+        table_result.page_result.reconciliation.slot_unit_count
+        == len(table_result.page_result.slot_dispositions)
+    )
     assert table_result.page_result.slot_dispositions
     assert sealed_a.verify()
     assert sealed_a.canonical_json == sealed_a_json
