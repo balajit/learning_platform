@@ -225,5 +225,77 @@
       ]
     }
   ],
-  "certification_rule": "Do not mark the table family VERIFIED until every positive region and negative control has independent visual adjudication, exact cell topology/source ownership expectations, and passing end-to-end evidence. Ambiguous regions remain unresolved rather than being guessed."
+  "certification_rule": "Do not mark the table family VERIFIED until every positive region and negative control has independent visual adjudication, exact cell topology/source ownership expectations, and passing end-to-end evidence. Ambiguous regions remain unresolved rather than being guessed.",
+  "real_pdf_positive_candidates": [
+    {
+      "fixture": "a2_p09.pdf",
+      "regions": [
+        "Table M",
+        "Table N",
+        "Table O",
+        "Table P"
+      ],
+      "status": "visually_adjudicated_region_inventory_cell_level_pending",
+      "known_content": [
+        "formula cells",
+        "circuit symbols",
+        "resistivity data"
+      ],
+      "topology_notes": "M and P visually transcribed at coarse topology; N native candidates conflict (4x3 vs 14x6) against 14x3 source; O cell-row ownership pending."
+    },
+    {
+      "fixture": "a2_p19.pdf",
+      "regions": [
+        "Table JJ",
+        "Table KK",
+        "Table LL"
+      ],
+      "status": "visually_adjudicated_regions_overmerged_candidates_unresolved",
+      "topology_notes": "Three distinct source regions; native detector returns an over-merged 51x13 candidate and a partial lower-right candidate."
+    },
+    {
+      "fixture": "t_quantities.pdf",
+      "regions": [
+        "Table C"
+      ],
+      "status": "visually_adjudicated_region_column_count_cell_topology_pending",
+      "known_content": [
+        "shared units",
+        "irregular cell relationships"
+      ],
+      "topology_notes": "Five logical columns; native candidate is 39x8."
+    },
+    {
+      "fixture": "t_periodic.pdf",
+      "regions": [
+        "Figure CC main grid",
+        "lanthanide series",
+        "actinide series"
+      ],
+      "status": "visually_adjudicated_components_orientation_and_family_pending",
+      "known_content": [
+        "discontiguous components",
+        "multi-level headers",
+        "locally rotated content"
+      ],
+      "topology_notes": "Native main-grid and detached-series candidates have an axis-orientation conflict; local-frame evidence requires real-fixture qualification."
+    }
+  ],
+  "negative_controls": [
+    {
+      "fixture": "e_equations.pdf",
+      "status": "ambiguous_two_column_worksheet_panel",
+      "purpose": "Prevent equation layouts and aligned formula blocks from being promoted as tables without independent source semantics."
+    },
+    {
+      "fixture": "bigler_p314.pdf",
+      "status": "visually_adjudicated_false_positive",
+      "purpose": "Reject the 1x2 framed non-table panel candidate."
+    },
+    {
+      "fixture": "chem_p12.pdf",
+      "status": "visually_adjudicated_negative",
+      "purpose": "Negative/control page for numbered assessment content; focused attempts find no table candidate."
+    }
+  ]
 }
