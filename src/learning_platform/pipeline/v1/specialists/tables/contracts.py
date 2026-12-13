@@ -64,6 +64,7 @@ class TableContentAssignment(BaseModel):
     source_kind: str = Field(min_length=1)
     candidate_id: str = Field(min_length=1)
     cell_slot_id: str | None = None
+    candidate_cell_slot_ids: tuple[str, ...] = ()
     status: Literal["assigned", "unassigned", "ambiguous", "outside_region", "geometry_unavailable"]
     evidence: tuple[str, ...] = ()
 
