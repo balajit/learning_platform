@@ -350,6 +350,8 @@ class TableComposer:
                                 inputs.page_result.page_number, source_id
                             )
                             reserved_text_ids.add(source_id)
+                            if source_id in dispositions:
+                                raise ValueError(f"duplicate text-span disposition for {source_id}")
                             dispositions[source_id] = SourceDisposition(
                                 source_id=source_id,
                                 source_kind="text_span",
