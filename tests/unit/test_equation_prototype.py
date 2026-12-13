@@ -105,6 +105,9 @@ def test_generated_corpus_pdf_is_readable_end_to_end(tmp_path: Path) -> None:
     assert sum(page.character_count for page in observation.pages) > 1_000
     assert all(page.blocks for page in observation.pages)
     assert len(report.page_cases) == len(corpus.entries)
+    reconstruction_report = json.loads((tmp_path / "reconstruction_report.json").read_text(encoding="utf-8"))
+    assert reconstruction_report["case_count"] == len(corpus.entries)
+    assert reconstruction_report["cases"][0]["source_tree"]["source_latex"] == corpus.entries[0].latex
     for entry, page, case in zip(corpus.entries, observation.pages, report.page_cases, strict=True):
         assert entry.entry_id in page.text_unsorted
         assert case.entry_id == entry.entry_id
