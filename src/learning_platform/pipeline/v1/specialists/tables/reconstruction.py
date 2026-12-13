@@ -25,6 +25,7 @@ from learning_platform.pipeline.v1.specialists.tables.contracts import (
     TableEdgeSupport,
     TablePageResult,
     TableRegionComponent,
+    TableLogicalGroup,
     TableSlotDisposition,
     TableTopologyAlternative,
 )
@@ -327,6 +328,7 @@ class TableReconstructionInput:
     text_blocks: tuple[CapturedTextBlock, ...]
     native_objects: tuple[NativeObjectRecord, ...]
     accepted_candidate_ids: tuple[str, ...] = ()
+    logical_groups: tuple[TableLogicalGroup, ...] = ()
 
 
 class TableReconstructionSpecialist:
@@ -498,6 +500,13 @@ class TableReconstructionSpecialist:
         candidate_ids = {item.candidate_id for item in alternatives}
         if not set(inputs.accepted_candidate_ids).issubset(candidate_ids):
             raise ValueError("accepted candidate IDs must refer to captured native alternatives")
+        grouped_candidates = [
+            candidate_id for group in inputs.logical_groups for candidate_id in group.candidate_ids
+        ]
+        if len(grouped_candidates) != len(set(grouped_candidates)):
+            raise ValueError("a table candidate cannot belong to multiple logical table groups")
+        if not set(grouped_candidates).issubset(set(inputs.accepted_candidate_ids)):
+            raise ValueError("logical table groups may contain only explicitly accepted candidates")
         selected = set(inputs.accepted_candidate_ids)
         reserved = {
             assignment.source_id
@@ -549,6 +558,7 @@ class TableReconstructionSpecialist:
             attempts=attempts,
             alternatives=tuple(alternatives),
             selected_candidate_ids=inputs.accepted_candidate_ids,
+            logical_groups=inputs.logical_groups,
             reserved_text_source_ids=tuple(sorted(reserved)),
             findings=findings,
             topology_findings=(
