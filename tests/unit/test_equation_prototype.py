@@ -12,6 +12,8 @@ from learning_platform.prototypes.equations.corpus import load_corpus
 from learning_platform.prototypes.equations.latex_parser import SympyLatexParser
 from learning_platform.prototypes.equations.pdf_builder import render_corpus_tex
 from learning_platform.prototypes.equations.pdf_reader import PyMuPDFEquationReader
+from learning_platform.prototypes.equations.latex_structure import LatexStructureParser
+from learning_platform.prototypes.equations.reconstruction_compare import compare_structures
 
 CORPUS_PATH = (
     Path(__file__).parent / "fixtures" / "equations" / "reconstruction_corpus_v1.json.gz"
@@ -109,3 +111,36 @@ def test_generated_corpus_pdf_is_readable_end_to_end(tmp_path: Path) -> None:
         assert case.source_latex == entry.latex
         assert case.character_stream_text == page.character_stream_text
         assert case.symbolic_parse_status in {"parsed", "ambiguous", "unsupported", "failed"}
+
+
+def test_latex_structure_parser_builds_fraction_radical_and_script_nodes() -> None:
+    from learning_platform.prototypes.equations.models import EquationCorpusEntry
+
+    entry = EquationCorpusEntry(entry_id="unit-expression-tree", domain="mathematics",
+        topic="algebra", subtopic="nested structure", difficulty="advanced",
+        latex=r"\frac{x_i^2+\sqrt{y}}{n+1}")
+    tree = LatexStructureParser().parse(entry)
+    kinds = []
+    def visit(node):
+        kinds.append(node.kind)
+        for child in node.children:
+            visit(child)
+    visit(tree.root)
+    assert {"fraction", "radical", "script"}.issubset(set(kinds))
+    assert tree.source_latex == entry.latex
+    assert not tree.diagnostics
+
+
+def test_source_pdf_feature_comparison_reports_missing_geometry_candidates() -> None:
+    from learning_platform.prototypes.equations.models import PageObservation
+    from learning_platform.prototypes.equations.reconstruction_models import GeometryReconstruction
+
+    entry = load_corpus(CORPUS_PATH).entries[2]
+    tree = LatexStructureParser().parse(entry)
+    page = PageObservation(page_index=0, width=600, height=800, rotation=0,
+        text_unsorted="", text_sorted="", span_stream_text="", character_stream_text="",
+        word_count_unsorted=0, word_count_sorted=0, character_count=0)
+    geometry = GeometryReconstruction(entry_id=entry.entry_id, page_index=0, glyphs=(), candidates=())
+    comparison = compare_structures(entry.entry_id, tree.root, geometry)
+    assert comparison.status in {"partial", "mismatch", "not_comparable"}
+    assert comparison.entry_id == entry.entry_id

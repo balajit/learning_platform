@@ -13,6 +13,10 @@ from learning_platform.prototypes.equations.models import (
 )
 from learning_platform.prototypes.equations.pdf_builder import build_pdf
 from learning_platform.prototypes.equations.pdf_reader import PyMuPDFEquationReader
+from learning_platform.prototypes.equations.latex_structure import LatexStructureParser
+from learning_platform.prototypes.equations.layout_reconstructor import GeometryReconstructor
+from learning_platform.prototypes.equations.reconstruction_compare import compare_structures
+from learning_platform.prototypes.equations.reconstruction_models import EquationReconstructionCase, EquationReconstructionReport
 
 
 def run_prototype(
@@ -71,6 +75,25 @@ def run_prototype(
             )
         )
 
+    reconstruction_parser = LatexStructureParser()
+    geometry_reconstructor = GeometryReconstructor()
+    reconstruction_cases = tuple(
+        EquationReconstructionCase(entry_id=entry.entry_id, source_tree=source_tree,
+            geometry=geometry, comparison=compare_structures(entry.entry_id, source_tree.root, geometry))
+        for entry, page in zip(corpus.entries, observation.pages, strict=False)
+        for source_tree in (reconstruction_parser.parse(entry),)
+        for geometry in (geometry_reconstructor.reconstruct(entry.entry_id, page),)
+    ) if input_pdf is None and generated_pdf is not None else ()
+    if reconstruction_cases:
+        reconstruction_report = EquationReconstructionReport(
+            parser_version=reconstruction_parser.version, case_count=len(reconstruction_cases),
+            cases=reconstruction_cases,
+            limitations=("The source parser is a research syntax-tree parser, not a complete TeX engine.",
+                "PDF candidates currently cover thin horizontal rules, font-size/vertical-offset script candidates, and visible radical glyphs.",
+                "Nested operand attachment, delimiters, matrices, accents and complete chemical notation are not yet reconstructed.",
+                "Feature-count comparison does not prove operand-level structural equivalence."))
+        (output_dir / "reconstruction_report.json").write_text(
+            reconstruction_report.model_dump_json(indent=2), encoding="utf-8")
     report = EquationExperimentReport(
         corpus_title=corpus.title,
         corpus_schema_version=corpus.schema_version,

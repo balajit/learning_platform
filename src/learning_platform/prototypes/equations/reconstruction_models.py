@@ -1,0 +1,76 @@
+"""Typed output models for source-to-PDF reconstruction experiments."""
+
+from __future__ import annotations
+
+from typing import Literal
+from pydantic import Field
+from learning_platform.prototypes.equations.models import PrototypeModel
+
+ExpressionKind = Literal["sequence", "group", "symbol", "number", "operator", "command", "fraction", "radical", "script", "environment", "text", "unknown"]
+
+class SourceExpressionNode(PrototypeModel):
+    node_id: str
+    kind: ExpressionKind
+    value: str = ""
+    children: tuple[SourceExpressionNode, ...] = ()
+    source_start: int = Field(ge=0)
+    source_end: int = Field(ge=0)
+
+class SourceExpressionTree(PrototypeModel):
+    entry_id: str
+    source_latex: str
+    parser_version: str
+    root: SourceExpressionNode
+    diagnostics: tuple[str, ...] = ()
+
+class GlyphBox(PrototypeModel):
+    value: str
+    bbox: tuple[float, float, float, float]
+    origin: tuple[float, float] | None = None
+    font: str | None = None
+    font_size: float | None = None
+    block_index: int = Field(ge=0)
+    line_index: int = Field(ge=0)
+    span_index: int = Field(ge=0)
+    character_index: int = Field(ge=0)
+
+class GeometricRelationCandidate(PrototypeModel):
+    relation: Literal["fraction_bar", "superscript", "subscript", "radical_sign", "delimiter_pair", "matrix_region", "accent"]
+    source_glyph_indices: tuple[int, ...]
+    target_glyph_indices: tuple[int, ...] = ()
+    evidence: tuple[str, ...]
+    confidence: float = Field(ge=0, le=1)
+
+class GeometryReconstruction(PrototypeModel):
+    entry_id: str
+    page_index: int = Field(ge=0)
+    glyphs: tuple[GlyphBox, ...]
+    candidates: tuple[GeometricRelationCandidate, ...]
+    diagnostics: tuple[str, ...] = ()
+
+class StructuralFeatureCount(PrototypeModel):
+    feature: str
+    count: int = Field(ge=0)
+
+class ReconstructionComparison(PrototypeModel):
+    entry_id: str
+    source_features: tuple[StructuralFeatureCount, ...]
+    observed_candidates: tuple[StructuralFeatureCount, ...]
+    matched_features: tuple[str, ...] = ()
+    missing_features: tuple[str, ...] = ()
+    extra_candidates: tuple[str, ...] = ()
+    status: Literal["matched", "partial", "mismatch", "not_comparable"]
+    notes: tuple[str, ...] = ()
+
+class EquationReconstructionCase(PrototypeModel):
+    entry_id: str
+    source_tree: SourceExpressionTree
+    geometry: GeometryReconstruction
+    comparison: ReconstructionComparison
+
+class EquationReconstructionReport(PrototypeModel):
+    report_version: str = "1.0"
+    parser_version: str
+    case_count: int = Field(ge=1)
+    cases: tuple[EquationReconstructionCase, ...]
+    limitations: tuple[str, ...] = ()

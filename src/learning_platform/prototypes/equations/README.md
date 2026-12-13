@@ -35,3 +35,15 @@ The corpus contains 68 representative examples across higher mathematics, numeri
 The PDF reader is an observation collector. It does not yet identify equation regions or infer fraction bars, script attachments, matrix row/column structure, vector accents, chemical species, reaction states or equation ownership. Those are the next questions to investigate using the known TeX source and rendered PDF as paired evidence.
 
 No production CanonicalDocument model, P1/P2/P3 capture contract, pipeline registry, persistence, API, migration or legacy parser is changed by this prototype.
+
+
+## Reconstruction iteration
+
+The second iteration adds a source-side LaTeX syntax tree and a PDF-side geometric candidate extractor:
+
+- latex_structure.py builds typed nodes for groups, symbols, numbers, operators, commands, fractions, radicals, scripts and environments. Unknown commands are retained.
+- layout_reconstructor.py turns observed glyphs into positioned records and emits candidate fraction bars, scripts and radical signs with their evidence.
+- reconstruction_compare.py compares source feature counts with observed candidate counts and records missing/extra features.
+- reconstruction_report.json preserves the source tree, PDF glyphs, candidate relations and comparison per page.
+
+The current comparison is a diagnostic baseline: a count match is not proof that operands were attached correctly. It identifies which visual structures are observable and where a richer layout graph is needed. Matrix cells, radical operands, fraction numerator/denominator ownership and complete chemical structures remain future work.
