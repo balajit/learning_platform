@@ -10,6 +10,7 @@ from learning_platform.pipeline.v1.contracts.claim_contracts import (
     ClaimAssessment,
     ClaimEvidenceReference,
     ClaimMethod,
+    ClaimObjectValue,
     ClaimOutputReference,
     ClaimPayload,
     ClaimScope,
@@ -165,6 +166,8 @@ def build_table_claims(
             "text_alignment_source_ids": list(alternative.region.alignment_source_ids),
             "local_rotation_degrees": alternative.region.local_rotation_degrees,
         })
+        if not isinstance(configuration, ClaimObjectValue):
+            raise TypeError("table candidate claim configuration must be an object")
         claims.append(MaterialClaim(
             claim_id=_claim_id(
                 "candidate", archive.archive_id, str(page_result.page_number),
@@ -246,7 +249,11 @@ def build_table_claims(
                 for target_id in (disposition.canonical_target_ids if disposition else ())
                 if target_id in nodes and nodes[target_id].parent_id is not None
             )
-            assigned = assignment.status == "assigned" and disposition is not None
+            assigned = (
+                assignment.status == "assigned"
+                and disposition is not None
+                and disposition.disposition == "represented"
+            )
             config = claim_value_from_python({
                 "rule_version": "1.0",
                 "assignment_status": assignment.status,
@@ -254,6 +261,8 @@ def build_table_claims(
                 "selected_cell_slot_id": assignment.cell_slot_id,
                 "evidence": list(assignment.evidence),
             })
+            if not isinstance(config, ClaimObjectValue):
+                raise TypeError("table content claim configuration must be an object")
             ref_ids = tuple(item.reference_id for item in assignment_evidence)
             claims.append(MaterialClaim(
                 claim_id=_claim_id(
