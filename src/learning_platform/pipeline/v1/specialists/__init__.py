@@ -31,6 +31,22 @@ from learning_platform.pipeline.v1.specialists.registry import (
     SpecialistRegistry,
     SpecialistRunner,
 )
+from learning_platform.pipeline.v1.specialists.tables import (
+    TableCellCompleteness,
+    TableCellSlot,
+    TableContentAssignment,
+    TableLogicalGroup,
+    TablePageResult,
+    TableReconciliationReport,
+    TableReconstructionInput,
+    TableReconstructionSpecialist,
+    TableSlotDisposition,
+    TableTopologyAlternative,
+    TableVerticalSliceInput,
+    TableVerticalSliceResult,
+    run_table_vertical_slice,
+    register_table_reconstruction_specialist,
+)
 from learning_platform.pipeline.v1.specialists.text_flow import (
     TextFlowExecutionResult,
     TextFlowInput,
@@ -77,4 +93,22 @@ __all__ += [
     "ListReconstructionPageResult",
     "ListReconstructionSpecialist",
     "register_list_reconstruction_specialist",
+]
+
+
+__all__ += [
+    "TableCellCompleteness",
+    "TableCellSlot",
+    "TableContentAssignment",
+    "TableLogicalGroup",
+    "TablePageResult",
+    "TableReconciliationReport",
+    "TableReconstructionInput",
+    "TableReconstructionSpecialist",
+    "TableSlotDisposition",
+    "TableTopologyAlternative",
+    "TableVerticalSliceInput",
+    "TableVerticalSliceResult",
+    "run_table_vertical_slice",
+    "register_table_reconstruction_specialist",
 ]
