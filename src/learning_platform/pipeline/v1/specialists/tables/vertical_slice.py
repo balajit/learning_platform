@@ -133,14 +133,23 @@ def run_table_vertical_slice(
     for native in page.native_objects:
         verify_source(native.source_address, type(native), native)
     specialist = TableReconstructionSpecialist()
-    page_result = specialist.run(TableReconstructionInput(
-        archive=inputs.archive,
-        source_index=inputs.source_index,
-        page_number=inputs.page_number,
-        text_blocks=tuple(page.text_blocks),
-        native_objects=tuple(page.native_objects),
-        accepted_candidate_ids=inputs.accepted_candidate_ids,
-    ))
+    proposal = specialist.probe(inputs.source_index, inputs.page_number)
+    if proposal.status == "applicable":
+        page_result = specialist.run(TableReconstructionInput(
+            archive=inputs.archive,
+            source_index=inputs.source_index,
+            page_number=inputs.page_number,
+            text_blocks=tuple(page.text_blocks),
+            native_objects=tuple(page.native_objects),
+            accepted_candidate_ids=inputs.accepted_candidate_ids,
+        ))
+    else:
+        page_result = TablePageResult(
+            page_number=inputs.page_number,
+            status=proposal.status,
+            findings=(),
+            topology_findings=proposal.reasons,
+        )
     page_result = page_result.model_copy(update={
         "inventory_reconciliation": inventory_reconciliation,
     })
