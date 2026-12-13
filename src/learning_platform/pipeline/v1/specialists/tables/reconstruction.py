@@ -217,7 +217,11 @@ def _row_slots(
     raw_rows = _available(raw_table.get("rows"))
     if not isinstance(raw_rows, list):
         return ()
-    placements = _available(raw_table.get("placements"))
+    raw_placements = raw_table.get("placements")
+    placements = (
+        raw_placements if isinstance(raw_placements, Mapping)
+        and raw_placements.get("status") == "available" else None
+    )
     placement_rows = placements.get("rows", []) if isinstance(placements, Mapping) else []
     rows: list[tuple[TableCellSlot, ...]] = []
     flat_index = 0
