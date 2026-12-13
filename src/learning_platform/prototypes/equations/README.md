@@ -57,6 +57,7 @@ observation_accounting_complete verifies that no character observation was lost 
 
 - The source graph records containment from structural AST ancestry.
 - The observed graph records a parent-child edge only when the child's glyph membership is a strict subset of the parent's membership.
+- The evaluator maps observed relation edges back to matched source relationships and reports matched, missing and extra containment edges.
 - Shared glyph membership between an ancestor and descendant is permitted. Overlap between incompatible roles or unrelated relationships is reported as multiply assigned.
 - Observed containment is a geometric membership fact, not proof that the PDF layout relation has the correct mathematical meaning.
 
