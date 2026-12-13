@@ -311,6 +311,41 @@ def _build_containment(
     return tuple(edges)
 
 
+def _containment_validation(
+    expected: tuple[_ExpectedRelation, ...],
+    validations: list[RelationshipValidation],
+    containment_edges: tuple[ContainmentEdge, ...],
+) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
+    expected_edges = {
+        (item.parent_relationship_id, f"{item.relation}:{item.node_id}")
+        for item in expected if item.parent_relationship_id is not None
+    }
+    source_by_layout_index = {
+        item.observed_relation_index: item.relationship_id
+        for item in validations if item.observed_relation_index is not None
+    }
+    observed_edges: set[tuple[str, str]] = set()
+    for edge in containment_edges:
+        if edge.layer != "observed":
+            continue
+        try:
+            parent_index = int(edge.parent_id.removeprefix("layout:"))
+            child_index = int(edge.child_id.removeprefix("layout:"))
+        except ValueError:
+            continue
+        parent_id = source_by_layout_index.get(parent_index, f"unmatched-layout:{parent_index}")
+        child_id = source_by_layout_index.get(child_index, f"unmatched-layout:{child_index}")
+        observed_edges.add((parent_id, child_id))
+    matched = expected_edges & observed_edges
+    missing = expected_edges - observed_edges
+    extra = observed_edges - expected_edges
+    return (
+        tuple(f"{parent}->{child}" for parent, child in sorted(matched)),
+        tuple(f"{parent}->{child}" for parent, child in sorted(missing)),
+        tuple(f"{parent}->{child}" for parent, child in sorted(extra)),
+    )
+
+
 def _ownership_audit(
     geometry: GeometryReconstruction, validations: list[RelationshipValidation],
 ) -> tuple[tuple[GlyphOwnershipDisposition, ...], tuple[int, ...], tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
@@ -550,6 +585,9 @@ def compare_structures(
 
     ownership, unassigned, multiply, incorrect, invalid = _ownership_audit(geometry, validations)
     containment = _build_containment(expected, geometry)
+    matched_containment, missing_containment, extra_containment = _containment_validation(
+        expected, validations, containment
+    )
     per_type = _relation_type_metrics(expected, validations, geometry, used_observed)
     accounted = len(ownership)
     return ReconstructionComparison(entry_id=entry_id, source_features=source_features,
@@ -557,7 +595,9 @@ def compare_structures(
         missing_features=missing_features, extra_candidates=extra_candidates,
         matched_relationships=matched, unresolved_relationships=unresolved,
         extra_relationships=extras, relationship_validations=tuple(validations),
-        containment_edges=containment, glyph_ownership=ownership,
+        containment_edges=containment, matched_containment_edges=matched_containment,
+        missing_containment_edges=missing_containment, extra_containment_edges=extra_containment,
+        glyph_ownership=ownership,
         unassigned_glyph_indices=unassigned, multiply_assigned_glyph_indices=multiply,
         incorrectly_assigned_glyph_indices=incorrect, invalid_glyph_references=invalid,
         glyph_count=len(geometry.glyphs), accounted_glyph_count=accounted,
