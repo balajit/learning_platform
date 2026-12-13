@@ -471,6 +471,10 @@ class TableComposer:
                                 item.source_id for item in cell_assignments
                                 if item.source_kind == "annotation"
                             ],
+                            "unresolved_native_source_ids": [
+                                item.source_id for item in cell_assignments
+                                if item.source_kind not in {"text_span", "drawing", "image_occurrence", "link", "widget"}
+                            ],
                         },
                     )
                     builder.add_child(row_id, cell_element)
