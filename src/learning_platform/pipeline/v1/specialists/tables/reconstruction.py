@@ -357,6 +357,8 @@ def _content_assignments(
         for span in block.spans:
             assign(span.source_address.stable_id, "text_span", span.bounds)
     for native in native_objects:
+        if native.kind == "image_resource":
+            continue
         assign(native.source_address.stable_id, native.kind, (
             native.bounds.x0, native.bounds.y0, native.bounds.x1, native.bounds.y1
         ) if native.bounds is not None else None)
