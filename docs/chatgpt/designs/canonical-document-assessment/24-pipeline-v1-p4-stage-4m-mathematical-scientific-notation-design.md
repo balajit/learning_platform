@@ -199,7 +199,7 @@ The current P1 path has RAWDICT, span, drawing, text-trace and bbox-log evidence
 For each candidate line/run:
 - Establish a local writing-direction basis from line direction/wmode.
 - Project character origins and bboxes into along-line and normal axes.
-- Establish local baseline clusters using ordinary-sized neighboring text.
+- Preserve provider-declared line/span grouping and baseline facts where available. Derive additional baseline relationships only from explicit source grouping or deterministic geometric predicates over captured coordinates; do not identify 'ordinary-sized' text through font-size thresholds or use size similarity to select a baseline. If the available evidence does not establish a baseline relationship, retain it as unknown/unresolved.
 - Preserve native TextPage superscript span flags exactly; do not claim a native subscript flag where none is provided.
 - Record native position flags, source order, coordinate frame, original origins/bboxes and any derived geometric relations without converting measurements into semantic roles.
 - Identify all base atom/group candidates justified by explicit source grouping, source relationships or declared structural constraints within the same owner and source boundary. Do not rank candidates by distance, size similarity or a numeric score.
