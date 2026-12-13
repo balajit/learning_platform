@@ -1,4 +1,9 @@
 """P4 table specialist contracts and reconstruction."""
+from learning_platform.pipeline.v1.specialists.tables.composer import (
+    TableComposer,
+    TableCompositionInput,
+    TableCompositionResult,
+)
 from learning_platform.pipeline.v1.specialists.tables.contracts import (
     TableCellCompleteness,
     TableCellSlot,
@@ -16,6 +21,9 @@ from learning_platform.pipeline.v1.specialists.tables.reconstruction import (
 
 __all__ = [
     "TableCellCompleteness",
+    "TableComposer",
+    "TableCompositionInput",
+    "TableCompositionResult",
     "TableCellSlot",
     "TableContentAssignment",
     "TableEdgeSupport",
