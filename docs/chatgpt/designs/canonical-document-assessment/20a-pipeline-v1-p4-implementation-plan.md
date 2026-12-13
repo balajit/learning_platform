@@ -585,7 +585,7 @@ The four legacy equation/render/table full-suite failures tracked during P3 rema
 | Risk / decision | Consequence | Required treatment |
 |---|---|---|
 | Part 20 sequencing ambiguity | Could delay the first integration or conflict with the requested one-specialization-per-stage delivery. | Confirm per-specialist isolate → integrate sequencing before implementation. |
-| Table finder observations absent from P1 | Table specialist cannot use `find_tables()` without violating the archive-only boundary. | Owner-approved P1 capture extension plus P2 index qualification before Stage 4. |
+| Table finder observations absent from P1 | Table specialist cannot use `find_tables()` without violating the archive-only boundary. | Owner-approved P1 capture extension plus P2 index qualification before Stage 4_T. |
 | Candidate identity from finder output | Incidental candidate order is not a valid semantic identity. | Define deterministic observation identity in the capture contract; fail closed on collisions/unstable members. |
 | Image occurrence/resource linkage | Current RAWDICT occurrences may not expose every preferred `get_image_info()` correlation field. | Qualify existing archived evidence first; extend P1 only for demonstrated missing fields. |
 | Extended drawing context absent | Default drawings may not preserve clip/group/layer context needed for full vector fidelity. | Scope claims to captured evidence or obtain an approved P1 extension. |
@@ -599,18 +599,18 @@ The four legacy equation/render/table full-suite failures tracked during P3 rema
 
 1. **Approved 2026-12-12:** per-specialist implementation → behavioral qualification → integration.
 2. The staged scope remains as specified: paragraph composition first; lists and footnotes are separate subsequent specializations.
-3. The P1 table-observation capture-contract extension remains gated and requires separate owner authorization when Stage 4 is ready.
+3. The P1 table-observation capture-contract extension remains gated and requires separate owner authorization when Stage 4_T is ready. Stage 4_M must consume only archived character/geometry evidence and must not reopen PDFs.
 4. The first figure profile's need for `get_image_info()` and extended drawing/paint capture remains evidence-dependent and is not authorized by this plan.
 
 ## 12. Prioritized execution checklist
 
 1. Implement Stage 0's minimal probe/registry, result envelope, ID allocator and B builder.
 2. Implement and qualify Stage 1 paragraph composition end-to-end. This is the first P4 production consumer and the first P4-ACC-06 gate.
-4. Deliver list and footnote specializations separately.
-5. Before Stage 4, design and authorize the minimal P1 table-candidate observation extension; then update/requalify P2 indexing.
-6. Deliver table specialization with source-adjudicated fixtures.
-7. Deliver image, vector and figure-composition specializations in sequence, extending capture only for proven evidence gaps.
-8. Deliver mathematical/scientific notation with the acyclic SD-05–SD-09 dependency order.
+3. Deliver list and footnote specializations separately.
+5. Deliver Stage 4_M mathematical/scientific notation in the order and owner contexts defined in Part 24; qualify standalone, paragraph, list-item and table-cell content.
+6. Before Stage 4_T textbook table certification, design and authorize the minimal P1 table-candidate observation extension; then update/requalify P2 indexing if still required.
+7. Deliver Stage 4_T table specialization with source-adjudicated fixtures; keep textbook mixed-content certification blocked until all Stage 4_M gates pass.
+8. Deliver image, vector and figure-composition specializations in sequence, extending capture only for proven evidence gaps.
 9. Deliver page regions/local order without absorbing P5 cross-page work.
 10. Close each family independently with exact Luna-run evidence and a named profile. Do not claim global PDF support from a single successful family.
 
