@@ -1,7 +1,7 @@
 # 24 — Pipeline V1 P4 Stage 4_M: Mathematical and Scientific Notation Design
 
 **Status:** Detailed architecture; Stage 4_M implementation authorized and in progress  
-**Decision date:** 2026-12-13  
+**Decision date:** 2026-12-14  
 **Repository baseline:** `feat/dev_canonical_model_impl_p4`  
 **Scope:** P4 Stage 4_M mathematical/scientific notation capability, including standalone expressions, paragraph interleaving, list-item/worked-step content and table-cell content  
 **Primary solution contracts:** SD-05 through SD-09  
