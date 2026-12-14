@@ -810,6 +810,10 @@ def test_script_resolver_uses_same_owner_provider_sequence_across_spans(
         spatial_map, document, layout_map=layout_map
     )
     candidate_set = build_notation_candidate_set(spatial_map, graph)
+    assert any(
+        "sd05.expression.script_attachment.v1" in item.grammar_production_ids
+        for item in candidate_set.candidates
+    )
 
     result = resolve_notation_candidates(spatial_map, graph, candidate_set)
 
