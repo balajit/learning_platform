@@ -471,6 +471,27 @@ def test_page_layout_does_not_compare_regions_across_coordinate_spaces() -> None
     }
 
 
+def test_page_layout_abstains_on_mixed_horizontal_and_vertical_text() -> None:
+    spatial_map = _two_column_map()
+    observations = tuple(
+        item.model_copy(update={
+            "attributes": {
+                "line_geometry": [{"direction": [0.0, 1.0]}],
+            },
+        })
+        if item.kind == "text_block" and item.source_order == (3,)
+        else item
+        for item in spatial_map.observations
+    )
+    mixed_map = spatial_map.model_copy(update={"observations": observations})
+
+    layout_map = build_page_layout_map(mixed_map)
+
+    assert not layout_map.column_candidates
+    assert layout_map.traversal.disposition == "unresolved"
+    assert not layout_map.traversal.entries
+
+
 def test_page_layout_abstains_when_column_direction_is_not_captured() -> None:
     spatial_map = _two_column_map()
     observations = tuple(
