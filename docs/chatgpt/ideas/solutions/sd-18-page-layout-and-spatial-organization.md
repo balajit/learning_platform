@@ -397,7 +397,7 @@ The current implementation in `src/learning_platform/pipeline/v1/specialists/pag
 ### 11.1 Implemented baseline
 
 - It builds one spatial element for every observation in the current `PageSpatialMap`, preserving the P2 observation ID, exact P2 locator, optional SourceAddress ID, source order, origin, bounds, coordinate-space label and region memberships.
-- It creates source-hierarchy region candidates for text blocks and their spans/RAWDICT characters, drawing records and their captured components, and individual image occurrences. Component bounds remain separate; an envelope is descriptive only.
+- It creates source-hierarchy region candidates for text blocks and their spans/RAWDICT characters, drawing records and their captured components, and individual image occurrences. Component bounds remain separate; each region records complete, partial, unavailable or conflicting-coordinate-space geometry. A partial envelope is emitted only when the anchor observation itself has usable bounds in the shared coordinate frame.
 - It records bounded component-level containment, intersection and touch relationships within compatible coordinate spaces.
 - It detects conservative column candidates from repeated exact text-block alignment. Captured left-to-right direction uses left-edge alignment; captured right-to-left direction uses right-edge alignment. No fuzzy tolerance is currently applied.
 - It derives page-level traversal using column flow, spanning bands and a vertical-flow fallback where geometry supports the sequence. It preserves unresolved region IDs rather than forcing overlapping regions into a total order.
