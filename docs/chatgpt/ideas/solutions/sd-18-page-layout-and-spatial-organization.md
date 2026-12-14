@@ -407,7 +407,7 @@ The current implementation in `src/learning_platform/pipeline/v1/specialists/pag
 
 ### 11.2 Current coverage gaps
 
-- The input is the existing text/drawing/image/text-trace/bbox-log spatial inventory assembled by `notation_evidence.py`. It does not yet include every P1/P2 facet or upstream table/figure region identity.
+- The input is the existing text/drawing/image/text-trace/bbox-log spatial inventory assembled by `notation_evidence.py`. P1 captures a page-scoped `tables` facet and P2 indexes it, but `notation_evidence.py` does not yet expand that facet into page-map observations. No V1 figure-region owner currently supplies an upstream semantic figure identity.
 - Region discovery is still limited to source-hierarchy groupings. General spatial-region hypotheses formed from coherent groups across independent observations are not yet implemented.
 - Column detection is a conservative exact-edge baseline, not a complete model of variable-width columns, sidebars, wrapping, nested bands or all mixed page layouts.
 - Spatial relationships currently cover component-bounds containment, intersection and touch. Gap/whitespace adjacency, shared alignment/baseline, wrapping/interleaving constraints and competing traversal alternatives are not yet fully represented.
@@ -428,3 +428,58 @@ The current implementation in `src/learning_platform/pipeline/v1/specialists/pag
 No human review payload, visual-evidence registry or runtime approval gate participates in production layout generation or notation scope. Human inspection of original pages/renders is reserved for offline fixture and corpus qualification. Fixture expected outputs are independently authored test oracles; they are not production observations, manual review records or runtime inputs.
 
 This design does not claim the current baseline is fully qualified or that it implements every target capability. Further small increments must expand the spatial inventory and region hypotheses, qualify the traversal against independently adjudicated pages, and address the documented coordinate-transform gaps. Missing capture facts remain explicit capability gaps; Stage 4_M must not reopen PDFs, re-extract content or create a parallel evidence stream.
+
+
+## 12. Pipeline V1 table/figure ownership integration findings — 2026-12-14
+
+This amendment records the repository ownership and producer-order review for integrating upstream table and figure regions into SD-18. It distinguishes captured source evidence, specialist candidate identities and canonical owner identities; they are not interchangeable.
+
+### 12.1 Verified table ownership path
+
+1. **P1 capture:** `capture/pymupdf/page_capture.py` invokes `capture_table_attempts()` when the capture profile declares the `tables` facet. The raw attempt collection is archived under the page's `tables` observation. The profile defaults to the `baseline_default` attempt, while the capture contract permits an explicitly declared attempt tuple.
+2. **P2 inventory:** `build_source_observation_index()` indexes the table attempts as one page-scoped `facet_collection`, with the archive location `/pages/{page-index}/tables/attempts`. There is no per-table `SourceAddress` in this capture contract. The stable P2 identity is the facet-collection identity; the individual table is located inside it by its attempt and table position.
+3. **P4 table candidate producer:** `TableReconstructionSpecialist` resolves that P2 collection and creates one `TableTopologyAlternative` per captured table occurrence. Its candidate identity is derived as `{attempt_id}:table:{table_index}`; its `TableRegionComponent.component_id` is derived from that candidate identity. The component carries page number, bounds, coordinate-space label, local rotation and alignment/edge evidence. These are P4 region-candidate identities, not P1/P2 source identities and not yet canonical table IDs.
+4. **Canonical table ownership:** `TableComposer` applies only caller-selected candidate IDs to CanonicalDocument B. It creates a canonical `TABLE` root, `TABLE_ROW` children and `TABLE_CELL` children. Their canonical IDs are derived from the candidate and row/slot identities. The table payload retains the candidate ID, logical-table ID and region-component IDs. Thus the canonical table/cell owner path exists only after candidate selection and composition.
+5. **Page-map gap:** `PageSpatialMap` currently expands source-address observations and the `texttrace`/`bboxlog` facet collections; it does not expand the `tables` facet. `build_page_layout_map()` accepts only that `PageSpatialMap`. Consequently, the current SD-18 map has neither the P4 table candidate/component references nor the canonical table/cell owner references.
+
+Multiple captured table attempts can produce multiple topology alternatives for the same visible table. They must not be treated as independent, simultaneously accepted page regions merely because each has a candidate ID.
+
+### 12.2 Verified figure ownership path
+
+P1/P2 already expose image occurrences, image resources, drawings and drawing components as source-backed observations. The current page map preserves those observations and can form source-hierarchy candidates from image occurrences and drawing hierarchies.
+
+The V1 canonical element enum includes `FIGURE`, `IMAGE` and `GRAPHIC`, but the current `pipeline/v1` specialist package has no figure-region reconstruction contract/composer that establishes a semantic figure owner or figure-composition identity. Therefore, there is no upstream V1 figure-region identity for SD-18 to consume today. A legacy figure pipeline or a layout-derived grouping must not be represented as an already-established V1 figure owner.
+
+### 12.3 Producer order and dependency implications
+
+The verified table vertical slice is archive/P2-bound and does not consume SD-18. It resolves the P1/P2 table evidence, builds topology alternatives, composes selected table/cell owners into B and emits claims. The current integration test `tests/unit/pipeline/v1/specialists/test_table_vertical_slice.py` runs this table slice before `TextFlowSpecialist`; it passes the table slice's reserved text source IDs into TextFlow so table-cell text is not also emitted as paragraph content.
+
+The compatible dependency order is therefore:
+
+`P1 capture/archive → P2 source index → baseline A/B → P4 table topology and selected table composition → SD-18 page map → Stage 1 TextFlow → Stage 2 lists → Stage 3 footnotes → Stage 4_M notation → Stage 4_T textbook table certification`.
+
+This places SD-18 after the existing table topology producer, but before TextFlow consumes page-level traversal and before Stage 4_M consumes page-layout context. Stage 4_T certification remains downstream of Stage 4_M. The order is acyclic because table topology/composition does not depend on SD-18 or Stage 4_M. SD-18 must not depend on Stage 4_T certification output.
+
+The repository currently exposes the table vertical-slice function and page-layout builder as separate components; the reviewed `pipeline/v1` package does not yet provide a central orchestrator that wires this complete order.
+
+### 12.4 Viable integration point
+
+The viable table integration point is the output of `run_table_vertical_slice()`, specifically its `TablePageResult.alternatives`, `selected_candidate_ids` and each alternative's `TableRegionComponent`. SD-18 can consume a small owner-neutral upstream-region projection produced at the composition boundary. That projection should retain:
+
+- the P4 table candidate ID and region-component ID as upstream region references;
+- page number, component bounds, coordinate space, local rotation and available alignment/edge evidence;
+- the originating P1/P2 table-attempt provenance, resolved from the exact `tables` facet locator and nested attempt/table position;
+- candidate-versus-selected disposition and, where available, the canonical table owner ID;
+- original P1/P2 source observation IDs separately from these derived region references.
+
+Keep the neutral projection outside the table-specific page-layout algorithm. SD-18 should not import the table composer, mutate CanonicalDocument B, or depend on the eventual Stage 4_T certification result. The page map should preserve unselected table alternatives as alternative hypotheses; it must not silently convert every detector attempt into a coexisting page region or let SD-18 make the table-selection decision.
+
+For figures, the current safe input remains the source-backed image/drawing observations already in `PageSpatialMap`. Add semantic figure-region references only when a V1 figure producer exposes a typed, pre-certification region result that can be adapted through the same owner-neutral boundary. Do not invent a figure owner from image proximity or from the canonical enum alone.
+
+### 12.5 Design decisions before implementation
+
+1. **Table alternatives and traversal:** should SD-18 retain all P4 table alternatives as non-traversal hypotheses and admit only caller-selected candidates as active page-region overlays? Recommendation: yes. The table specialist owns candidate selection; SD-18 owns spatial integration and traversal, not adjudication of competing table topologies.
+2. **Shared input contract:** should table and future figure owners publish through one owner-neutral upstream-region input contract, rather than making page layout import each specialist's contracts? Recommendation: yes, but initially adapt only the existing table output; do not build a speculative figure subsystem.
+3. **Figure identity:** defer semantic figure-region integration until a V1 figure producer exists. Continue preserving P1/P2 image and drawing observations in the map.
+
+No production code is changed by this amendment. The table adapter and the alternative-versus-active traversal behavior remain implementation decisions pending agreement.
