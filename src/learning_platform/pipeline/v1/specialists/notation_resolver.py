@@ -419,20 +419,49 @@ def _fraction_decisions(
                 if gap <= 2.5 * token_height:
                     below.append((token, geometry, gap, token_edge_ids))
 
-        rule_id = "horizontal-stroke-local-single-owner-centered-operands"
-        if len(above) == 1 and len(below) == 1:
-            numerator, numerator_geometry, numerator_gap, numerator_edge_ids = above[0]
-            denominator, denominator_geometry, denominator_gap, denominator_edge_ids = below[0]
-            shared_grammar_candidates = (
+        shared_grammar_candidate_ids = {
+            candidate_id
+            for numerator, _numerator_geometry, _numerator_gap, _numerator_edges in above
+            for denominator, _denominator_geometry, _denominator_gap, _denominator_edges in below
+            for candidate_id in (
                 grammar_candidate_ids_by_token.get(numerator.token_id, set())
                 & grammar_candidate_ids_by_token.get(denominator.token_id, set())
                 & owner_grammar_candidate_ids
             )
-            # The operands must be covered by the same SD-05 parse candidate.
-            # Separate candidates on the same owner cannot be joined by geometry.
-            if len(shared_grammar_candidates) != 1:
+        }
+        # A bar and tokens on opposite sides are not enough. At least one
+        # single SD-05 parse candidate must cover both sides of the bar.
+        if not shared_grammar_candidate_ids:
+            continue
+
+        rule_id = "horizontal-stroke-local-single-owner-centered-operands"
+        if len(above) == 1 and len(below) == 1:
+            numerator, numerator_geometry, numerator_gap, numerator_edge_ids = above[0]
+            denominator, denominator_geometry, denominator_gap, denominator_edge_ids = below[0]
+            if len(shared_grammar_candidate_ids) != 1:
+                decisions.append(_decision(
+                    kind="fraction",
+                    disposition="ambiguous",
+                    owner_path=owner.owner_path,
+                    source_observation_ids=(bar.observation_id,),
+                    source_token_ids=(numerator.token_id, denominator.token_id),
+                    evidence_observation_ids=(bar.observation_id,),
+                    evidence_token_ids=(numerator.token_id, denominator.token_id),
+                    rule_id=rule_id,
+                    reason="multiple SD-05 grammar candidates cover the same geometric operands",
+                    candidate_edge_ids=tuple(sorted((
+                        *numerator_edge_ids, *denominator_edge_ids
+                    ))),
+                    notation_candidate_ids=tuple(sorted(shared_grammar_candidate_ids)),
+                    grammar_production_ids=tuple(sorted({
+                        production_id
+                        for candidate_id in shared_grammar_candidate_ids
+                        for production_id in grammar_candidates[candidate_id].grammar_production_ids
+                    })),
+                    measurements={"bar_width": bar_width},
+                ))
                 continue
-            grammar_candidate_id = next(iter(shared_grammar_candidates))
+            grammar_candidate_id = next(iter(shared_grammar_candidate_ids))
             grammar_candidate = grammar_candidates[grammar_candidate_id]
             max_operand_height = max(
                 numerator_geometry[3] - numerator_geometry[1],
@@ -452,6 +481,8 @@ def _fraction_decisions(
                     candidate_edge_ids=tuple(sorted((
                         *numerator_edge_ids, *denominator_edge_ids
                     ))),
+                    notation_candidate_ids=(grammar_candidate_id,),
+                    grammar_production_ids=grammar_candidate.grammar_production_ids,
                     measurements={
                         "bar_width": bar_width,
                         "numerator_gap": numerator_gap,
@@ -508,7 +539,7 @@ def _fraction_decisions(
         elif above or below:
             decisions.append(_decision(
                 kind="fraction",
-                disposition="ambiguous" if above and below else "rejected",
+                disposition="ambiguous",
                 owner_path=owner.owner_path,
                 source_observation_ids=(bar.observation_id,),
                 source_token_ids=tuple(sorted(
@@ -522,22 +553,13 @@ def _fraction_decisions(
                 candidate_edge_ids=tuple(sorted({
                     edge_id for item in (*above, *below) for edge_id in item[3]
                 })),
-                reason=(
-                    "multiple locally aligned numerator or denominator token candidates remain"
-                    if above and below
-                    else "candidate stroke has no locally aligned operand on one side"
-                ),
-                measurements={"bar_width": bar_width},
-            ))
-        else:
-            decisions.append(_decision(
-                kind="fraction",
-                disposition="rejected",
-                owner_path=owner.owner_path,
-                source_observation_ids=(bar.observation_id,),
-                evidence_observation_ids=(bar.observation_id,),
-                rule_id=rule_id,
-                reason="horizontal stroke has no pair of locally aligned owner-scoped tokens",
+                notation_candidate_ids=tuple(sorted(shared_grammar_candidate_ids)),
+                grammar_production_ids=tuple(sorted({
+                    production_id
+                    for candidate_id in shared_grammar_candidate_ids
+                    for production_id in grammar_candidates[candidate_id].grammar_production_ids
+                })),
+                reason="multiple locally aligned operand assignments remain within SD-05 grammar candidates",
                 measurements={"bar_width": bar_width},
             ))
     return decisions, structures
