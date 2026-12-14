@@ -17,6 +17,9 @@ from learning_platform.pipeline.v1.specialists.tables.contracts import (
     TableSlotDisposition,
     TableTopologyAlternative,
 )
+from learning_platform.pipeline.v1.specialists.tables.page_layout_adapter import (
+    build_table_page_layout_references,
+)
 from learning_platform.pipeline.v1.specialists.tables.reconstruction import (
     TableReconstructionInput,
     TableReconstructionSpecialist,
@@ -30,6 +33,7 @@ from learning_platform.pipeline.v1.specialists.tables.vertical_slice import (
 
 __all__ = [
     "TableCellCompleteness",
+    "build_table_page_layout_references",
     "build_table_claims",
     "TableComposer",
     "TableCompositionInput",
