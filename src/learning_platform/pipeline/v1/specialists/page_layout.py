@@ -22,7 +22,7 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
 )
 
 PAGE_LAYOUT_PRODUCER = "page_layout"
-PAGE_LAYOUT_RULE_VERSION = "2.7"
+PAGE_LAYOUT_RULE_VERSION = "2.8"
 
 
 def _digest(payload: object) -> str:
@@ -152,7 +152,7 @@ class PageLayoutColumnCandidate(BaseModel):
     column_candidate_id: str = Field(min_length=64, max_length=64)
     page_number: int = Field(ge=1)
     coordinate_space: str = Field(min_length=1)
-    alignment_basis: Literal["shared_left_edge"] = "shared_left_edge"
+    alignment_basis: Literal["shared_left_edge", "shared_right_edge"] = "shared_left_edge"
     alignment_coordinate: float
     region_candidate_ids: tuple[str, ...] = Field(min_length=2)
     component_observation_ids: tuple[str, ...] = Field(min_length=2)
@@ -738,41 +738,55 @@ def _column_candidates(
     spatial_map: PageSpatialMap,
     candidates: tuple[PageLayoutRegionCandidate, ...],
 ) -> tuple[PageLayoutColumnCandidate, ...]:
-    """Find conservative text-column lanes from repeated exact left alignment.
+    """Find conservative columns from repeated direction-appropriate alignment.
 
-    Wide text regions that cross another candidate lane's left edge are kept
-    out of the lane and can be represented as spanning regions in traversal.
+    Wide text regions that cross another candidate lane's alignment edge are
+    kept out of the lane and can be represented as spanning regions in traversal.
     No tolerance or fuzzy score is introduced.
     """
+    direction_x = _page_direction_x(spatial_map)
+    if direction_x is None or direction_x == 0:
+        return ()
+    alignment_basis: Literal["shared_left_edge", "shared_right_edge"] = (
+        "shared_right_edge" if direction_x < 0 else "shared_left_edge"
+    )
     text_regions = [
         item for item in candidates
         if item.grouping_basis == "p1_text_block_hierarchy"
         and item.envelope_bounds is not None
         and item.coordinate_space is not None
     ]
-    starts_by_space: dict[str, set[float]] = {}
+    alignment_edges_by_space: dict[str, set[float]] = {}
     for item in text_regions:
         assert item.envelope_bounds is not None
-        starts_by_space.setdefault(item.coordinate_space or "", set()).add(
-            item.envelope_bounds[0]
+        alignment_coordinate = (
+            item.envelope_bounds[2]
+            if direction_x < 0
+            else item.envelope_bounds[0]
         )
+        alignment_edges_by_space.setdefault(item.coordinate_space or "", set()).add(
+            alignment_coordinate
+        )
+
     groups: dict[tuple[str, float], list[PageLayoutRegionCandidate]] = {}
     for item in text_regions:
         assert item.envelope_bounds is not None
         x0, _y0, x1, _y1 = item.envelope_bounds
-        starts = starts_by_space[item.coordinate_space or ""]
-        crosses_another_lane = any(x0 < other_x0 < x1 for other_x0 in starts)
+        alignment_coordinate = x1 if direction_x < 0 else x0
+        alignment_edges = alignment_edges_by_space[item.coordinate_space or ""]
+        crosses_another_lane = any(
+            x0 < other_edge < x1 for other_edge in alignment_edges
+        )
         if crosses_another_lane:
             continue
-        groups.setdefault((item.coordinate_space or "", x0), []).append(item)
+        groups.setdefault(
+            (item.coordinate_space or "", alignment_coordinate), []
+        ).append(item)
 
-    direction_x = _page_direction_x(spatial_map)
-    if direction_x is None or direction_x == 0:
-        return ()
     ordered_groups = sorted(
         (
-            (space, x0, members)
-            for (space, x0), members in groups.items()
+            (space, alignment_coordinate, members)
+            for (space, alignment_coordinate), members in groups.items()
             if len(members) >= 2
         ),
         key=lambda item: (
@@ -782,7 +796,9 @@ def _column_candidates(
         ),
     )
     columns: list[PageLayoutColumnCandidate] = []
-    for traversal_index, (space, x0, members) in enumerate(ordered_groups):
+    for traversal_index, (space, alignment_coordinate, members) in enumerate(
+        ordered_groups
+    ):
         ordered_members = tuple(sorted(
             members,
             key=lambda item: (
@@ -808,8 +824,8 @@ def _column_candidates(
             "source_index_sha256": spatial_map.source_index_sha256,
             "page_number": spatial_map.page_number,
             "coordinate_space": space,
-            "alignment_basis": "shared_left_edge",
-            "alignment_coordinate": x0,
+            "alignment_basis": alignment_basis,
+            "alignment_coordinate": alignment_coordinate,
             "region_candidate_ids": region_ids,
             "rule_version": PAGE_LAYOUT_RULE_VERSION,
         })
@@ -817,7 +833,8 @@ def _column_candidates(
             column_candidate_id=identity,
             page_number=spatial_map.page_number,
             coordinate_space=space,
-            alignment_coordinate=x0,
+            alignment_basis=alignment_basis,
+            alignment_coordinate=alignment_coordinate,
             region_candidate_ids=region_ids,
             component_observation_ids=component_ids,
             bounds=bounds,
