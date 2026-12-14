@@ -1014,7 +1014,7 @@ def build_notation_relationship_graph(
         "rule_version": RELATIONSHIP_RULE_VERSION,
     }
     graph_id = hashlib.sha256(json.dumps(
-        graph_payload, sort_keys=True, separators=(",", ":")
+        graph_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")).hexdigest()
     return NotationRelationshipGraph(
         graph_id=graph_id,
