@@ -1177,3 +1177,396 @@ M.0 is complete when the following contract and governance items are agreed and 
 - [ ] Incremental implementation plan and test/validation gates.
 
 **M.0 status:** The V1 architecture and capability baseline have been inventoried and the contract directions above are recorded. M.0 is not declared complete until its open governance/evidence items and the exit criteria are reviewed and accepted. No implementation, test execution or notation-family certification is claimed by this amendment.
+
+
+---
+
+## 20. M.0 user review decisions and JSON-driven PDF qualification amendment — 2026-12-14
+
+This appendix records the decisions and qualification direction discussed with the project owner on 2026-12-14. It refines the M.0 contract and qualification sections above. Where this appendix explicitly narrows or changes an earlier statement, this appendix is authoritative for the topics it addresses. It does not declare M.0 complete, authorize Stage 4_M implementation, or claim that a PDF generator or notation-family qualification already exists.
+
+### 20.1 Canonical Equation boundary and external contract
+
+The canonical boundary must represent one complete mathematical expression as one complete Equation result. The canonical consumer must not receive a collection of parser fragments as though those fragments were separate canonical equations.
+
+For example, the expression
+
+\[
+\frac{x+2}{3}=5
+\]
+
+must be represented at the canonical Equation boundary as one complete equation, with a complete LaTeX projection such as the following:
+
+    \frac{x+2}{3}=5
+
+The exact serialization and field names remain subject to the canonical model contract, but the following boundary decisions are established:
+
+- LaTeX, MathML and plain text are derived projections; none is the canonical mathematical truth by itself.
+- A canonical Equation represents the complete expression, not implementation-level numerator, denominator, operator or token fragments.
+- Source references are part of the external provenance contract. They identify the source observations used by the pipeline; they do not assert that the PDF itself supplied semantic labels such as “exponent”, “numerator” or “operator”.
+- The public/external typed notation artifact is constrained by the consumer-facing contract. It must not expose internal parser data structures merely because one algorithm happens to use them.
+- Internal notation processing is algorithm-dependent. Expression graphs, parse forests, packed alternatives, SLTs, candidate edges and intermediate nodes may be used internally if useful, but their shapes and algorithms are not prescribed by the external contract and must not leak across that boundary.
+
+The PDF usually supplies observations such as characters, positions, drawing primitives, images and provider metadata. Mathematical roles are interpretations made by the pipeline. Provenance must preserve that distinction.
+
+**Decision status:** Accepted: one complete Equation at the canonical boundary; a typed, source-addressed external artifact; derived output projections; internal representation remains processing/algorithm-dependent.
+
+### 20.2 Source identity, ranges, accounting and owner composition
+
+The following decisions were accepted in the preceding review and remain in force:
+
+1. Source identity is anchored to the existing P2-resolvable observation and its exact nested evidence locator. Do not invent independent P1 identities for nested RAWDICT characters or other collection members.
+2. Source ranges are typed, half-open ranges with explicit source sequence, offset unit and indexing convention. Where provider and Unicode indexing differ, the mapping must be explicit.
+3. Canonical source-observation consumption and notation-analysis terminal-unit accounting serve different purposes and remain separate.
+4. The existing canonical owner remains authoritative. A shared, validated source-range-aware composition operation must support replacing a whole-span projection with ordered text/Equation children without source loss, duplication or overlap.
+5. The same notation capability is used for standalone, paragraph, list-item and table-cell contexts. Owner adapters compose results into existing owners; they do not introduce owner-specific notation parsers or parallel document trees.
+
+For example, the source paragraph:
+
+    The force is F = ma, where m is mass.
+
+may be composed as residual text, one complete Equation (F = ma), and residual text. The children must retain exact source ranges and lineage. The equation's source reference must not consume the surrounding prose.
+
+**Decision status:** Accepted source identity, typed source ranges, separate accounting purposes, shared owner composition and one shared notation capability across owner contexts.
+
+### 20.3 Terminal disposition is internal pipeline processing
+
+Terminal disposition is an internal processing/accounting mechanism. It is not a consumer-facing queue, external workflow or requirement for another service or user to act on every item.
+
+The notation-processing stage owns assignment of the terminal outcome for each declared notation-analysis unit. Pipeline validation/reconciliation owns enforcement of the exactly-one-disposition invariant. Diagnostics and qualification reports may expose aggregate or case-level outcomes for engineering analysis.
+
+Possible internal outcomes include consumed/used, unresolved, unsupported, failed and resource-limit-exceeded. The precise enum and schema are implementation details unless a later external contract explicitly requires them.
+
+The invariant exists to prevent silent evidence loss. If a candidate contains an unusual glyph that cannot be interpreted, the pipeline must not silently drop it and emit a deceptively complete equation. Unprocessed source references must remain available when processing stops at a resource bound.
+
+**Decision status:** Accepted as internal processing only. No external consumer action is required or implied.
+
+### 20.4 Parser strategy is deferred
+
+No parser algorithm is selected by M.0. The implementation may compare conventional parsing, generalized parsing, packed alternatives or other suitable approaches after the required behavior is represented in the controlled test suite.
+
+Parser selection must be evidence-driven. Compare at least:
+
+- correct interpretation of supported expressions;
+- preservation of ambiguity where multiple interpretations remain plausible;
+- deterministic replay;
+- source provenance and source accounting;
+- nested expressions and owner-context integration;
+- bounded work and explicit limit outcomes;
+- operational complexity and maintainability.
+
+The fact that a generalized parser or packed forest is mentioned elsewhere in this design does not make either one a mandatory external contract or a pre-approved implementation choice.
+
+**Decision status:** Deferred.
+
+### 20.5 Mathematical precedence and associativity
+
+The notation recognizer must follow standard mathematical conventions, commonly taught using PEMDAS, and the applicable mathematical rules for the notation family. PEMDAS is a mnemonic, not a complete formal grammar or an instruction to give multiplication higher precedence than division.
+
+For ordinary arithmetic, the expected conventions include:
+
+- Parentheses and other grouping constructs determine grouping.
+- Exponents are evaluated before multiplication/division and addition/subtraction, subject to the conventional interpretation of unary signs and exponent scope.
+- Multiplication and division have equal precedence and are conventionally grouped left to right.
+- Addition and subtraction have equal precedence and are conventionally grouped left to right.
+- Explicit grouping overrides the default precedence/associativity conventions.
+
+Examples:
+
+\[
+2+3\times4 = 2+(3\times4)=14
+\]
+
+\[
+a-b-c = (a-b)-c
+\]
+
+\[
+a/b/c = (a/b)/c
+\]
+
+The implementation must also test cases for unary minus, exponent scope (for example, \(-x^2\) versus \((-x)^2\)), implicit multiplication, function application, fractions, subscripts, superscripts and notation-family-specific conventions. It must not resolve genuinely ambiguous or insufficiently evidenced notation by arbitrary parser order.
+
+The controlled corpus is the place to make these conventions executable: each case records the intended grouping and the expected complete Equation. A later grammar/profile may encode the rules, but the external canonical contract does not expose parser internals.
+
+**Decision status:** Accepted direction: follow PEMDAS as a teaching mnemonic together with standard mathematical rules. Exact grammar productions and edge-case conventions are to be made explicit through test cases and implementation design.
+
+### 20.6 Global resolution and capture authority
+
+The following were accepted:
+
+- **Global resolution:** Preserve competing interpretations where evidence does not establish one result. Proximity, line of sight, font size, paint order or alignment alone must not prove mathematical structure or semantic ownership.
+- **Capture profile:** P1/P2 remain the evidence authority. Stage 4_M consumes archived evidence and must not reopen the PDF to perform an independent extraction. Extend P1 only when a named capability is demonstrated to be impossible with the current archived evidence; any extension must be separately scoped, approved, versioned and qualified.
+
+This acceptance does not claim that every desired evidence facet is currently captured. Missing or incompatible evidence must remain an explicit limitation rather than being fabricated.
+
+**Decision status:** Accepted.
+
+### 20.7 Rendering and source-image fallback: boundaries still to be finalized
+
+The owner challenged the assumption that the pipeline controls the rendering application. The design must distinguish:
+
+1. the projection produced by the pipeline;
+2. the renderer/application selected by a consumer;
+3. the visual result shown by that application.
+
+The pipeline can define and validate the syntax and serialization of projections it produces. It may use a named, versioned reference renderer in its own qualification tests. It cannot guarantee identical visual output across arbitrary downstream applications, renderer versions, fonts or environments. Rendering success does not establish mathematical reconstruction correctness.
+
+The current P1 capture contract does not establish an archived page-raster/crop fallback. Therefore, no source-image fallback capability may be promised on the basis of the current evidence archive. An image fallback would require a separately approved and qualified capture capability; the notation stage must not reopen the PDF to create one.
+
+The exact projection-validation policy, reference renderer and any future fallback remain open for design discussion. This section is not approval to add a renderer dependency or expand P1.
+
+**Decision status:** Constraint acknowledged; detailed rendering and fallback contract not yet accepted as final.
+
+### 20.8 Qualification strategy: generated PDFs as the primary correctness oracle
+
+The primary Stage 4_M correctness corpus must be generated by the project from declarative test data with known expected results. External PDF corpus acquisition and large-scale manual adjudication are not prerequisites for Stage 4_M qualification.
+
+Real PDFs remain important, but serve a different primary purpose:
+
+- user acceptance testing;
+- robustness and usability evaluation;
+- discovery of unanticipated PDF producer, font, layout and evidence behaviors;
+- identification of new cases to add to the controlled generator suite.
+
+A real PDF can become a correctness case when its expected content is independently established, but that is optional and should not gate the initial qualification strategy. Without an independent expected result, a real PDF can reveal a suspicious output but cannot by itself prove that every canonical Equation is right or wrong.
+
+The qualification corpus therefore has two complementary inputs:
+
+| Input class | Primary purpose | Expected-result authority |
+|---|---|---|
+| Project-generated controlled and adversarial PDFs | Correctness assertions, regression tests and qualification | Test specification created independently from the pipeline output |
+| Real PDFs | User acceptance, robustness, exploratory evaluation and failure discovery | No correctness oracle unless a case is separately annotated |
+
+The generated suite must include both positive cases and adversarial/negative cases. Some adversarial cases should expect an ambiguous, unresolved, unsupported or insufficient-evidence outcome. Correct abstention is a valid expected result; the generator must not define success as always producing LaTeX.
+
+### 20.9 JSON-driven PDF generator: intended capability
+
+Create a reusable PDF test-data generator driven by versioned JSON input. The JSON format must carry the parameters needed to vary document content, notation, layout, typography, PDF construction and evidence quality. It should support individual cases and suites, not only a fixed set of hand-authored fixtures.
+
+The generator is a test-data tool, not part of the production document pipeline and not a notation recognizer.
+
+A case specification should have, at minimum:
+
+- suite schema version, suite/case identifiers and descriptive purpose;
+- deterministic seed where randomized variation is used;
+- page dimensions, page count, page rotation and relevant page-box settings;
+- ordered blocks and their owner/context intent (standalone, paragraph, list item or table cell);
+- text, equation and mixed-content instructions;
+- per-run/per-glyph typography and placement controls where needed;
+- drawing primitives and their geometry, stroke/fill, paint order and relationships to text;
+- image placement and image-quality controls;
+- columns, tables, cells, headers, footnotes, captions and other layout context;
+- clipping, overlap, occlusion, transformation and rotation controls;
+- evidence-profile variations and intentionally missing/unsupported evidence cases;
+- expected canonical outcome and assertions, kept separate from the PDF supplied to the pipeline.
+
+The exact JSON schema and field names are implementation decisions. The following is an illustrative shape, not a finalized schema:
+
+    {
+      "schema_version": "notation-pdf-suite-v1",
+      "suite_id": "notation-adversarial-v1",
+      "seed": 4217,
+      "cases": [
+        {
+          "case_id": "ALG-001",
+          "description": "Basic equation with a superscript",
+          "document": {
+            "page_size": "letter",
+            "pages": [
+              {
+                "rotation": 0,
+                "blocks": [
+                  {
+                    "type": "equation",
+                    "owner": "standalone",
+                    "layout": "glyph_positioned",
+                    "content": "x² + 3x + 2 = 0",
+                    "font": "Times-Roman",
+                    "font_size": 14
+                  }
+                ]
+              }
+            ]
+          },
+          "expected": {
+            "outcome": "recognized",
+            "equation_count": 1,
+            "latex": "x^{2} + 3x + 2 = 0"
+          }
+        },
+        {
+          "case_id": "AMB-001",
+          "description": "Superscript-like footnote marker",
+          "document": {
+            "page_size": "letter",
+            "pages": [
+              {
+                "blocks": [
+                  {
+                    "type": "text",
+                    "content": "The value of x is 2"
+                  },
+                  {
+                    "type": "text",
+                    "content": "1",
+                    "font_size": 7,
+                    "offset_y": -5
+                  }
+                ]
+              }
+            ]
+          },
+          "expected": {
+            "outcome": "ambiguous_or_unresolved"
+          }
+        }
+      ]
+    }
+
+The generator must separate PDF-generation instructions from oracle use. It may accept one JSON suite containing both document and expected sections, but it must emit a separate expected-result manifest. The PDF-generation backend must use only the document-generation portion. The pipeline receives only the generated PDF through the normal P1/P2 and Pipeline V1 path. The expected manifest is read only by the test harness after pipeline execution; expected LaTeX, semantic roles, source ranges and test labels must never be supplied to the pipeline as hints.
+
+The generated PDF must not embed the expected result in document metadata, hidden text, sidecar files visible to the pipeline, filenames used as hints, prompts or any other pipeline-readable channel.
+
+### 20.10 Required variation dimensions and adversarial coverage
+
+The generator should make it possible to vary the following dimensions incrementally.
+
+| Dimension | Examples of controlled variation |
+|---|---|
+| Mathematical notation | Algebra, relations, inequalities, nested fractions, radicals, delimiters, scripts, accents, calculus, vectors, matrices, units, uncertainty, chemistry formulas and reactions |
+| Owner context | Standalone expression, inline paragraph, list item/worked step and table cell |
+| Typography | Font family, embedded/non-embedded fonts, font size, weight, italic, glyph encoding, spacing, baseline, script offset, mixed fonts and unusual glyphs |
+| Geometry | Horizontal/vertical/rotated text, skew, scaling, overlap, clipping, partial visibility and transformed coordinates |
+| PDF construction | Text runs, individually positioned glyphs, vector lines/shapes, images, mixed text/drawing content and different paint orders |
+| Page layout | Single/multiple columns, tables, nested cells, headers, footers, captions, footnotes, page breaks and equations near page boundaries |
+| Source ordering | Text extraction order versus paint order, interleaved drawing/text operations, provider grouping and reordered content streams |
+| Evidence quality | Missing optional facets, unsupported glyphs, low-resolution images, image-only notation, absent drawing evidence and incompatible coordinate transformations |
+| Adversarial context | Ordinary prose, labels, citations, section numbers, table rules, underlines, diagram arrows and nearby unrelated equations |
+
+The suite must include deliberately confusing cases, including:
+
+- exponent versus footnote, ordinal, citation or section marker;
+- fraction bar versus minus sign, underline, table border or paragraph rule;
+- radical versus check mark or unrelated drawing;
+- vector accent versus implication arrow, reaction arrow or diagram arrow;
+- matrix versus ordinary table or aligned prose;
+- nearby independent equations versus a true continuation;
+- derivation steps versus unrelated vertically aligned equations;
+- display equation versus centered ordinary text;
+- genuine script attachment versus a nearby unrelated glyph;
+- rotated/vertical/bidirectional text and mixed writing directions;
+- clipped, covered, malformed, image-only or unsupported notation;
+- missing transform, drawing, trace or other required evidence.
+
+Use paired/differential cases wherever practical. A pair should differ in one controlled property while keeping other properties constant—for example, the same glyph positions with a true fraction bar in one PDF and a table rule in the other. This makes false positives and regressions easier to isolate.
+
+Adversarial cases must include expected abstentions. The generator and test harness must not reward forced reconstruction when the source evidence is insufficient.
+
+### 20.11 End-to-end qualification workflow
+
+The intended workflow is:
+
+1. Validate the suite against the versioned JSON schema.
+2. Generate PDFs deterministically from the document-generation portion of each case.
+3. Emit a separate expected-result manifest for the test harness.
+4. Record reproducibility metadata, including generator version, input hash, seed, PDF backend/version, relevant font identity and generated PDF hash.
+5. Feed each generated PDF through the normal P1 capture and P2 source-index path.
+6. Run the normal Pipeline V1 processing path, including notation recognition and existing canonical owner composition.
+7. Validate the canonical Equation boundary, source references, source ranges, owner composition and reload behavior where applicable.
+8. Compare actual output with the independent expected manifest.
+9. Report results by notation family, owner context, evidence profile, expected outcome and failure category.
+10. Preserve failing PDFs, JSON inputs, manifests and run metadata so failures can be reproduced and minimized.
+
+Assertions should cover more than the final LaTeX string:
+
+- complete Equation count and owner placement;
+- expected mathematical expression and structural equivalence;
+- source observation references and exact source ranges;
+- no source loss, duplication or illegal overlap during owner composition;
+- correct handling of supported, ambiguous, unresolved, unsupported and resource-limited cases;
+- deterministic output for a fixed input, seed and generator/backend version;
+- serialization/reload preservation;
+- no use of the expected manifest by the pipeline.
+
+Where LaTeX formatting can legitimately differ while representing the same expression, compare normalized mathematical structure using a test-harness reference mechanism rather than relying only on byte-for-byte string equality. The canonical serialization policy remains a separate contract decision.
+
+### 20.12 Generator implementation direction and repository fit
+
+The current repository already contains scripts/generate_equation_corpus.py. Its inspected implementation reads a local source manifest, opens existing PDFs with PyMuPDF, extracts text from the first page and classifies math-like lines. It is an extraction/classification corpus utility; it is not a JSON-driven PDF generator and does not create adversarial PDF layouts.
+
+The inspected pyproject.toml declares PyMuPDF as a project dependency and does not declare ReportLab in the project or development dependency lists. The existing integration test tests/integration/test_pipeline_e2e_book_order.py contains ReportLab-oriented test helper structures. These are repository conventions to consider, not proof that an existing notation PDF generator is available.
+
+Initial implementation recommendation:
+
+- Prefer PyMuPDF as the first PDF-generation backend because it is already a project dependency and is also used by the existing PDF corpus utility.
+- Keep the generator behind a small backend boundary so another backend or carefully controlled low-level PDF construction can be added when a specific test case cannot be represented adequately.
+- Do not add a required ReportLab dependency solely by assumption. Add a dependency only if a demonstrated generation capability requires it and the project accepts that dependency.
+- Keep the JSON schema and test-case model independent of the backend. The same case intent should be renderable by another backend where feasible.
+- Keep suite specifications and expected manifests as versioned test data. Generate PDFs and run artifacts into a designated temporary/artifact location; decide separately which curated PDFs, if any, should be committed.
+- A proposed script name such as scripts/generate_notation_test_pdfs.py is only a naming suggestion; no such file is asserted to exist.
+
+The generator should be reusable beyond notation. Its document/layout controls should support future tests of text flow, tables, lists, page layout, source accounting and other PDF extraction behavior.
+
+### 20.13 Qualification and reporting model
+
+Controlled generated PDFs are the primary correctness oracle. Real PDFs are used for user acceptance and robustness, and can be promoted into correctness cases only when independent expected results are available.
+
+Qualification reports should distinguish at least:
+
+- notation family;
+- canonical owner context;
+- evidence/capture profile;
+- expected outcome class (recognized, ambiguous, unresolved, unsupported or limit-exceeded);
+- false positive and false negative behavior;
+- source reconciliation and owner-composition integrity;
+- deterministic replay and resource-limit behavior.
+
+The previously proposed family × owner context × evidence profile reporting model remains a useful qualification design direction. Numeric thresholds must be derived from actual controlled-suite results and explicit product acceptance requirements; no thresholds are established by this appendix.
+
+A generated corpus is not automatically representative merely because it is large. It must include diverse construction mechanisms and paired/adversarial controls, and its coverage must be reviewed against the intended notation families and owner contexts. Real-PDF user acceptance testing remains necessary to discover cases that the generator did not anticipate.
+
+### 20.14 Revised M.0 decision summary
+
+| Topic | Recorded position |
+|---|---|
+| Canonical Equation | Accepted: one complete mathematical expression at the external canonical boundary |
+| Typed notation artifact | Accepted externally, with source references; internal representation remains algorithm-dependent |
+| Source identity and nested locators | Accepted |
+| Typed source ranges | Accepted |
+| Separate source-consumption and terminal-unit accounting | Accepted |
+| Terminal disposition | Internal processing and pipeline validation only |
+| Shared owner composition | Accepted |
+| One notation capability across owner contexts | Accepted |
+| Parser algorithm | Deferred |
+| Mathematical precedence/associativity | Follow standard mathematical conventions; use PEMDAS as a mnemonic, not as a simplistic parser implementation |
+| Global resolution | Accepted |
+| P1/P2 capture authority | Accepted; extensions require a demonstrated evidence gap |
+| Rendering application guarantees | Not accepted; pipeline cannot guarantee arbitrary downstream renderer output |
+| Source-image fallback | Not established by current capture; remains deferred |
+| Primary correctness corpus | Project-generated PDFs with independent expected-result manifests |
+| Real PDFs | User acceptance, robustness and discovery; independently annotated cases are optional correctness additions |
+| JSON-driven generator | Accepted as the intended test-data capability; implementation design and schema remain to be completed |
+| Parser/certification numeric thresholds | Deferred until controlled test evidence and product acceptance criteria exist |
+
+### 20.15 Updated M.0 exit and implementation gates
+
+Before M.0 is closed, the following contract points must be reviewed against this appendix:
+
+- [ ] Confirm the complete-Equation external boundary and keep parser/intermediate structures internal.
+- [ ] Confirm the external typed artifact's source-reference responsibility without exposing algorithm-specific internal representation.
+- [ ] Confirm source identity, nested locator, typed range and source-accounting invariants.
+- [ ] Confirm terminal disposition is internal processing with pipeline-owned validation.
+- [ ] Confirm shared owner composition and one notation capability across all owner contexts.
+- [ ] Confirm standard mathematical precedence/associativity conventions and the initial edge-case examples.
+- [ ] Record parser strategy as deferred.
+- [ ] Confirm P1/P2 evidence authority and the capability-gap approval rule.
+- [ ] Resolve the rendering projection policy without promising arbitrary downstream application fidelity.
+- [ ] Keep source-image fallback unavailable until a separately approved capture capability exists.
+- [ ] Approve the generated-PDF correctness-corpus strategy and real-PDF user-acceptance role.
+- [ ] Define the JSON suite schema, expected-result manifest boundary and generator/backend responsibilities.
+- [ ] Define initial notation-family, owner-context and adversarial coverage for the first generator suite.
+- [ ] Define end-to-end assertions, reproducibility metadata and qualification reporting.
+- [ ] Set numeric acceptance thresholds only after controlled test results and product requirements are available.
+
+The JSON-driven generator is a planned test-data capability, not an existing implementation. No PDF generator, new test fixture, schema, renderer integration or pipeline code is created by this documentation amendment. No tests or notation-family certification are claimed. M.0 remains open until the outstanding contract and qualification decisions are reviewed and accepted.
