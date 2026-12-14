@@ -470,6 +470,15 @@ def test_sd05_text_grammar_recognizes_equations_and_basic_expressions(
         assert expected_production in production_ids
         assert len(evidence_ids) == len(parts)
 
+    prose_with_equation = make_tokens(
+        ("The", "formula", "is", "x", "=", "y", "+", "2")
+    )
+    production_ids, evidence_ids = _grammar_evidence(prose_with_equation)
+    assert "sd05.equation.equality.v1" in production_ids
+    assert evidence_ids == tuple(
+        item.token_id for item in prose_with_equation[3:]
+    )
+
 
 def test_notation_candidates_reject_cross_page_relationship_graphs(
     tmp_path: Path,
