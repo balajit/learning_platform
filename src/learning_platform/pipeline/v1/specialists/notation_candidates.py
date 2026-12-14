@@ -387,19 +387,40 @@ def build_notation_candidate_set(
             alternative.kind == "operator_candidate"
             for token in line_tokens for alternative in token.alternatives
         )
-        outcome: Literal["pattern_only", "insufficient_evidence"] = (
-            "pattern_only" if has_operator else "insufficient_evidence"
+        grammar_production_ids, grammar_evidence_token_ids = _grammar_evidence(
+            line_tokens
+        )
+        outcome: Literal[
+            "recognized", "pattern_only", "insufficient_evidence"
+        ] = (
+            "recognized" if grammar_production_ids
+            else "pattern_only" if has_operator
+            else "insufficient_evidence"
         )
         candidates.append(NotationCandidate(
-            candidate_id=_candidate_id(spatial_map, owner_path, token_ids),
+            candidate_id=_candidate_id(
+                spatial_map,
+                owner_path,
+                token_ids,
+                grammar_production_ids,
+                grammar_evidence_token_ids,
+            ),
             page_number=spatial_map.page_number,
             owner_path=owner_path,
             token_ids=token_ids,
             source_observation_ids=observation_ids,
             outcome=outcome,
-            pattern_labels=("operator_bearing_owner_line",) if has_operator else (),
+            pattern_labels=(
+                tuple(sorted(grammar_production_ids))
+                if grammar_production_ids
+                else ("operator_bearing_owner_line",) if has_operator else ()
+            ),
+            grammar_production_ids=grammar_production_ids,
+            grammar_evidence_token_ids=grammar_evidence_token_ids,
             diagnostics=(
-                "lexical-pattern-only; no grammar or mathematical role asserted",
+                "grammar-recognized from source tokens; no page geometry used",
+            ) if grammar_production_ids else (
+                "lexical pattern found; no configured grammar production matched",
             ) if has_operator else (
                 "no configured notation pattern established",
             ),
