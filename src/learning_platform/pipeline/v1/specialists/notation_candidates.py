@@ -455,11 +455,12 @@ def build_notation_candidate_set(
     max_tokens: int = 50_000,
     max_candidate_tokens: int = 2_000,
 ) -> NotationCandidateSet:
-    """Tokenize attributed RAWDICT characters without assigning mathematical meaning.
+    """Tokenize attributed RAWDICT characters and recognize bounded text grammar.
 
-    Token boundaries are confined to one provider span and owner line. Alphabetic
-    runs remain whole identifier/prose alternatives; they are never split into
-    guessed variables or chemical element symbols.
+    Token boundaries remain inside provider spans. Grammar may combine those
+    source-addressed tokens across spans on the same canonical owner line.
+    Alphabetic runs remain whole identifier/prose alternatives; they are never
+    split into guessed variables or chemical element symbols.
     """
     if max_tokens < 1 or max_candidate_tokens < 1:
         raise ValueError("notation token and candidate limits must be positive")
@@ -474,7 +475,7 @@ def build_notation_candidate_set(
         item.observation_id: item for item in relationship_graph.owner_attributions
     }
     line_groups: dict[
-        tuple[tuple[tuple[str, str], ...], tuple[int, ...], str],
+        tuple[tuple[tuple[str, str], ...], tuple[int, ...]],
         list[tuple[SpatialObservation, tuple[NotationOwnerReference, ...]]],
     ] = defaultdict(list)
     for observation in spatial_map.observations:
@@ -488,7 +489,6 @@ def build_notation_candidate_set(
         line_key = (
             notation_owner_key(attribution.owner_path),
             observation.source_order[:2],
-            observation.source_address_id,
         )
         line_groups[line_key].append((observation, attribution.owner_path))
 
@@ -546,6 +546,7 @@ def build_notation_candidate_set(
                     char_class != run_class
                     or previous_index is None
                     or char_index != previous_index + 1
+                    or observation.source_address_id != run[0].source_address_id
                 )
             ):
                 flush()
