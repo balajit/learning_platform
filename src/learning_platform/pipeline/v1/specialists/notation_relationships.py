@@ -48,7 +48,7 @@ _OWNER_TYPES: dict[ElementType, OwnerElementType] = {
 }
 _AGGREGATE_OBSERVATION_KINDS = {"text_block", "text_span"}
 
-SCOPE_QUALIFICATION_VERSION = "2.0"
+SCOPE_QUALIFICATION_VERSION = "2.1"
 
 
 class NotationOwnerReference(BaseModel):
