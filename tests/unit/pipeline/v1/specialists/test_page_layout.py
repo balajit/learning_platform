@@ -808,7 +808,11 @@ def test_page_layout_links_selected_table_to_existing_canonical_element() -> Non
         canonical_region_references=table_references,
     )
 
-    references = {item.candidate_id: item for item in layout_map.canonical_region_references}
+    references = {
+        item.candidate_id: item
+        for item in layout_map.canonical_region_references
+        if item.region_family == "table"
+    }
     assert references[selected_candidate_id].canonical_element_id == str(canonical_table_id)
     assert references[selected_candidate_id].disposition == "active"
     assert references[selected_candidate_id].source_collection_identity == "facet:page:1:tables"
