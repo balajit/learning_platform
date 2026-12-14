@@ -202,6 +202,12 @@ def _two_column_map(*, include_spanning: bool = False) -> PageSpatialMap:
             source_order=(4,), bounds=(20, 65, 280, 75),
             coordinate_space=coordinate_space,
         ))
+    observations = [
+        item.model_copy(update={
+            "attributes": {"line_geometry": [{"direction": [1.0, 0.0]}]},
+        })
+        for item in observations
+    ]
     base = _spatial_map()
     return PageSpatialMap(
         archive_id=base.archive_id,
@@ -230,6 +236,12 @@ def _overlapping_single_column_map() -> PageSpatialMap:
             source_order=(1,), bounds=(30, 60, 150, 110),
             coordinate_space=coordinate_space,
         ),
+    )
+    observations = tuple(
+        item.model_copy(update={
+            "attributes": {"line_geometry": [{"direction": [1.0, 0.0]}]},
+        })
+        for item in observations
     )
     return PageSpatialMap(
         archive_id=base.archive_id,
@@ -457,6 +469,23 @@ def test_page_layout_does_not_compare_regions_across_coordinate_spaces() -> None
     assert set(layout_map.traversal.unresolved_region_candidate_ids) == {
         item.candidate_id for item in layout_map.region_candidates
     }
+
+
+def test_page_layout_abstains_when_column_direction_is_not_captured() -> None:
+    spatial_map = _two_column_map()
+    observations = tuple(
+        item.model_copy(update={"attributes": {}})
+        for item in spatial_map.observations
+    )
+    no_direction_map = spatial_map.model_copy(
+        update={"observations": observations}
+    )
+
+    layout_map = build_page_layout_map(no_direction_map)
+
+    assert not layout_map.column_candidates
+    assert layout_map.traversal.disposition == "unresolved"
+    assert not layout_map.traversal.entries
 
 
 def test_page_layout_abstains_when_writing_direction_is_vertical() -> None:
