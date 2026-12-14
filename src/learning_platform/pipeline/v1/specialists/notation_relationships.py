@@ -549,6 +549,7 @@ def build_notation_relationship_graph(
         }
         if (
             len(layout_observation_ids) != len(layout_map.observation_accounting)
+            or len(spatial_observation_ids) != len(spatial_map.observations)
             or layout_observation_ids != spatial_observation_ids
         ):
             raise ValueError(
