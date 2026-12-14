@@ -918,3 +918,261 @@ The following constraints apply to Stage 4_M and all upstream consumers:
 The current SD-18 implementation exposes an owner-neutral canonical-region overlay contract and a table-owned adapter. The adapter preserves the exact P2 facet-collection identity and nested attempt/table index, verifies selected candidate-to-canonical TABLE identity, and checks available component geometry against the canonical table payload. It also publishes existing TABLE_CELL identities and their already-established parent row IDs as spatial overlays. It preserves unselected alternatives without assigning canonical element identities. It does not mutate CanonicalDocument B.
 
 This is an initial integration boundary, not completion of table spatial traversal. Generic traversal and spatial-relationship support for canonical-region overlays remain subsequent work. Figure-region integration remains deferred pending a V1 figure producer.
+
+
+## 19. M.0 contract amendment — 2026-12-14
+
+This section records the Stage 4_M contract and capability inventory against the V1 source at the M.0 baseline. It supplements §§1–18 and resolves the contract boundaries that can be established from the current repository. It does not claim that the proposed contracts have been implemented, that any notation family is certified, or that the ten research decisions in §13 have all been experimentally resolved.
+
+Where this amendment establishes an architectural invariant, it governs subsequent Stage 4_M implementation. Where it records a proposed typed shape or an experiment still required, that status is explicit. Existing P1/P2/P3 and canonical ownership contracts remain authoritative; this amendment does not authorize a second evidence stream, document hierarchy, capture path or legacy pipeline dependency.
+
+### 19.1 M.0 verified V1 baseline
+
+The inspected baseline is branch `feat/dev_canonical_model_impl_p4`, commit `82802a7f62ae9d00b445769ee51e530d2038ffcc`. The inventory covered the Stage 4_M design, SD-05 through SD-09, V1 capture/archive and source-index contracts, P3 claim/evidence contracts, canonical document and builder contracts, page layout, notation modules, and the existing TextFlow, list and table owner implementations.
+
+The following capabilities exist in V1:
+
+| Boundary | Existing capability | M.0 finding |
+|---|---|---|
+| P1 capture/archive | Versioned PyMuPDF profile, immutable archive, RAWDICT text, span/character observations, page geometry, drawings, images, and optional text-trace/bbox-log facets | Reuse the archive. Availability is facet/profile dependent. |
+| P2 source identity | Source observation index, archive-backed evidence locations and reverse resolution | Reuse parent observation identities and exact nested locators. |
+| P3 claims | Typed material claims, evidence/counter-evidence, alternatives, dependencies, assessment and abstention | Reuse for material notation decisions; do not create a notation-specific claim framework. |
+| Canonical A/B | Existing typed element hierarchy, immutable A and shared V1 builder boundary | Preserve the existing hierarchy and one B. |
+| Page layout | PageLayoutMap, page/region/column context and traversal facilities | Consume SD-18; do not build a second page map. |
+| Notation evidence | PageSpatialMap and neutral observation evidence | Reuse and qualify against the actual archive facets. |
+| Notation relationships | Owner attribution, scope qualification, script-position and geometric candidate relationships | Reuse as a starting point; current relationship vocabulary is not the complete SD-07 graph. |
+| Notation candidates | Source-addressed character/token observations, lexical alternatives and a limited deterministic grammar | Research/implementation foundation, not a generalized notation grammar. |
+| Notation resolver | Limited script/fraction structural decisions and consistency checks | Not yet the global constraint-aware resolver required by §4.4. |
+| Owner composition | Existing paragraph/TextFlow, list-item and table-cell ownership | These are the owners Stage 4_M must adapt to; no shared notation composition path is yet qualified. |
+
+The current `EquationPayload` in `src/learning_platform/models/v1/document.py` is projection-oriented: optional LaTeX, MathML and plain text, a display flag and a label. It is not a source-faithful expression representation. The existing notation modules do not yet constitute a registered end-to-end Stage 4_M specialist that takes the established owner inputs, produces notation artifacts and composes the result into CanonicalDocument B.
+
+The current tests exercise important notation evidence and relationship behavior, including source/owner constraints and safeguards against promoting a drawing bar to a fraction solely from its appearance. Existing prototype equation tests and legacy `pipeline/document/` tests are not proof of V1 Stage 4_M integration or qualification. No test execution or certification is claimed by this inventory.
+
+### 19.2 Authority and ownership invariants
+
+The following boundaries are contract decisions for all subsequent Stage 4_M work:
+
+1. **P1 is the only capture authority.** Stage 4_M consumes the sealed P1 archive. It does not reopen the PDF, re-extract content, invoke another PDF parser, or create a parallel source-observation stream.
+2. **P2 is the source-identity authority.** Every source-backed notation atom resolves through an existing P2 observation and exact archive/facet locator. Nested members of a captured collection are identified by their parent observation plus a typed nested path; they are not promoted to fictitious independent P1 observations.
+3. **P3 is the material-decision authority.** Recognition, structural and layout decisions that qualify as material claims use the existing claim/evidence/alternative/dependency/abstention contracts. Not every intermediate geometric measurement needs to become a claim.
+4. **Canonical V1 owns document hierarchy and content ownership.** Stage 4_M does not create a second CanonicalDocument, sentence tree, paragraph tree, list tree, table tree or independent owner registry.
+5. **SD-18 owns page-coordinate layout and page-level traversal.** Stage 4_M consumes the page map and its available references. Region and column membership are spatial context, not semantic ownership or automatic resolution gates.
+6. **Existing canonical owners define hard content scope.** The hard notation scope is the physical page plus the established standalone, paragraph, list-item or table-cell owner. A candidate relationship may cross region/column hypotheses only when it remains within that page and owner scope and its own structural preconditions are supported.
+7. **Interpretation remains distinct from observation.** Source atoms and neutral geometry are observations; lexical alternatives, parse candidates, SLT nodes and selected relationships are derived interpretations with producer/version and evidence lineage.
+8. **CanonicalDocument A remains immutable.** Stage 4_M contributes to the single B through established builder and reconciliation boundaries.
+
+### 19.3 Typed notation artifact and canonical reference contract
+
+The canonical notation representation is a typed, source-addressed notation artifact referenced by the existing canonical Equation element. LaTeX, MathML and plain text remain derived projections; none is canonical truth.
+
+The artifact is part of the existing CanonicalDocument V1 result envelope. It is not a second document model and it does not replace the canonical element hierarchy. The precise Python class and field names are an implementation detail to be finalized in the schema change, but the following logical contract is required:
+
+| Contract part | Required information |
+|---|---|
+| Artifact identity | Deterministic artifact ID, schema version and producer/version identifiers |
+| Owner binding | Physical page, existing canonical owner ID and standalone/paragraph/list-item/table-cell context |
+| Source binding | P1 archive identity, P2 index identity/digest, exact parent observation references and nested source locators |
+| Source atoms/tokens | Stable atom/token IDs, original observed value, source order, typed source range and lexical alternatives |
+| Parse representation | Typed expression nodes/edges, grammar production/version, alternative roots or packed alternatives, and explicit unresolved components |
+| Structural decisions | Candidate and selected relationships, rule identity/version, required evidence, counter-evidence, rejected alternatives and decision outcome |
+| Spatial context | Coordinate-frame identity, geometry and references to SD-18/page-map observations; no geometry is silently converted into semantic role |
+| Recognition outcome | Explicit outcome from the SD-05 outcome vocabulary, including partial, ambiguous, unsupported, insufficient-evidence and resource-limit states |
+| Display layout | Display/inline placement, line membership, alignment and equation-label/relationship candidates, separate from expression syntax |
+| Rendering projection | Derived LaTeX/MathML/plain text, renderer/profile/version, projection outcome and diagnostics |
+| Reconciliation | Declared terminal source-atom dispositions, unresolved references and accounting result |
+
+The artifact must permit more than one parse or structural alternative. A selected parse root is optional when evidence does not support a unique resolution. An ambiguous or partially recognized artifact remains a valid result and must not be coerced into a successful single-expression output.
+
+Expression structure, display layout and canonical document ownership are distinct:
+- the expression graph describes notation-internal structure;
+- display layout describes how one or more expressions are arranged on the page;
+- canonical parent/child ownership describes where the resulting content belongs in the document.
+
+The SLT/packed-forest representation remains an internal interpretation artifact. It must not become another content hierarchy or mutate canonical parent/child links.
+
+### 19.4 Source identity, ranges and terminal accounting
+
+#### 19.4.1 Source identity
+
+A notation atom must resolve to an existing P2 source observation. For a character nested in RAWDICT, the reference consists of the parent text-span observation, its P2 evidence location and a typed nested path to the exact character entry. Drawing-path and image components follow the same parent-observation-plus-nested-locator principle where those captured facets expose the component.
+
+Do not mint a new P1 SourceAddress for every character, drawing command or nested collection member. Do not use an array index without its parent observation identity, facet identity and locator contract.
+
+#### 19.4.2 Exact text ranges
+
+Mixed-content composition requires a typed half-open source range over a declared source sequence:
+
+`[start, end)`
+
+The range contract must identify:
+- the parent P2 source observation and exact nested locator;
+- the source sequence to which offsets apply;
+- the offset unit and indexing convention;
+- the exact observed text represented by the range;
+- deterministic lineage to the original observation.
+
+Offsets must not ambiguously mix Python string indexes, Unicode code points, UTF-16 code units, provider character indexes or glyph/CID positions. Where those sequences differ, the mapping between them must be explicit and source-backed. A range must not be inferred from normalized text.
+
+#### 19.4.3 Two complementary accounting levels
+
+The implementation must preserve two distinct accounting ledgers:
+
+1. **Canonical source-observation consumption:** existing P4 reconciliation accounts for the captured source observations consumed by canonical elements. A captured span remains one P2 source observation even when its text is split into multiple canonical children.
+2. **Notation terminal-unit disposition:** Stage 4_M accounts for every declared notation-analysis terminal unit exactly once. For text, the terminal unit is the exact captured character/atom sequence selected by the notation evidence profile. For drawings/images, it is the explicitly declared captured component/asset unit; Stage 4_M must not claim finer granularity than P1 actually preserves.
+
+Each declared terminal unit receives exactly one terminal disposition for the Stage 4_M run, such as:
+- consumed by a recognized notation token/structure;
+- retained as residual text/content outside notation;
+- explicitly non-notation for the analyzed capability;
+- unsupported or unavailable under the declared evidence profile;
+- unresolved/ambiguous;
+- excluded by a documented owner/scope rule;
+- not processed because a declared resource limit was reached;
+- failed, with the failure and source reference retained.
+
+Intermediate states and alternative parse references do not count as additional terminal dispositions. Multiple parse alternatives may reference the same source atom, but they do not multiply its accounting disposition. A selected structural interpretation must not erase rejected alternatives or source atoms.
+
+A run is not reconciled merely because the candidate builder returned tokens. It is reconciled only when every terminal unit in its declared input inventory has one valid terminal disposition, and all references and derived ranges resolve to the archive/index.
+
+### 19.5 Mixed-content owner composition
+
+The same notation artifact, tokenizer and grammar apply in all four owner contexts. Context adapters may supply different owner inputs and insertion positions; they must not implement different parsers.
+
+The composition contract is:
+- preserve the existing canonical owner ID and owner hierarchy;
+- preserve the original source-span observation identity and P2 locator;
+- replace a whole-span text projection with an ordered sequence of exact residual text ranges, notation references and any other already-owned content;
+- preserve every original character, whitespace and punctuation mark in source order;
+- ensure each source interval has one canonical presentation owner and is not duplicated between a text segment and an equation;
+- retain non-contiguous notation components as source-backed components of one notation artifact only when the structural relationship is supported;
+- leave unresolved/unsupported portions visible and traceable rather than dropping or silently normalizing them;
+- preserve list-item order, table row/cell ownership and existing parent/child relationships.
+
+For example, a source span containing prose before and after an inline expression may compose as residual text range, Equation element, residual text range. This is a composition illustration, not a rule that every candidate must be split or accepted.
+
+The current shared builder provides element creation, parent/child composition, source-consumption marking and validation, but the inspected contract does not provide a complete source-range-aware child replacement/splitting operation. Before owner adapters are implemented, the V1 builder boundary must gain a narrowly scoped, validated operation (or equivalent explicit contract) to replace a whole-span projection with ordered range-backed children. It must validate:
+- ranges are within the exact source sequence and do not overlap;
+- source order is preserved;
+- the ranges plus explicit non-text dispositions account for the declared source units;
+- no source interval is represented twice in canonical content;
+- parent/child ownership and reading-order invariants remain valid;
+- the original P2 observation remains traceable and is consumed according to the existing canonical reconciliation contract.
+
+This operation belongs in the shared canonical builder/owner-composition boundary, not in a paragraph-only, list-only or table-only notation parser.
+
+### 19.6 Grammar, alternatives and resolution contract
+
+One bounded compositional grammar is shared across standalone, paragraph, list-item and table-cell contexts.
+
+The grammar/profile contract must version:
+- lexical vocabulary and Unicode/symbol aliases;
+- identifier, named-function, unit and chemical-element conventions;
+- notation-family productions;
+- precedence and associativity conventions;
+- parser implementation/version and deterministic resource limits.
+
+Alphabetic runs must not be split into variables, units or element symbols merely because a mathematical or scientific interpretation is possible. Lexical alternatives remain explicit where source evidence and the configured profile permit more than one reading.
+
+The grammar inventory is compositional and may be qualified incrementally. It must cover the notation families named in §5; adding a family does not authorize a separate domain parser. Domain profiles may constrain vocabulary and productions but share the same token, expression and alternative contracts.
+
+The parser interface is parser-neutral. Earley/shared-packed-forest, GLR/GLL or another generalized strategy must be compared before selecting an implementation. The comparison must measure ambiguity preservation, deterministic replay, nested-expression behavior, provenance retention, bounded worst-case work and explicit limit outcomes. M.0 does not select a parser algorithm.
+
+The resolver is global and constraint-aware. It must preserve candidate and rejected relationships, enforce source-component exclusivity and hard page/owner scope, and accept a structure only when its declared preconditions are supported. Proximity, font size, paint order, alignment or LOS alone never proves semantic structure. Failure to find a grammar match is not proof that content is prose.
+
+### 19.7 Capture profile and evidence capability boundary
+
+The current P1 PyMuPDF profile is the baseline; Stage 4_M must qualify its actual captured facets rather than assume uniform evidence availability.
+
+Known limitations that must remain explicit:
+- the complete PDF/MuPDF/page-rotation/derotation transformation chain is not currently captured as a complete transform contract;
+- drawings are captured through the current drawing facet, but the archive does not establish all extended clipping/group context;
+- text trace and bbox-log evidence are optional facets and may be unavailable;
+- OCR is unsupported;
+- a page raster/crop fallback is not currently established by the described capture contract;
+- nested RAWDICT character entries are not independent P1 source observations.
+
+Coordinate comparisons are permitted only when the coordinate spaces and transformations are declared compatible. Missing transformations must not be fabricated. Missing facets must produce an explicit unavailable/insufficient-evidence outcome for capabilities that require them.
+
+A P1 capture-profile extension is justified only when a named Stage 4_M capability is demonstrably impossible with the existing archived evidence. Such an extension must be narrowly scoped, separately approved, versioned and covered by archive/replay tests. Stage 4_M must never compensate by reopening the source PDF.
+
+### 19.8 Rendering and resource contract
+
+LaTeX, MathML and plain text are derived projections from the typed notation artifact. Rendering success does not establish recognition correctness, source fidelity or mathematical validity.
+
+A renderer contract must define an allowlisted vocabulary, renderer/profile/version, output format, explicit success/failure outcome, diagnostics and bounded execution. It must not execute arbitrary TeX macros, shell commands or source-provided code. Input length, nesting, graph/node count, alternatives, matrix dimensions, expansion work, time and memory must be bounded.
+
+A renderer failure is a projection failure; it does not erase a valid source-backed expression graph. A recognition or parsing resource-limit outcome must retain all unprocessed source references and assign explicit limit-exceeded dispositions. It must not raise an unqualified exception that loses the remaining candidate/source inventory.
+
+The current P1 contract does not establish an archived page-raster/crop fallback. Until that capability is separately qualified, the artifact must report fallback unavailable rather than imply that a faithful source crop can be reconstructed without reopening the PDF.
+
+### 19.9 M.0 decision register
+
+This register clarifies the ten items in §13. “Contract direction established” means the architecture is defined for implementation; it does not mean code or corpus qualification is complete.
+
+| §13 item | M.0 contract direction | Remaining evidence/decision |
+|---|---|---|
+| 1. Typed contract and expression graph | Typed source-addressed notation artifact referenced by canonical Equation; expression graph, alternatives, display layout and rendering are separate | Final schema names/serialization and validation implementation |
+| 2. Generalized parser and packed forest | Parser-neutral grammar/alternative contract; preserve multiple parses | Comparative prototype and algorithm selection |
+| 3. Grammar and lexical conventions | One compositional grammar with versioned vocabulary and domain convention profiles | Exact initial production/vocabulary inventory and adjudicated ambiguity cases |
+| 4. Precedence and associativity | Explicit versioned convention profile; no hidden parser-order semantics | Final convention table, including ambiguous implicit operations |
+| 5. Atom/token identity and derived IDs | Existing P2 parent observation plus exact nested locator; typed ranges and deterministic derived IDs | Final ID encoding and cross-run stability tests |
+| 6. P1 capture profile | Existing profile is baseline; capability-specific facet requirements; no reopening | Corpus-backed gap analysis for transform, drawing, trace and raster needs |
+| 7. Page map, graph and resolver | Consume SD-18; neutral candidates; global constraint-aware resolution within page/owner | Prototype comparisons, relationship inventory, coordinate/occlusion qualification and failure analysis |
+| 8. Renderer and fallback | Derived projection, allowlist, explicit outcomes and bounded execution | Renderer selection, rendering corpus and source-raster fallback capability |
+| 9. Real-PDF corpus/adjudication | Existing PDFs are candidate sources, not notation golden oracles; expected output must be independently adjudicated | Named adjudication owner, page/region ledger and reviewed corpus |
+| 10. Thresholds and certification | Certify by notation family × owner context × evidence profile; report precision, false positives, ambiguity, abstention, accounting and resource behavior | Numeric thresholds set only after representative adjudicated data exists |
+
+### 19.10 Corpus and qualification contract
+
+The PDFs listed in §9 remain candidate fixtures until their exact pages/regions, source atoms, canonical owners and expected notation outcomes are independently adjudicated. Existing table/list adjudication records and the isolated equation prototype's TeX oracle do not substitute for a notation adjudication ledger.
+
+Each notation golden case must record at least:
+- source PDF hash and capture profile/version;
+- physical page and reviewed region;
+- exact P2 source observation and nested atom locators;
+- established canonical owner identity/context;
+- expected source text ranges and tokenization;
+- expected supported structure and any acceptable alternatives;
+- expected unresolved, unsupported or insufficient-evidence outcomes;
+- expected display/layout relationships where applicable;
+- reviewer/adjudication provenance and ledger version.
+
+Qualification is reported per notation family, owner context and evidence profile. A success in standalone notation does not certify paragraph, list-item or table-cell composition. Positive cases require adversarial negative and ambiguous counterparts. Numeric thresholds are not established by M.0 and must be proposed only after the corpus is representative and independently adjudicated.
+
+### 19.11 Minimal implementation sequence after M.0
+
+Proceed inside Pipeline V1 in the following order:
+
+1. Add typed notation artifact, expression/alternative, source-locator, decision, display-layout, rendering and reconciliation contracts.
+2. Add the canonical Equation artifact reference and serialization/reload validation.
+3. Define typed source ranges and deterministic atom/token/node/edge identity.
+4. Add the validated shared builder/owner operation for exact source-range child replacement/splitting.
+5. Define terminal-unit inventories, exactly-one disposition validation and explicit resource-limit outcomes.
+6. Compare generalized parser/packed-alternative approaches using controlled and adversarial fixtures; record the result before selecting the implementation.
+7. Qualify neutral evidence and candidate generation against existing archived observations and SD-18 context.
+8. Implement deterministic global structural resolution and SLT/alternatives.
+9. Integrate the same notation representation through standalone, paragraph, list-item and table-cell owner adapters.
+10. Qualify display layout, safe rendering, fallback availability, archive/reload, P3 evidence, source reconciliation and deterministic replay.
+
+Do not expand the grammar before the artifact, source accounting and owner-composition contracts are established. Do not begin owner-specific parsers. Do not make persistence, public API, Book/StudyPlan or downstream learning-intelligence changes under this amendment. Keep the legacy `pipeline/document/` untouched.
+
+### 19.12 M.0 exit criteria
+
+M.0 is complete when the following contract and governance items are agreed and recorded:
+
+- [ ] Typed notation artifact and canonical Equation reference contract.
+- [ ] Expression graph, parse alternatives and explicit recognition outcomes.
+- [ ] Exact P2-backed source atom, nested locator and typed source-range contract.
+- [ ] Separate canonical source-observation consumption and notation terminal-unit accounting.
+- [ ] Exactly-one terminal disposition validation, including unsupported, unresolved and limit-exceeded outcomes.
+- [ ] Shared owner-child replacement/splitting contract and invariants.
+- [ ] Versioned grammar/profile and precedence/associativity contract.
+- [ ] Parser comparison protocol and acceptance measurements.
+- [ ] Capability-specific P1 facet requirements and explicit missing-evidence behavior.
+- [ ] Safe renderer/projection contract and honest fallback availability.
+- [ ] Notation corpus adjudication owner, ledger format and initial qualification scope.
+- [ ] Family × owner context × evidence profile certification metrics and threshold-setting process.
+- [ ] Incremental implementation plan and test/validation gates.
+
+**M.0 status:** The V1 architecture and capability baseline have been inventoried and the contract directions above are recorded. M.0 is not declared complete until its open governance/evidence items and the exit criteria are reviewed and accepted. No implementation, test execution or notation-family certification is claimed by this amendment.
