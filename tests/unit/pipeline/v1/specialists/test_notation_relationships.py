@@ -204,6 +204,12 @@ def test_relationship_graph_is_deterministic_and_keeps_neutral_measurements(
         item.region_candidate_id: item.sequence_index
         for item in layout_map.traversal.entries
     }
+    columns_by_region: dict[str, list[str]] = defaultdict(list)
+    for entry in layout_map.traversal.entries:
+        if entry.column_candidate_id is not None:
+            columns_by_region[entry.region_candidate_id].append(
+                entry.column_candidate_id
+            )
     assert any(
         item.source_page_regions or item.target_page_regions
         for item in result.candidates
@@ -222,6 +228,9 @@ def test_relationship_graph_is_deterministic_and_keeps_neutral_measurements(
             assert reference.traversal_index == traversal_indices.get(
                 reference.region_candidate_id
             )
+            assert reference.column_candidate_ids == tuple(sorted(
+                columns_by_region.get(reference.region_candidate_id, ())
+            ))
     assert type(result).model_validate_json(result.model_dump_json()) == result
 
 
