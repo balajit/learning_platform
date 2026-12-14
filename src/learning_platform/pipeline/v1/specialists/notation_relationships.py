@@ -151,6 +151,12 @@ class NotationScopeQualification(BaseModel):
             raise ValueError(
                 "page-layout review digest requires its page-layout map identity"
             )
+        if (self.layout_review_digest is None) != (
+            self.layout_review_trust_status == "not_provided"
+        ):
+            raise ValueError(
+                "page-layout review trust status must match review digest presence"
+            )
         return self
 
 
