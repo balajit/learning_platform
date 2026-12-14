@@ -234,6 +234,27 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
             "ambiguous", "non_notation", "insufficient_evidence",
         }
 
+    ledger_path = Path(os.environ.get(
+        "LP_NOTATION_EVIDENCE_LEDGER_PATH",
+        str(tmp_path / "source_evidence_ledger.json"),
+    ))
+    ledger_path.parent.mkdir(parents=True, exist_ok=True)
+    ledger_path.write_text(
+        json.dumps({
+            "ledger_version": "1.1",
+            "suite_id": generated.suite_id,
+            "oracle_version": oracle["oracle_version"],
+            "evidence": evidence_ledger,
+        }, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    assert ledger_path.is_file()
+    assert evidence_ledger
+    assert all(item["p2_identity_key"] for item in evidence_ledger)
+    assert all(item["archive_id"] and item["source_index_sha256"] for item in evidence_ledger)
+    observation_ids = [item["observation_id"] for item in evidence_ledger]
+    assert len(observation_ids) == len(set(observation_ids))
+
     expected_source_evidence = json.loads(
         gzip.decompress(_EXPECTED_SOURCE_EVIDENCE_PATH.read_bytes())
     )
@@ -279,26 +300,6 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
             nested_paths = [tuple(item["nested_path"]) for item in observations]
             assert len(nested_paths) == len(set(nested_paths))
 
-    ledger_path = Path(os.environ.get(
-        "LP_NOTATION_EVIDENCE_LEDGER_PATH",
-        str(tmp_path / "source_evidence_ledger.json"),
-    ))
-    ledger_path.parent.mkdir(parents=True, exist_ok=True)
-    ledger_path.write_text(
-        json.dumps({
-            "ledger_version": "1.1",
-            "suite_id": generated.suite_id,
-            "oracle_version": oracle["oracle_version"],
-            "evidence": evidence_ledger,
-        }, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    assert ledger_path.is_file()
-    assert evidence_ledger
-    assert all(item["p2_identity_key"] for item in evidence_ledger)
-    assert all(item["archive_id"] and item["source_index_sha256"] for item in evidence_ledger)
-    observation_ids = [item["observation_id"] for item in evidence_ledger]
-    assert len(observation_ids) == len(set(observation_ids))
 
 
 @pytest.mark.integration
