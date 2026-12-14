@@ -30,8 +30,8 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
 RESOLVER_PRODUCER = "notation_resolver"
 RESOLVER_RULE_VERSION = "1.0"
 
-StructureKind = Literal["fraction", "script_attachment"]
-DecisionDisposition = Literal["accepted", "rejected", "unresolved"]
+StructureKind = Literal["fraction", "script_attachment", "unsupported_pattern"]
+DecisionDisposition = Literal["accepted", "rejected", "unresolved", "unsupported"]
 
 
 class NotationRelationDecision(BaseModel):
@@ -776,8 +776,53 @@ def resolve_notation_candidates(
     script_decisions, script_structures = _script_decisions(
         spatial_map, relationship_graph, candidate_set
     )
+    structural_decisions = [*fraction_decisions, *script_decisions]
+    covered_token_ids = {
+        token_id
+        for decision in structural_decisions
+        for token_id in (*decision.source_token_ids, *decision.evidence_token_ids)
+    }
+    tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
+    unsupported_decisions: list[NotationRelationDecision] = []
+    for candidate in candidate_set.candidates:
+        if candidate.outcome != "pattern_only":
+            continue
+        uncovered_token_ids = tuple(
+            item for item in candidate.token_ids
+            if item not in covered_token_ids
+        )
+        if not uncovered_token_ids:
+            continue
+        uncovered_tokens = [
+            tokens_by_id[item] for item in uncovered_token_ids
+        ]
+        uncovered_observation_ids = tuple(
+            source_id
+            for token in uncovered_tokens
+            for source_id in token.source_observation_ids
+        )
+        has_unresolved_script = any(
+            alternative.kind == "script_character_candidate"
+            for token in uncovered_tokens
+            for alternative in token.alternatives
+        )
+        unsupported_decisions.append(_decision(
+            kind="unsupported_pattern",
+            disposition="unresolved" if has_unresolved_script else "unsupported",
+            owner_path=candidate.owner_path,
+            source_observation_ids=uncovered_observation_ids,
+            source_token_ids=uncovered_token_ids,
+            evidence_observation_ids=uncovered_observation_ids,
+            evidence_token_ids=uncovered_token_ids,
+            rule_id="bounded-fraction-and-script-structure-profile",
+            reason=(
+                "script-like source tokens remain without qualified attachment evidence"
+                if has_unresolved_script
+                else "source tokens are preserved but are outside the enabled fraction and script structural rules"
+            ),
+        ))
     decisions = tuple(sorted(
-        (*fraction_decisions, *script_decisions),
+        (*structural_decisions, *unsupported_decisions),
         key=lambda item: item.decision_id,
     ))
     structures = tuple(sorted(
