@@ -284,10 +284,10 @@ The implementation:
 - records measured component-level bounds intersection, containment, and touch relationships in a shared coordinate space, never from union envelopes, with a fail-closed relationship limit;
 - accounts for every P1/P2 observation as grouped by native source hierarchy or explicitly unassigned;
 - does not infer semantic page regions, page columns, reading order, or hard membership from geometry;
-- accepts a separate `PageLayoutReview` only when it is bound to the exact archive, P2 index, page-layout map, and a source-visual review evidence identifier; the exact review digest is carried into notation scope and graph identity;
+- accepts a structurally validated `PageLayoutReview` only when it is bound to the exact archive, P2 index, page-layout map, and a source-visual review evidence identifier; the exact review digest is carried into notation graph identity, but this record remains untrusted until a registry-backed visual-review artifact is available;
 - requires the review to account for every archived page observation as region-member, explicitly excluded with a reason, or unresolved with a reason; non-supported region/column memberships and page-level dispositions also retain explicit reasons;
 - permits overlapping region membership and explicit column membership; a column is not a table-local `column_index`;
-- allows notation scope qualification only when every candidate endpoint pair shares a supported reviewed region and a supported reviewed page column.
+- currently keeps notation scope unqualified even for a structurally complete review. The source-visual evidence identifier is caller supplied and is not authenticated by a trusted producer/registry; global resolution therefore remains blocked. Once that trust boundary exists, scope qualification must require every candidate endpoint pair to share a supported reviewed region and a supported reviewed page column.
 
 The existing `OrderSequence.region_id` remains an optional, untyped string. It does not define region membership, column membership, provenance, or a validated relationship between a region and its member observations. TextFlow and list reconstruction currently produce source-order sequences; source order is not a page-region or human reading-order contract. Table `column_index` values are table-local topology and cannot be reused as page columns.
 
