@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
@@ -1058,6 +1059,74 @@ def reconcile_table_candidates(
     )
 
 
+def _validate_cell_evidence(
+    *,
+    state: CellState,
+    content: str | None,
+    confidence: float | None,
+    coordinate: tuple[int, int],
+    findings: list[TopologyFinding],
+    cell_kind: str,
+    source_references: tuple[str, ...] = (),
+    require_source_reference: bool = False,
+) -> None:
+    """Validate extraction, content, confidence and source evidence independently."""
+    has_content = bool(str(content or "").strip())
+    if state is CellState.OBSERVED_CONTENT and not has_content:
+        findings.append(TopologyFinding(
+            f"{cell_kind}_content_missing",
+            "cell is marked as observed content but contains no extracted text",
+            coordinate,
+            unresolved=True,
+        ))
+    if state is CellState.PHYSICAL_EMPTY and has_content:
+        findings.append(TopologyFinding(
+            f"{cell_kind}_empty_has_content",
+            "cell is marked physically empty but contains extracted text",
+            coordinate,
+        ))
+    if state is CellState.EXTRACTION_FAILED:
+        findings.append(TopologyFinding(
+            f"{cell_kind}_extraction_failed",
+            "cell text extraction failed",
+            coordinate,
+            unresolved=True,
+        ))
+    if state is CellState.MISSING_GEOMETRY:
+        findings.append(TopologyFinding(
+            f"{cell_kind}_geometry_missing",
+            "cell content or ownership has no usable geometry",
+            coordinate,
+            unresolved=True,
+        ))
+    if state is CellState.GEOMETRY_UNCERTAIN:
+        findings.append(TopologyFinding(
+            f"{cell_kind}_geometry_uncertain",
+            "cell geometry is explicitly uncertain",
+            coordinate,
+            unresolved=True,
+        ))
+    if confidence is not None:
+        try:
+            value = float(confidence)
+            valid_confidence = math.isfinite(value) and 0.0 <= value <= 1.0
+        except (TypeError, ValueError):
+            valid_confidence = False
+        if not valid_confidence:
+            findings.append(TopologyFinding(
+                f"{cell_kind}_confidence_invalid",
+                "cell confidence must be a finite value between zero and one",
+                coordinate,
+            ))
+    if require_source_reference and state is CellState.OBSERVED_CONTENT and not source_references:
+        findings.append(TopologyFinding(
+            f"{cell_kind}_source_reference_missing",
+            "native observed cell content has no source reference",
+            coordinate,
+            unresolved=True,
+        ))
+
+
 def validate_table_topology(topology: TableTopology) -> TopologyValidation:
     """Validate bounds, ownership, merges, overlaps, and unresolved evidence.
 
@@ -1112,6 +1181,29 @@ def validate_table_topology(topology: TableTopology) -> TopologyValidation:
                     (cell.row, cell.column),
                 )
             )
+        _validate_cell_evidence(
+            state=cell.state,
+            content=cell.content,
+            confidence=None,
+            coordinate=coordinate,
+            findings=findings,
+            cell_kind="physical_cell",
+            source_references=cell.source_references,
+            require_source_reference=topology.observation_status == "native_observed",
+        )
+        _validate_cell_evidence(
+            state=cell.state,
+            content=cell.content,
+            confidence=cell.confidence,
+            coordinate=origin,
+            findings=findings,
+            cell_kind="logical_cell",
+            source_references=cell.source_references,
+            require_source_reference=(
+                topology.observation_status == "native_observed"
+                and cell.provenance is ProvenanceKind.NATIVE
+            ),
+        )
         if cell.state is CellState.UNRESOLVED:
             findings.append(
                 TopologyFinding(

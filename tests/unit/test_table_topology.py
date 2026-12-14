@@ -872,3 +872,41 @@ def test_table_candidate_budget_produces_resource_unsafe_topology() -> None:
     assert block.table_topology["status"] == "resource_unsafe"
     assert block.table_topology["outcome"] == "resource_unsafe"
     assert block.table_topology["findings"][0]["details"]["limit"] == "max_candidates"
+
+
+def test_native_topology_validates_extraction_content_and_confidence_dimensions() -> None:
+    topology = TableTopology(
+        rows=1,
+        columns=1,
+        observation_status="native_observed",
+        physical_cells=(
+            PhysicalTableCell(
+                row=0,
+                column=0,
+                state=CellState.EXTRACTION_FAILED,
+                content=None,
+                source_references=(),
+            ),
+        ),
+        cells=(
+            LogicalTableCell(
+                row=0,
+                column=0,
+                state=CellState.OBSERVED_CONTENT,
+                content=None,
+                confidence=1.2,
+                physical_cells=((0, 0),),
+                source_references=(),
+                provenance=ProvenanceKind.NATIVE,
+            ),
+        ),
+    )
+
+    validation = validate_table_topology(topology)
+    codes = {finding.code for finding in validation.findings}
+
+    assert not validation.valid
+    assert "physical_cell_extraction_failed" in codes
+    assert "logical_cell_content_missing" in codes
+    assert "logical_cell_confidence_invalid" in codes
+    assert "logical_cell_source_reference_missing" in codes
