@@ -2864,9 +2864,17 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
             token_indexes=(_source_token_index(t, k),),
         )
         if base.text.endswith("\u20d7") and len(base.text) > 1:
-            base = MathNode(kind="vec", kids=[MathNode(kind="atom", text=base.text[:-1])])
+            base = MathNode(
+                kind="vec",
+                kids=[MathNode(kind="atom", text=base.text[:-1])],
+                token_indexes=(_source_token_index(t, k),),
+            )
         if base.text.endswith("\u0304") and len(base.text) > 1:
-            base = MathNode(kind="bar", kids=[MathNode(kind="atom", text=base.text[:-1])])
+            base = MathNode(
+                kind="bar",
+                kids=[MathNode(kind="atom", text=base.text[:-1])],
+                token_indexes=(_source_token_index(t, k),),
+            )
         base = _attach_scripts(base, k)
         if t.cancelled and base.kind != "cancel":
             return MathNode(kind="cancel", kids=[base])
@@ -2901,7 +2909,7 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
         if parts[0]:
             first = _parse_mul(parts[0])
             if first is not None:
-                terms.append(("+", first))
+                terms.append(("+", first, -1))
         for (op, oi), p in zip(ops, parts[1:], strict=False):
             if p:
                 n = _parse_mul(p)
