@@ -459,6 +459,30 @@ def test_page_layout_does_not_compare_regions_across_coordinate_spaces() -> None
     }
 
 
+def test_page_layout_abstains_when_writing_direction_is_vertical() -> None:
+    spatial_map = _two_column_map()
+    observations = tuple(
+        item.model_copy(update={
+            "attributes": {
+                "line_geometry": [{"direction": [0.0, 1.0]}],
+            },
+        })
+        if item.kind == "text_block"
+        else item
+        for item in spatial_map.observations
+    )
+    vertical_map = spatial_map.model_copy(update={"observations": observations})
+
+    layout_map = build_page_layout_map(vertical_map)
+
+    assert not layout_map.column_candidates
+    assert layout_map.traversal.disposition == "unresolved"
+    assert not layout_map.traversal.entries
+    assert set(layout_map.traversal.unresolved_region_candidate_ids) == {
+        item.candidate_id for item in layout_map.region_candidates
+    }
+
+
 def test_page_layout_orders_vertically_stacked_image_regions() -> None:
     layout_map = build_page_layout_map(_stacked_image_map())
 
