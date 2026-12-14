@@ -47,6 +47,8 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
     require_global_resolution_scope,
 )
 from learning_platform.pipeline.v1.specialists.notation_candidates import (
+    NotationToken,
+    _grammar_evidence,
     _lexical_alternatives,
     build_notation_candidate_set,
 )
@@ -415,16 +417,58 @@ def test_notation_candidates_preserve_source_tokens_and_lexical_alternatives(
         == {"single_symbol_candidate", "identifier_candidate", "prose_candidate"}
         for token in identifiers
     )
+    recognized = [
+        item for item in first.candidates if item.outcome == "recognized"
+    ]
+    assert recognized
     assert any(
-        item.outcome == "pattern_only"
-        and "operator_bearing_owner_line" in item.pattern_labels
-        for item in first.candidates
+        "sd05.equation.equality.v1" in item.grammar_production_ids
+        for item in recognized
     )
     assert all(
-        "grammar or mathematical role" in diagnostic
-        for item in first.candidates if item.outcome == "pattern_only"
-        for diagnostic in item.diagnostics
+        set(item.grammar_evidence_token_ids).issubset(item.token_ids)
+        and item.grammar_production_ids
+        for item in recognized
     )
+    assert all(
+        "no page geometry used" in diagnostic
+        for item in recognized for diagnostic in item.diagnostics
+    )
+
+
+def test_sd05_text_grammar_recognizes_equations_and_basic_expressions(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(_archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    base = build_notation_candidate_set(spatial_map, graph).tokens[0]
+
+    def make_tokens(parts: tuple[str, ...]) -> list[NotationToken]:
+        return [
+            base.model_copy(update={
+                "token_id": f"{index + 1:064x}",
+                "text": part,
+                "alternatives": _lexical_alternatives(part),
+            })
+            for index, part in enumerate(parts)
+        ]
+
+    cases = (
+        (("x", "=", "5"), "sd05.equation.equality.v1"),
+        (("F", "=", "ma"), "sd05.equation.equality.v1"),
+        (("a", "+", "b"), "sd05.expression.additive.v1"),
+        (("3", "/", "4"), "sd05.expression.multiplicative.v1"),
+        (("x", "²"), "sd05.expression.script_attachment.v1"),
+        (("√", "x"), "sd05.expression.radical.v1"),
+    )
+    for parts, expected_production in cases:
+        production_ids, evidence_ids = _grammar_evidence(make_tokens(parts))
+        assert expected_production in production_ids
+        assert len(evidence_ids) == len(parts)
 
 
 def test_notation_candidates_reject_cross_page_relationship_graphs(
@@ -902,7 +946,7 @@ def test_notation_resolver_fails_closed_when_global_scope_is_blocked(
 
 
 
-def test_notation_resolver_reports_unimplemented_operator_patterns_as_unsupported(
+def test_notation_resolver_does_not_mark_grammar_recognized_equations_unsupported(
     tmp_path: Path,
 ) -> None:
     archive, spatial_map = _captured_map(tmp_path)
@@ -915,16 +959,11 @@ def test_notation_resolver_reports_unimplemented_operator_patterns_as_unsupporte
 
     result = resolve_notation_candidates(spatial_map, graph, candidate_set)
 
-    unsupported = [
-        item for item in result.decisions
-        if item.structure_kind == "unsupported_pattern"
+    assert any(item.outcome == "recognized" for item in candidate_set.candidates)
+    assert not any(
+        item.structure_kind == "unsupported_pattern"
         and item.disposition == "unsupported"
-    ]
-    assert unsupported
-    assert all(item.source_token_ids for item in unsupported)
-    assert all(
-        "outside the enabled fraction and script structural rules" in item.reason
-        for item in unsupported
+        for item in result.decisions
     )
 
 
