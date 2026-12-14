@@ -363,6 +363,23 @@ def test_rotated_or_crop_offset_pages_require_transform_evidence(
         apply_page_layout_review(layout_map, _review(layout_map))
 
 
+@pytest.mark.parametrize(
+    "pair",
+    (
+        (_TEXT_CHARACTER_ID, _TEXT_CHARACTER_ID),
+        ("9" * 64, _IMAGE_ID),
+        (_TEXT_CHARACTER_ID, "8" * 64),
+    ),
+)
+def test_scope_pairs_must_reference_distinct_page_observations(
+    pair: tuple[str, str],
+) -> None:
+    layout_map = build_page_layout_map(_spatial_map())
+
+    with pytest.raises(ValueError, match="two distinct observations"):
+        qualify_page_layout_scope(layout_map, (pair,))
+
+
 def test_reviewed_layout_qualifies_shared_region_and_column_membership() -> None:
     layout_map = build_page_layout_map(_spatial_map())
     review = _review(layout_map)
