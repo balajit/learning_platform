@@ -22,7 +22,7 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
 )
 
 PAGE_LAYOUT_PRODUCER = "page_layout"
-PAGE_LAYOUT_RULE_VERSION = "2.4"
+PAGE_LAYOUT_RULE_VERSION = "2.5"
 
 
 def _digest(payload: object) -> str:
@@ -698,7 +698,7 @@ def _spatial_elements(
     ))
 
 
-def _page_direction_x(spatial_map: PageSpatialMap) -> float:
+def _page_direction_x(spatial_map: PageSpatialMap) -> float | None:
     """Return the dominant horizontal writing direction; default to LTR."""
     directions: list[float] = []
     for observation in spatial_map.observations:
@@ -719,10 +719,12 @@ def _page_direction_x(spatial_map: PageSpatialMap) -> float:
                 and math.isfinite(float(direction[0]))
             ):
                 directions.append(float(direction[0]))
-    if not directions or (any(value > 0 for value in directions) and any(
+    if not directions:
+        return None
+    if any(value > 0 for value in directions) and any(
         value < 0 for value in directions
-    )):
-        return 0.0 if directions else 1.0
+    ):
+        return 0.0
     if all(value == 0 for value in directions):
         return 0.0
     return -1.0 if sum(directions) < 0 else 1.0
@@ -761,7 +763,7 @@ def _column_candidates(
         groups.setdefault((item.coordinate_space or "", x0), []).append(item)
 
     direction_x = _page_direction_x(spatial_map)
-    if direction_x == 0:
+    if direction_x is None or direction_x == 0:
         return ()
     ordered_groups = sorted(
         (
