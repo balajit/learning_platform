@@ -935,27 +935,64 @@ def reorder_fused_separators(items: list) -> list:
     return _fixed
 
 
-def _character_refs_for_box(
-    characters: list[dict], box: tuple[float, float, float, float]
-) -> tuple[str, ...]:
-    """Map token geometry to overlapping native character observations."""
-    references: list[str] = []
-    for character in characters:
-        try:
-            char_box = tuple(float(value) for value in character.get("bbox", ()))
-            if len(char_box) != 4:
-                continue
-            overlap_x = max(0.0, min(box[2], char_box[2]) - max(box[0], char_box[0]))
-            overlap_y = max(0.0, min(box[3], char_box[3]) - max(box[1], char_box[1]))
-            if overlap_x <= 0 or overlap_y <= 0:
-                continue
-            reference = str(character.get("source_reference") or "")
-            if reference and reference not in references:
-                references.append(reference)
-        except (TypeError, ValueError, IndexError, AttributeError):
-            continue
-    return tuple(references)
+def _character_evidence_for_pieces(
+    characters: list[dict],
+    pieces: list[dict],
+    span_text: str,
+) -> list[tuple[tuple[str, ...], tuple[float, float, float, float] | None]]:
+    """Align token pieces to native characters by source text order.
 
+    Geometry-only overlap is intentionally not used: a word-sized token box
+    can overlap several glyphs and would falsely assign all of their source
+    references to every token. If decoded character text does not align with
+    the normalized span, retain span-level provenance and abstain.
+    """
+    units = []
+    for character in characters:
+        text = "".join(str(character.get("text") or "").split())
+        if text:
+            units.append((text, character))
+    if "".join(text for text, _ in units) != "".join(str(span_text).split()):
+        return [((), None) for _ in pieces]
+
+    output = []
+    cursor = 0
+    for piece in pieces:
+        target = "".join(str(piece.get("text") or "").split())
+        selected = []
+        accumulated = ""
+        while cursor < len(units) and len(accumulated) < len(target):
+            text, character = units[cursor]
+            selected.append(character)
+            accumulated += text
+            cursor += 1
+        if accumulated != target:
+            return [((), None) for _ in pieces]
+
+        references = tuple(dict.fromkeys(
+            str(character.get("source_reference"))
+            for character in selected
+            if character.get("source_reference")
+        ))
+        boxes = []
+        for character in selected:
+            try:
+                box = tuple(float(value) for value in character.get("bbox", ()))
+            except (TypeError, ValueError):
+                continue
+            if len(box) == 4 and box[2] >= box[0] and box[3] >= box[1]:
+                boxes.append(box)
+        bbox = (
+            (
+                min(box[0] for box in boxes),
+                min(box[1] for box in boxes),
+                max(box[2] for box in boxes),
+                max(box[3] for box in boxes),
+            )
+            if boxes else None
+        )
+        output.append((references, bbox))
+    return output
 
 def tokenize(spans: list) -> list[MathToken]:
     """Raw spans -> classified role/state tokens (order preserved).
@@ -1109,7 +1146,7 @@ def tokenize(spans: list) -> list[MathToken]:
     sliced: list[dict] = []
     for r in raw:
         _mark = len(sliced)
-        for piece in _slice_token(
+        pieces = _slice_token(
             r["text"],
             r["bbox"],
             r["size"],
@@ -1120,17 +1157,22 @@ def tokenize(spans: list) -> list[MathToken]:
             r.get("grid", (-1, -1)),
             r.get("source_references", ()),
             r.get("transformation_ids", ()),
+        )
+        character_evidence = _character_evidence_for_pieces(
+            r.get("characters", []), pieces, r["text"]
+        )
+        for piece, (character_references, character_bbox) in zip(
+            pieces, character_evidence, strict=True
         ):
             piece["marker"] = piece.get("marker", r["marker"])
-            character_references = _character_refs_for_box(
-                r.get("characters", []), tuple(piece["bbox"])
-            )
             piece["character_source_references"] = character_references
             piece["source_references"] = tuple(dict.fromkeys(
                 (*piece.get("source_references", ()), *character_references)
             ))
+            if character_bbox is not None:
+                piece["bbox"] = character_bbox
             piece["geometry_authority"] = (
-                "native_character" if character_references
+                "native_character" if character_bbox is not None
                 else r.get("geometry_authority", "inferred_span")
             )
             sliced.append(piece)
