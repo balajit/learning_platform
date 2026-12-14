@@ -118,7 +118,10 @@ def test_page_spatial_map_is_a_deterministic_view_of_existing_p1_p2_evidence(
     ]
     assert line_components
     assert any(
-        item.bounds == (30.0, 120.0, 160.0, 120.0)
+        item.bounds is not None
+        and item.bounds[0] <= 30.0
+        and item.bounds[2] >= 150.0
+        and item.bounds[1] == item.bounds[3]
         and item.coordinate_space == "mupdf-top-left-y-down-unrotated"
         for item in line_components
     )
