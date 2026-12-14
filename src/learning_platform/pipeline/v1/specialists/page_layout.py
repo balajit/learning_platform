@@ -811,9 +811,12 @@ def _spatial_relationships(
     candidates: tuple[PageLayoutRegionCandidate, ...],
     *,
     max_relationships: int,
+    max_comparisons: int,
 ) -> tuple[PageLayoutSpatialRelationship, ...]:
     if max_relationships < 1:
         raise ValueError("max_relationships must be positive")
+    if max_comparisons < 1:
+        raise ValueError("max_comparisons must be positive")
     bounded = sorted(
         (
             (candidate.candidate_id, component)
@@ -829,6 +832,7 @@ def _spatial_relationships(
         ),
     )
     relationships: list[PageLayoutSpatialRelationship] = []
+    comparisons = 0
     active: list[tuple[str, PageLayoutComponentBounds]] = []
     active_space: str | None = None
     for current_candidate_id, current in bounded:
@@ -843,6 +847,11 @@ def _spatial_relationships(
         for previous_candidate_id, previous in active:
             if previous_candidate_id == current_candidate_id:
                 continue
+            comparisons += 1
+            if comparisons > max_comparisons:
+                raise ValueError(
+                    "page layout comparison limit exceeded; no partial map was returned"
+                )
             overlap_x = min(previous.bounds[2], current.bounds[2]) - max(
                 previous.bounds[0], current.bounds[0]
             )
@@ -915,6 +924,7 @@ def build_page_layout_map(
     spatial_map: PageSpatialMap,
     *,
     max_spatial_relationships: int = 100_000,
+    max_spatial_comparisons: int = 1_000_000,
 ) -> PageLayoutMap:
     """Build source-hierarchy region candidates from the existing page evidence.
 
@@ -927,7 +937,9 @@ def build_page_layout_map(
         else ()
     )
     relationships = _spatial_relationships(
-        candidates, max_relationships=max_spatial_relationships
+        candidates,
+        max_relationships=max_spatial_relationships,
+        max_comparisons=max_spatial_comparisons,
     )
     grouped: dict[str, list[str]] = {}
     for candidate in candidates:
