@@ -23,7 +23,7 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
 )
 
 PAGE_LAYOUT_PRODUCER = "page_layout"
-PAGE_LAYOUT_RULE_VERSION = "1.0"
+PAGE_LAYOUT_RULE_VERSION = "1.1"
 
 LayoutDisposition = Literal[
     "supported_region_map",
