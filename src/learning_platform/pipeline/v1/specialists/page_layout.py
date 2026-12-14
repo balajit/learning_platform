@@ -12,7 +12,12 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from learning_platform.models.v1.document import PageGeometry
+from learning_platform.models.v1.document import (
+    CanonicalDocument,
+    ElementType,
+    PageGeometry,
+    TablePayload,
+)
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
     NotationObservationLocator,
     PageFrameEvidence,
@@ -20,6 +25,7 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
     SpatialObservation,
     SpatialObservationKind,
 )
+from learning_platform.pipeline.v1.specialists.tables.contracts import TablePageResult
 
 PAGE_LAYOUT_PRODUCER = "page_layout"
 PAGE_LAYOUT_RULE_VERSION = "3.1"
@@ -323,6 +329,36 @@ class PageLayoutSpatialRelationship(BaseModel):
         return self
 
 
+class PageLayoutCanonicalRegionReference(BaseModel):
+    """Spatial overlay linked to an existing canonical table element, never its owner."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    candidate_id: str = Field(min_length=64, max_length=64)
+    component_id: str = Field(min_length=1)
+    canonical_element_id: str | None = None
+    disposition: Literal["active", "alternative_not_selected"]
+    bounds: tuple[float, float, float, float] | None = None
+    coordinate_space: str | None = None
+    local_rotation_degrees: float | None = None
+
+    @model_validator(mode="after")
+    def validate_reference(self) -> PageLayoutCanonicalRegionReference:
+        if self.disposition == "active" and self.canonical_element_id is None:
+            raise ValueError("active canonical region references require an existing element identity")
+        if self.disposition == "alternative_not_selected" and self.canonical_element_id is not None:
+            raise ValueError("unselected table alternatives cannot claim canonical element ownership")
+        if self.bounds is not None and not _valid_bounds(self.bounds):
+            raise ValueError("canonical region bounds must be finite and non-negative")
+        if self.bounds is not None and not self.coordinate_space:
+            raise ValueError("canonical region bounds require their captured coordinate space")
+        if self.coordinate_space is not None and not self.coordinate_space.strip():
+            raise ValueError("canonical region coordinate space must be non-empty")
+        if self.local_rotation_degrees is not None and not math.isfinite(self.local_rotation_degrees):
+            raise ValueError("canonical region rotation must be finite")
+        return self
+
+
 class PageLayoutMap(BaseModel):
     """Deterministic page-local layout inventory over one sealed P1/P2 page."""
 
@@ -339,6 +375,7 @@ class PageLayoutMap(BaseModel):
     column_candidates: tuple[PageLayoutColumnCandidate, ...] = ()
     traversal: PageLayoutTraversal
     spatial_relationships: tuple[PageLayoutSpatialRelationship, ...] = ()
+    canonical_region_references: tuple[PageLayoutCanonicalRegionReference, ...] = ()
     observation_accounting: tuple[PageLayoutObservationAccounting, ...] = ()
     disposition: Literal["constructed", "partial", "observation_unavailable"]
     producer: str = PAGE_LAYOUT_PRODUCER
@@ -412,6 +449,12 @@ class PageLayoutMap(BaseModel):
             )
             if item.disposition != expected_disposition:
                 raise ValueError("observation accounting disposition is inconsistent")
+        canonical_region_keys = [
+            (item.candidate_id, item.component_id)
+            for item in self.canonical_region_references
+        ]
+        if len(canonical_region_keys) != len(set(canonical_region_keys)):
+            raise ValueError("canonical region references must be unique per candidate component")
         candidates_by_id = {item.candidate_id: item for item in self.region_candidates}
         column_ids = [item.column_candidate_id for item in self.column_candidates]
         if len(column_ids) != len(set(column_ids)):
@@ -1278,9 +1321,61 @@ def _spatial_relationships(
     return tuple(sorted(relationships, key=lambda item: item.relationship_id))
 
 
+
+
+def _table_region_references(
+    page_result: TablePageResult | None,
+    canonical_document: CanonicalDocument | None,
+    page_number: int,
+) -> tuple[PageLayoutCanonicalRegionReference, ...]:
+    """Link P4 table hypotheses to existing canonical TABLE identities without reparenting."""
+    if page_result is None:
+        if canonical_document is not None:
+            raise ValueError("canonical document requires a corresponding table page result")
+        return ()
+    if canonical_document is None:
+        raise ValueError("table page result requires its composed CanonicalDocument B")
+    if page_result.page_number != page_number:
+        raise ValueError("table page result belongs to another physical page")
+    if not page_result.composition_applied:
+        raise ValueError("SD-18 table overlays require completed canonical table composition")
+
+    tables_by_candidate: dict[str, list[str]] = {}
+    for element in canonical_document.nodes:
+        if element.type is ElementType.TABLE and isinstance(element.payload, TablePayload):
+            candidate_id = element.payload.candidate_id
+            if candidate_id:
+                tables_by_candidate.setdefault(candidate_id, []).append(str(element.id))
+
+    selected = set(page_result.selected_candidate_ids)
+    references: list[PageLayoutCanonicalRegionReference] = []
+    for alternative in page_result.alternatives:
+        is_selected = alternative.candidate_id in selected
+        canonical_ids = tables_by_candidate.get(alternative.candidate_id, [])
+        if is_selected and len(canonical_ids) != 1:
+            raise ValueError(
+                "each selected table candidate must resolve to exactly one canonical TABLE element"
+            )
+        if not is_selected and canonical_ids:
+            raise ValueError("unselected table alternatives cannot have canonical TABLE elements")
+        component = alternative.region
+        references.append(PageLayoutCanonicalRegionReference(
+            candidate_id=alternative.candidate_id,
+            component_id=component.component_id,
+            canonical_element_id=canonical_ids[0] if is_selected else None,
+            disposition="active" if is_selected else "alternative_not_selected",
+            bounds=component.bounds,
+            coordinate_space=component.coordinate_space if component.bounds is not None else None,
+            local_rotation_degrees=component.local_rotation_degrees,
+        ))
+    return tuple(sorted(references, key=lambda item: (item.candidate_id, item.component_id)))
+
+
 def build_page_layout_map(
     spatial_map: PageSpatialMap,
     *,
+    table_page_result: TablePageResult | None = None,
+    canonical_document: CanonicalDocument | None = None,
     max_spatial_relationships: int = 100_000,
     max_spatial_comparisons: int = 1_000_000,
 ) -> PageLayoutMap:
@@ -1290,6 +1385,9 @@ def build_page_layout_map(
     source identities, source-hierarchy regions, measured spatial relationships,
     conservative column candidates and an explicit page-level traversal.
     """
+    canonical_region_references = _table_region_references(
+        table_page_result, canonical_document, spatial_map.page_number
+    )
     candidates = (
         _region_candidates(spatial_map)
         if spatial_map.page_status == "captured"
@@ -1349,6 +1447,9 @@ def build_page_layout_map(
         "spatial_relationships": [
             item.model_dump(mode="json") for item in relationships
         ],
+        "canonical_region_references": [
+            item.model_dump(mode="json") for item in canonical_region_references
+        ],
         "observation_accounting": [
             item.model_dump(mode="json") for item in accounting
         ],
@@ -1368,6 +1469,7 @@ def build_page_layout_map(
         column_candidates=columns,
         traversal=traversal,
         spatial_relationships=relationships,
+        canonical_region_references=canonical_region_references,
         observation_accounting=accounting,
         disposition=disposition,
     )
