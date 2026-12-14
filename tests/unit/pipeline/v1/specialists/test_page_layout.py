@@ -396,6 +396,7 @@ def test_structural_review_without_trusted_artifact_does_not_qualify_scope() -> 
     assert not evidence.region_evidence_ids
     assert not evidence.column_evidence_ids
     assert evidence.review_digest is not None
+    assert evidence.review_trust_status == "unverified"
 
 
 def test_different_columns_do_not_qualify_cross_column_pairs() -> None:
@@ -442,8 +443,10 @@ def test_unreviewed_or_partial_layout_never_qualifies_scope() -> None:
 
     assert not unreviewed.region_membership_established
     assert not unreviewed.column_membership_established
+    assert unreviewed.review_trust_status == "not_provided"
     assert not partial.region_membership_established
     assert not partial.column_membership_established
+    assert partial.review_trust_status == "unverified"
 
 
 def test_unresolved_observation_is_preserved_and_blocks_scope() -> None:
