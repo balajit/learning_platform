@@ -262,6 +262,19 @@ def test_page_layout_map_is_deterministic_and_accounts_for_observations() -> Non
         _TEXT_BLOCK_ID, _TEXT_SPAN_ID, _TEXT_CHARACTER_ID,
     }
     assert text_region.envelope_bounds == (10.0, 10.0, 100.0, 60.0)
+    spatial_elements = {
+        item.observation_id: item for item in result.spatial_elements
+    }
+    assert spatial_elements[_TEXT_BLOCK_ID].region_candidate_ids == (
+        text_region.candidate_id,
+    )
+    assert spatial_elements[_TEXT_SPAN_ID].region_candidate_ids == (
+        text_region.candidate_id,
+    )
+    assert spatial_elements[_TEXT_CHARACTER_ID].region_candidate_ids == (
+        text_region.candidate_id,
+    )
+    assert spatial_elements[_TRACE_ID].region_candidate_ids == ()
     drawing_region = next(
         item for item in result.region_candidates
         if item.anchor_observation_id == _DRAWING_ID
@@ -285,6 +298,24 @@ def test_page_layout_map_is_deterministic_and_accounts_for_observations() -> Non
     )
     assert resource_accounting.disposition == "unassigned"
     assert not hasattr(result, "review")
+
+
+def test_spatial_element_region_memberships_must_match_region_components() -> None:
+    layout_map = build_page_layout_map(_spatial_map())
+    target = next(
+        item for item in layout_map.spatial_elements
+        if item.observation_id == _TEXT_BLOCK_ID
+    )
+    tampered_element = target.model_copy(update={"region_candidate_ids": ()})
+    tampered = layout_map.model_copy(update={
+        "spatial_elements": tuple(
+            tampered_element if item.observation_id == _TEXT_BLOCK_ID else item
+            for item in layout_map.spatial_elements
+        )
+    })
+
+    with pytest.raises(ValueError, match="region memberships differ"):
+        PageLayoutMap.model_validate(tampered.model_dump(mode="python"))
 
 
 def test_page_layout_identity_covers_the_complete_geometry_payload() -> None:
