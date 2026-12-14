@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pymupdf
 import pytest
@@ -85,10 +85,10 @@ def _document_with_owners(archive: CaptureArchive, *, one_owner: bool) -> Canoni
 
     owner_groups = [spans] if one_owner else list(grouped.values())
     nodes: list[DocumentElement] = []
-    roots = []
+    roots: list[UUID] = []
     for group_index, owner_spans in enumerate(owner_groups):
         owner_id = uuid4()
-        child_ids = []
+        child_ids: list[UUID] = []
         paragraph = DocumentElement(
             id=owner_id,
             type=ElementType.PARAGRAPH,

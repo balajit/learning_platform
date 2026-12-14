@@ -181,6 +181,8 @@ def _owner_paths(
         current = element
         visited: set[str] = set()
         while True:
+            if current.page_number not in (None, page_number):
+                raise ValueError("canonical owner hierarchy crosses a physical page boundary")
             current_id = str(current.id)
             if current_id in visited:
                 raise ValueError("canonical owner hierarchy contains a cycle")
