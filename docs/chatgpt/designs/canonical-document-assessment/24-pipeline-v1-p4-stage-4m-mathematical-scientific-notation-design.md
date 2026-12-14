@@ -274,6 +274,25 @@ Preserve these invariants:
 - no accepted relationship is based solely on proximity, LOS, paint order, font size or a single geometric measurement;
 - unresolved alternatives and unconsumed source atoms remain visible to reconciliation.
 
+### 4.5 Upstream page-layout scope qualification gate
+
+The current Pipeline V1 implementation does not yet provide the page-region/column ownership required by the global notation resolver. The repository contains an SD-18 design for a page-local region map, but that design records that production implementation was not authorized and its region-map validation cases were designed, not executed. No production SD-18 page-region-map producer or typed page-column membership contract is present in the inspected V1 pipeline.
+
+The existing `OrderSequence.region_id` is an optional, untyped string. It does not define region membership, column membership, provenance, or a validated relationship between a region and its member observations. TextFlow and list reconstruction currently produce source-order sequences; source order is not a page-region or human reading-order contract. Table `column_index` values are table-local topology and cannot be reused as page columns.
+
+Until an upstream SD-18 implementation produces a qualified page-region map with explicit source-backed membership and column scope, notation relationship graphs must report:
+
+- physical page boundary: established from the page/archive binding;
+- canonical owner boundary: established for candidate endpoints through exact existing owner paths;
+- page-region membership: not established;
+- page-column membership: not established;
+- reading-order status: copied as declared by the existing canonical document, without promoting source order to reading order;
+- global resolution eligibility: blocked.
+
+This is an explicit qualification gate, not a substitute region model. Do not infer region or column membership from `region_id` alone, table columns, whitespace, proximity, coordinate sorting, line-of-sight, or page geometry. Candidate generation remains neutral and exact-owner-bounded; global graph resolution must call the scope gate and abstain while either region or column membership is unestablished.
+
+The upstream prerequisite is to implement and independently qualify SD-18 using only already archived P1/P2 observations and established table/figure/text ownership. It must preserve overlapping and discontiguous regions, explicit component membership, coordinate frames, source provenance, alternatives, and unresolved outcomes. It must not reopen PDFs or create another extraction/evidence stream. If the required evidence is absent from the archive, record the capability gap and obtain a separately approved, versioned P1 extension rather than compensating in P4.
+
 ## 5. Specialist responsibilities and processing order
 
 ### 5.1 P1/P2 source qualification
@@ -343,7 +362,7 @@ A missing grammar match is not proof that a region is prose. Unknown symbols rem
 
 ### 5.5 SD-07 Phase 2 — candidate-bound structure and global resolution
 
-After SD-05 emits candidate notation regions and grammar alternatives, project the page-wide candidate graph onto each permitted candidate scope and resolve structures globally. Do not run independent nearest-neighbor attachment decisions and then attempt to repair conflicts afterward. Apply bounded, explicitly specified structural rules only when their complete component membership and preconditions are evidenced. Each rule must declare required source components, admissible LOS and non-LOS relationships, exclusions, hard owner scope, version and exact evidence references. A rule may accept a structure only when all required preconditions are evidenced and no competing supported interpretation remains:
+After SD-05 emits candidate notation regions and grammar alternatives, project the page-wide candidate graph onto each permitted candidate scope and resolve structures globally. Before any resolver runs, it must require the graph's explicit scope qualification. The current V1 graph is ineligible because page-region and page-column membership are not established; the resolver must abstain until the upstream SD-18 contract is implemented and qualified. Do not run independent nearest-neighbor attachment decisions and then attempt to repair conflicts afterward. Apply bounded, explicitly specified structural rules only when their complete component membership and preconditions are evidenced. Each rule must declare required source components, admissible LOS and non-LOS relationships, exclusions, hard owner scope, version and exact evidence references. A rule may accept a structure only when all required preconditions are evidenced and no competing supported interpretation remains:
 - fractions: a source-supported separator/bar component and independently supported numerator and denominator component membership/scope;
 - radicals: a source-supported radical glyph/path and explicitly supported radicand scope;
 - delimiters: source-supported delimiter identities and pairing/nesting relationships; unmatched delimiters remain unmatched;

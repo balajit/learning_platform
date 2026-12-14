@@ -46,6 +46,13 @@ _OWNER_TYPES: dict[ElementType, OwnerElementType] = {
 }
 _AGGREGATE_OBSERVATION_KINDS = {"text_block", "text_span"}
 
+BoundaryQualification = Literal["established", "not_established"]
+ScopeBlockingReason = Literal[
+    "page_region_membership_not_established",
+    "page_column_membership_not_established",
+]
+SCOPE_QUALIFICATION_VERSION = "1.0"
+
 
 class NotationOwnerReference(BaseModel):
     """An existing canonical owner; never a Stage 4_M-created boundary."""
@@ -54,6 +61,68 @@ class NotationOwnerReference(BaseModel):
 
     element_id: str = Field(min_length=1)
     element_type: OwnerElementType
+
+
+class NotationScopeQualification(BaseModel):
+    """Evidence-backed gate for resolving candidates within page layout scope.
+
+    Page and canonical owner boundaries are validated by the graph builder.
+    General page-region and page-column membership require a separate upstream
+    layout contract; they are never inferred from geometry or OrderSequence.region_id.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    qualification_version: str = SCOPE_QUALIFICATION_VERSION
+    page_boundary_status: Literal["established"] = "established"
+    canonical_owner_boundary_status: Literal["established"] = "established"
+    region_boundary_status: BoundaryQualification
+    column_boundary_status: BoundaryQualification
+    region_membership_evidence_ids: tuple[str, ...] = ()
+    column_membership_evidence_ids: tuple[str, ...] = ()
+    reading_order_status: str = Field(min_length=1)
+    global_resolution_eligible: bool = False
+    blocking_reasons: tuple[ScopeBlockingReason, ...]
+
+    @model_validator(mode="after")
+    def validate_scope_qualification(self) -> NotationScopeQualification:
+        if len(set(self.region_membership_evidence_ids)) != len(
+            self.region_membership_evidence_ids
+        ):
+            raise ValueError("region membership evidence references must be unique")
+        if len(set(self.column_membership_evidence_ids)) != len(
+            self.column_membership_evidence_ids
+        ):
+            raise ValueError("column membership evidence references must be unique")
+        if (self.region_boundary_status == "established") != bool(
+            self.region_membership_evidence_ids
+        ):
+            raise ValueError(
+                "established region membership requires evidence references, "
+                "and unestablished membership cannot claim them"
+            )
+        if (self.column_boundary_status == "established") != bool(
+            self.column_membership_evidence_ids
+        ):
+            raise ValueError(
+                "established column membership requires evidence references, "
+                "and unestablished membership cannot claim them"
+            )
+        expected_reasons: tuple[ScopeBlockingReason, ...] = tuple(
+            reason
+            for status, reason in (
+                (self.region_boundary_status, "page_region_membership_not_established"),
+                (self.column_boundary_status, "page_column_membership_not_established"),
+            )
+            if status != "established"
+        )
+        if self.blocking_reasons != expected_reasons:
+            raise ValueError("scope blocking reasons must exactly reflect missing boundaries")
+        if self.global_resolution_eligible != (not expected_reasons):
+            raise ValueError(
+                "global resolution is eligible only when all page and owner boundaries are established"
+            )
+        return self
 
 
 class ScriptPositionEvidence(BaseModel):
@@ -143,6 +212,7 @@ class NotationRelationshipGraph(BaseModel):
     source_index_sha256: str = Field(min_length=64, max_length=64)
     document_id: str = Field(min_length=1)
     page_number: int = Field(ge=1)
+    scope_qualification: NotationScopeQualification
     producer: str = RELATIONSHIP_PRODUCER
     rule_version: str = RELATIONSHIP_RULE_VERSION
     script_positions: tuple[ScriptPositionEvidence, ...] = ()
@@ -157,7 +227,19 @@ class NotationRelationshipGraph(BaseModel):
             raise ValueError("relationship graph contains duplicate candidate identities")
         if any(item.page_number != self.page_number for item in self.candidates):
             raise ValueError("relationship graph contains a candidate from another page")
+        if self.scope_qualification.global_resolution_eligible and (
+            self.scope_qualification.blocking_reasons
+        ):
+            raise ValueError("eligible notation scope cannot retain blocking reasons")
         return self
+
+
+def require_global_resolution_scope(graph: NotationRelationshipGraph) -> None:
+    """Fail closed before any global resolver consumes this candidate graph."""
+    qualification = graph.scope_qualification
+    if not qualification.global_resolution_eligible:
+        reasons = ", ".join(qualification.blocking_reasons)
+        raise ValueError(f"global notation resolution is blocked: {reasons}")
 
 
 OwnerKey = tuple[tuple[str, str], ...]
@@ -422,6 +504,20 @@ def build_notation_relationship_graph(
         and page_record.geometry != spatial_map.page_geometry
     ):
         raise ValueError("CanonicalDocument page geometry differs from archived spatial evidence")
+
+    # SD-18 has no production page-region/column map yet. Preserve that gap as
+    # an explicit gate; neither generic region_id strings nor geometry can
+    # establish hard layout ownership for global notation resolution.
+    scope_qualification = NotationScopeQualification(
+        region_boundary_status="not_established",
+        column_boundary_status="not_established",
+        reading_order_status=working_document.reading_order.status,
+        global_resolution_eligible=False,
+        blocking_reasons=(
+            "page_region_membership_not_established",
+            "page_column_membership_not_established",
+        ),
+    )
 
     owner_paths = _owner_paths(working_document, spatial_map.page_number)
     line_metadata = _line_metadata(spatial_map)
@@ -714,6 +810,7 @@ def build_notation_relationship_graph(
         "source_index_sha256": spatial_map.source_index_sha256,
         "document_id": working_document.document_id,
         "page_number": spatial_map.page_number,
+        "scope_qualification": scope_qualification.model_dump(mode="json"),
         "owner_paths": {
             source_id: [item.model_dump(mode="json") for item in path]
             for source_id, path in sorted(owner_paths.items())
@@ -730,6 +827,7 @@ def build_notation_relationship_graph(
         source_index_sha256=spatial_map.source_index_sha256,
         document_id=working_document.document_id,
         page_number=spatial_map.page_number,
+        scope_qualification=scope_qualification,
         script_positions=tuple(sorted(
             script_positions, key=lambda item: item.observation_id
         )),

@@ -33,10 +33,12 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
 )
 from learning_platform.pipeline.v1.specialists.notation_relationships import (
     NotationOwnerReference,
+    NotationScopeQualification,
     NotationRelationshipCandidate,
     NotationRelationshipGraph,
     ScriptPositionEvidence,
     build_notation_relationship_graph,
+    require_global_resolution_scope,
 )
 from learning_platform.pipeline.v1.specialists.registry import (
     SpecialistDescriptor,
@@ -148,8 +150,10 @@ __all__ += [
 
 __all__ += [
     "NotationOwnerReference",
+    "NotationScopeQualification",
     "NotationRelationshipCandidate",
     "NotationRelationshipGraph",
     "ScriptPositionEvidence",
     "build_notation_relationship_graph",
+    "require_global_resolution_scope",
 ]
