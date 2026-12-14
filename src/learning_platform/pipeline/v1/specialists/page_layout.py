@@ -678,7 +678,7 @@ def _validate_review_bindings(
 
 
 class PageLayoutScopeEvidence(BaseModel):
-    """Membership evidence needed by notation scope qualification."""
+    """Scope assessment with an explicit trusted-review artifact status."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
