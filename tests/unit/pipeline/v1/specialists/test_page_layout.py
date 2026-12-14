@@ -328,6 +328,8 @@ def test_page_layout_map_is_deterministic_and_accounts_for_observations() -> Non
     assert set(drawing_region.component_observation_ids) == {
         _DRAWING_ID, _DRAWING_COMPONENT_ID,
     }
+    assert drawing_region.geometry_disposition == "partial"
+    assert drawing_region.envelope_bounds == (150.0, 10.0, 180.0, 40.0)
     assert result.spatial_relationships
     assert any(
         item.relationship_kind == "bounds_contains"
@@ -344,6 +346,17 @@ def test_page_layout_map_is_deterministic_and_accounts_for_observations() -> Non
     )
     assert resource_accounting.disposition == "unassigned"
     assert not hasattr(result, "review")
+
+
+def test_region_geometry_disposition_distinguishes_unavailable_and_conflicting() -> None:
+    layout_map = build_page_layout_map(_spatial_map())
+    by_anchor = {
+        item.anchor_observation_id: item for item in layout_map.region_candidates
+    }
+
+    assert by_anchor[_TEXT_BLOCK_ID].geometry_disposition == "complete"
+    assert by_anchor[_DRAWING_ID].geometry_disposition == "partial"
+    assert by_anchor[_IMAGE_ID].geometry_disposition == "complete"
 
 
 def test_spatial_element_region_memberships_must_match_region_components() -> None:
