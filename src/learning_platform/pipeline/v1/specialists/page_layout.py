@@ -80,10 +80,9 @@ class PageLayoutSpatialElement(BaseModel):
             raise ValueError("spatial element origin must be finite")
         if self.coordinate_space is not None and not self.coordinate_space.strip():
             raise ValueError("spatial element coordinate-space label must be non-empty")
-        if self.bounds is not None and self.coordinate_space is None:
-            raise ValueError("spatial element bounds require a coordinate-space label")
-        if self.origin is not None and self.coordinate_space is None:
-            raise ValueError("spatial element origin requires a coordinate-space label")
+        # Preserve source geometry even when capture did not identify its frame.
+        # Such values remain unqualified evidence and are excluded from geometric
+        # comparisons, which require PageLayoutComponentBounds with a coordinate space.
         if self.source_address_id is not None and self.locator.p2_identity_key != (
             "source", self.source_address_id
         ):
