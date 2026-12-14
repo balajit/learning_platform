@@ -14,14 +14,8 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
     SpatialObservationKind,
 )
 from learning_platform.pipeline.v1.specialists.page_layout import (
-    LayoutDisposition,
     PageLayoutMap,
-    PageLayoutReview,
-    ReviewedPageColumn,
-    ReviewedPageRegion,
-    apply_page_layout_review,
     build_page_layout_map,
-    qualify_page_layout_scope,
 )
 
 _ARCHIVE_ID = "a" * 64
@@ -178,75 +172,6 @@ def _spatial_map() -> PageSpatialMap:
     )
 
 
-def _review(
-    layout_map: PageLayoutMap,
-    *,
-    disposition: LayoutDisposition = "supported_region_map",
-    split_columns: bool = False,
-) -> PageLayoutReview:
-    observation_ids = tuple(
-        item.observation_id for item in layout_map.observation_accounting
-    )
-    visual_id = "source-visual-review:page-1"
-    region_observation_ids = tuple(
-        item for item in observation_ids if item != _RESOURCE_ID
-    )
-    region = ReviewedPageRegion(
-        region_id="region-main",
-        region_role="content",
-        component_observation_ids=region_observation_ids,
-        disposition="supported",
-        evidence_ids=(visual_id,),
-    )
-    if split_columns:
-        columns = (
-            ReviewedPageColumn(
-                column_id="column-left",
-                region_ids=("region-main",),
-                component_observation_ids=(
-                    _TEXT_CHARACTER_ID, _TEXT_BLOCK_ID, _TEXT_SPAN_ID, _TRACE_ID,
-                    _DRAWING_ID, _DRAWING_COMPONENT_ID
-                ),
-                disposition="supported",
-                evidence_ids=(visual_id,),
-            ),
-            ReviewedPageColumn(
-                column_id="column-right",
-                region_ids=("region-main",),
-                component_observation_ids=(_IMAGE_ID, _IMAGE2_ID),
-                disposition="supported",
-                evidence_ids=(visual_id,),
-            ),
-        )
-    else:
-        columns = (
-            ReviewedPageColumn(
-                column_id="column-main",
-                region_ids=("region-main",),
-                component_observation_ids=region_observation_ids,
-                disposition="supported",
-                evidence_ids=(visual_id,),
-            ),
-        )
-    return PageLayoutReview(
-        review_id="review-1",
-        page_layout_id=layout_map.page_layout_id,
-        archive_id=layout_map.archive_id,
-        source_index_sha256=layout_map.source_index_sha256,
-        page_number=layout_map.page_number,
-        source_visual_evidence_id=visual_id,
-        disposition=disposition,
-        regions=(region,),
-        columns=columns,
-        excluded_observation_ids=(_RESOURCE_ID,),
-        disposition_reason=(
-            "fixture review is intentionally partial"
-            if disposition != "supported_region_map" else None
-        ),
-        exclusion_reason="resource inventory is not a visible page placement",
-    )
-
-
 def test_page_layout_map_is_deterministic_and_accounts_for_observations() -> None:
     spatial_map = _spatial_map()
 
@@ -283,14 +208,12 @@ def test_page_layout_map_is_deterministic_and_accounts_for_observations() -> Non
         if item.observation_id == _TRACE_ID
     )
     assert trace_accounting.disposition == "unassigned"
-    assert not trace_accounting.region_candidate_ids
     resource_accounting = next(
         item for item in result.observation_accounting
         if item.observation_id == _RESOURCE_ID
     )
     assert resource_accounting.disposition == "unassigned"
-    assert not resource_accounting.region_candidate_ids
-    assert result.review is None
+    assert not hasattr(result, "review")
 
 
 def test_page_layout_identity_covers_the_complete_geometry_payload() -> None:
@@ -329,273 +252,9 @@ def test_unavailable_page_observations_produce_an_explicit_empty_layout_map() ->
     assert not result.observation_accounting
 
 
-def test_supported_review_requires_archived_page_frame_evidence() -> None:
-    spatial_map = _spatial_map().model_copy(update={"page_frame": None})
-    layout_map = build_page_layout_map(spatial_map)
-
-    with pytest.raises(ValueError, match="requires complete archived page-frame facts"):
-        apply_page_layout_review(layout_map, _review(layout_map))
-
-
-@pytest.mark.parametrize("frame_variant", ("rotated", "crop_offset"))
-def test_rotated_or_crop_offset_pages_require_transform_evidence(
-    frame_variant: str,
-) -> None:
-    spatial_map = _spatial_map()
-    page_frame = spatial_map.page_frame
-    page_geometry = spatial_map.page_geometry
-    assert page_frame is not None
-    assert page_geometry is not None
-    if frame_variant == "rotated":
-        page_frame = page_frame.model_copy(update={"rotation_degrees": 90})
-        page_geometry = page_geometry.model_copy(update={"rotation": 90})
-    else:
-        page_frame = page_frame.model_copy(
-            update={"crop_box_pdf": (10, 0, 290, 200)}
-        )
-        page_geometry = page_geometry.model_copy(update={"width": 280})
-    modified_map = spatial_map.model_copy(
-        update={"page_frame": page_frame, "page_geometry": page_geometry}
-    )
-    layout_map = build_page_layout_map(modified_map)
-
-    with pytest.raises(ValueError, match="require a captured transform chain"):
-        apply_page_layout_review(layout_map, _review(layout_map))
-
-
-@pytest.mark.parametrize(
-    "pair",
-    (
-        (_TEXT_CHARACTER_ID, _TEXT_CHARACTER_ID),
-        ("9" * 64, _IMAGE_ID),
-        (_TEXT_CHARACTER_ID, "8" * 64),
-    ),
-)
-def test_scope_pairs_must_reference_distinct_page_observations(
-    pair: tuple[str, str],
-) -> None:
-    layout_map = build_page_layout_map(_spatial_map())
-
-    with pytest.raises(ValueError, match="two distinct observations"):
-        qualify_page_layout_scope(layout_map, (pair,))
-
-
-def test_structural_review_without_trusted_artifact_does_not_qualify_scope() -> None:
-    layout_map = build_page_layout_map(_spatial_map())
-    review = _review(layout_map)
-    reviewed = apply_page_layout_review(layout_map, review)
-
-    evidence = qualify_page_layout_scope(
-        reviewed, ((_TEXT_CHARACTER_ID, _IMAGE_ID),)
-    )
-
-    assert reviewed.review == review
-    assert reviewed.review is not None
-    assert not evidence.region_membership_established
-    assert not evidence.column_membership_established
-    assert not evidence.region_evidence_ids
-    assert not evidence.column_evidence_ids
-    assert evidence.review_digest is not None
-    assert evidence.review_trust_status == "unverified"
-
-
-def test_different_columns_do_not_qualify_cross_column_pairs() -> None:
-    layout_map = build_page_layout_map(_spatial_map())
-    reviewed = apply_page_layout_review(
-        layout_map, _review(layout_map, split_columns=True)
-    )
-
-    evidence = qualify_page_layout_scope(
-        reviewed, ((_TEXT_CHARACTER_ID, _IMAGE_ID),)
-    )
-
-    assert not evidence.region_membership_established
-    assert not evidence.column_membership_established
-    assert not evidence.region_evidence_ids
-    assert not evidence.column_evidence_ids
-    assert evidence.review_digest is not None
-
-
-def test_column_membership_must_match_region_components() -> None:
-    layout_map = build_page_layout_map(_spatial_map())
-    review = _review(layout_map)
-    invalid_column = review.columns[0].model_copy(
-        update={"region_ids": ("region-does-not-contain-these-components",)}
-    )
-    invalid_review = review.model_copy(update={"columns": (invalid_column,)})
-
-    with pytest.raises(ValueError, match="unknown page region"):
-        apply_page_layout_review(layout_map, invalid_review)
-
-
-def test_unreviewed_or_partial_layout_never_qualifies_scope() -> None:
-    layout_map = build_page_layout_map(_spatial_map())
-
-    unreviewed = qualify_page_layout_scope(
-        layout_map, ((_TEXT_CHARACTER_ID, _IMAGE_ID),)
-    )
-    partial_map = apply_page_layout_review(
-        layout_map, _review(layout_map, disposition="partial_region_map")
-    )
-    partial = qualify_page_layout_scope(
-        partial_map, ((_TEXT_CHARACTER_ID, _IMAGE_ID),)
-    )
-
-    assert not unreviewed.region_membership_established
-    assert not unreviewed.column_membership_established
-    assert unreviewed.review_trust_status == "not_provided"
-    assert not partial.region_membership_established
-    assert not partial.column_membership_established
-    assert partial.review_trust_status == "unverified"
-
-
-def test_unresolved_observation_is_preserved_and_blocks_scope() -> None:
-    layout_map = build_page_layout_map(_spatial_map())
-    review = _review(layout_map)
-    region = review.regions[0].model_copy(
-        update={
-            "component_observation_ids": tuple(
-                item for item in review.regions[0].component_observation_ids
-                if item != _TRACE_ID
-            )
-        }
-    )
-    column = review.columns[0].model_copy(
-        update={
-            "component_observation_ids": tuple(
-                item for item in review.columns[0].component_observation_ids
-                if item != _TRACE_ID
-            )
-        }
-    )
-    partial_review = review.model_copy(
-        update={
-            "disposition": "partial_region_map",
-            "regions": (region,),
-            "columns": (column,),
-            "unresolved_observation_ids": (_TRACE_ID,),
-            "unresolved_reason": "text-trace character cannot be assigned confidently",
-            "disposition_reason": "one observation remains unresolved",
-        }
-    )
-    reviewed = apply_page_layout_review(layout_map, partial_review)
-
-    evidence = qualify_page_layout_scope(
-        reviewed, ((_TEXT_CHARACTER_ID, _IMAGE_ID),)
-    )
-
-    assert reviewed.review is not None
-    assert reviewed.review.unresolved_observation_ids == (_TRACE_ID,)
-    assert not evidence.region_membership_established
-    assert not evidence.column_membership_established
-
-
-def test_conflicting_region_alternatives_are_preserved_without_qualification() -> None:
-    layout_map = build_page_layout_map(_spatial_map())
-    review = _review(layout_map)
-    primary = review.regions[0].model_copy(
-        update={
-            "disposition": "conflicting",
-            "reason": "source evidence supports two incompatible extents",
-            "alternative_group_id": "region-choice-1",
-        }
-    )
-    alternative = review.regions[0].model_copy(
-        update={
-            "region_id": "region-alternative",
-            "region_role": "sidebar",
-            "disposition": "candidate",
-            "reason": "plausible sidebar interpretation remains unverified",
-            "alternative_group_id": "region-choice-1",
-        }
-    )
-    conflicting_review = review.model_copy(
-        update={
-            "disposition": "conflicting_region_map",
-            "disposition_reason": "two region interpretations remain viable",
-            "regions": (primary, alternative),
-            "columns": (),
-        }
-    )
-    reviewed = apply_page_layout_review(layout_map, conflicting_review)
-
-    evidence = qualify_page_layout_scope(
-        reviewed, ((_TEXT_CHARACTER_ID, _IMAGE_ID),)
-    )
-
-    assert reviewed.review is not None
-    assert len(reviewed.review.regions) == 2
-    assert {
-        item.alternative_group_id for item in reviewed.review.regions
-    } == {"region-choice-1"}
-    assert not evidence.region_membership_established
-    assert not evidence.column_membership_established
-
-
-def test_review_rejects_cyclic_nested_region_membership() -> None:
-    layout_map = build_page_layout_map(_spatial_map())
-    review = _review(layout_map)
-    first = review.regions[0].model_copy(
-        update={"parent_region_ids": ("region-child",)}
-    )
-    second = review.regions[0].model_copy(
-        update={
-            "region_id": "region-child",
-            "parent_region_ids": ("region-main",),
-        }
-    )
-    cyclic_review = review.model_copy(
-        update={
-            "disposition": "partial_region_map",
-            "disposition_reason": "fixture contains an invalid nested region cycle",
-            "regions": (first, second),
-            "columns": (),
-        }
-    )
-
-    with pytest.raises(ValueError, match="contains a cycle"):
-        apply_page_layout_review(layout_map, cyclic_review)
-
-
-def test_supported_page_columns_must_have_disjoint_observation_membership() -> None:
-    layout_map = build_page_layout_map(_spatial_map())
-    review = _review(layout_map, split_columns=True)
-    first_column, second_column = review.columns
-    overlapping_column = second_column.model_copy(
-        update={
-            "component_observation_ids": (
-                *second_column.component_observation_ids,
-                first_column.component_observation_ids[0],
-            )
-        }
-    )
-    overlapping_review = review.model_copy(
-        update={"columns": (first_column, overlapping_column)}
-    )
-
-    with pytest.raises(ValueError, match="multiple columns"):
-        apply_page_layout_review(layout_map, overlapping_review)
-
-
-def test_review_must_account_for_exact_page_observation_inventory() -> None:
-    layout_map = build_page_layout_map(_spatial_map())
-    review = _review(layout_map).model_copy(
-        update={
-            "unresolved_observation_ids": ("9" * 64,),
-            "unresolved_reason": "unknown observation reference in test fixture",
-            "disposition_reason": "fixture contains an invalid unresolved reference",
-            "disposition": "partial_region_map",
-        }
-    )
-
-    with pytest.raises(ValueError, match="unknown observation"):
-        apply_page_layout_review(layout_map, review)
-
-
 def test_page_layout_relationship_limit_fails_without_partial_map() -> None:
     with pytest.raises(ValueError, match="no partial map was returned"):
         build_page_layout_map(_spatial_map(), max_spatial_relationships=1)
-
 
 
 def test_page_layout_comparison_limit_fails_without_partial_map() -> None:
