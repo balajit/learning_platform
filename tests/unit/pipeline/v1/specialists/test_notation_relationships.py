@@ -14,6 +14,7 @@ from learning_platform.models.v1.document import (
     ElementType,
     ExtractionBinding,
     PageRecord,
+    ReadingOrder,
     TextSegmentPayload,
 )
 from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
@@ -124,6 +125,7 @@ def _document_with_owners(archive: CaptureArchive, *, one_owner: bool) -> Canoni
         )],
         roots=roots,
         nodes=nodes,
+        reading_order=ReadingOrder(root_ids=roots),
     )
 
 
