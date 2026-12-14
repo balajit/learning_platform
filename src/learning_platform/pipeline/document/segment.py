@@ -1991,7 +1991,12 @@ def segment_page(
     _line_doms = []
     for b in text_blocks:
         for ln in b.get("lines", []):
-            spans = [s for s in ln.get("spans", []) if str(s.get("text", ""))]
+            span_entries = [
+                (native_span_index, span)
+                for native_span_index, span in enumerate(ln.get("spans", []))
+                if str(span.get("text", ""))
+            ]
+            spans = [span for _, span in span_entries]
             if not spans:
                 continue
             dom = max(spans, key=lambda s: len(str(s.get("text", ""))))
@@ -2249,11 +2254,12 @@ def segment_page(
             out_spans = []
             symbol_ink = False
             for si, s in enumerate(spans):
+                native_si = span_entries[si][0]
                 sb = s.get("bbox") or [0, 0, 0, 0]
                 bold, italic = _span_style(s)
                 raw_text = str(s.get("text", ""))
                 source_reference = (
-                    extraction_context.span_reference(native_bi, li, si)
+                    extraction_context.span_reference(native_bi, li, native_si)
                     if extraction_context is not None
                     else None
                 )
@@ -2284,7 +2290,7 @@ def segment_page(
                         raw_span = (
                             extraction_context.evidence.text_blocks[native_bi]
                             .lines[li]
-                            .spans[si]
+                            .spans[native_si]
                         )
                         for character in raw_span.characters:
                             character_reference = getattr(
@@ -2354,7 +2360,7 @@ def segment_page(
                         provenance=SpanProvenance(
                             block_index=native_bi,
                             line_index=li,
-                            span_index=si,
+                            span_index=native_si,
                             transformation_ids=[
                                 item.transformation_id for item in representation.transformations
                             ],
