@@ -23,6 +23,7 @@ python scripts/generate_notation_test_pdfs.py \\
 \`\`\`
 
 These controlled PDFs complement, rather than replace, qualification against real source PDFs.
+The slow integration smoke test also sends the committed AP Physics review PDF through V1 admission, capture, indexing, and mapper projection; it is a real-source robustness check, not an independently annotated notation-accuracy oracle.
 
 The generator uses the already-declared PyMuPDF dependency. It records the
 runtime versions, input digest, font-file digests, generated PDF digests, and

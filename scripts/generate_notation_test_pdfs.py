@@ -19,7 +19,6 @@ import json
 import os
 import platform
 import re
-import sys
 import tempfile
 from pathlib import Path
 from typing import Annotated, Literal, TypeAlias
