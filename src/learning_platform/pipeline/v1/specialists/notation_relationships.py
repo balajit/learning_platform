@@ -553,7 +553,7 @@ def build_notation_relationship_graph(
             item[2].along_origin, item[0].source_order, item[0].observation_id
         ))
         blockers = page_blockers_by_space.get(line_key[3], [])
-        for (left, owner_path, left_position), (right, _) in zip(
+        for (left, owner_path, left_position), (right, _, right_position) in zip(
             geometric_members, geometric_members[1:]
         ):
             start = _center(left.bounds) if left.bounds is not None else None
@@ -579,8 +579,7 @@ def build_notation_relationship_graph(
                 intervening_ids=intervening,
                 measurements={
                     "along_origin_delta": (
-                        position_by_id[right.observation_id].along_origin
-                        - left_position.along_origin
+                        right_position.along_origin - left_position.along_origin
                     ),
                 },
                 max_candidate_edges=max_candidate_edges,
