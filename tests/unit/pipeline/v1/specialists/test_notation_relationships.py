@@ -1,0 +1,214 @@
+from __future__ import annotations
+
+from collections import defaultdict
+from pathlib import Path
+from uuid import uuid4
+
+import pymupdf
+import pytest
+
+from learning_platform.models.v1.document import (
+    CanonicalDocument,
+    DocumentElement,
+    DocumentMetadata,
+    ElementType,
+    ExtractionBinding,
+    PageRecord,
+    TextSegmentPayload,
+)
+from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
+from learning_platform.pipeline.v1.capture.archive import (
+    CaptureArchive,
+    load_capture_archive,
+)
+from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
+from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
+from learning_platform.pipeline.v1.inventory.source_observation_index import (
+    build_source_observation_index,
+)
+from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
+from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import CapturedTextSpan
+from learning_platform.pipeline.v1.specialists.notation_evidence import (
+    PageSpatialMap,
+    build_page_spatial_map,
+)
+from learning_platform.pipeline.v1.specialists.notation_relationships import (
+    build_notation_relationship_graph,
+)
+
+
+def _limits() -> ProcessingLimits:
+    return ProcessingLimits(
+        max_source_bytes=5_000_000,
+        max_pages=5,
+        max_text_bytes=100_000,
+        max_drawings_per_page=500,
+        max_image_bytes=2_000_000,
+        max_image_width=4000,
+        max_image_height=4000,
+        max_image_pixels=8_000_000,
+        max_page_seconds=60.0,
+        max_worker_rss_bytes=512_000_000,
+        max_document_seconds=120.0,
+        max_document_worker_rss_bytes=1_000_000_000,
+        max_total_rss_bytes=4_000_000_000,
+        max_workers=1,
+        max_queue_depth=1,
+        max_temp_storage_bytes=10_000_000,
+        max_retries=0,
+        page_chunk_size=1,
+    )
+
+
+def _source_pdf(path: Path) -> None:
+    document = pymupdf.open()
+    page = document.new_page(width=360, height=220)
+    page.insert_text((30, 50), "x = y + 2", fontsize=12)
+    page.insert_text((30, 100), "a = b + 3", fontsize=12)
+    page.draw_line((30, 120), (160, 120), color=(0, 0, 0), width=1)
+    document.save(path)
+    document.close()
+
+
+def _document_with_owners(archive: CaptureArchive, *, one_owner: bool) -> CanonicalDocument:
+    capture = ArchiveToMapperAdapter().to_mapper_input(archive)
+    page = capture.pages[0]
+    spans: list[CapturedTextSpan] = [
+        span
+        for block in page.text_blocks
+        for span in block.spans
+    ]
+    grouped: dict[tuple[int, int], list[CapturedTextSpan]] = defaultdict(list)
+    for span in spans:
+        position = span.source_address.native_position
+        grouped[(position[0], position[1])].append(span)
+
+    owner_groups = [spans] if one_owner else list(grouped.values())
+    nodes: list[DocumentElement] = []
+    roots = []
+    for group_index, owner_spans in enumerate(owner_groups):
+        owner_id = uuid4()
+        child_ids = []
+        paragraph = DocumentElement(
+            id=owner_id,
+            type=ElementType.PARAGRAPH,
+            page_number=page.page_number,
+            sequence=group_index,
+            child_ids=[],
+        )
+        for sequence, span in enumerate(owner_spans):
+            child_id = uuid4()
+            child_ids.append(child_id)
+            nodes.append(DocumentElement(
+                id=child_id,
+                type=ElementType.TEXT_SEGMENT,
+                parent_id=owner_id,
+                page_number=page.page_number,
+                sequence=sequence,
+                payload=TextSegmentPayload(text=span.text),
+                source_addresses=[span.source_address],
+            ))
+        paragraph.child_ids = child_ids
+        nodes.append(paragraph)
+        roots.append(owner_id)
+
+    return CanonicalDocument(
+        document_id=capture.document_id,
+        metadata=DocumentMetadata(
+            extraction=ExtractionBinding(archive_id=archive.archive_id)
+        ),
+        pages=[PageRecord(
+            page_number=page.page_number,
+            geometry=page.geometry,
+            source_address=page.source_address,
+        )],
+        roots=roots,
+        nodes=nodes,
+    )
+
+
+def _captured_map(tmp_path: Path) -> tuple[CaptureArchive, PageSpatialMap]:
+    source = tmp_path / "notation-relationships.pdf"
+    _source_pdf(source)
+    limits = _limits()
+    admitted = admit_source(
+        source, staging_directory=tmp_path / "admitted", limits=limits
+    )
+    capture_run = capture_pdf_to_archive(
+        admitted,
+        profile=create_pymupdf_capture_profile(limits),
+        archive_directory=tmp_path / "archive",
+    )
+    archive = load_capture_archive(capture_run.archive_path)
+    source_index = build_source_observation_index(archive)
+    spatial_map = build_page_spatial_map(archive, source_index, 1)
+    return archive, spatial_map
+
+
+def test_relationship_graph_is_deterministic_and_keeps_neutral_measurements(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+
+    result = build_notation_relationship_graph(spatial_map, document)
+    repeated = build_notation_relationship_graph(spatial_map, document)
+
+    assert result == repeated
+    assert result.graph_id == repeated.graph_id
+    assert result.script_positions
+    assert result.candidates
+    assert any(item.relationship_kind == "provider_sequence" for item in result.candidates)
+    assert any(
+        item.candidate_basis == "non_line_of_sight_geometry"
+        for item in result.candidates
+    )
+    trace_ids = {
+        item.observation_id
+        for item in spatial_map.observations
+        if item.kind == "text_trace_character"
+    }
+    assert trace_ids
+    assert trace_ids.issubset(set(result.unowned_observation_ids))
+    assert all(
+        item.source_observation_id not in trace_ids
+        and item.target_observation_id not in trace_ids
+        for item in result.candidates
+    )
+    assert all(item.owner_path for item in result.candidates)
+    assert type(result).model_validate_json(result.model_dump_json()) == result
+
+
+def test_relationship_candidates_never_cross_existing_paragraph_owners(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=False)
+
+    result = build_notation_relationship_graph(spatial_map, document)
+
+    assert result.candidates
+    assert all(
+        item.owner_path[0].element_type == "paragraph"
+        for item in result.candidates
+    )
+    assert all(
+        item.owner_path[0].element_id
+        for item in result.candidates
+    )
+    assert not any(
+        item.relationship_kind == "cross_line_projection_overlap"
+        for item in result.candidates
+    )
+
+
+def test_relationship_candidate_limit_fails_without_returning_partial_graph(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+
+    with pytest.raises(ValueError, match="no partial graph was returned"):
+        build_notation_relationship_graph(
+            spatial_map, document, max_candidate_edges=1
+        )

@@ -31,6 +31,13 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
     SpatialObservation,
     build_page_spatial_map,
 )
+from learning_platform.pipeline.v1.specialists.notation_relationships import (
+    NotationOwnerReference,
+    NotationRelationshipCandidate,
+    NotationRelationshipGraph,
+    ScriptPositionEvidence,
+    build_notation_relationship_graph,
+)
 from learning_platform.pipeline.v1.specialists.registry import (
     SpecialistDescriptor,
     SpecialistProbe,
@@ -137,4 +144,12 @@ __all__ += [
     "PageSpatialMap",
     "SpatialObservation",
     "build_page_spatial_map",
+]
+
+__all__ += [
+    "NotationOwnerReference",
+    "NotationRelationshipCandidate",
+    "NotationRelationshipGraph",
+    "ScriptPositionEvidence",
+    "build_notation_relationship_graph",
 ]
