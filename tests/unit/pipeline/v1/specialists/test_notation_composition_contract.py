@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import Counter
 from pathlib import Path
+from typing import Any
 from uuid import UUID, uuid4
 
 import pymupdf
@@ -28,17 +29,28 @@ from learning_platform.models.v1.document import (
 from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
 from learning_platform.pipeline.v1.capture.archive import load_capture_archive
 from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
-from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
-from learning_platform.pipeline.v1.inventory.source_observation_index import build_source_observation_index
+from learning_platform.pipeline.v1.capture.pymupdf.profile import (
+    create_pymupdf_capture_profile,
+)
+from learning_platform.pipeline.v1.inventory.source_observation_index import (
+    build_source_observation_index,
+)
 from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
-from learning_platform.pipeline.v1.specialists.notation_evidence import build_page_spatial_map
 from learning_platform.pipeline.v1.specialists.builder import CanonicalDocumentBuilder
+from learning_platform.pipeline.v1.specialists.notation_evidence import (
+    build_page_spatial_map,
+)
 
 
-def _address(\n    stable_id: str, *, element_type: str = "text_span",\n    document_id: str = "m0-composition-document",\n) -> SourceAddress:
+def _address(
+    stable_id: str,
+    *,
+    element_type: str = "text_span",
+    document_id: str = "m0-composition-document",
+) -> SourceAddress:
     return SourceAddress(
         provider="pymupdf",
-        document_id="m0-composition-document",
+        document_id=document_id,
         page_number=1,
         element_type=element_type,
         native_position=(0,),
@@ -46,17 +58,23 @@ def _address(\n    stable_id: str, *, element_type: str = "text_span",\n    docu
     )
 
 
-def _document(source_ids: tuple[str, ...]) -> CanonicalDocument:
-    page_address = _address("page-1", element_type="page")
+def _document(
+    source_ids: tuple[str, ...],
+    *,
+    document_id: str = "m0-composition-document",
+    page_record: PageRecord | None = None,
+) -> CanonicalDocument:
+    page_address = _address(
+        "page-1", element_type="page", document_id=document_id
+    )
+    page = page_record or PageRecord(
+        page_number=1,
+        geometry=PageGeometry(width=300, height=200),
+        source_address=page_address,
+    )
     return CanonicalDocument(
-        document_id="m0-composition-document",
-        pages=[
-            PageRecord(
-                page_number=1,
-                geometry=PageGeometry(width=300, height=200),
-                source_address=page_address,
-            )
-        ],
+        document_id=document_id,
+        pages=[page],
         page_element_inventory=[
             PageElementInventory(
                 page_number=1,
@@ -70,7 +88,12 @@ def _document(source_ids: tuple[str, ...]) -> CanonicalDocument:
     )
 
 
-def _text(parent_id: UUID, sequence: int, text: str, source: SourceAddress) -> DocumentElement:
+def _text(
+    parent_id: UUID,
+    sequence: int,
+    text: str,
+    source: SourceAddress,
+) -> DocumentElement:
     return DocumentElement(
         id=uuid4(),
         type=ElementType.TEXT_SEGMENT,
@@ -82,7 +105,13 @@ def _text(parent_id: UUID, sequence: int, text: str, source: SourceAddress) -> D
     )
 
 
-def _equation(parent_id: UUID | None, sequence: int, source: SourceAddress, *, display: bool) -> DocumentElement:
+def _equation(
+    parent_id: UUID | None,
+    sequence: int,
+    source: SourceAddress,
+    *,
+    display: bool,
+) -> DocumentElement:
     return DocumentElement(
         id=uuid4(),
         type=ElementType.EQUATION,
@@ -98,82 +127,142 @@ def _equation(parent_id: UUID | None, sequence: int, source: SourceAddress, *, d
     )
 
 
-def _compose(\n    context: str, *, equation_source: SourceAddress | None = None,\n    page_record: PageRecord | None = None, document_id: str = "m0-composition-document",\n) -> tuple[CanonicalDocument, tuple[str, ...]]:
+def _compose(
+    context: str,
+    *,
+    equation_source: SourceAddress | None = None,
+    page_record: PageRecord | None = None,
+    document_id: str = "m0-composition-document",
+) -> tuple[CanonicalDocument, tuple[str, ...]]:
     source_ids = (
         ("equation-source",)
         if context == "standalone"
         else ("before-source", "equation-source", "after-source")
     )
-    addresses = {source_id: _address(source_id) for source_id in source_ids}
-    builder = CanonicalDocumentBuilder(_document(source_ids))
+    if equation_source is not None:
+        source_ids = tuple(
+            equation_source.stable_id if source_id == "equation-source" else source_id
+            for source_id in source_ids
+        )
+    addresses = {
+        source_id: _address(source_id, document_id=document_id)
+        for source_id in source_ids
+    }
+    if equation_source is not None:
+        addresses["equation-source"] = equation_source
+        addresses[equation_source.stable_id] = equation_source
+
+    builder = CanonicalDocumentBuilder(
+        _document(
+            source_ids,
+            document_id=document_id,
+            page_record=page_record,
+        )
+    )
 
     if context == "standalone":
-        equation = _equation(None, 0, addresses["equation-source"], display=True)
+        equation = _equation(
+            None, 0, addresses["equation-source"], display=True
+        )
         builder.add_root(equation)
     else:
         if context == "paragraph":
             owner = DocumentElement(
-                id=uuid4(), type=ElementType.PARAGRAPH, page_number=1, sequence=0,
+                id=uuid4(),
+                type=ElementType.PARAGRAPH,
+                page_number=1,
+                sequence=0,
             )
             builder.add_root(owner)
             paragraph_id = owner.id
         elif context == "list_item":
             list_element = DocumentElement(
-                id=uuid4(), type=ElementType.LIST, page_number=1, sequence=0,
+                id=uuid4(),
+                type=ElementType.LIST,
+                page_number=1,
+                sequence=0,
                 payload=ListPayload(style="numbered"),
             )
             builder.add_root(list_element)
             item = DocumentElement(
-                id=uuid4(), type=ElementType.LIST_ITEM, parent_id=list_element.id,
-                page_number=1, sequence=0, payload=ListItemPayload(marker="1."),
+                id=uuid4(),
+                type=ElementType.LIST_ITEM,
+                parent_id=list_element.id,
+                page_number=1,
+                sequence=0,
+                payload=ListItemPayload(marker="1."),
             )
             builder.add_child(list_element.id, item)
             owner = DocumentElement(
-                id=uuid4(), type=ElementType.PARAGRAPH, parent_id=item.id,
-                page_number=1, sequence=0,
+                id=uuid4(),
+                type=ElementType.PARAGRAPH,
+                parent_id=item.id,
+                page_number=1,
+                sequence=0,
             )
             builder.add_child(item.id, owner)
             paragraph_id = owner.id
         elif context == "table_cell":
             table = DocumentElement(
-                id=uuid4(), type=ElementType.TABLE, page_number=1, sequence=0,
+                id=uuid4(),
+                type=ElementType.TABLE,
+                page_number=1,
+                sequence=0,
                 payload=TablePayload(layout="grid"),
             )
             builder.add_root(table)
             row = DocumentElement(
-                id=uuid4(), type=ElementType.TABLE_ROW, parent_id=table.id,
-                page_number=1, sequence=0, payload=TableRowPayload(row_index=0),
+                id=uuid4(),
+                type=ElementType.TABLE_ROW,
+                parent_id=table.id,
+                page_number=1,
+                sequence=0,
+                payload=TableRowPayload(row_index=0),
             )
             builder.add_child(table.id, row)
             cell = DocumentElement(
-                id=uuid4(), type=ElementType.TABLE_CELL, parent_id=row.id,
-                page_number=1, sequence=0,
+                id=uuid4(),
+                type=ElementType.TABLE_CELL,
+                parent_id=row.id,
+                page_number=1,
+                sequence=0,
                 payload=TableCellPayload(row_index=0, column_index=0),
             )
             builder.add_child(row.id, cell)
             owner = DocumentElement(
-                id=uuid4(), type=ElementType.PARAGRAPH, parent_id=cell.id,
-                page_number=1, sequence=0,
+                id=uuid4(),
+                type=ElementType.PARAGRAPH,
+                parent_id=cell.id,
+                page_number=1,
+                sequence=0,
             )
             builder.add_child(cell.id, owner)
             paragraph_id = owner.id
         else:
             raise AssertionError(f"unknown owner context: {context}")
 
-        before = _text(paragraph_id, 0, "Before ", addresses["before-source"])
-        equation = _equation(
-            paragraph_id, 1, addresses["equation-source"], display=False
+        builder.add_child(
+            paragraph_id,
+            _text(paragraph_id, 0, "Before ", addresses["before-source"]),
         )
-        after = _text(paragraph_id, 2, " after.", addresses["after-source"])
-        builder.add_child(paragraph_id, before)
-        builder.add_child(paragraph_id, equation)
-        builder.add_child(paragraph_id, after)
+        builder.add_child(
+            paragraph_id,
+            _equation(
+                paragraph_id,
+                1,
+                addresses["equation-source"],
+                display=False,
+            ),
+        )
+        builder.add_child(
+            paragraph_id,
+            _text(paragraph_id, 2, " after.", addresses["after-source"]),
+        )
 
     for source_id in source_ids:
         builder.mark_source_consumed(1, source_id)
 
-    validated = builder.validate()
-    return validated, source_ids
+    return builder.validate(), source_ids
 
 
 @pytest.mark.parametrize(
@@ -229,10 +318,15 @@ def test_owner_contexts_keep_the_equation_under_their_existing_owner() -> None:
     for context, expected_chain in (
         ("paragraph", [ElementType.PARAGRAPH]),
         ("list_item", [ElementType.PARAGRAPH, ElementType.LIST_ITEM, ElementType.LIST]),
-        ("table_cell", [
-            ElementType.PARAGRAPH, ElementType.TABLE_CELL,
-            ElementType.TABLE_ROW, ElementType.TABLE,
-        ]),
+        (
+            "table_cell",
+            [
+                ElementType.PARAGRAPH,
+                ElementType.TABLE_CELL,
+                ElementType.TABLE_ROW,
+                ElementType.TABLE,
+            ],
+        ),
     ):
         document, _source_ids = _compose(context)
         by_id = {item.id: item for item in document.nodes}
@@ -247,7 +341,7 @@ def test_owner_contexts_keep_the_equation_under_their_existing_owner() -> None:
         assert chain == expected_chain
 
 
-def _capture_actual_equation_source(tmp_path: Path):
+def _capture_actual_equation_source(tmp_path: Path) -> tuple[Any, ...]:
     source = tmp_path / "actual-equation-source.pdf"
     pdf = pymupdf.open()
     page = pdf.new_page(width=300, height=200)
@@ -314,7 +408,8 @@ def test_actual_p2_source_address_survives_equation_composition_in_every_owner(
     ) = _capture_actual_equation_source(tmp_path)
     source_address = span.source_address
     indexed = [
-        item for item in source_index.entries
+        item
+        for item in source_index.entries
         if item.source_address is not None
         and item.source_address.stable_id == source_address.stable_id
     ]
@@ -342,9 +437,8 @@ def test_actual_p2_source_address_survives_equation_composition_in_every_owner(
     )
     assert equation.source_addresses == [source_address]
     assert equation.source_addresses[0].stable_id == indexed[0].source_address.stable_id
-    assert document.page_element_inventory[0].elements[
-        next(
-            index for index, item in enumerate(document.page_element_inventory[0].elements)
-            if item.source_id == source_address.stable_id
-        )
-    ].status == "consumed"
+    inventory = {
+        item.source_id: item
+        for item in document.page_element_inventory[0].elements
+    }
+    assert inventory[source_address.stable_id].status == "consumed"
