@@ -111,7 +111,6 @@ def _document_with_owners(
     owner_groups = [spans] if one_owner else list(grouped.values())
     nodes: list[DocumentElement] = []
     roots: list[UUID] = []
-    owner_elements: dict[UUID, DocumentElement] = {}
     for group_index, owner_spans in enumerate(owner_groups):
         owner_id = uuid4()
         child_ids: list[UUID] = []
@@ -137,7 +136,6 @@ def _document_with_owners(
         paragraph.child_ids = child_ids
         nodes.append(paragraph)
         roots.append(owner_id)
-        owner_elements[owner_id] = paragraph
 
     if bind_drawings:
         source_index = build_source_observation_index(archive)
