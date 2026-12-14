@@ -172,6 +172,50 @@ def _spatial_map() -> PageSpatialMap:
     )
 
 
+def _two_column_map(*, include_spanning: bool = False) -> PageSpatialMap:
+    coordinate_space = "mupdf-top-left-y-down-unrotated"
+    observations = [
+        _observation(
+            "a1" * 32, kind="text_block", source_id="left-top",
+            source_order=(0,), bounds=(20, 20, 120, 60),
+            coordinate_space=coordinate_space,
+        ),
+        _observation(
+            "a2" * 32, kind="text_block", source_id="left-bottom",
+            source_order=(1,), bounds=(20, 80, 120, 120),
+            coordinate_space=coordinate_space,
+        ),
+        _observation(
+            "a3" * 32, kind="text_block", source_id="right-top",
+            source_order=(2,), bounds=(180, 20, 280, 60),
+            coordinate_space=coordinate_space,
+        ),
+        _observation(
+            "a4" * 32, kind="text_block", source_id="right-bottom",
+            source_order=(3,), bounds=(180, 80, 280, 120),
+            coordinate_space=coordinate_space,
+        ),
+    ]
+    if include_spanning:
+        observations.append(_observation(
+            "a5" * 32, kind="text_block", source_id="full-width-heading",
+            source_order=(4,), bounds=(20, 65, 280, 75),
+            coordinate_space=coordinate_space,
+        ))
+    base = _spatial_map()
+    return PageSpatialMap(
+        archive_id=base.archive_id,
+        source_index_sha256=base.source_index_sha256,
+        capture_profile_id=base.capture_profile_id,
+        capture_profile_version=base.capture_profile_version,
+        page_number=base.page_number,
+        page_status=base.page_status,
+        page_geometry=base.page_geometry,
+        page_frame=base.page_frame,
+        observations=tuple(observations),
+    )
+
+
 def test_page_layout_map_is_deterministic_and_accounts_for_observations() -> None:
     spatial_map = _spatial_map()
 
@@ -180,7 +224,7 @@ def test_page_layout_map_is_deterministic_and_accounts_for_observations() -> Non
 
     assert result == repeated
     assert result.page_layout_id == repeated.page_layout_id
-    assert result.disposition == "insufficient_evidence"
+    assert result.disposition == "partial"
     assert len(result.observation_accounting) == len(spatial_map.observations)
     assert len(result.region_candidates) == 4
     text_region = next(
@@ -250,6 +294,7 @@ def test_unavailable_page_observations_produce_an_explicit_empty_layout_map() ->
     assert not result.region_candidates
     assert not result.spatial_relationships
     assert not result.observation_accounting
+    assert result.traversal.disposition == "observation_unavailable"
 
 
 def test_page_layout_relationship_limit_fails_without_partial_map() -> None:
@@ -260,3 +305,63 @@ def test_page_layout_relationship_limit_fails_without_partial_map() -> None:
 def test_page_layout_comparison_limit_fails_without_partial_map() -> None:
     with pytest.raises(ValueError, match="comparison limit exceeded; no partial map"):
         build_page_layout_map(_spatial_map(), max_spatial_comparisons=1)
+
+
+def test_page_layout_derives_two_column_traversal_from_aligned_text_regions() -> None:
+    layout_map = build_page_layout_map(_two_column_map())
+
+    assert len(layout_map.column_candidates) == 2
+    assert layout_map.traversal.disposition == "ordered"
+    candidates_by_id = {
+        item.candidate_id: item for item in layout_map.region_candidates
+    }
+    traversed_anchors = [
+        candidates_by_id[item.region_candidate_id].anchor_observation_id
+        for item in layout_map.traversal.entries
+    ]
+    assert traversed_anchors == [
+        "a1" * 32,
+        "a2" * 32,
+        "a3" * 32,
+        "a4" * 32,
+    ]
+    assert layout_map.disposition == "constructed"
+
+
+def test_page_layout_preserves_spanning_regions_between_column_bands() -> None:
+    layout_map = build_page_layout_map(_two_column_map(include_spanning=True))
+
+    assert len(layout_map.column_candidates) == 2
+    assert layout_map.traversal.disposition == "ordered"
+    candidates_by_id = {
+        item.candidate_id: item for item in layout_map.region_candidates
+    }
+    traversed_anchors = [
+        candidates_by_id[item.region_candidate_id].anchor_observation_id
+        for item in layout_map.traversal.entries
+    ]
+    assert traversed_anchors == [
+        "a1" * 32,
+        "a3" * 32,
+        "a5" * 32,
+        "a2" * 32,
+        "a4" * 32,
+    ]
+    assert layout_map.traversal.entries[2].ordering_basis == "spanning_band"
+
+
+def test_page_layout_does_not_compare_regions_across_coordinate_spaces() -> None:
+    spatial_map = _two_column_map()
+    observations = list(spatial_map.observations)
+    observations[-1] = observations[-1].model_copy(
+        update={"coordinate_space": "another-coordinate-frame"}
+    )
+    mixed_map = spatial_map.model_copy(update={"observations": tuple(observations)})
+
+    layout_map = build_page_layout_map(mixed_map)
+
+    assert layout_map.traversal.disposition == "unresolved"
+    assert not layout_map.traversal.entries
+    assert set(layout_map.traversal.unresolved_region_candidate_ids) == {
+        item.candidate_id for item in layout_map.region_candidates
+    }
