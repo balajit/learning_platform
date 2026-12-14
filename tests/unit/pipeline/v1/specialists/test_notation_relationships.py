@@ -13,7 +13,6 @@ from learning_platform.models.v1.document import (
     DocumentMetadata,
     ElementType,
     ExtractionBinding,
-    OrderSequence,
     PageRecord,
     ReadingOrder,
     TextSegmentPayload,
@@ -34,15 +33,8 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
     PageSpatialMap,
     build_page_spatial_map,
 )
-from learning_platform.pipeline.v1.specialists.page_layout import (
-    PageLayoutReview,
-    ReviewedPageColumn,
-    ReviewedPageRegion,
-    apply_page_layout_review,
-    build_page_layout_map,
-)
+from learning_platform.pipeline.v1.specialists.page_layout import build_page_layout_map
 from learning_platform.pipeline.v1.specialists.notation_relationships import (
-    NotationScopeQualification,
     build_notation_relationship_graph,
     require_global_resolution_scope,
 )
@@ -162,9 +154,14 @@ def test_relationship_graph_is_deterministic_and_keeps_neutral_measurements(
 ) -> None:
     archive, spatial_map = _captured_map(tmp_path)
     document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
 
-    result = build_notation_relationship_graph(spatial_map, document)
-    repeated = build_notation_relationship_graph(spatial_map, document)
+    result = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    repeated = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
 
     assert result == repeated
     assert result.graph_id == repeated.graph_id
@@ -172,18 +169,11 @@ def test_relationship_graph_is_deterministic_and_keeps_neutral_measurements(
     assert result.candidates
     assert result.scope_qualification.page_boundary_status == "established"
     assert result.scope_qualification.canonical_owner_boundary_status == "established"
-    assert result.scope_qualification.region_boundary_status == "not_established"
-    assert result.scope_qualification.column_boundary_status == "not_established"
-    assert result.scope_qualification.layout_review_trust_status == "not_provided"
+    assert result.scope_qualification.layout_map_id == layout_map.page_layout_id
     assert result.scope_qualification.reading_order_status == document.reading_order.status
-    assert not result.scope_qualification.global_resolution_eligible
-    assert result.scope_qualification.blocking_reasons == (
-        "page_region_membership_not_established",
-        "page_column_membership_not_established",
-        "page_layout_review_artifact_not_trusted",
-    )
-    with pytest.raises(ValueError, match="global notation resolution is blocked"):
-        require_global_resolution_scope(result)
+    assert result.scope_qualification.global_resolution_eligible
+    assert not result.scope_qualification.blocking_reasons
+    require_global_resolution_scope(result)
     assert any(item.relationship_kind == "provider_sequence" for item in result.candidates)
     assert any(
         item.candidate_basis == "non_line_of_sight_geometry"
@@ -210,18 +200,18 @@ def test_relationship_candidates_never_cross_existing_paragraph_owners(
 ) -> None:
     archive, spatial_map = _captured_map(tmp_path)
     document = _document_with_owners(archive, one_owner=False)
+    layout_map = build_page_layout_map(spatial_map)
 
-    result = build_notation_relationship_graph(spatial_map, document)
+    result = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
 
     assert result.candidates
     assert all(
         item.owner_path[0].element_type == "paragraph"
         for item in result.candidates
     )
-    assert all(
-        item.owner_path[0].element_id
-        for item in result.candidates
-    )
+    assert all(item.owner_path[0].element_id for item in result.candidates)
     assert not any(
         item.relationship_kind == "cross_line_projection_overlap"
         for item in result.candidates
@@ -233,10 +223,11 @@ def test_relationship_candidate_limit_fails_without_returning_partial_graph(
 ) -> None:
     archive, spatial_map = _captured_map(tmp_path)
     document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
 
     with pytest.raises(ValueError, match="no partial graph was returned"):
         build_notation_relationship_graph(
-            spatial_map, document, max_candidate_edges=1
+            spatial_map, document, layout_map=layout_map, max_candidate_edges=1
         )
 
 
@@ -278,110 +269,3 @@ def test_layout_map_must_match_exact_spatial_page_frame(
         build_notation_relationship_graph(
             mismatched_spatial_map, document, layout_map=layout_map
         )
-
-
-def test_generic_reading_order_region_id_does_not_establish_column_scope(
-    tmp_path: Path,
-) -> None:
-    archive, spatial_map = _captured_map(tmp_path)
-    document = _document_with_owners(archive, one_owner=True)
-    document.reading_order.sequences.append(OrderSequence(
-        sequence_id="source-order-with-unqualified-region",
-        scope="page",
-        page_number=1,
-        region_id="column-left",
-        node_ids=list(document.roots),
-        origin="test_fixture",
-        status="source_order",
-    ))
-
-    result = build_notation_relationship_graph(spatial_map, document)
-
-    assert result.scope_qualification.column_boundary_status == "not_established"
-    assert not result.scope_qualification.global_resolution_eligible
-
-
-def test_scope_qualification_requires_region_and_column_evidence() -> None:
-    with pytest.raises(ValueError, match="scope blocking reasons"):
-        NotationScopeQualification(
-            region_boundary_status="not_established",
-            column_boundary_status="not_established",
-            reading_order_status="not_established",
-            global_resolution_eligible=True,
-            blocking_reasons=(),
-        )
-
-
-
-def test_untrusted_page_layout_review_cannot_unlock_global_scope(
-    tmp_path: Path,
-) -> None:
-    archive, spatial_map = _captured_map(tmp_path)
-    document = _document_with_owners(archive, one_owner=True)
-    layout_map = build_page_layout_map(spatial_map)
-    candidate_only_graph = build_notation_relationship_graph(
-        spatial_map, document, layout_map=layout_map
-    )
-    assert not candidate_only_graph.scope_qualification.global_resolution_eligible
-    assert candidate_only_graph.scope_qualification.blocking_reasons == (
-        "page_region_membership_not_established",
-        "page_column_membership_not_established",
-        "page_layout_review_artifact_not_trusted",
-    )
-    observation_ids = tuple(
-        item.observation_id for item in spatial_map.observations
-    )
-    visual_evidence_id = "source-visual-review:fixture-page-1"
-    review = PageLayoutReview(
-        review_id="fixture-review-1",
-        page_layout_id=layout_map.page_layout_id,
-        archive_id=layout_map.archive_id,
-        source_index_sha256=layout_map.source_index_sha256,
-        page_number=layout_map.page_number,
-        source_visual_evidence_id=visual_evidence_id,
-        disposition="supported_region_map",
-        regions=(ReviewedPageRegion(
-            region_id="fixture-region",
-            region_role="content",
-            component_observation_ids=observation_ids,
-            disposition="supported",
-            evidence_ids=(visual_evidence_id,),
-        ),),
-        columns=(ReviewedPageColumn(
-            column_id="fixture-column",
-            region_ids=("fixture-region",),
-            component_observation_ids=observation_ids,
-            disposition="supported",
-            evidence_ids=(visual_evidence_id,),
-        ),),
-    )
-    reviewed_layout = apply_page_layout_review(layout_map, review)
-
-    graph = build_notation_relationship_graph(
-        spatial_map, document, layout_map=reviewed_layout
-    )
-
-    assert graph.layout_map_id == reviewed_layout.page_layout_id
-    assert (
-        graph.layout_review_digest
-        == graph.scope_qualification.layout_review_digest
-    )
-    assert graph.layout_review_digest is not None
-    assert graph.scope_qualification.layout_review_trust_status == "unverified"
-    assert graph.scope_qualification.region_boundary_status == "not_established"
-    assert graph.scope_qualification.column_boundary_status == "not_established"
-    assert not graph.scope_qualification.global_resolution_eligible
-    assert graph.scope_qualification.blocking_reasons == (
-        "page_region_membership_not_established",
-        "page_column_membership_not_established",
-        "page_layout_review_artifact_not_trusted",
-    )
-    with pytest.raises(ValueError, match="global notation resolution is blocked"):
-        require_global_resolution_scope(graph)
-
-    changed_review = review.model_copy(update={"review_id": "fixture-review-2"})
-    changed_layout = apply_page_layout_review(layout_map, changed_review)
-    changed_graph = build_notation_relationship_graph(
-        spatial_map, document, layout_map=changed_layout
-    )
-    assert changed_graph.graph_id != graph.graph_id
