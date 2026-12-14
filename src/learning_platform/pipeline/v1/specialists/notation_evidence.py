@@ -140,10 +140,12 @@ def _finite_number(value: object) -> float | None:
 def _bounds(value: object) -> tuple[float, float, float, float] | None:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or len(value) != 4:
         return None
-    numbers = [_finite_number(item) for item in value]
-    if any(item is None for item in numbers):
+    x0 = _finite_number(value[0])
+    y0 = _finite_number(value[1])
+    x1 = _finite_number(value[2])
+    y1 = _finite_number(value[3])
+    if None in (x0, y0, x1, y1):
         return None
-    x0, y0, x1, y1 = numbers
     if x1 < x0 or y1 < y0:
         return None
     return (x0, y0, x1, y1)
@@ -152,10 +154,11 @@ def _bounds(value: object) -> tuple[float, float, float, float] | None:
 def _origin(value: object) -> tuple[float, float] | None:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or len(value) != 2:
         return None
-    numbers = [_finite_number(item) for item in value]
-    if any(item is None for item in numbers):
+    x = _finite_number(value[0])
+    y = _finite_number(value[1])
+    if x is None or y is None:
         return None
-    return (numbers[0], numbers[1])
+    return (x, y)
 
 
 def _identity_location(entry: SourceObservationEntry) -> EvidenceLocation:
