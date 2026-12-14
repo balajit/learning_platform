@@ -460,3 +460,34 @@ Add these to the existing validation inventory:
 - [Text trace behavior and limitations](https://pymupdf.readthedocs.io/en/latest/functions.html)
 
 These API references describe observation capabilities, not a guarantee that every PDF encodes its content in extractable text.
+
+## Evidence-role clarification — coordinate and geometry inputs
+
+SD-05 is the **mathematical-candidate and notation-grammar owner**, not the page-geometry reconstruction owner. It consumes source-preserving character/token observations and, where available, the neutral geometry output from SD-07 Phase 1. It must not run a second coordinate-normalization or spatial-grouping algorithm.
+
+The evidence items have these roles at this boundary:
+
+| Evidence | SD-05 role |
+|---|---|
+| Page transformation and page rotation | Consume the established coordinate-frame reference so source positions attached to tokens are comparable. PD-00 owns applying the transformation; SD-05 does not recalculate it. |
+| Character bbox and origin | Retain as source-linked placement/baseline evidence for token mapping and later structural adjudication. Neither property identifies a mathematical token by itself. |
+| Character sequence and text order | Primary source order for lexical tokenization, subject to the established reading-order owner. Preserve extraction order separately; do not treat paint order or coordinate sorting as reading order. |
+| Span bbox | Retain the span's grouping/extent as typography and source-context evidence; do not substitute it for character-level membership. |
+| Font name, size, flags, color, ascender and descender | Retain as typography context and diagnostic evidence. These properties may help explain glyph identity or distinguish observations, but none independently establishes mathematical notation or a token's role. |
+| Line direction and writing mode | Interpret token progression and positional observations in the correct local writing frame. Use the established line metadata; do not assume horizontal left-to-right text. |
+| Word and block coordinates | Use only as enclosing context and boundary evidence supplied by upstream grouping. They are not equation membership decisions. |
+| Drawing bounds and paths | Consume only neutral SD-07 Phase 1 primitive/relationship facts as possible structural evidence. SD-05 must not label a path as a fraction bar, radical or other mathematical component. |
+| Image bounding boxes | Retain as separate graphic-source references and evidence that content may be image-backed. A bbox does not reveal the image's mathematical content. |
+| Text trace and sequence numbers | Use selectively to investigate glyph identity, paint order, visibility or extraction discrepancies. Do not align trace characters to RAWDICT by array index or use seqno as reading order. |
+
+### Data dependency and decision boundary
+
+The coordinate/evidence flow is:
+
+1. PD-00 establishes the page coordinate frame from transformation and rotation.
+2. Upstream text extraction supplies character identity, sequence and geometry with original source references.
+3. SD-06 supplies neutral raised/lowered and base-attachment facts; SD-07 Phase 1 supplies neutral geometry facts.
+4. SD-05 applies configured lexical and grammar productions to source tokens and retains candidate regions and parse alternatives.
+5. SD-07 Phase 2 evaluates geometric membership and expression structure against those already-emitted SD-05 candidates.
+
+This preserves the acyclic boundary: SD-05 may consume SD-07 Phase 1 facts, but it must not consume SD-07 Phase 2 conclusions from the same recognition pass. Geometry can support or qualify a grammar candidate; it cannot create a mathematical candidate from proximity, font styling, a drawing or an image bbox alone. If the evidence does not settle token identity, candidate extent or notation role, retain the applicable ambiguity or insufficient-evidence outcome.

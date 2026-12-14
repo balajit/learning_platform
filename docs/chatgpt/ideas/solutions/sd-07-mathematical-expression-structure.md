@@ -251,3 +251,64 @@ No detector may use a successful render or a plausible mathematical result as ev
 - [Drawing and graphics extraction](https://pymupdf.readthedocs.io/en/latest/recipes-drawing-and-graphics.html)
 
 The API supplies geometry and paint instructions, not mathematical object labels.
+
+## Evidence-role clarification — geometry reconstruction and equation membership
+
+SD-07 is the **geometry-relation and candidate-bound expression-structure owner**. The six-stage flow below describes its evidence dependencies. It is not a 12-signal scoring model, and it does not make every observation equally authoritative.
+
+### 1. Geometry processing flow
+
+1. **Normalize coordinates.** Consume PD-00's page transformation and rotation context to express text and drawing positions in a comparable page frame. Retain original coordinates and the transform used; do not apply the transform twice.
+2. **Establish text geometry.** Build from character bboxes and origins to span, line and block context. Preserve character-level detail; higher-level boxes are grouping/context, not substitutes for character membership.
+3. **Establish non-text geometry.** Capture relevant drawing paths, bounds and paint properties as separate source observations. Retain image bounds as separate image observations; do not infer image content from its rectangle.
+4. **Relate the geometry.** Derive measured alignment, overlap, relative position, containment, continuity, adjacency and separation in the local writing-direction frame. Keep each relation tied to its source nodes, measurements, coordinate frame and detector version.
+5. **Evaluate equation membership.** In Phase 2, compare those relations with an already identified SD-05 mathematical/scientific candidate. Accept a component only when the candidate and the detector's declared structural preconditions support its membership. Do not expand the candidate merely because an item is nearby.
+6. **Conclude with evidence.** Record accepted members, excluded observations, unresolved alternatives, supporting relations and the enclosing area of accepted members. If evidence is inconclusive, retain a possible relation or unresolved membership; do not force a boundary.
+
+### 2. Roles of the 12 coordinate and typography items
+
+| Item | Role in SD-07 |
+|---|---|
+| Page transformation | Establishes the mapping into the common page coordinate frame. |
+| Page rotation | Establishes page orientation so text and drawing positions are compared in the same frame. |
+| Character bbox | Supplies the occupied area for each text character; primary evidence for overlap, extent and component membership. |
+| Character origin | Supplies text placement/baseline evidence; helps interpret vertical placement and alignment. |
+| Font | Supplies the font-metrics context for interpreting text geometry; not a mathematical-role label. |
+| Font size | Supplies local scale for normalized geometric comparisons. |
+| Font flags | Preserves typographic flags as source context; flags do not identify mathematical structure. |
+| Font color | Preserves visual-style context that may help explain or qualify an observation; color alone cannot establish membership. |
+| Ascender | Describes font extent above the baseline and supports vertical-extent interpretation. |
+| Descender | Describes font extent below the baseline and supports vertical-extent interpretation. |
+| Line direction | Establishes the local text progression axis and its normal for direction-aware spatial relations. |
+| Writing mode | Distinguishes horizontal and vertical writing so axes and alignment are interpreted correctly. |
+
+These values are not all character-level fields in PyMuPDF: font, size, flags, color, ascender and descender are obtained from their source span context and must retain that span reference. Character bbox and origin remain character observations. Line direction and writing mode remain line observations.
+
+### 3. Additional evidence inventory and its specific use
+
+The following observations supplement the 12 coordinate/typography items. Their roles are distinct:
+
+| PyMuPDF evidence | SD-07 role |
+|---|---|
+| Character sequence and text order | Constrains component order and continuity. Use the established logical reading sequence; extraction order is retained as evidence, not assumed to be final reading order. |
+| Span bbox | Supplies run-level extent and grouping context; compare it with constituent character geometry rather than replacing it. |
+| Word and block coordinates | Establish neighboring prose, owner and larger-region context; help identify separation and hard boundaries, but do not alone decide equation membership. |
+| Drawing bounding boxes and paths | Supply non-text geometric primitives such as strokes, curves, enclosures and arrow-like paths. Retain path items, clipping/group context and paint properties where available. A path is not necessarily one semantic mark. |
+| Image bounding boxes | Identify the spatial extent of separate image-backed content. They may support an unresolved graphic association, but cannot reveal formula characters or internal structure. |
+| Text trace and sequence numbers | Diagnose glyph identity, paint order, visibility and overlap. Use documented seqno/bboxlog relationships only for paint-sequence questions; never treat them as reading order or align streams by array index. |
+| Span font name and size; ascender/descender | Provide local typographic scale and vertical-extent context for geometric normalization and interpretation. |
+| Line direction and writing mode | Define the local basis for all along-line/across-line comparisons, including rotated and vertical content. |
+
+### 4. Two phases and dependency ordering
+
+The six-stage flow is applied without creating a dependency cycle:
+
+- **Phase 1 — candidate-agnostic geometry:** stages 1–4 produce neutral primitives and measured spatial relations within established source bounds. This output may be consumed by SD-05. It must not label a bar as a fraction, a path as a radical, or any component with a mathematical role.
+- **SD-05 recognition:** uses source tokens, SD-06 neutral script relations and SD-07 Phase 1 neutral geometry to emit notation candidates and parse alternatives.
+- **Phase 2 — candidate-bound membership/structure:** stages 5–6 project the neutral graph onto an existing SD-05 candidate, evaluate detector-specific structural preconditions, and emit accepted/rejected/unresolved component relations plus the accepted-member envelope. Phase 2 output is not fed back into that same SD-05 pass.
+
+The second priority list in the project discussion is an evidence inventory, not a weighting scheme or mandatory execution sequence. The dependency order above determines when observations become usable; detector-specific requirements determine which observations matter for a particular structure. For example, a fraction requires a supported separator and numerator/denominator membership, while a matrix requires repeated row/column and cell evidence. A drawing, image, color, font flag or proximity observation cannot independently establish mathematical membership.
+
+### 5. Output boundary
+
+The enclosing area is calculated from the accepted member geometries only (the union/enclosing bounds in the established coordinate frame). It is a result of membership adjudication, not evidence that validates membership. Record the accepted source references, geometric relations and measurements, excluded nearby observations, unresolved candidates, and the transform/frame used. Never use the envelope itself as proof that every item inside it belongs to the equation.

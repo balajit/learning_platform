@@ -186,3 +186,27 @@ Add explicit validation for:
 - [Text trace fields, bidi and differences from TextPage extraction](https://pymupdf.readthedocs.io/en/latest/functions.html)
 
 These are observation APIs. They do not expose a general native subscript classifier or decide the semantic role of a raised/lowered character.
+
+## Evidence-role clarification — script-position inputs
+
+SD-06 owns the **neutral typographic position and base-attachment observations** used to reconstruct raised/lowered text. It does not own page coordinate normalization, mathematical recognition or full expression geometry.
+
+| Evidence | SD-06 role |
+|---|---|
+| Page transformation and page rotation | Consume PD-00's normalized coordinate-frame context before comparing positions. Preserve the original coordinates and transformation reference; do not normalize a second time. |
+| Character bbox | Measure each character's occupied extent, height, overlap and position relative to its local baseline and candidate base. This is a primary geometric input. |
+| Character origin | Measure character placement/baseline position in the local writing-direction frame. Do not use bbox bottoms as a universal baseline. |
+| Character sequence and text order | Constrain which characters/runs can precede a base in logical writing order. Preserve extraction order separately and use the established reading sequence rather than paint order. |
+| Span bbox | Supply the original typographic grouping and a run-level extent for comparison with character-level measurements. A span boundary or style change is not automatically a script boundary. |
+| Font name and size | Provide font context and relative scale for baseline/script comparisons; retain the source span association. |
+| Font flags | Preserve the TextPage span flags, including the native superscript indication where present. The flag is span-level evidence, not a per-character semantic label; text-trace flags are a different field. |
+| Font color | Preserve as optional visual-style context for distinguishing runs or annotations. Color alone must not classify a script or establish attachment. |
+| Ascender and descender | Provide font-specific vertical extent context for baseline and displacement estimates. They supplement character geometry; they do not replace measured origins/bboxes. |
+| Line direction | Define the local progression axis and its normal so raised/lowered displacement and adjacency work for rotated text. |
+| Writing mode | Distinguish horizontal and vertical writing progression. Do not assume x is always the baseline axis or that visual left/right determines logical attachment. |
+| Word and block coordinates | Supply enclosing boundaries and neighboring-content context. They must not override character/span evidence or authorize attachment across unrelated owners. |
+| Drawing bounds and paths | Retain separately when a script/accent is graphic-backed; SD-06 cannot infer character identity or a script relation from a path bbox alone. Hand off relevant graphic structure to SD-07. |
+| Image bounding boxes | Retain as separate image evidence only. An image's extent does not establish script identity or attachment. |
+| Text trace and sequence numbers | Use as targeted diagnostics for glyph identity, visibility and paint sequence. Correlate by documented source/sequence evidence, never by array index; seqno is not logical text order. |
+
+The processing dependency is page frame → character bbox/origin → span typography/metrics → line direction and writing mode → local baseline and script-position candidates → uniquely supported base attachment. The resulting relation remains neutral (raised/lowered and attached-to); SD-05 alone assigns exponent, index, atom-count, charge, isotope or other notation roles through a matching configured production. When the local frame, baseline, progression or base is not established, preserve the measured observation and leave the position/attachment unresolved.

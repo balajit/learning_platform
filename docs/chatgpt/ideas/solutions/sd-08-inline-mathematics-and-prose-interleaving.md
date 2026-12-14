@@ -200,3 +200,21 @@ This is context-aware use of one interleaving capability, not a mandate for a un
 - [Text trace ordering and character-stream limitations](https://pymupdf.readthedocs.io/en/latest/functions.html)
 
 The interleaving algorithm consumes the established source sequence; PyMuPDF's extraction order alone is not the final reading-order decision.
+
+## Evidence-role clarification — inline source sequence and geometry
+
+SD-08 consumes established notation candidates and source geometry to place notation within its logical prose owner. It does **not** reconstruct equation membership or replace SD-07's geometry relations.
+
+| Evidence | SD-08 role |
+|---|---|
+| Page transformation and rotation | Consume the PD-00 coordinate-frame reference when comparing source positions across rotated or transformed page content. |
+| Character bbox and origin | Preserve exact character placement and map candidate atoms to their positions between neighboring prose atoms. |
+| Character sequence and text order | Use the established logical reading sequence to interleave prose and notation. Preserve native extraction order separately; neither coordinate sorting nor text-trace paint order is the sequence authority. |
+| Span bbox and word/block coordinates | Preserve run and owner extents for locating candidates within paragraphs, cells, list items and captions. Do not use these extents to redefine SD-05 candidate membership. |
+| Font, size, flags, color, ascender and descender | Retain as source typography context where useful for mapping or diagnosing extraction boundaries. No style or metric value alone creates an inline math boundary. |
+| Line direction and writing mode | Interpret along-line placement and wrapped content in the correct local writing frame, including vertical, rotated and bidirectional text. |
+| Drawing bounds and paths | Retain graphic components as separate source atoms at their supported positions and link them to a notation node only through established SD-07 component relations. |
+| Image bounding boxes | Retain image-backed content as a separate positioned atom; do not convert the image extent into text or reconstructed notation. |
+| Text trace and sequence numbers | Diagnose glyph/paint/visibility discrepancies only. They do not determine logical prose order or punctuation ownership. |
+
+The dependency is: established logical owner and reading sequence → SD-05 candidate/source-atom mapping → SD-07 component references for non-contiguous geometry → SD-08 mixed-content insertion. SD-08 must not consume intervening prose or punctuation merely because it lies inside a geometric envelope. Every text atom remains represented once in the sequence or explicitly unresolved/unassigned; non-text components remain separate source observations linked by reference.
