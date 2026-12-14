@@ -99,7 +99,7 @@ Before any prototype-derived concept is used in production, adapt it to the foll
 
 - **Use the existing evidence authority.** Resolve source observations from the sealed P1 archive through P2. A derived spatial map is an index/view over those existing observations; it is not a new capture result or a second source of truth.
 - **Preserve upstream identities.** Every candidate node and relationship must refer back to the existing P2-resolvable source observation. For nested content inside a captured facet, retain the exact archive/facet locator and nested position; do not mint replacement source identities or pretend that collection members are independent P1 observations.
-- **Consume existing page and owner context.** Use the page/column/reading-order context and paragraph, list-item and table-cell boundaries established by their owning Pipeline V1 stages. Stage 4_M must not rediscover, replace or reprocess those structures.
+- **Consume existing page layout and owner context.** Use the coordinate-based page map and page-level region traversal produced by SD-18, together with paragraph, list-item and table-cell boundaries established by their owning Pipeline V1 stages. Stage 4_M must not rediscover, replace or reprocess those structures. Region and column membership are spatial context, not automatic hard ownership boundaries.
 - **Keep evidence and interpretation distinct.** Neutral geometry records measured facts; recognition produces lexical/grammar candidates; relationship resolution produces notation structure. A derived candidate or SLT node is an interpretation with provenance, not a newly observed source fact.
 - **Use V1 claim and result contracts.** Record material decisions, alternatives, dependencies, evidence, method/version and abstention through P3 and the existing specialist result/accounting boundaries. Do not transplant prototype confidence weights or promote a heuristic ranking to a claim assessment.
 - **Project into the existing A/B model.** Preserve immutable CanonicalDocument A and contribute to the single CanonicalDocument B through the established builder and owner contracts. The SLT is an internal notation interpretation artifact, not a second document tree.
@@ -113,7 +113,7 @@ No prototype module is imported as a production dependency merely because it exi
 Stage 4_M must:
 
 - Recognize source-backed mathematical/scientific candidate regions without using a single regex or a language-model guess as proof.
-- Preserve original characters, glyph/source references, geometry, font/style facts, direction, reading order and drawing/image references.
+- Preserve original characters, glyph/source references, geometry, font/style facts, direction, SD-18 page-level traversal references, PD-02 text-local sequence and drawing/image references.
 - Produce bounded lexical and syntactic alternatives using one compositional grammar.
 - Reconstruct supported scripts, fractions, radicals, delimiters, matrices/arrays, operator limits and vector accents only when source evidence supports their component relationships.
 - Distinguish inline notation from display placement without conflating placement with recognition.
@@ -133,7 +133,7 @@ Stage 4_M must:
 - Chemical skeletal/bond-line structure interpretation; these remain Phase 3 graphic content.
 - General font engine implementation; targeted font/glyph investigation is owned by the relevant source/glyph capability.
 - Cross-page equation continuation, cross-page systems or document-wide equation-reference resolution; PD-19/P5 owns these.
-- Rebuilding page/column layout; consume established page/region/reading-order context.
+- Rebuilding page/column layout; consume the coordinate-based page map and page-level region traversal established by SD-18.
 - Replacing table topology, list hierarchy, paragraph composition or source inventory.
 - Generating instructional explanations or transforming source content into a pedagogical solution.
 
@@ -225,8 +225,8 @@ The page map answers *what was observed, where it is, and which observations may
 - Preserve original source identities, coordinate frames, transformations, geometry, direction/wmode, style, provider grouping and paint sequence. The map is an index over immutable observations, not a replacement for them.
 - Maintain a spatial index only to make candidate lookup efficient. The index/grid is not a semantic partition and must not define mathematical membership.
 - Discover candidate mathematical regions dynamically from multiple independent observations such as symbol density, alignment, baseline continuity, drawing geometry, whitespace, enclosure and existing owner context. A region is a hypothesis, not a hard container: hypotheses may overlap, split or merge as evidence is evaluated.
-- Permit candidate relationships to cross region-hypothesis boundaries when source geometry supports them. Do not permit them to cross hard ownership boundaries such as page, column, paragraph, list item or table cell unless an explicit upstream relationship contract authorizes that scope.
-- Keep page-wide spatial organization distinct from reading order, semantic ownership and expression structure. Coordinate sorting, paint order, provider block order and a fixed grid are not authoritative reading order.
+- Permit candidate relationships to cross region-hypothesis and column boundaries when source geometry and the existing owner context support them. These are spatial features, not hard ownership boundaries. Do not permit relationships to cross the page boundary or existing hard content-owner boundaries such as paragraph, list item or table cell unless an explicit upstream relationship contract authorizes that scope.
+- Consume SD-18's page-level region traversal as an explicit, traceable layout result while keeping it distinct from raw extraction order, paint order, text-local sequence, semantic ownership and expression structure. Coordinate sorting, paint order, provider block order or a fixed grid alone are not authoritative traversal.
 
 #### B. Symbol/primitive relationship graph (candidate layer)
 
@@ -274,28 +274,23 @@ Preserve these invariants:
 - no accepted relationship is based solely on proximity, LOS, paint order, font size or a single geometric measurement;
 - unresolved alternatives and unconsumed source atoms remain visible to reconciliation.
 
-### 4.5 Upstream page-layout scope qualification gate
+### 4.5 Upstream page-layout contract
 
-The SD-18 prerequisite now has an initial production implementation in `specialists/page_layout.py`, backed by the existing P1/P2 page observation view. This is a conservative inventory and qualification contract, not a complete or corpus-qualified page-layout engine.
+SD-18 is the upstream producer of the coordinate-based page map and page-level region traversal. Stage 4_M consumes this output as spatial context; it does not require a human-reviewed layout artifact or a trusted review registry.
 
-The implementation:
-- builds deterministic candidate groups only from existing P1 source hierarchy (text block → spans/RAWDICT characters; drawing → captured path components; image occurrence → individual candidate); image resources remain separately accounted and are not treated as visible placements;
-- preserves original component bounds and emits a descriptive envelope only when every component has bounds in the same declared coordinate frame;
-- records measured component-level bounds intersection, containment, and touch relationships in a shared coordinate space, never from union envelopes, with independent fail-closed comparison and relationship limits;
-- accounts for every P1/P2 observation as grouped by native source hierarchy or explicitly unassigned;
-- does not infer semantic page regions, page columns, reading order, or hard membership from geometry;
-- accepts a structurally validated `PageLayoutReview` only when it is bound to the exact archive, P2 index, page-layout map, and a source-visual review evidence identifier; the exact review digest is carried into notation graph identity, but this record remains untrusted until a registry-backed visual-review artifact is available;
-- requires the review to account for every archived page observation as region-member, explicitly excluded with a reason, or unresolved with a reason; non-supported region/column memberships and page-level dispositions also retain explicit reasons;
-- permits overlapping region membership and explicit column membership; a column is not a table-local `column_index`;
-- currently keeps notation scope unqualified even for a structurally complete review. The source-visual evidence identifier is caller supplied and is not authenticated by a trusted producer/registry; global resolution therefore remains blocked. Once that trust boundary exists, scope qualification must require every candidate endpoint pair to share a supported reviewed region and a supported reviewed page column.
+The page-layout output contains the page frame and coordinate-space provenance, source-observation references, positioned spatial elements, region/component memberships, overlapping/nested/discontiguous relationships, column and spanning relationships, page-level region traversal, within-region ordering constraints, alternatives/unresolved relations, and source-accounting dispositions. Original P1/P2 observations remain immutable and authoritative.
 
-The existing `OrderSequence.region_id` remains an optional, untyped string. It does not define region membership, column membership, provenance, or a validated relationship between a region and its member observations. TextFlow and list reconstruction currently produce source-order sequences; source order is not a page-region or human reading-order contract. Table `column_index` values are table-local topology and cannot be reused as page columns.
+The page map is reconstructed mechanically from the captured P1/P2 observations. Human inspection of original pages/renders is reserved for offline fixture and corpus qualification. Fixture expectations are independently authored test oracles, not production observations, runtime inputs, manual review payloads or source identities.
 
-The notation graph builder now accepts an optional `PageLayoutMap`. Without a reviewed, supported map, or when any candidate pair lacks a shared supported region or column, the graph reports the corresponding boundary as not established and global resolution remains blocked. A candidate inventory by itself never qualifies scope.
+The current implementation described in SD-18 §11 is transitional: it inventories source-hierarchy candidates and includes a `PageLayoutReview`/review-gated scope contract, but it does not yet reconstruct the page layout or traversal. The code changes that follow this design update will replace that transitional gate with the mechanical page-layout output.
 
-The current P1 capture records the displayed page rectangle, MediaBox, CropBox, page rotation, and text coordinate-space labels. It does not capture the full PDF/MuPDF/rotation/derotation transform chain required by SD-18-S1. `PageFrameEvidence` preserves the facts that are already archived and explicitly marks the transform chain as not captured. Layout comparisons are limited to observations sharing the same declared coordinate space; no transform is fabricated. Until a separately approved capture extension supplies that chain, a supported review is rejected for non-zero page rotation, differing MediaBox/CropBox, or a displayed page rectangle that does not match the unrotated page geometry.
+The existing `OrderSequence.region_id` remains an optional, untyped string; it does not by itself define spatial membership, column membership, provenance or traversal. TextFlow/list source sequences remain distinct from SD-18's page-level region traversal and PD-02's text-local sequence. Table `column_index` remains table-local topology and is not a page-column identity.
 
-This is an implementation prerequisite, not SD-18 qualification. The current repository has no independently reviewed page-layout corpus artifact, and the existing seven-page source descriptions remain provisional references rather than visual qualification. The review contract validates identity, membership consistency, and accounting, but it does not itself verify the authenticity or availability of the referenced visual artifact; a trusted review-artifact producer/registry remains an operational prerequisite. The implementation also does not yet consume separately owned table/figure region assessments as first-class page regions. Do not infer region or column membership from `region_id` alone, table columns, whitespace, proximity, coordinate sorting, line-of-sight, or page geometry. Do not reopen PDFs or create another extraction/evidence stream. If a required capture fact is absent, record the capability gap and seek a separately approved, versioned P1 extension rather than compensating in P4.
+Notation relationship scope remains bounded by the page and the existing canonical content owner (for example a standalone notation owner, paragraph, list item or table cell). Region/column membership is not an additional hard gate: a valid notation structure may span or cross a region/column hypothesis when the source geometry and owner evidence support it. The page map helps discover and relate observations; it does not define mathematical membership or replace the notation resolver's evidence/grammar constraints.
+
+The current P1 archive preserves the page rectangle, MediaBox, CropBox, rotation and available coordinate-space labels, but does not preserve the complete PDF/MuPDF/page-rotation/derotation transform chain. The page-layout implementation must compare only compatible declared coordinate spaces and must not fabricate missing transforms. Any required capture fact that is absent remains an explicit capability gap and may be addressed only through a separately approved, versioned P1 extension. Stage 4_M must not reopen PDFs, re-extract content or create a parallel evidence stream.
+
+This is an implementation prerequisite, not a claim of SD-18 corpus qualification. The current implementation does not yet satisfy the target page-layout contract; its limitations and the planned correction are recorded in SD-18.
 
 ## 5. Specialist responsibilities and processing order
 
@@ -366,7 +361,7 @@ A missing grammar match is not proof that a region is prose. Unknown symbols rem
 
 ### 5.5 SD-07 Phase 2 — candidate-bound structure and global resolution
 
-After SD-05 emits candidate notation regions and grammar alternatives, project the page-wide candidate graph onto each permitted candidate scope and resolve structures globally. Before any resolver runs, it must require the graph's explicit scope qualification. The current V1 graph is ineligible by default. It becomes scope-eligible only when an exact-identity PageLayoutMap carries an independently source-visually reviewed supported disposition and every candidate endpoint pair shares supported region and page-column membership. The resolver must still abstain for candidate-only, partial, conflicting, unresolved, or cross-column scope. Do not run independent nearest-neighbor attachment decisions and then attempt to repair conflicts afterward. Apply bounded, explicitly specified structural rules only when their complete component membership and preconditions are evidenced. Each rule must declare required source components, admissible LOS and non-LOS relationships, exclusions, hard owner scope, version and exact evidence references. A rule may accept a structure only when all required preconditions are evidenced and no competing supported interpretation remains:
+After SD-05 emits candidate notation regions and grammar alternatives, project the page-wide candidate graph onto each permitted canonical owner scope and resolve structures globally. Before any resolver runs, enforce exact page identity and the existing canonical content-owner boundary. Consume SD-18's page map and traversal as spatial evidence, but do not require a human-reviewed PageLayoutMap, shared region membership or shared page-column membership as a scope gate. Candidate relationships may cross region/column hypotheses when source geometry and owner context support them; they must not cross page or hard canonical owner boundaries. The resolver must abstain when source/owner scope is invalid or structural evidence is insufficient. Do not run independent nearest-neighbor attachment decisions and then attempt to repair conflicts afterward. Apply bounded, explicitly specified structural rules only when their complete component membership and preconditions are evidenced. Each rule must declare required source components, admissible LOS and non-LOS relationships, exclusions, hard owner scope, version and exact evidence references. A rule may accept a structure only when all required preconditions are evidenced and no competing supported interpretation remains:
 - fractions: a source-supported separator/bar component and independently supported numerator and denominator component membership/scope;
 - radicals: a source-supported radical glyph/path and explicitly supported radicand scope;
 - delimiters: source-supported delimiter identities and pairing/nesting relationships; unmatched delimiters remain unmatched;
@@ -394,7 +389,7 @@ The same interleaving contract is reused for paragraph, list-item and table-cell
 
 ### 5.7 SD-09 — display layout
 
-Represent display placement as a separate evidence-backed claim. Use established owner/region membership and explicit layout relationships from the upstream page/region model. Preserve spacing, alignment, line arrangement and label positions as observations; do not use centering, whitespace magnitude, numeric alignment tolerances, weighted signals or a score to classify display placement. A display outcome may be accepted only when a versioned rule's declared structural preconditions are satisfied by source evidence. Otherwise retain display placement as unresolved. Centering, whitespace or an equals sign alone is insufficient.
+Represent display placement as a separate evidence-backed claim. Use established canonical owner membership together with SD-18's explicit page-layout relationships and traversal. Region/column membership supplies spatial context, not an additional hard ownership gate. Preserve spacing, alignment, line arrangement and label positions as observations; do not use centering, whitespace magnitude, numeric alignment tolerances, weighted signals or a score to classify display placement. A display outcome may be accepted only when a versioned rule's declared structural preconditions are satisfied by source evidence. Otherwise retain display placement as unresolved. Centering, whitespace or an equals sign alone is insufficient.
 
 Keep individual line records before grouping. Distinguish:
 - one expression continued across lines;
@@ -788,7 +783,7 @@ No Stage 4_M step performs PDF capture, re-extraction or a second source-invento
 
 ### Source-character, text, geometry and layout prerequisites
 - `docs/chatgpt/ideas/solutions/sd-01-character-extraction-and-identity.md` — character code, CID, glyph ID, Unicode, rendered mark and semantic role are distinct; preserve rawdict and text-trace separately.
-- `docs/chatgpt/ideas/solutions/sd-02-text-ordering-and-reading-sequence.md` — extraction order, paint order, layout-derived order and reading order remain distinct; coordinate sorting is not authoritative.
+- `docs/chatgpt/ideas/solutions/sd-02-text-ordering-and-reading-sequence.md` — preserves raw extraction and paint order, and establishes text-local sequence within the page-level region traversal supplied by SD-18; coordinate sorting is not authoritative.
 - `docs/chatgpt/ideas/solutions/sd-03-text-grouping-and-continuity.md` — preserve native grouping, avoid invented spaces/paragraph boundaries, and use layout grouping only as separately identified evidence.
 - `docs/chatgpt/ideas/solutions/sd-04-text-geometry-and-baseline-reconstruction.md` — preserve coordinate spaces, origins, bboxes, direction and baseline evidence; geometry alone does not assign semantic roles.
 - `docs/chatgpt/ideas/solutions/sd-10-adversarial-evidence-review-20261206.md` — source-PDF evidence limitations, false positives, native candidate caution and rule that descriptions are not golden geometry oracles.
@@ -826,3 +821,12 @@ No Stage 4_M step performs PDF capture, re-extraction or a second source-invento
 - Stage 1 TextFlow, Stage 2 list and Stage 3 footnote planning/qualification records.
 
 **Status:** This document is design only. No mathematical production code, canonical model changes, tests, persistence/API changes, migrations, runtime configuration or legacy pipeline modifications are made by this document.
+
+
+## 16. Page-layout ownership amendment — 2026-12-14
+
+The SD-18/PD-18 page-layout contract is the authority for the page-coordinate spatial model and page-level region traversal. Stage 4_M consumes that model; it does not own or gate page layout.
+
+A region or column is not automatically a hard content-owner boundary. Notation candidate relationships may cross those spatial features when supported by geometry and the existing canonical owner context. The hard boundaries remain page identity and the established content owner (paragraph, list item, table cell or standalone notation owner). This avoids turning a spatial map into a semantic partition.
+
+No production stage requires a human visual-review payload or review registry. Human visual inspection is part of offline fixture/corpus qualification only. The fixture oracle is independent expected output, never production evidence.
