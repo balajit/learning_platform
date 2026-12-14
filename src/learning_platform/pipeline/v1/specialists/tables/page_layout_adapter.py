@@ -26,6 +26,8 @@ def build_table_page_layout_references(
                 )
 
     selected = set(page_result.selected_candidate_ids)
+    if page_result.alternatives and not page_result.attempt_collection_id:
+        raise ValueError("table alternatives require their exact P2 facet-collection identity")
     references: list[PageLayoutCanonicalRegionReference] = []
     for alternative in page_result.alternatives:
         component = alternative.region
@@ -75,6 +77,9 @@ def build_table_page_layout_references(
             page_number=page_result.page_number,
             candidate_id=alternative.candidate_id,
             component_id=component.component_id,
+            source_collection_identity=page_result.attempt_collection_id,
+            source_group_id=alternative.attempt_id,
+            source_item_index=alternative.table_index,
             canonical_element_id=canonical_id,
             disposition=disposition,
             bounds=component.bounds,
