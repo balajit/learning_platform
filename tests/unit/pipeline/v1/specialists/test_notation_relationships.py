@@ -39,6 +39,9 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
     build_notation_relationship_graph,
     require_global_resolution_scope,
 )
+from learning_platform.pipeline.v1.specialists.notation_candidates import (
+    build_notation_candidate_set,
+)
 
 
 def _limits() -> ProcessingLimits:
@@ -212,6 +215,60 @@ def test_non_text_observations_require_explicit_canonical_source_ownership(
             if value.observation_id == item
         ).source_address_id is not None
     )
+
+
+def test_notation_candidates_preserve_source_tokens_and_lexical_alternatives(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+
+    first = build_notation_candidate_set(spatial_map, graph)
+    second = build_notation_candidate_set(spatial_map, graph)
+    assert first == second
+    assert first.tokens
+    assert first.candidates
+    assert all(token.source_observation_ids for token in first.tokens)
+    assert all(token.source_address_ids for token in first.tokens)
+
+    identifiers = [
+        token for token in first.tokens
+        if token.text in {"x", "y"}
+    ]
+    assert identifiers
+    assert all(
+        {item.kind for item in token.alternatives}
+        == {"single_symbol_candidate", "identifier_candidate", "prose_candidate"}
+        for token in identifiers
+    )
+    assert any(
+        item.outcome == "pattern_only"
+        and "operator_bearing_owner_line" in item.pattern_labels
+        for item in first.candidates
+    )
+    assert all(
+        "grammar or mathematical role" in diagnostic
+        for item in first.candidates if item.outcome == "pattern_only"
+        for diagnostic in item.diagnostics
+    )
+
+
+def test_notation_candidates_reject_cross_page_relationship_graphs(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    wrong_page = graph.model_copy(update={"page_number": graph.page_number + 1})
+    with pytest.raises(ValueError, match="another archived page"):
+        build_notation_candidate_set(spatial_map, wrong_page)
 
 
 def test_relationship_graph_is_deterministic_and_keeps_neutral_measurements(
