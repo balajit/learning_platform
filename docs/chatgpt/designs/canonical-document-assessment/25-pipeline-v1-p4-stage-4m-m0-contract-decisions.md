@@ -5,12 +5,6 @@
 **Branch:** `feat/dev_canonical_model_impl_p4`
 
 Part 25 records the M.0 contract sub-scope. It does not close the five qualification work items in Part 26.
-
-
-**Status:** Contract decisions recorded; M0_1–M0_5 qualification workstream remains open  
-**Decision date:** 2026-12-14  
-**Branch:** `feat/dev_canonical_model_impl_p4`
-
 ## Purpose and boundary
 
 M.0 defines the external notation contract, source-evidence responsibilities, composition/accounting invariants, capture capability boundary, parser decision process and qualification strategy. It does not implement a complete notation recognizer or certify any notation family. The five qualification work items are tracked separately in [Part 26](26-pipeline-v1-p4-stage-4m-m0-qualification-progress.md).
