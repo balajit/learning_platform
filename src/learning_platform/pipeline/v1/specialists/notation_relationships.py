@@ -146,6 +146,8 @@ class NotationPageRegionReference(BaseModel):
     def validate_column_references(self) -> NotationPageRegionReference:
         if len(set(self.column_candidate_ids)) != len(self.column_candidate_ids):
             raise ValueError("page-region column references must be unique")
+        if any(len(item) != 64 for item in self.column_candidate_ids):
+            raise ValueError("page-region column references must be SHA-256 identities")
         return self
 
 
