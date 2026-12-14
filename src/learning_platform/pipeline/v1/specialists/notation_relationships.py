@@ -354,7 +354,7 @@ OwnerKey = tuple[tuple[str, str], ...]
 LineKey = tuple[OwnerKey, int, int, str]
 
 
-def _owner_key(path: tuple[NotationOwnerReference, ...]) -> OwnerKey:
+def notation_owner_key(path: tuple[NotationOwnerReference, ...]) -> OwnerKey:
     return tuple((item.element_id, item.element_type) for item in path)
 
 
@@ -719,7 +719,7 @@ def build_notation_relationship_graph(
             page_blockers_by_space[observation.coordinate_space].append(observation)
 
     for observation, owner_path in owned_observations:
-        owner_key = _owner_key(owner_path)
+        owner_key = notation_owner_key(owner_path)
         if (
             observation.bounds is not None
             and observation.coordinate_space is not None
@@ -791,7 +791,7 @@ def build_notation_relationship_graph(
             script_positions.append(position)
             position_by_id[observation.observation_id] = position
             characters_by_owner_direction[(
-                _owner_key(owner_path), coordinate_space, direction
+                notation_owner_key(owner_path), coordinate_space, direction
             )].append(observation)
 
     candidates: list[NotationRelationshipCandidate] = []
@@ -902,7 +902,7 @@ def build_notation_relationship_graph(
                     if overlap < 0:
                         continue
                     owner_path = owner_paths.get(previous.source_address_id or "")
-                    if owner_path is None or _owner_key(owner_path) != owner_key:
+                    if owner_path is None or notation_owner_key(owner_path) != owner_key:
                         continue
                     _append_candidate(
                         candidates,
@@ -960,7 +960,7 @@ def build_notation_relationship_graph(
                 if overlap_x < 0 or overlap_y < 0:
                     continue
                 owner_path = owner_paths.get(previous.source_address_id or "")
-                if owner_path is None or _owner_key(owner_path) != owner_key:
+                if owner_path is None or notation_owner_key(owner_path) != owner_key:
                     continue
                 _append_candidate(
                     candidates,
