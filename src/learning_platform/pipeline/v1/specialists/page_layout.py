@@ -22,7 +22,7 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
 )
 
 PAGE_LAYOUT_PRODUCER = "page_layout"
-PAGE_LAYOUT_RULE_VERSION = "2.8"
+PAGE_LAYOUT_RULE_VERSION = "2.9"
 
 
 def _digest(payload: object) -> str:
