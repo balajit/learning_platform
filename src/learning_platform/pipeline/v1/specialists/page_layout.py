@@ -139,7 +139,7 @@ class PageLayoutObservationAccounting(BaseModel):
 
 
 class PageLayoutSpatialRelationship(BaseModel):
-    """Measured bounds intersection between components of two region candidates."""
+    """Measured intersection, containment, or touch between source components."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
