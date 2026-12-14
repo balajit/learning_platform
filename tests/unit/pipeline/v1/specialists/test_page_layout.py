@@ -746,6 +746,7 @@ def test_page_layout_links_selected_table_to_existing_canonical_element() -> Non
     table_result = TablePageResult(
         page_number=1,
         status="completed",
+        attempt_collection_id="facet:page:1:tables",
         alternatives=(
             _table_alternative(selected_candidate_id, selected_component_id),
             _table_alternative(alternative_candidate_id, alternative_component_id),
@@ -781,6 +782,9 @@ def test_page_layout_links_selected_table_to_existing_canonical_element() -> Non
     references = {item.candidate_id: item for item in layout_map.canonical_region_references}
     assert references[selected_candidate_id].canonical_element_id == str(canonical_table_id)
     assert references[selected_candidate_id].disposition == "active"
+    assert references[selected_candidate_id].source_collection_identity == "facet:page:1:tables"
+    assert references[selected_candidate_id].source_group_id == f"attempt-{selected_candidate_id[:4]}"
+    assert references[selected_candidate_id].source_item_index == 0
     assert references[alternative_candidate_id].canonical_element_id is None
     assert references[alternative_candidate_id].disposition == "alternative_not_selected"
     assert canonical_document.nodes[0].parent_id is None
