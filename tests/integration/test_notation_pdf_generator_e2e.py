@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -213,7 +214,11 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
             "ambiguous", "non_notation", "insufficient_evidence",
         }
 
-    ledger_path = tmp_path / "source_evidence_ledger.json"
+    ledger_path = Path(os.environ.get(
+        "LP_NOTATION_EVIDENCE_LEDGER_PATH",
+        str(tmp_path / "source_evidence_ledger.json"),
+    ))
+    ledger_path.parent.mkdir(parents=True, exist_ok=True)
     ledger_path.write_text(
         json.dumps({
             "ledger_version": "1.0",

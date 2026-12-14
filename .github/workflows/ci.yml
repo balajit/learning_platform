@@ -33,8 +33,25 @@ jobs:
             --schema-output "$RUNNER_TEMP/notation-pdf-suite.schema.json"
           test -s "$RUNNER_TEMP/notation-pdf-suite.schema.json"
           test -s "$RUNNER_TEMP/notation-pdfs/generation_manifest.json"
+      - name: Publish generated PDFs, manifest and schema
+        uses: actions/upload-artifact@v4
+        with:
+          name: notation-m0-generated-pdfs
+          path: |
+            ${{ runner.temp }}/notation-pdfs
+            ${{ runner.temp }}/notation-pdf-suite.schema.json
+          if-no-files-found: error
       - name: Run P1/P2 generated-corpus integration
+        env:
+          LP_NOTATION_EVIDENCE_LEDGER_PATH: ${{ runner.temp }}/notation-m0-source-evidence-ledger.json
         run: uv run pytest tests/integration/test_notation_pdf_generator_e2e.py -m "integration and not slow" -q
+      - name: Publish observed P1/P2 source evidence ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: notation-m0-source-evidence-ledger
+          path: ${{ runner.temp }}/notation-m0-source-evidence-ledger.json
+          if-no-files-found: warn
       - name: Run slow real-PDF capture smoke
         run: uv run pytest tests/integration/test_notation_pdf_generator_e2e.py -m slow -q
       - name: Run notation evidence and relationship unit tests
