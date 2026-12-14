@@ -341,16 +341,23 @@ class PageLayoutCanonicalRegionReference(BaseModel):
     @model_validator(mode="after")
     def validate_reference(self) -> PageLayoutCanonicalRegionReference:
         if self.disposition == "active" and self.canonical_element_id is None:
-            raise ValueError("active canonical region references require an existing element identity")
+            raise ValueError(
+                "active canonical region references require an existing element identity"
+            )
         if self.disposition == "alternative_not_selected" and self.canonical_element_id is not None:
-            raise ValueError("unselected region alternatives cannot claim canonical element ownership")
+            raise ValueError(
+                "unselected region alternatives cannot claim canonical element ownership"
+            )
         if self.bounds is not None and not _valid_bounds(self.bounds):
             raise ValueError("canonical region bounds must be finite and non-negative")
         if self.bounds is not None and not self.coordinate_space:
             raise ValueError("canonical region bounds require their captured coordinate space")
         if self.coordinate_space is not None and not self.coordinate_space.strip():
             raise ValueError("canonical region coordinate space must be non-empty")
-        if self.local_rotation_degrees is not None and not math.isfinite(self.local_rotation_degrees):
+        if (
+            self.local_rotation_degrees is not None
+            and not math.isfinite(self.local_rotation_degrees)
+        ):
             raise ValueError("canonical region rotation must be finite")
         return self
 
