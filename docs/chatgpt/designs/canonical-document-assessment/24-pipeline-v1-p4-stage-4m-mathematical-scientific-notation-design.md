@@ -878,7 +878,7 @@ This is acyclic provided that:
 - Stage 4_M consumes the completed page map and existing owner contexts, but does not feed new region identities back into SD-18;
 - Stage 4_M does not require Stage 4_T certification output.
 
-The current page-layout builder has not yet been wired to accept the P4 table result, and the reviewed `pipeline/v1` package does not yet provide a central orchestrator for this complete sequence. The order above is the target integration order, not a claim that the full sequence is already implemented.
+The current page-layout builder has not yet been wired to accept the P4 table result. In addition, the current `TextFlowInput` has no page-map/traversal field, so the intended PD-02 consumption of SD-18 traversal is not yet implemented. The reviewed `pipeline/v1` package does not yet provide a central orchestrator for this complete sequence. The order above is the target integration order, not a claim that the full sequence is already implemented.
 
 ### 17.3 Figure-owner limitation
 
