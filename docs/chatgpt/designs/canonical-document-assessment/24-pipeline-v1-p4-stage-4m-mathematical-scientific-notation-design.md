@@ -282,7 +282,7 @@ The page-layout output contains the page frame and coordinate-space provenance, 
 
 The page map is reconstructed mechanically from the captured P1/P2 observations. Human inspection of original pages/renders is reserved for offline fixture and corpus qualification. Fixture expectations are independently authored test oracles, not production observations, runtime inputs, manual review payloads or source identities.
 
-The current implementation described in SD-18 §11 is transitional: it inventories source-hierarchy candidates and includes a `PageLayoutReview`/review-gated scope contract, but it does not yet reconstruct the page layout or traversal. The code changes that follow this design update will replace that transitional gate with the mechanical page-layout output.
+The current implementation described in SD-18 §11 now provides an initial mechanical baseline: exact P2 locators and region memberships are attached to spatial elements; source-hierarchy region candidates and measured component relationships are retained; direction-aware column candidates and a conservative page-level traversal are derived; and notation candidates carry page-region references plus traversal indexes. The manual review contract has been removed. This is not yet the complete SD-18 capability: broader spatial-region discovery, upstream table/figure region integration, full coordinate-transform handling and corpus qualification remain open.
 
 The existing `OrderSequence.region_id` remains an optional, untyped string; it does not by itself define spatial membership, column membership, provenance or traversal. TextFlow/list source sequences remain distinct from SD-18's page-level region traversal and PD-02's text-local sequence. Table `column_index` remains table-local topology and is not a page-column identity.
 
@@ -290,7 +290,7 @@ Notation relationship scope remains bounded by the page and the existing canonic
 
 The current P1 archive preserves the page rectangle, MediaBox, CropBox, rotation and available coordinate-space labels, but does not preserve the complete PDF/MuPDF/page-rotation/derotation transform chain. The page-layout implementation must compare only compatible declared coordinate spaces and must not fabricate missing transforms. Any required capture fact that is absent remains an explicit capability gap and may be addressed only through a separately approved, versioned P1 extension. Stage 4_M must not reopen PDFs, re-extract content or create a parallel evidence stream.
 
-This is an implementation prerequisite, not a claim of SD-18 corpus qualification. The current implementation does not yet satisfy the target page-layout contract; its limitations and the planned correction are recorded in SD-18.
+This is an implementation prerequisite, not a claim of SD-18 corpus qualification. The current baseline satisfies only the initial coordinate-map and traversal slice; its remaining coverage and qualification gaps are recorded in SD-18 §11.2. Partial or unresolved traversal is recorded as context and does not block notation candidate generation when page identity and the existing canonical owner boundary have been mechanically validated.
 
 ## 5. Specialist responsibilities and processing order
 
