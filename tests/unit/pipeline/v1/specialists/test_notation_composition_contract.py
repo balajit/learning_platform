@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from collections import Counter
+from pathlib import Path
 from uuid import UUID, uuid4
 
+import pymupdf
 import pytest
 
 from learning_platform.models.v1.document import (
@@ -23,10 +25,17 @@ from learning_platform.models.v1.document import (
     TableRowPayload,
     TextSegmentPayload,
 )
+from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
+from learning_platform.pipeline.v1.capture.archive import load_capture_archive
+from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
+from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
+from learning_platform.pipeline.v1.inventory.source_observation_index import build_source_observation_index
+from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
+from learning_platform.pipeline.v1.specialists.notation_evidence import build_page_spatial_map
 from learning_platform.pipeline.v1.specialists.builder import CanonicalDocumentBuilder
 
 
-def _address(stable_id: str, *, element_type: str = "text_span") -> SourceAddress:
+def _address(\n    stable_id: str, *, element_type: str = "text_span",\n    document_id: str = "m0-composition-document",\n) -> SourceAddress:
     return SourceAddress(
         provider="pymupdf",
         document_id="m0-composition-document",
@@ -89,7 +98,7 @@ def _equation(parent_id: UUID | None, sequence: int, source: SourceAddress, *, d
     )
 
 
-def _compose(context: str) -> tuple[CanonicalDocument, tuple[str, ...]]:
+def _compose(\n    context: str, *, equation_source: SourceAddress | None = None,\n    page_record: PageRecord | None = None, document_id: str = "m0-composition-document",\n) -> tuple[CanonicalDocument, tuple[str, ...]]:
     source_ids = (
         ("equation-source",)
         if context == "standalone"
@@ -236,3 +245,106 @@ def test_owner_contexts_keep_the_equation_under_their_existing_owner() -> None:
             current = by_id[current.parent_id]
             chain.append(current.type)
         assert chain == expected_chain
+
+
+def _capture_actual_equation_source(tmp_path: Path):
+    source = tmp_path / "actual-equation-source.pdf"
+    pdf = pymupdf.open()
+    page = pdf.new_page(width=300, height=200)
+    page.insert_text((30, 60), "x = y + 2", fontsize=12)
+    pdf.save(source)
+    pdf.close()
+
+    limits = ProcessingLimits(
+        max_source_bytes=5_000_000,
+        max_pages=5,
+        max_text_bytes=100_000,
+        max_drawings_per_page=500,
+        max_image_bytes=2_000_000,
+        max_image_width=4000,
+        max_image_height=4000,
+        max_image_pixels=8_000_000,
+        max_page_seconds=60.0,
+        max_worker_rss_bytes=512_000_000,
+        max_document_seconds=120.0,
+        max_document_worker_rss_bytes=1_000_000_000,
+        max_total_rss_bytes=4_000_000_000,
+        max_workers=1,
+        max_queue_depth=1,
+        max_temp_storage_bytes=10_000_000,
+        max_retries=0,
+        page_chunk_size=1,
+    )
+    admitted = admit_source(
+        source, staging_directory=tmp_path / "admitted", limits=limits
+    )
+    capture = capture_pdf_to_archive(
+        admitted,
+        profile=create_pymupdf_capture_profile(limits),
+        archive_directory=tmp_path / "capture-archive",
+    )
+    archive = load_capture_archive(capture.archive_path)
+    source_index = build_source_observation_index(archive)
+    mapper_input = ArchiveToMapperAdapter().to_mapper_input(archive)
+    page_input = mapper_input.pages[0]
+    span = next(
+        item
+        for block in page_input.text_blocks
+        for item in block.spans
+        if item.text == "x = y + 2"
+    )
+    page_map = build_page_spatial_map(archive, source_index, 1)
+    return archive, source_index, mapper_input, page_input, span, page_map
+
+
+@pytest.mark.parametrize(
+    "context", ["standalone", "paragraph", "list_item", "table_cell"]
+)
+def test_actual_p2_source_address_survives_equation_composition_in_every_owner(
+    tmp_path: Path,
+    context: str,
+) -> None:
+    (
+        _archive,
+        source_index,
+        mapper_input,
+        page_input,
+        span,
+        page_map,
+    ) = _capture_actual_equation_source(tmp_path)
+    source_address = span.source_address
+    indexed = [
+        item for item in source_index.entries
+        if item.source_address is not None
+        and item.source_address.stable_id == source_address.stable_id
+    ]
+    assert len(indexed) == 1
+    assert indexed[0].identity_key == ("source", source_address.stable_id)
+    assert any(
+        item.kind == "text_span"
+        and item.locator.p2_identity_key == indexed[0].identity_key
+        for item in page_map.observations
+    )
+
+    page_record = PageRecord(
+        page_number=page_input.page_number,
+        geometry=page_input.geometry,
+        source_address=page_input.source_address,
+    )
+    document, _source_ids = _compose(
+        context,
+        equation_source=source_address,
+        page_record=page_record,
+        document_id=mapper_input.document_id,
+    )
+    equation = next(
+        item for item in document.nodes if item.type is ElementType.EQUATION
+    )
+    assert equation.source_addresses == [source_address]
+    assert equation.source_addresses[0].stable_id == indexed[0].source_address.stable_id
+    assert document.page_element_inventory[0].elements[
+        next(
+            index for index, item in enumerate(document.page_element_inventory[0].elements)
+            if item.source_id == source_address.stable_id
+        )
+    ].status == "consumed"
