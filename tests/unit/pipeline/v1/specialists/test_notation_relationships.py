@@ -40,6 +40,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
     require_global_resolution_scope,
 )
 from learning_platform.pipeline.v1.specialists.notation_candidates import (
+    _lexical_alternatives,
     build_notation_candidate_set,
 )
 from learning_platform.pipeline.v1.specialists.notation_resolver import (
@@ -881,3 +882,19 @@ def test_fraction_resolver_does_not_claim_unowned_drawing_components(
     }
     assert bar_ids
     assert bar_ids.issubset(set(graph.unowned_observation_ids))
+
+
+
+def test_lexical_alternatives_distinguish_scripts_from_math_symbols() -> None:
+    assert {
+        item.kind for item in _lexical_alternatives("²")
+    } == {"script_character_candidate"}
+    assert {
+        item.kind for item in _lexical_alternatives("ᵢ")
+    } == {"script_character_candidate"}
+    assert {
+        item.kind for item in _lexical_alternatives("∞")
+    } == {"operator_candidate"}
+    assert {
+        item.kind for item in _lexical_alternatives("½")
+    } == {"single_symbol_candidate"}
