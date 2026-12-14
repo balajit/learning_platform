@@ -846,5 +846,58 @@ Stage 4_M consumes the page map as geometric context and provenance:
 
 The page map does not decide whether a glyph is a superscript, whether two symbols form a fraction, or whether a nearby figure is semantically associated with an equation. Those remain Stage 4_M interpretation decisions backed by notation-specific evidence. Page layout supplies coordinates, spatial relationships and traversal—not notation semantics.
 
-The current implementation baseline builds this map from the existing text, drawing, image, text-trace and bbox-log spatial inventory. Integration of upstream table/figure region identities and broader spatial-region discovery is still a qualification gap. An absent region reference means that the current map has no such membership evidence; it must not be interpreted as proof that the observation is unrelated to other page content.
+The current implementation baseline builds this map from the existing text, drawing, image, text-trace and bbox-log spatial inventory. P1/P2 table-attempt evidence exists, and the P4 table vertical slice already emits table-region candidate/component identities, but those identities are not yet integrated into the page map. No V1 figure-region owner currently emits a semantic figure identity. Broader spatial-region discovery also remains incomplete. An absent region reference means that the current map has no such membership evidence; it must not be interpreted as proof that the observation is unrelated to other page content.
 
+
+
+## 17. Upstream table/figure ownership inputs to SD-18 — 2026-12-14
+
+The SD-18 ownership review establishes a viable acyclic input path for Stage 4_M. This section records the boundary that Stage 4_M may rely on; it does not authorize Stage 4_M to create table/figure regions or to depend on Stage 4_T certification.
+
+### 17.1 Table owner availability before Stage 4_M
+
+The current V1 table path has three distinct identity layers:
+
+- P1/P2 capture identity: one page-scoped `tables` facet collection, resolved from the sealed archive. The table detector does not create one `SourceAddress` per detected table.
+- P4 topology identity: `TableReconstructionSpecialist` derives a candidate ID from the captured attempt ID and table index, and a region-component ID from that candidate. `TableRegionComponent` supplies bounds and coordinate-frame/edge/alignment evidence. These IDs identify topology hypotheses, not source observations or canonical elements.
+- Canonical owner identity: after candidate selection, `TableComposer` creates the canonical `TABLE`/`TABLE_ROW`/`TABLE_CELL` hierarchy in B. The table payload retains the candidate, logical-table and region-component references. This is the actual cell-owner boundary needed by the table-cell Stage 4_M adapter.
+
+The P4 table vertical slice verifies its archive/P2/A inputs, reconstructs candidates, composes selected owners into B and emits claims. It does not consume SD-18 or Stage 4_M. Its current integration test executes the table slice before Stage 1 TextFlow and passes the resulting reserved source IDs into TextFlow. Therefore table topology and selected cell ownership can exist before the Stage 4_M run without making table topology depend on notation reconstruction.
+
+### 17.2 Page-layout placement and acyclic order
+
+The intended order for the relevant producers/consumers is:
+
+`P1 capture/archive → P2 source index → baseline A/B → P4 table topology and selected table composition → SD-18 page map → Stage 1 TextFlow → Stage 2 lists → Stage 3 footnotes → Stage 4_M notation → Stage 4_T textbook table certification`.
+
+SD-18 belongs after the table topology producer because it must preserve the table candidate/component references, and before the Stage 1 text-ordering consumer because PD-02 is intended to consume SD-18 page-region traversal. Stage 4_M then consumes both the page map and the already-established paragraph/list/table-cell owner contexts. Stage 4_T certification remains downstream of Stage 4_M.
+
+This is acyclic provided that:
+- P4 table topology/composition consumes only P1/P2 capture, baseline mapping and its own table evidence/selection inputs;
+- SD-18 consumes the table result through a neutral region-input boundary and never calls back into table reconstruction;
+- Stage 4_M consumes the completed page map and existing owner contexts, but does not feed new region identities back into SD-18;
+- Stage 4_M does not require Stage 4_T certification output.
+
+The current page-layout builder has not yet been wired to accept the P4 table result, and the reviewed `pipeline/v1` package does not yet provide a central orchestrator for this complete sequence. The order above is the target integration order, not a claim that the full sequence is already implemented.
+
+### 17.3 Figure-owner limitation
+
+P1/P2 image-occurrence, image-resource, drawing and drawing-component observations are available as neutral spatial evidence. The V1 specialist package does not yet provide a figure-region reconstruction/composition producer, so Stage 4_M must not assume that a canonical `FIGURE` owner or semantic figure-composition identity is already available. Preserve the current source-backed image/drawing context. A future V1 figure producer may publish its pre-certification region result through the same neutral upstream-region boundary used for tables.
+
+### 17.4 Required SD-18 adapter behavior
+
+The recommended integration is an owner-neutral upstream-region projection at the table/page-layout composition boundary. For table inputs, preserve the P4 candidate ID, component ID, bounds, coordinate space, local rotation, alignment/edge evidence, selected disposition and provenance back to the exact P2 `tables` facet entry. Keep original P1/P2 source observation IDs distinct from derived table-region references and canonical table/cell IDs.
+
+The adapter must retain unselected topology alternatives as alternatives, not turn every attempt's overlapping detector output into a separate active page region. SD-18 owns spatial integration/traversal; P4 table reconstruction owns candidate selection and canonical cell composition. Whether only selected candidates participate in active traversal, with unselected candidates retained as non-traversal hypotheses, is the remaining design decision. The recommendation is to use selected candidates for active owner-region traversal and preserve all other candidates as explicitly unselected alternatives.
+
+Stage 4_M may use the canonical table-cell owner IDs and the SD-18 references as separate, complementary inputs: canonical cells establish the hard content-owner boundary; SD-18 supplies page-level spatial context. Neither a region envelope nor a column is a semantic cell boundary.
+
+### 17.5 Open decision before implementation
+
+Approve or revise the following boundary before code changes:
+
+1. Add a neutral upstream-region input contract consumed by SD-18; initially adapt the existing P4 `TablePageResult` output only.
+2. Keep selected table candidates as active page-region overlays and retain unselected alternatives without forcing them into page traversal.
+3. Defer semantic figure-region references until a V1 figure producer exists; continue to use captured image/drawing observations in the interim.
+
+No Stage 4_M implementation should import table-specific reconstruction/composer internals, depend on Stage 4_T certification, or introduce a second source inventory to obtain these identities.
