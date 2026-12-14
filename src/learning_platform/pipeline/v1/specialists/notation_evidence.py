@@ -81,8 +81,18 @@ class SpatialObservation(BaseModel):
                 raise ValueError("observation bounds must have non-negative extent")
         if self.origin is not None and not all(math.isfinite(value) for value in self.origin):
             raise ValueError("observation origin must be finite")
+        if self.source_address_id is not None and self.locator.p2_identity_key != (
+            "source", self.source_address_id
+        ):
+            raise ValueError("source-address observation must retain its exact P2 identity")
         if self.kind == "text_character" and self.source_address_id is None:
             raise ValueError("RAWDICT character locator must retain its parent SourceAddress")
+        if self.kind in {"text_character", "text_trace_character", "drawing_component", "bboxlog_event"}:
+            if not self.locator.nested_path:
+                raise ValueError("nested observation must retain its exact collection position")
+        if self.kind in {"text_trace_character", "bboxlog_event"}:
+            if self.locator.p2_identity_key[0] != "facet":
+                raise ValueError("facet observation must retain its P2 facet-collection identity")
         return self
 
 
@@ -108,6 +118,10 @@ class PageSpatialMap(BaseModel):
             raise ValueError("page spatial map contains duplicate derived observation IDs")
         if any(item.page_number != self.page_number for item in self.observations):
             raise ValueError("page spatial map contains an observation from another page")
+        if any(item.page_number != self.page_number for item in self.facet_coverage):
+            raise ValueError("page spatial map contains facet coverage from another page")
+        if self.page_status == "captured" and self.page_geometry is None:
+            raise ValueError("captured page spatial map requires its archived page geometry")
         return self
 
 
@@ -487,8 +501,18 @@ def build_page_spatial_map(
                 for char_index, raw_char in enumerate(chars):
                     if not isinstance(raw_char, (list, tuple)) or len(raw_char) < 4:
                         raise ValueError("P1 texttrace character record is malformed")
-                    codepoint = raw_char[0] if type(raw_char[0]) is int else None
-                    glyph_id = raw_char[1] if type(raw_char[1]) is int else None
+                    raw_codepoint = raw_char[0]
+                    codepoint = (
+                        raw_codepoint
+                        if type(raw_codepoint) is int and 0 <= raw_codepoint <= 0x10FFFF
+                        else None
+                    )
+                    raw_glyph_id = raw_char[1]
+                    glyph_id = (
+                        raw_glyph_id
+                        if type(raw_glyph_id) is int and raw_glyph_id >= 0
+                        else None
+                    )
                     character = (
                         chr(codepoint)
                         if codepoint is not None
