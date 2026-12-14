@@ -144,10 +144,6 @@ class PageLayoutRegionCandidate(BaseModel):
                     "region with incompatible component frames cannot have an envelope"
                 )
         else:
-            if self.envelope_bounds is None or self.coordinate_space not in spaces:
-                raise ValueError("region bounds require one shared coordinate space")
-            if not _valid_bounds(self.envelope_bounds):
-                raise ValueError("region candidate envelope must be finite and non-negative")
             expected_disposition = (
                 "complete"
                 if len(self.component_bounds) == len(self.component_observation_ids)
@@ -155,14 +151,25 @@ class PageLayoutRegionCandidate(BaseModel):
             )
             if self.geometry_disposition != expected_disposition:
                 raise ValueError("region geometry disposition differs from component coverage")
-            expected_envelope = (
-                min(item.bounds[0] for item in self.component_bounds),
-                min(item.bounds[1] for item in self.component_bounds),
-                max(item.bounds[2] for item in self.component_bounds),
-                max(item.bounds[3] for item in self.component_bounds),
-            )
-            if self.envelope_bounds != expected_envelope:
-                raise ValueError("region envelope must equal the descriptive component union")
+            anchor_has_bounds = self.anchor_observation_id in bound_ids
+            if not anchor_has_bounds and self.geometry_disposition == "partial":
+                if self.envelope_bounds is not None or self.coordinate_space is not None:
+                    raise ValueError(
+                        "partial region without anchor bounds cannot claim an envelope"
+                    )
+            else:
+                if self.envelope_bounds is None or self.coordinate_space not in spaces:
+                    raise ValueError("region bounds require one shared coordinate space")
+                if not _valid_bounds(self.envelope_bounds):
+                    raise ValueError("region candidate envelope must be finite and non-negative")
+                expected_envelope = (
+                    min(item.bounds[0] for item in self.component_bounds),
+                    min(item.bounds[1] for item in self.component_bounds),
+                    max(item.bounds[2] for item in self.component_bounds),
+                    max(item.bounds[3] for item in self.component_bounds),
+                )
+                if self.envelope_bounds != expected_envelope:
+                    raise ValueError("region envelope must equal the descriptive component union")
         return self
 
 
@@ -666,16 +673,20 @@ def _candidate_region(
         "complete", "partial", "unavailable", "conflicting_coordinate_spaces"
     ] = "unavailable"
     if len(coordinate_spaces) == 1:
-        envelope = (
-            min(item.bounds[0] for item in component_bounds),
-            min(item.bounds[1] for item in component_bounds),
-            max(item.bounds[2] for item in component_bounds),
-            max(item.bounds[3] for item in component_bounds),
-        )
-        coordinate_space = component_bounds[0].coordinate_space
         geometry_disposition = (
             "complete" if len(component_bounds) == len(members) else "partial"
         )
+        if (
+            len(component_bounds) == len(members)
+            or anchor.observation_id in {item.observation_id for item in component_bounds}
+        ):
+            envelope = (
+                min(item.bounds[0] for item in component_bounds),
+                min(item.bounds[1] for item in component_bounds),
+                max(item.bounds[2] for item in component_bounds),
+                max(item.bounds[3] for item in component_bounds),
+            )
+            coordinate_space = component_bounds[0].coordinate_space
     elif len(coordinate_spaces) > 1:
         geometry_disposition = "conflicting_coordinate_spaces"
     candidate_id = _digest({
