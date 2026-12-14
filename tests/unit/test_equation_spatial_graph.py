@@ -348,3 +348,45 @@ def test_resolver_consumes_relation_tagged_spatial_edges() -> None:
     assert disconnected.selected_relation_indices == ()
     assert disconnected.unresolved_relation_indices == (0,)
     assert any("spatial-graph-ownership-disconnected" in item for item in disconnected.diagnostics)
+
+
+def test_equal_distance_fraction_rows_are_preserved_as_alternatives() -> None:
+    page = PageObservation(
+        page_index=0,
+        width=100,
+        height=60,
+        rotation=0,
+        text_unsorted="abc",
+        text_sorted="abc",
+        span_stream_text="abc",
+        character_stream_text="abc",
+        blocks=(
+            BlockObservation(
+                index=0, block_type=0,
+                lines=(LineObservation(index=0, bbox=(20, 8, 27, 20), spans=(_span("a", 20, 8),)),),
+            ),
+            BlockObservation(
+                index=1, block_type=0,
+                lines=(LineObservation(index=0, bbox=(40, 8, 47, 20), spans=(_span("b", 40, 8),)),),
+            ),
+            BlockObservation(
+                index=2, block_type=0,
+                lines=(LineObservation(index=0, bbox=(20, 30, 27, 42), spans=(_span("c", 20, 30),)),),
+            ),
+        ),
+        drawings=(DrawingObservation(index=0, bbox=(15, 25, 60, 26), item_count=1, width=0.5),),
+        word_count_unsorted=3,
+        word_count_sorted=3,
+        character_count=3,
+    )
+    reconstruction = GeometryReconstructor().reconstruct("equal-row-tie", page)
+    assert len(reconstruction.relations) == 2
+    assert {relation.candidate_group_id for relation in reconstruction.relations} == {
+        "fraction-bar:0"
+    }
+    assert reconstruction.graph_resolution is not None
+    assert reconstruction.graph_resolution.selected_relation_indices == ()
+    assert {
+        alternative.relation_indices
+        for alternative in reconstruction.graph_resolution.alternatives
+    } == {(0,), (1,)}
