@@ -903,7 +903,7 @@ def test_legacy_profile_identity_generation_matches_coordinator_and_manifest(
         pymupdf_version=runtime.pymupdf_version,
         mupdf_version=runtime.mupdf_version,
         python_version=runtime.python_version,
-        configuration=legacy_profile.capture_identity_configuration(),
+        configuration=legacy_configuration,
     )
 
     capture_run = capture_pdf_to_archive(
