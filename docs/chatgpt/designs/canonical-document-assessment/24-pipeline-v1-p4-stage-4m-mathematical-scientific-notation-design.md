@@ -278,7 +278,7 @@ Preserve these invariants:
 
 SD-18 is the upstream producer of the coordinate-based page map and page-level region traversal. Stage 4_M consumes this output as spatial context; it does not require a human-reviewed layout artifact or a trusted review registry.
 
-The page-layout output contains the page frame and coordinate-space provenance, source-observation references, positioned spatial elements, region/component memberships, overlapping/nested/discontiguous relationships, column and spanning relationships, page-level region traversal, within-region ordering constraints, alternatives/unresolved relations, and source-accounting dispositions. Original P1/P2 observations remain immutable and authoritative.
+The complete target page-layout output is intended to contain the page frame and coordinate-space provenance, source-observation references, positioned spatial elements, region/component memberships, overlapping/nested/discontiguous relationships, column and spanning relationships, page-level region traversal, within-region ordering constraints, alternatives/unresolved relations, and source-accounting dispositions. Original P1/P2 observations remain immutable and authoritative. The current implementation baseline covers only the subset and gaps listed in SD-18 §11.
 
 The page map is reconstructed mechanically from the captured P1/P2 observations. Human inspection of original pages/renders is reserved for offline fixture and corpus qualification. Fixture expectations are independently authored test oracles, not production observations, runtime inputs, manual review payloads or source identities.
 
