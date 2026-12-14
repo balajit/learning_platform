@@ -1008,6 +1008,18 @@ def qualify_page_layout_scope(
             column_membership_established=False,
             review_digest=review_digest,
         )
+    known_observation_ids = {
+        item.observation_id for item in layout_map.observation_accounting
+    }
+    if any(
+        source_id == target_id
+        or source_id not in known_observation_ids
+        or target_id not in known_observation_ids
+        for source_id, target_id in observation_pairs
+    ):
+        raise ValueError(
+            "notation scope pairs must reference two distinct observations in the exact page inventory"
+        )
 
     region_memberships: dict[str, list[ReviewedPageRegion]] = {}
     for region in review.regions:
