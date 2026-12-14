@@ -380,7 +380,7 @@ def test_scope_pairs_must_reference_distinct_page_observations(
         qualify_page_layout_scope(layout_map, (pair,))
 
 
-def test_reviewed_layout_qualifies_shared_region_and_column_membership() -> None:
+def test_structural_review_without_trusted_artifact_does_not_qualify_scope() -> None:
     layout_map = build_page_layout_map(_spatial_map())
     review = _review(layout_map)
     reviewed = apply_page_layout_review(layout_map, review)
@@ -391,10 +391,11 @@ def test_reviewed_layout_qualifies_shared_region_and_column_membership() -> None
 
     assert reviewed.review == review
     assert reviewed.review is not None
-    assert evidence.region_membership_established
-    assert evidence.column_membership_established
-    assert evidence.region_evidence_ids == ("source-visual-review:page-1",)
-    assert evidence.column_evidence_ids == ("source-visual-review:page-1",)
+    assert not evidence.region_membership_established
+    assert not evidence.column_membership_established
+    assert not evidence.region_evidence_ids
+    assert not evidence.column_evidence_ids
+    assert evidence.review_digest is not None
 
 
 def test_different_columns_do_not_qualify_cross_column_pairs() -> None:
@@ -407,10 +408,11 @@ def test_different_columns_do_not_qualify_cross_column_pairs() -> None:
         reviewed, ((_TEXT_CHARACTER_ID, _IMAGE_ID),)
     )
 
-    assert evidence.region_membership_established
+    assert not evidence.region_membership_established
     assert not evidence.column_membership_established
-    assert evidence.region_evidence_ids
+    assert not evidence.region_evidence_ids
     assert not evidence.column_evidence_ids
+    assert evidence.review_digest is not None
 
 
 def test_column_membership_must_match_region_components() -> None:
