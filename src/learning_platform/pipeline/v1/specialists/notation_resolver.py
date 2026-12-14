@@ -284,6 +284,21 @@ def _fraction_decisions(
     }
     decisions: list[NotationRelationDecision] = []
     structures: list[ResolvedNotationStructure] = []
+    projection_edges_by_bar: dict[
+        str, list[NotationRelationshipCandidate]
+    ] = defaultdict(list)
+    for edge in graph.candidates:
+        source = observations.get(edge.source_observation_id)
+        target = observations.get(edge.target_observation_id)
+        if (
+            edge.relationship_kind == "cross_line_projection_overlap"
+            and source is not None
+            and target is not None
+            and source.kind == "drawing_component"
+            and source.attributes.get("provider_component_kind") == "l"
+            and target.kind == "text_character"
+        ):
+            projection_edges_by_bar[source.observation_id].append(edge)
 
     for bar in spatial_map.observations:
         if (
@@ -302,13 +317,32 @@ def _fraction_decisions(
             continue
         bar_y = (y0 + y1) / 2
         owner_key = notation_owner_key(owner.owner_path)
-        above: list[tuple[NotationToken, tuple[float, float, float, float, str], float]] = []
-        below: list[tuple[NotationToken, tuple[float, float, float, float, str], float]] = []
+        above: list[tuple[
+            NotationToken, tuple[float, float, float, float, str], float, tuple[str, ...]
+        ]] = []
+        below: list[tuple[
+            NotationToken, tuple[float, float, float, float, str], float, tuple[str, ...]
+        ]] = []
+        candidate_edges = projection_edges_by_bar.get(bar.observation_id, ())
+        candidate_edges_by_observation: dict[str, list[str]] = defaultdict(list)
+        for edge in candidate_edges:
+            candidate_edges_by_observation[edge.target_observation_id].append(
+                edge.candidate_id
+            )
         for token in candidate_set.tokens:
             if notation_owner_key(token.owner_path) != owner_key or token.text.isspace():
                 continue
             geometry = token_geometry.get(token.token_id)
-            if geometry is None or geometry[4] != bar.coordinate_space:
+            token_edge_ids = tuple(sorted({
+                edge_id
+                for observation_id in token.source_observation_ids
+                for edge_id in candidate_edges_by_observation.get(observation_id, ())
+            }))
+            if (
+                geometry is None
+                or geometry[4] != bar.coordinate_space
+                or not token_edge_ids
+            ):
                 continue
             token_x0, token_y0, token_x1, token_y1, _space = geometry
             token_width = token_x1 - token_x0
@@ -323,16 +357,16 @@ def _fraction_decisions(
             if token_y1 <= bar_y:
                 gap = bar_y - token_y1
                 if gap <= 2.5 * token_height:
-                    above.append((token, geometry, gap))
+                    above.append((token, geometry, gap, token_edge_ids))
             elif token_y0 >= bar_y:
                 gap = token_y0 - bar_y
                 if gap <= 2.5 * token_height:
-                    below.append((token, geometry, gap))
+                    below.append((token, geometry, gap, token_edge_ids))
 
         rule_id = "horizontal-stroke-local-single-owner-centered-operands"
         if len(above) == 1 and len(below) == 1:
-            numerator, numerator_geometry, numerator_gap = above[0]
-            denominator, denominator_geometry, denominator_gap = below[0]
+            numerator, numerator_geometry, numerator_gap, numerator_edge_ids = above[0]
+            denominator, denominator_geometry, denominator_gap, denominator_edge_ids = below[0]
             max_operand_height = max(
                 numerator_geometry[3] - numerator_geometry[1],
                 denominator_geometry[3] - denominator_geometry[1],
@@ -348,6 +382,9 @@ def _fraction_decisions(
                     evidence_token_ids=(numerator.token_id, denominator.token_id),
                     rule_id=rule_id,
                     reason="operand rows are not vertically balanced around the candidate stroke",
+                    candidate_edge_ids=tuple(sorted((
+                        *numerator_edge_ids, *denominator_edge_ids
+                    ))),
                     measurements={
                         "bar_width": bar_width,
                         "numerator_gap": numerator_gap,
@@ -371,6 +408,9 @@ def _fraction_decisions(
                 evidence_token_ids=source_tokens,
                 rule_id=rule_id,
                 reason="one explicitly owned horizontal stroke has exactly one locally aligned token above and below it",
+                candidate_edge_ids=tuple(sorted((
+                    *numerator_edge_ids, *denominator_edge_ids
+                ))),
                 measurements={
                     "bar_width": bar_width,
                     "numerator_gap": numerator_gap,
@@ -408,6 +448,9 @@ def _fraction_decisions(
                     {item[0].token_id for item in (*above, *below)}
                 )),
                 rule_id=rule_id,
+                candidate_edge_ids=tuple(sorted({
+                    edge_id for item in (*above, *below) for edge_id in item[3]
+                })),
                 reason=(
                     "multiple locally aligned numerator or denominator token candidates remain"
                     if above and below
