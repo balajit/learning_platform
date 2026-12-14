@@ -84,8 +84,11 @@ def _qualify_source_evidence(
     page_map: PageSpatialMap,
     source_index: Any,
     expected_page: dict[str, Any],
+    *,
+    case_id: str,
+    archive_id: str,
 ) -> list[dict[str, Any]]:
-    indexed_keys = {entry.identity_key for entry in source_index.entries}
+    entries_by_key = {entry.identity_key: entry for entry in source_index.entries}
     ledger: list[dict[str, Any]] = []
     for descriptor in expected_page.get("source_evidence", []):
         matches = [
@@ -98,14 +101,22 @@ def _qualify_source_evidence(
             f"found {len(matches)}"
         )
         for observation in matches:
-            assert observation.locator.p2_identity_key in indexed_keys
-            assert observation.observation_id
+            entry = entries_by_key[observation.locator.p2_identity_key]
+            assert entry.reference_kind == "source_address"
+            assert entry.source_address is not None
+            assert entry.source_address.stable_id == observation.source_address_id
             assert observation.locator.evidence_location is not None
+            assert observation.locator.evidence_location in entry.evidence_locations
+            assert observation.observation_id
             if observation.kind in {
                 "text_character", "text_trace_character", "drawing_component", "bboxlog_event",
             }:
                 assert observation.locator.nested_path
             ledger.append({
+                "case_id": case_id,
+                "archive_id": archive_id,
+                "source_index_sha256": source_index.index_sha256,
+                "oracle_selector": descriptor,
                 "page_number": observation.page_number,
                 "observation_id": observation.observation_id,
                 "kind": observation.kind,
@@ -203,7 +214,13 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
                 assert rendered[overflow_element].status == "textbox_overflow"
 
             evidence_ledger.extend(
-                _qualify_source_evidence(page_map, source_index, expected_page)
+                _qualify_source_evidence(
+                    page_map,
+                    source_index,
+                    expected_page,
+                    case_id=generated_case.case_id,
+                    archive_id=archive.archive_id,
+                )
             )
 
         # Expected notation outcomes are an independent future Stage 4_M oracle.
@@ -221,8 +238,9 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
     ledger_path.parent.mkdir(parents=True, exist_ok=True)
     ledger_path.write_text(
         json.dumps({
-            "ledger_version": "1.0",
+            "ledger_version": "1.1",
             "suite_id": generated.suite_id,
+            "oracle_version": oracle["oracle_version"],
             "evidence": evidence_ledger,
         }, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
         encoding="utf-8",
@@ -230,6 +248,9 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
     assert ledger_path.is_file()
     assert evidence_ledger
     assert all(item["p2_identity_key"] for item in evidence_ledger)
+    assert all(item["archive_id"] and item["source_index_sha256"] for item in evidence_ledger)
+    observation_ids = [item["observation_id"] for item in evidence_ledger]
+    assert len(observation_ids) == len(set(observation_ids))
 
 
 @pytest.mark.integration
