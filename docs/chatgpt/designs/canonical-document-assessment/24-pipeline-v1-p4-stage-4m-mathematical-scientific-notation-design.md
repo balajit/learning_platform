@@ -845,3 +845,5 @@ Stage 4_M consumes the page map as geometric context and provenance:
 
 The page map does not decide whether a glyph is a superscript, whether two symbols form a fraction, or whether a nearby figure is semantically associated with an equation. Those remain Stage 4_M interpretation decisions backed by notation-specific evidence. Page layout supplies coordinates, spatial relationships and traversal—not notation semantics.
 
+The current implementation baseline builds this map from the existing text, drawing, image, text-trace and bbox-log spatial inventory. Integration of upstream table/figure region identities and broader spatial-region discovery is still a qualification gap. An absent region reference means that the current map has no such membership evidence; it must not be interpreted as proof that the observation is unrelated to other page content.
+
