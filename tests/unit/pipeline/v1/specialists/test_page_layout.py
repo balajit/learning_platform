@@ -172,6 +172,27 @@ def _spatial_map() -> PageSpatialMap:
     )
 
 
+def _unanchored_partial_text_map() -> PageSpatialMap:
+    base = _spatial_map()
+    observations = tuple(
+        item.model_copy(update={"bounds": None})
+        if item.observation_id == _TEXT_BLOCK_ID
+        else item
+        for item in base.observations[:3]
+    )
+    return PageSpatialMap(
+        archive_id=base.archive_id,
+        source_index_sha256=base.source_index_sha256,
+        capture_profile_id=base.capture_profile_id,
+        capture_profile_version=base.capture_profile_version,
+        page_number=base.page_number,
+        page_status=base.page_status,
+        page_geometry=base.page_geometry,
+        page_frame=base.page_frame,
+        observations=observations,
+    )
+
+
 def _two_column_map(*, include_spanning: bool = False) -> PageSpatialMap:
     coordinate_space = "mupdf-top-left-y-down-unrotated"
     observations = [
@@ -346,6 +367,20 @@ def test_page_layout_map_is_deterministic_and_accounts_for_observations() -> Non
     )
     assert resource_accounting.disposition == "unassigned"
     assert not hasattr(result, "review")
+
+
+def test_partial_region_without_anchor_bounds_is_not_used_for_traversal() -> None:
+    layout_map = build_page_layout_map(_unanchored_partial_text_map())
+
+    assert len(layout_map.region_candidates) == 1
+    region = layout_map.region_candidates[0]
+    assert region.geometry_disposition == "partial"
+    assert region.component_bounds
+    assert region.envelope_bounds is None
+    assert layout_map.traversal.disposition == "unresolved"
+    assert layout_map.traversal.unresolved_region_candidate_ids == (
+        region.candidate_id,
+    )
 
 
 def test_region_geometry_disposition_distinguishes_unavailable_and_conflicting() -> None:
