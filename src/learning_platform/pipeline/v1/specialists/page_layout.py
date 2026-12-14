@@ -446,6 +446,39 @@ class PageLayoutMap(BaseModel):
             for item in self.traversal.entries
         ):
             raise ValueError("page traversal references an unknown column candidate")
+        columns_by_id = {
+            item.column_candidate_id: item for item in self.column_candidates
+        }
+        for entry in self.traversal.entries:
+            candidate = candidates_by_id[entry.region_candidate_id]
+            if candidate.envelope_bounds != entry.bounds:
+                raise ValueError("page traversal bounds differ from the region envelope")
+            if entry.column_candidate_id is not None:
+                column = columns_by_id[entry.column_candidate_id]
+                if candidate.coordinate_space != column.coordinate_space:
+                    raise ValueError("traversal column and region use different coordinate spaces")
+                if entry.region_candidate_id not in column.region_candidate_ids:
+                    center_x = (entry.bounds[0] + entry.bounds[2]) / 2
+                    containing_columns = [
+                        item for item in self.column_candidates
+                        if item.coordinate_space == candidate.coordinate_space
+                        and item.bounds[0] <= center_x <= item.bounds[2]
+                    ]
+                    if (
+                        len(containing_columns) != 1
+                        or containing_columns[0].column_candidate_id
+                        != column.column_candidate_id
+                    ):
+                        raise ValueError(
+                            "traversal region is not uniquely assigned to its column"
+                        )
+            elif entry.ordering_basis == "spanning_band":
+                if len(self.column_candidates) < 2:
+                    raise ValueError("spanning-band traversal requires multiple columns")
+                min_column_x = min(item.bounds[0] for item in self.column_candidates)
+                max_column_x = max(item.bounds[2] for item in self.column_candidates)
+                if entry.bounds[0] > min_column_x or entry.bounds[2] < max_column_x:
+                    raise ValueError("spanning region does not cross the column layout")
         relationship_ids = [item.relationship_id for item in self.spatial_relationships]
         if len(relationship_ids) != len(set(relationship_ids)):
             raise ValueError("page layout contains duplicate spatial relationship identities")
