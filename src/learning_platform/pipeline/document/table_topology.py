@@ -1153,61 +1153,48 @@ def validate_table_topology(topology: TableTopology) -> TopologyValidation:
         )
 
     physical_by_coordinate: dict[tuple[int, int], list[int]] = {}
-    for index, cell in enumerate(topology.physical_cells):
-        coordinate = (cell.row, cell.column)
+    for index, physical_cell in enumerate(topology.physical_cells):
+        coordinate = (physical_cell.row, physical_cell.column)
         physical_by_coordinate.setdefault(coordinate, []).append(index)
-        if not _in_bounds(cell.row, cell.column, rows, columns):
+        if not _in_bounds(physical_cell.row, physical_cell.column, rows, columns):
             findings.append(
                 TopologyFinding(
                     "physical_out_of_bounds",
                     "physical cell is outside the topology grid",
-                    (cell.row, cell.column),
+                    (physical_cell.row, physical_cell.column),
                 )
             )
-        if cell.bbox is not None and len(cell.bbox) != 4:
+        if physical_cell.bbox is not None and len(physical_cell.bbox) != 4:
             findings.append(
                 TopologyFinding(
                     "invalid_geometry",
                     "physical cell bbox must contain four coordinates",
-                    (cell.row, cell.column),
+                    (physical_cell.row, physical_cell.column),
                 )
             )
-        elif cell.bbox is not None and (
-            cell.bbox[0] > cell.bbox[2] or cell.bbox[1] > cell.bbox[3]
+        elif physical_cell.bbox is not None and (
+            physical_cell.bbox[0] > physical_cell.bbox[2]
+            or physical_cell.bbox[1] > physical_cell.bbox[3]
         ):
             findings.append(
                 TopologyFinding(
                     "invalid_geometry",
                     "physical cell bbox has reversed bounds",
-                    (cell.row, cell.column),
+                    (physical_cell.row, physical_cell.column),
                 )
-            )
+        )
         _validate_cell_evidence(
-            state=cell.state,
-            content=cell.content,
+            state=CellState(physical_cell.state),
+            content=physical_cell.content,
             confidence=None,
             coordinate=coordinate,
             findings=findings,
             cell_kind="physical_cell",
-            source_references=cell.source_references,
+            source_references=physical_cell.source_references,
             require_source_reference=topology.observation_status == "native_observed",
             require_content=topology.observation_status == "native_observed",
         )
-        _validate_cell_evidence(
-            state=cell.state,
-            content=cell.content,
-            confidence=cell.confidence,
-            coordinate=origin,
-            findings=findings,
-            cell_kind="logical_cell",
-            source_references=cell.source_references,
-            require_source_reference=(
-                topology.observation_status == "native_observed"
-                and cell.provenance is ProvenanceKind.NATIVE
-            ),
-            require_content=topology.observation_status == "native_observed",
-        )
-        if cell.state is CellState.UNRESOLVED:
+        if physical_cell.state is CellState.UNRESOLVED:
             findings.append(
                 TopologyFinding(
                     "unresolved_physical_cell",
@@ -1216,7 +1203,7 @@ def validate_table_topology(topology: TableTopology) -> TopologyValidation:
                     unresolved=True,
                 )
             )
-        _validate_physical_merge_origin(cell, rows, columns, findings)
+        _validate_physical_merge_origin(physical_cell, rows, columns, findings)
 
     for coordinate, indexes in sorted(physical_by_coordinate.items()):
         if len(indexes) > 1:
@@ -1229,21 +1216,35 @@ def validate_table_topology(topology: TableTopology) -> TopologyValidation:
             )
 
     logical_by_origin: dict[tuple[int, int], list[int]] = {}
-    for index, cell in enumerate(topology.cells):
-        logical_by_origin.setdefault((cell.row, cell.column), []).append(index)
+    for index, logical_cell in enumerate(topology.cells):
+        logical_by_origin.setdefault((logical_cell.row, logical_cell.column), []).append(index)
     occupied: dict[tuple[int, int], list[int]] = {}
     physical_owners: dict[tuple[int, int], list[int]] = {}
-    for index, cell in enumerate(topology.cells):
-        origin = (cell.row, cell.column)
-        if cell.rowspan < 1 or cell.colspan < 1:
+    for index, logical_cell in enumerate(topology.cells):
+        origin = (logical_cell.row, logical_cell.column)
+        _validate_cell_evidence(
+            state=CellState(logical_cell.state),
+            content=logical_cell.content,
+            confidence=logical_cell.confidence,
+            coordinate=origin,
+            findings=findings,
+            cell_kind="logical_cell",
+            source_references=logical_cell.source_references,
+            require_source_reference=(
+                topology.observation_status == "native_observed"
+                and logical_cell.provenance is ProvenanceKind.NATIVE
+            ),
+            require_content=topology.observation_status == "native_observed",
+        )
+        if logical_cell.rowspan < 1 or logical_cell.colspan < 1:
             findings.append(
                 TopologyFinding(
                     "invalid_span",
                     "logical cell spans must be positive",
-                    (cell.row, cell.column),
+                    (logical_cell.row, logical_cell.column),
                 )
             )
-        for coordinate in _rectangle(cell):
+        for coordinate in _rectangle(logical_cell):
             occupied.setdefault(coordinate, []).append(index)
             if not _in_bounds(*coordinate, rows, columns):
                 findings.append(
@@ -1253,7 +1254,7 @@ def validate_table_topology(topology: TableTopology) -> TopologyValidation:
                         coordinate,
                     )
                 )
-        if cell.state is CellState.UNRESOLVED:
+        if logical_cell.state is CellState.UNRESOLVED:
             findings.append(
                 TopologyFinding(
                     "unresolved_logical_cell",
@@ -1262,8 +1263,8 @@ def validate_table_topology(topology: TableTopology) -> TopologyValidation:
                     unresolved=True,
                 )
             )
-        _validate_logical_merge_origin(cell, logical_by_origin, rows, columns, findings)
-        for coordinate in cell.physical_cells:
+        _validate_logical_merge_origin(logical_cell, logical_by_origin, rows, columns, findings)
+        for coordinate in logical_cell.physical_cells:
             if len(coordinate) != 2:
                 findings.append(
                     TopologyFinding(
@@ -1273,13 +1274,14 @@ def validate_table_topology(topology: TableTopology) -> TopologyValidation:
                     )
                 )
                 continue
-            physical_owners.setdefault(tuple(coordinate), []).append(index)
-            if not _in_bounds(*coordinate, rows, columns):
+            physical_coordinate = (coordinate[0], coordinate[1])
+            physical_owners.setdefault(physical_coordinate, []).append(index)
+            if not _in_bounds(*physical_coordinate, rows, columns):
                 findings.append(
                     TopologyFinding(
                         "physical_reference_out_of_bounds",
                         "logical cell references a position outside the topology grid",
-                        tuple(coordinate),
+                        physical_coordinate,
                     )
                 )
 
@@ -1560,6 +1562,7 @@ def topology_from_native_table(
             columns=columns,
             cells=logical_cells,
             physical_cells=physical_cells,
+            observation_status="native_observed",
             findings=tuple(findings),
             candidate_id=candidate_id,
             candidate_bbox=(candidate_bbox or getattr(table, "bbox", None)),

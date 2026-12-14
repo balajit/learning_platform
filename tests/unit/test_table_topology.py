@@ -1,6 +1,11 @@
 """Focused tests for the additive table topology foundation."""
 
+from typing import Any, cast
+
+import pytest
+
 from learning_platform.pipeline.document.extraction import RawTable, RawTableCell, SourceReference
+from learning_platform.pipeline.document.models import Block
 from learning_platform.pipeline.document.table_topology import (
     BoundaryEvidence,
     CellState,
@@ -13,6 +18,7 @@ from learning_platform.pipeline.document.table_topology import (
     TableOutcome,
     TableTopology,
     TopologyFinding,
+    TopologyValidation,
     candidate_from_observation,
     reconcile_table_candidates,
     table_outcome,
@@ -20,7 +26,7 @@ from learning_platform.pipeline.document.table_topology import (
 )
 
 
-def _emit_table(block):
+def _emit_nodes(block: Block) -> list[dict[str, Any]]:
     from learning_platform.pipeline.document.emit import emit_nodes
     from learning_platform.pipeline.document.models import Column, PageLayout
 
@@ -30,7 +36,11 @@ def _emit_table(block):
         height=100.0,
         columns=[Column(x0=0.0, x1=100.0, blocks=[block])],
     )
-    return emit_nodes(layout)[0]["content"]
+    return cast("list[dict[str, Any]]", emit_nodes(layout))
+
+
+def _emit_table(block: Block) -> dict[str, Any]:
+    return cast("dict[str, Any]", _emit_nodes(block)[0]["content"])
 
 
 def test_partial_colspan_occupies_only_requested_columns() -> None:
@@ -74,6 +84,18 @@ def test_compatibility_adapter_preserves_optional_source_geometry() -> None:
     assert topology.physical_cells[0].source_references == ("doc/page/1/table/0/cell/0",)
     assert topology.physical_cells[0].bbox == (1.0, 2.0, 10.0, 12.0)
     assert topology.cells[0].source_references == ("doc/page/1/table/0/cell/0",)
+
+
+def test_legacy_grid_topology_validates_physical_cells_without_logical_fields() -> None:
+    from learning_platform.pipeline.document.table_topology import topology_from_legacy_grid
+
+    topology = topology_from_legacy_grid([["native-like text"]])
+    report = validate_table_topology(topology)
+
+    assert topology.status == "valid"
+    assert report.valid
+    assert topology.physical_cells[0].content == "native-like text"
+    assert not hasattr(topology.physical_cells[0], "confidence")
 
 
 def test_emission_preserves_empty_header_column_coordinates() -> None:
@@ -223,6 +245,74 @@ def test_invalid_topology_cannot_fall_back_to_legacy_grid() -> None:
     assert content["metadata"]["topology_findings"] == [{"code": "missing_logical_cells"}]
 
 
+def test_unresolved_topology_survives_title_header_split() -> None:
+    from learning_platform.pipeline.document.models import Block, BlockKind
+
+    block = Block(
+        kind=BlockKind.TABLE,
+        table_rows=3,
+        table_cols=2,
+        table_cells=[["Title", ""], ["Header A", "Header B"], ["A", "B"]],
+        table_topology={
+            "rows": 3,
+            "columns": 2,
+            "cells": [],
+            "physical_cells": [],
+            "status": "unresolved",
+            "outcome": "unresolved",
+            "observation_status": "native_observed",
+            "findings": [{"code": "missing_logical_cells"}],
+        },
+    )
+
+    nodes = _emit_nodes(block)
+    contents = [node["content"] for node in nodes]
+
+    assert len(contents) == 2
+    for content in contents:
+        assert content["headers"] == []
+        assert content["rows"] == []
+        assert content["metadata"]["topology_outcome"] == "preserved_unresolved"
+        assert content["metadata"]["table_topology"]["status"] == "unresolved"
+        assert content["metadata"]["topology_findings"] == [
+            {"code": "missing_logical_cells"}
+        ]
+
+
+def test_resolved_topology_keeps_title_header_split_emission() -> None:
+    from learning_platform.pipeline.document.models import Block, BlockKind
+    from learning_platform.pipeline.document.table_topology import topology_from_legacy_grid
+
+    cells = [["Title", ""], ["Header A", "Header B"], ["A", "B"]]
+    block = Block(
+        kind=BlockKind.TABLE,
+        table_rows=3,
+        table_cols=2,
+        table_cells=cells,
+    )
+    block.table_topology = topology_from_legacy_grid(
+        cells,
+        row_count=3,
+        column_count=2,
+    ).to_dict()
+
+    nodes = _emit_nodes(block)
+    title_content, header_content = [node["content"] for node in nodes]
+
+    assert len(nodes) == 2
+    assert title_content["headers"] == ["Title"]
+    assert [
+        [cell["content"][0]["text"] for cell in row["cells"]]
+        for row in title_content["rows"]
+    ] == [["Header A", "Header B"], ["A", "B"]]
+    assert header_content["headers"] == ["Header A", "Header B"]
+    assert header_content["rows"] == []
+    assert all(
+        node["content"]["metadata"]["topology_outcome"] == "legacy_compatibility"
+        for node in nodes
+    )
+
+
 def test_nested_topology_emits_explicit_unsupported_outcome() -> None:
     from learning_platform.pipeline.document.models import Block, BlockKind
 
@@ -351,6 +441,22 @@ def test_overlap_and_duplicate_physical_ownership_are_reported() -> None:
     ]
 
 
+def test_physical_cell_rejects_reversed_geometry() -> None:
+    topology = TableTopology(
+        rows=1,
+        columns=1,
+        physical_cells=(PhysicalTableCell(0, 0, bbox=(5.0, 0.0, 1.0, 1.0)),),
+    )
+
+    report = validate_table_topology(topology)
+
+    assert not report.valid
+    assert any(
+        finding.code == "invalid_geometry" and finding.coordinates == (0, 0)
+        for finding in report.findings
+    )
+
+
 def test_invalid_merge_origin_is_reported() -> None:
     topology = TableTopology(
         rows=2,
@@ -393,8 +499,19 @@ def test_unresolved_findings_and_serialization_are_deterministic() -> None:
     assert len(report.unresolved) == 2
 
 
-def test_native_table_topology_preserves_physical_source_observations() -> None:
-    from learning_platform.pipeline.document.table_topology import topology_from_native_table
+def test_native_table_topology_preserves_physical_source_observations(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from learning_platform.pipeline.document import table_topology as topology_module
+
+    validation_statuses = []
+    validate = topology_module.validate_table_topology
+
+    def record_validation(topology: TableTopology) -> TopologyValidation:
+        validation_statuses.append(topology.observation_status)
+        return validate(topology)
+
+    monkeypatch.setattr(topology_module, "validate_table_topology", record_validation)
 
     reference = SourceReference(
         document_id="doc-1",
@@ -434,9 +551,10 @@ def test_native_table_topology_preserves_physical_source_observations() -> None:
             ),
         ),
     )
-    topology = topology_from_native_table(table)
+    topology = topology_module.topology_from_native_table(table)
     assert topology.status == "valid"
     assert topology.observation_status == "native_observed"
+    assert validation_statuses == ["native_observed"]
     assert [cell.state for cell in topology.physical_cells] == [
         CellState.OBSERVED_CONTENT,
         CellState.PHYSICAL_EMPTY,
@@ -452,6 +570,49 @@ def test_native_table_topology_preserves_physical_source_observations() -> None:
         (0, 0, "observed_content"),
         (0, 1, "physical_empty"),
     )
+
+
+def test_native_table_topology_rejects_missing_source_references(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from learning_platform.pipeline.document import table_topology as topology_module
+
+    table = RawTable(
+        row_count=1,
+        column_count=1,
+        detection_method="native-lines-strict",
+        source_reference=SourceReference(
+            document_id="doc-1",
+            page_number=1,
+            element_type="table",
+            native_position=(0,),
+            extraction_id="page-1",
+        ),
+        cells=(
+            RawTableCell(
+                row_index=0,
+                column_index=0,
+                extracted_text="observed text",
+                status="extracted",
+            ),
+        ),
+    )
+    validation_statuses = []
+    validate = topology_module.validate_table_topology
+
+    def record_validation(topology: TableTopology) -> TopologyValidation:
+        validation_statuses.append(topology.observation_status)
+        return validate(topology)
+
+    monkeypatch.setattr(topology_module, "validate_table_topology", record_validation)
+
+    topology = topology_module.topology_from_native_table(table)
+    codes = {finding.code for finding in topology.findings}
+
+    assert validation_statuses == ["native_observed"]
+    assert topology.status == "unresolved"
+    assert "physical_cell_source_reference_missing" in codes
+    assert "logical_cell_source_reference_missing" in codes
 
 
 def test_native_table_topology_does_not_assert_compatibility_spans() -> None:
@@ -534,10 +695,116 @@ def test_attach_table_topologies_prefers_geometry_matched_native_table() -> None
     )
     _attach_table_topologies(layout, native_tables=(native,))
     assert block.table_topology["status"] == "valid"
+    assert block.table_topology["observation_status"] == "native_observed"
     assert block.table_topology["physical_cells"][0]["source_references"] == [
         cell_ref.stable_id
     ]
     assert block.table_topology["cells"][0]["provenance"] == "native"
+
+
+def test_native_reconciliation_revalidates_with_native_observation_status(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from dataclasses import replace
+
+    from learning_platform.pipeline.document import table_topology as topology_module
+    from learning_platform.pipeline.document.models import Block, BlockKind, Column, PageLayout
+    from learning_platform.pipeline.document.segment import attach_table_topologies
+
+    table_ref = SourceReference(
+        document_id="doc-1",
+        page_number=1,
+        element_type="table",
+        native_position=(0,),
+        extraction_id="page-1",
+    )
+    cell_ref = SourceReference(
+        document_id="doc-1",
+        page_number=1,
+        element_type="table_cell",
+        native_position=(0, 0),
+        extraction_id="page-1",
+    )
+    native = RawTable(
+        bbox=(10.0, 10.0, 90.0, 50.0),
+        row_count=1,
+        column_count=1,
+        detection_method="native-lines-strict",
+        source_reference=table_ref,
+        cells=(
+            RawTableCell(
+                row_index=0,
+                column_index=0,
+                extracted_text="value",
+                status="extracted",
+                source_references=(cell_ref,),
+            ),
+        ),
+    )
+    block = Block(
+        kind=BlockKind.TABLE,
+        bbox=(10.0, 10.0, 90.0, 50.0),
+        table_rows=1,
+        table_cols=1,
+        table_cells=[["value"]],
+    )
+    layout = PageLayout(
+        page_no=1,
+        width=100.0,
+        height=100.0,
+        columns=[Column(x0=0.0, x1=100.0, blocks=[block])],
+    )
+    validation_statuses = []
+    validate = topology_module.validate_table_topology
+    reconcile = topology_module.reconcile_table_candidates
+
+    def record_validation(topology: TableTopology) -> TopologyValidation:
+        validation_statuses.append(topology.observation_status)
+        return validate(topology)
+
+    def reconcile_without_source_references(
+        candidates: tuple[TableCandidateEvidence, ...],
+        *,
+        rows: int,
+        columns: int,
+        cells: tuple[LogicalTableCell, ...] = (),
+        physical_cells: tuple[PhysicalTableCell, ...] = (),
+    ) -> TableTopology:
+        topology = reconcile(
+            candidates,
+            rows=rows,
+            columns=columns,
+            cells=cells,
+            physical_cells=physical_cells,
+        )
+        return replace(
+            topology,
+            cells=tuple(replace(cell, source_references=()) for cell in topology.cells),
+            physical_cells=tuple(
+                replace(cell, source_references=()) for cell in topology.physical_cells
+            ),
+            observation_status="compatibility_projection",
+        )
+
+    monkeypatch.setattr(topology_module, "validate_table_topology", record_validation)
+    monkeypatch.setattr(
+        topology_module,
+        "reconcile_table_candidates",
+        reconcile_without_source_references,
+    )
+
+    attach_table_topologies(layout, native_tables=(native,))
+    codes = {item["code"] for item in block.table_topology["findings"]}
+
+    assert validation_statuses == [
+        "native_observed",
+        "compatibility_projection",
+        "native_observed",
+    ]
+    assert block.table_topology["observation_status"] == "native_observed"
+    assert block.table_topology["status"] == "unresolved"
+    assert "physical_cell_source_reference_missing" in codes
+    assert "logical_cell_source_reference_missing" in codes
 
 
 def test_attach_table_topologies_covers_rowonly_groups() -> None:

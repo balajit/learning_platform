@@ -1517,6 +1517,15 @@ def _table_nodes(
         and any(value and not any(char.isdigit() for char in value) for value in header_values)
         and not looks_like_indexed_data
     )
+    topology = getattr(block, "table_topology", None)
+    if topology is not None and hasattr(topology, "to_dict"):
+        topology = topology.to_dict()
+    preserve_non_success_topology = isinstance(topology, dict) and (
+        str(topology.get("status", "unknown")) != "valid"
+        or str(topology.get("outcome", ""))
+        in {"unresolved", "degraded", "unverified", "resource_unsafe", "unsupported"}
+    )
+    split_topology = topology if preserve_non_success_topology else None
     title_cells = [cells[0]] + cells[1:]
     title_lines = list(block.table_cell_lines or [])
     title_block = block.model_copy(
@@ -1524,7 +1533,7 @@ def _table_nodes(
             "table_cells": title_cells,
             "table_cell_lines": title_lines,
             "table_rows": len(title_cells),
-            "table_topology": None,
+            "table_topology": split_topology,
         }
     )
     header_block = block.model_copy(
@@ -1536,7 +1545,7 @@ def _table_nodes(
             if has_header_row and len(block.table_cell_lines) == len(cells)
             else [],
             "table_rows": 1 if has_header_row else 0,
-            "table_topology": None,
+            "table_topology": split_topology,
         }
     )
     return [

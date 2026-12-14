@@ -3443,6 +3443,7 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
         reconcile_table_candidates,
         topology_from_legacy_grid,
         topology_from_native_table,
+        validate_table_topology,
         validate_topology_contracts,
     )
 
@@ -3576,6 +3577,8 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
             )
         )
         candidates = observed or (candidate,)
+        from dataclasses import replace
+
         reconciled = reconcile_table_candidates(
             candidates,
             rows=topology.rows,
@@ -3583,13 +3586,26 @@ def attach_table_topologies(layout: PageLayout, *, native_tables=()) -> None:
             cells=topology.cells,
             physical_cells=topology.physical_cells,
         )
+        if reconciled.observation_status != topology.observation_status:
+            reconciled = replace(
+                reconciled,
+                observation_status=topology.observation_status,
+            )
+        if reconciled.observation_status == "native_observed":
+            validation = validate_table_topology(reconciled)
+            reconciled = replace(
+                reconciled,
+                findings=validation.findings,
+            )
+            if not validation.valid:
+                reconciled = replace(
+                    reconciled,
+                    status="unresolved",
+                    outcome=TableOutcome.UNRESOLVED,
+                )
         contract = validate_topology_contracts(reconciled)
         if contract.valid:
-            from dataclasses import replace
-
             return replace(reconciled, candidate_bbox=tuple(float(v) for v in candidate_bbox))
-        from dataclasses import replace
-
         return replace(
             reconciled,
             status="unresolved",
