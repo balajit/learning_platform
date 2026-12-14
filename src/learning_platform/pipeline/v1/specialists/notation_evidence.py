@@ -244,7 +244,8 @@ def _drawing_component_bounds(
     """Return captured primitive bounds without assigning a drawing semantic role.
 
     PyMuPDF drawing items use line endpoints, cubic-curve control points,
-    rectangles, or quadrilaterals. Unsupported/malformed item shapes remain
+    rectangles, or quadrilaterals. Cubic curves use the conservative control-point
+    envelope (not a tight curve bound). Unsupported/malformed shapes remain
     present through their archive locator but have no derived bounds.
     """
     if not isinstance(component, Sequence) or isinstance(component, (str, bytes)):
@@ -619,7 +620,14 @@ def build_page_spatial_map(
                             coordinate_space=(
                                 drawing_coordinate_space if component_bounds is not None else None
                             ),
-                            attributes={"provider_component_kind": component_kind},
+                            attributes={
+                                "provider_component_kind": component_kind,
+                                "bounds_basis": (
+                                    "control_point_envelope"
+                                    if component_kind == "c"
+                                    else "provider_primitive_geometry"
+                                ) if component_bounds is not None else "unavailable",
+                            },
                         ))
             continue
 
