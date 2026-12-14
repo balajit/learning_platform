@@ -13,6 +13,7 @@ from learning_platform.models.v1.document import (
     DocumentMetadata,
     ElementType,
     ExtractionBinding,
+    GraphicPayload,
     PageRecord,
     ReadingOrder,
     TextSegmentPayload,
@@ -147,6 +148,70 @@ def _captured_map(tmp_path: Path) -> tuple[CaptureArchive, PageSpatialMap]:
     source_index = build_source_observation_index(archive)
     spatial_map = build_page_spatial_map(archive, source_index, 1)
     return archive, spatial_map
+
+
+def test_non_text_observations_require_explicit_canonical_source_ownership(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    paragraph = next(
+        item for item in document.nodes if item.type is ElementType.PARAGRAPH
+    )
+    index = build_source_observation_index(archive)
+    drawing_entries = [
+        item for item in index.entries
+        if item.reference_kind == "source_address"
+        and item.source_address is not None
+        and item.source_address.element_type == "drawing"
+    ]
+    assert drawing_entries
+    drawing_address = drawing_entries[0].source_address
+    assert drawing_address is not None
+
+    graphic_id = uuid4()
+    document.nodes.append(DocumentElement(
+        id=graphic_id,
+        type=ElementType.GRAPHIC,
+        parent_id=paragraph.id,
+        page_number=1,
+        payload=GraphicPayload(graphic_kind="vector"),
+        source_addresses=[drawing_address],
+    ))
+    paragraph.child_ids.append(graphic_id)
+
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    attributions = {
+        item.observation_id: item for item in graph.owner_attributions
+    }
+    drawing_components = [
+        item for item in spatial_map.observations
+        if item.kind == "drawing_component"
+        and item.source_address_id == drawing_address.stable_id
+    ]
+    assert drawing_components
+    for observation in drawing_components:
+        attribution = attributions[observation.observation_id]
+        assert attribution.status == "attributed"
+        assert attribution.basis == "canonical_source_address"
+        assert attribution.source_address_id == drawing_address.stable_id
+        assert attribution.owner_path[-1].element_id == str(paragraph.id)
+
+    unbound = [
+        item for item in graph.owner_attributions
+        if item.status == "unattributed" and item.source_address_id is not None
+    ]
+    assert all(item.basis == "source_address_not_bound" for item in unbound)
+    assert tuple(sorted(item.observation_id for item in unbound)) == tuple(
+        item for item in graph.unowned_observation_ids
+        if next(
+            value for value in graph.owner_attributions
+            if value.observation_id == item
+        ).source_address_id is not None
+    )
 
 
 def test_relationship_graph_is_deterministic_and_keeps_neutral_measurements(
