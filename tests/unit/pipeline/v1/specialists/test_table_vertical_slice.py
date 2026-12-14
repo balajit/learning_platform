@@ -4,14 +4,22 @@ from __future__ import annotations
 from pathlib import Path
 
 import pymupdf
+import pytest
 
 from learning_platform.models.v1.document import CanonicalDocument, ElementType, TablePayload
-from learning_platform.pipeline.v1.contracts.claim_contracts import ClaimSet
-from learning_platform.pipeline.v1.integrity import ClaimEvidenceIndex
 from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
 from learning_platform.pipeline.v1.capture.archive import load_capture_archive
 from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
 from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
+from learning_platform.pipeline.v1.contracts.claim_contracts import (
+    ClaimSet,
+    EvidenceCorrelationGroup,
+    MaterialClaim,
+)
+from learning_platform.pipeline.v1.integrity import (
+    ClaimEvidenceIndex,
+    build_claim_evidence_index,
+)
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     build_source_observation_index,
     reconcile_source_observation_index,
@@ -133,7 +141,62 @@ def test_ruled_table_is_captured_indexed_composed_and_reserved_from_text_flow(tm
     assert table_result.claim_set.claims
     assert any(item.claim_type == "table_candidate_topology" for item in table_result.claim_set.claims)
     assert any(item.claim_type == "table_cell_content_ownership" for item in table_result.claim_set.claims)
+    table_claims = [
+        item for item in table_result.claim_set.claims
+        if item.owner == "p4.table_reconstruction"
+    ]
+    assert table_claims
+    assert all(item.evidence_correlation_groups == () for item in table_claims)
+    assert all(
+        reference.independence_group_id is None
+        for item in table_claims
+        for reference in item.all_evidence_references
+    )
+    assert all(
+        reference.source_observation_id is not None
+        for item in table_claims
+        for reference in item.all_evidence_references
+    )
     table_result.claim_evidence_index.verify_binding(archive, source_index)
+    claim_references = {
+        reference.reference_id: reference
+        for item in table_claims
+        for reference in item.all_evidence_references
+    }
+    indexed_references = {
+        item.evidence_reference_id: item
+        for item in table_result.claim_evidence_index.entries
+    }
+    assert indexed_references.keys() == claim_references.keys()
+    assert all(
+        indexed_references[reference_id].source_observation_id
+        == reference.source_observation_id
+        for reference_id, reference in claim_references.items()
+    )
+    candidate_claim = next(
+        item for item in table_claims if item.claim_type == "table_candidate_topology"
+    )
+    unsupported_group_id = "test:unsupported-layout-analysis"
+    unsupported_claim = MaterialClaim.model_validate({
+        **candidate_claim.model_dump(mode="python"),
+        "supporting_evidence": tuple(
+            reference.model_copy(update={"independence_group_id": unsupported_group_id})
+            for reference in candidate_claim.supporting_evidence
+        ),
+        "evidence_correlation_groups": (EvidenceCorrelationGroup(
+            group_id=unsupported_group_id,
+            basis="same_layout_analysis",
+            evidence_reference_ids=tuple(
+                reference.reference_id for reference in candidate_claim.supporting_evidence
+            ),
+        ),),
+    })
+    with pytest.raises(ValueError, match="same_layout_analysis correlation is not supported"):
+        build_claim_evidence_index(
+            archive,
+            source_index,
+            ClaimSet(claims=(unsupported_claim,)),
+        )
     assert TablePageResult.model_validate_json(
         table_result.page_result.model_dump_json()
     ) == table_result.page_result

@@ -288,7 +288,7 @@ class ClaimEvidenceReference(BaseModel):
     reference_id: str = Field(min_length=1)
     source_kind: EvidenceSourceKind
     evidence_class: EvidenceClass
-    independence_group_id: str = Field(min_length=1)
+    independence_group_id: str | None = Field(default=None, min_length=1)
     source_observation_id: str | None = Field(default=None, min_length=64, max_length=64)
     external_source_id: str | None = None
     external_locator: str | None = None
@@ -452,7 +452,7 @@ class MaterialClaim(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    schema_version: Literal["1.0"] = "1.0"
+    schema_version: Literal["1.1"] = "1.1"
     claim_id: UUID
     claim_type: str = Field(min_length=1)
     owner: str = Field(min_length=1)
@@ -462,7 +462,7 @@ class MaterialClaim(BaseModel):
     counter_evidence: tuple[ClaimEvidenceReference, ...] = ()
     alternatives: tuple[ClaimAlternative, ...] = ()
     alternative_set: ClaimAlternativeSetSemantics | None = None
-    evidence_correlation_groups: tuple[EvidenceCorrelationGroup, ...]
+    evidence_correlation_groups: tuple[EvidenceCorrelationGroup, ...] = ()
     method: ClaimMethod
     dependencies: tuple[ClaimDependency, ...] = ()
     assessment: ClaimAssessment
@@ -537,8 +537,8 @@ class MaterialClaim(BaseModel):
             for group in self.evidence_correlation_groups
             for reference_id in group.evidence_reference_ids
         ]
-        if set(grouped_reference_ids) != expected_reference_ids:
-            raise ValueError("correlation groups must cover every evidence reference exactly")
+        if not set(grouped_reference_ids).issubset(expected_reference_ids):
+            raise ValueError("correlation groups may reference only claim evidence references")
         if len(grouped_reference_ids) != len(set(grouped_reference_ids)):
             raise ValueError("an evidence reference cannot belong to multiple correlation groups")
         group_for_reference = {
@@ -547,7 +547,7 @@ class MaterialClaim(BaseModel):
             for reference_id in group.evidence_reference_ids
         }
         for evidence_reference in evidence_references:
-            if group_for_reference[evidence_reference.reference_id] != (
+            if group_for_reference.get(evidence_reference.reference_id) != (
                 evidence_reference.independence_group_id
             ):
                 raise ValueError("evidence reference independence group differs from its group record")
@@ -555,12 +555,11 @@ class MaterialClaim(BaseModel):
         groups_by_observation: dict[str, str] = {}
         for evidence_reference in evidence_references:
             observation_id = evidence_reference.source_observation_id
-            if observation_id is None:
+            group_id = evidence_reference.independence_group_id
+            if observation_id is None or group_id is None:
                 continue
-            previous_group = groups_by_observation.setdefault(
-                observation_id, evidence_reference.independence_group_id
-            )
-            if previous_group != evidence_reference.independence_group_id:
+            previous_group = groups_by_observation.setdefault(observation_id, group_id)
+            if previous_group != group_id:
                 raise ValueError(
                     "references to the same source observation cannot be independent evidence"
                 )
@@ -581,8 +580,12 @@ class MaterialClaim(BaseModel):
 
     @property
     def independent_support_group_ids(self) -> tuple[str, ...]:
-        """Return unique support groups; multiple correlated refs count only once."""
-        return tuple(sorted({item.independence_group_id for item in self.supporting_evidence}))
+        """Return explicitly declared support groups; ungrouped evidence is not counted."""
+        return tuple(sorted({
+            item.independence_group_id
+            for item in self.supporting_evidence
+            if item.independence_group_id is not None
+        }))
 
     @property
     def independent_support_count(self) -> int:
@@ -738,7 +741,7 @@ class ClaimSet(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    schema_version: Literal["1.0"] = "1.0"
+    schema_version: Literal["1.1"] = "1.1"
     revision: int = Field(default=1, ge=1, strict=True)
     claims: tuple[MaterialClaim, ...]
     external_sources: tuple[ExternalEvidenceSource, ...] = ()
@@ -794,11 +797,14 @@ class ClaimSet(BaseModel):
                 )
                 if target_id is None:
                     continue
+                group_id = evidence_reference.independence_group_id
+                if group_id is None:
+                    continue
                 target_key = (evidence_reference.source_kind, target_id)
                 previous_group = group_by_evidence_target.setdefault(
-                    target_key, evidence_reference.independence_group_id
+                    target_key, group_id
                 )
-                if previous_group != evidence_reference.independence_group_id:
+                if previous_group != group_id:
                     raise ValueError(
                         "the same evidence source cannot be declared independent across claims"
                     )

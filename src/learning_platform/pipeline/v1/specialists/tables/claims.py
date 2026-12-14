@@ -16,7 +16,6 @@ from learning_platform.pipeline.v1.contracts.claim_contracts import (
     ClaimScope,
     ClaimSet,
     EvidenceClass,
-    EvidenceCorrelationGroup,
     MaterialClaim,
     claim_value_from_python,
 )
@@ -79,14 +78,13 @@ def _evidence(
     archive: CaptureArchive,
     entry: SourceObservationEntry,
     reference_id: str,
-    independence_group_id: str,
     evidence_class: EvidenceClass = "direct_source_observation",
 ) -> ClaimEvidenceReference:
     return ClaimEvidenceReference(
         reference_id=reference_id,
         source_kind="archive_observation",
         evidence_class=evidence_class,
-        independence_group_id=independence_group_id,
+        independence_group_id=None,
         source_observation_id=source_observation_id(archive.archive_id, entry),
     )
 
@@ -99,7 +97,6 @@ def build_table_claims(
     working_document: CanonicalDocument,
 ) -> tuple[ClaimSet, ClaimEvidenceIndex]:
     """Build and bind tentative P3 claims for every table decision made in this slice."""
-    page_group = f"table-page:{archive.archive_id}:{page_result.page_number}"
     table_collection_entry = next((
         item for item in source_index.entries
         if item.reference_kind == "facet_collection"
@@ -117,7 +114,6 @@ def build_table_claims(
             evidence.append(_evidence(
                 archive, table_collection_entry,
                 f"p4:table:{alternative.candidate_id}:native-attempt-collection",
-                page_group,
                 evidence_class="derived_observation",
             ))
         edge_source_ids = {
@@ -131,12 +127,10 @@ def build_table_claims(
             evidence.append(_evidence(
                 archive, entry,
                 f"p4:table:{alternative.candidate_id}:region:{source_id}",
-                page_group,
             ))
         if not evidence:
             # No item-level identity or collection evidence means no material claim.
             continue
-        evidence_ids = tuple(item.reference_id for item in evidence)
         selected = alternative.candidate_id in page_result.selected_candidate_ids
         candidate_outputs: list[ClaimOutputReference] = []
         if selected:
@@ -200,11 +194,7 @@ def build_table_claims(
                 }),
             ),
             supporting_evidence=tuple(evidence),
-            evidence_correlation_groups=(EvidenceCorrelationGroup(
-                group_id=page_group,
-                basis="same_layout_analysis",
-                evidence_reference_ids=evidence_ids,
-            ),),
+            evidence_correlation_groups=(),
             method=ClaimMethod.from_configuration(
                 method_id="p4.table.candidate_topology",
                 algorithm="pymupdf-native-attempt-plus-explicit-adjudication",
@@ -234,14 +224,12 @@ def build_table_claims(
                 _evidence(
                     archive, source_entry,
                     f"p4:table:{alternative.candidate_id}:content:{assignment.source_id}",
-                    page_group,
                 )
             ]
             if table_collection_entry is not None:
                 assignment_evidence.append(_evidence(
                     archive, table_collection_entry,
                     f"p4:table:{alternative.candidate_id}:content-attempt:{assignment.source_id}",
-                    page_group,
                     evidence_class="derived_observation",
                 ))
             disposition = dispositions.get(assignment.source_id)
@@ -267,7 +255,6 @@ def build_table_claims(
             })
             if not isinstance(config, ClaimObjectValue):
                 raise TypeError("table content claim configuration must be an object")
-            ref_ids = tuple(item.reference_id for item in assignment_evidence)
             claims.append(MaterialClaim(
                 claim_id=_claim_id(
                     "content", archive.archive_id, str(page_result.page_number),
@@ -293,11 +280,7 @@ def build_table_claims(
                     }),
                 ),
                 supporting_evidence=tuple(assignment_evidence),
-                evidence_correlation_groups=(EvidenceCorrelationGroup(
-                    group_id=page_group,
-                    basis="same_layout_analysis",
-                    evidence_reference_ids=ref_ids,
-                ),),
+                evidence_correlation_groups=(),
                 method=ClaimMethod.from_configuration(
                     method_id="p4.table.cell_content_assignment",
                     algorithm="source-bounds-containment-with-overlap-abstention",

@@ -63,12 +63,18 @@ def _reference(
     observation_id: str,
     *,
     group_id: str | None = None,
+    ungrouped: bool = False,
 ) -> ClaimEvidenceReference:
+    if ungrouped and group_id is not None:
+        raise ValueError("ungrouped evidence cannot have a group ID")
     return ClaimEvidenceReference(
         reference_id=reference_id,
         source_kind="archive_observation",
         evidence_class="direct_source_observation",
-        independence_group_id=group_id or f"observation:{observation_id}",
+        independence_group_id=(
+            None if ungrouped else
+            group_id if group_id is not None else f"observation:{observation_id}"
+        ),
         source_observation_id=observation_id,
     )
 
@@ -104,8 +110,11 @@ def _claim(
     )
     references_by_group: dict[str, list[str]] = {}
     for evidence_reference in all_references:
+        group_id = evidence_reference.independence_group_id
+        if group_id is None:
+            continue
         references_by_group.setdefault(
-            evidence_reference.independence_group_id, []
+            group_id, []
         ).append(evidence_reference.reference_id)
 
     if alternatives and alternative_set is None:
@@ -539,6 +548,133 @@ def test_correlated_pymupdf_observations_count_as_one_independent_support_group(
     assert claim.independent_support_group_ids == (correlation_group_id,)
 
 
+def test_ungrouped_evidence_remains_valid_but_is_not_counted_as_independent() -> None:
+    observation_id = "f" * 64
+    reference = _reference(
+        "evidence:ungrouped-text",
+        observation_id,
+        ungrouped=True,
+    )
+    claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000039"),
+        (reference,),
+    )
+
+    assert claim.supporting_evidence == (reference,)
+    assert claim.evidence_correlation_groups == ()
+    assert claim.independent_support_group_ids == ()
+    assert claim.independent_support_count == 0
+    assert claim.all_evidence_references[0].source_observation_id == observation_id
+
+
+def test_partial_correlation_groups_leave_other_supporting_evidence_ungrouped() -> None:
+    group_id = "capture:verified-text-page"
+    references = (
+        _reference(
+            "evidence:grouped-block",
+            "a" * 64,
+            group_id=group_id,
+        ),
+        _reference(
+            "evidence:grouped-span",
+            "b" * 64,
+            group_id=group_id,
+        ),
+        _reference(
+            "evidence:ungrouped-source",
+            "c" * 64,
+            ungrouped=True,
+        ),
+    )
+    claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000040"),
+        references,
+        correlation_basis="same_text_page",
+    )
+
+    assert len(claim.evidence_correlation_groups) == 1
+    assert claim.evidence_correlation_groups[0].evidence_reference_ids == (
+        "evidence:grouped-block", "evidence:grouped-span",
+    )
+    assert claim.independent_support_count == 1
+    assert set(item.reference_id for item in claim.all_evidence_references) == {
+        item.reference_id for item in references
+    }
+    assert claim.all_evidence_references[2].independence_group_id is None
+
+
+def test_ungrouped_evidence_does_not_strengthen_a_dependent_claim() -> None:
+    root_id = UUID("00000000-0000-0000-0000-000000000041")
+    dependent_id = UUID("00000000-0000-0000-0000-000000000042")
+    root_claim = _claim(
+        root_id,
+        (_reference("evidence:root-claim", "a" * 64),),
+        assessment_level="TENTATIVE",
+    )
+    dependent_claim = _claim(
+        dependent_id,
+        (
+            _reference(
+                "evidence:ungrouped-dependent",
+                "b" * 64,
+                ungrouped=True,
+            ),
+        ),
+        dependencies=(ClaimDependency(claim_id=root_id, relationship="supports"),),
+        assessment_level="ESTABLISHED",
+    )
+
+    assert dependent_claim.independent_support_count == 0
+    with pytest.raises(ValidationError, match="cannot exceed its supporting dependencies"):
+        ClaimSet(claims=(root_claim, dependent_claim))
+
+
+def test_claim_rejects_inconsistent_declared_correlation_membership() -> None:
+    claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000043"),
+        (_reference("evidence:group-member", "c" * 64),),
+    )
+    payload = claim.model_dump(mode="python")
+    payload["supporting_evidence"] = (
+        claim.supporting_evidence[0].model_copy(update={"independence_group_id": None}),
+    )
+
+    with pytest.raises(ValidationError, match="independence group differs from its group record"):
+        MaterialClaim.model_validate(payload)
+
+
+def test_claim_rejects_correlation_group_members_not_in_the_claim() -> None:
+    claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000044"),
+        (_reference("evidence:declared-member", "d" * 64),),
+    )
+    payload = claim.model_dump(mode="python")
+    payload["evidence_correlation_groups"] = (
+        claim.evidence_correlation_groups[0].model_copy(update={
+            "evidence_reference_ids": ("evidence:not-in-claim",),
+        }),
+    )
+
+    with pytest.raises(ValidationError, match="only claim evidence references"):
+        MaterialClaim.model_validate(payload)
+
+
+def test_claim_rejects_references_assigned_to_multiple_correlation_groups() -> None:
+    claim = _claim(
+        UUID("00000000-0000-0000-0000-000000000045"),
+        (_reference("evidence:double-member", "e" * 64),),
+    )
+    group = claim.evidence_correlation_groups[0]
+    payload = claim.model_dump(mode="python")
+    payload["evidence_correlation_groups"] = (
+        group,
+        group.model_copy(update={"group_id": "observation:second-group"}),
+    )
+
+    with pytest.raises(ValidationError, match="cannot belong to multiple correlation groups"):
+        MaterialClaim.model_validate(payload)
+
+
 def test_same_source_observation_cannot_be_declared_independent_within_or_across_claims() -> None:
     observation_id = "1" * 64
     with pytest.raises(ValidationError, match="same source observation"):
@@ -560,6 +696,17 @@ def test_same_source_observation_cannot_be_declared_independent_within_or_across
     )
     with pytest.raises(ValidationError, match="same evidence source"):
         ClaimSet(claims=(first_claim, second_claim))
+
+    ungrouped_first = _claim(
+        UUID("00000000-0000-0000-0000-000000000046"),
+        (_reference("evidence:ungrouped-claim-a", observation_id, ungrouped=True),),
+    )
+    ungrouped_second = _claim(
+        UUID("00000000-0000-0000-0000-000000000047"),
+        (_reference("evidence:ungrouped-claim-b", observation_id, ungrouped=True),),
+    )
+    ungrouped_set = ClaimSet(claims=(ungrouped_first, ungrouped_second))
+    assert all(item.independent_support_count == 0 for item in ungrouped_set.claims)
 
 
 def test_claim_set_rejects_dependency_cycles_and_unjustified_strengthening() -> None:

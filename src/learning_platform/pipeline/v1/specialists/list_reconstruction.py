@@ -1074,12 +1074,15 @@ class ListReconstructionSpecialist:
         ) -> tuple[EvidenceCorrelationGroup, ...]:
             grouped: dict[tuple[str, str], list[str]] = {}
             for reference in references:
+                group_id = reference.independence_group_id
+                if group_id is None:
+                    continue
                 basis = (
                     "same_source_observation"
-                    if reference.independence_group_id == layout_group_id
+                    if group_id == layout_group_id
                     else "same_text_page"
                 )
-                key = (reference.independence_group_id, basis)
+                key = (group_id, basis)
                 grouped.setdefault(key, []).append(reference.reference_id)
             return tuple(
                 EvidenceCorrelationGroup(
