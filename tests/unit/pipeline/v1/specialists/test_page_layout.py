@@ -150,8 +150,6 @@ def _spatial_map() -> PageSpatialMap:
                 source_id="source-drawing",
                 source_order=(0, 0),
                 nested_path=("items", 0),
-                bounds=(155, 15, 165, 25),
-                coordinate_space=coordinate_space,
             ),
             _observation(
                 _TRACE_ID,
@@ -367,6 +365,37 @@ def test_page_layout_map_is_deterministic_and_accounts_for_observations() -> Non
     )
     assert resource_accounting.disposition == "unassigned"
     assert not hasattr(result, "review")
+
+
+def test_unqualified_observation_geometry_is_preserved_without_spatial_use() -> None:
+    base = _spatial_map()
+    unqualified_id = "d1" * 32
+    unqualified = _observation(
+        unqualified_id,
+        kind="bboxlog_event",
+        source_id=None,
+        source_order=(0,),
+        nested_path=(0,),
+        bounds=(5, 5, 15, 15),
+    )
+    spatial_map = base.model_copy(update={
+        "observations": (*base.observations, unqualified),
+    })
+
+    layout_map = build_page_layout_map(spatial_map)
+
+    element = next(
+        item for item in layout_map.spatial_elements
+        if item.observation_id == unqualified_id
+    )
+    assert element.bounds == (5.0, 5.0, 15.0, 15.0)
+    assert element.coordinate_space is None
+    assert element.region_candidate_ids == ()
+    accounting = next(
+        item for item in layout_map.observation_accounting
+        if item.observation_id == unqualified_id
+    )
+    assert accounting.disposition == "unassigned"
 
 
 def test_partial_region_without_anchor_bounds_is_not_used_for_traversal() -> None:
