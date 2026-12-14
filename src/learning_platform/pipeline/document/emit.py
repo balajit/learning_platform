@@ -1357,21 +1357,30 @@ def _table_node(
             # lines left the render scope).
             _reads = []
             _parts = []
+            _math_results: list[dict[str, object]] = []
             for _grp in _cell_line_groups(_text_lines):
                 # Fusion needs a bar binding or a relation — stacked
                 # scripts alone never fuse (same ink, no stamps). Bar-bound
                 # halves assemble; everything else stays text runs.
                 _grp_bars = [b for ln in _grp for b in (getattr(ln, "bars", None) or [])]
                 if (kind == "equation" or _grp_bars) and _grp:
+                    _math_line = _grp[0] if len(_grp) == 1 else _merged_cell_line(_grp)
                     try:
-                        if len(_grp) == 1:
-                            _lx = _equation_latex(_grp[0], layout.tree_misses).strip()
-                        else:
-                            _lx = _equation_latex(
-                                _merged_cell_line(_grp), layout.tree_misses
-                            ).strip()
+                        _lx = _equation_latex(_math_line, layout.tree_misses).strip()
                     except Exception:  # noqa: BLE001 — fall back below
                         _lx = ""
+                    # Persist the exact same cached reconstruction used for
+                    # LaTeX, including failures and token dispositions. This
+                    # is required for canonical table-cell accounting.
+                    try:
+                        _math_results.append(_math_reconstruction_metadata(_math_line))
+                    except Exception as _exc:  # noqa: BLE001 — evidence must remain explicit
+                        _math_results.append({
+                            "status": "extraction_failure",
+                            "diagnostics": [type(_exc).__name__],
+                            "latex": "",
+                            "node": None,
+                        })
                     if _lx:
                         _reads.append(_lx)
                         _parts.append(_lx)
@@ -1379,6 +1388,8 @@ def _table_node(
                 _reads.append(" ".join(_ln.text.strip() for _ln in _grp))
             _latex = " ".join(_parts)
             _meta: dict = {"kind": kind}
+            if _math_results:
+                _meta["math_reconstruction"] = _math_results
             if _projected is not None:
                 _meta["source_coordinates"] = {
                     "row": _projected["source_row"],
