@@ -1215,11 +1215,15 @@ def _math_result_accounting(
 
     status = str(result.get("status", "unresolved"))
     if status not in {"reconstructed", "reconstructed_with_warnings"} or unresolved:
+        reason = f"math reconstruction status: {status}; unresolved tokens: {len(unresolved)}"
         rows.append(_accounting(
-            "canonical", "equation", equation_id, "unresolved",
-            f"math reconstruction status: {status}; unresolved tokens: {len(unresolved)}",
-            target_id=equation_id,
+            "canonical", "equation", equation_id, "unresolved", reason, target_id=equation_id
         ))
+        if status not in {"reconstructed", "reconstructed_with_warnings"}:
+            unresolved.append({"page": page_number, "equation": equation_id, "reason": reason})
+            findings.append(_finding(
+                "equation_reconstruction", "failed", page_number, equation_id
+            ))
     return rows, unresolved, findings
 
 

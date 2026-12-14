@@ -961,6 +961,8 @@ def test_explicit_matrix_literal_parser_preserves_separator_ownership():
     assert result.status == MathReconstructionStatus.RECONSTRUCTED.value
     assert result.node is not None and result.node.kind == "matrix"
     assert result.accounting["unresolved"] == []
+    assert result.node.owned_token_indexes == (0, 2, 4, 6, 8)
+    assert result.node.node_path == "root"
     assert result.latex == r"\begin{matrix}a & b \\c & d\end{matrix}"
 
 
@@ -1053,6 +1055,10 @@ def test_parser_native_ownership_does_not_guess_duplicate_text_by_order():
         {"token_index": 2, "disposition": "represented", "reason": "parser_node_ownership"},
     )
     assert result.node.source_references == ("span/first", "span/plus", "span/second")
+    assert result.node.node_path == "root"
+    assert result.token_ownership[0]["owner_node_paths"] == ["root/children/0/children/0"]
+    assert result.token_ownership[1]["owner_node_paths"] == ["root/children/1"]
+    assert result.token_ownership[2]["owner_node_paths"] == ["root/children/1/children/0"]
 
 
 def test_parser_native_ownership_marks_unconsumed_tokens_unresolved():
