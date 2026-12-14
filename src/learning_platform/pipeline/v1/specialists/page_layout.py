@@ -17,10 +17,12 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
     PageFrameEvidence,
     PageSpatialMap,
     SpatialObservation,
+    SpatialObservationKind,
 )
 
 PAGE_LAYOUT_PRODUCER = "page_layout"
-PAGE_LAYOUT_RULE_VERSION = "2.0"
+PAGE_LAYOUT_RULE_VERSION = "2.1"
+
 
 def _digest(payload: object) -> str:
     encoded = json.dumps(
@@ -51,6 +53,29 @@ class PageLayoutComponentBounds(BaseModel):
     def validate_bounds(self) -> PageLayoutComponentBounds:
         if not _valid_bounds(self.bounds):
             raise ValueError("component bounds must be finite and non-negative")
+        return self
+
+
+class PageLayoutSpatialElement(BaseModel):
+    """One positioned or explicitly unplaced P1/P2 observation on the page map."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    observation_id: str = Field(min_length=64, max_length=64)
+    kind: SpatialObservationKind
+    source_order: tuple[int, ...] = ()
+    origin: tuple[float, float] | None = None
+    bounds: tuple[float, float, float, float] | None = None
+    coordinate_space: str | None = None
+
+    @model_validator(mode="after")
+    def validate_element(self) -> PageLayoutSpatialElement:
+        if self.bounds is not None and not _valid_bounds(self.bounds):
+            raise ValueError("spatial element bounds must be finite and non-negative")
+        if self.origin is not None and not all(math.isfinite(value) for value in self.origin):
+            raise ValueError("spatial element origin must be finite")
+        if self.bounds is not None and self.coordinate_space is None:
+            raise ValueError("spatial element bounds require a coordinate-space label")
         return self
 
 
@@ -102,6 +127,82 @@ class PageLayoutRegionCandidate(BaseModel):
                 raise ValueError("region envelope must equal the descriptive component union")
         if (self.envelope_bounds is None) != (self.coordinate_space is None):
             raise ValueError("region envelope and coordinate space must be supplied together")
+        return self
+
+
+class PageLayoutColumnCandidate(BaseModel):
+    """A conservative column lane derived from repeated text-block alignment."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    column_candidate_id: str = Field(min_length=64, max_length=64)
+    page_number: int = Field(ge=1)
+    coordinate_space: str = Field(min_length=1)
+    alignment_basis: Literal["shared_left_edge"] = "shared_left_edge"
+    alignment_coordinate: float
+    region_candidate_ids: tuple[str, ...] = Field(min_length=2)
+    component_observation_ids: tuple[str, ...] = Field(min_length=2)
+    bounds: tuple[float, float, float, float]
+    traversal_index: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def validate_column(self) -> PageLayoutColumnCandidate:
+        if not math.isfinite(self.alignment_coordinate) or not _valid_bounds(self.bounds):
+            raise ValueError("column geometry must be finite and non-negative")
+        if len(set(self.region_candidate_ids)) != len(self.region_candidate_ids):
+            raise ValueError("column region references must be unique")
+        if len(set(self.component_observation_ids)) != len(self.component_observation_ids):
+            raise ValueError("column component references must be unique")
+        return self
+
+
+class PageLayoutTraversalEntry(BaseModel):
+    """One region in the derived page-level traversal."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    sequence_index: int = Field(ge=0)
+    region_candidate_id: str = Field(min_length=64, max_length=64)
+    column_candidate_id: str | None = Field(default=None, min_length=64, max_length=64)
+    ordering_basis: Literal[
+        "column_flow",
+        "spanning_band",
+        "page_spatial_fallback",
+    ]
+    bounds: tuple[float, float, float, float]
+
+
+class PageLayoutTraversal(BaseModel):
+    """Page-level region traversal with explicit unresolved region identities."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    disposition: Literal["ordered", "partial", "unresolved", "observation_unavailable"]
+    entries: tuple[PageLayoutTraversalEntry, ...] = ()
+    unresolved_region_candidate_ids: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def validate_traversal(self) -> PageLayoutTraversal:
+        indices = [item.sequence_index for item in self.entries]
+        region_ids = [item.region_candidate_id for item in self.entries]
+        if indices != list(range(len(indices))):
+            raise ValueError("page traversal sequence indexes must be contiguous")
+        if len(set(region_ids)) != len(region_ids):
+            raise ValueError("page traversal cannot contain a region more than once")
+        if len(set(self.unresolved_region_candidate_ids)) != len(
+            self.unresolved_region_candidate_ids
+        ):
+            raise ValueError("unresolved traversal region references must be unique")
+        if set(region_ids) & set(self.unresolved_region_candidate_ids):
+            raise ValueError("a region cannot be both ordered and unresolved")
+        if self.disposition == "ordered" and self.unresolved_region_candidate_ids:
+            raise ValueError("ordered traversal cannot retain unresolved regions")
+        if self.disposition == "unresolved" and self.entries:
+            raise ValueError("unresolved traversal cannot contain ordered entries")
+        if self.disposition == "observation_unavailable" and (
+            self.entries or self.unresolved_region_candidate_ids
+        ):
+            raise ValueError("unavailable traversal cannot contain region references")
         return self
 
 
@@ -172,10 +273,13 @@ class PageLayoutMap(BaseModel):
     page_number: int = Field(ge=1)
     page_geometry: PageGeometry | None = None
     page_frame: PageFrameEvidence | None = None
+    spatial_elements: tuple[PageLayoutSpatialElement, ...] = ()
     region_candidates: tuple[PageLayoutRegionCandidate, ...] = ()
+    column_candidates: tuple[PageLayoutColumnCandidate, ...] = ()
+    traversal: PageLayoutTraversal
     spatial_relationships: tuple[PageLayoutSpatialRelationship, ...] = ()
     observation_accounting: tuple[PageLayoutObservationAccounting, ...] = ()
-    disposition: Literal["insufficient_evidence", "observation_unavailable"]
+    disposition: Literal["constructed", "partial", "observation_unavailable"]
     producer: str = PAGE_LAYOUT_PRODUCER
     rule_version: str = PAGE_LAYOUT_RULE_VERSION
 
@@ -199,15 +303,16 @@ class PageLayoutMap(BaseModel):
         if len(accounting_ids) != len(set(accounting_ids)):
             raise ValueError("page layout contains duplicate observation accounting identities")
         known_observations = set(accounting_ids)
+        spatial_element_ids = [item.observation_id for item in self.spatial_elements]
+        if len(spatial_element_ids) != len(set(spatial_element_ids)):
+            raise ValueError("page layout contains duplicate spatial element identities")
+        if set(spatial_element_ids) != known_observations:
+            raise ValueError("spatial element inventory differs from observation accounting")
         component_ids = [
             observation_id
             for candidate in self.region_candidates
             for observation_id in candidate.component_observation_ids
         ]
-        if len(component_ids) != len(set(component_ids)):
-            raise ValueError(
-                "source-hierarchy region candidates cannot duplicate component membership"
-            )
         if not set(component_ids).issubset(known_observations):
             raise ValueError(
                 "region candidate references an observation outside the page inventory"
@@ -227,6 +332,51 @@ class PageLayoutMap(BaseModel):
             )
             if item.disposition != expected_disposition:
                 raise ValueError("observation accounting disposition is inconsistent")
+        candidates_by_id = {item.candidate_id: item for item in self.region_candidates}
+        column_ids = [item.column_candidate_id for item in self.column_candidates]
+        if len(column_ids) != len(set(column_ids)):
+            raise ValueError("page layout contains duplicate column candidate identities")
+        for column in self.column_candidates:
+            if any(
+                region_id not in candidates_by_id
+                for region_id in column.region_candidate_ids
+            ):
+                raise ValueError("column candidate references an unknown region")
+            expected_components = {
+                observation_id
+                for region_id in column.region_candidate_ids
+                for observation_id in candidates_by_id[region_id].component_observation_ids
+            }
+            if set(column.component_observation_ids) != expected_components:
+                raise ValueError("column component membership differs from its region members")
+            expected_column_id = _digest({
+                "archive_id": self.archive_id,
+                "source_index_sha256": self.source_index_sha256,
+                "page_number": self.page_number,
+                "coordinate_space": column.coordinate_space,
+                "alignment_basis": column.alignment_basis,
+                "alignment_coordinate": column.alignment_coordinate,
+                "region_candidate_ids": column.region_candidate_ids,
+                "rule_version": self.rule_version,
+            })
+            if column.column_candidate_id != expected_column_id:
+                raise ValueError("column candidate identity differs from its source geometry")
+        traversal_region_ids = {
+            item.region_candidate_id for item in self.traversal.entries
+        } | set(self.traversal.unresolved_region_candidate_ids)
+        if traversal_region_ids != set(candidate_ids):
+            raise ValueError("page traversal must account for every region candidate")
+        if any(
+            item.region_candidate_id not in candidates_by_id
+            for item in self.traversal.entries
+        ):
+            raise ValueError("page traversal references an unknown region candidate")
+        if any(
+            item.column_candidate_id is not None
+            and item.column_candidate_id not in set(column_ids)
+            for item in self.traversal.entries
+        ):
+            raise ValueError("page traversal references an unknown column candidate")
         relationship_ids = [item.relationship_id for item in self.spatial_relationships]
         if len(relationship_ids) != len(set(relationship_ids)):
             raise ValueError("page layout contains duplicate spatial relationship identities")
@@ -340,9 +490,16 @@ class PageLayoutMap(BaseModel):
                 self.page_frame.model_dump(mode="json")
                 if self.page_frame is not None else None
             ),
+            "spatial_elements": [
+                item.model_dump(mode="json") for item in self.spatial_elements
+            ],
             "region_candidates": [
                 item.model_dump(mode="json") for item in self.region_candidates
             ],
+            "column_candidates": [
+                item.model_dump(mode="json") for item in self.column_candidates
+            ],
+            "traversal": self.traversal.model_dump(mode="json"),
             "spatial_relationships": [
                 item.model_dump(mode="json") for item in self.spatial_relationships
             ],
@@ -455,6 +612,307 @@ def _region_candidates(
             continue
         candidates.append(_candidate_region(spatial_map, anchor, members, basis))
     return tuple(sorted(candidates, key=lambda item: item.candidate_id))
+
+
+def _spatial_elements(
+    spatial_map: PageSpatialMap,
+) -> tuple[PageLayoutSpatialElement, ...]:
+    return tuple(sorted(
+        (
+            PageLayoutSpatialElement(
+                observation_id=item.observation_id,
+                kind=item.kind,
+                source_order=item.source_order,
+                origin=item.origin,
+                bounds=item.bounds,
+                coordinate_space=item.coordinate_space,
+            )
+            for item in spatial_map.observations
+        ),
+        key=lambda item: item.observation_id,
+    ))
+
+
+def _page_direction_x(spatial_map: PageSpatialMap) -> float:
+    """Return the dominant horizontal writing direction; default to LTR."""
+    directions: list[float] = []
+    for observation in spatial_map.observations:
+        if observation.kind != "text_block":
+            continue
+        raw_lines = observation.attributes.get("line_geometry")
+        if not isinstance(raw_lines, list):
+            continue
+        for line in raw_lines:
+            if not isinstance(line, dict):
+                continue
+            direction = line.get("direction")
+            if (
+                isinstance(direction, (list, tuple))
+                and len(direction) == 2
+                and isinstance(direction[0], (int, float))
+                and not isinstance(direction[0], bool)
+                and math.isfinite(float(direction[0]))
+            ):
+                directions.append(float(direction[0]))
+    if not directions:
+        return 1.0
+    return -1.0 if sum(directions) < 0 else 1.0
+
+
+def _column_candidates(
+    spatial_map: PageSpatialMap,
+    candidates: tuple[PageLayoutRegionCandidate, ...],
+) -> tuple[PageLayoutColumnCandidate, ...]:
+    """Find conservative text-column lanes from repeated exact left alignment.
+
+    Wide text regions that cross another candidate lane's left edge are kept
+    out of the lane and can be represented as spanning regions in traversal.
+    No tolerance or fuzzy score is introduced.
+    """
+    text_regions = [
+        item for item in candidates
+        if item.grouping_basis == "p1_text_block_hierarchy"
+        and item.envelope_bounds is not None
+        and item.coordinate_space is not None
+    ]
+    starts_by_space: dict[str, set[float]] = {}
+    for item in text_regions:
+        assert item.envelope_bounds is not None
+        starts_by_space.setdefault(item.coordinate_space or "", set()).add(
+            item.envelope_bounds[0]
+        )
+    groups: dict[tuple[str, float], list[PageLayoutRegionCandidate]] = {}
+    for item in text_regions:
+        assert item.envelope_bounds is not None
+        x0, _y0, x1, _y1 = item.envelope_bounds
+        starts = starts_by_space[item.coordinate_space or ""]
+        crosses_another_lane = any(x0 < other_x0 < x1 for other_x0 in starts)
+        if crosses_another_lane:
+            continue
+        groups.setdefault((item.coordinate_space or "", x0), []).append(item)
+
+    direction_x = _page_direction_x(spatial_map)
+    ordered_groups = sorted(
+        (
+            (space, x0, members)
+            for (space, x0), members in groups.items()
+            if len(members) >= 2
+        ),
+        key=lambda item: (
+            item[0],
+            -item[1] if direction_x < 0 else item[1],
+            tuple(sorted(candidate.candidate_id for candidate in item[2])),
+        ),
+    )
+    columns: list[PageLayoutColumnCandidate] = []
+    for traversal_index, (space, x0, members) in enumerate(ordered_groups):
+        ordered_members = tuple(sorted(
+            members,
+            key=lambda item: (
+                item.envelope_bounds[1] if item.envelope_bounds else 0.0,
+                item.envelope_bounds[0] if item.envelope_bounds else 0.0,
+                item.candidate_id,
+            ),
+        ))
+        region_ids = tuple(item.candidate_id for item in ordered_members)
+        component_ids = tuple(sorted({
+            observation_id
+            for item in ordered_members
+            for observation_id in item.component_observation_ids
+        }))
+        bounds = (
+            min(item.envelope_bounds[0] for item in ordered_members if item.envelope_bounds),
+            min(item.envelope_bounds[1] for item in ordered_members if item.envelope_bounds),
+            max(item.envelope_bounds[2] for item in ordered_members if item.envelope_bounds),
+            max(item.envelope_bounds[3] for item in ordered_members if item.envelope_bounds),
+        )
+        identity = _digest({
+            "archive_id": spatial_map.archive_id,
+            "source_index_sha256": spatial_map.source_index_sha256,
+            "page_number": spatial_map.page_number,
+            "coordinate_space": space,
+            "alignment_basis": "shared_left_edge",
+            "alignment_coordinate": x0,
+            "region_candidate_ids": region_ids,
+            "rule_version": PAGE_LAYOUT_RULE_VERSION,
+        })
+        columns.append(PageLayoutColumnCandidate(
+            column_candidate_id=identity,
+            page_number=spatial_map.page_number,
+            coordinate_space=space,
+            alignment_coordinate=x0,
+            region_candidate_ids=region_ids,
+            component_observation_ids=component_ids,
+            bounds=bounds,
+            traversal_index=traversal_index,
+        ))
+    return tuple(columns)
+
+
+def _page_traversal(
+    spatial_map: PageSpatialMap,
+    candidates: tuple[PageLayoutRegionCandidate, ...],
+    columns: tuple[PageLayoutColumnCandidate, ...],
+) -> PageLayoutTraversal:
+    """Derive a region traversal from column flow and spanning interruptions."""
+    if spatial_map.page_status != "captured":
+        return PageLayoutTraversal(disposition="observation_unavailable")
+    bounded = {
+        item.candidate_id: item
+        for item in candidates
+        if item.envelope_bounds is not None and item.coordinate_space is not None
+    }
+    unresolved = {item.candidate_id for item in candidates} - set(bounded)
+    if not bounded:
+        return PageLayoutTraversal(
+            disposition="unresolved",
+            unresolved_region_candidate_ids=tuple(sorted(unresolved)),
+        )
+
+    element_by_id = {
+        item.observation_id: item for item in spatial_map.observations
+    }
+    entries: list[PageLayoutTraversalEntry] = []
+
+    if not columns:
+        ordered = sorted(
+            bounded.values(),
+            key=lambda item: (
+                item.envelope_bounds[1] if item.envelope_bounds else 0.0,
+                (
+                    -(item.envelope_bounds[0] if item.envelope_bounds else 0.0)
+                    if _page_direction_x(spatial_map) < 0
+                    else (item.envelope_bounds[0] if item.envelope_bounds else 0.0)
+                ),
+                element_by_id.get(item.anchor_observation_id).source_order
+                if element_by_id.get(item.anchor_observation_id) is not None else (),
+                item.candidate_id,
+            ),
+        )
+        for item in ordered:
+            assert item.envelope_bounds is not None
+            entries.append(PageLayoutTraversalEntry(
+                sequence_index=len(entries),
+                region_candidate_id=item.candidate_id,
+                ordering_basis="page_spatial_fallback",
+                bounds=item.envelope_bounds,
+            ))
+        return PageLayoutTraversal(
+            disposition="partial",
+            entries=tuple(entries),
+            unresolved_region_candidate_ids=tuple(sorted(unresolved)),
+        )
+
+    ordered_columns = tuple(sorted(columns, key=lambda item: item.traversal_index))
+    column_by_region = {
+        region_id: column
+        for column in ordered_columns
+        for region_id in column.region_candidate_ids
+    }
+    assigned: dict[str, list[PageLayoutRegionCandidate]] = {
+        column.column_candidate_id: [] for column in ordered_columns
+    }
+    spanning: list[PageLayoutRegionCandidate] = []
+    min_column_x = min(item.bounds[0] for item in ordered_columns)
+    max_column_x = max(item.bounds[2] for item in ordered_columns)
+
+    for candidate in bounded.values():
+        if candidate.candidate_id in column_by_region:
+            column = column_by_region[candidate.candidate_id]
+            assigned[column.column_candidate_id].append(candidate)
+            continue
+        assert candidate.envelope_bounds is not None
+        x0, _y0, x1, _y1 = candidate.envelope_bounds
+        center_x = (x0 + x1) / 2
+        containing_columns = [
+            column for column in ordered_columns
+            if column.bounds[0] <= center_x <= column.bounds[2]
+        ]
+        if len(containing_columns) == 1:
+            assigned[containing_columns[0].column_candidate_id].append(candidate)
+        elif len(ordered_columns) > 1 and x0 <= min_column_x and x1 >= max_column_x:
+            spanning.append(candidate)
+        else:
+            unresolved.add(candidate.candidate_id)
+
+    spanning.sort(key=lambda item: (
+        item.envelope_bounds[1] if item.envelope_bounds else 0.0,
+        item.candidate_id,
+    ))
+    cursor_y = float("-inf")
+    for span in spanning:
+        assert span.envelope_bounds is not None
+        span_y0, span_y1 = span.envelope_bounds[1], span.envelope_bounds[3]
+        for column in ordered_columns:
+            column_items = assigned[column.column_candidate_id]
+            before = [
+                item for item in column_items
+                if item.envelope_bounds is not None
+                and item.envelope_bounds[1] >= cursor_y
+                and item.envelope_bounds[3] <= span_y0
+            ]
+            overlapping = [
+                item for item in column_items
+                if item not in before
+                and item.envelope_bounds is not None
+                and item.envelope_bounds[1] < span_y1
+                and item.envelope_bounds[3] > span_y0
+            ]
+            unresolved.update(item.candidate_id for item in overlapping)
+            before.sort(key=lambda item: (
+                item.envelope_bounds[1] if item.envelope_bounds else 0.0,
+                item.envelope_bounds[0] if item.envelope_bounds else 0.0,
+                item.candidate_id,
+            ))
+            for item in before:
+                assert item.envelope_bounds is not None
+                entries.append(PageLayoutTraversalEntry(
+                    sequence_index=len(entries),
+                    region_candidate_id=item.candidate_id,
+                    column_candidate_id=column.column_candidate_id,
+                    ordering_basis="column_flow",
+                    bounds=item.envelope_bounds,
+                ))
+                column_items.remove(item)
+        entries.append(PageLayoutTraversalEntry(
+            sequence_index=len(entries),
+            region_candidate_id=span.candidate_id,
+            ordering_basis="spanning_band",
+            bounds=span.envelope_bounds,
+        ))
+        cursor_y = max(cursor_y, span_y1)
+
+    for column in ordered_columns:
+        remaining = assigned[column.column_candidate_id]
+        remaining.sort(key=lambda item: (
+            item.envelope_bounds[1] if item.envelope_bounds else 0.0,
+            item.envelope_bounds[0] if item.envelope_bounds else 0.0,
+            item.candidate_id,
+        ))
+        for item in remaining:
+            assert item.envelope_bounds is not None
+            if item.envelope_bounds[1] < cursor_y:
+                unresolved.add(item.candidate_id)
+                continue
+            entries.append(PageLayoutTraversalEntry(
+                sequence_index=len(entries),
+                region_candidate_id=item.candidate_id,
+                column_candidate_id=column.column_candidate_id,
+                ordering_basis="column_flow",
+                bounds=item.envelope_bounds,
+            ))
+
+    if unresolved:
+        disposition: Literal["ordered", "partial", "unresolved"] = (
+            "partial" if entries else "unresolved"
+        )
+    else:
+        disposition = "ordered"
+    return PageLayoutTraversal(
+        disposition=disposition,
+        entries=tuple(entries),
+        unresolved_region_candidate_ids=tuple(sorted(unresolved)),
+    )
 
 
 def _spatial_relationships(
@@ -576,16 +1034,24 @@ def build_page_layout_map(
     max_spatial_relationships: int = 100_000,
     max_spatial_comparisons: int = 1_000_000,
 ) -> PageLayoutMap:
-    """Build source-hierarchy region candidates from the existing page evidence.
+    """Build a page-coordinate spatial model and region traversal from P1/P2.
 
-    No PDF is opened, no extraction is repeated, and no region/column membership
-    or reading order is inferred. Candidate envelopes are descriptive only.
+    The page map is derived only from already captured observations. It retains
+    source identities, source-hierarchy regions, measured spatial relationships,
+    conservative column candidates and an explicit page-level traversal.
     """
     candidates = (
         _region_candidates(spatial_map)
         if spatial_map.page_status == "captured"
         else ()
     )
+    spatial_elements = _spatial_elements(spatial_map)
+    columns = (
+        _column_candidates(spatial_map, candidates)
+        if spatial_map.page_status == "captured"
+        else ()
+    )
+    traversal = _page_traversal(spatial_map, candidates, columns)
     relationships = _spatial_relationships(
         candidates,
         max_relationships=max_spatial_relationships,
@@ -606,10 +1072,11 @@ def build_page_layout_map(
         )
         for item in spatial_map.observations
     )
-    disposition: Literal["insufficient_evidence", "observation_unavailable"] = (
-        "insufficient_evidence"
-        if spatial_map.page_status == "captured"
-        else "observation_unavailable"
+    disposition: Literal["constructed", "partial", "observation_unavailable"] = (
+        "observation_unavailable"
+        if spatial_map.page_status != "captured"
+        else "constructed" if traversal.disposition == "ordered"
+        else "partial"
     )
     identity = _digest({
         "archive_id": spatial_map.archive_id,
@@ -623,7 +1090,12 @@ def build_page_layout_map(
             spatial_map.page_frame.model_dump(mode="json")
             if spatial_map.page_frame is not None else None
         ),
+        "spatial_elements": [
+            item.model_dump(mode="json") for item in spatial_elements
+        ],
         "region_candidates": [item.model_dump(mode="json") for item in candidates],
+        "column_candidates": [item.model_dump(mode="json") for item in columns],
+        "traversal": traversal.model_dump(mode="json"),
         "spatial_relationships": [
             item.model_dump(mode="json") for item in relationships
         ],
@@ -641,7 +1113,10 @@ def build_page_layout_map(
         page_number=spatial_map.page_number,
         page_geometry=spatial_map.page_geometry,
         page_frame=spatial_map.page_frame,
+        spatial_elements=spatial_elements,
         region_candidates=candidates,
+        column_candidates=columns,
+        traversal=traversal,
         spatial_relationships=relationships,
         observation_accounting=accounting,
         disposition=disposition,
