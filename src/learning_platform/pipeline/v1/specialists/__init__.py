@@ -80,6 +80,7 @@ from learning_platform.pipeline.v1.specialists.tables import (
     TableVerticalSliceInput,
     TableVerticalSliceResult,
     build_table_claims,
+    build_table_page_layout_references,
     register_table_reconstruction_specialist,
     run_table_vertical_slice,
 )
@@ -140,6 +141,7 @@ __all__ += [
     "TableCompositionInput",
     "TableCompositionResult",
     "build_table_claims",
+    "build_table_page_layout_references",
     "TableCellSlot",
     "TableContentAssignment",
     "TableLogicalGroup",
