@@ -356,10 +356,14 @@ def build_page_spatial_map(
                 (item for item in edge.evidence if item.startswith("layout-relation-index:")),
                 None,
             )
+            source = edge.source_node_id.rsplit(":g", 1)
             target = edge.target_node_id.rsplit(":g", 1)
-            if relation_key is not None and len(target) == 2:
+            if relation_key is not None:
                 try:
-                    structural_targets[relation_key].add(int(target[1]))
+                    if len(source) == 2:
+                        structural_targets[relation_key].add(int(source[1]))
+                    if len(target) == 2:
+                        structural_targets[relation_key].add(int(target[1]))
                 except ValueError:
                     pass
     for indices in structural_targets.values():

@@ -52,7 +52,11 @@ class GeometricRelationCandidate(PrototypeModel):
 
 
 class LayoutRelation(PrototypeModel):
-    """A proposed operand-ownership edge grounded in two-dimensional layout."""
+    """A proposed operand-ownership edge grounded in two-dimensional layout.
+
+    Confidence is a heuristic ranking weight in this prototype, not a calibrated
+    probability that the proposed ownership relation is correct.
+    """
 
     relation: Literal["fraction", "superscript", "subscript", "radical"]
     anchor_glyph_indices: tuple[int, ...]
