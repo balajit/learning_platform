@@ -43,6 +43,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
     require_global_resolution_scope,
 )
 from learning_platform.pipeline.v1.specialists.page_layout import (
+    PageLayoutCanonicalRegionReference,
     PageLayoutComponentBounds,
     PageLayoutMap,
     PageLayoutObservationAccounting,
@@ -175,6 +176,7 @@ __all__ += [
 ]
 
 __all__ += [
+    "PageLayoutCanonicalRegionReference",
     "PageLayoutComponentBounds",
     "PageLayoutMap",
     "PageLayoutObservationAccounting",
