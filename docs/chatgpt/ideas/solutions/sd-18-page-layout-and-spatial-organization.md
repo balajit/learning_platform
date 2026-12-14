@@ -499,7 +499,7 @@ A canonical container expresses document structure; an SD-18 region expresses a 
 
 ### 13.1 Implemented first table integration increment
 
-- PageLayoutCanonicalRegionReference is an owner-neutral SD-18 overlay contract. It retains region family, page, upstream candidate/component IDs, optional existing canonical element ID, explicit active/alternative disposition, bounds, coordinate space and local rotation.
+- PageLayoutCanonicalRegionReference is an owner-neutral SD-18 overlay contract. It retains region family, page, upstream candidate/component IDs, the exact P2 facet-collection identity plus nested attempt ID/table index, optional existing canonical element ID, explicit active/alternative disposition, bounds, coordinate space and local rotation.
 - tables/page_layout_adapter.py adapts TablePageResult plus the composed CanonicalDocument B into those neutral references. The adapter validates that each selected candidate resolves to exactly one canonical TABLE element and, when geometry is available, that component identity, bounds, coordinate space and rotation agree with the canonical table payload.
 - Selected candidates are marked active and linked to the existing canonical TABLE element ID. Unselected candidates are retained as alternative_not_selected and cannot claim a canonical element ID.
 - build_page_layout_map() accepts neutral canonical-region references. It validates page scope, includes them in deterministic page-map identity and preserves them as overlays. The page-layout module no longer imports table-specialist contracts.
