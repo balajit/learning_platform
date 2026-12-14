@@ -837,7 +837,7 @@ The page map is a continuous page-coordinate model, not a fixed row/column tilin
 
 Stage 4_M consumes the page map as geometric context and provenance:
 - use its page frame and coordinate-space labels when comparing observations;
-- retain page-layout region references on notation relationship candidates where available;
+- retain page-layout region references, available traversal indexes and column IDs on notation relationship candidates;
 - use the SD-18 region traversal as page-level structural context, while preserving provider-native sequence and text-local ordering as distinct evidence;
 - do not require every notation observation to belong to a region or column before generating candidates;
 - retain partial or unresolved page traversal as context; it is not a global notation-resolution blocker when page identity and the existing canonical owner boundary have been mechanically validated;
