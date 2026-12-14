@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gzip
 import json
 import os
 from pathlib import Path
@@ -26,6 +27,7 @@ from scripts.generate_notation_test_pdfs import generate_suite
 _FIXTURE_ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "notation_pdf_generator"
 _SUITE_PATH = _FIXTURE_ROOT / "controlled_suite.json"
 _ORACLE_PATH = _FIXTURE_ROOT / "expected_results.json"
+_EXPECTED_SOURCE_EVIDENCE_PATH = _FIXTURE_ROOT / "expected_source_evidence.json.gz"
 _REAL_PDF_PATH = Path(__file__).resolve().parents[1] / "unit" / "fixtures" / "pdfs" / "AP_Physics_1_Review2.pdf"
 
 
@@ -231,6 +233,51 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
             "capture_smoke_only", "recognized", "recognized_with_profile",
             "ambiguous", "non_notation", "insufficient_evidence",
         }
+
+    expected_source_evidence = json.loads(
+        gzip.decompress(_EXPECTED_SOURCE_EVIDENCE_PATH.read_bytes())
+    )
+    assert expected_source_evidence["baseline_version"] == "1.0"
+    assert expected_source_evidence["suite_id"] == generated.suite_id
+    expected_source_cases = expected_source_evidence["cases"]
+    actual_source_cases: dict[str, list[dict[str, Any]]] = {}
+    parent_observations: dict[tuple[str, ...], list[dict[str, Any]]] = {}
+    for item in evidence_ledger:
+        assert item["source_address_id"] == item["p2_identity_key"][1]
+        assert item["evidence_location"]["role"] == "identity"
+        assert item["evidence_location"]["section"] == "mapper_input"
+        actual_source_cases.setdefault(item["case_id"], []).append({
+            "page_number": item["page_number"],
+            "kind": item["kind"],
+            "observation_id": item["observation_id"],
+            "p2_identity_key": item["p2_identity_key"],
+            "evidence_location_path": item["evidence_location"]["path"],
+            "nested_path": item["nested_path"],
+        })
+        parent_observations.setdefault(
+            tuple(item["p2_identity_key"]), []
+        ).append(item)
+    assert set(actual_source_cases) == set(expected_source_cases)
+    for case_id, actual_items in actual_source_cases.items():
+        expected_case = expected_source_cases[case_id]
+        assert {item["archive_id"] for item in evidence_ledger if item["case_id"] == case_id} == {
+            expected_case["archive_id"]
+        }
+        assert {item["source_index_sha256"] for item in evidence_ledger if item["case_id"] == case_id} == {
+            expected_case["source_index_sha256"]
+        }
+        actual_items.sort(
+            key=lambda item: (
+                item["page_number"], item["kind"], item["observation_id"]
+            )
+        )
+        assert actual_items == expected_case["evidence"], (
+            f"{case_id} P2 identities/evidence locations/nested locators drifted"
+        )
+    for observations in parent_observations.values():
+        if len(observations) > 1:
+            nested_paths = [tuple(item["nested_path"]) for item in observations]
+            assert len(nested_paths) == len(set(nested_paths))
 
     ledger_path = Path(os.environ.get(
         "LP_NOTATION_EVIDENCE_LEDGER_PATH",
