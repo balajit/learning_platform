@@ -108,14 +108,12 @@ class NotationScopeQualification(BaseModel):
                 "established column membership requires evidence references, "
                 "and unestablished membership cannot claim them"
             )
-        expected_reasons: tuple[ScopeBlockingReason, ...] = tuple(
-            reason
-            for status, reason in (
-                (self.region_boundary_status, "page_region_membership_not_established"),
-                (self.column_boundary_status, "page_column_membership_not_established"),
-            )
-            if status != "established"
-        )
+        expected_reasons_list: list[ScopeBlockingReason] = []
+        if self.region_boundary_status != "established":
+            expected_reasons_list.append("page_region_membership_not_established")
+        if self.column_boundary_status != "established":
+            expected_reasons_list.append("page_column_membership_not_established")
+        expected_reasons = tuple(expected_reasons_list)
         if self.blocking_reasons != expected_reasons:
             raise ValueError("scope blocking reasons must exactly reflect missing boundaries")
         if self.global_resolution_eligible != (not expected_reasons):

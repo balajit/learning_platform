@@ -13,8 +13,8 @@ from learning_platform.models.v1.document import (
     DocumentMetadata,
     ElementType,
     ExtractionBinding,
-    PageRecord,
     OrderSequence,
+    PageRecord,
     ReadingOrder,
     TextSegmentPayload,
 )
