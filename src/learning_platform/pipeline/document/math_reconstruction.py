@@ -443,88 +443,42 @@ def _box(token: MathToken) -> tuple[float, float, float, float]:
         return (0.0, 0.0, 0.0, 0.0)
 
 
-def _text_matches(node_text: str, token_text: str, kind: str) -> bool:
-    node_text = (node_text or "").strip()
-    token_text = (token_text or "").strip()
-    if node_text == token_text:
-        return True
-    if kind == "vec" and token_text.endswith("\u20d7"):
-        return node_text == token_text[:-1]
-    if kind == "bar" and token_text.endswith("\u0304"):
-        return node_text == token_text[:-1]
-    if kind == "sqrt" and token_text.startswith("√"):
-        return node_text == token_text[1:].strip()
-    return False
-
-
 def _annotate_tree(node: MathNode, tokens: tuple[MathToken, ...]) -> tuple[int, ...]:
-    """Attach deterministic token ownership and source facts to a parsed tree."""
-    cursor = [0]
-    used: set[int] = set()
+    """Attach source facts from parser-assigned token indexes only.
 
-    def find(text: str, kind: str) -> tuple[int, ...]:
-        candidates = list(range(cursor[0], len(tokens))) + list(range(0, cursor[0]))
-        for index in candidates:
-            if index in used:
-                continue
-            if _text_matches(text, tokens[index].text, kind):
-                used.add(index)
-                cursor[0] = max(cursor[0], index + 1)
-                return (index,)
-        return ()
-
+    The parser owns token consumption. This pass propagates immutable source
+    references and geometry up the AST; it never guesses ownership by matching
+    rendered text back to the input stream.
+    """
     def visit(current: MathNode) -> tuple[int, ...]:
-        indexes: list[int] = []
-        if current.kind in {"rel", "term"} and current.text:
-            indexes.extend(find(current.text, current.kind))
-        if current.kind == "atom":
-            indexes.extend(find(current.text, current.kind))
-        if current.kind == "matrix":
-            for index, token in enumerate(tokens):
-                if index in used or (token.text or "").strip() not in "[],;":
-                    continue
-                used.add(index)
-                indexes.append(index)
-        if current.kind in {"cases", "system"}:
-            for index, token in enumerate(tokens):
-                if index in used or (token.text or "").strip() not in "{}:;":
-                    continue
-                used.add(index)
-                indexes.append(index)
-        if current.kind in {"system", "multiline"}:
-            for operator in current.alignment_operators:
-                indexes.extend(find(operator, "rel"))
-        operator_glyph = {
-            "integral": "∫",
-            "sum": "∑",
-            "prod": "∏",
-            "limit": "lim",
-        }.get(current.kind)
-        if operator_glyph:
-            indexes.extend(find(operator_glyph, current.kind))
-        nested_children = list(current.kids)
-        nested_children.extend(child for row in current.matrix_rows for child in row)
-        nested_children.extend(child for pair in current.pairs for child in pair)
-        for child in (current.body, current.lower, current.upper):
-            if child is not None:
-                nested_children.append(child)
-        for child in nested_children:
-            indexes.extend(visit(child))
-        if current.kind in {"vec", "bar", "sqrt"} and not indexes:
-            indexes.extend(find(current.text, current.kind))
-        indexes = sorted(set(indexes))
-        current.token_indexes = tuple(indexes)
-        refs = []
+        children = list(current.kids)
+        children.extend(child for row in current.matrix_rows for child in row)
+        children.extend(child for pair in current.pairs for child in pair)
+        children.extend(
+            child for child in (current.body, current.lower, current.upper)
+            if child is not None
+        )
+        indexes = {
+            int(index)
+            for index in current.token_indexes
+            if isinstance(index, int) and 0 <= index < len(tokens)
+        }
+        for child in children:
+            indexes.update(visit(child))
+        ordered = tuple(sorted(indexes))
+        current.token_indexes = ordered
+        references = []
         boxes = []
-        for index in indexes:
+        for index in ordered:
             token = tokens[index]
-            refs.extend(token.source_references)
-            boxes.append(_box(token))
-        for child in nested_children:
-            refs.extend(child.source_references)
-            if child.bbox is not None:
-                boxes.append(tuple(child.bbox))
-        current.source_references = _ordered_unique(refs)
+            references.extend(token.source_references)
+            try:
+                box = tuple(float(value) for value in token.bbox)
+            except (TypeError, ValueError):
+                continue
+            if len(box) == 4 and box[2] >= box[0] and box[3] >= box[1]:
+                boxes.append(box)
+        current.source_references = _ordered_unique(references)
         if boxes:
             current.bbox = (
                 min(box[0] for box in boxes),
@@ -532,11 +486,10 @@ def _annotate_tree(node: MathNode, tokens: tuple[MathToken, ...]) -> tuple[int, 
                 max(box[2] for box in boxes),
                 max(box[3] for box in boxes),
             )
-        current.inference = "observed" if indexes else "inferred"
-        return tuple(indexes)
+        current.inference = "observed" if ordered else "inferred"
+        return ordered
 
     return visit(node)
-
 
 def _deduplicated_indexes(tokens: tuple[MathToken, ...]) -> tuple[int, ...]:
     seen: set[tuple[object, ...]] = set()
@@ -678,6 +631,8 @@ def reconstruct_equation(
     the narrow statuses supported by the existing parser result.
     """
     token_tuple = tuple(tokens)
+    for index, token in enumerate(token_tuple):
+        token.source_index = index
     duplicate_indexes = set(_deduplicated_indexes(token_tuple))
     requested_status = status.value if isinstance(status, MathReconstructionStatus) else status
     if requested_status is None:

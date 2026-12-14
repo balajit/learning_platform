@@ -924,14 +924,21 @@ def test_structural_children_retain_token_ownership_and_provenance():
             text=text,
             bbox=(index * 10.0, 0.0, index * 10.0 + 5.0, 10.0),
             source_references=(f"span/{index}",),
+            source_index=index,
         )
         for index, text in enumerate(("a", "b", "c", "d"))
     )
     matrix = MathNode(
         kind="matrix",
         matrix_rows=(
-            (MathNode(kind="atom", text="a"), MathNode(kind="atom", text="b")),
-            (MathNode(kind="atom", text="c"), MathNode(kind="atom", text="d")),
+            (
+                MathNode(kind="atom", text="a", token_indexes=(0,)),
+                MathNode(kind="atom", text="b", token_indexes=(1,)),
+            ),
+            (
+                MathNode(kind="atom", text="c", token_indexes=(2,)),
+                MathNode(kind="atom", text="d", token_indexes=(3,)),
+            ),
         ),
     )
 
@@ -1026,3 +1033,40 @@ def test_math_depth_limit_preserves_explicit_unresolved_outcome():
     assert result.status == MathReconstructionStatus.PRESERVED_UNRESOLVED.value
     assert result.node is None
     assert "math_depth_limit_exceeded" in result.diagnostics
+
+def test_parser_native_ownership_does_not_guess_duplicate_text_by_order():
+    tokens = [
+        MathToken(text="x", bbox=(0, 0, 5, 8), source_references=("span/first",)),
+        MathToken(text="+", bbox=(6, 0, 10, 8), source_references=("span/plus",)),
+        MathToken(text="x", bbox=(11, 0, 16, 8), source_references=("span/second",)),
+    ]
+
+    result = reconstruct_equation(tokens)
+
+    assert result.node is not None
+    assert result.node.token_indexes == (0, 1, 2)
+    term_nodes = result.node.kids
+    assert [term.token_indexes for term in term_nodes] == [(0,), (1, 2)]
+    assert result.token_dispositions == (
+        {"token_index": 0, "disposition": "represented", "reason": "parser_node_ownership"},
+        {"token_index": 1, "disposition": "represented", "reason": "parser_node_ownership"},
+        {"token_index": 2, "disposition": "represented", "reason": "parser_node_ownership"},
+    )
+    assert result.node.source_references == ("span/first", "span/plus", "span/second")
+
+
+def test_parser_native_ownership_marks_unconsumed_tokens_unresolved():
+    from learning_platform.pipeline.document.math_reconstruction import _annotate_tree
+
+    tokens = (
+        MathToken(text="x", bbox=(0, 0, 5, 8), source_references=("span/x",)),
+        MathToken(text="?", bbox=(6, 0, 10, 8), source_references=("span/question",)),
+    )
+    tokens[0].source_index = 0
+    tokens[1].source_index = 1
+    node = MathNode(kind="atom", text="x", token_indexes=(0,))
+
+    _annotate_tree(node, tokens)
+
+    assert node.token_indexes == (0,)
+    assert node.source_references == ("span/x",)
