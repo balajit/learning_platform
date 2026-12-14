@@ -1,6 +1,6 @@
 # 24 — Pipeline V1 P4 Stage 4_M: Mathematical and Scientific Notation Design
 
-**Status:** V1 design and M.0 contract recorded; M.0 remains open; Stage 4_M implementation is not yet authorized or certified  
+**Status:** M.0 contract decisions recorded; M0_1–M0_5 qualification workstream in progress; Stage 4_M implementation and certification remain gated  
 **Decision date:** 2026-12-14  
 **Repository baseline:** `feat/dev_canonical_model_impl_p4`  
 **Scope:** P4 Stage 4_M mathematical/scientific notation capability, including standalone expressions, paragraph interleaving, list-item/worked-step content and table-cell content  
@@ -1570,3 +1570,22 @@ Before M.0 is closed, the following contract points must be reviewed against thi
 - [ ] Set numeric acceptance thresholds only after controlled test results and product requirements are available.
 
 The JSON-driven generator is a planned test-data capability, not an existing implementation. No PDF generator, new test fixture, schema, renderer integration or pipeline code is created by this documentation amendment. No tests or notation-family certification are claimed. M.0 remains open until the outstanding contract and qualification decisions are reviewed and accepted.
+
+
+---
+
+## 21. M.0 contract decision and qualification status — 2026-12-14
+
+The contract decisions summarized in Part 25 supersede the earlier open checklist where they record an explicit accepted or deferred policy. In particular, the JSON-driven generator is now implemented on this branch; earlier statements that it is merely planned are stale.
+
+**Important boundary:** the contract-decision sub-scope is recorded, but that does not close the five-item M.0 qualification workstream. M.0 remains open until M0_1–M0_5 have passing execution evidence and the generated P1/P2 source-evidence ledger has been reviewed. See [Part 26 — M.0 qualification progress](26-pipeline-v1-p4-stage-4m-m0-qualification-progress.md).
+
+The branch currently contains:
+- a 16-case JSON-driven PDF suite and separate expected-results oracle;
+- an integration harness that drives every generated case through normal admission, P1 capture, archive reload, P2 indexing, mapper projection and spatial-map construction;
+- dynamic resolution of expected evidence selectors to actual P2 identities, archive locations and nested locators (never guessed from generator element IDs);
+- an Actions workflow that runs generator, integration, slow real-PDF and notation evidence/relationship tests, and publishes generated-PDF/schema and source-evidence-ledger artifacts;
+- a source-level and controlled-runtime comparison of V1 deterministic candidates, SymPy Lark, the custom LaTeX structure parser and the research geometry reconstructor; and
+- four-owner canonical composition tests, including actual P2 SourceAddress lineage and source-inventory consumption.
+
+No current test result is implied by the presence of these files. The current branch-head Actions run and the actual evidence-ledger artifact are the execution authorities. Do not declare a notation family recognized, an owner context certified or Stage 4_M complete from the capture-only assertions.

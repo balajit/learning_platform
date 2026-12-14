@@ -1,0 +1,74 @@
+# 26 — Pipeline V1 P4 Stage 4_M.0 Qualification Progress
+
+**Branch:** `feat/dev_canonical_model_impl_p4`  
+**Date:** 2026-12-14  
+**Status:** In progress — do not mark M.0 complete until current-head tests and evidence-ledger review pass.
+
+## Executive disposition
+
+The M.0 contract decisions are recorded in Part 25. The five-item qualification workstream is separate. Expected notation outcomes are future Stage 4_M oracles; current P1/P2 tests do not claim mathematical recognition.
+
+## M.0 work items
+
+| Work item | Artifacts now on branch | Current status | Exit evidence still required |
+|---|---|---|---|
+| **M0_1 — Validate test infrastructure** | `.github/workflows/ci.yml` runs generator unit tests, JSON generation CLI/schema output, generated-corpus P1/P2 integration, slow real-PDF smoke and notation evidence/relationship tests | Workflow established. Run #716 failed on a stale suite-ID assertion, fixed in commit `207f31b`. Run #719 had generator unit tests and CLI/schema steps pass; integration was in progress at last inspection. Runs #720–#723 cover later evidence-ledger and composition changes and must be checked against the current branch head. | Current-head Actions run succeeds end-to-end, including slow real-PDF and composition tests. |
+| **M0_2 — Build adversarial notation corpus** | `controlled_suite.json` has 16 generated cases; `expected_results.json` is separate | Authored. Cases cover fraction/competing bars/underline, script/footnote, paragraph/list/table owners, precedence, radical, quantity/unit, chemistry, matrix ambiguity and centered-text/display-equation controls. | Generator and integration tests pass for every case; inspect missing glyph/span or generation outcomes and revise fixture/oracle before acceptance. |
+| **M0_3 — Establish evidence qualification** | `test_notation_pdf_generator_e2e.py` resolves evidence selectors against actual P2-backed spatial observations and writes `source_evidence_ledger.json`; workflow uploads the ledger | Harness authored. It never guesses P1/P2 IDs from generator element IDs. Ledger records actual observation IDs, P2 identity keys, evidence locations, nested paths, source-address IDs, text, bounds and coordinate spaces. | Download/review the current-run ledger; verify each oracle selector resolves to the intended actual observation and inspect its archive location/nested path. Only then promote fixed P2 references into a golden oracle. |
+| **M0_4 — Evaluate recognition alternatives** | `notation-recognition-alternatives-evaluation-20261214.md`; `tests/unit/test_notation_recognition_alternatives.py` | Source-code comparison completed. SymPy 1.14.0/Lark 1.3.1 was exercised locally: supported algebraic examples parse; matrix and `\\ce` chemistry markup fail; `x/y/z` becomes `x/(y*z)`, so backend defaults do not define project semantics. No production parser selected. | Run the repository comparison test and record its result. This is a bounded alternatives assessment, not a parser accuracy benchmark. |
+| **M0_5 — Canonical composition qualification** | `test_notation_composition_contract.py` tests standalone, paragraph, list-item and table-cell contexts, including actual P2 SourceAddress lineage | Tests authored for one complete Equation, exact owner chain, source-address uniqueness, one-time inventory consumption and serialization/reload. A parametrized integration-style test uses an actual captured P2 SourceAddress in each owner context. | Current-head test execution must pass. The current qualification uses complete captured source spans; partial-span splitting/replacement is not implemented or claimed. |
+
+## Corpus and oracle boundary
+
+The generator reads only `controlled_suite.json`. The separate oracle is loaded only after normal admission, P1 capture, archive reload, P2 indexing and baseline mapping. It records family, owner context, expected outcome, pair identity and source-evidence selectors.
+
+The original two-page mixed-layout case remains a capture smoke test. The 15 adversarial cases are:
+- fraction positive, competing bars and underline negative control;
+- raised script and raised prose-footnote ambiguity;
+- inline paragraph, worked list-item and table-cell expressions;
+- arithmetic precedence;
+- vector radical and radicand;
+- quantity/unit;
+- chemical reaction text;
+- bracketed matrix ambiguity; and
+- centered ordinary prose versus centered display equation.
+
+Expected notation outcomes are not asserted by the current mapper. They become recognition oracles only when Stage 4_M recognition/composition exists.
+
+## P1/P2 evidence ledger
+
+For each independent selector, the integration test matches by observation kind and captured text/component attributes, then verifies that the actual P2 identity key exists in the freshly built source index. It records the exact `evidence_location` and `nested_path`; no P2 identity is inferred from a generator element ID.
+
+The workflow publishes:
+- `notation-m0-generated-pdfs`: generated PDFs, generation manifest and JSON Schema;
+- `notation-m0-source-evidence-ledger`: actual P1/P2 observation references resolved by the integration run.
+
+Review this ledger before promoting any actual observation ID to a checked-in expected reference.
+
+## Recognition-alternatives conclusion
+
+Keep the V1 deterministic candidate/constraint baseline as the production direction, but describe it as a narrow evidence-backed candidate recognizer, not a complete mathematical parser. SymPy Lark is a differential oracle for its accepted TeX subset only. The custom LaTeX parser is a trusted-source structure oracle. The research geometry reconstructor is useful for candidate exploration, but its heuristic scores are not production claim evidence. Generalized or learned parsing remains deferred pending a held-out corpus and evidence/ambiguity/resource comparison.
+
+## Canonical composition conclusion
+
+The tests validate the canonical model's current owner rules and builder accounting for a complete source span per Equation:
+- standalone Equation is a display root;
+- paragraph/list-item/table-cell equations are inline content under the existing owner chain;
+- each source address appears exactly once in the canonical graph;
+- each inventoried source is marked consumed exactly once;
+- the Equation is complete and has no equation-fragment children; and
+- the document round-trips through Pydantic validation.
+
+This is not qualification of partial text-span splitting, global equation recognition, display-layout inference or production Stage 4_M composition.
+
+## Required final verification
+
+1. Check the latest Actions run for the exact branch head.
+2. Confirm generator unit tests and JSON generation CLI/schema output pass.
+3. Confirm every generated case traverses admission → P1 capture → archive reload → P2 index → mapper → spatial map.
+4. Download and inspect both workflow artifacts; verify every evidence selector resolves to the intended actual observation.
+5. Confirm the slow AP Physics real-PDF capture smoke passes.
+6. Confirm notation evidence/relationship, parser-alternative and four-owner composition tests pass.
+7. Record the exact passing commit SHA and any cases that remain ambiguous, unsupported or unavailable.
+
+**M.0 exit rule:** do not declare M.0 complete until all five work items have passing execution evidence and the generated P1/P2 ledger has been reviewed. If any item fails, fix it and rerun; do not weaken assertions or convert unresolved cases into false positives.
