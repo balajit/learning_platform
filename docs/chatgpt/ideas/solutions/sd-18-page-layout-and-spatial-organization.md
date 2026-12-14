@@ -482,4 +482,35 @@ For figures, the current safe input remains the source-backed image/drawing obse
 2. **Shared input contract:** should table and future figure owners publish through one owner-neutral upstream-region input contract, rather than making page layout import each specialist's contracts? Recommendation: yes, but initially adapt only the existing table output; do not build a speculative figure subsystem.
 3. **Figure identity:** defer semantic figure-region integration until a V1 figure producer exists. Continue preserving P1/P2 image and drawing observations in the map.
 
-No production code is changed by this amendment. The table adapter and the alternative-versus-active traversal behavior remain implementation decisions pending agreement.
+The initial implementation boundary is recorded in Section 13. The table adapter does not decide selection or mutate CanonicalDocument; active versus unselected status is carried as an explicit spatial-overlay disposition.
+
+
+## 13. Canonical hierarchy and first table-overlay implementation — 2026-12-14
+
+The canonical hierarchy reminder is now an explicit SD-18 invariant:
+
+1. Canonical V1 owns structural hierarchy, container identity, parent/child links and ordered children.
+2. Original P1/P2 source observation identities remain unchanged and distinct from specialist candidate/component IDs and canonical element IDs.
+3. SD-18 attaches geometry and spatial relationships to those existing identities; it does not create a competing structural container system.
+4. A canonical element may participate in multiple overlapping/nested spatial relationships without changing its canonical parent.
+5. Geometric containment, intersection, overlap or proximity never establishes canonical parent/child ownership.
+
+A canonical container expresses document structure; an SD-18 region expresses a physical-page spatial feature. Their extents may coincide, but that does not make the relationships interchangeable. For example, a graphic inside a paragraph's bounding envelope does not thereby become a child of that paragraph.
+
+### 13.1 Implemented first table integration increment
+
+- PageLayoutCanonicalRegionReference is an owner-neutral SD-18 overlay contract. It retains region family, page, upstream candidate/component IDs, optional existing canonical element ID, explicit active/alternative disposition, bounds, coordinate space and local rotation.
+- tables/page_layout_adapter.py adapts TablePageResult plus the composed CanonicalDocument B into those neutral references. The adapter validates that each selected candidate resolves to exactly one canonical TABLE element and, when geometry is available, that component identity, bounds, coordinate space and rotation agree with the canonical table payload.
+- Selected candidates are marked active and linked to the existing canonical TABLE element ID. Unselected candidates are retained as alternative_not_selected and cannot claim a canonical element ID.
+- build_page_layout_map() accepts neutral canonical-region references. It validates page scope, includes them in deterministic page-map identity and preserves them as overlays. The page-layout module no longer imports table-specialist contracts.
+- The adapter does not alter CanonicalDocument nodes, parent_id, child_ids, table-cell ownership or source addresses. It does not infer a parent/child relationship from the overlay geometry.
+- PAGE_LAYOUT_RULE_VERSION is now 3.2 because the page-map output contract and deterministic identity have changed.
+
+This increment deliberately does not yet make table overlays participate in page traversal or pairwise spatial-relationship generation. It establishes identity-safe integration first. The next increment should extend generic spatial relationship/traversal contracts to reference both source-hierarchy candidates and canonical-region overlays without conflating their identities or making geometry an ownership rule.
+
+### 13.2 Deferred scope and validation
+
+- No semantic figure-region adapter is added until a V1 figure producer exposes a typed pre-certification region result.
+- The table adapter is a producer-boundary adapter; SD-18 remains specialist-neutral and receives only the shared overlay contract.
+- A regression test asserts selected canonical table linkage, unselected-alternative preservation and unchanged canonical parent/child links.
+- Tests are authored but have not been executed by ChatGPT. The repository's established workflow has the user run tests and report results.
