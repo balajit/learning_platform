@@ -103,6 +103,14 @@ def _json_safe(value: Any) -> Any:
         return value if math.isfinite(value) else None
     if isinstance(value, bytes):
         return {"sha256": hashlib.sha256(value).hexdigest(), "byte_size": len(value)}
+    # PyMuPDF Point/Quad values are iterable in some releases but not registered
+    # as Sequence in all supported versions. Preserve their coordinates explicitly
+    # so nested drawing primitives remain geometrically usable after JSON archiving.
+    if all(hasattr(value, key) for key in ("x", "y")):
+        return [_json_safe(getattr(value, "x")), _json_safe(getattr(value, "y"))]
+    quad_names = ("ul", "ur", "ll", "lr")
+    if all(hasattr(value, key) for key in quad_names):
+        return [_json_safe(getattr(value, key)) for key in quad_names]
     if isinstance(value, Mapping):
         return {str(key): _json_safe(item) for key, item in value.items()}
     if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
