@@ -1161,7 +1161,7 @@ def _math_result_accounting(
             continue
         by_index.setdefault(index, []).append(item)
 
-    if result.get("accounting", {}).get("partition_valid") is not True:
+    if (result.get("accounting") or {}).get("partition_valid") is not True:
         findings.append(_finding(
             "equation_token_conservation", "failed", page_number,
             f"{equation_id}: token partition is not valid",

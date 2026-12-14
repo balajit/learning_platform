@@ -5,7 +5,13 @@ from __future__ import annotations
 import base64
 from dataclasses import replace
 
-from learning_platform.models.document import DocumentNode, Paragraph
+from learning_platform.models.document import (
+    CanTableCell,
+    DocumentNode,
+    Paragraph,
+    TableBlock,
+    TableRow,
+)
 from learning_platform.pipeline.document.completeness import (
     CertificationStatus,
     CompletenessStatus,
@@ -1587,3 +1593,83 @@ def test_extraction_failure_codes_are_classified() -> None:
     assert classify_error("malformed PDF") == PipelineErrorCode.PARSER_MALFORMED_PDF
     assert PipelineErrorCode.NODE_VALIDATION_FAILED.value == "NODE_VALIDATION_FAILED"
     assert PipelineErrorCode.RESOURCE_LIMIT_EXCEEDED.value == "RESOURCE_LIMIT_EXCEEDED"
+
+
+def test_canonical_table_cell_math_is_included_in_completeness_accounting() -> None:
+    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(_page(),))
+    result = {
+        "status": "reconstructed",
+        "tokens": [{"token_index": 0, "text": "x"}],
+        "token_dispositions": [{
+            "token_index": 0,
+            "disposition": "represented",
+            "reason": "parser_node_ownership",
+        }],
+        "token_ownership": [{
+            "token_index": 0,
+            "owner_node_paths": ["root/children/0"],
+        }],
+        "accounting": {"partition_valid": True},
+    }
+    node = DocumentNode(
+        page=1,
+        content=TableBlock(rows=[TableRow(cells=[
+            CanTableCell(metadata={"math_reconstruction": [result]})
+        ])]),
+    )
+
+    report = verify_completeness(
+        evidence,
+        [PageLayout(page_no=1)],
+        [node],
+        archive=build_extraction_archive(evidence),
+    )
+
+    math_rows = [
+        row for row in report.accounting
+        if row["category"] == "equation_token"
+        and "/table/" in str(row["source_id"])
+    ]
+    assert len(math_rows) == 1
+    assert math_rows[0]["outcome"] == "represented"
+    assert "root/children/0" in result["token_ownership"][0]["owner_node_paths"]
+
+
+def test_canonical_table_math_without_parser_owner_fails_completeness() -> None:
+    evidence = DocumentExtraction(document_id="doc-1", page_count=1, pages=(_page(),))
+    result = {
+        "status": "reconstructed",
+        "tokens": [{"token_index": 0, "text": "x"}],
+        "token_dispositions": [{
+            "token_index": 0,
+            "disposition": "represented",
+            "reason": "parser_node_ownership",
+        }],
+        "token_ownership": [{
+            "token_index": 0,
+            "owner_node_paths": [],
+        }],
+        "accounting": {"partition_valid": True},
+    }
+    node = DocumentNode(
+        page=1,
+        content=TableBlock(rows=[TableRow(cells=[
+            CanTableCell(metadata={"math_reconstruction": [result]})
+        ])]),
+    )
+
+    report = verify_completeness(
+        evidence,
+        [PageLayout(page_no=1)],
+        [node],
+        archive=build_extraction_archive(evidence),
+    )
+
+    assert any(
+        item.get("reason") == "represented_token_does_not_have_exactly_one_parser_node_owner"
+        for item in report.unresolved_elements
+    )
+    assert any(
+        item.get("invariant") == "equation_token_conservation"
+        for item in report.findings
+    )
