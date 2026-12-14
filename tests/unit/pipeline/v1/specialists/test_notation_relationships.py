@@ -14,7 +14,6 @@ from learning_platform.models.v1.document import (
     ElementType,
     EquationPayload,
     ExtractionBinding,
-    GraphicPayload,
     ListItemPayload,
     ListPayload,
     PageRecord,
