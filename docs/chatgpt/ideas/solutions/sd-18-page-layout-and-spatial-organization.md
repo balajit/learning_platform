@@ -404,15 +404,19 @@ The current implementation deliberately stops short of asserting page layout:
   unassigned. Unassigned observations are not discarded.
 - No page columns, semantic region roles, or reading order are inferred.
 - `PageLayoutReview` binds a reviewed region/column assessment to the exact
-  archive, P2 index, page, candidate map, and source-visual review evidence.
-  It must account for every archived observation as region-member, explicitly
-  excluded with a reason, or unresolved with a reason. Non-supported region/
-  column memberships and page-level dispositions retain explicit reasons.
-  Overlapping region membership is allowed; page-column membership is explicit
-  and independent of table-local column indexes.
-- Notation scope qualification requires every candidate endpoint pair to share
-  a supported reviewed region and supported page column. Candidate-only,
-  partial, conflicting, unresolved, and cross-column cases remain ineligible.
+  archive, P2 index, page, candidate map, and source-visual review evidence
+  identifier. It must account for every archived observation as region-member,
+  explicitly excluded with a reason, or unresolved with a reason. Non-supported
+  region/column memberships and page-level dispositions retain explicit
+  reasons. Overlapping region membership is allowed; supported page columns
+  have disjoint observation membership and remain independent of table-local
+  column indexes.
+- The review payload is not a trusted artifact: its visual-evidence identifier
+  is caller supplied and no producer/registry verifies that the original page
+  was reviewed. `qualify_page_layout_scope` therefore fails closed even for a
+  structurally complete review. Global notation resolution remains blocked
+  until a trusted review-artifact producer/registry is implemented and
+  independently qualified.
 
 The current P1 archive preserves the displayed page rectangle, MediaBox,
 CropBox, rotation, and text coordinate-space label. It does not preserve the
