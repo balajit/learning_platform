@@ -616,3 +616,27 @@ The four legacy equation/render/table full-suite failures tracked during P3 rema
 ## 13. Review boundary
 
 This plan is based on repository source, Part 20, Parts 15–19, the solution documents in `docs/chatgpt/ideas/solutions`, and the committed PyMuPDF exploration artifacts at the planning baseline. The owner-approved sequence is being implemented one specialization at a time. Behavioral tests are authored with each slice; execution/qualification remains with the designated test executor. The capture-contract changes identified above remain dependencies requiring separate owner authorization.
+
+
+## 14. Producer-order clarification for table ownership and SD-18 — 2026-12-14
+
+The specialization list and Stage 4_M/Stage 4_T certification sequence above do not mean that every table producer operation can wait until after TextFlow. The current V1 table vertical slice has an earlier ownership/reservation responsibility.
+
+Verified in `tests/unit/pipeline/v1/specialists/test_table_vertical_slice.py`:
+
+- `run_table_vertical_slice()` consumes the sealed P1 archive, P2 source index, baseline A/mapping report and captured page observations.
+- It runs table candidate reconstruction and composes caller-selected table/row/cell owners into B.
+- The integration test then invokes `TextFlowSpecialist` with `table_result.reserved_text_source_ids`, preventing cell-owned text spans from also being emitted as paragraph content.
+
+Therefore, **P4 table topology and selected table/cell composition are an upstream producer pass that runs before Stage 1 TextFlow**. This does not mean Stage 4_T textbook table certification moves ahead of Stage 4_M. Keep the distinction explicit:
+
+- **Early table owner production:** candidate topology and selected canonical cell owners needed for source reservation and downstream owner boundaries.
+- **Later Stage 4_T certification:** mixed-content/table-family qualification, which remains gated on Stage 4_M across standalone, paragraph, list-item and table-cell contexts.
+
+The SD-18 page map should be built after the early table producer has exposed its `TablePageResult` and before Stage 1 TextFlow consumes page-level region traversal. The target dependency order is:
+
+`P1 → P2 → baseline A/B → P4 table topology/composition → SD-18 page map → Stage 1 TextFlow → Stage 2 lists → Stage 3 footnotes → Stage 4_M → Stage 4_T certification`.
+
+This order does not create a cycle: table topology/composition is currently independent of SD-18 and Stage 4_M; SD-18 consumes the table result through a neutral region-input boundary; Stage 4_M consumes the completed page map and established owner contexts; Stage 4_T remains downstream.
+
+The current implementation has not yet wired SD-18 into this sequence. Its builder still accepts only the P1/P2 `PageSpatialMap`, and the `pipeline/v1` package does not yet provide a central orchestrator for the complete sequence. The table-to-SD-18 adapter, the handling of unselected table alternatives in traversal, and the future figure-owner input remain explicit design decisions; see SD-18 Section 12 and Part 24 Section 17.
