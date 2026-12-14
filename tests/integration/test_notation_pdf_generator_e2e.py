@@ -139,7 +139,6 @@ def test_generated_pdf_qualifies_through_normal_v1_capture_and_observation_mappi
             rendered = {item.element_id: item for item in generation_page.elements}
             assert rendered[overflow_element].status == "textbox_overflow"
 
- 
 
 @pytest.mark.integration
 @pytest.mark.e2e
