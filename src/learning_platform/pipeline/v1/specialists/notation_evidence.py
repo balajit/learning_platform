@@ -144,7 +144,7 @@ def _bounds(value: object) -> tuple[float, float, float, float] | None:
     y0 = _finite_number(value[1])
     x1 = _finite_number(value[2])
     y1 = _finite_number(value[3])
-    if None in (x0, y0, x1, y1):
+    if x0 is None or y0 is None or x1 is None or y1 is None:
         return None
     if x1 < x0 or y1 < y0:
         return None
