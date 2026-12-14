@@ -188,6 +188,17 @@ def _fraction_pdf(path: Path) -> None:
     document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
 
 
+def _competing_fraction_pdf(path: Path) -> None:
+    document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = document.new_page(width=240, height=160)
+    page.insert_text((110, 48), "3", fontsize=12)
+    page.insert_text((110, 92), "4", fontsize=12)
+    page.draw_line((104, 62), (122, 62), color=(0, 0, 0), width=0.8)
+    page.draw_line((104, 68), (122, 68), color=(0, 0, 0), width=0.8)
+    document.save(path)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+
 def _ambiguous_fraction_pdf(path: Path) -> None:
     document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
     page = document.new_page(width=240, height=160)
@@ -708,6 +719,15 @@ def test_fraction_resolver_requires_an_explicitly_owned_stroke_and_exact_operand
     ]
     assert len(accepted) == 1
     assert accepted[0].evidence_observation_ids
+    assert accepted[0].candidate_edge_ids
+    candidate_edges = {
+        item.candidate_id: item for item in graph.candidates
+    }
+    assert all(
+        candidate_edges[item].relationship_kind == "cross_line_projection_overlap"
+        and candidate_edges[item].source_observation_id in accepted[0].evidence_observation_ids
+        for item in accepted[0].candidate_edge_ids
+    )
 
 
 def test_script_resolver_uses_same_owner_provider_sequence_across_spans(
@@ -936,11 +956,12 @@ def test_fraction_resolver_abstains_when_multiple_operands_fit_the_stroke(
     assert not any(
         item.structure_kind == "fraction" for item in result.structures
     )
-    assert any(
-        item.structure_kind == "fraction"
-        and item.disposition == "ambiguous"
-        for item in result.decisions
-    )
+    ambiguous = [
+        item for item in result.decisions
+        if item.structure_kind == "fraction" and item.disposition == "ambiguous"
+    ]
+    assert ambiguous
+    assert all(item.candidate_edge_ids for item in ambiguous)
 
 
 def test_fraction_resolver_does_not_claim_unowned_drawing_components(
@@ -980,6 +1001,11 @@ def test_fraction_resolver_does_not_claim_unowned_drawing_components(
     }
     assert bar_ids
     assert bar_ids.issubset(set(graph.unowned_observation_ids))
+    assert not any(
+        item.source_observation_id in bar_ids
+        and item.relationship_kind == "cross_line_projection_overlap"
+        for item in graph.candidates
+    )
 
 
 
@@ -1058,3 +1084,43 @@ def test_explicit_source_address_attribution_supports_canonical_content_owners(
         == expected_owner_type
         for item in drawing_components
     )
+
+
+
+def test_fraction_resolver_abstains_when_multiple_bars_claim_the_same_operands(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "competing-fractions.pdf"
+    _competing_fraction_pdf(source)
+    limits = _limits()
+    admitted = admit_source(
+        source, staging_directory=tmp_path / "admitted", limits=limits
+    )
+    capture_run = capture_pdf_to_archive(
+        admitted,
+        profile=create_pymupdf_capture_profile(limits),
+        archive_directory=tmp_path / "archive",
+    )
+    archive = load_capture_archive(capture_run.archive_path)
+    source_index = build_source_observation_index(archive)
+    spatial_map = build_page_spatial_map(archive, source_index, 1)
+    document = _document_with_owners(
+        archive, one_owner=True, bind_drawings=True
+    )
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+
+    result = resolve_notation_candidates(spatial_map, graph, candidate_set)
+
+    assert not any(
+        item.structure_kind == "fraction" for item in result.structures
+    )
+    competing = [
+        item for item in result.decisions
+        if item.structure_kind == "fraction" and item.disposition == "ambiguous"
+    ]
+    assert len(competing) == 2
+    assert all(item.candidate_edge_ids for item in competing)
