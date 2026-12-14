@@ -18,6 +18,9 @@ from learning_platform.pipeline.v1.specialists.tables.contracts import (
     TableRegionComponent,
     TableTopologyAlternative,
 )
+from learning_platform.pipeline.v1.specialists.tables.page_layout_adapter import (
+    build_table_page_layout_references,
+)
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     EvidenceLocation,
 )
@@ -769,10 +772,10 @@ def test_page_layout_links_selected_table_to_existing_canonical_element() -> Non
         reading_order=ReadingOrder(root_ids=[canonical_table_id]),
     )
 
+    table_references = build_table_page_layout_references(table_result, canonical_document)
     layout_map = build_page_layout_map(
         _spatial_map(),
-        table_page_result=table_result,
-        canonical_document=canonical_document,
+        canonical_region_references=table_references,
     )
 
     references = {item.candidate_id: item for item in layout_map.canonical_region_references}
