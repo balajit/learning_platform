@@ -48,14 +48,8 @@ from learning_platform.pipeline.v1.specialists.page_layout import (
     PageLayoutMap,
     PageLayoutObservationAccounting,
     PageLayoutRegionCandidate,
-    PageLayoutReview,
-    PageLayoutScopeEvidence,
     PageLayoutSpatialRelationship,
-    ReviewedPageColumn,
-    ReviewedPageRegion,
-    apply_page_layout_review,
     build_page_layout_map,
-    qualify_page_layout_scope,
 )
 from learning_platform.pipeline.v1.specialists.registry import (
     SpecialistDescriptor,
@@ -183,12 +177,6 @@ __all__ += [
     "PageLayoutMap",
     "PageLayoutObservationAccounting",
     "PageLayoutRegionCandidate",
-    "PageLayoutReview",
-    "PageLayoutScopeEvidence",
     "PageLayoutSpatialRelationship",
-    "ReviewedPageColumn",
-    "ReviewedPageRegion",
-    "apply_page_layout_review",
     "build_page_layout_map",
-    "qualify_page_layout_scope",
 ]
