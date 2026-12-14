@@ -702,6 +702,12 @@ def verify_completeness(
             accounting.extend(math_rows)
             unresolved.extend(math_unresolved)
             page_findings.extend(math_findings)
+            table_math_rows, table_math_unresolved, table_math_findings = (
+                _canonical_table_math_accounting(page_nodes, layout, page_number)
+            )
+            accounting.extend(table_math_rows)
+            unresolved.extend(table_math_unresolved)
+            page_findings.extend(table_math_findings)
         page_reports.append(
             {
                 "page": page_number,
@@ -1131,6 +1137,92 @@ def _layout_topology_accounting(
     return rows, unresolved, findings
 
 
+def _math_result_accounting(
+    result: dict[str, Any],
+    equation_id: str,
+    page_number: int,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Fail closed unless every parser token has one explicit AST owner or exclusion."""
+    rows: list[dict[str, Any]] = []
+    unresolved: list[dict[str, Any]] = []
+    findings: list[dict[str, Any]] = []
+    tokens = list(result.get("tokens") or ())
+    dispositions = list(result.get("token_dispositions") or ())
+    ownership = {
+        int(item.get("token_index", -1)): tuple(item.get("owner_node_paths") or ())
+        for item in (result.get("token_ownership") or ())
+        if isinstance(item, dict)
+    }
+    by_index: dict[int, list[dict[str, Any]]] = {}
+    for item in dispositions:
+        try:
+            index = int(item.get("token_index"))
+        except (TypeError, ValueError, AttributeError):
+            continue
+        by_index.setdefault(index, []).append(item)
+
+    if result.get("accounting", {}).get("partition_valid") is not True:
+        findings.append(_finding(
+            "equation_token_conservation", "failed", page_number,
+            f"{equation_id}: token partition is not valid",
+        ))
+
+    for token_index in range(len(tokens)):
+        candidates = by_index.get(token_index, [])
+        if len(candidates) != 1:
+            disposition = "unresolved"
+            reason = "missing_or_duplicate_token_disposition"
+        else:
+            item = candidates[0]
+            disposition = str(item.get("disposition", "unresolved"))
+            reason = str(item.get("reason", disposition))
+        owner_paths = ownership.get(token_index, ())
+        if disposition == "represented":
+            if len(owner_paths) != 1:
+                disposition = "unresolved"
+                reason = "represented_token_does_not_have_exactly_one_parser_node_owner"
+        elif disposition == "excluded":
+            if owner_paths:
+                disposition = "unresolved"
+                reason = "excluded_token_has_parser_node_owner"
+        else:
+            disposition = "unresolved"
+
+        state = "represented" if disposition == "represented" else (
+            "excluded" if disposition == "excluded" else "unresolved"
+        )
+        target = f"{equation_id}/token/{token_index}"
+        rows.append(_accounting(
+            "canonical", "equation_token", target, state, reason, target_id=target
+        ))
+        if state == "unresolved":
+            unresolved.append({
+                "page": page_number,
+                "equation": equation_id,
+                "token_index": token_index,
+                "reason": reason,
+            })
+            findings.append(_finding(
+                "equation_token_conservation", "failed", page_number, target
+            ))
+
+    extra_indexes = sorted(index for index in by_index if index < 0 or index >= len(tokens))
+    if extra_indexes:
+        findings.append(_finding(
+            "equation_token_conservation", "failed", page_number,
+            f"{equation_id}: token dispositions reference out-of-range indexes {extra_indexes}",
+        ))
+
+    status = str(result.get("status", "unresolved"))
+    if status not in {"reconstructed", "reconstructed_with_warnings"} or unresolved:
+        rows.append(_accounting(
+            "canonical", "equation", equation_id, "unresolved",
+            f"math reconstruction status: {status}; unresolved tokens: {len(unresolved)}",
+            target_id=equation_id,
+        ))
+    return rows, unresolved, findings
+
+
 def _layout_math_accounting(
     layout: PageLayout,
     page_number: int,
@@ -1143,63 +1235,66 @@ def _layout_math_accounting(
     for block in layout.blocks_in_order():
         for line in getattr(block, "lines", ()) or ():
             result = getattr(line, "math_reconstruction", None)
-            if not isinstance(result, dict):
-                line_index += 1
-                continue
-            equation_id = f"page/{page_number}/equation/{line_index}"
-            for token in result.get("token_dispositions") or ():
-                token_index = token.get("token_index")
-                disposition = str(token.get("disposition", "unresolved"))
-                state = (
-                    "represented"
-                    if disposition == "represented"
-                    else "excluded"
-                    if disposition == "excluded"
-                    else "unresolved"
+            if isinstance(result, dict):
+                equation_id = f"page/{page_number}/equation/{line_index}"
+                result_rows, result_unresolved, result_findings = _math_result_accounting(
+                    result, equation_id, page_number
                 )
-                target = f"{equation_id}/token/{token_index}"
-                rows.append(
-                    _accounting(
-                        "canonical",
-                        "equation_token",
-                        target,
-                        state,
-                        str(token.get("reason", disposition)),
-                        target_id=target,
-                    )
-                )
-                if state == "unresolved":
-                    unresolved.append(
-                        {
-                            "page": page_number,
-                            "equation": equation_id,
-                            "token_index": token_index,
-                            "reason": str(token.get("reason", disposition)),
-                        }
-                    )
-                    findings.append(
-                        _finding(
-                            "equation_token_conservation",
-                            "failed",
-                            page_number,
-                            target,
-                        )
-                    )
-            status = str(result.get("status", "unresolved"))
-            if status not in {"reconstructed", "reconstructed_with_warnings"}:
-                rows.append(
-                    _accounting(
-                        "canonical",
-                        "equation",
-                        equation_id,
-                        "unresolved",
-                        f"math reconstruction status: {status}",
-                        target_id=equation_id,
-                    )
-                )
+                rows.extend(result_rows)
+                unresolved.extend(result_unresolved)
+                findings.extend(result_findings)
             line_index += 1
     return rows, unresolved, findings
 
+
+def _canonical_table_math_accounting(
+    nodes: list[DocumentNode],
+    layout: PageLayout,
+    page_number: int,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Account table-cell math results not already represented by layout lines."""
+    known_results: set[str] = set()
+    for block in layout.blocks_in_order():
+        for line in getattr(block, "lines", ()) or ():
+            result = getattr(line, "math_reconstruction", None)
+            if isinstance(result, dict):
+                known_results.add(json.dumps(result, sort_keys=True, ensure_ascii=False))
+
+    rows: list[dict[str, Any]] = []
+    unresolved: list[dict[str, Any]] = []
+    findings: list[dict[str, Any]] = []
+    for node in nodes:
+        content = node.content
+        if getattr(content, "type", None) != "table":
+            continue
+        for row_index, row in enumerate(getattr(content, "rows", ()) or ()):
+            for column_index, cell in enumerate(getattr(row, "cells", ()) or ()):
+                metadata = getattr(cell, "metadata", {}) or {}
+                payload = metadata.get("math_reconstruction")
+                if isinstance(payload, dict):
+                    results = [payload]
+                elif isinstance(payload, (list, tuple)):
+                    results = list(payload)
+                else:
+                    continue
+                for result_index, result in enumerate(results):
+                    if not isinstance(result, dict):
+                        continue
+                    signature = json.dumps(result, sort_keys=True, ensure_ascii=False)
+                    if signature in known_results:
+                        continue
+                    known_results.add(signature)
+                    equation_id = (
+                        f"page/{page_number}/table/{node.id}/row/{row_index}/"
+                        f"cell/{column_index}/math/{result_index}"
+                    )
+                    result_rows, result_unresolved, result_findings = _math_result_accounting(
+                        result, equation_id, page_number
+                    )
+                    rows.extend(result_rows)
+                    unresolved.extend(result_unresolved)
+                    findings.extend(result_findings)
+    return rows, unresolved, findings
 
 def _resolve_node_references(
     node: DocumentNode,
