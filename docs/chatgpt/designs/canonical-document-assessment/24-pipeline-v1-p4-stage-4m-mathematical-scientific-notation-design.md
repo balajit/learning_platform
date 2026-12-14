@@ -100,7 +100,7 @@ Before any prototype-derived concept is used in production, adapt it to the foll
 
 - **Use the existing evidence authority.** Resolve source observations from the sealed P1 archive through P2. A derived spatial map is an index/view over those existing observations; it is not a new capture result or a second source of truth.
 - **Preserve upstream identities.** Every candidate node and relationship must refer back to the existing P2-resolvable source observation. For nested content inside a captured facet, retain the exact archive/facet locator and nested position; do not mint replacement source identities or pretend that collection members are independent P1 observations.
-- **Consume existing page layout and owner context.** Use the coordinate-based page map and page-level region traversal produced by SD-18, together with paragraph, list-item and table-cell boundaries established by their owning Pipeline V1 stages. Stage 4_M must not rediscover, replace or reprocess those structures. Region and column membership are spatial context, not automatic hard ownership boundaries.
+- **Consume existing page layout and owner context.** Use the coordinate-based page map and page-level region traversal produced by SD-18 once that output is wired into the upstream producer sequence; the current page-layout baseline is not yet integrated into the complete table-to-TextFlow sequence (see §17.2). Combine it with paragraph, list-item and table-cell boundaries established by their owning Pipeline V1 stages. Stage 4_M must not rediscover, replace or reprocess those structures. Region and column membership are spatial context, not automatic hard ownership boundaries.
 - **Keep evidence and interpretation distinct.** Neutral geometry records measured facts; recognition produces lexical/grammar candidates; relationship resolution produces notation structure. A derived candidate or SLT node is an interpretation with provenance, not a newly observed source fact.
 - **Use V1 claim and result contracts.** Record material decisions, alternatives, dependencies, evidence, method/version and abstention through P3 and the existing specialist result/accounting boundaries. Do not transplant prototype confidence weights or promote a heuristic ranking to a claim assessment.
 - **Project into the existing A/B model.** Preserve immutable CanonicalDocument A and contribute to the single CanonicalDocument B through the established builder and owner contracts. The SLT is an internal notation interpretation artifact, not a second document tree.
@@ -510,8 +510,8 @@ The same expression graph and notation profile are used in each context. Only th
 ### Stage 4_M.1 — Source and neutral evidence qualification
 
 - Qualify P1 RAWDICT, span flags, direction/wmode, font/style, drawing, text trace and paint evidence on selected PDFs.
-- Implement/qualify SD-06 source-backed script-position evidence. Use prototype findings to decide whether additional geometric rules are warranted; avoid starting with distance/ratio thresholds or candidate scoring.
-- Implement/qualify SD-07 Phase 1 neutral geometry inventory. Use prototype experiments to evaluate candidate geometric predicates and record failure modes before selecting an approach.
+- Complete and qualify the existing SD-06 source-backed script-position evidence. Use prototype findings to decide whether additional geometric rules are warranted; avoid starting with distance/ratio thresholds or candidate scoring.
+- Complete and qualify the existing SD-07 Phase 1 neutral geometry inventory and its integration with SD-18. Use prototype experiments to evaluate candidate geometric predicates and record failure modes before selecting an approach.
 - Include horizontal, rotated, vertical, mixed-font, multi-column, bidirectional and missing-evidence cases.
 - Preserve capture profile and producer versions.
 
@@ -519,7 +519,7 @@ The same expression graph and notation profile are used in each context. Only th
 
 ### Stage 4_M.2 — Bounded notation recognition
 
-- Prototype generalized parsing alternatives and packed-forest representation over the candidate graph; preserve distinct lexical/grammar alternatives through graph resolution.
+- Extend the existing source-addressed tokenization and limited grammar into a bounded compositional recognizer. Prototype generalized parsing alternatives and packed-forest representation over the candidate graph; preserve distinct lexical/grammar alternatives through graph resolution.
 - Establish the deterministic global-constraint resolver and Symbol Layout Tree (SLT) output before considering learned edge scoring or graph parsing.
 - Define initial versioned symbol/token vocabulary, identifier conventions and precedence profiles.
 - Add core arithmetic/algebra, relations, functions, calculus, quantities/units, vector and matrix syntax, plus bounded chemistry formula/reaction productions.
@@ -530,7 +530,7 @@ The same expression graph and notation profile are used in each context. Only th
 
 ### Stage 4_M.3 — Candidate-bound expression geometry
 
-- Implement SD-07 Phase 2 over the page-wide candidate graph, with global consistency constraints and explicit source-component preconditions, exclusions and evidence.
+- Extend the existing bounded fraction/script resolver into SD-07 Phase 2 over the page-wide candidate graph, with global consistency constraints and explicit source-component preconditions, exclusions and evidence.
 - Add fractions, radicals, delimiters, arrays/matrices, operator limits and vector accents only where their component relationships are supported by source evidence; otherwise preserve unresolved alternatives. Evaluate LOS and non-LOS candidate generation, region feedback and global resolution against the prototype corpus and its negative controls.
 - Preserve geometry, component membership, conflicts and alternatives.
 - Add table-rule, underline, paragraph-rule, diagram-arrow, clipping and ordinary-text controls.
