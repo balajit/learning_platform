@@ -892,7 +892,7 @@ The adapter must retain unselected topology alternatives as alternatives, not tu
 
 Stage 4_M may use the canonical table-cell owner IDs and the SD-18 references as separate, complementary inputs: canonical cells establish the hard content-owner boundary; SD-18 supplies page-level spatial context. Neither a region envelope nor a column is a semantic cell boundary.
 
-### 17.5 Open decision before implementation
+### 17.5 Initial implementation boundary
 
 Approve or revise the following boundary before code changes:
 
@@ -901,3 +901,20 @@ Approve or revise the following boundary before code changes:
 3. Defer semantic figure-region references until a V1 figure producer exists; continue to use captured image/drawing observations in the interim.
 
 No Stage 4_M implementation should import table-specific reconstruction/composer internals, depend on Stage 4_T certification, or introduce a second source inventory to obtain these identities.
+
+
+## 18. Canonical hierarchy invariant and SD-18 overlay implementation — 2026-12-14
+
+Canonical V1 owns structural hierarchy and container identity, including parent/child links and ordered children. SD-18 owns physical-page spatial context. These are complementary models, not competing hierarchies.
+
+The following constraints apply to Stage 4_M and all upstream consumers:
+
+- Preserve canonical element/container identities and original P1/P2 source-observation identities.
+- Attach spatial geometry and relationships to those identities without changing canonical parent/child links.
+- Allow an element to participate in multiple spatial relationships, including overlapping and nested regions, without assigning it multiple canonical parents.
+- Never infer canonical ownership from geometric containment, overlap, intersection or proximity. A graphic inside a paragraph's bounding envelope does not thereby become a paragraph child.
+- Use canonical TABLE_CELL ownership for table content boundaries; use SD-18 references for page-level spatial context. Neither model substitutes for the other.
+
+The current SD-18 implementation exposes an owner-neutral canonical-region overlay contract and a table-owned adapter. The adapter verifies selected candidate-to-canonical TABLE identity and checks available component geometry against the canonical table payload. It preserves unselected alternatives without assigning canonical element identities. It does not mutate CanonicalDocument B.
+
+This is an initial integration boundary, not completion of table spatial traversal. Generic traversal and spatial-relationship support for canonical-region overlays remain subsequent work. Figure-region integration remains deferred pending a V1 figure producer.
