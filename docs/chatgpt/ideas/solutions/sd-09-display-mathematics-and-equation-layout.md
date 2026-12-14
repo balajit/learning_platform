@@ -229,3 +229,21 @@ Use the selected repository PDFs as adversarial source examples, including e_equ
 - [Extended drawing extraction and clipping/group records](https://pymupdf.readthedocs.io/en/latest/recipes-drawing-and-graphics.html)
 
 These APIs expose source observations and paint/layout evidence; equation grouping and teaching relationships remain derived claims that require explicit source support.
+## Evidence-role clarification — display-region and line-layout inputs
+
+SD-09 consumes SD-05 notation candidates and established page/column context to determine display placement, line grouping, alignment, labels and continuation. It does not identify mathematical notation or reconstruct the internal membership of fractions, radicals, matrices or other expressions; those responsibilities remain with SD-05 and SD-07.
+
+| Evidence | SD-09 role |
+|---|---|
+| Page transformation and rotation | Consume PD-00's common coordinate frame so page, column, line and drawing positions are comparable. |
+| Character bbox and origin | Derive line extent, baseline/placement and candidate coverage; preserve character-level references when a line contains mixed prose and notation. |
+| Character sequence and text order | Preserve source line/component order and use the established reading sequence when ordering display lines. Text trace paint sequence is not reading order. |
+| Span bbox | Supply run-level extent and typography grouping for line records and alignment-anchor localization. |
+| Font, size, flags, color, ascender and descender | Supply line-scale and typography context (especially local line height and baseline estimates). These properties are supporting layout evidence, not proof of display placement. |
+| Line direction and writing mode | Establish direction-aware line progression, alignment axes and anchor comparisons for horizontal, vertical, rotated and bidirectional content. |
+| Word and block coordinates | Supply paragraph, column and owner boundaries and the surrounding prose separation used to distinguish inline from display placement. |
+| Drawing bounds and paths | Supply separate positioned components that may affect the visible extent or continuity of a display region. Internal mathematical role/membership must come from SD-07, not SD-09 proximity. |
+| Image bounding boxes | Preserve image-backed display candidates and their page extent. A bbox can support display placement but cannot establish the image's equation content. |
+| Text trace and sequence numbers | Diagnose paint order, overprinting, visibility and glyph discrepancies where needed. Do not use sequence numbers as equation line order or as a display-equation detector by themselves. |
+
+The layout dependency is page frame and owner/column boundaries → direction-aware line records → SD-05 candidate coverage and SD-07 component/continuity references → display-placement, line-grouping, alignment and label decisions. The six-stage equation-membership flow belongs to SD-07; SD-09 consumes its result rather than repeating it. Preserve unresolved display placement/grouping when geometry and source structure do not distinguish inline content, one multi-line expression, a derivation sequence or separate neighboring equations.
