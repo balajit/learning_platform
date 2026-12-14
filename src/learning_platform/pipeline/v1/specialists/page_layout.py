@@ -820,6 +820,38 @@ def _column_candidates(
     return tuple(columns)
 
 
+def _non_overlapping_vertical_order(
+    items: list[PageLayoutRegionCandidate],
+) -> tuple[list[PageLayoutRegionCandidate], set[str]]:
+    """Return vertically orderable regions and every region in an overlap conflict."""
+    ordered = sorted(
+        items,
+        key=lambda item: (
+            item.envelope_bounds[1] if item.envelope_bounds else 0.0,
+            item.envelope_bounds[0] if item.envelope_bounds else 0.0,
+            item.candidate_id,
+        ),
+    )
+    active: list[PageLayoutRegionCandidate] = []
+    conflicts: set[str] = set()
+    for current in ordered:
+        assert current.envelope_bounds is not None
+        current_y0 = current.envelope_bounds[1]
+        active = [
+            previous for previous in active
+            if previous.envelope_bounds is not None
+            and previous.envelope_bounds[3] > current_y0
+        ]
+        if active:
+            conflicts.add(current.candidate_id)
+            conflicts.update(item.candidate_id for item in active)
+        active.append(current)
+    return (
+        [item for item in ordered if item.candidate_id not in conflicts],
+        conflicts,
+    )
+
+
 def _page_traversal(
     spatial_map: PageSpatialMap,
     candidates: tuple[PageLayoutRegionCandidate, ...],
@@ -959,12 +991,9 @@ def _page_traversal(
                 and item.envelope_bounds[3] > span_y0
             ]
             unresolved.update(item.candidate_id for item in overlapping)
-            before.sort(key=lambda item: (
-                item.envelope_bounds[1] if item.envelope_bounds else 0.0,
-                item.envelope_bounds[0] if item.envelope_bounds else 0.0,
-                item.candidate_id,
-            ))
-            for item in before:
+            ordered_before, overlap_conflicts = _non_overlapping_vertical_order(before)
+            unresolved.update(overlap_conflicts)
+            for item in ordered_before:
                 assert item.envelope_bounds is not None
                 entries.append(PageLayoutTraversalEntry(
                     sequence_index=len(entries),
@@ -973,7 +1002,11 @@ def _page_traversal(
                     ordering_basis="column_flow",
                     bounds=item.envelope_bounds,
                 ))
-                column_items.remove(item)
+            before_ids = {item.candidate_id for item in before}
+            column_items[:] = [
+                item for item in column_items
+                if item.candidate_id not in before_ids
+            ]
         entries.append(PageLayoutTraversalEntry(
             sequence_index=len(entries),
             region_candidate_id=span.candidate_id,
@@ -984,12 +1017,11 @@ def _page_traversal(
 
     for column in ordered_columns:
         remaining = assigned[column.column_candidate_id]
-        remaining.sort(key=lambda item: (
-            item.envelope_bounds[1] if item.envelope_bounds else 0.0,
-            item.envelope_bounds[0] if item.envelope_bounds else 0.0,
-            item.candidate_id,
-        ))
-        for item in remaining:
+        ordered_remaining, overlap_conflicts = _non_overlapping_vertical_order(
+            remaining
+        )
+        unresolved.update(overlap_conflicts)
+        for item in ordered_remaining:
             assert item.envelope_bounds is not None
             if item.envelope_bounds[1] < cursor_y:
                 unresolved.add(item.candidate_id)
