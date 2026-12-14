@@ -757,9 +757,9 @@ def test_fraction_resolver_requires_sd05_grammar_candidate_before_using_geometry
 
     result = resolve_notation_candidates(spatial_map, graph, candidate_set)
 
-    # The current SD-05 builder emits only lexical/pattern candidates. A
-    # geometrically convincing 3 / 4 layout must therefore remain geometry,
-    # not become an accepted mathematical fraction.
+    # The text grammar sees the numerator and denominator as separate owner
+    # lines, so the stacked layout is not a textual fraction production. The
+    # geometry must remain neutral rather than initiating SD-05 recognition.
     assert all(item.outcome != "recognized" for item in candidate_set.candidates)
     assert all(
         not item.grammar_production_ids and not item.grammar_evidence_token_ids
