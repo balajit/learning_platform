@@ -1,0 +1,392 @@
+"""Typed, source-addressed notation candidates over immutable V1 evidence.
+
+Lexical alternatives are deliberately conservative: tokenization records what
+the source could represent without deciding mathematical meaning.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import unicodedata
+from collections import defaultdict
+from collections.abc import Iterable
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from learning_platform.pipeline.v1.specialists.notation_evidence import PageSpatialMap
+from learning_platform.pipeline.v1.specialists.notation_relationships import (
+    NotationOwnerReference,
+    NotationRelationshipGraph,
+    _owner_key,
+)
+
+
+CANDIDATE_PRODUCER = "notation_candidates"
+CANDIDATE_RULE_VERSION = "1.0"
+TOKEN_RULE_VERSION = "1.0"
+
+LexicalKind = Literal[
+    "identifier_candidate",
+    "prose_candidate",
+    "single_symbol_candidate",
+    "number_candidate",
+    "operator_candidate",
+    "delimiter_candidate",
+    "punctuation_candidate",
+    "whitespace",
+    "script_character_candidate",
+    "unknown",
+]
+
+_OPERATOR_CHARS = frozenset("=+-−×÷*/·^_<>≤≥≈≠∝→↔∑∫√∏∂∇")
+_DELIMITER_CHARS = frozenset("()[]{}")
+
+
+class NotationLexicalAlternative(BaseModel):
+    """One non-exclusive lexical interpretation of an exact source token."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: LexicalKind
+    rule_id: str = Field(min_length=1)
+    rule_version: str = TOKEN_RULE_VERSION
+
+
+class NotationToken(BaseModel):
+    """An exact token boundary over one or more existing source observations."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    token_id: str = Field(min_length=64, max_length=64)
+    page_number: int = Field(ge=1)
+    owner_path: tuple[NotationOwnerReference, ...] = Field(min_length=1)
+    source_address_ids: tuple[str, ...] = Field(min_length=1)
+    source_observation_ids: tuple[str, ...] = Field(min_length=1)
+    source_order_start: tuple[int, ...] = Field(min_length=1)
+    source_order_end: tuple[int, ...] = Field(min_length=1)
+    text: str = Field(min_length=1)
+    alternatives: tuple[NotationLexicalAlternative, ...] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_token(self) -> NotationToken:
+        if len(set(self.source_address_ids)) != len(self.source_address_ids):
+            raise ValueError("notation token source-address references must be unique")
+        if len(set(self.source_observation_ids)) != len(self.source_observation_ids):
+            raise ValueError("notation token source-observation references must be unique")
+        if len({item.kind for item in self.alternatives}) != len(self.alternatives):
+            raise ValueError("notation token lexical alternatives must be unique by kind")
+        if self.source_order_end < self.source_order_start:
+            raise ValueError("notation token source-order boundaries must be ordered")
+        return self
+
+
+class NotationCandidate(BaseModel):
+    """A bounded owner-line candidate; not a recognized mathematical expression."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    candidate_id: str = Field(min_length=64, max_length=64)
+    page_number: int = Field(ge=1)
+    owner_path: tuple[NotationOwnerReference, ...] = Field(min_length=1)
+    token_ids: tuple[str, ...] = Field(min_length=1)
+    source_observation_ids: tuple[str, ...] = Field(min_length=1)
+    outcome: Literal[
+        "pattern_only",
+        "insufficient_evidence",
+        "resource_limit_exceeded",
+    ]
+    pattern_labels: tuple[str, ...] = ()
+    diagnostics: tuple[str, ...] = ()
+    producer: str = CANDIDATE_PRODUCER
+    rule_version: str = CANDIDATE_RULE_VERSION
+
+    @model_validator(mode="after")
+    def validate_candidate(self) -> NotationCandidate:
+        if len(set(self.token_ids)) != len(self.token_ids):
+            raise ValueError("notation candidate token references must be unique")
+        if len(set(self.source_observation_ids)) != len(self.source_observation_ids):
+            raise ValueError("notation candidate source observations must be unique")
+        if self.outcome == "pattern_only" and not self.pattern_labels:
+            raise ValueError("pattern-only notation candidates require an explicit pattern label")
+        return self
+
+
+class NotationCandidateSet(BaseModel):
+    """Deterministic token/candidate output with explicit source accounting."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    candidate_set_id: str = Field(min_length=64, max_length=64)
+    archive_id: str = Field(min_length=64, max_length=64)
+    source_index_sha256: str = Field(min_length=64, max_length=64)
+    relationship_graph_id: str = Field(min_length=64, max_length=64)
+    page_number: int = Field(ge=1)
+    tokens: tuple[NotationToken, ...] = ()
+    candidates: tuple[NotationCandidate, ...] = ()
+    unconsumed_observation_ids: tuple[str, ...] = ()
+    producer: str = CANDIDATE_PRODUCER
+    rule_version: str = CANDIDATE_RULE_VERSION
+
+    @model_validator(mode="after")
+    def validate_candidate_set(self) -> NotationCandidateSet:
+        token_ids = [item.token_id for item in self.tokens]
+        if len(token_ids) != len(set(token_ids)):
+            raise ValueError("notation candidate set contains duplicate token identities")
+        candidate_ids = [item.candidate_id for item in self.candidates]
+        if len(candidate_ids) != len(set(candidate_ids)):
+            raise ValueError("notation candidate set contains duplicate candidate identities")
+        if any(item.page_number != self.page_number for item in self.tokens + self.candidates):
+            raise ValueError("notation candidate set contains a token or candidate from another page")
+        known_tokens = set(token_ids)
+        if any(not set(item.token_ids).issubset(known_tokens) for item in self.candidates):
+            raise ValueError("notation candidate references an unknown token")
+        return self
+
+
+def _digest(payload: object) -> str:
+    encoded = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _lexical_alternatives(text: str) -> tuple[NotationLexicalAlternative, ...]:
+    if text.isspace():
+        kinds: tuple[LexicalKind, ...] = ("whitespace",)
+    elif all(unicodedata.category(char) == "Nd" for char in text):
+        kinds = ("number_candidate",)
+    elif all(unicodedata.category(char).startswith("L") for char in text):
+        kinds = (
+            ("single_symbol_candidate", "identifier_candidate", "prose_candidate")
+            if len(text) == 1
+            else ("identifier_candidate", "prose_candidate")
+        )
+    elif len(text) == 1 and text in _OPERATOR_CHARS:
+        kinds = ("operator_candidate",)
+    elif len(text) == 1 and text in _DELIMITER_CHARS:
+        kinds = ("delimiter_candidate",)
+    elif all(unicodedata.category(char).startswith("P") for char in text):
+        kinds = ("punctuation_candidate",)
+    elif all(unicodedata.category(char) in {"No", "Sm", "So"} for char in text):
+        kinds = ("script_character_candidate",)
+    else:
+        kinds = ("unknown",)
+    return tuple(
+        NotationLexicalAlternative(kind=kind, rule_id=f"unicode-{kind}")
+        for kind in kinds
+    )
+
+
+def _character_class(char: str) -> str:
+    if char.isspace():
+        return "whitespace"
+    category = unicodedata.category(char)
+    if category == "Nd":
+        return "number"
+    if category.startswith("L"):
+        return "letter"
+    if char in _OPERATOR_CHARS:
+        return "operator"
+    if char in _DELIMITER_CHARS:
+        return "delimiter"
+    if category.startswith("P"):
+        return "punctuation"
+    if category in {"No", "Sm", "So"}:
+        return "script"
+    return "unknown"
+
+
+def _token_id(
+    spatial_map: PageSpatialMap,
+    owner_path: tuple[NotationOwnerReference, ...],
+    source_ids: tuple[str, ...],
+    text: str,
+) -> str:
+    return _digest({
+        "archive_id": spatial_map.archive_id,
+        "source_index_sha256": spatial_map.source_index_sha256,
+        "page_number": spatial_map.page_number,
+        "owner_path": [item.model_dump(mode="json") for item in owner_path],
+        "source_observation_ids": source_ids,
+        "text": text,
+        "rule_version": TOKEN_RULE_VERSION,
+    })
+
+
+def _candidate_id(
+    spatial_map: PageSpatialMap,
+    owner_path: tuple[NotationOwnerReference, ...],
+    token_ids: tuple[str, ...],
+) -> str:
+    return _digest({
+        "archive_id": spatial_map.archive_id,
+        "source_index_sha256": spatial_map.source_index_sha256,
+        "page_number": spatial_map.page_number,
+        "owner_path": [item.model_dump(mode="json") for item in owner_path],
+        "token_ids": token_ids,
+        "rule_version": CANDIDATE_RULE_VERSION,
+    })
+
+
+def build_notation_candidate_set(
+    spatial_map: PageSpatialMap,
+    relationship_graph: NotationRelationshipGraph,
+    *,
+    max_tokens: int = 50_000,
+    max_candidate_tokens: int = 2_000,
+) -> NotationCandidateSet:
+    """Tokenize attributed RAWDICT characters without assigning mathematical meaning.
+
+    Token boundaries are confined to one provider span and owner line. Alphabetic
+    runs remain whole identifier/prose alternatives; they are never split into
+    guessed variables or chemical element symbols.
+    """
+    if max_tokens < 1 or max_candidate_tokens < 1:
+        raise ValueError("notation token and candidate limits must be positive")
+    if (
+        relationship_graph.archive_id != spatial_map.archive_id
+        or relationship_graph.source_index_sha256 != spatial_map.source_index_sha256
+        or relationship_graph.page_number != spatial_map.page_number
+    ):
+        raise ValueError("notation relationship graph belongs to another archived page")
+
+    attribution_by_id = {
+        item.observation_id: item for item in relationship_graph.owner_attributions
+    }
+    line_groups: dict[
+        tuple[tuple[tuple[str, str], ...], tuple[int, ...], str],
+        list[tuple[object, tuple[NotationOwnerReference, ...]]],
+    ] = defaultdict(list)
+    consumed: set[str] = set()
+    for observation in spatial_map.observations:
+        if observation.kind != "text_character" or not observation.text:
+            continue
+        attribution = attribution_by_id.get(observation.observation_id)
+        if attribution is None or attribution.status != "attributed":
+            continue
+        if len(observation.source_order) < 4 or observation.source_address_id is None:
+            continue
+        line_key = (
+            _owner_key(attribution.owner_path),
+            observation.source_order[:2],
+            observation.source_address_id,
+        )
+        line_groups[line_key].append((observation, attribution.owner_path))
+
+    tokens: list[NotationToken] = []
+    candidates: list[NotationCandidate] = []
+    unconsumed: set[str] = {
+        item.observation_id for item in spatial_map.observations
+        if item.kind == "text_character"
+    }
+    for line_key, members in sorted(line_groups.items(), key=lambda item: item[0]):
+        members.sort(key=lambda item: (
+            item[0].source_order, item[0].observation_id
+        ))
+        owner_path = members[0][1]
+        line_tokens: list[NotationToken] = []
+        run: list[object] = []
+        run_class: str | None = None
+        previous_index: int | None = None
+
+        def flush() -> None:
+            nonlocal run, run_class
+            if not run:
+                return
+            observations = tuple(run)
+            text = "".join(item.text or "" for item in observations)
+            source_ids = tuple(item.observation_id for item in observations)
+            address_ids = tuple(dict.fromkeys(
+                item.source_address_id for item in observations
+                if item.source_address_id is not None
+            ))
+            token = NotationToken(
+                token_id=_token_id(spatial_map, owner_path, source_ids, text),
+                page_number=spatial_map.page_number,
+                owner_path=owner_path,
+                source_address_ids=address_ids,
+                source_observation_ids=source_ids,
+                source_order_start=observations[0].source_order,
+                source_order_end=observations[-1].source_order,
+                text=text,
+                alternatives=_lexical_alternatives(text),
+            )
+            line_tokens.append(token)
+            tokens.append(token)
+            unconsumed.difference_update(source_ids)
+            run = []
+            run_class = None
+
+        for observation, _path in members:
+            char = observation.text or ""
+            char_class = _character_class(char)
+            char_index = observation.source_order[-1]
+            if (
+                run
+                and (
+                    char_class != run_class
+                    or previous_index is None
+                    or char_index != previous_index + 1
+                )
+            ):
+                flush()
+            run.append(observation)
+            run_class = char_class
+            previous_index = char_index
+        flush()
+
+        if not line_tokens:
+            continue
+        if len(tokens) > max_tokens:
+            raise ValueError("notation token limit exceeded; no partial candidate set was returned")
+        if len(line_tokens) > max_candidate_tokens:
+            raise ValueError("notation candidate token limit exceeded; no partial candidate set was returned")
+        token_ids = tuple(item.token_id for item in line_tokens)
+        observation_ids = tuple(
+            source_id for item in line_tokens for source_id in item.source_observation_ids
+        )
+        has_operator = any(
+            alternative.kind == "operator_candidate"
+            for token in line_tokens for alternative in token.alternatives
+        )
+        outcome: Literal["pattern_only", "insufficient_evidence"] = (
+            "pattern_only" if has_operator else "insufficient_evidence"
+        )
+        candidates.append(NotationCandidate(
+            candidate_id=_candidate_id(spatial_map, owner_path, token_ids),
+            page_number=spatial_map.page_number,
+            owner_path=owner_path,
+            token_ids=token_ids,
+            source_observation_ids=observation_ids,
+            outcome=outcome,
+            pattern_labels=("operator_bearing_owner_line",) if has_operator else (),
+            diagnostics=(
+                "lexical-pattern-only; no grammar or mathematical role asserted",
+            ) if has_operator else (
+                "no configured notation pattern established",
+            ),
+        ))
+
+    if len(tokens) > max_tokens:
+        raise ValueError("notation token limit exceeded; no partial candidate set was returned")
+    payload = {
+        "archive_id": spatial_map.archive_id,
+        "source_index_sha256": spatial_map.source_index_sha256,
+        "relationship_graph_id": relationship_graph.graph_id,
+        "page_number": spatial_map.page_number,
+        "tokens": [item.model_dump(mode="json") for item in tokens],
+        "candidates": [item.model_dump(mode="json") for item in candidates],
+        "unconsumed_observation_ids": sorted(unconsumed),
+        "rule_version": CANDIDATE_RULE_VERSION,
+    }
+    return NotationCandidateSet(
+        candidate_set_id=_digest(payload),
+        archive_id=spatial_map.archive_id,
+        source_index_sha256=spatial_map.source_index_sha256,
+        relationship_graph_id=relationship_graph.graph_id,
+        page_number=spatial_map.page_number,
+        tokens=tuple(tokens),
+        candidates=tuple(candidates),
+        unconsumed_observation_ids=tuple(sorted(unconsumed)),
+    )
