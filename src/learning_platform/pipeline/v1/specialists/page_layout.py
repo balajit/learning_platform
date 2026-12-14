@@ -28,7 +28,7 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
 from learning_platform.pipeline.v1.specialists.tables.contracts import TablePageResult
 
 PAGE_LAYOUT_PRODUCER = "page_layout"
-PAGE_LAYOUT_RULE_VERSION = "3.1"
+PAGE_LAYOUT_RULE_VERSION = "3.2"
 
 
 def _digest(payload: object) -> str:
@@ -1363,21 +1363,24 @@ def _table_region_references(
             canonical_id, payload, canonical_page = canonical_matches[0]
             if canonical_page != page_number:
                 raise ValueError("canonical table element belongs to another physical page")
-            component_index = payload.region_component_ids.index(alternative.region.component_id) \
-                if alternative.region.component_id in payload.region_component_ids else -1
-            if component_index < 0:
-                raise ValueError("canonical table payload does not retain its region component identity")
-            if payload.coordinate_space != alternative.region.coordinate_space:
-                raise ValueError("canonical table coordinate space differs from its region evidence")
-            if component_index >= len(payload.region_components) or (
-                payload.region_components[component_index] != alternative.region.bounds
-            ):
-                raise ValueError("canonical table geometry differs from its region evidence")
-            if component_index >= len(payload.region_component_rotations) or (
-                payload.region_component_rotations[component_index]
-                != alternative.region.local_rotation_degrees
-            ):
-                raise ValueError("canonical table rotation differs from its region evidence")
+            if alternative.region.bounds is not None:
+                component_index = (
+                    payload.region_component_ids.index(alternative.region.component_id)
+                    if alternative.region.component_id in payload.region_component_ids else -1
+                )
+                if component_index < 0:
+                    raise ValueError("canonical table payload does not retain its region component identity")
+                if payload.coordinate_space != alternative.region.coordinate_space:
+                    raise ValueError("canonical table coordinate space differs from its region evidence")
+                if component_index >= len(payload.region_components) or (
+                    payload.region_components[component_index] != alternative.region.bounds
+                ):
+                    raise ValueError("canonical table geometry differs from its region evidence")
+                if component_index >= len(payload.region_component_rotations) or (
+                    payload.region_component_rotations[component_index]
+                    != alternative.region.local_rotation_degrees
+                ):
+                    raise ValueError("canonical table rotation differs from its region evidence")
         else:
             canonical_id = None
         component = alternative.region
