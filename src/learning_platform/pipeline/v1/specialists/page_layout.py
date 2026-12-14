@@ -388,6 +388,11 @@ class PageLayoutMap(BaseModel):
         column_ids = [item.column_candidate_id for item in self.column_candidates]
         if len(column_ids) != len(set(column_ids)):
             raise ValueError("page layout contains duplicate column candidate identities")
+        column_traversal_indices = sorted(
+            item.traversal_index for item in self.column_candidates
+        )
+        if column_traversal_indices != list(range(len(column_traversal_indices))):
+            raise ValueError("column traversal indexes must be unique and contiguous")
         for column in self.column_candidates:
             if column.page_number != self.page_number:
                 raise ValueError("column candidate belongs to another page")
