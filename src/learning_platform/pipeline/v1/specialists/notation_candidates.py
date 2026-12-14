@@ -275,6 +275,7 @@ _GRAMMAR_EQUATION = "sd05.equation.equality.v1"
 _GRAMMAR_ADDITIVE = "sd05.expression.additive.v1"
 _GRAMMAR_MULTIPLICATIVE = "sd05.expression.multiplicative.v1"
 _GRAMMAR_SCRIPT = "sd05.expression.script_attachment.v1"
+_GRAMMAR_JUXTAPOSITION = "sd05.expression.juxtaposition.v1"
 _GRAMMAR_RADICAL = "sd05.expression.radical.v1"
 
 
@@ -412,6 +413,26 @@ def _grammar_evidence(
         return (), ()
     productions: set[str] = set()
     evidence: set[str] = set()
+
+    # Adjacent source tokens can form an implicit-product candidate. Keep this
+    # deliberately narrow: a single-symbol operand followed immediately by a
+    # number. A later structural pass may distinguish inline juxtaposition from
+    # a raised/lowered attachment; this production does not assign that role.
+    significant_positions = [
+        (index, token)
+        for index, token in enumerate(line_tokens)
+        if not token.text.isspace()
+    ]
+    for (left_index, left), (right_index, right) in zip(
+        significant_positions, significant_positions[1:]
+    ):
+        if (
+            right_index == left_index + 1
+            and _has_kind(left, "single_symbol_candidate")
+            and _has_kind(right, "number_candidate")
+        ):
+            productions.add(_GRAMMAR_JUXTAPOSITION)
+            evidence.update((left.token_id, right.token_id))
 
     for index, token in enumerate(significant):
         if token.text not in _EQUALITY_OPERATORS:
