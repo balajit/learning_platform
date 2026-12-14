@@ -2,7 +2,7 @@
 
 > **Solution Design — adversarially reviewed 2026-12-06**
 >
-> This SD defines the reader behavior needed to preserve and establish text reading order beyond PyMuPDF's native extraction and layout ordering. It does not define a new general-purpose PDF layout engine or authorize implementation.
+> This SD defines how text-native order is preserved and how text sequence is established within the page regions and traversal supplied by SD-18. SD-18 owns page-level spatial organization and region traversal; PD-02 does not define a competing page-wide layout engine.
 
 ## Design status
 
@@ -16,11 +16,11 @@
 
 ## 1. Problem context and evidence boundary
 
-PD-02 asks whether the order supplied by extraction corresponds to the order in which a human reads the page, and what should happen when it does not.
+PD-02 asks how native text extraction order is preserved and how text sequence is established within a region after SD-18 has reconstructed the page layout and page-level region traversal. The page-wide order in which regions are traversed is owned by PD-18/SD-18.
 
 PyMuPDF 2.2 provides two distinct levels of evidence: direct page text observations (`Page.get_text(...)`) and the integrated layout analysis exposed by `Document.to_json()`, `Document.to_markdown()` and `Document.to_text()`. Neither is an infallible statement of human reading order. Preserve direct page observations as the source evidence; treat layout-derived element classes and reading sequence as a useful, separately identifiable interpretation. Do not create a bespoke general-purpose layout engine.
 
-A coordinate difference is evidence; a semantic conclusion is an interpretation. Spatial position alone does not establish reading order in every layout.
+A coordinate difference is evidence; a semantic conclusion is an interpretation. Spatial position alone does not establish reading order. SD-18 combines the page's coordinate-based spatial model, region/column structure, source sequence and spatial relationships to derive page-level traversal. PD-02 uses that traversal as context and establishes text sequence within each region; it does not independently sort or reorder the page's regions.
 
 ## 2. PyMuPDF input used by this design
 
@@ -40,7 +40,7 @@ Use `Page.get_text("rawdict", sort=False)` as the direct page observation and re
 
 **Why special handling is needed:** A simple top-to-bottom or left-to-right sort can interleave columns or regions that should be read separately.
 
-**Required behavior:** Retain the observed block/line sequence and any layout module region/column grouping. If the layout result does not distinguish columns or competing regions reliably, preserve separately ordered regions rather than flattening them into a guessed global sequence.
+**Required behavior:** Consume SD-18's page-level region traversal and retain the observed block/line sequence within each region. If SD-18 preserves competing region traversals or unresolved relationships, do not flatten them into a guessed global sequence. PD-02 may establish local text sequence only within the relevant region.
 
 **Priority:** A — prevent destructive interleaving.
 
@@ -48,7 +48,7 @@ Use `Page.get_text("rawdict", sort=False)` as the direct page observation and re
 
 **Why special handling is needed:** A page may contain text that wraps around, annotates, or is spatially adjacent to graphical content. Global coordinate sorting can place these elements incorrectly.
 
-**Required behavior:** Preserve observed region boundaries and layout-derived relationships as distinct evidence. Use geometry to identify a possible ordering conflict; do not infer semantic attachment from proximity alone. Unresolved relationships remain explicit.
+**Required behavior:** Preserve SD-18 region boundaries, page-level traversal and layout-derived relationships as distinct evidence. PD-02 establishes text sequence inside the relevant text region; it does not independently decide whether a figure, sidebar or other region precedes/follows that region. Do not infer semantic attachment from proximity alone. Unresolved relationships remain explicit.
 
 **Priority:** B — targeted handling where PyMuPDF output is insufficient.
 
@@ -72,7 +72,7 @@ Use `Page.get_text("rawdict", sort=False)` as the direct page observation and re
 
 - Preserve direct PyMuPDF extraction order and the layout module's derived reading sequence separately, each with source references.
 - Keep source/extraction order distinct from derived reading order.
-- Represent ordered regions or sequences without forcing unrelated regions into one sequence.
+- Consume SD-18's ordered region traversal; represent text-local ordered sequences within each region without forcing unrelated or unresolved regions into one sequence.
 - Record reader-applied ordering changes and their evidence.
 - Preserve unresolved ordering rather than silently selecting a plausible sequence.
 
@@ -89,14 +89,14 @@ Reuse existing canonical ordering and provenance contracts where sufficient. Do 
 | Ambiguity is preserved | Conflicting or insufficient evidence does not produce an asserted global order. |
 | Source fidelity remains | Every ordered element remains traceable to its original page observation. |
 
-Validation must include correct PyMuPDF layout output, deliberately conflicting order, multi-region pages, and ambiguous cases. A visually plausible sequence alone is not proof.
+Validation must include correct and deliberately conflicting PyMuPDF order, SD-18 region traversals, multi-region pages and ambiguous cases. A visually plausible sequence alone is not proof; expected region and text sequences must be independently authored and compared with the source.
 
 ## 6. Decisions and bounded deferrals
 
-1. The authoritative source order is the direct PyMuPDF page observation order (`rawdict`, `sort=False`) plus the immutable page/source addresses. A derived student reading order is separate and may be based on the layout analysis and corroborating visual evidence.
-2. Keep at least three concepts distinct when available: rawdict extraction order, `get_texttrace()` paint sequence (`seqno`), and layout-derived reading sequence. They answer different questions and must not be merged into one ambiguous `order` value.
+1. The authoritative source text order is the direct PyMuPDF page observation order (`rawdict`, `sort=False`) plus immutable page/source addresses. SD-18 separately derives page-level region traversal from the coordinate-based spatial model. PD-02 establishes text-local sequence within those regions. Neither derived result overwrites rawdict order.
+2. Keep at least four concepts distinct when available: rawdict extraction order, `get_texttrace()` paint sequence (`seqno`), SD-18 page-level region traversal, and PD-02 text-local sequence. They answer different questions and must not be merged into one ambiguous `order` value.
 3. Multiple independent regions may have local ordered sequences without a fabricated total order. If the canonical v1 shape cannot express an unresolved sequence, preserve the source observations and expose the ambiguity rather than flattening or silently omitting the region. Do not add a new model solely for hypothetical future layouts.
-4. Cross-page continuation and document-wide sequence are owned by PD-19. SD-02 establishes page-local ordering only; it must not infer that a paragraph continues across a page break.
+4. SD-18 establishes page-local region traversal; SD-02/PD-02 establishes text-local sequence within those regions. Cross-page continuation and document-wide sequence are owned by PD-19. Neither SD-18 nor SD-02 infers that a paragraph continues across a page break.
 
 ## 7. Adversarial review: PyMuPDF ordering APIs and failure modes
 
@@ -126,7 +126,7 @@ Qualification must cover:
 - Rotated and vertical writing, right-to-left and mixed bidirectional text, and lines whose visual direction differs from the page's left-to-right axis.
 - Overprinted/duplicate text, hidden OCR text, transparent text and text covered by later paint operations.
 - Pages with only images/drawings, sparse labels, or disconnected text regions.
-- A page where a layout classifier assigns a plausible but wrong class/order; the source observations and visual review must win over an unsupported interpretation.
+- A page where a layout classifier assigns a plausible but wrong class/order; independently authored fixture expectations and offline inspection of the original source page must expose the error. Human visual inspection is qualification evidence, not a runtime review payload or approval gate.
 
 ### 7.4 Bounded ordering rule
 
@@ -152,3 +152,15 @@ Assertions must compare actual text and region relationships, not merely block c
 - [Document.to_json(), to_markdown() and to_text()](https://pymupdf.readthedocs.io/en/latest/document.html)
 - [PyMuPDF 2.2 change log](https://pymupdf.readthedocs.io/en/latest/changes.html)
 
+
+
+## 10. Ownership clarification — 2026-12-14
+
+The page-level and text-local ordering responsibilities are deliberately separate:
+
+- **SD-18 / PD-18:** reconstruct the coordinate-based page model, spatial regions/columns and page-level traversal across those regions. Preserve competing or unresolved traversal when the evidence does not support one sequence.
+- **SD-02 / PD-02:** preserve raw text extraction order, paint order where available, and establish text sequence within the regions supplied by SD-18. It does not run a competing page-wide region-ordering algorithm.
+- **SD-03 / PD-03:** establish text grouping and continuity without replacing the page map.
+- **SD-04 / PD-04:** preserve and interpret text geometry and baseline evidence.
+
+Columns and regions are spatial features, not automatic ownership boundaries. A content element may span or cross them. Existing hard content-owner boundaries (for example paragraph, list item and table cell) remain governed by their respective owner contracts. Human visual inspection is used to qualify fixture/corpus expectations offline; production ordering consumes captured evidence and does not wait for a manual review artifact.
