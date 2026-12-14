@@ -2866,13 +2866,25 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
         if base.text.endswith("\u20d7") and len(base.text) > 1:
             base = MathNode(
                 kind="vec",
-                kids=[MathNode(kind="atom", text=base.text[:-1])],
+                kids=[
+                    MathNode(
+                        kind="atom",
+                        text=base.text[:-1],
+                        token_indexes=(_source_token_index(t, k),),
+                    )
+                ],
                 token_indexes=(_source_token_index(t, k),),
             )
         if base.text.endswith("\u0304") and len(base.text) > 1:
             base = MathNode(
                 kind="bar",
-                kids=[MathNode(kind="atom", text=base.text[:-1])],
+                kids=[
+                    MathNode(
+                        kind="atom",
+                        text=base.text[:-1],
+                        token_indexes=(_source_token_index(t, k),),
+                    )
+                ],
                 token_indexes=(_source_token_index(t, k),),
             )
         base = _attach_scripts(base, k)
@@ -3195,7 +3207,13 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                         if _between_division(toks, _lo, _hi) != "slash":
                             continue
                     node = MathNode(
-                        kind="frac", kids=[_parse_atom_simple(i), _parse_atom_simple(j)]
+                        kind="frac",
+                        kids=[_parse_atom_simple(i), _parse_atom_simple(j)],
+                        token_indexes=tuple(
+                            _source_token_index(toks[q], q)
+                            for q in range(min(i, j) + 1, max(i, j))
+                            if (toks[q].text or "").strip() in {"/", "⁄", "÷"}
+                        ),
                     )
                     if node.kids[0] is None or node.kids[1] is None:
                         continue
