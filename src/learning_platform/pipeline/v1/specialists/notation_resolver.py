@@ -82,10 +82,10 @@ class NotationRelationDecision(BaseModel):
             raise ValueError("notation decision notation-candidate references must be SHA-256 identities")
         if len(set(self.grammar_production_ids)) != len(self.grammar_production_ids):
             raise ValueError("notation decision grammar-production references must be unique")
-        if self.structure_kind == "fraction" and self.disposition == "accepted" and (
+        if self.structure_kind in {"fraction", "script_attachment"} and self.disposition == "accepted" and (
             not self.notation_candidate_ids or not self.grammar_production_ids
         ):
-            raise ValueError("accepted fraction decisions require SD-05 candidate and grammar evidence")
+            raise ValueError("accepted structural decisions require SD-05 candidate and grammar evidence")
         if not all(math.isfinite(value) for value in self.measurements.values()):
             raise ValueError("notation decision measurements must be finite")
         return self
@@ -130,8 +130,10 @@ class ResolvedNotationStructure(BaseModel):
             or self.position is None
             or self.numerator_token_ids
             or self.denominator_token_ids
+            or self.notation_candidate_id is None
+            or not self.grammar_production_ids
         ):
-            raise ValueError("script structures require base, script and geometric position")
+            raise ValueError("script structures require base, script, geometric position and SD-05 grammar evidence")
         return self
 
 
