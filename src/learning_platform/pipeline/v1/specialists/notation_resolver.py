@@ -334,7 +334,7 @@ def _fraction_decisions(
             if abs(numerator_gap - denominator_gap) > 1.5 * max_operand_height:
                 decisions.append(_decision(
                     kind="fraction",
-                    disposition="unresolved",
+                    disposition="ambiguous",
                     owner_path=owner.owner_path,
                     source_observation_ids=(bar.observation_id,),
                     source_token_ids=(numerator.token_id, denominator.token_id),
@@ -477,7 +477,24 @@ def _script_decisions(
         script_positions = [
             positions.get(item.observation_id) for item in script_members
         ]
-        if not script_members or any(item is None for item in script_positions):
+        if not script_members:
+            continue
+        if any(item is None for item in script_positions):
+            decisions.append(_decision(
+                kind="script_attachment",
+                disposition="unresolved",
+                owner_path=script_token.owner_path,
+                source_observation_ids=tuple(
+                    item.observation_id for item in script_members
+                ),
+                source_token_ids=(script_token.token_id,),
+                evidence_observation_ids=tuple(
+                    item.observation_id for item in script_members
+                ),
+                evidence_token_ids=(script_token.token_id,),
+                rule_id="same-owner-provider-sequence-predecessor-with-nonbaseline-position",
+                reason="script token has incomplete geometric position evidence",
+            ))
             continue
 
         offsets = [
@@ -547,7 +564,7 @@ def _script_decisions(
         if len(predecessor_edges) != 1:
             decisions.append(_decision(
                 kind="script_attachment",
-                disposition="ambiguous",
+                disposition="ambiguous" if len(predecessor_edges) > 1 else "unresolved",
                 owner_path=script_token.owner_path,
                 source_observation_ids=tuple(
                     item.observation_id for item in script_members
@@ -558,7 +575,11 @@ def _script_decisions(
                 ),
                 evidence_token_ids=(script_token.token_id,),
                 rule_id=rule_id,
-                reason="no unique immediately preceding source character is available in the same owner line",
+                reason=(
+                    "multiple immediately preceding source characters remain in the same owner line"
+                    if len(predecessor_edges) > 1
+                    else "no immediately preceding source character is available in the same owner line"
+                ),
                 position=position_label,
             ))
             continue
