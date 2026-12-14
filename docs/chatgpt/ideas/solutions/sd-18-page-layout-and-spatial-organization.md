@@ -2,7 +2,7 @@
 
 > **Solution Design — 2026-12-06**
 >
-> Establish a source-backed page-level map of content regions and their spatial relationships while preserving the page coordinate context and keeping spatial organization distinct from semantic grouping and reading order.
+> Reconstruct source-faithful page layout as a coordinate-based spatial model, preserve source identity and geometry, and derive page-level traversal from the spatial organization without confusing geometry with semantic meaning.
 
 ## Design status
 
@@ -12,16 +12,16 @@
 | Group | Page and Cross-Region Organization |
 | Status | Solution design complete for page-frame interpretation, region inventory, spatial relationships, and explicit uncertainty; visual qualification and non-zero page-rotation validation remain |
 | Evidence baseline | PyMuPDF 2.2 / MuPDF 1.28.6; seven one-page source PDFs; independent English source descriptions |
-| Implementation | Initial Stage 4_M page-layout inventory and review-gated membership contract implemented in Pipeline V1; corpus and visual qualification pending |
-| Current authorization | Project owner authorized the Stage 4_M page-layout prerequisite on 2026-12-14; the initial inventory/review contract is implemented, while trusted review-artifact integration and corpus qualification remain pending |
+| Implementation | Initial Stage 4_M inventory implementation exists; mechanical region reconstruction and page-level traversal are not yet implemented. The review-gated contract is transitional and will be replaced by the coordinate-based layout contract below. |
+| Current authorization | Project owner authorized correction of the page-layout design and implementation on 2026-12-14. Human visual inspection belongs to offline fixture/corpus qualification, not a runtime review-artifact prerequisite. |
 
 ## 1. Problem context and evidence boundary
 
 A page is not a single linear text stream. It may contain multiple columns, headers and footers, margins, sidebars, tables, figures, diagrams, captions, labels, and content that wraps around or is spatially detached from related material. These regions can overlap, nest, share alignment, or be separated by meaningful whitespace. A page can also contain a structured chart whose spatial organization is not equivalent to ordinary prose order.
 
-PD-18 establishes the page-level spatial organization in which the other reconstruction problems operate. It identifies source-backed page regions, preserves their geometry and component membership, and records spatial relationships that constrain downstream grouping and reading-order decisions.
+PD-18 establishes the page-level spatial organization in which the other reconstruction problems operate. It reconstructs a coordinate-based model of the page from captured observations: page frame, positioned source elements, spatial regions, columns, nested and overlapping structures, and their relationships. Original observation identities are attached to the corresponding spatial elements; derived regions never replace or duplicate source observations.
 
-**Spatial order is not reading order.** A top-to-bottom or left-to-right sort does not establish how a person reads a page. Text ordering remains with PD-02; text grouping and continuity remain with PD-03; text geometry remains with PD-04. PD-18 provides page-region and spatial context to those problems without replacing their decisions.
+**SD-18 owns page-level traversal.** It derives the traversal of regions and spatially organized content from the reconstructed layout, using available column evidence, bounding boxes, x/y positions, writing direction, native sequence evidence and spatial relationships. This is not a naïve top-to-bottom or left-to-right sort. Where the evidence supports more than one traversal, the map preserves alternatives or an unresolved relation rather than inventing certainty. PD-02 preserves provider-native text order and owns text sequencing within a region; it consumes the page-level region traversal from SD-18 and does not independently reconstruct a competing page-wide traversal. PD-03 continues to own text grouping/continuity and PD-04 text geometry.
 
 **A region envelope is not a filled-area claim.** A region may contain discontiguous components, internal whitespace, nested content, or exclusions. Preserve component geometry and relationships rather than treating every point inside a union bounding box as belonging to the region.
 
@@ -33,16 +33,16 @@ Keep these claims separate:
 2. **Original page observations:** text blocks, lines, spans and characters; image occurrences and resources; drawing paths and extended clip/group records; native table candidates; and other available page observations.
 3. **Region candidates:** derived spatial groupings of original observations, with their candidate bounds and component membership.
 4. **Spatial relationships:** derived containment, overlap, alignment, adjacency, separation, column membership, and other page-local relationships.
-5. **Layout assessment:** a supported, partial, competing, or unresolved interpretation of page regions and their relationships.
-6. **Reading and semantic relationships:** independently owned conclusions about text sequence, figure/caption association, table structure, and content meaning.
+5. **Page layout and traversal:** a deterministic, source-backed spatial model with supported, partial, competing, or unresolved region relationships and a page-level traversal/ordering result.
+6. **Semantic relationships:** independently owned conclusions such as figure/caption association, table structure, and content meaning. Text-local sequence is owned by PD-02 within the region traversal supplied by SD-18.
 
-The original observations remain authoritative evidence. Region candidates and spatial relationships are derived assessments and must retain references to the observations and rules that support them. The investigation used the original PDFs; a later consumer may have only captured observations, so no downstream conclusion may assume the original PDF remains accessible. If visual review is required but the source is unavailable, record that qualification as unavailable rather than substituting a derived rendering as source truth.
+The original observations remain authoritative evidence. Spatial elements, regions, relationships and traversal are derived structures and must retain references to the observations, coordinate frame and rules that support them. A production consumer may have only captured observations; no downstream conclusion may assume the original PDF remains accessible. Human inspection of the original page/render is an offline qualification method for fixtures and corpus cases, not a runtime approval payload, review registry or prerequisite for producing a page layout. A derived rendering is never substituted for original source evidence.
 
 ### 1.2 Ownership boundaries
 
 - **PD-00:** source/page identity, page boxes, coordinate spaces, transformations, and capture context.
 - **PD-01 / PD-23:** character identity and font/glyph evidence.
-- **PD-02–PD-04:** text order, grouping/continuity, and text geometry.
+- **PD-02–PD-04:** PD-02 preserves native text-order evidence and establishes text sequence within SD-18's region traversal; PD-03 owns text grouping/continuity; PD-04 owns text geometry. PD-02 does not independently infer page-wide region traversal.
 - **PD-05–PD-09:** mathematical and scientific structures.
 - **PD-10–PD-12:** table regions, topology, and cell content.
 - **PD-13–PD-17:** image/figure regions, image representations, figure composition, captions/labels, and vector observations.
@@ -50,7 +50,7 @@ The original observations remain authoritative evidence. Region candidates and s
 - **PD-19:** cross-region and cross-page continuity beyond the page-local layout map.
 - **PD-20–PD-22:** ambiguity, provenance, and completeness.
 
-SD-18 does not re-detect or reinterpret the internal structure owned by another problem. It consumes supported region/component evidence where available and records unresolved spatial relationships where upstream ownership is unresolved.
+SD-18 preserves identities and internal structures already established by other owners (for example, table topology and figure composition), while reconstructing the page-level spatial arrangement in which those structures appear. It may form additional page regions from source observations where no upstream owner has established a region. It does not reinterpret table cells, figure internals, notation semantics or other owned content. Spatial grouping and traversal remain separate from semantic classification.
 
 ## 2. Available input and context
 
@@ -109,15 +109,15 @@ A page-frame record containing the source/page identity, page boxes, rotation, c
 
 ### 3.2 SD-18-S2 — Page region inventory and spatial relationship map
 
-**Purpose:** Establish page-local regions and their spatial relationships while preserving the distinction between region geometry, source-component membership, and semantic/reading relationships.
+**Purpose:** Reconstruct the page's coordinate-based spatial organization, attach original source observation IDs to positioned elements and regions, and derive page-level region traversal while preserving the distinction between geometry, source membership and semantic interpretation.
 
 **Inputs**
 
 - The immutable page frame from SD-18-S1.
 - Original text, image, and drawing observations.
 - Supported table-region and figure-region assessments from SD-10–SD-17 where available.
-- Text grouping and geometry evidence from PD-02–PD-04.
-- The original page or a targeted rendering for material ambiguities.
+- Text-native sequence, grouping and geometry evidence from PD-02–PD-04.
+- Original page/render examples may be inspected during offline fixture and corpus qualification; production layout generation consumes captured P1/P2 observations only.
 
 **Region inventory**
 
@@ -147,13 +147,15 @@ Record only relationships supported by the observations, such as:
 
 A relationship record retains the two region/component references, the measured geometric facts, the coordinate frame, the evidence source, and its disposition. A geometric relationship is not automatically a semantic relationship. For example, adjacency does not prove that a text block is a caption, and alignment does not prove that two blocks belong to the same reading sequence.
 
-**Columns and reading regions**
+**Columns and page-level traversal**
 
-- Identify candidate columns from repeated block alignment, consistent vertical extents, whitespace separation, and visual structure.
-- Preserve each column/region as an independent spatial grouping when a global order is not established.
-- Do not interleave columns by sorting all blocks by their top coordinate.
-- Pass possible ordering constraints to PD-02 without asserting a total reading order.
-- Preserve text that wraps around a figure or sidebar as separate region relationships; do not force it into a single rectangular text column.
+- Identify columns and other spatial regions from repeated alignment, bounding boxes, x/y positions, whitespace separation, writing direction, native sequence evidence and the broader page structure.
+- Represent columns as spatial features in the page model, not as automatic semantic or ownership boundaries. Content may span, cross, interrupt or wrap around them.
+- Derive a page-level traversal over regions and their content using the combined spatial evidence. Do not interleave columns by sorting every element by its top coordinate.
+- Preserve native extraction order, paint order and layout-derived traversal as distinct evidence. The derived traversal is a new, traceable result; it never overwrites source order.
+- Where a full-width heading, figure or table interrupts columns, represent the interruption and subsequent traversal explicitly.
+- Preserve text wrapping around figures/sidebars as spatial relationships and traversal constraints; do not force it into one rectangular column.
+- Supply the ordered region traversal and relevant within-region constraints to PD-02 and downstream consumers. Preserve partial or competing traversals when evidence does not support one total sequence.
 
 **Page-level disposition**
 
@@ -179,6 +181,7 @@ A page-local region map containing:
 - spatial relationship records and their evidence;
 - unresolved alternatives, exclusions, and missing observations;
 - references to the upstream table/figure/text owners;
+- page-level region traversal, including ordered region references, within-region sequence constraints and unresolved/alternative traversal relationships;
 - page-frame and capture provenance.
 
 **Lifecycle participation**
@@ -189,7 +192,7 @@ A page-local region map containing:
 | Segment | Applicable | Text, image, drawing, table, and figure observations | Form candidate page regions and retain their source-component membership | Page-local region candidates | Branch into independent region candidates |
 | Detect | Applicable | Candidate region geometry and page context | Identify supported columns, margins, headers/footers, sidebars, and other spatial groups only where evidence supports them | Candidate spatial roles and relationships | Enrich |
 | Resolve | Applicable | Candidate boundaries, relationships, and upstream region assessments | Reconcile overlap, nesting, discontiguous components, and competing memberships; abstain when unresolved | Supported/partial/conflicting region map | Resolve, preserve alternatives, or defer |
-| Verify | Applicable | Region map, original PDF, and targeted visual evidence | Check material boundaries and relationships against source appearance and original observations | Verified findings or unresolved discrepancies | Verify or abstain |
+| Verify | Qualification only | Fixture expectations, captured observations and independently inspected source-page/render evidence | Validate layout rules and traversal against independently authored expected results; this is offline qualification, not a production review gate | Test/corpus findings or unresolved capability gaps | Qualify implementation or preserve failure |
 | Emit | Applicable | Region map and evidence references | Make page-local spatial relationships available without flattening source hierarchy | Page region map | Enrich |
 | Structure | Applicable | Region map and upstream structural identities | Provide page-level organization to reading-order, figure, table, and document-structure consumers | Spatial context and region relationships | Pass-through and relate |
 | Attach | Not Applicable | Page-local region map | This solution does not decide cross-page or document-level attachment | No attachment output | No action; PD-19 owns cross-page continuity |
@@ -214,10 +217,10 @@ A page-local region map containing:
 | Producer / dependency | Evidence or contract consumed | Consumer / dependent solution | Required relationship and constraints |
 |---|---|---|---|
 | PD-00 | Source/page identity, page boxes, rotation, transforms | SD-18-S1 and S2 | Use the same explicit page frame; preserve original coordinates. |
-| PD-02–PD-04 | Text order, grouping, line direction, text geometry | SD-18-S2 | Use as evidence for spatial groups; do not replace text order or grouping decisions. |
+| PD-02–PD-04 | Native text sequence, text-local grouping, line direction and text geometry | SD-18-S2 | Supply native sequence and text-local evidence; PD-02 consumes SD-18's page-level traversal and establishes text sequence within the ordered regions. |
 | SD-10 / SD-11 / SD-12 | Supported table regions, components, topology, and cell content | SD-18-S2 | Preserve table ownership and identity; page layout only records spatial placement and relationships. |
 | SD-13–SD-17 | Figure/image/vector regions, components, captions, and labels | SD-18-S2 | Preserve source component membership and distinguish figure-internal from page-level relationships. |
-| PD-18 / SD-18-S2 | Page-local region map and spatial relations | PD-02, PD-16, PD-19 and document structure | Consumers may use spatial constraints but must make their own semantic and reading-order decisions. |
+| PD-18 / SD-18-S2 | Coordinate-based page map, region graph and page-level traversal | PD-02, PD-16, PD-19 and document structure | Consumers use the page traversal as structural context; semantic associations remain with their owning problems. PD-02 owns text-local sequencing, not a competing page-wide traversal. |
 | PD-20–PD-22 | Ambiguity, provenance, completeness | S1 and S2 | Carry uncertainty and source references through every derived region and relationship. |
 
 ## 4. Limitations and uncertainty
@@ -240,11 +243,11 @@ A page-local region map containing:
 
 | Source PDF / page / region | Lifecycle stage(s) | Input observations and context | Processing / candidate solution | Result and evidence classification | What the example establishes (or does not establish) |
 |---|---|---|---|---|---|
-| `chem_p12.pdf`, printed page 13, Section 1.3 Assessment | Segment, Detect, Resolve, Verify | Independent description identifies two assessment columns at the bottom; text and drawing observations provide page geometry | S2 preserves two column candidates and their separate text groups | **Evidence-supported** at source-description level; exact boundaries require visual adjudication | Establishes a two-column page region; does not establish the reading order algorithm, which belongs to PD-02 |
+| `chem_p12.pdf`, printed page 13, Section 1.3 Assessment | Segment, Detect, Resolve, Verify | Independent description identifies two assessment columns at the bottom; text and drawing observations provide page geometry | S2 preserves two column candidates and their separate text groups | **Evidence-supported** at source-description level; exact boundaries require visual adjudication | Establishes a two-column spatial region; page-level traversal is derived by SD-18, while PD-02 preserves and resolves text sequence within each region |
 | `a2_p19.pdf`, printed page 623, Tables JJ, KK, LL | Segment, Resolve, Verify | Three distinct tables: JJ left, KK upper right, LL below KK; native table attempts have competing/over-merged candidates | S2 preserves three independent spatial region candidates and their separations; consumes only supported SD-10 table boundaries | **Evidence-supported** by independent description; native candidate geometry is conflicting | Establishes that page-level layout must preserve multiple adjacent regions; does not accept the 51×13 layout-gated table candidate as one logical table |
 | `t_periodic.pdf`, printed page 619, Figure CC | Segment, Resolve, Structure | Main 18×7 grid and detached 14×2 component; page rotation zero; chart-area text has a component-local orientation | S2 preserves a discontiguous chart region with two components and their spatial relationship | **Evidence-supported** for two page-local components; logical chart association is source-described and visual qualification remains | Establishes that a page region may be discontiguous; does not convert the detached component into the main grid's bounding rectangle |
 | `bigler_p314.pdf`, printed page 314, Sample problem 2 | Segment, Detect, Resolve | Problem prose, free-body diagram, image occurrences, and vector paths occupy related but distinct page areas | S2 records separate text and graphical regions and their spatial relation; SD-15/SD-16 own internal figure and problem relationships | **Evidence-supported** by independent description; exact geometry requires source review | Establishes a mixed text/figure page; does not infer a caption where none is established |
-| `e_equations.pdf`, printed page 198, derivation and diagram | Segment, Resolve, Structure | Formula/prose regions and a small explanatory diagram; text trace and paint observations are available | S2 retains formula, prose, and diagram as distinct page regions with source-backed spatial relations | **Evidence-supported** by independent description; reading sequence remains PD-02/PD-08 | Establishes that page layout can relate mathematical and graphical regions without flattening them into one text block |
+| `e_equations.pdf`, printed page 198, derivation and diagram | Segment, Resolve, Structure | Formula/prose regions and a small explanatory diagram; text trace and paint observations are available | S2 retains formula, prose, and diagram as distinct page regions with source-backed spatial relations | **Evidence-supported** by independent description; reading sequence remains PD-02/PD-08 | Establishes that page layout can relate mathematical and graphical regions and place them in a page-level traversal without flattening them into one text block |
 | `a2_p09.pdf`, printed page 613, Tables M–P and circuit symbols | Segment, Resolve, Verify | Multiple table regions, circuit-symbol images, 31 image occurrences, 1,021 extended drawing records | S2 consumes table/figure region evidence and preserves the page's distinct content groups | **Evidence-supported** for multiple structures; exact boundaries depend on SD-10 and visual adjudication | Establishes that dense drawing/image observations must not be mistaken for one page-wide figure or table |
 | `t_quantities.pdf`, printed page 607, Table C | Detect, Resolve, Verify | Source description identifies five columns and shared unit cells; layout-gated candidate is 39×8 while line attempts return none | S2 records the page-level table candidate region only as unresolved until SD-10 boundary evidence supports it | **Conflicting / unresolved** | Establishes that a native region candidate does not settle the page layout or table boundary |
 
@@ -259,7 +262,7 @@ The following validation is designed but has not been executed as part of this s
 | Multiple adjacent tables | S2 — Segment, Resolve, Verify | `a2_p19.pdf`, Tables JJ/KK/LL | Three separate table regions remain distinct | Compare source description, original page, SD-10 boundaries, and candidate map | Designed; not executed |
 | Discontiguous logical chart | S1, S2 — Resolve, Structure | `t_periodic.pdf`, main grid and detached series | Two page-local components remain distinct and are not replaced by a whitespace-spanning rectangle | Compare component bounds, local orientation, and source page image | Designed; not executed |
 | Text with adjacent figure | S2 — Segment, Resolve | `bigler_p314.pdf`, Sample problem 2 | Problem text and diagram remain distinct regions with traceable spatial association | Compare source observation references and original page | Designed; not executed |
-| Figure adjacent to mathematical derivation | S2 — Resolve, Structure | `e_equations.pdf`, explanatory diagram | Formula/prose and figure regions remain distinct; no reading order is inferred from proximity | Compare page regions with source description and text-order evidence | Designed; not executed |
+| Figure adjacent to mathematical derivation | S2 — Resolve, Structure | `e_equations.pdf`, explanatory diagram | Formula/prose and figure regions remain distinct; page traversal is established only from combined layout evidence, never proximity alone | Compare page regions/traversal with source description and text-order evidence | Designed; not executed |
 | Dense vector and image page | S2 — Detect, Resolve | `a2_p09.pdf` | Many paths and image placements do not collapse into one semantic region | Compare region inventory with SD-10–SD-17 ownership and visual source | Designed; not executed |
 | Unresolved table candidate | S2 — Resolve, Verify | `t_quantities.pdf`, Table C | 39×8 native candidate is not promoted to a supported page/table region without boundary evidence | Inspect candidate against source page and independent column description | Designed; not executed |
 | Non-zero page rotation | S1 — Ingest, Resolve, Verify | A controlled PDF with non-zero `/Rotate` and nontrivial CropBox | Original page coordinates remain immutable and transformed comparisons align with rendered appearance | Compare known points/bounds in each frame with page rendering | Not yet available; qualification gap |
@@ -278,7 +281,7 @@ Validation must report page-frame correctness, region-boundary support, region/c
 | D18-01 | Which coordinate frame is authoritative for source observations? | Native page-method coordinates versus rotated display coordinates | **Required now:** preserve original API coordinates and explicit frame metadata; derive transformed geometry separately | Prevents incorrect comparison across page, display, and component-local frames |
 | D18-02 | Is a page a mutually exclusive partition of regions? | Exclusive tiling versus overlapping/nested region relationships | **Required now:** permit nested and overlapping region candidates with unique source identities | Figures, captions, text, tables, and panels can overlap or be nested |
 | D18-03 | Does a union bbox define region membership? | One enclosing rectangle versus component-preserving region set | **Required now:** preserve component bounds; union bbox is descriptive only | Periodic chart and multi-part figures demonstrate discontiguous structures |
-| D18-04 | Does spatial order establish reading order? | Geometric sorting versus owner-specific ordering evidence | **Required now:** no; PD-02 owns reading order | Two-column and mixed text/figure layouts make global geometric sorting unsafe |
+| D18-04 | Who establishes page-level traversal? | Naïve coordinate sorting versus a traceable traversal derived from the complete spatial model | **Required now:** SD-18 establishes page-level region traversal; PD-02 establishes text sequence within regions and preserves native order separately | Two-column and mixed text/figure layouts require region-aware traversal, not a global coordinate sort |
 | D18-05 | Can headers and footers be identified from page-edge proximity? | Fixed page bands versus repeated/structural evidence | **Required now:** require corroborating evidence such as repetition, alignment, typography, or visual confirmation | A single page's top/bottom content is not necessarily page furniture |
 | D18-06 | Should SD-18 re-detect tables and figures? | Independent page-wide detection versus consuming upstream region assessments | **Required now:** consume SD-10–SD-17 region evidence; detect only additional page-level groupings not owned elsewhere | Avoids duplicate detectors and conflicting region identities |
 | D18-07 | How should unresolved region relationships be handled? | Forced assignment versus explicit alternatives | **Required now:** preserve competing relationships and a scoped unresolved disposition | A plausible layout is not sufficient evidence |
@@ -290,7 +293,7 @@ Validation must report page-frame correctness, region-boundary support, region/c
 - Immutable page geometry and explicit coordinate-frame interpretation.
 - Page-local region candidates with source references and component geometry.
 - Spatial relationships that preserve overlap, nesting, discontiguous regions, and unresolved alternatives.
-- Separation of spatial organization from semantic grouping and reading order.
+- Separation of spatial organization/traversal from semantic classification, while making page-level traversal an explicit SD-18 output.
 - Explicit incomplete/unsupported outcomes and source provenance.
 
 **Extensibility seam**
@@ -302,7 +305,7 @@ Validation must report page-frame correctness, region-boundary support, region/c
 ## 8. Dependencies
 
 - PD-00 for source/page identity, page boxes, coordinate spaces, and transformations.
-- PD-02–PD-04 for text sequence, grouping, and geometry.
+- PD-02–PD-04 for native text sequence, text-local ordering, grouping and geometry; SD-18 supplies the page-level region traversal.
 - SD-10–SD-12 for table-region and cell ownership evidence.
 - SD-13–SD-17 for image/figure/vector region and component evidence.
 - PD-19 for cross-page continuity.
@@ -374,7 +377,35 @@ The current seven-page examples remain useful design evidence only. No visual qu
 
 
 
-## 11. Initial Pipeline V1 implementation status — 2026-12-14
+## 11. Initial Pipeline V1 implementation status and target contract — 2026-12-14
+
+The current implementation in `src/learning_platform/pipeline/v1/specialists/page_layout.py` is an initial inventory, not the page-layout capability defined by this design. It consumes the existing `PageSpatialMap` over sealed P1/P2 observations and does not open the PDF, rerun capture or create source-observation identities.
+
+Verified current behavior and gaps:
+
+- It forms candidates from P1 source-hierarchy groupings (text blocks with spans/RAWDICT characters, drawing records with captured components, and individual image occurrences).
+- It retains component bounds, emits descriptive envelopes only when bounds share a coordinate frame, and records bounded component-level geometric relationships.
+- It accounts for observations as grouped by source hierarchy or unassigned.
+- It does not yet reconstruct spatial regions from combined page geometry, infer page columns, establish a page-level traversal, or attach source observations to a reconstructed region graph beyond the source-hierarchy candidate grouping.
+- The current `PageLayoutReview`, reviewed-region/column records and `qualify_page_layout_scope` form a manual review-gated contract. They are transitional implementation artifacts and are not part of the target production design.
+- The current P1 page-frame capture does not preserve the complete PDF/MuPDF/page-rotation/derotation transform chain. The implementation records the available page rectangle, MediaBox, CropBox, rotation and coordinate-space labels and does not fabricate missing transforms.
+
+Target implementation contract:
+
+1. Build the page coordinate frame from the facts already present in the P1/P2 archive. Compare geometry only within a declared compatible frame; keep original geometry immutable and record every derived transform.
+2. Construct a coordinate-based spatial model from the complete relevant observation inventory. Preserve each observation's exact source identity, modality, geometry, direction/wmode, provider hierarchy, paint evidence and provenance.
+3. Reconstruct overlapping/nested/discontiguous regions and spatial features (including columns and spanning content) from combined geometric and source-hierarchy evidence. A spatial index may accelerate lookup but is not a fixed semantic tiling.
+4. Attach source observation IDs to spatial elements and region memberships without duplicating or replacing the original observations. Preserve component geometry separately from convenient region envelopes.
+5. Derive a traceable page-level traversal over the spatial regions and their content. Preserve raw extraction order and paint order as distinct evidence. Do not use a single coordinate sort as the traversal algorithm.
+6. Represent crossing, spanning, overlap, nesting, containment, adjacency, alignment, wrapping and discontiguous membership as explicit spatial relationships. Columns and regions are not automatic ownership boundaries.
+7. Expose the page map and traversal to downstream stages. PD-02 consumes the region traversal and establishes text-local sequence; notation and other consumers use the map as spatial context. Semantic attachment remains with its owning problem.
+8. Account for every captured observation using the existing SD-21/SD-22 provenance and completeness semantics. No source observation is silently discarded.
+
+No human review payload, visual-evidence registry or runtime approval gate participates in production layout generation or notation scope. Human inspection of original pages/renders is reserved for offline fixture and corpus qualification. Fixture expected outputs are independently authored test oracles; they are not production observations, manual review records or runtime inputs.
+
+This design does not claim the current implementation is already qualified. The code must be brought into alignment with this contract in subsequent small implementation commits. Missing capture facts remain explicit capability gaps; Stage 4_M must not reopen PDFs, re-extract content or create a parallel evidence stream.
+
+
 
 The Stage 4_M page-layout prerequisite has an initial implementation in
 `src/learning_platform/pipeline/v1/specialists/page_layout.py`. It consumes the
