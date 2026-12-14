@@ -392,18 +392,28 @@ The current seven-page examples remain useful design evidence only. No visual qu
 
 ## 11. Initial Pipeline V1 implementation status and target contract — 2026-12-14
 
-The current implementation in `src/learning_platform/pipeline/v1/specialists/page_layout.py` is an initial inventory, not the page-layout capability defined by this design. It consumes the existing `PageSpatialMap` over sealed P1/P2 observations and does not open the PDF, rerun capture or create source-observation identities.
+The current implementation in `src/learning_platform/pipeline/v1/specialists/page_layout.py` is a first mechanical baseline over the existing P1/P2 spatial evidence. It does not open the PDF, rerun capture, create new source-observation identities or require a human review artifact.
 
-Verified current behavior and gaps:
+### 11.1 Implemented baseline
 
-- It forms candidates from P1 source-hierarchy groupings (text blocks with spans/RAWDICT characters, drawing records with captured components, and individual image occurrences).
-- It retains component bounds, emits descriptive envelopes only when bounds share a coordinate frame, and records bounded component-level geometric relationships.
-- It accounts for observations as grouped by source hierarchy or unassigned.
-- It does not yet reconstruct spatial regions from combined page geometry, infer page columns, establish a page-level traversal, or attach source observations to a reconstructed region graph beyond the source-hierarchy candidate grouping.
-- The current `PageLayoutReview`, reviewed-region/column records and `qualify_page_layout_scope` form a manual review-gated contract. They are transitional implementation artifacts and are not part of the target production design.
-- The current P1 page-frame capture does not preserve the complete PDF/MuPDF/page-rotation/derotation transform chain. The implementation records the available page rectangle, MediaBox, CropBox, rotation and coordinate-space labels and does not fabricate missing transforms.
+- It builds one spatial element for every observation in the current `PageSpatialMap`, preserving the P2 observation ID, exact P2 locator, optional SourceAddress ID, source order, origin, bounds, coordinate-space label and region memberships.
+- It creates source-hierarchy region candidates for text blocks and their spans/RAWDICT characters, drawing records and their captured components, and individual image occurrences. Component bounds remain separate; an envelope is descriptive only.
+- It records bounded component-level containment, intersection and touch relationships within compatible coordinate spaces.
+- It detects conservative column candidates from repeated exact text-block alignment. Captured left-to-right direction uses left-edge alignment; captured right-to-left direction uses right-edge alignment. No fuzzy tolerance is currently applied.
+- It derives page-level traversal using column flow, spanning bands and a vertical-flow fallback where geometry supports the sequence. It preserves unresolved region IDs rather than forcing overlapping regions into a total order.
+- It abstains from column traversal when horizontal writing direction is missing, vertical or mixed, and from ordering regions when the geometry or coordinate spaces conflict.
+- Notation relationship candidates retain their source/target page-region references and available traversal indexes. Partial or unresolved page traversal is context, not a notation gate; page identity and the existing canonical owner boundary remain the hard scope checks.
+- The old `PageLayoutReview`, reviewed-region/column records, and review-gated scope contract have been removed from the production model.
 
-Target implementation contract:
+### 11.2 Current coverage gaps
+
+- The input is the existing text/drawing/image/text-trace/bbox-log spatial inventory assembled by `notation_evidence.py`. It does not yet include every P1/P2 facet or upstream table/figure region identity.
+- Region discovery is still limited to source-hierarchy groupings. General spatial-region hypotheses formed from coherent groups across independent observations are not yet implemented.
+- Column detection is a conservative exact-edge baseline, not a complete model of variable-width columns, sidebars, wrapping, nested bands or all mixed page layouts.
+- The P1 page-frame capture does not preserve the complete PDF/MuPDF/page-rotation/derotation transform chain. Available page rectangle, MediaBox, CropBox, rotation and coordinate-space labels are preserved; missing transforms are not fabricated.
+- Non-zero rotation, CropBox offsets, vertical writing, mixed-direction pages and complex multi-region traversal remain unqualified. Unsupported or ambiguous cases must remain partial/unresolved.
+
+### 11.3 Target implementation contract
 
 1. Build the page coordinate frame from the facts already present in the P1/P2 archive. Compare geometry only within a declared compatible frame; keep original geometry immutable and record every derived transform.
 2. Construct a coordinate-based spatial model from the complete relevant observation inventory. Preserve each observation's exact source identity, modality, geometry, direction/wmode, provider hierarchy, paint evidence and provenance.
@@ -416,4 +426,4 @@ Target implementation contract:
 
 No human review payload, visual-evidence registry or runtime approval gate participates in production layout generation or notation scope. Human inspection of original pages/renders is reserved for offline fixture and corpus qualification. Fixture expected outputs are independently authored test oracles; they are not production observations, manual review records or runtime inputs.
 
-This design does not claim the current implementation is already qualified. The code must be brought into alignment with this contract in subsequent small implementation commits. Missing capture facts remain explicit capability gaps; Stage 4_M must not reopen PDFs, re-extract content or create a parallel evidence stream.
+This design does not claim the current baseline is fully qualified or that it implements every target capability. Further small increments must expand the spatial inventory and region hypotheses, qualify the traversal against independently adjudicated pages, and address the documented coordinate-transform gaps. Missing capture facts remain explicit capability gaps; Stage 4_M must not reopen PDFs, re-extract content or create a parallel evidence stream.
