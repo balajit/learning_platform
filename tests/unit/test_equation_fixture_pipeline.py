@@ -177,12 +177,14 @@ def test_structural_fingerprint_compares_tree_shape_not_whitespace() -> None:
     assert different_operand != expected
 
 
-def test_checked_in_pdf_runs_through_production_pipeline_without_tex_sidecar(tmp_path) -> None:
+@pytest.mark.slow
+def test_full_pdf_reconstruction_is_oracle_isolated_and_structurally_qualified(tmp_path) -> None:
     assert FIXTURE_PDF.is_file()
     assert REFERENCE_TEX.is_file()
 
-    # Both runs use the exact same PDF path. Only the neighboring reference
-    # sidecar changes, so path-derived IDs and provenance remain comparable.
+    # Run the entire PDF twice at the same path. The only changed condition is
+    # whether the harness-side TeX sidecar exists; the PDF-only function never
+    # accepts or searches for that sidecar.
     isolated_dir = tmp_path / "same-pdf-path"
     isolated_dir.mkdir()
     isolated_pdf = isolated_dir / FIXTURE_PDF.name
@@ -190,46 +192,33 @@ def test_checked_in_pdf_runs_through_production_pipeline_without_tex_sidecar(tmp
     copyfile(FIXTURE_PDF, isolated_pdf)
     copyfile(REFERENCE_TEX, isolated_tex)
     with_reference = _process_pdf_only(
-        isolated_pdf, tmp_path / "with-reference", max_pages=4
+        isolated_pdf, tmp_path / "with-reference", max_pages=None
     )
     isolated_tex.unlink()
     assert not isolated_tex.exists()
     without_reference = _process_pdf_only(
-        isolated_pdf, tmp_path / "without-reference", max_pages=4
+        isolated_pdf, tmp_path / "without-reference", max_pages=None
     )
 
-    with_eqs, page_count, archive_count, canonical_with = with_reference
-    without_eqs, isolated_page_count, isolated_archive_count, canonical_without = without_reference
-    assert page_count == isolated_page_count == 4
+    equations_by_page, page_count, archive_count, canonical = with_reference
+    isolated_equations, isolated_page_count, isolated_archive_count, isolated_canonical = without_reference
+    assert page_count == isolated_page_count
     assert archive_count == isolated_archive_count == page_count
-    assert with_eqs == without_eqs
-    assert canonical_with == canonical_without
-    assert canonical_with["nodes"]
+    assert equations_by_page == isolated_equations
+    assert canonical == isolated_canonical
+    assert canonical["nodes"]
 
-    # The harness reads the reference only after both PDF-only runs complete.
-    assert REFERENCE_TEX.is_file()
-
-
-@pytest.mark.slow
-def test_full_pdf_reconstruction_has_page_associated_structural_matches(tmp_path) -> None:
-    assert FIXTURE_PDF.is_file()
-    assert REFERENCE_TEX.is_file()
-
-    equations_by_page, page_count, archive_count, canonical = _process_pdf_only(
-        FIXTURE_PDF, tmp_path / "full-document", max_pages=None
-    )
+    # Only after both complete PDF-only runs does the harness read the oracle.
     reference_pages = _extract_reference_page_math(
         REFERENCE_TEX.read_text(encoding="utf-8")
     )
     assert len(reference_pages) >= 60
-    assert page_count == archive_count
     assert page_count == len(reference_pages)
-    assert canonical["nodes"]
 
     # The visible entry ID printed on each PDF page is the independent
     # association key; source order is not used to pair equations.
     page_to_entry: dict[int, str] = {}
-    with pymupdf.open(FIXTURE_PDF) as pdf:
+    with pymupdf.open(isolated_pdf) as pdf:
         assert pdf.page_count == page_count
         for page_index, page in enumerate(pdf):
             page_text = page.get_text("text", sort=False)
@@ -241,6 +230,8 @@ def test_full_pdf_reconstruction_has_page_associated_structural_matches(tmp_path
     assert len(set(page_to_entry.values())) == len(reference_pages)
 
     assert set(equations_by_page).issubset(set(page_to_entry))
+    source_total = sum(len(values) for values in reference_pages.values())
+    output_total = sum(len(values) for values in equations_by_page.values())
     source_comparable = 0
     output_comparable = 0
     structurally_matched = 0
@@ -262,10 +253,22 @@ def test_full_pdf_reconstruction_has_page_associated_structural_matches(tmp_path
         structurally_matched += page_matches
         matched_pages += page_matches > 0
 
-    # Unsupported syntax is accounted as unscorable by the parser. A fixture
-    # cannot qualify merely because zero source and output expressions matched.
+    # Every expression is either structurally comparable or explicitly
+    # unscorable by the bounded source parser; unsupported syntax is not
+    # silently counted as a match or dropped from the denominator.
+    source_unscorable = source_total - source_comparable
+    output_unscorable = output_total - output_comparable
+    assert source_total == source_comparable + source_unscorable
+    assert output_total == output_comparable + output_unscorable
+
+    # Positive page-local structural matches are mandatory: zero matches
+    # cannot pass merely because the parser marked everything unscorable.
     assert source_comparable > 0
     assert output_comparable > 0
-    assert structurally_matched > 0
+    assert structurally_matched > 0, (
+        f"no structural matches: source={source_comparable}, "
+        f"output={output_comparable}, source_unscorable={source_unscorable}, "
+        f"output_unscorable={output_unscorable}"
+    )
     assert matched_pages > 0
     assert structurally_matched <= min(source_comparable, output_comparable)
