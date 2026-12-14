@@ -13,6 +13,7 @@
 | Status | Solution design complete for page-frame interpretation, region inventory, spatial relationships, and explicit uncertainty; visual qualification and non-zero page-rotation validation remain |
 | Evidence baseline | PyMuPDF 2.2 / MuPDF 1.28.6; seven one-page source PDFs; independent English source descriptions |
 | Implementation | No production changes authorized by this solution design |
+| Current authorization | Project owner authorized implementation of the Stage 4_M page-layout prerequisite on 2026-12-14; implementation and qualification remain pending |
 
 ## 1. Problem context and evidence boundary
 
