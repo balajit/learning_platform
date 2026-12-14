@@ -111,8 +111,8 @@ class NotationScopeQualification(BaseModel):
 
     qualification_version: str = SCOPE_QUALIFICATION_VERSION
     layout_map_id: str = Field(min_length=64, max_length=64)
-    page_boundary_status: Literal["established"] = "established"
-    canonical_owner_boundary_status: Literal["established"] = "established"
+    page_boundary_status: Literal["established", "unresolved"] = "established"
+    canonical_owner_boundary_status: Literal["established", "unresolved"] = "established"
     reading_order_status: str = Field(min_length=1)
     page_layout_traversal_disposition: Literal[
         "ordered", "partial", "unresolved", "observation_unavailable"
@@ -122,10 +122,16 @@ class NotationScopeQualification(BaseModel):
 
     @model_validator(mode="after")
     def validate_scope_qualification(self) -> NotationScopeQualification:
-        if self.blocking_reasons:
-            raise ValueError("validated page and owner scope cannot retain blockers")
-        if not self.global_resolution_eligible:
-            raise ValueError("validated page and owner scope must be eligible")
+        if self.global_resolution_eligible:
+            if self.blocking_reasons:
+                raise ValueError("eligible page and owner scope cannot retain blockers")
+            if (
+                self.page_boundary_status != "established"
+                or self.canonical_owner_boundary_status != "established"
+            ):
+                raise ValueError("eligible notation scope requires established page and owner boundaries")
+        elif not self.blocking_reasons:
+            raise ValueError("blocked notation scope requires explicit blocking reasons")
         return self
 
 
@@ -250,6 +256,36 @@ class NotationRelationshipGraph(BaseModel):
     unowned_observation_ids: tuple[str, ...] = ()
     unmeasured_character_ids: tuple[str, ...] = ()
 
+    def verify_identity(self) -> bool:
+        payload = {
+            "archive_id": self.archive_id,
+            "source_index_sha256": self.source_index_sha256,
+            "document_id": self.document_id,
+            "page_number": self.page_number,
+            "layout_map_id": self.layout_map_id,
+            "scope_qualification": self.scope_qualification.model_dump(mode="json"),
+            "owner_attributions": [
+                item.model_dump(mode="json")
+                for item in sorted(self.owner_attributions, key=lambda value: value.observation_id)
+            ],
+            "script_positions": [
+                item.model_dump(mode="json")
+                for item in sorted(self.script_positions, key=lambda value: value.observation_id)
+            ],
+            "candidates": [
+                item.model_dump(mode="json")
+                for item in sorted(self.candidates, key=lambda value: value.candidate_id)
+            ],
+            "unowned_observation_ids": sorted(self.unowned_observation_ids),
+            "unmeasured_character_ids": sorted(self.unmeasured_character_ids),
+            "producer": self.producer,
+            "rule_version": self.rule_version,
+        }
+        encoded = json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest() == self.graph_id
+
     @model_validator(mode="after")
     def validate_graph(self) -> NotationRelationshipGraph:
         attribution_ids = [item.observation_id for item in self.owner_attributions]
@@ -301,6 +337,8 @@ class NotationRelationshipGraph(BaseModel):
             raise ValueError(
                 "relationship graph and scope qualification layout IDs differ"
             )
+        if not self.verify_identity():
+            raise ValueError("notation relationship graph identity does not match its contents")
         return self
 
 
@@ -958,10 +996,6 @@ def build_notation_relationship_graph(
         "page_number": spatial_map.page_number,
         "layout_map_id": layout_map.page_layout_id,
         "scope_qualification": scope_qualification.model_dump(mode="json"),
-        "owner_paths": {
-            source_id: [item.model_dump(mode="json") for item in path]
-            for source_id, path in sorted(owner_paths.items())
-        },
         "owner_attributions": [
             item.model_dump(mode="json")
             for item in sorted(owner_attributions, key=lambda value: value.observation_id)
