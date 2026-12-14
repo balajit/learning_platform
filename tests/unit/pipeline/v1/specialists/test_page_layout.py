@@ -595,3 +595,9 @@ def test_review_must_account_for_exact_page_observation_inventory() -> None:
 def test_page_layout_relationship_limit_fails_without_partial_map() -> None:
     with pytest.raises(ValueError, match="no partial map was returned"):
         build_page_layout_map(_spatial_map(), max_spatial_relationships=1)
+
+
+
+def test_page_layout_comparison_limit_fails_without_partial_map() -> None:
+    with pytest.raises(ValueError, match="comparison limit exceeded; no partial map"):
+        build_page_layout_map(_spatial_map(), max_spatial_comparisons=1)
