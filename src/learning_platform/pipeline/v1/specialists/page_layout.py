@@ -1014,6 +1014,21 @@ def qualify_page_layout_scope(
             column_membership_established=False,
         )
     review_digest = _digest(review.model_dump(mode="json"))
+    # PageLayoutReview is currently an untrusted assessment payload. Its
+    # source_visual_evidence_id is a caller-supplied reference, not a verified
+    # registry record. Until the trusted review-artifact boundary exists, no
+    # structural review can establish global notation scope.
+    if review.disposition != "supported_region_map" or not observation_pairs:
+        return PageLayoutScopeEvidence(
+            region_membership_established=False,
+            column_membership_established=False,
+            review_digest=review_digest,
+        )
+    return PageLayoutScopeEvidence(
+        region_membership_established=False,
+        column_membership_established=False,
+        review_digest=review_digest,
+    )
     if review.disposition != "supported_region_map" or not observation_pairs:
         return PageLayoutScopeEvidence(
             region_membership_established=False,
