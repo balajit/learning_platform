@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from collections import defaultdict
 from typing import Literal
 
@@ -51,6 +52,7 @@ class NotationRelationDecision(BaseModel):
     reason: str = Field(min_length=1)
     position: Literal["raised", "lowered"] | None = None
     candidate_edge_ids: tuple[str, ...] = ()
+    measurements: dict[str, float] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def validate_decision(self) -> NotationRelationDecision:
@@ -64,6 +66,8 @@ class NotationRelationDecision(BaseModel):
             raise ValueError("notation decision candidate-edge references must be unique")
         if any(len(item) != 64 for item in self.candidate_edge_ids):
             raise ValueError("notation decision candidate-edge references must be SHA-256 identities")
+        if not all(math.isfinite(value) for value in self.measurements.values()):
+            raise ValueError("notation decision measurements must be finite")
         return self
 
 
@@ -160,6 +164,7 @@ def _decision(
     reason: str,
     position: Literal["raised", "lowered"] | None = None,
     candidate_edge_ids: tuple[str, ...] = (),
+    measurements: dict[str, float] | None = None,
 ) -> NotationRelationDecision:
     payload = {
         "kind": kind,
@@ -173,6 +178,7 @@ def _decision(
         "reason": reason,
         "position": position,
         "candidate_edge_ids": candidate_edge_ids,
+        "measurements": measurements or {},
         "rule_version": RESOLVER_RULE_VERSION,
     }
     return NotationRelationDecision(
@@ -188,6 +194,7 @@ def _decision(
         reason=reason,
         position=position,
         candidate_edge_ids=candidate_edge_ids,
+        measurements=measurements or {},
     )
 
 
@@ -282,36 +289,71 @@ def _fraction_decisions(
         if owner is None or owner.status != "attributed":
             continue
         x0, y0, x1, y1 = bar.bounds
-        if x0 == x1 or y0 != y1:
+        bar_width = x1 - x0
+        if bar_width <= 0 or abs(y1 - y0) > 0.25:
             continue
+        bar_y = (y0 + y1) / 2
         owner_key = _owner_key(owner.owner_path)
-        above: list[NotationToken] = []
-        below: list[NotationToken] = []
+        above: list[tuple[NotationToken, tuple[float, float, float, float, str], float]] = []
+        below: list[tuple[NotationToken, tuple[float, float, float, float, str], float]] = []
         for token in candidate_set.tokens:
             if _owner_key(token.owner_path) != owner_key or token.text.isspace():
                 continue
             geometry = token_geometry.get(token.token_id)
             if geometry is None or geometry[4] != bar.coordinate_space:
                 continue
-            center_x = (geometry[0] + geometry[2]) / 2
-            center_y = (geometry[1] + geometry[3]) / 2
-            if not x0 <= center_x <= x1:
+            token_x0, token_y0, token_x1, token_y1, _space = geometry
+            token_width = token_x1 - token_x0
+            token_height = token_y1 - token_y0
+            if token_width <= 0 or token_height <= 0:
                 continue
-            if center_y < y0:
-                above.append(token)
-            elif center_y > y1:
-                below.append(token)
+            horizontal_overlap = min(x1, token_x1) - max(x0, token_x0)
+            overlap_ratio = horizontal_overlap / min(bar_width, token_width)
+            center_x = (token_x0 + token_x1) / 2
+            if center_x < x0 or center_x > x1 or overlap_ratio < 0.5:
+                continue
+            if token_y1 <= bar_y:
+                gap = bar_y - token_y1
+                if gap <= 2.5 * token_height:
+                    above.append((token, geometry, gap))
+            elif token_y0 >= bar_y:
+                gap = token_y0 - bar_y
+                if gap <= 2.5 * token_height:
+                    below.append((token, geometry, gap))
 
-        rule_id = "horizontal-stroke-single-owner-centered-numerator-denominator"
+        rule_id = "horizontal-stroke-local-single-owner-centered-operands"
         if len(above) == 1 and len(below) == 1:
-            numerator, denominator = above[0], below[0]
+            numerator, numerator_geometry, numerator_gap = above[0]
+            denominator, denominator_geometry, denominator_gap = below[0]
+            max_operand_height = max(
+                numerator_geometry[3] - numerator_geometry[1],
+                denominator_geometry[3] - denominator_geometry[1],
+            )
+            if abs(numerator_gap - denominator_gap) > 1.5 * max_operand_height:
+                decisions.append(_decision(
+                    kind="fraction",
+                    disposition="unresolved",
+                    owner_path=owner.owner_path,
+                    source_observation_ids=(bar.observation_id,),
+                    source_token_ids=(numerator.token_id, denominator.token_id),
+                    evidence_observation_ids=(bar.observation_id,),
+                    evidence_token_ids=(numerator.token_id, denominator.token_id),
+                    rule_id=rule_id,
+                    reason="operand rows are not vertically balanced around the candidate stroke",
+                    measurements={
+                        "bar_width": bar_width,
+                        "numerator_gap": numerator_gap,
+                        "denominator_gap": denominator_gap,
+                    },
+                ))
+                continue
             source_observations = (
                 bar.observation_id,
                 *numerator.source_observation_ids,
                 *denominator.source_observation_ids,
             )
             source_tokens = (numerator.token_id, denominator.token_id)
-            decision = _decision(
+            decisions.append(_decision(
                 kind="fraction",
                 disposition="accepted",
                 owner_path=owner.owner_path,
@@ -320,9 +362,21 @@ def _fraction_decisions(
                 evidence_observation_ids=(bar.observation_id,),
                 evidence_token_ids=source_tokens,
                 rule_id=rule_id,
-                reason="one source line and exactly one owner-scoped token center above and below it",
-            )
-            decisions.append(decision)
+                reason="one explicitly owned horizontal stroke has exactly one locally aligned token above and below it",
+                measurements={
+                    "bar_width": bar_width,
+                    "numerator_gap": numerator_gap,
+                    "denominator_gap": denominator_gap,
+                    "horizontal_overlap_ratio": min(
+                        min(x1, numerator_geometry[2]) - max(x0, numerator_geometry[0]),
+                        min(x1, denominator_geometry[2]) - max(x0, denominator_geometry[0]),
+                    ) / min(
+                        bar_width,
+                        numerator_geometry[2] - numerator_geometry[0],
+                        denominator_geometry[2] - denominator_geometry[0],
+                    ),
+                },
+            ))
             structures.append(_structure(
                 kind="fraction",
                 owner_path=owner.owner_path,
@@ -332,21 +386,26 @@ def _fraction_decisions(
                 denominator_token_ids=(denominator.token_id,),
                 rule_id=rule_id,
             ))
-        elif above and below:
+        elif above or below:
             decisions.append(_decision(
                 kind="fraction",
-                disposition="unresolved",
+                disposition="unresolved" if above and below else "rejected",
                 owner_path=owner.owner_path,
                 source_observation_ids=(bar.observation_id,),
                 source_token_ids=tuple(sorted(
-                    {item.token_id for item in (*above, *below)}
+                    {item[0].token_id for item in (*above, *below)}
                 )),
                 evidence_observation_ids=(bar.observation_id,),
                 evidence_token_ids=tuple(sorted(
-                    {item.token_id for item in (*above, *below)}
+                    {item[0].token_id for item in (*above, *below)}
                 )),
                 rule_id=rule_id,
-                reason="multiple owner-scoped numerator or denominator token candidates remain",
+                reason=(
+                    "multiple locally aligned numerator or denominator token candidates remain"
+                    if above and below
+                    else "candidate stroke has no locally aligned operand on one side"
+                ),
+                measurements={"bar_width": bar_width},
             ))
         else:
             decisions.append(_decision(
@@ -354,15 +413,10 @@ def _fraction_decisions(
                 disposition="rejected",
                 owner_path=owner.owner_path,
                 source_observation_ids=(bar.observation_id,),
-                source_token_ids=tuple(sorted(
-                    {item.token_id for item in (*above, *below)}
-                )),
                 evidence_observation_ids=(bar.observation_id,),
-                evidence_token_ids=tuple(sorted(
-                    {item.token_id for item in (*above, *below)}
-                )),
                 rule_id=rule_id,
-                reason="horizontal stroke lacks both an aligned numerator and denominator in the same owner",
+                reason="horizontal stroke has no pair of locally aligned owner-scoped tokens",
+                measurements={"bar_width": bar_width},
             ))
     return decisions, structures
 
