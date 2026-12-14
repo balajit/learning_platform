@@ -1029,7 +1029,8 @@ def qualify_page_layout_scope(
         for source_id, target_id in observation_pairs
     ):
         raise ValueError(
-            "notation scope pairs must reference two distinct observations in the exact page inventory"
+            "notation scope pairs must reference two distinct observations "
+            "in the exact page inventory"
         )
     review = layout_map.review
     if review is None:
