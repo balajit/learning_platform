@@ -92,6 +92,17 @@ def test_page_spatial_map_is_a_deterministic_view_of_existing_p1_p2_evidence(
     kinds = {item.kind for item in result.observations}
     assert {"text_block", "text_span", "text_character", "drawing"} <= kinds
     assert "drawing_component" in kinds
+    line_components = [
+        item for item in result.observations
+        if item.kind == "drawing_component"
+        and item.attributes.get("provider_component_kind") == "l"
+    ]
+    assert line_components
+    assert any(
+        item.bounds == (30.0, 120.0, 160.0, 120.0)
+        and item.coordinate_space == "mupdf-top-left-y-down-unrotated"
+        for item in line_components
+    )
     assert "text_trace_character" in kinds
     assert "bboxlog_event" in kinds
 
