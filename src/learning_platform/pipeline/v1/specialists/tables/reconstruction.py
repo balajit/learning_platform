@@ -68,6 +68,23 @@ def _center(bounds: tuple[float, float, float, float]) -> tuple[float, float]:
     return ((bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2)
 
 
+def _point(value: Any) -> tuple[float, float] | None:
+    """Read a captured point in either sequence or JSON-object form."""
+    if isinstance(value, Mapping):
+        coordinates = (value.get("x"), value.get("y"))
+    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)) and len(value) >= 2:
+        coordinates = (value[0], value[1])
+    else:
+        return None
+    try:
+        point = (float(coordinates[0]), float(coordinates[1]))
+    except (TypeError, ValueError):
+        return None
+    if not all(math.isfinite(coordinate) for coordinate in point):
+        return None
+    return point
+
+
 def _contains(outer: tuple[float, float, float, float], inner: tuple[float, float, float, float]) -> bool:
     tolerance = 0.5
     return (
@@ -197,10 +214,9 @@ def _line_segments(native_objects: Sequence[NativeObjectRecord]) -> tuple[tuple[
                 continue
             if drawing_item[0] != "l" or len(drawing_item) < 3:
                 continue
-            try:
-                p0 = (float(drawing_item[1][0]), float(drawing_item[1][1]))
-                p1 = (float(drawing_item[2][0]), float(drawing_item[2][1]))
-            except (TypeError, ValueError, IndexError):
+            p0 = _point(drawing_item[1])
+            p1 = _point(drawing_item[2])
+            if p0 is None or p1 is None:
                 continue
             result.append((item.source_address.stable_id, p0, p1))
     return tuple(result)
