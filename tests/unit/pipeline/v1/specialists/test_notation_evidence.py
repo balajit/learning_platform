@@ -13,6 +13,7 @@ from learning_platform.pipeline.v1.inventory.source_observation_index import (
     build_source_observation_index,
 )
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
+    _drawing_component_bounds,
     build_page_spatial_map,
 )
 
@@ -47,6 +48,24 @@ def _source_pdf(path: Path) -> None:
     page.draw_line((30, 70), (150, 70), color=(0, 0, 0), width=1)
     document.save(path)
     document.close()
+
+
+@pytest.mark.parametrize(
+    ("component", "expected"),
+    [
+        (("l", [1, 2], [3, 4]), (1.0, 2.0, 3.0, 4.0)),
+        (("c", [1, 2], [4, 5], [2, 7], [6, 1]), (1.0, 1.0, 6.0, 7.0)),
+        (("re", [2, 3, 4, 5], 1), (2.0, 3.0, 4.0, 5.0)),
+        (("qu", [[1, 2], [5, 2], [5, 6], [1, 6]]), (1.0, 2.0, 5.0, 6.0)),
+        (("unsupported", [1, 2]), None),
+        (("l", [1, 2], ["bad", 4]), None),
+    ],
+)
+def test_drawing_component_bounds_preserve_supported_primitive_geometry(
+    component: object,
+    expected: tuple[float, float, float, float] | None,
+) -> None:
+    assert _drawing_component_bounds(component) == expected
 
 
 def test_page_spatial_map_is_a_deterministic_view_of_existing_p1_p2_evidence(
