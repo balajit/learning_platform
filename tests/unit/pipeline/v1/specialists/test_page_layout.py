@@ -265,6 +265,10 @@ def test_page_layout_map_is_deterministic_and_accounts_for_observations() -> Non
     spatial_elements = {
         item.observation_id: item for item in result.spatial_elements
     }
+    assert spatial_elements[_TEXT_BLOCK_ID].source_address_id == "source-block"
+    assert spatial_elements[_TEXT_BLOCK_ID].locator.p2_identity_key == (
+        "source", "source-block",
+    )
     assert spatial_elements[_TEXT_BLOCK_ID].region_candidate_ids == (
         text_region.candidate_id,
     )
@@ -274,6 +278,8 @@ def test_page_layout_map_is_deterministic_and_accounts_for_observations() -> Non
     assert spatial_elements[_TEXT_CHARACTER_ID].region_candidate_ids == (
         text_region.candidate_id,
     )
+    assert spatial_elements[_TRACE_ID].source_address_id is None
+    assert spatial_elements[_TRACE_ID].locator.nested_path == (0, "chars", 0)
     assert spatial_elements[_TRACE_ID].region_candidate_ids == ()
     drawing_region = next(
         item for item in result.region_candidates
