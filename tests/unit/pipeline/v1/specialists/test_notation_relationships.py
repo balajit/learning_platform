@@ -61,13 +61,13 @@ def _limits() -> ProcessingLimits:
 
 
 def _source_pdf(path: Path) -> None:
-    document = pymupdf.open()
+    document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
     page = document.new_page(width=360, height=220)
     page.insert_text((30, 50), "x = y + 2", fontsize=12)
     page.insert_text((30, 100), "a = b + 3", fontsize=12)
     page.draw_line((30, 120), (160, 120), color=(0, 0, 0), width=1)
-    document.save(path)
-    document.close()
+    document.save(path)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
 
 
 def _document_with_owners(archive: CaptureArchive, *, one_owner: bool) -> CanonicalDocument:
