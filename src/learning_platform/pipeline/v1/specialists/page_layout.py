@@ -22,7 +22,7 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
 )
 
 PAGE_LAYOUT_PRODUCER = "page_layout"
-PAGE_LAYOUT_RULE_VERSION = "2.9"
+PAGE_LAYOUT_RULE_VERSION = "3.0"
 
 
 def _digest(payload: object) -> str:
@@ -108,6 +108,9 @@ class PageLayoutRegionCandidate(BaseModel):
         "single_p1_observation",
     ]
     component_bounds: tuple[PageLayoutComponentBounds, ...] = ()
+    geometry_disposition: Literal[
+        "complete", "partial", "unavailable", "conflicting_coordinate_spaces"
+    ]
     envelope_bounds: tuple[float, float, float, float] | None = None
     coordinate_space: str | None = None
     disposition: Literal["candidate"] = "candidate"
@@ -123,14 +126,35 @@ class PageLayoutRegionCandidate(BaseModel):
             raise ValueError("region candidate component bounds must be unique")
         if not set(bound_ids).issubset(self.component_observation_ids):
             raise ValueError("region candidate bounds reference a non-member observation")
-        if self.envelope_bounds is not None:
+        spaces = {item.coordinate_space for item in self.component_bounds}
+        if not self.component_bounds:
+            if (
+                self.geometry_disposition != "unavailable"
+                or self.envelope_bounds is not None
+                or self.coordinate_space is not None
+            ):
+                raise ValueError("region without component bounds must have unavailable geometry")
+        elif len(spaces) > 1:
+            if (
+                self.geometry_disposition != "conflicting_coordinate_spaces"
+                or self.envelope_bounds is not None
+                or self.coordinate_space is not None
+            ):
+                raise ValueError(
+                    "region with incompatible component frames cannot have an envelope"
+                )
+        else:
+            if self.envelope_bounds is None or self.coordinate_space not in spaces:
+                raise ValueError("region bounds require one shared coordinate space")
             if not _valid_bounds(self.envelope_bounds):
                 raise ValueError("region candidate envelope must be finite and non-negative")
-            if len(self.component_bounds) != len(self.component_observation_ids):
-                raise ValueError("region envelope requires bounds for every source component")
-            spaces = {item.coordinate_space for item in self.component_bounds}
-            if spaces != {self.coordinate_space}:
-                raise ValueError("region envelope requires one shared coordinate space")
+            expected_disposition = (
+                "complete"
+                if len(self.component_bounds) == len(self.component_observation_ids)
+                else "partial"
+            )
+            if self.geometry_disposition != expected_disposition:
+                raise ValueError("region geometry disposition differs from component coverage")
             expected_envelope = (
                 min(item.bounds[0] for item in self.component_bounds),
                 min(item.bounds[1] for item in self.component_bounds),
@@ -139,8 +163,6 @@ class PageLayoutRegionCandidate(BaseModel):
             )
             if self.envelope_bounds != expected_envelope:
                 raise ValueError("region envelope must equal the descriptive component union")
-        if (self.envelope_bounds is None) != (self.coordinate_space is None):
-            raise ValueError("region envelope and coordinate space must be supplied together")
         return self
 
 
@@ -640,7 +662,10 @@ def _candidate_region(
     coordinate_spaces = {item.coordinate_space for item in component_bounds}
     envelope: tuple[float, float, float, float] | None = None
     coordinate_space: str | None = None
-    if len(component_bounds) == len(members) and len(coordinate_spaces) == 1:
+    geometry_disposition: Literal[
+        "complete", "partial", "unavailable", "conflicting_coordinate_spaces"
+    ] = "unavailable"
+    if len(coordinate_spaces) == 1:
         envelope = (
             min(item.bounds[0] for item in component_bounds),
             min(item.bounds[1] for item in component_bounds),
@@ -648,6 +673,11 @@ def _candidate_region(
             max(item.bounds[3] for item in component_bounds),
         )
         coordinate_space = component_bounds[0].coordinate_space
+        geometry_disposition = (
+            "complete" if len(component_bounds) == len(members) else "partial"
+        )
+    elif len(coordinate_spaces) > 1:
+        geometry_disposition = "conflicting_coordinate_spaces"
     candidate_id = _digest({
         "archive_id": spatial_map.archive_id,
         "source_index_sha256": spatial_map.source_index_sha256,
@@ -664,6 +694,7 @@ def _candidate_region(
         component_observation_ids=component_ids,
         grouping_basis=grouping_basis,
         component_bounds=component_bounds,
+        geometry_disposition=geometry_disposition,
         envelope_bounds=envelope,
         coordinate_space=coordinate_space,
     )
