@@ -392,8 +392,8 @@ The current implementation deliberately stops short of asserting page layout:
   coordinate frame, and remains descriptive rather than a filled-area claim.
 - Component-level bounds intersection, containment, and touch relationships are
   recorded in a shared coordinate frame; region envelopes are never used as
-  filled-area or overlap evidence. A relationship cap fails closed rather than
-  returning a partial map.
+  filled-area or overlap evidence. Independent comparison and relationship
+  caps fail closed rather than returning a partial map.
 - Reviewed regions carry a typed layout role, optional parent-region nesting,
   overlapping component membership, and alternative-group identity. Parent
   references are checked for missing nodes and cycles. Reviewed page columns
