@@ -171,6 +171,10 @@ def test_relationship_graph_is_deterministic_and_keeps_neutral_measurements(
     assert result.scope_qualification.canonical_owner_boundary_status == "established"
     assert result.scope_qualification.layout_map_id == layout_map.page_layout_id
     assert result.scope_qualification.reading_order_status == document.reading_order.status
+    assert (
+        result.scope_qualification.page_layout_traversal_disposition
+        == layout_map.traversal.disposition
+    )
     assert result.scope_qualification.global_resolution_eligible
     assert not result.scope_qualification.blocking_reasons
     require_global_resolution_scope(result)
@@ -192,6 +196,32 @@ def test_relationship_graph_is_deterministic_and_keeps_neutral_measurements(
         for item in result.candidates
     )
     assert all(item.owner_path for item in result.candidates)
+    layout_regions_by_observation = {
+        item.observation_id: item.region_candidate_ids
+        for item in layout_map.spatial_elements
+    }
+    traversal_indices = {
+        item.region_candidate_id: item.sequence_index
+        for item in layout_map.traversal.entries
+    }
+    assert any(
+        item.source_page_regions or item.target_page_regions
+        for item in result.candidates
+    )
+    for candidate in result.candidates:
+        assert tuple(
+            item.region_candidate_id for item in candidate.source_page_regions
+        ) == tuple(sorted(layout_regions_by_observation[candidate.source_observation_id]))
+        assert tuple(
+            item.region_candidate_id for item in candidate.target_page_regions
+        ) == tuple(sorted(layout_regions_by_observation[candidate.target_observation_id]))
+        for reference in (
+            *candidate.source_page_regions,
+            *candidate.target_page_regions,
+        ):
+            assert reference.traversal_index == traversal_indices.get(
+                reference.region_candidate_id
+            )
     assert type(result).model_validate_json(result.model_dump_json()) == result
 
 
