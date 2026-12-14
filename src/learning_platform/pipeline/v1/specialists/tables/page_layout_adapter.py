@@ -31,6 +31,11 @@ def build_table_page_layout_references(
     references: list[PageLayoutCanonicalRegionReference] = []
     for alternative in page_result.alternatives:
         component = alternative.region
+        if component.page_number != page_result.page_number:
+            raise ValueError("table region component belongs to another physical page")
+        expected_candidate_id = f"{alternative.attempt_id}:table:{alternative.table_index}"
+        if alternative.candidate_id != expected_candidate_id:
+            raise ValueError("table candidate identity differs from its captured attempt and index")
         canonical_matches = tables_by_candidate.get(alternative.candidate_id, [])
         if alternative.candidate_id in selected:
             if len(canonical_matches) != 1:
