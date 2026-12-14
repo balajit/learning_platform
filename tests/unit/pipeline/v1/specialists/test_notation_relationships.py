@@ -667,3 +667,57 @@ def test_script_resolver_uses_same_owner_provider_sequence_across_spans(
         token for token in candidate_set.tokens
         if token.token_id == script.script_token_id
     ).source_observation_ids
+
+
+
+def test_equation_corpus_pdf_produces_source_backed_script_attachments(
+    tmp_path: Path,
+) -> None:
+    source = (
+        Path(__file__).resolve().parents[5]
+        / "docs"
+        / "chatgpt"
+        / "testdata"
+        / "equation-processing-prototype-v1.pdf"
+    )
+    assert source.is_file()
+    limits = _limits().model_copy(update={
+        "max_pages": 100,
+        "max_temp_storage_bytes": 100_000_000,
+    })
+    admitted = admit_source(
+        source, staging_directory=tmp_path / "admitted", limits=limits
+    )
+    capture_run = capture_pdf_to_archive(
+        admitted,
+        profile=create_pymupdf_capture_profile(limits),
+        archive_directory=tmp_path / "archive",
+    )
+    archive = load_capture_archive(capture_run.archive_path)
+    source_index = build_source_observation_index(archive)
+    spatial_map = build_page_spatial_map(archive, source_index, 1)
+    document = _document_with_owners(archive, one_owner=False)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+
+    result = resolve_notation_candidates(spatial_map, graph, candidate_set)
+
+    token_by_id = {item.token_id: item for item in candidate_set.tokens}
+    scripts = [
+        item for item in result.structures
+        if item.structure_kind == "script_attachment"
+    ]
+    assert any(
+        token_by_id[item.script_token_id].text in {"2", "3"}
+        and token_by_id[item.base_token_id].text == "x"
+        for item in scripts
+        if item.script_token_id is not None and item.base_token_id is not None
+    )
+    assert all(
+        item.owner_path
+        and len(item.component_observation_ids) == len(set(item.component_observation_ids))
+        for item in scripts
+    )
