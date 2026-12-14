@@ -75,6 +75,9 @@ class NotationScopeQualification(BaseModel):
     page_boundary_status: Literal["established"] = "established"
     canonical_owner_boundary_status: Literal["established"] = "established"
     reading_order_status: str = Field(min_length=1)
+    page_layout_traversal_disposition: Literal[
+        "ordered", "partial", "unresolved", "observation_unavailable"
+    ]
     global_resolution_eligible: bool = True
     blocking_reasons: tuple[str, ...] = ()
 
@@ -130,6 +133,15 @@ class ScriptPositionEvidence(BaseModel):
         return self
 
 
+class NotationPageRegionReference(BaseModel):
+    """A page-layout region containing an observation, with its traversal position."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    region_candidate_id: str = Field(min_length=64, max_length=64)
+    traversal_index: int | None = Field(default=None, ge=0)
+
+
 class NotationRelationshipCandidate(BaseModel):
     """A source-addressed neutral relationship candidate, not an accepted parse edge."""
 
@@ -139,6 +151,8 @@ class NotationRelationshipCandidate(BaseModel):
     page_number: int = Field(ge=1)
     source_observation_id: str = Field(min_length=64, max_length=64)
     target_observation_id: str = Field(min_length=64, max_length=64)
+    source_page_regions: tuple[NotationPageRegionReference, ...] = ()
+    target_page_regions: tuple[NotationPageRegionReference, ...] = ()
     owner_path: tuple[NotationOwnerReference, ...] = Field(min_length=1)
     relationship_kind: RelationshipKind
     candidate_basis: CandidateBasis
@@ -155,6 +169,10 @@ class NotationRelationshipCandidate(BaseModel):
             raise ValueError("relationship candidate endpoints must be distinct")
         if len(set(self.intervening_observation_ids)) != len(self.intervening_observation_ids):
             raise ValueError("intervening observation references must be unique")
+        for references in (self.source_page_regions, self.target_page_regions):
+            region_ids = [item.region_candidate_id for item in references]
+            if len(region_ids) != len(set(region_ids)):
+                raise ValueError("candidate page-region references must be unique")
         if self.visibility == "blocked" and not self.intervening_observation_ids:
             raise ValueError("blocked line-of-sight candidates require intervening evidence")
         if self.candidate_basis != "line_of_sight" and self.visibility != "not_evaluated":
@@ -405,6 +423,9 @@ def _append_candidate(
     candidates: list[NotationRelationshipCandidate],
     *,
     page_map: PageSpatialMap,
+    layout_region_references: Mapping[
+        str, tuple[NotationPageRegionReference, ...]
+    ],
     source: SpatialObservation,
     target: SpatialObservation,
     owner_path: tuple[NotationOwnerReference, ...],
@@ -428,6 +449,8 @@ def _append_candidate(
         page_number=page_map.page_number,
         source_observation_id=source.observation_id,
         target_observation_id=target.observation_id,
+        source_page_regions=layout_region_references.get(source.observation_id, ()),
+        target_page_regions=layout_region_references.get(target.observation_id, ()),
         owner_path=owner_path,
         relationship_kind=relationship_kind,
         candidate_basis=candidate_basis,
@@ -500,6 +523,24 @@ def build_notation_relationship_graph(
         raise ValueError(
             "page-layout map page frame differs from spatial evidence"
         )
+
+    traversal_indices = {
+        item.region_candidate_id: item.sequence_index
+        for item in layout_map.traversal.entries
+    }
+    layout_region_references = {
+        item.observation_id: tuple(sorted(
+            (
+                NotationPageRegionReference(
+                    region_candidate_id=region_id,
+                    traversal_index=traversal_indices.get(region_id),
+                )
+                for region_id in item.region_candidate_ids
+            ),
+            key=lambda reference: reference.region_candidate_id,
+        ))
+        for item in layout_map.spatial_elements
+    }
 
     owner_paths = _owner_paths(working_document, spatial_map.page_number)
     line_metadata = _line_metadata(spatial_map)
@@ -611,6 +652,7 @@ def build_notation_relationship_graph(
             _append_candidate(
                 candidates,
                 page_map=spatial_map,
+                layout_region_references=layout_region_references,
                 source=left,
                 target=right,
                 owner_path=owner_path,
@@ -647,6 +689,7 @@ def build_notation_relationship_graph(
             _append_candidate(
                 candidates,
                 page_map=spatial_map,
+                layout_region_references=layout_region_references,
                 source=left,
                 target=right,
                 owner_path=owner_path,
@@ -715,6 +758,7 @@ def build_notation_relationship_graph(
                     _append_candidate(
                         candidates,
                         page_map=spatial_map,
+                        layout_region_references=layout_region_references,
                         source=previous,
                         target=current,
                         owner_path=owner_path,
@@ -772,6 +816,7 @@ def build_notation_relationship_graph(
                 _append_candidate(
                     candidates,
                     page_map=spatial_map,
+                    layout_region_references=layout_region_references,
                     source=previous,
                     target=current,
                     owner_path=owner_path,
@@ -790,6 +835,7 @@ def build_notation_relationship_graph(
     scope_qualification = NotationScopeQualification(
         layout_map_id=layout_map.page_layout_id,
         reading_order_status=working_document.reading_order.status,
+        page_layout_traversal_disposition=layout_map.traversal.disposition,
         global_resolution_eligible=True,
         blocking_reasons=(),
     )
