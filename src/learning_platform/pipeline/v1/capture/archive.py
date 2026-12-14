@@ -96,11 +96,6 @@ class CaptureManifest(BaseModel):
         if any(character not in "0123456789abcdef" for character in self.capture_identity):
             raise ValueError("capture_identity must be lowercase hexadecimal")
 
-        configuration = self.profile.model_dump(mode="json")
-        # Profile-v1/v2/v3 archives predate the explicit table-attempt policy.
-        # Preserve their original capture identity when loading immutable archives.
-        if self.profile.profile_version in {"1", "2", "3"} and self.profile.table_attempts is None:
-            configuration.pop("table_attempts", None)
         expected_identity = self.source_identity.capture_identity(
             capture_schema_version=self.archive_schema_version,
             capture_profile_id=self.profile.profile_id,
@@ -108,7 +103,7 @@ class CaptureManifest(BaseModel):
             pymupdf_version=self.runtime.pymupdf_version,
             mupdf_version=self.runtime.mupdf_version,
             python_version=self.runtime.python_version,
-            configuration=configuration,
+            configuration=self.profile.capture_identity_configuration(),
         )
         if self.capture_identity != expected_identity:
             raise ValueError(

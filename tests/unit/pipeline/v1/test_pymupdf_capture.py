@@ -12,8 +12,8 @@ import pytest
 
 from learning_platform.models.v1.document import SourceAddress
 from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
-from learning_platform.pipeline.v1.capture.archive import CaptureManifest, load_capture_archive
-from learning_platform.pipeline.v1.capture.contracts import CapturePageOutcome, PageWorkItem
+from learning_platform.pipeline.v1.capture.archive import load_capture_archive
+from learning_platform.pipeline.v1.capture.contracts import PageWorkItem
 from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
 from learning_platform.pipeline.v1.capture.pymupdf import page_process
 from learning_platform.pipeline.v1.capture.pymupdf.document_session import PyMuPDFDocumentSession
@@ -862,7 +862,11 @@ def test_real_pdf_capture_archive_builds_reverse_resolvable_source_index(
 
 
 
-def test_legacy_profile_v3_manifest_identity_remains_unchanged(tmp_path) -> None:
+@pytest.mark.parametrize("profile_version", ("1", "2", "3"))
+def test_legacy_profile_identity_generation_matches_coordinator_and_manifest(
+    tmp_path,
+    profile_version: str,
+) -> None:
     source = tmp_path / "legacy-profile-source.pdf"
     _make_pdf(source)
     admitted = admit_source(
@@ -873,7 +877,7 @@ def test_legacy_profile_v3_manifest_identity_remains_unchanged(tmp_path) -> None
     limits = _limits()
     current_profile = create_pymupdf_capture_profile(limits)
     legacy_profile = current_profile.model_copy(update={
-        "profile_version": "3",
+        "profile_version": profile_version,
         "table_attempts": None,
         "api_calls": tuple(
             "Page.find_tables() [bounded baseline, alternate, and derived attempts]"
@@ -884,28 +888,27 @@ def test_legacy_profile_v3_manifest_identity_remains_unchanged(tmp_path) -> None
     runtime = pymupdf_runtime()
     legacy_configuration = legacy_profile.model_dump(mode="json")
     legacy_configuration.pop("table_attempts", None)
-    identity = admitted.identity.capture_identity(
+    assert legacy_profile.capture_identity_configuration() == legacy_configuration
+    expected_identity = admitted.identity.capture_identity(
         capture_schema_version="1",
         capture_profile_id=legacy_profile.profile_id,
-        capture_profile_version="3",
+        capture_profile_version=profile_version,
         pymupdf_version=runtime.pymupdf_version,
         mupdf_version=runtime.mupdf_version,
         python_version=runtime.python_version,
-        configuration=legacy_configuration,
+        configuration=legacy_profile.capture_identity_configuration(),
     )
 
-    manifest = CaptureManifest(
-        capture_identity=identity,
-        source_identity=admitted.identity,
+    capture_run = capture_pdf_to_archive(
+        admitted,
         profile=legacy_profile,
-        runtime=runtime,
-        expected_page_count=1,
-        page_outcomes=(CapturePageOutcome(page_index=0, status="captured"),),
-        evidence_sha256="a" * 64,
+        archive_directory=tmp_path / f"legacy-capture-v{profile_version}",
     )
+    archive = load_capture_archive(capture_run.archive_path)
 
-    assert manifest.capture_identity == identity
-    assert manifest.profile.table_attempts is None
+    assert capture_run.archive.archive_id == expected_identity
+    assert archive.manifest.capture_identity == expected_identity
+    assert archive.manifest.profile.table_attempts is None
 
 
 def test_table_attempts_survive_archive_reload_and_p2_index(tmp_path) -> None:

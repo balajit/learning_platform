@@ -78,6 +78,18 @@ class CaptureProfile(BaseModel):
             raise ValueError("sequential capture requires page_chunk_size=1")
         return self
 
+    def capture_identity_configuration(self) -> dict[str, Any]:
+        """Return the canonical profile configuration included in capture identity.
+
+        Profile versions 1–3 predate the explicit table-attempt policy. Preserve
+        their established identity when that field is unset; newer profiles keep
+        the field in identity configuration.
+        """
+        configuration = self.model_dump(mode="json")
+        if self.profile_version in {"1", "2", "3"} and self.table_attempts is None:
+            configuration.pop("table_attempts", None)
+        return configuration
+
 
 class PageWorkItem(BaseModel):
     """One physical page's deterministic work identity; page_index is zero-based."""

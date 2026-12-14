@@ -79,7 +79,7 @@ def _archive(*, assets: tuple[CaptureArchiveAsset, ...] = ()):
         pymupdf_version=runtime.pymupdf_version,
         mupdf_version=runtime.mupdf_version,
         python_version=runtime.python_version,
-        configuration=profile.model_dump(mode="json"),
+        configuration=profile.capture_identity_configuration(),
     )
     return build_capture_archive(
         capture_identity=capture_identity,
@@ -91,6 +91,31 @@ def _archive(*, assets: tuple[CaptureArchiveAsset, ...] = ()):
         evidence=evidence,
         assets=assets,
     )
+
+
+@pytest.mark.parametrize("profile_version", ("1", "2", "3"))
+def test_legacy_profile_identity_configuration_omits_unset_table_attempts(
+    profile_version: str,
+) -> None:
+    profile = _profile().model_copy(update={"profile_version": profile_version})
+    expected_configuration = profile.model_dump(mode="json")
+    assert expected_configuration["table_attempts"] is None
+    expected_configuration.pop("table_attempts")
+
+    assert profile.capture_identity_configuration() == expected_configuration
+
+
+def test_profile_identity_configuration_keeps_declared_table_attempts() -> None:
+    for profile_version, table_attempts in (
+        ("3", ("baseline_default",)),
+        ("4", ("baseline_default", "lines_layout_disabled")),
+    ):
+        profile = _profile().model_copy(update={
+            "profile_version": profile_version,
+            "table_attempts": table_attempts,
+        })
+
+        assert profile.capture_identity_configuration() == profile.model_dump(mode="json")
 
 
 def test_manifest_rejects_capture_identity_not_bound_to_source_and_profile() -> None:
@@ -256,5 +281,3 @@ def test_archive_reports_rollback_failure_instead_of_suppressing_it(tmp_path, mo
                     os.chmod(Path(root) / filename, 0o600)
             real_rmtree(path)
     (tmp_path / ".capture.lock").unlink(missing_ok=True)
-
-

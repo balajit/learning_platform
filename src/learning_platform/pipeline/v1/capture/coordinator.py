@@ -80,7 +80,7 @@ def _capture_pdf_to_archive_impl(
         pymupdf_version=runtime.pymupdf_version,
         mupdf_version=runtime.mupdf_version,
         python_version=runtime.python_version,
-        configuration=profile.model_dump(mode="json"),
+        configuration=profile.capture_identity_configuration(),
     )
     # Document facts/page count are prerequisites for a truthful archive. Apply
     # cancellation at the page-work boundary so every physical page can receive

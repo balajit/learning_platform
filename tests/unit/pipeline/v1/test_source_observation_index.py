@@ -297,7 +297,7 @@ def _archive(
         pymupdf_version=runtime.pymupdf_version,
         mupdf_version=runtime.mupdf_version,
         python_version=runtime.python_version,
-        configuration=profile.model_dump(mode="json"),
+        configuration=profile.capture_identity_configuration(),
     )
     return build_capture_archive(
         capture_identity=capture_identity,

@@ -115,7 +115,7 @@ uv run --locked pytest \\
 
 ## 7. Migration and compatibility
 
-- New captures use profile v4, which seals the exact \`table_attempts\` tuple (baseline-only by default). Existing profile-v3 archives retain their original capture identity and legacy attempt semantics when loaded; older profile-v2 archives remain immutable and do not acquire retroactive table evidence.
+- New captures use profile v4, which seals the exact \`table_attempts\` tuple (baseline-only by default). Existing profile-v1/v2/v3 archives retain their original capture identity: when \`table_attempts\` is absent as \`None\`, the shared capture-identity configuration omits that field; any explicitly declared legacy value remains identity-bearing. Older archives remain immutable and do not acquire retroactive table evidence.
 - P4 must report old archives as unavailable/not captured rather than reopening the PDF or silently recapturing it.
 - No database migration or new persistence service is introduced.
 - The mapper and legacy pipeline remain unchanged.
