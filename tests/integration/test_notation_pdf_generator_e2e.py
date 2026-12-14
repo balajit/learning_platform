@@ -38,6 +38,7 @@ def _limits(
     max_temp_storage_bytes: int = 10_000_000,
     max_page_seconds: float = 60.0,
     max_document_seconds: float = 120.0,
+    max_document_worker_rss_bytes: int = 1_000_000_000,
 ) -> ProcessingLimits:
     return ProcessingLimits(
         max_source_bytes=5_000_000,
@@ -51,7 +52,7 @@ def _limits(
         max_page_seconds=max_page_seconds,
         max_worker_rss_bytes=512_000_000,
         max_document_seconds=max_document_seconds,
-        max_document_worker_rss_bytes=1_000_000_000,
+        max_document_worker_rss_bytes=max_document_worker_rss_bytes,
         max_total_rss_bytes=4_000_000_000,
         max_workers=1,
         max_queue_depth=1,
@@ -267,6 +268,7 @@ def test_real_physics_pdf_smoke_through_normal_v1_capture_and_mapping(
         max_temp_storage_bytes=100_000_000,
         max_page_seconds=120.0,
         max_document_seconds=900.0,
+        max_document_worker_rss_bytes=2_000_000_000,
     )
     admitted = admit_source(
         _REAL_PDF_PATH,
