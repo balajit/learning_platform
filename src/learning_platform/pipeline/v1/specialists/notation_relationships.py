@@ -26,7 +26,7 @@ from learning_platform.pipeline.v1.specialists.page_layout import (
 )
 
 RELATIONSHIP_PRODUCER = "notation_relationships"
-RELATIONSHIP_RULE_VERSION = "1.0"
+RELATIONSHIP_RULE_VERSION = "1.1"
 
 OwnerElementType = Literal["paragraph", "list_item", "table_cell", "equation"]
 RelationshipKind = Literal[
@@ -56,7 +56,7 @@ ScopeBlockingReason = Literal[
     "page_column_membership_not_established",
     "page_layout_review_artifact_not_trusted",
 ]
-SCOPE_QUALIFICATION_VERSION = "1.0"
+SCOPE_QUALIFICATION_VERSION = "1.1"
 
 
 class NotationOwnerReference(BaseModel):
@@ -73,7 +73,8 @@ class NotationScopeQualification(BaseModel):
 
     Page and canonical owner boundaries are validated by the graph builder.
     General page-region and page-column membership require a separate upstream
-    layout contract; they are never inferred from geometry or OrderSequence.region_id.
+    layout contract and a trusted source-visual review artifact; they are never
+    inferred from geometry or OrderSequence.region_id.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
