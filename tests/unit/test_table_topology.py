@@ -491,6 +491,13 @@ def test_attach_table_topologies_prefers_geometry_matched_native_table() -> None
         native_position=(0,),
         extraction_id="page-1",
     )
+    cell_ref = SourceReference(
+        document_id="doc-1",
+        page_number=1,
+        element_type="table_cell",
+        native_position=(0, 0),
+        extraction_id="page-1",
+    )
     native = RawTable(
         bbox=(10.0, 10.0, 90.0, 50.0),
         row_count=1,
@@ -498,8 +505,21 @@ def test_attach_table_topologies_prefers_geometry_matched_native_table() -> None
         detection_method="native-lines-strict",
         source_reference=table_ref,
         cells=(
-            RawTableCell(row_index=0, column_index=0, status="extracted"),
-            RawTableCell(row_index=0, column_index=1, status="empty_source_cell"),
+            RawTableCell(
+                row_index=0,
+                column_index=0,
+                raw_text="left",
+                extracted_text="left",
+                status="extracted",
+                source_references=(cell_ref,),
+            ),
+            RawTableCell(
+                row_index=0,
+                column_index=1,
+                raw_text="",
+                extracted_text="",
+                status="empty_source_cell",
+            ),
         ),
     )
     block = Block(
@@ -514,11 +534,9 @@ def test_attach_table_topologies_prefers_geometry_matched_native_table() -> None
     )
     _attach_table_topologies(layout, native_tables=(native,))
     assert block.table_topology["status"] == "valid"
-    assert (
-        block.table_topology["physical_cells"][0]["source_references"]
-        == ["doc-1/page/1/span/root@page-1"]
-        or block.table_topology["physical_cells"][0]["source_references"] == []
-    )
+    assert block.table_topology["physical_cells"][0]["source_references"] == [
+        cell_ref.stable_id
+    ]
     assert block.table_topology["cells"][0]["provenance"] == "native"
 
 
