@@ -2216,7 +2216,12 @@ def segment_page(
     for filtered_bi, b in enumerate(text_blocks):
         native_bi = text_block_native_indexes[filtered_bi]
         for li, ln in enumerate(b.get("lines", [])):
-            spans = [s for s in ln.get("spans", []) if str(s.get("text", ""))]
+            span_entries = [
+                (native_span_index, span)
+                for native_span_index, span in enumerate(ln.get("spans", []))
+                if str(span.get("text", ""))
+            ]
+            spans = [span for _, span in span_entries]
             if not spans:
                 continue
             line_words = words_by_line.get((native_bi, li), [])
