@@ -2930,11 +2930,7 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
             base = MathNode(
                 kind="bar",
                 kids=[
-                    MathNode(
-                        kind="atom",
-                        text=base.text[:-1],
-                        owned_token_indexes=(_source_token_index(t, k),),
-                    )
+                    MathNode(kind="atom", text=base.text[:-1])
                 ],
                 owned_token_indexes=(_source_token_index(t, k),),
             )
