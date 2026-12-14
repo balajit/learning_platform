@@ -479,6 +479,13 @@ def test_sd05_text_grammar_recognizes_equations_and_basic_expressions(
         item.token_id for item in prose_with_equation[3:]
     )
 
+    for incomplete in (("x", "="), ("=", "5"), ("a", "+")):
+        production_ids, evidence_ids = _grammar_evidence(
+            make_tokens(incomplete)
+        )
+        assert production_ids == ()
+        assert evidence_ids == ()
+
 
 def test_notation_candidates_reject_cross_page_relationship_graphs(
     tmp_path: Path,
