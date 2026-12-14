@@ -1069,10 +1069,11 @@ def _validate_cell_evidence(
     cell_kind: str,
     source_references: tuple[str, ...] = (),
     require_source_reference: bool = False,
+    require_content: bool = False,
 ) -> None:
     """Validate extraction, content, confidence and source evidence independently."""
     has_content = bool(str(content or "").strip())
-    if state is CellState.OBSERVED_CONTENT and not has_content:
+    if require_content and state is CellState.OBSERVED_CONTENT and not has_content:
         findings.append(TopologyFinding(
             f"{cell_kind}_content_missing",
             "cell is marked as observed content but contains no extracted text",
@@ -1190,6 +1191,7 @@ def validate_table_topology(topology: TableTopology) -> TopologyValidation:
             cell_kind="physical_cell",
             source_references=cell.source_references,
             require_source_reference=topology.observation_status == "native_observed",
+            require_content=topology.observation_status == "native_observed",
         )
         _validate_cell_evidence(
             state=cell.state,
@@ -1203,6 +1205,7 @@ def validate_table_topology(topology: TableTopology) -> TopologyValidation:
                 topology.observation_status == "native_observed"
                 and cell.provenance is ProvenanceKind.NATIVE
             ),
+            require_content=topology.observation_status == "native_observed",
         )
         if cell.state is CellState.UNRESOLVED:
             findings.append(
