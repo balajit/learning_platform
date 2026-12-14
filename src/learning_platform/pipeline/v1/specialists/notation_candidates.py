@@ -94,11 +94,14 @@ class NotationCandidate(BaseModel):
     token_ids: tuple[str, ...] = Field(min_length=1)
     source_observation_ids: tuple[str, ...] = Field(min_length=1)
     outcome: Literal[
+        "recognized",
         "pattern_only",
         "insufficient_evidence",
         "resource_limit_exceeded",
     ]
     pattern_labels: tuple[str, ...] = ()
+    grammar_production_ids: tuple[str, ...] = ()
+    grammar_evidence_token_ids: tuple[str, ...] = ()
     diagnostics: tuple[str, ...] = ()
     producer: str = CANDIDATE_PRODUCER
     rule_version: str = CANDIDATE_RULE_VERSION
@@ -111,6 +114,21 @@ class NotationCandidate(BaseModel):
             raise ValueError("notation candidate source observations must be unique")
         if self.outcome == "pattern_only" and not self.pattern_labels:
             raise ValueError("pattern-only notation candidates require an explicit pattern label")
+        if len(set(self.grammar_production_ids)) != len(self.grammar_production_ids):
+            raise ValueError("notation grammar production references must be unique")
+        if len(set(self.grammar_evidence_token_ids)) != len(self.grammar_evidence_token_ids):
+            raise ValueError("notation grammar evidence token references must be unique")
+        if not set(self.grammar_evidence_token_ids).issubset(self.token_ids):
+            raise ValueError("notation grammar evidence must reference candidate tokens")
+        has_grammar_evidence = bool(
+            self.grammar_production_ids and self.grammar_evidence_token_ids
+        )
+        if self.outcome == "recognized" and not has_grammar_evidence:
+            raise ValueError("recognized notation candidates require grammar production and token evidence")
+        if self.outcome != "recognized" and (
+            self.grammar_production_ids or self.grammar_evidence_token_ids
+        ):
+            raise ValueError("unrecognized notation candidates cannot carry grammar evidence")
         return self
 
 
@@ -234,6 +252,8 @@ def _candidate_id(
     spatial_map: PageSpatialMap,
     owner_path: tuple[NotationOwnerReference, ...],
     token_ids: tuple[str, ...],
+    grammar_production_ids: tuple[str, ...] = (),
+    grammar_evidence_token_ids: tuple[str, ...] = (),
 ) -> str:
     return _digest({
         "archive_id": spatial_map.archive_id,
@@ -241,6 +261,8 @@ def _candidate_id(
         "page_number": spatial_map.page_number,
         "owner_path": [item.model_dump(mode="json") for item in owner_path],
         "token_ids": token_ids,
+        "grammar_production_ids": grammar_production_ids,
+        "grammar_evidence_token_ids": grammar_evidence_token_ids,
         "rule_version": CANDIDATE_RULE_VERSION,
     })
 
