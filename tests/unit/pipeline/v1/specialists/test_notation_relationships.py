@@ -225,6 +225,37 @@ def test_relationship_graph_is_deterministic_and_keeps_neutral_measurements(
     assert type(result).model_validate_json(result.model_dump_json()) == result
 
 
+def test_notation_candidates_keep_cross_region_edges_within_the_same_owner(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+
+    result = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+
+    cross_region_candidates = [
+        item for item in result.candidates
+        if item.source_page_regions
+        and item.target_page_regions
+        and {
+            reference.region_candidate_id
+            for reference in item.source_page_regions
+        }.isdisjoint({
+            reference.region_candidate_id
+            for reference in item.target_page_regions
+        })
+    ]
+    assert cross_region_candidates
+    assert all(
+        item.owner_path == cross_region_candidates[0].owner_path
+        for item in cross_region_candidates
+    )
+    assert result.scope_qualification.global_resolution_eligible
+
+
 def test_relationship_candidates_never_cross_existing_paragraph_owners(
     tmp_path: Path,
 ) -> None:
