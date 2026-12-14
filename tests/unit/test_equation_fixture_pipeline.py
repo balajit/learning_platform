@@ -8,6 +8,7 @@ from pathlib import Path
 from shutil import copyfile
 
 import pymupdf
+import pytest
 
 from learning_platform.models.document import CanonicalDocument
 from learning_platform.pipeline.document.extraction import (
@@ -96,21 +97,21 @@ def _extract_reference_page_math(tex: str) -> dict[str, tuple[str, ...]]:
     qualification metric.
     """
     display_pattern = re.compile(
-        r"\\\\\[(.*?)\\\\\]|"
-        r"\\\\begin\\{(equation\\*?|align\\*?|gather\\*?|multline\\*?)\\}(.*?)"
-        r"\\\\end\\{\\2\\}",
+        r"\\\[(.*?)\\\]|"
+        r"\\begin\{(equation\*?|align\*?|gather\*?|multline\*?)\}(.*?)"
+        r"\\end\{\2\}",
         re.DOTALL,
     )
     result: dict[str, tuple[str, ...]] = {}
-    for chunk in re.split(r"\\\\newpage\\b", tex):
-        label = re.search(r"\\\\ttfamily\\s*([a-z0-9][a-z0-9-]+)", chunk)
+    for chunk in re.split(r"\\newpage\b", tex):
+        label = re.search(r"\\ttfamily\s*([a-z0-9][a-z0-9-]+)", chunk)
         if label is None:
             continue
         entry_id = label.group(1)
         expressions = []
         for match in display_pattern.finditer(chunk):
             value = match.group(1) if match.group(1) is not None else match.group(3)
-            value = re.sub(r"\\\\(?:displaystyle|textstyle|scriptstyle)\\s*", "", value).strip()
+            value = re.sub(r"\\(?:displaystyle|textstyle|scriptstyle)\s*", "", value).strip()
             if value:
                 expressions.append(value)
         if entry_id in result:

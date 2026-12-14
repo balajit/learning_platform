@@ -164,14 +164,15 @@ def _trace_glyph_correspondences(
             len(reverse_candidates) > 1
             and reverse_candidates[0][0] - reverse_candidates[1][0] < 0.03
         )
-        if trace_tie or reverse_tie:
+        reverse_not_best = reverse_candidates[0][1] != trace.node_id
+        if trace_tie or reverse_tie or reverse_not_best:
             results.append(TraceGlyphCorrespondence(
                 trace_node_id=trace.node_id, status="ambiguous",
                 candidate_glyph_node_ids=candidate_ids, score=best_score,
                 evidence=(
                     *best_evidence,
                     "multiple-geometrically-plausible-correspondences",
-                    *(("rawdict-glyph-has-competing-trace-observations",) if reverse_tie else ()),
+                    *(("rawdict-glyph-has-competing-trace-observations",) if reverse_tie or reverse_not_best else ()),
                 ),
             ))
         else:
