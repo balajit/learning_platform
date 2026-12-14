@@ -77,7 +77,10 @@ def test_ruled_table_is_captured_indexed_composed_and_reserved_from_text_flow(tm
     )
     capture_run = capture_pdf_to_archive(
         admitted,
-        profile=create_pymupdf_capture_profile(limits),
+        profile=create_pymupdf_capture_profile(
+            limits,
+            table_attempts=("baseline_default", "lines_layout_disabled"),
+        ),
         archive_directory=tmp_path / "capture-archive",
     )
     archive = load_capture_archive(capture_run.archive_path)
