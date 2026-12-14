@@ -676,7 +676,7 @@ def test_layout_map_must_match_exact_spatial_page_frame(
 
 
 
-def test_fraction_resolver_requires_an_explicitly_owned_stroke_and_exact_operands(
+def test_fraction_resolver_requires_sd05_grammar_candidate_before_using_geometry(
     tmp_path: Path,
 ) -> None:
     source = tmp_path / "fraction-owner.pdf"
@@ -704,30 +704,34 @@ def test_fraction_resolver_requires_an_explicitly_owned_stroke_and_exact_operand
 
     result = resolve_notation_candidates(spatial_map, graph, candidate_set)
 
-    fractions = [
-        item for item in result.structures
-        if item.structure_kind == "fraction"
-    ]
-    assert len(fractions) == 1
-    structure = fractions[0]
-    token_by_id = {item.token_id: item for item in candidate_set.tokens}
-    assert token_by_id[structure.numerator_token_ids[0]].text == "3"
-    assert token_by_id[structure.denominator_token_ids[0]].text == "4"
-    accepted = [
-        item for item in result.decisions
-        if item.structure_kind == "fraction" and item.disposition == "accepted"
-    ]
-    assert len(accepted) == 1
-    assert accepted[0].evidence_observation_ids
-    assert accepted[0].candidate_edge_ids
-    candidate_edges = {
-        item.candidate_id: item for item in graph.candidates
-    }
+    # The current SD-05 builder emits only lexical/pattern candidates. A
+    # geometrically convincing 3 / 4 layout must therefore remain geometry,
+    # not become an accepted mathematical fraction.
+    assert all(item.outcome != "recognized" for item in candidate_set.candidates)
     assert all(
-        candidate_edges[item].relationship_kind == "cross_line_projection_overlap"
-        and candidate_edges[item].source_observation_id in accepted[0].evidence_observation_ids
-        for item in accepted[0].candidate_edge_ids
+        not item.grammar_production_ids and not item.grammar_evidence_token_ids
+        for item in candidate_set.candidates
     )
+    assert not any(
+        item.structure_kind == "fraction" for item in result.structures
+    )
+    assert not any(
+        item.structure_kind == "fraction" for item in result.decisions
+    )
+
+    # The neutral drawing-to-character relationships are retained unchanged.
+    bar_ids = {
+        item.observation_id
+        for item in spatial_map.observations
+        if item.kind == "drawing_component"
+        and item.attributes.get("provider_component_kind") == "l"
+    }
+    projection_edges = [
+        item for item in graph.candidates
+        if item.relationship_kind == "cross_line_projection_overlap"
+        and item.source_observation_id in bar_ids
+    ]
+    assert projection_edges
 
 
 def test_script_resolver_uses_same_owner_provider_sequence_across_spans(
