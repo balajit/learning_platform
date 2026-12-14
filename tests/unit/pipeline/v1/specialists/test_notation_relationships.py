@@ -256,6 +256,48 @@ def test_notation_candidates_keep_cross_region_edges_within_the_same_owner(
     assert result.scope_qualification.global_resolution_eligible
 
 
+def test_unresolved_page_traversal_is_context_not_a_notation_gate(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    text_blocks = sorted(
+        (
+            item for item in spatial_map.observations
+            if item.kind == "text_block" and item.source_order
+        ),
+        key=lambda item: item.source_order,
+    )
+    assert len(text_blocks) >= 2
+    changed_block_index = text_blocks[1].source_order[0]
+    observations = tuple(
+        item.model_copy(update={
+            "coordinate_space": "independent-local-coordinate-space",
+        })
+        if item.kind in {"text_block", "text_span", "text_character"}
+        and item.source_order
+        and item.source_order[0] == changed_block_index
+        else item
+        for item in spatial_map.observations
+    )
+    mixed_spatial_map = spatial_map.model_copy(
+        update={"observations": observations}
+    )
+    layout_map = build_page_layout_map(mixed_spatial_map)
+
+    assert layout_map.traversal.disposition == "unresolved"
+    result = build_notation_relationship_graph(
+        mixed_spatial_map, document, layout_map=layout_map
+    )
+
+    assert result.candidates
+    assert (
+        result.scope_qualification.page_layout_traversal_disposition
+        == "unresolved"
+    )
+    assert result.scope_qualification.global_resolution_eligible
+
+
 def test_relationship_candidates_never_cross_existing_paragraph_owners(
     tmp_path: Path,
 ) -> None:
