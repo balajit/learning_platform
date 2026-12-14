@@ -241,6 +241,7 @@ def _retype_single_owner(
             sequence=0,
             child_ids=children,
             payload=ListItemPayload(marker="•"),
+            source_addresses=list(owner.source_addresses),
         )
         roots = [list_id]
         inserted = [container, replacement]
@@ -271,6 +272,7 @@ def _retype_single_owner(
             sequence=0,
             child_ids=children,
             payload=TableCellPayload(row_index=0, column_index=0),
+            source_addresses=list(owner.source_addresses),
         )
         roots = [table_id]
         inserted = [table, row, replacement]
@@ -282,6 +284,7 @@ def _retype_single_owner(
             sequence=0,
             child_ids=children,
             payload=EquationPayload(plain_text=""),
+            source_addresses=list(owner.source_addresses),
         )
         roots = [owner.id]
         inserted = [replacement]
