@@ -570,6 +570,114 @@ def _script_decisions(
     return decisions, structures
 
 
+def _validate_resolution_inputs(
+    spatial_map: PageSpatialMap,
+    relationship_graph: NotationRelationshipGraph,
+    candidate_set: NotationCandidateSet,
+) -> None:
+    """Verify that every token and candidate is a faithful view of archived observations."""
+    observations = {
+        item.observation_id: item for item in spatial_map.observations
+    }
+    if len(observations) != len(spatial_map.observations):
+        raise ValueError("notation spatial map contains duplicate observation identities")
+
+    attributions = {
+        item.observation_id: item for item in relationship_graph.owner_attributions
+    }
+    if (
+        len(attributions) != len(relationship_graph.owner_attributions)
+        or set(attributions) != set(observations)
+    ):
+        raise ValueError("notation owner attributions do not exactly cover the spatial observation inventory")
+
+    text_observation_ids = {
+        item.observation_id for item in spatial_map.observations
+        if item.kind == "text_character"
+    }
+    consumed_observation_ids: set[str] = set()
+    tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
+    if len(tokens_by_id) != len(candidate_set.tokens):
+        raise ValueError("notation candidate set contains duplicate token identities")
+
+    for token in candidate_set.tokens:
+        members = [
+            observations.get(item) for item in token.source_observation_ids
+        ]
+        if any(item is None for item in members):
+            raise ValueError("notation token references an unknown source observation")
+        resolved_members = [item for item in members if item is not None]
+        if any(item.kind != "text_character" for item in resolved_members):
+            raise ValueError("notation tokens may contain only RAWDICT text-character observations")
+        if consumed_observation_ids.intersection(token.source_observation_ids):
+            raise ValueError("a source text character is consumed by more than one notation token")
+        consumed_observation_ids.update(token.source_observation_ids)
+
+        ordered_members = sorted(
+            resolved_members,
+            key=lambda item: (item.source_order, item.observation_id),
+        )
+        if (
+            token.text != "".join(item.text or "" for item in ordered_members)
+            or token.source_order_start != ordered_members[0].source_order
+            or token.source_order_end != ordered_members[-1].source_order
+            or any(
+                item.source_order[:-1] != ordered_members[0].source_order[:-1]
+                for item in ordered_members
+            )
+        ):
+            raise ValueError("notation token text or boundaries differ from its source observations")
+
+        expected_addresses = tuple(dict.fromkeys(
+            item.source_address_id for item in ordered_members
+            if item.source_address_id is not None
+        ))
+        if token.source_address_ids != expected_addresses:
+            raise ValueError("notation token source-address references differ from its source observations")
+        for observation in ordered_members:
+            attribution = attributions[observation.observation_id]
+            if (
+                attribution.status != "attributed"
+                or attribution.owner_path != token.owner_path
+                or attribution.source_address_id != observation.source_address_id
+            ):
+                raise ValueError("notation token crosses or contradicts its canonical owner attribution")
+
+    if set(candidate_set.unconsumed_observation_ids) != (
+        text_observation_ids - consumed_observation_ids
+    ):
+        raise ValueError("notation candidate source accounting does not reconcile all text characters")
+
+    for candidate in candidate_set.candidates:
+        referenced_tokens = [
+            tokens_by_id[item] for item in candidate.token_ids
+        ]
+        if any(item.owner_path != candidate.owner_path for item in referenced_tokens):
+            raise ValueError("notation candidate crosses canonical owner boundaries")
+        expected_observations = tuple(
+            source_id
+            for token in referenced_tokens
+            for source_id in token.source_observation_ids
+        )
+        if candidate.source_observation_ids != expected_observations:
+            raise ValueError("notation candidate source observations differ from its token sequence")
+
+    for edge in relationship_graph.candidates:
+        source = observations.get(edge.source_observation_id)
+        target = observations.get(edge.target_observation_id)
+        if source is None or target is None:
+            raise ValueError("notation relationship edge references an unknown source observation")
+        source_owner = attributions[source.observation_id]
+        target_owner = attributions[target.observation_id]
+        if (
+            source_owner.status != "attributed"
+            or target_owner.status != "attributed"
+            or source_owner.owner_path != edge.owner_path
+            or target_owner.owner_path != edge.owner_path
+        ):
+            raise ValueError("notation relationship edge crosses or contradicts canonical owner attribution")
+
+
 def resolve_notation_candidates(
     spatial_map: PageSpatialMap,
     relationship_graph: NotationRelationshipGraph,
@@ -592,6 +700,7 @@ def resolve_notation_candidates(
     ):
         raise ValueError("notation resolver inputs do not describe the same archived page and graph")
 
+    _validate_resolution_inputs(spatial_map, relationship_graph, candidate_set)
     fraction_decisions, fraction_structures = _fraction_decisions(
         spatial_map, relationship_graph, candidate_set
     )
