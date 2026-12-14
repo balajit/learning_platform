@@ -54,6 +54,7 @@ BoundaryQualification = Literal["established", "not_established"]
 ScopeBlockingReason = Literal[
     "page_region_membership_not_established",
     "page_column_membership_not_established",
+    "page_layout_review_artifact_not_trusted",
 ]
 SCOPE_QUALIFICATION_VERSION = "1.0"
 
@@ -80,6 +81,9 @@ class NotationScopeQualification(BaseModel):
     qualification_version: str = SCOPE_QUALIFICATION_VERSION
     layout_map_id: str | None = Field(default=None, min_length=64, max_length=64)
     layout_review_digest: str | None = Field(default=None, min_length=64, max_length=64)
+    layout_review_trust_status: Literal[
+        "not_provided", "unverified", "verified"
+    ] = "not_provided"
     page_boundary_status: Literal["established"] = "established"
     canonical_owner_boundary_status: Literal["established"] = "established"
     region_boundary_status: BoundaryQualification
@@ -120,9 +124,14 @@ class NotationScopeQualification(BaseModel):
         if self.column_boundary_status != "established":
             expected_reasons_list.append("page_column_membership_not_established")
         expected_reasons = tuple(expected_reasons_list)
+        if self.layout_review_trust_status != "verified":
+            expected_reasons = (
+                *expected_reasons,
+                "page_layout_review_artifact_not_trusted",
+            )
         if self.blocking_reasons != expected_reasons:
             raise ValueError(
-                "scope blocking reasons must exactly reflect missing boundaries"
+                "scope blocking reasons must exactly reflect missing boundaries and review trust"
             )
         if self.global_resolution_eligible != (not expected_reasons):
             raise ValueError(
@@ -130,7 +139,9 @@ class NotationScopeQualification(BaseModel):
                 "boundaries are established"
             )
         if self.global_resolution_eligible and (
-            self.layout_map_id is None or self.layout_review_digest is None
+            self.layout_map_id is None
+            or self.layout_review_digest is None
+            or self.layout_review_trust_status != "verified"
         ):
             raise ValueError(
                 "global resolution eligibility requires a qualified page-layout "
@@ -871,11 +882,18 @@ def build_notation_relationship_graph(
         blocking_reasons.append("page_region_membership_not_established")
     if not column_established:
         blocking_reasons.append("page_column_membership_not_established")
+    review_trust_status = (
+        layout_evidence.review_trust_status
+        if layout_evidence is not None else "not_provided"
+    )
+    if review_trust_status != "verified":
+        blocking_reasons.append("page_layout_review_artifact_not_trusted")
     scope_qualification = NotationScopeQualification(
         layout_map_id=layout_map.page_layout_id if layout_map is not None else None,
         layout_review_digest=(
             layout_evidence.review_digest if layout_evidence is not None else None
         ),
+        layout_review_trust_status=review_trust_status,
         region_boundary_status=(
             "established" if region_established else "not_established"
         ),
