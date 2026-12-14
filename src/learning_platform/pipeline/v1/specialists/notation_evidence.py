@@ -238,6 +238,48 @@ def _origin(value: object) -> tuple[float, float] | None:
     return (x, y)
 
 
+def _drawing_component_bounds(
+    component: object,
+) -> tuple[float, float, float, float] | None:
+    """Return captured primitive bounds without assigning a drawing semantic role.
+
+    PyMuPDF drawing items use line endpoints, cubic-curve control points,
+    rectangles, or quadrilaterals. Unsupported/malformed item shapes remain
+    present through their archive locator but have no derived bounds.
+    """
+    if not isinstance(component, Sequence) or isinstance(component, (str, bytes)):
+        return None
+    if len(component) < 2 or not isinstance(component[0], str):
+        return None
+
+    kind = component[0]
+    if kind == "re":
+        return _bounds(component[1])
+
+    if kind == "l":
+        raw_points = component[1:3]
+    elif kind == "c":
+        raw_points = component[1:5]
+    elif kind == "qu":
+        quad = component[1]
+        if not isinstance(quad, Sequence) or isinstance(quad, (str, bytes)):
+            return None
+        raw_points = quad
+    else:
+        return None
+
+    points = [_origin(point) for point in raw_points]
+    if not points or any(point is None for point in points):
+        return None
+    resolved = [point for point in points if point is not None]
+    return (
+        min(point[0] for point in resolved),
+        min(point[1] for point in resolved),
+        max(point[0] for point in resolved),
+        max(point[1] for point in resolved),
+    )
+
+
 def _identity_location(entry: SourceObservationEntry) -> EvidenceLocation:
     matches = [item for item in entry.evidence_locations if item.role == "identity"]
     if len(matches) != 1:
@@ -563,6 +605,7 @@ def build_page_spatial_map(
                             and isinstance(component[0], str)
                             else None
                         )
+                        component_bounds = _drawing_component_bounds(component)
                         observations.append(_observation(
                             archive_id=archive.archive_id,
                             page_number=page_number,
@@ -572,6 +615,10 @@ def build_page_spatial_map(
                             kind="drawing_component",
                             source_address_id=source_id,
                             source_order=(*position, component_index),
+                            bounds=component_bounds,
+                            coordinate_space=(
+                                drawing_coordinate_space if component_bounds is not None else None
+                            ),
                             attributes={"provider_component_kind": component_kind},
                         ))
             continue
