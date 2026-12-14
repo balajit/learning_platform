@@ -10,7 +10,10 @@ from learning_platform.models.v1.document import (
     ElementType,
     PageGeometry,
     ReadingOrder,
+    SpatialBounds,
+    TableCellPayload,
     TablePayload,
+    TableRowPayload,
 )
 from learning_platform.pipeline.v1.specialists.tables.contracts import (
     TableEdgeSupport,
@@ -743,6 +746,8 @@ def test_page_layout_links_selected_table_to_existing_canonical_element() -> Non
     selected_component_id = "selected-table-component"
     alternative_component_id = "alternative-table-component"
     canonical_table_id = uuid4()
+    canonical_row_id = uuid4()
+    canonical_cell_id = uuid4()
     table_result = TablePageResult(
         page_number=1,
         status="completed",
@@ -764,12 +769,36 @@ def test_page_layout_links_selected_table_to_existing_canonical_element() -> Non
     canonical_document = CanonicalDocument(
         document_id="fixture-document",
         roots=[canonical_table_id],
-        nodes=[DocumentElement(
-            id=canonical_table_id,
-            type=ElementType.TABLE,
-            page_number=1,
-            payload=table_payload,
-        )],
+        nodes=[
+            DocumentElement(
+                id=canonical_table_id,
+                type=ElementType.TABLE,
+                page_number=1,
+                child_ids=[canonical_row_id],
+                payload=table_payload,
+            ),
+            DocumentElement(
+                id=canonical_row_id,
+                type=ElementType.TABLE_ROW,
+                parent_id=canonical_table_id,
+                page_number=1,
+                child_ids=[canonical_cell_id],
+                payload=TableRowPayload(row_index=0),
+            ),
+            DocumentElement(
+                id=canonical_cell_id,
+                type=ElementType.TABLE_CELL,
+                parent_id=canonical_row_id,
+                page_number=1,
+                bounds=SpatialBounds(
+                    x0=20.0, y0=80.0, x1=100.0, y1=115.0,
+                    coordinate_space="mupdf-top-left-y-down-unrotated",
+                ),
+                payload=TableCellPayload(
+                    row_index=0, column_index=0, slot_id="slot-0-0",
+                ),
+            ),
+        ],
         reading_order=ReadingOrder(root_ids=[canonical_table_id]),
     )
 
@@ -787,5 +816,15 @@ def test_page_layout_links_selected_table_to_existing_canonical_element() -> Non
     assert references[selected_candidate_id].source_item_index == 0
     assert references[alternative_candidate_id].canonical_element_id is None
     assert references[alternative_candidate_id].disposition == "alternative_not_selected"
+    cell_reference = next(
+        item for item in layout_map.canonical_region_references
+        if item.region_family == "table_cell"
+    )
+    assert cell_reference.canonical_element_id == str(canonical_cell_id)
+    assert cell_reference.canonical_parent_element_id == str(canonical_row_id)
+    assert cell_reference.component_id == "slot-0-0"
     assert canonical_document.nodes[0].parent_id is None
-    assert canonical_document.nodes[0].child_ids == []
+    assert canonical_document.nodes[0].child_ids == [canonical_row_id]
+    assert canonical_document.nodes[1].parent_id == canonical_table_id
+    assert canonical_document.nodes[1].child_ids == [canonical_cell_id]
+    assert canonical_document.nodes[2].parent_id == canonical_row_id
