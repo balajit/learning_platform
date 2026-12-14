@@ -51,6 +51,57 @@ Examples:
 
 The objective is to resolve consequential ambiguity efficiently—not to transfer routine engineering judgment to the user, delay work with exhaustive questioning, or require certainty about every detail.
 
+### 1.3 Educational product goal and processing philosophy
+
+The fundamental goal of this project is to build an AI-powered learning platform that helps students **understand, remember, apply, and master** knowledge from their learning materials.
+
+Document extraction and processing exist to serve that educational goal. Architecture, pipelines, specialists, evidence, claims, validation, and synthetic reconstruction are means to an end—not ends in themselves.
+
+Preserve 100% of available source content as an aspiration while producing the best useful representation that can be achieved reliably. A failure in one processing stage MUST NOT unnecessarily prevent source-content preservation, independent processing, or delivery of useful learning material.
+
+The platform MUST use progressive, best-effort processing:
+
+1. Preserve reliably observed source content and its original identities.
+2. Produce a basic canonical representation without making it depend on every interpretation or reconstruction step succeeding.
+3. Improve that representation incrementally through evidence-supported reconstruction.
+4. Validate synthetic structures before incorporating them.
+5. If enrichment fails, retain the best valid representation already produced and continue independent work wherever possible.
+6. Where a failure creates meaningful uncertainty for the learner, attach a contextual, learner-understandable warning to the affected canonical content.
+7. Deliver the most complete and useful document possible even when some parts remain imperfectly understood.
+
+When sophisticated interpretation or reconstruction fails:
+
+- Preserve original source observations and identities.
+- Retain the best valid canonical representation already produced.
+- Do not replace original content with fabricated, malformed, or unsupported synthetic structures.
+- Continue independent content and page processing where possible.
+- Preserve successful enrichment where it remains valid.
+- Make meaningful uncertainty visible without overstating what is known.
+
+Failure recovery MUST protect existing valid content. Broad exception handling that conceals invalid output, leaves partial synthetic structures, or falsely reports success is unacceptable. Recovery boundaries MUST be proportional to the operation: a page-local failure should not unnecessarily abort a document, while an inseparable multi-page structure must retain its integrity.
+
+### 1.4 Core processing principles
+
+1. **Preservation Before Interpretation:** Preserve original extracted content and source identities. Synthetic reconstruction is enrichment, not replacement. Never sacrifice valid source content for a cleaner-looking but potentially incorrect representation.
+2. **Best Effort, Not All-or-Nothing:** Deliver as much useful, valid content as possible. Failure in one specialist or interpretation step must not unnecessarily compromise independent stages or pages.
+3. **Honest Uncertainty:** Preserve content and communicate meaningful uncertainty helpfully. A warning should describe the potential impact on understanding, not expose implementation details or incorrectly assert that the source material is defective. For example: “This line could not be reliably interpreted. Please check it against the original material.” Use wording such as “This line may contain a misprint. Read carefully.” only when the available evidence justifies that possibility.
+
+An internal processing failure does not automatically mean the source is incorrect or that the learner needs a warning. Warnings should be contextual, useful, and limited to uncertainty that could materially affect understanding.
+
+### 1.5 Educational engineering decision rule
+
+When making processing and architecture decisions, ask:
+
+1. Does this preserve the source material?
+2. Does this improve the learner's understanding?
+3. If the operation fails, can useful content still be delivered?
+4. Can meaningful uncertainty be communicated honestly and helpfully?
+5. What is the smallest sound change that achieves the goal?
+
+Correctness, evidence integrity, security, reliability, and maintainability remain essential, but they serve the educational goal. They MUST NOT become excuses for unnecessary complexity, all-or-nothing processing, or disproportionate failure handling. Do not import patterns from unrelated domains, such as banking or regulatory compliance, unless an actual educational product requirement warrants them.
+
+**The platform should remain useful even when its understanding is imperfect.**
+
 ## 2. Establish the Complete Work Inventory Before Execution
 
 Before beginning a substantial task, phase, remediation, or multi-item assignment:
@@ -333,8 +384,10 @@ This completion discipline does not expand implementation authority.
 The user's authorization remains the controlling boundary.
 
 ### ChatGPT commit rule
-OpenAI ChatGPT (GPT-6) is approved to commit to docs/chatgpt without prior approval.  
-on feat/dev_canonical_model_impl_p<n> eg feat/dev_canonical_model_impl_p4 ChatGPT is approved to commit
+
+OpenAI ChatGPT (GPT-6) is approved to commit to `docs/chatgpt` without prior approval.
+
+On any branch matching `feat/dev_canonical_model_impl_p[0-9]+` (where `[0-9]+` means one or more digits), ChatGPT is approved to commit.
 
 ### Commit approval rule
 
