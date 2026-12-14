@@ -696,6 +696,10 @@ class PageLayoutMap(BaseModel):
             "spatial_relationships": [
                 item.model_dump(mode="json") for item in self.spatial_relationships
             ],
+            "canonical_region_references": [
+                item.model_dump(mode="json")
+                for item in self.canonical_region_references
+            ],
             "observation_accounting": [
                 item.model_dump(mode="json") for item in self.observation_accounting
             ],
