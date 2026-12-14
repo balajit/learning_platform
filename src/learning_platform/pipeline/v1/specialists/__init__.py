@@ -124,3 +124,17 @@ __all__ += [
     "run_table_vertical_slice",
     "register_table_reconstruction_specialist",
 ]
+
+from learning_platform.pipeline.v1.specialists.notation_evidence import (
+    NotationObservationLocator,
+    PageSpatialMap,
+    SpatialObservation,
+    build_page_spatial_map,
+)
+
+__all__ += [
+    "NotationObservationLocator",
+    "PageSpatialMap",
+    "SpatialObservation",
+    "build_page_spatial_map",
+]
