@@ -82,7 +82,7 @@ The isolated equation-processing prototype was built to investigate the logic an
 Carry forward these concepts into the V1 design:
 
 - **Page-wide spatial map:** consider the complete set of already captured observations together, rather than treating provider text blocks or isolated equation boxes as semantic units.
-- **Revisable region hypotheses:** use overlapping candidate regions to organize analysis. A region is a hypothesis, not a source owner, hard partition or replacement for existing page/column/paragraph/list-item/table-cell boundaries.
+- **Revisable region hypotheses:** use overlapping candidate regions to organize analysis. A region is a hypothesis, not a source owner, hard partition or replacement for page identity or established canonical owner boundaries. Region and column membership remain spatial context, not hard ownership boundaries.
 - **Symbol/primitive relationship candidates:** represent possible relationships among existing text, glyph, drawing and image observations, retaining the evidence and source references for each candidate.
 - **LOS and non-LOS exploration:** retain line-of-sight, blocked-line-of-sight and other geometric relationships as candidate-generation evidence. Neither visibility nor proximity establishes a mathematical relationship; an obscured relationship must not be discarded solely because LOS is blocked.
 - **Global constraint-aware resolution:** evaluate compatible candidate relationships together, including component exclusivity, source order, grammar compatibility, nesting and existing owner boundaries, rather than making independent nearest-neighbour attachments.
@@ -384,7 +384,7 @@ The interleaving unit is the existing logical owner, not a visual line. Within a
 - keep units with quantities;
 - preserve non-contiguous graphical/script components as linked source references;
 - preserve unresolved candidate intervals as unresolved segments;
-- never cross paragraph, list-item, cell, column, caption or other hard owner boundaries.
+- never cross page identity or established hard owner boundaries such as paragraph, list item, table cell, caption or another explicit canonical content owner.
 
 The same interleaving contract is reused for paragraph, list-item and table-cell owners. It is not a new sentence tree and not a new generic recursive content framework.
 
