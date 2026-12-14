@@ -179,6 +179,7 @@ def test_relationship_graph_is_deterministic_and_keeps_neutral_measurements(
     assert result.scope_qualification.blocking_reasons == (
         "page_region_membership_not_established",
         "page_column_membership_not_established",
+        "page_layout_review_artifact_not_trusted",
     )
     with pytest.raises(ValueError, match="global notation resolution is blocked"):
         require_global_resolution_scope(result)
@@ -324,6 +325,7 @@ def test_untrusted_page_layout_review_cannot_unlock_global_scope(
     assert candidate_only_graph.scope_qualification.blocking_reasons == (
         "page_region_membership_not_established",
         "page_column_membership_not_established",
+        "page_layout_review_artifact_not_trusted",
     )
     observation_ids = tuple(
         item.observation_id for item in spatial_map.observations
@@ -370,6 +372,7 @@ def test_untrusted_page_layout_review_cannot_unlock_global_scope(
     assert graph.scope_qualification.blocking_reasons == (
         "page_region_membership_not_established",
         "page_column_membership_not_established",
+        "page_layout_review_artifact_not_trusted",
     )
     with pytest.raises(ValueError, match="global notation resolution is blocked"):
         require_global_resolution_scope(graph)
