@@ -153,25 +153,39 @@ def _digest(payload: object) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _is_script_character(char: str) -> bool:
+    name = unicodedata.name(char, "")
+    return (
+        "SUPERSCRIPT" in name
+        or "SUBSCRIPT" in name
+        or name.startswith("MODIFIER LETTER")
+    )
+
+
 def _lexical_alternatives(text: str) -> tuple[NotationLexicalAlternative, ...]:
     if text.isspace():
         kinds: tuple[LexicalKind, ...] = ("whitespace",)
     elif all(unicodedata.category(char) == "Nd" for char in text):
         kinds = ("number_candidate",)
+    elif all(_is_script_character(char) for char in text):
+        kinds = ("script_character_candidate",)
     elif all(unicodedata.category(char).startswith("L") for char in text):
         kinds = (
             ("single_symbol_candidate", "identifier_candidate", "prose_candidate")
             if len(text) == 1
             else ("identifier_candidate", "prose_candidate")
         )
-    elif len(text) == 1 and text in _OPERATOR_CHARS:
+    elif all(
+        char in _OPERATOR_CHARS or unicodedata.category(char) == "Sm"
+        for char in text
+    ):
         kinds = ("operator_candidate",)
     elif len(text) == 1 and text in _DELIMITER_CHARS:
         kinds = ("delimiter_candidate",)
     elif all(unicodedata.category(char).startswith("P") for char in text):
         kinds = ("punctuation_candidate",)
-    elif all(unicodedata.category(char) in {"No", "Sm", "So"} for char in text):
-        kinds = ("script_character_candidate",)
+    elif all(unicodedata.category(char) == "No" for char in text):
+        kinds = ("single_symbol_candidate",)
     else:
         kinds = ("unknown",)
     return tuple(
@@ -186,16 +200,16 @@ def _character_class(char: str) -> str:
     category = unicodedata.category(char)
     if category == "Nd":
         return "number"
+    if _is_script_character(char):
+        return "script"
     if category.startswith("L"):
         return "letter"
-    if char in _OPERATOR_CHARS:
+    if char in _OPERATOR_CHARS or category == "Sm":
         return "operator"
     if char in _DELIMITER_CHARS:
         return "delimiter"
     if category.startswith("P"):
         return "punctuation"
-    if category in {"No", "Sm", "So"}:
-        return "script"
     return "unknown"
 
 
