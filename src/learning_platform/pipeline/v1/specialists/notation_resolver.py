@@ -54,6 +54,8 @@ class NotationRelationDecision(BaseModel):
     reason: str = Field(min_length=1)
     position: Literal["raised", "lowered"] | None = None
     candidate_edge_ids: tuple[str, ...] = ()
+    notation_candidate_ids: tuple[str, ...] = ()
+    grammar_production_ids: tuple[str, ...] = ()
     measurements: dict[str, float] = Field(default_factory=dict)
 
     @model_validator(mode="after")
@@ -74,6 +76,16 @@ class NotationRelationDecision(BaseModel):
             raise ValueError("notation decision candidate-edge references must be unique")
         if any(len(item) != 64 for item in self.candidate_edge_ids):
             raise ValueError("notation decision candidate-edge references must be SHA-256 identities")
+        if len(set(self.notation_candidate_ids)) != len(self.notation_candidate_ids):
+            raise ValueError("notation decision notation-candidate references must be unique")
+        if any(len(item) != 64 for item in self.notation_candidate_ids):
+            raise ValueError("notation decision notation-candidate references must be SHA-256 identities")
+        if len(set(self.grammar_production_ids)) != len(self.grammar_production_ids):
+            raise ValueError("notation decision grammar-production references must be unique")
+        if self.structure_kind == "fraction" and self.disposition == "accepted" and (
+            not self.notation_candidate_ids or not self.grammar_production_ids
+        ):
+            raise ValueError("accepted fraction decisions require SD-05 candidate and grammar evidence")
         if not all(math.isfinite(value) for value in self.measurements.values()):
             raise ValueError("notation decision measurements must be finite")
         return self
@@ -96,6 +108,8 @@ class ResolvedNotationStructure(BaseModel):
     position: Literal["raised", "lowered"] | None = None
     rule_id: str = Field(min_length=1)
     rule_version: str = RESOLVER_RULE_VERSION
+    notation_candidate_id: str | None = None
+    grammar_production_ids: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def validate_structure(self) -> ResolvedNotationStructure:
@@ -106,8 +120,10 @@ class ResolvedNotationStructure(BaseModel):
                 or self.base_token_id is not None
                 or self.script_token_id is not None
                 or self.position is not None
+                or self.notation_candidate_id is None
+                or not self.grammar_production_ids
             ):
-                raise ValueError("fraction structures require one numerator and one denominator token")
+                raise ValueError("fraction structures require operands and SD-05 grammar-backed candidate evidence")
         elif (
             self.base_token_id is None
             or self.script_token_id is None
@@ -172,6 +188,8 @@ def _decision(
     reason: str,
     position: Literal["raised", "lowered"] | None = None,
     candidate_edge_ids: tuple[str, ...] = (),
+    notation_candidate_ids: tuple[str, ...] = (),
+    grammar_production_ids: tuple[str, ...] = (),
     measurements: dict[str, float] | None = None,
 ) -> NotationRelationDecision:
     payload = {
@@ -186,6 +204,8 @@ def _decision(
         "reason": reason,
         "position": position,
         "candidate_edge_ids": candidate_edge_ids,
+        "notation_candidate_ids": notation_candidate_ids,
+        "grammar_production_ids": grammar_production_ids,
         "measurements": measurements or {},
         "rule_version": RESOLVER_RULE_VERSION,
     }
@@ -202,6 +222,8 @@ def _decision(
         reason=reason,
         position=position,
         candidate_edge_ids=candidate_edge_ids,
+        notation_candidate_ids=notation_candidate_ids,
+        grammar_production_ids=grammar_production_ids,
         measurements=measurements or {},
     )
 
@@ -218,6 +240,8 @@ def _structure(
     script_token_id: str | None = None,
     position: Literal["raised", "lowered"] | None = None,
     rule_id: str,
+    notation_candidate_id: str | None = None,
+    grammar_production_ids: tuple[str, ...] = (),
 ) -> ResolvedNotationStructure:
     payload = {
         "kind": kind,
@@ -231,6 +255,8 @@ def _structure(
         "position": position,
         "rule_id": rule_id,
         "rule_version": RESOLVER_RULE_VERSION,
+        "notation_candidate_id": notation_candidate_id,
+        "grammar_production_ids": grammar_production_ids,
     }
     return ResolvedNotationStructure(
         structure_id=_digest(payload),
@@ -244,6 +270,8 @@ def _structure(
         script_token_id=script_token_id,
         position=position,
         rule_id=rule_id,
+        notation_candidate_id=notation_candidate_id,
+        grammar_production_ids=grammar_production_ids,
     )
 
 
@@ -300,6 +328,18 @@ def _fraction_decisions(
         ):
             projection_edges_by_bar[source.observation_id].append(edge)
 
+    grammar_candidates = {
+        item.candidate_id: item
+        for item in candidate_set.candidates
+        if item.outcome == "recognized"
+        and item.grammar_production_ids
+        and item.grammar_evidence_token_ids
+    }
+    grammar_candidate_ids_by_token: dict[str, set[str]] = defaultdict(set)
+    for candidate_id, candidate in grammar_candidates.items():
+        for token_id in candidate.grammar_evidence_token_ids:
+            grammar_candidate_ids_by_token[token_id].add(candidate_id)
+
     for bar in spatial_map.observations:
         if (
             bar.kind != "drawing_component"
@@ -317,6 +357,15 @@ def _fraction_decisions(
             continue
         bar_y = (y0 + y1) / 2
         owner_key = notation_owner_key(owner.owner_path)
+        owner_grammar_candidate_ids = {
+            candidate_id
+            for candidate_id, candidate in grammar_candidates.items()
+            if notation_owner_key(candidate.owner_path) == owner_key
+        }
+        # Geometry is not a notation seed. Without a grammar-backed SD-05
+        # candidate in this owner, retain the neutral graph evidence and stop.
+        if not owner_grammar_candidate_ids:
+            continue
         above: list[tuple[
             NotationToken, tuple[float, float, float, float, str], float, tuple[str, ...]
         ]] = []
@@ -330,7 +379,14 @@ def _fraction_decisions(
                 edge.candidate_id
             )
         for token in candidate_set.tokens:
-            if notation_owner_key(token.owner_path) != owner_key or token.text.isspace():
+            if (
+                notation_owner_key(token.owner_path) != owner_key
+                or token.text.isspace()
+                or not (
+                    grammar_candidate_ids_by_token.get(token.token_id, set())
+                    & owner_grammar_candidate_ids
+                )
+            ):
                 continue
             geometry = token_geometry.get(token.token_id)
             token_edge_ids = tuple(sorted({
@@ -367,6 +423,17 @@ def _fraction_decisions(
         if len(above) == 1 and len(below) == 1:
             numerator, numerator_geometry, numerator_gap, numerator_edge_ids = above[0]
             denominator, denominator_geometry, denominator_gap, denominator_edge_ids = below[0]
+            shared_grammar_candidates = (
+                grammar_candidate_ids_by_token.get(numerator.token_id, set())
+                & grammar_candidate_ids_by_token.get(denominator.token_id, set())
+                & owner_grammar_candidate_ids
+            )
+            # The operands must be covered by the same SD-05 parse candidate.
+            # Separate candidates on the same owner cannot be joined by geometry.
+            if len(shared_grammar_candidates) != 1:
+                continue
+            grammar_candidate_id = next(iter(shared_grammar_candidates))
+            grammar_candidate = grammar_candidates[grammar_candidate_id]
             max_operand_height = max(
                 numerator_geometry[3] - numerator_geometry[1],
                 denominator_geometry[3] - denominator_geometry[1],
@@ -411,6 +478,8 @@ def _fraction_decisions(
                 candidate_edge_ids=tuple(sorted((
                     *numerator_edge_ids, *denominator_edge_ids
                 ))),
+                notation_candidate_ids=(grammar_candidate_id,),
+                grammar_production_ids=grammar_candidate.grammar_production_ids,
                 measurements={
                     "bar_width": bar_width,
                     "numerator_gap": numerator_gap,
@@ -433,6 +502,8 @@ def _fraction_decisions(
                 numerator_token_ids=(numerator.token_id,),
                 denominator_token_ids=(denominator.token_id,),
                 rule_id=rule_id,
+                notation_candidate_id=grammar_candidate_id,
+                grammar_production_ids=grammar_candidate.grammar_production_ids,
             ))
         elif above or below:
             decisions.append(_decision(
