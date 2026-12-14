@@ -364,6 +364,26 @@ def test_spatial_element_region_memberships_must_match_region_components() -> No
         PageLayoutMap.model_validate(tampered.model_dump(mode="python"))
 
 
+def test_page_layout_traversal_bounds_must_match_region_geometry() -> None:
+    layout_map = build_page_layout_map(_two_column_map())
+    first_entry = layout_map.traversal.entries[0]
+    changed_entry = first_entry.model_copy(update={
+        "bounds": (
+            first_entry.bounds[0] + 1,
+            first_entry.bounds[1],
+            first_entry.bounds[2],
+            first_entry.bounds[3],
+        ),
+    })
+    changed_traversal = layout_map.traversal.model_copy(update={
+        "entries": (changed_entry, *layout_map.traversal.entries[1:]),
+    })
+    tampered = layout_map.model_copy(update={"traversal": changed_traversal})
+
+    with pytest.raises(ValueError, match="bounds differ from the region envelope"):
+        PageLayoutMap.model_validate(tampered.model_dump(mode="python"))
+
+
 def test_page_layout_identity_covers_the_complete_geometry_payload() -> None:
     layout_map = build_page_layout_map(_spatial_map())
     tampered = layout_map.model_copy(
