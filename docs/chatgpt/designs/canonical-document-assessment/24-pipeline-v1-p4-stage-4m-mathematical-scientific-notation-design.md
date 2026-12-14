@@ -1,6 +1,6 @@
 # 24 — Pipeline V1 P4 Stage 4_M: Mathematical and Scientific Notation Design
 
-**Status:** Detailed architecture; Stage 4_M implementation authorized and in progress  
+**Status:** V1 design and M.0 contract recorded; M.0 remains open; Stage 4_M implementation is not yet authorized or certified  
 **Decision date:** 2026-12-14  
 **Repository baseline:** `feat/dev_canonical_model_impl_p4`  
 **Scope:** P4 Stage 4_M mathematical/scientific notation capability, including standalone expressions, paragraph interleaving, list-item/worked-step content and table-cell content  
@@ -40,8 +40,8 @@ The current branch provides the following relevant substrate:
 - P2 builds the source observation index from the sealed archive and supports reverse resolution. Stage 4_M must consume these resolved observations; it must not reopen the PDF or create a second extraction pass.
 - P3 provides material claims, evidence, alternatives, dependency scope, abstention and review contracts.
 - The V1 mapper creates immutable baseline CanonicalDocument A. Specialists collectively build one B through the V1 mould/builder boundary. A is never mutated.
-- P4 table work has already established a real table topology/cell ownership path, but its textbook mixed-content and cell-level source adjudication gates remain open.
-- Stage 1 TextFlow, Stage 2 lists and Stage 3 footnotes have their own implementation/qualification records and are the intended preceding owners for paragraph, list-item and footnote boundaries.
+- The P1/P2/P4 table vertical slice can reconstruct table candidates and compose explicitly selected table/row/cell owners into B. It is a fail-closed foundation, not a certified table family: cell-level source adjudication remains incomplete, equation/list cell content is not yet composed as typed content, and cross-cell source splitting is not implemented. Textbook mixed-content certification remains gated.
+- Stage 1 TextFlow has a stage-local qualification record. Stage 2 list reconstruction has an initial implementation record, but its authored tests have not yet been executed, its real-PDF adjudication gate remains open, and orchestration integration is not complete. Stage 3 footnote reconstruction is implemented but remains pending stage-local execution and real-PDF positive-case qualification. These stages are the intended owners for paragraph, list-item and footnote boundaries.
 
 The current V1 canonical model is not yet a complete math model. In `src/learning_platform/models/v1/document.py`, `EquationPayload` currently carries optional `latex`, `mathml`, `plain_text`, a display flag and a label. That is useful as a lightweight projection but does not, by itself, represent source token identity, parse alternatives, script attachments, expression-internal geometry, mixed-content atom accounting, display-line groups or independent reconstruction/rendering outcomes.
 
@@ -60,13 +60,14 @@ The 2026-12-07 LaTeX symbol vocabulary and equation reconstruction solution bank
 **Strengths**
 - Source evidence, interpretation, verification and canonical projection already have separate architectural boundaries.
 - Capture is immutable and archive-backed; P2 identity and P3 evidence contracts are reusable.
-- Existing content ownership can represent equations inside paragraphs, list items and table cells.
+- The canonical hierarchy permits Equation elements under paragraphs, list items and table cells. That structural permission is not evidence that all owner adapters or table-cell equation composition are implemented or qualified.
 - The focused SD-05–SD-09 designs define acyclic specialist responsibilities and extensive adversarial behavior.
 - The existing table implementation provides a concrete target for cell-owner integration rather than requiring math to invent table topology.
 
 **Gaps**
-- No Stage 4_M production specialist or V1 typed notation contract is qualified.
-- The existing Equation payload is too shallow for source-faithful reconstruction.
+- V1 notation-related modules already provide an archive-backed spatial evidence view, owner attribution and geometric candidate relationships, source-addressed tokenization/lexical alternatives with a limited grammar, and bounded fraction/script decisions. These are foundations, not a registered end-to-end Stage 4_M specialist.
+- No typed canonical notation artifact or shared notation composition adapter is qualified; the existing Equation payload is too shallow for source-faithful reconstruction.
+- The current grammar and resolver remain narrow; they do not provide the generalized compositional grammar or complete global resolver described by the target design.
 - The actual captured source modalities are not uniformly sufficient for every proposed notation capability; capture profile qualification must name what is available and what is missing.
 - The selected real-PDF corpus contains useful physics, chemistry, quantities and equation examples, but independent visual/cell-level adjudication is incomplete.
 - Rendering parity and source-render fallback behavior are not yet certified.
@@ -122,7 +123,7 @@ Stage 4_M must:
 - Preserve equations and notation within physics/chemistry worked examples without inventing meaning, missing steps, coefficients, units or signs.
 - Emit typed, deterministic, source-addressed intermediate artifacts and canonical projections.
 - Account for every declared text/graphic terminal unit exactly once or explicitly record unresolved, unsupported, unavailable, excluded or failed outcomes.
-- Retain a faithful source-render/image fallback where structured reconstruction cannot be certified.
+- Retain a faithful source-render/image fallback only when the required raster/crop is present in an approved, versioned P1 archive profile and that capability is qualified. Until then, report fallback as unavailable; do not reopen the PDF to create one.
 
 ### 3.4 Explicit non-goals
 
@@ -215,7 +216,7 @@ Rules:
 
 ### 4.4 Hybrid page-map and symbol-layout graph architecture
 
-Stage 4_M uses one hybrid reconstruction architecture: a **page-wide spatial map** supplies complete, coordinate-faithful evidence; a **MathSeer-inspired symbol-layout graph** proposes relationships; and a **global, constraint-aware graph resolver** constructs expression structure. These are complementary layers, not competing algorithms.
+Stage 4_M targets one hybrid reconstruction architecture: a **page-wide spatial map** supplies a source-addressed inventory of captured observations with coordinate context qualified for each comparison; a **MathSeer-inspired symbol-layout graph** proposes relationships; and a **global, constraint-aware graph resolver** constructs expression structure. These are complementary layers, not competing algorithms.
 
 The page map answers *what was observed, where it is, and which observations may participate in the same visual structure*. The symbol-layout graph answers *which components may be related and what geometric evidence supports each relationship*. The global resolver answers *which mutually consistent set of relationships forms the supported expression structure*. No single layer substitutes for the others.
 
@@ -303,7 +304,7 @@ Required observations for each declared capability:
 - Text trace and bbox-log sequence evidence where captured and required.
 - Drawing primitives and relevant paint/clip/group context where captured and required.
 - Image observations when notation is image-backed; preserve image identity without claiming OCR.
-- Existing paragraph/list/table owner source references and page/column boundaries.
+- Existing paragraph/list/table owner source references, page identity, and SD-18 region/column context. Region and column membership are spatial context, not hard ownership boundaries.
 
 The current P1 path has RAWDICT, span, drawing, text-trace and bbox-log evidence, but the Stage 4_M qualification must verify the exact profile/version and facet outcome for each fixture. Text trace is not one-to-one with RAWDICT and must never be joined by array index. Default drawing capture may not expose all extended clipping/group information. The current capture design does not establish a general font-resource inventory or font-program extraction path; use PD-23 targeted font investigation only when a material glyph ambiguity requires it. If a capability depends on evidence not archived, request a narrow, versioned P1 extension before implementation; never reopen the PDF from P4.
 
@@ -325,7 +326,7 @@ Position, attachment and semantic role are separate. Raised text may be an expon
 
 Build one page-wide spatial map from the complete relevant P1/P2 observation inventory, not a set of isolated expression boxes. The map contains text atoms/runs, script observations, drawing primitives/path items, image placements and framework-provided components. Preserve source identity, modality, raw content, geometry, direction/wmode, style, provider grouping, paint sequence, clipping/group context where captured, page/column membership and status. All geometry remains in its original declared coordinate frame; every transform used for comparison is recorded.
 
-Discover overlapping, revisable region hypotheses from page-wide evidence (for example symbol density, alignment, baseline continuity, drawing geometry, whitespace and enclosure). Regions organize candidate search; they do not become hard containers or source owners. A spatial index may accelerate lookup but no fixed grid or cell boundary may define expression membership. Candidate relationships may cross region-hypothesis boundaries where evidence supports them, but not hard page/column/paragraph/list-item/table-cell boundaries.
+Discover overlapping, revisable region hypotheses from page-wide evidence (for example symbol density, alignment, baseline continuity, drawing geometry, whitespace and enclosure). Regions organize candidate search; they do not become hard containers or source owners. A spatial index may accelerate lookup but no fixed grid or cell boundary may define expression membership. Candidate relationships may cross region-hypothesis and column boundaries where evidence supports them, but not page identity or hard canonical owner boundaries (paragraph, list item, table cell or standalone notation owner).
 
 Construct a candidate relationship graph over the map. Nodes retain exact source references. Edges record neutral measured relations and candidate links, including LOS in the local writing direction, horizontal continuation, same-baseline sequence, above/below, overlap/intersection, alignment, enclosure/containment, possible script/base attachment and possible row/column relationships. LOS is one candidate signal, not a mandatory edge and not proof of semantic attachment: occlusion can hide a valid relationship, while visible LOS can connect unrelated content. Retain non-LOS candidates and record intervening observations, geometry, coordinate frame, producer and rule version.
 
@@ -486,7 +487,7 @@ The canonical notation model should preserve notation syntax, not introduce sema
 
 | Owner context | Owner authority | Stage 4_M behavior |
 |---|---|---|
-| Standalone | Existing page/region or standalone equation owner | Emit one or more notation elements/layout records with source identity and independent placement outcome. |
+| Standalone | Existing standalone Equation element/owner, or another explicit upstream canonical owner contract | Emit one or more notation elements/layout records with source identity and independent placement outcome. Page/region geometry is spatial context, not canonical ownership. |
 | Paragraph | Stage 1 TextFlow paragraph | Insert notation segments into the paragraph's existing ordered mixed-content sequence; do not create a second paragraph. |
 | List item | Stage 2 LIST_ITEM | Insert notation segments within the list item's established content order; preserve marker/item identity and nested-list ownership. |
 | Table cell | Stage 4_T accepted cell slot/owner contract | Insert notation within the cell's rich content sequence; never cross rows/cells or hoist a cell formula to page level. |
@@ -560,7 +561,7 @@ The same expression graph and notation profile are used in each context. Only th
 
 - Qualify SD-09 display placement, line grouping, alignment, labels and local derivation/system relationships.
 - Validate derived LaTeX/MathML and student-facing rendering against source renderings.
-- Retain source-render fallback for unsupported, image-only, unknown-glyph or structurally unresolved content.
+- Use source-render fallback for unsupported, image-only, unknown-glyph or structurally unresolved content only when an approved P1 archive profile supplies the required raster/crop; otherwise retain source references and record fallback as unavailable.
 - Run archive/reload, B graph validation, P3 evidence checks, reconciliation and deterministic replay.
 - Certify a named grammar/profile and capability matrix across standalone, paragraph, list and table-cell contexts.
 
@@ -637,7 +638,7 @@ Pair every positive with negative/ambiguous cases. Initial coverage must include
 - Global resolver conflicts: competing base attachments, shared path ownership, nested structures, alternative parses and deterministic abstention.
 - Exact-coordinate, transformed-coordinate and provider-precision cases; no arbitrary epsilon/tolerance decisions.
 - Geometric near-ties, blocked LOS edges, misleading visible LOS edges and overlapping candidate attachments; preserve alternatives rather than forcing a local ranking.
-- Relationships crossing overlapping region hypotheses versus relationships that must stop at hard page/column/paragraph/list-item/table-cell boundaries.
+- Relationships crossing overlapping region/column hypotheses versus relationships that must stop at page identity or hard canonical owner boundaries (paragraph, list item, table cell or standalone notation owner).
 - Nested fractions/radicals/scripts and multi-character bases requiring globally consistent component ownership.
 - Region split/merge feedback after graph resolution identifies omitted components or an over-broad candidate scope.
 - Native superscript flag on footnote, ordinal or citation.
@@ -705,7 +706,7 @@ Aggregate accuracy alone is insufficient. A capability may be certified only for
 
 LaTeX is a useful notation vocabulary and output format, not the source truth. The original PDF generally does not expose author commands/macros. Preserve the original glyph/text and geometry separately from any normalized LaTeX/MathML serialization.
 
-A renderer success proves only that the derived string can be rendered under the recorded renderer/configuration. It does not prove correct source recognition, mathematical validity or visual fidelity. Rendering acceptance compares source crop, structured projection and fallback behavior.
+A renderer success proves only that the derived string can be rendered under the recorded renderer/configuration. It does not prove correct source recognition, mathematical validity or visual fidelity. Rendering acceptance compares source crop, structured projection and fallback behavior when a source crop is available from an approved archived capture facet. The current P1 profile does not establish a page-raster/crop fallback; until a separately approved and versioned extension is qualified, record fallback as unavailable and do not reopen the PDF.
 
 ### 10.2 Safe renderer contract
 
@@ -768,14 +769,14 @@ These decisions require prototype evidence and a separate implementation plan. T
 
 The isolated prototype has completed its research purpose: it established and exercised candidate approaches for page-wide spatial evidence, relationship generation, global resolution and SLT representation. Active standalone prototype feature development is paused. Preserve its implementation, fixtures, reports and failure cases as research references; do not extend it as a second product path.
 
-Stage 4_M now proceeds inside Pipeline V1, using the existing P1/P2 observations and the owners already established by preceding stages. The production sequence is:
+After M.0 is reviewed and accepted and Stage 4_M implementation is separately authorized, work should proceed inside Pipeline V1, using the existing P1/P2 observations and the owners already established by preceding stages. The intended production sequence is:
 
 1. **Establish the V1 contract boundary.** Confirm the exact inputs and outputs for the existing archive/index/resolver, specialist execution, P3 claims, owner contracts, canonical builder and reconciliation. Define how prototype concepts map to those existing interfaces without creating a second evidence or document model.
 2. **Implement the Stage 4_M specialist incrementally.** Begin with the smallest source-backed slice over existing archived observations. It must be deterministic, page/owner scoped, provenance-preserving and explicit about unsupported or insufficient evidence.
 3. **Qualify neutral evidence and candidate generation.** Use the prototype's positive, negative and ambiguous fixtures to evaluate page-wide spatial indexing, revisable region hypotheses and LOS/non-LOS candidate generation over the observations already captured by P1/P2.
 4. **Establish the deterministic global resolver and SLT.** Enforce source-component, grammar, nesting and owner-boundary constraints; retain competing alternatives and abstain when evidence is insufficient. Do not adopt the prototype's heuristic confidence weights as semantic truth.
 5. **Integrate the shared notation representation with existing owners.** Qualify standalone notation, then paragraph and list-item composition, and then table-cell composition against independently established owner boundaries. Reuse one grammar and representation across all four contexts.
-6. **Complete display layout, rendering and certification.** Compare derived projections with source renderings, retain source-render fallback, and run archive/reload, P3 evidence, source reconciliation and deterministic replay.
+6. **Complete display layout, rendering and certification.** Compare derived projections with source renderings where an approved archived crop is available; otherwise record source-render fallback as unavailable. Run archive/reload, P3 evidence, source reconciliation and deterministic replay.
 
 No Stage 4_M step performs PDF capture, re-extraction or a second source-inventory pass. A capture extension is considered only when a named capability is demonstrably impossible with the archived evidence and is separately approved/versioned under P1. Stage 4_T textbook mixed-content certification remains gated on successful Stage 4_M qualification across all four owner contexts.
 
