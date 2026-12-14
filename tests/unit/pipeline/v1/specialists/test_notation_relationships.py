@@ -929,7 +929,7 @@ def test_notation_resolver_reports_unimplemented_operator_patterns_as_unsupporte
 
 
 
-def test_fraction_resolver_abstains_when_multiple_operands_fit_the_stroke(
+def test_fraction_resolver_preserves_ambiguous_geometry_without_sd05_candidate(
     tmp_path: Path,
 ) -> None:
     source = tmp_path / "ambiguous-fraction-owner.pdf"
@@ -960,12 +960,13 @@ def test_fraction_resolver_abstains_when_multiple_operands_fit_the_stroke(
     assert not any(
         item.structure_kind == "fraction" for item in result.structures
     )
-    ambiguous = [
-        item for item in result.decisions
-        if item.structure_kind == "fraction" and item.disposition == "ambiguous"
-    ]
-    assert ambiguous
-    assert all(item.candidate_edge_ids for item in ambiguous)
+    assert not any(
+        item.structure_kind == "fraction" for item in result.decisions
+    )
+    assert any(
+        item.relationship_kind == "cross_line_projection_overlap"
+        for item in graph.candidates
+    )
 
 
 def test_fraction_resolver_does_not_claim_unowned_drawing_components(
@@ -1091,7 +1092,7 @@ def test_explicit_source_address_attribution_supports_canonical_content_owners(
 
 
 
-def test_fraction_resolver_abstains_when_multiple_bars_claim_the_same_operands(
+def test_fraction_resolver_preserves_competing_bar_geometry_without_sd05_candidate(
     tmp_path: Path,
 ) -> None:
     source = tmp_path / "competing-fractions.pdf"
@@ -1122,9 +1123,21 @@ def test_fraction_resolver_abstains_when_multiple_bars_claim_the_same_operands(
     assert not any(
         item.structure_kind == "fraction" for item in result.structures
     )
-    competing = [
-        item for item in result.decisions
-        if item.structure_kind == "fraction" and item.disposition == "ambiguous"
-    ]
-    assert len(competing) == 2
-    assert all(item.candidate_edge_ids for item in competing)
+    assert not any(
+        item.structure_kind == "fraction" for item in result.decisions
+    )
+    bar_ids = {
+        item.observation_id
+        for item in spatial_map.observations
+        if item.kind == "drawing_component"
+        and item.attributes.get("provider_component_kind") == "l"
+    }
+    assert bar_ids
+    assert all(
+        any(
+            edge.relationship_kind == "cross_line_projection_overlap"
+            and edge.source_observation_id == bar_id
+            for edge in graph.candidates
+        )
+        for bar_id in bar_ids
+    )
