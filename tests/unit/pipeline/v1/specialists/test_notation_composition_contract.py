@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -61,7 +61,7 @@ def _document(source_ids: tuple[str, ...]) -> CanonicalDocument:
     )
 
 
-def _text(parent_id, sequence: int, text: str, source: SourceAddress) -> DocumentElement:
+def _text(parent_id: UUID, sequence: int, text: str, source: SourceAddress) -> DocumentElement:
     return DocumentElement(
         id=uuid4(),
         type=ElementType.TEXT_SEGMENT,
@@ -73,7 +73,7 @@ def _text(parent_id, sequence: int, text: str, source: SourceAddress) -> Documen
     )
 
 
-def _equation(parent_id, sequence: int, source: SourceAddress, *, display: bool) -> DocumentElement:
+def _equation(parent_id: UUID | None, sequence: int, source: SourceAddress, *, display: bool) -> DocumentElement:
     return DocumentElement(
         id=uuid4(),
         type=ElementType.EQUATION,
@@ -81,7 +81,7 @@ def _equation(parent_id, sequence: int, source: SourceAddress, *, display: bool)
         page_number=1,
         sequence=sequence,
         payload=EquationPayload(
-            latex=r"\\frac{x+2}{3}=5",
+            latex=r"\frac{x+2}{3}=5",
             plain_text="(x + 2) / 3 = 5",
             display=display,
         ),
@@ -187,7 +187,7 @@ def test_complete_equation_composes_once_with_source_lineage_and_accounting(
     assert len(equations) == 1
     equation = equations[0]
     assert isinstance(equation.payload, EquationPayload)
-    assert equation.payload.latex == r"\\frac{x+2}{3}=5"
+    assert equation.payload.latex == r"\frac{x+2}{3}=5"
     assert equation.child_ids == []
     assert [item.stable_id for item in equation.source_addresses] == [
         "equation-source"

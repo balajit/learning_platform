@@ -20,8 +20,8 @@ def _entry(entry_id: str, latex: str) -> EquationCorpusEntry:
 def test_sympy_lark_parses_supported_algebraic_latex_subset() -> None:
     parser = SympyLatexParser()
     for entry_id, latex in (
-        ("fraction", r"\\frac{x+2}{3}=5"),
-        ("radical", r"\\sqrt{x+1}"),
+        ("fraction", r"\frac{x+2}{3}=5"),
+        ("radical", r"\sqrt{x+1}"),
         ("script", r"x^2+3x+2=0"),
     ):
         result = parser.parse(_entry(entry_id, latex))
@@ -32,11 +32,11 @@ def test_sympy_lark_does_not_cover_matrix_and_chemistry_domain_markup() -> None:
     parser = SympyLatexParser()
     matrix = parser.parse(_entry(
         "matrix",
-        r"\\begin{matrix}1&2\\\\3&4\\end{matrix}",
+        r"\begin{matrix}1&2\\3&4\end{matrix}",
     ))
     chemistry = parser.parse(_entry(
         "chemistry",
-        r"\\ce{H2 + O2 -> H2O}",
+        r"\ce{H2 + O2 -> H2O}",
     ))
     assert matrix.status == "failed"
     assert chemistry.status == "failed"

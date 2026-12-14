@@ -419,22 +419,22 @@
         {
           "page_number": 1,
           "required_span_text": [
-            "√",
             "x + 1"
           ],
           "required_observation_kinds": [
             "text_span",
-            "text_character"
+            "text_character",
+            "drawing",
+            "drawing_component"
           ],
           "source_evidence": [
             {
               "kind": "text_span",
-              "text": "√",
+              "text": "x + 1",
               "minimum_matches": 1
             },
             {
-              "kind": "text_span",
-              "text": "x + 1",
+              "kind": "drawing_component",
               "minimum_matches": 1
             }
           ]

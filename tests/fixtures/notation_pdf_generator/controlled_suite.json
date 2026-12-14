@@ -770,19 +770,33 @@
           "height": 120,
           "elements": [
             {
-              "kind": "text",
-              "element_id": "radical-glyph",
-              "text": "√",
-              "x": 30,
-              "y": 70,
-              "fontsize": 16,
-              "font": "tiro"
+              "kind": "polyline",
+              "element_id": "radical-sign",
+              "points": [
+                [
+                  30,
+                  64
+                ],
+                [
+                  36,
+                  80
+                ],
+                [
+                  43,
+                  48
+                ],
+                [
+                  90,
+                  48
+                ]
+              ],
+              "width": 1.3
             },
             {
               "kind": "text",
               "element_id": "radicand",
               "text": "x + 1",
-              "x": 44,
+              "x": 48,
               "y": 70,
               "fontsize": 16,
               "font": "tiro"
