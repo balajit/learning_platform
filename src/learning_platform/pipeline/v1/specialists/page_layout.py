@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from learning_platform.models.v1.document import PageGeometry
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
+    NotationObservationLocator,
     PageFrameEvidence,
     PageSpatialMap,
     SpatialObservation,
@@ -62,6 +63,8 @@ class PageLayoutSpatialElement(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     observation_id: str = Field(min_length=64, max_length=64)
+    locator: NotationObservationLocator
+    source_address_id: str | None = None
     kind: SpatialObservationKind
     source_order: tuple[int, ...] = ()
     origin: tuple[float, float] | None = None
@@ -79,6 +82,12 @@ class PageLayoutSpatialElement(BaseModel):
             raise ValueError("spatial element coordinate-space label must be non-empty")
         if self.bounds is not None and self.coordinate_space is None:
             raise ValueError("spatial element bounds require a coordinate-space label")
+        if self.origin is not None and self.coordinate_space is None:
+            raise ValueError("spatial element origin requires a coordinate-space label")
+        if self.source_address_id is not None and self.locator.p2_identity_key != (
+            "source", self.source_address_id
+        ):
+            raise ValueError("spatial element locator differs from its source address")
         if len(set(self.region_candidate_ids)) != len(self.region_candidate_ids):
             raise ValueError("spatial element region memberships must be unique")
         return self
@@ -672,6 +681,8 @@ def _spatial_elements(
         (
             PageLayoutSpatialElement(
                 observation_id=item.observation_id,
+                locator=item.locator,
+                source_address_id=item.source_address_id,
                 kind=item.kind,
                 source_order=item.source_order,
                 origin=item.origin,
