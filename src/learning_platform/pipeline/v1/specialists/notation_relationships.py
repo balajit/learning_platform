@@ -24,7 +24,7 @@ from learning_platform.pipeline.v1.specialists.page_layout import PageLayoutMap
 
 
 RELATIONSHIP_PRODUCER = "notation_relationships"
-RELATIONSHIP_RULE_VERSION = "2.1"
+RELATIONSHIP_RULE_VERSION = "2.2"
 
 OwnerElementType = Literal["paragraph", "list_item", "table_cell", "equation"]
 RelationshipKind = Literal[
