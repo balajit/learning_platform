@@ -993,7 +993,12 @@ def qualify_page_layout_scope(
     layout_map: PageLayoutMap,
     observation_pairs: Sequence[tuple[str, str]],
 ) -> PageLayoutScopeEvidence:
-    """Qualify only reviewed endpoint pairs sharing supported region and column scope."""
+    """Keep scope unqualified until source-visual review artifacts are trusted.
+
+    The current PageLayoutReview contract validates structure and exact source
+    bindings, but its visual-evidence identifier is caller supplied. It is not
+    a registry-backed proof that the original page was independently reviewed.
+    """
     layout_map = PageLayoutMap.model_validate(layout_map.model_dump(mode="python"))
     known_observation_ids = {
         item.observation_id for item in layout_map.observation_accounting
@@ -1013,102 +1018,8 @@ def qualify_page_layout_scope(
             region_membership_established=False,
             column_membership_established=False,
         )
-    review_digest = _digest(review.model_dump(mode="json"))
-    # PageLayoutReview is currently an untrusted assessment payload. Its
-    # source_visual_evidence_id is a caller-supplied reference, not a verified
-    # registry record. Until the trusted review-artifact boundary exists, no
-    # structural review can establish global notation scope.
-    if review.disposition != "supported_region_map" or not observation_pairs:
-        return PageLayoutScopeEvidence(
-            region_membership_established=False,
-            column_membership_established=False,
-            review_digest=review_digest,
-        )
     return PageLayoutScopeEvidence(
         region_membership_established=False,
         column_membership_established=False,
-        review_digest=review_digest,
-    )
-    if review.disposition != "supported_region_map" or not observation_pairs:
-        return PageLayoutScopeEvidence(
-            region_membership_established=False,
-            column_membership_established=False,
-            review_digest=review_digest,
-        )
-    region_memberships: dict[str, list[ReviewedPageRegion]] = {}
-    for region in review.regions:
-        if region.disposition != "supported":
-            continue
-        for observation_id in region.component_observation_ids:
-            region_memberships.setdefault(observation_id, []).append(region)
-
-    column_memberships: dict[str, list[ReviewedPageColumn]] = {}
-    for column in review.columns:
-        if column.disposition != "supported":
-            continue
-        for observation_id in column.component_observation_ids:
-            column_memberships.setdefault(observation_id, []).append(column)
-
-    region_evidence: set[str] = set()
-    column_evidence: set[str] = set()
-    regions_established = True
-    columns_established = True
-    for source_id, target_id in observation_pairs:
-        source_regions = region_memberships.get(source_id, ())
-        target_regions = region_memberships.get(target_id, ())
-        source_columns = column_memberships.get(source_id, ())
-        target_columns = column_memberships.get(target_id, ())
-        shared_regions = {
-            item.region_id for item in source_regions
-        } & {
-            item.region_id for item in target_regions
-        }
-        shared_columns = {
-            item.column_id for item in source_columns
-        } & {
-            item.column_id for item in target_columns
-        }
-        source_scopes = {
-            (region.region_id, column.column_id)
-            for region in source_regions
-            for column in source_columns
-            if region.region_id in column.region_ids
-        }
-        target_scopes = {
-            (region.region_id, column.column_id)
-            for region in target_regions
-            for column in target_columns
-            if region.region_id in column.region_ids
-        }
-        shared_scopes = source_scopes & target_scopes
-        if not shared_regions:
-            regions_established = False
-        else:
-            for observation_id in (source_id, target_id):
-                region_evidence.update(
-                    evidence_id
-                    for item in region_memberships.get(observation_id, ())
-                    if item.region_id in shared_regions
-                    for evidence_id in item.evidence_ids
-                )
-        if not shared_columns:
-            columns_established = False
-        else:
-            for observation_id in (source_id, target_id):
-                column_evidence.update(
-                    evidence_id
-                    for item in column_memberships.get(observation_id, ())
-                    if item.column_id in shared_columns
-                    for evidence_id in item.evidence_ids
-                )
-        if shared_regions and shared_columns and not shared_scopes:
-            regions_established = False
-            columns_established = False
-
-    return PageLayoutScopeEvidence(
-        region_membership_established=regions_established and bool(region_evidence),
-        column_membership_established=columns_established and bool(column_evidence),
-        region_evidence_ids=tuple(sorted(region_evidence)) if regions_established else (),
-        column_evidence_ids=tuple(sorted(column_evidence)) if columns_established else (),
-        review_digest=review_digest,
+        review_digest=_digest(review.model_dump(mode="json")),
     )
