@@ -84,3 +84,47 @@ def test_trace_to_glyph_correspondence_matches_and_preserves_ambiguity() -> None
     assert {node.node_id for node in spatial_map.nodes if node.kind == "text_trace"} >= {
         "p0:t0:c0", "p0:t0:c1", "p0:t0:c2"
     }
+
+
+def test_trace_correspondence_does_not_assign_one_rawdict_glyph_twice() -> None:
+    bbox = (20.0, 30.0, 28.0, 42.0)
+    page = PageObservation(
+        page_index=0, width=100, height=100, rotation=0,
+        text_unsorted="a", text_sorted="a", span_stream_text="a",
+        character_stream_text="a",
+        blocks=(BlockObservation(
+            index=0, block_type=0,
+            lines=(LineObservation(
+                index=0, bbox=bbox, spans=(_span(0, "a", bbox),),
+            ),),
+        ),),
+        text_traces=(
+            TextTraceObservation(
+                index=0, font="TestFont", size=12.0, sequence_number=1,
+                character_count=1, text="a",
+                characters=(TextTraceCharacter(
+                    value="a", glyph_id=10, origin=(20, 42), bbox=bbox,
+                ),),
+            ),
+            TextTraceObservation(
+                index=1, font="TestFont", size=12.0, sequence_number=2,
+                character_count=1, text="a",
+                characters=(TextTraceCharacter(
+                    value="a", glyph_id=11, origin=(20, 42), bbox=bbox,
+                ),),
+            ),
+        ),
+        word_count_unsorted=1, word_count_sorted=1, character_count=1,
+    )
+    glyph = GlyphBox(
+        value="a", bbox=bbox, origin=(20, 42), font="TestFont",
+        font_size=12.0, block_index=0, line_index=0, span_index=0,
+        character_index=0,
+    )
+
+    correspondences = build_page_spatial_map(page, (glyph,), ()).trace_glyph_correspondences
+
+    assert len(correspondences) == 2
+    assert {item.status for item in correspondences} == {"ambiguous"}
+    assert all(item.matched_glyph_node_id is None for item in correspondences)
+    assert all(item.candidate_glyph_node_ids == ("p0:g0",) for item in correspondences)
