@@ -1337,32 +1337,54 @@ def _table_region_references(
         raise ValueError("table page result requires its composed CanonicalDocument B")
     if page_result.page_number != page_number:
         raise ValueError("table page result belongs to another physical page")
-    if not page_result.composition_applied:
-        raise ValueError("SD-18 table overlays require completed canonical table composition")
+    selected = set(page_result.selected_candidate_ids)
+    if selected and not page_result.composition_applied:
+        raise ValueError("selected SD-18 table overlays require completed canonical table composition")
 
-    tables_by_candidate: dict[str, list[str]] = {}
+    tables_by_candidate: dict[str, list[tuple[str, TablePayload, int | None]]] = {}
     for element in canonical_document.nodes:
         if element.type is ElementType.TABLE and isinstance(element.payload, TablePayload):
             candidate_id = element.payload.candidate_id
             if candidate_id:
-                tables_by_candidate.setdefault(candidate_id, []).append(str(element.id))
-
-    selected = set(page_result.selected_candidate_ids)
+                tables_by_candidate.setdefault(candidate_id, []).append(
+                    (str(element.id), element.payload, element.page_number)
+                )
     references: list[PageLayoutCanonicalRegionReference] = []
     for alternative in page_result.alternatives:
         is_selected = alternative.candidate_id in selected
-        canonical_ids = tables_by_candidate.get(alternative.candidate_id, [])
-        if is_selected and len(canonical_ids) != 1:
+        canonical_matches = tables_by_candidate.get(alternative.candidate_id, [])
+        if is_selected and len(canonical_matches) != 1:
             raise ValueError(
                 "each selected table candidate must resolve to exactly one canonical TABLE element"
             )
-        if not is_selected and canonical_ids:
+        if not is_selected and canonical_matches:
             raise ValueError("unselected table alternatives cannot have canonical TABLE elements")
+        if is_selected:
+            canonical_id, payload, canonical_page = canonical_matches[0]
+            if canonical_page != page_number:
+                raise ValueError("canonical table element belongs to another physical page")
+            component_index = payload.region_component_ids.index(alternative.region.component_id) \
+                if alternative.region.component_id in payload.region_component_ids else -1
+            if component_index < 0:
+                raise ValueError("canonical table payload does not retain its region component identity")
+            if payload.coordinate_space != alternative.region.coordinate_space:
+                raise ValueError("canonical table coordinate space differs from its region evidence")
+            if component_index >= len(payload.region_components) or (
+                payload.region_components[component_index] != alternative.region.bounds
+            ):
+                raise ValueError("canonical table geometry differs from its region evidence")
+            if component_index >= len(payload.region_component_rotations) or (
+                payload.region_component_rotations[component_index]
+                != alternative.region.local_rotation_degrees
+            ):
+                raise ValueError("canonical table rotation differs from its region evidence")
+        else:
+            canonical_id = None
         component = alternative.region
         references.append(PageLayoutCanonicalRegionReference(
             candidate_id=alternative.candidate_id,
             component_id=component.component_id,
-            canonical_element_id=canonical_ids[0] if is_selected else None,
+            canonical_element_id=canonical_id,
             disposition="active" if is_selected else "alternative_not_selected",
             bounds=component.bounds,
             coordinate_space=component.coordinate_space if component.bounds is not None else None,
