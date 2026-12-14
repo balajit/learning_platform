@@ -163,6 +163,15 @@ class PageLayoutColumnCandidate(BaseModel):
     def validate_column(self) -> PageLayoutColumnCandidate:
         if not math.isfinite(self.alignment_coordinate) or not _valid_bounds(self.bounds):
             raise ValueError("column geometry must be finite and non-negative")
+        aligned_edge = (
+            self.bounds[2]
+            if self.alignment_basis == "shared_right_edge"
+            else self.bounds[0]
+        )
+        if self.alignment_coordinate != aligned_edge:
+            raise ValueError("column alignment coordinate differs from its aligned edge")
+        if not self.coordinate_space.strip():
+            raise ValueError("column coordinate-space label must be non-empty")
         if len(set(self.region_candidate_ids)) != len(self.region_candidate_ids):
             raise ValueError("column region references must be unique")
         if len(set(self.component_observation_ids)) != len(self.component_observation_ids):
