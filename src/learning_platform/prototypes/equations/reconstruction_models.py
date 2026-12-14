@@ -142,6 +142,17 @@ class SpatialCandidateEdge(PrototypeModel):
     measurements: dict[str, float] = Field(default_factory=dict)
 
 
+class TraceGlyphCorrespondence(PrototypeModel):
+    """Conservative link between independent text-trace and RAWDICT observations."""
+
+    trace_node_id: str
+    status: Literal["matched", "ambiguous", "unmatched"]
+    matched_glyph_node_id: str | None = None
+    candidate_glyph_node_ids: tuple[str, ...] = ()
+    score: float | None = Field(default=None, ge=0, le=1)
+    evidence: tuple[str, ...] = ()
+
+
 class PageSpatialMap(PrototypeModel):
     """Page-wide coordinate-faithful map and revisable region hypotheses."""
 
@@ -150,6 +161,7 @@ class PageSpatialMap(PrototypeModel):
     nodes: tuple[SpatialObservationNode, ...]
     regions: tuple[RegionHypothesis, ...]
     candidate_edges: tuple[SpatialCandidateEdge, ...]
+    trace_glyph_correspondences: tuple[TraceGlyphCorrespondence, ...] = ()
 
 
 class GraphAlternative(PrototypeModel):

@@ -7,6 +7,7 @@ leave one maximum compatible interpretation.
 from __future__ import annotations
 
 from collections import defaultdict
+from math import exp
 from typing import Iterable
 
 from learning_platform.prototypes.equations.models import PageObservation
@@ -19,6 +20,7 @@ from learning_platform.prototypes.equations.reconstruction_models import (
     SpatialCandidateEdge,
     SpatialObservationNode,
     SymbolLayoutNode,
+    TraceGlyphCorrespondence,
 )
 from learning_platform.prototypes.equations.reconstruction_models import GlyphBox
 
@@ -47,6 +49,139 @@ def _y_overlap(
     right: tuple[float, float, float, float],
 ) -> bool:
     return left[1] <= right[3] and right[1] <= left[3]
+
+
+def _bbox_iou(
+    left: tuple[float, float, float, float],
+    right: tuple[float, float, float, float],
+) -> float:
+    x0, y0 = max(left[0], right[0]), max(left[1], right[1])
+    x1, y1 = min(left[2], right[2]), min(left[3], right[3])
+    intersection = max(0.0, x1 - x0) * max(0.0, y1 - y0)
+    left_area = max(0.0, left[2] - left[0]) * max(0.0, left[3] - left[1])
+    right_area = max(0.0, right[2] - right[0]) * max(0.0, right[3] - right[1])
+    union = left_area + right_area - intersection
+    return intersection / union if union else 0.0
+
+
+def _point_distance(
+    left: tuple[float, float] | None,
+    right: tuple[float, float] | None,
+) -> float | None:
+    if left is None or right is None:
+        return None
+    return ((left[0] - right[0]) ** 2 + (left[1] - right[1]) ** 2) ** 0.5
+
+
+def _trace_glyph_correspondences(
+    nodes: list[SpatialObservationNode],
+) -> tuple[TraceGlyphCorrespondence, ...]:
+    """Link trace characters to RAWDICT glyphs without merging either channel.
+
+    Matching requires equal decoded characters plus close page geometry. Font
+    metadata is supporting evidence only: glyph IDs are font-local and are not
+    assumed to be comparable to RAWDICT character identities. Ties and
+    many-to-one collisions remain explicitly ambiguous.
+    """
+    glyphs = [
+        node for node in nodes
+        if node.kind == "glyph" and node.bbox is not None
+    ]
+    traces = [
+        node for node in nodes
+        if node.kind == "text_trace" and node.trace_character_index is not None
+    ]
+    scored: dict[str, list[tuple[float, str, tuple[str, ...]]]] = {}
+    reverse: dict[str, list[tuple[float, str]]] = defaultdict(list)
+
+    for trace in traces:
+        candidates: list[tuple[float, str, tuple[str, ...]]] = []
+        if trace.bbox is not None:
+            trace_center = (
+                (trace.bbox[0] + trace.bbox[2]) / 2,
+                (trace.bbox[1] + trace.bbox[3]) / 2,
+            )
+            for glyph in glyphs:
+                if glyph.value != trace.value or glyph.bbox is None:
+                    continue
+                iou = _bbox_iou(trace.bbox, glyph.bbox)
+                glyph_center = (
+                    (glyph.bbox[0] + glyph.bbox[2]) / 2,
+                    (glyph.bbox[1] + glyph.bbox[3]) / 2,
+                )
+                center_distance = _point_distance(trace_center, glyph_center) or 0.0
+                origin_distance = _point_distance(trace.origin, glyph.origin)
+                if iou < 0.20 and center_distance > 2.5 and (
+                    origin_distance is None or origin_distance > 2.5
+                ):
+                    continue
+                evidence = ["decoded-character-equality"]
+                if iou >= 0.20:
+                    evidence.append(f"bbox-iou:{iou:.4f}")
+                if center_distance <= 2.5:
+                    evidence.append(f"bbox-center-distance:{center_distance:.4f}")
+                if origin_distance is not None and origin_distance <= 2.5:
+                    evidence.append(f"origin-distance:{origin_distance:.4f}")
+                if trace.font and glyph.font:
+                    evidence.append(
+                        "font-match" if trace.font == glyph.font else "font-differs"
+                    )
+                if trace.font_size is not None and glyph.font_size is not None:
+                    evidence.append(
+                        f"font-size-delta:{abs(trace.font_size - glyph.font_size):.4f}"
+                    )
+                score = (
+                    0.55 * iou
+                    + 0.25 * exp(-center_distance / 2.5)
+                    + 0.15 * (
+                        exp(-(origin_distance or 0.0) / 2.5)
+                        if origin_distance is not None else 0.0
+                    )
+                    + 0.05 * (
+                        1.0 if trace.font and trace.font == glyph.font else 0.0
+                    )
+                )
+                candidates.append((score, glyph.node_id, tuple(evidence)))
+        candidates.sort(key=lambda item: (-item[0], item[1]))
+        scored[trace.node_id] = candidates
+        for score, glyph_id, _ in candidates:
+            reverse[glyph_id].append((score, trace.node_id))
+
+    results: list[TraceGlyphCorrespondence] = []
+    for trace in traces:
+        candidates = scored[trace.node_id]
+        candidate_ids = tuple(item[1] for item in candidates)
+        if not candidates:
+            results.append(TraceGlyphCorrespondence(
+                trace_node_id=trace.node_id, status="unmatched",
+                evidence=("no-same-character-rawdict-glyph-with-compatible-geometry",),
+            ))
+            continue
+        best_score, best_glyph_id, best_evidence = candidates[0]
+        trace_tie = len(candidates) > 1 and best_score - candidates[1][0] < 0.03
+        reverse_candidates = sorted(reverse[best_glyph_id], reverse=True)
+        reverse_tie = (
+            len(reverse_candidates) > 1
+            and reverse_candidates[0][0] - reverse_candidates[1][0] < 0.03
+        )
+        if trace_tie or reverse_tie:
+            results.append(TraceGlyphCorrespondence(
+                trace_node_id=trace.node_id, status="ambiguous",
+                candidate_glyph_node_ids=candidate_ids, score=best_score,
+                evidence=(
+                    *best_evidence,
+                    "multiple-geometrically-plausible-correspondences",
+                    *(("rawdict-glyph-has-competing-trace-observations",) if reverse_tie else ()),
+                ),
+            ))
+        else:
+            results.append(TraceGlyphCorrespondence(
+                trace_node_id=trace.node_id, status="matched",
+                matched_glyph_node_id=best_glyph_id,
+                candidate_glyph_node_ids=(best_glyph_id,), score=best_score,
+                evidence=best_evidence,
+            ))
+    return tuple(results)
 
 
 def build_page_spatial_map(
@@ -78,6 +213,7 @@ def build_page_spatial_map(
                 character_index=glyph.character_index,
                 font=glyph.font,
                 font_size=glyph.font_size,
+                origin=glyph.origin,
             )
         )
         glyphs_by_line[(glyph.block_index, glyph.line_index)].append(index)
@@ -401,6 +537,7 @@ def build_page_spatial_map(
         nodes=tuple(nodes),
         regions=tuple(regions),
         candidate_edges=tuple(edges),
+        trace_glyph_correspondences=_trace_glyph_correspondences(nodes),
     )
 
 

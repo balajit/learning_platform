@@ -31,8 +31,8 @@ REFERENCE_TEX = FIXTURE_DIR / "equation-processing-prototype-v1.tex"
 
 def _process_pdf_only(
     pdf_path: Path, work_dir: Path, *, max_pages: int | None = 4
-) -> tuple[list[str], int, int]:
-    """Run PDF capture, archive/reload, production layout and CanonicalDocument.
+) -> tuple[dict[int, tuple[str, ...]], int, int, dict]:
+    """Run PDF capture, archive/reload and complete CanonicalDocument emission.
 
     This function intentionally accepts only a PDF path. It has no reference
     TeX argument and never searches for a sidecar source file.
@@ -47,11 +47,10 @@ def _process_pdf_only(
         )
         for page_index in range(selected_page_count):
             page = pdf[page_index]
-            page_number = page_index + 1
             layout, history = extract_page_layout(page, str(pdf_path))
             assert history
             layouts.append(layout)
-            captured_pages.append(capture_page(page, document_id, page_number).evidence)
+            captured_pages.append(capture_page(page, document_id, page_index + 1).evidence)
 
     archive = build_extraction_archive(
         DocumentExtraction(
@@ -73,40 +72,51 @@ def _process_pdf_only(
         nodes=nodes,
     )
     reloaded = CanonicalDocument.model_validate(canonical.model_dump(mode="json"))
-    assert reloaded.nodes
+    canonical_payload = reloaded.model_dump(mode="json")
 
-    math_output = [
-        str(node.get("content", {}).get("latex") or "")
-        for node in node_dicts
-        if node.get("content", {}).get("type") == "equation"
-        and node.get("content", {}).get("latex")
-    ]
-    return math_output, len(captured_pages), len(reloaded_archive.evidence.pages)
+    equations_by_page: dict[int, list[str]] = {}
+    for node in node_dicts:
+        content = node.get("content", {})
+        latex = content.get("latex") if content.get("type") == "equation" else None
+        if latex:
+            page_number = int(node.get("page", 0))
+            equations_by_page.setdefault(page_number, []).append(str(latex))
+    return (
+        {page: tuple(values) for page, values in equations_by_page.items()},
+        len(captured_pages),
+        len(reloaded_archive.evidence.pages),
+        canonical_payload,
+    )
 
+def _extract_reference_page_math(tex: str) -> dict[str, tuple[str, ...]]:
+    """Extract display expressions keyed by the printed per-page corpus ID.
 
-def _extract_reference_math(tex: str) -> tuple[str, ...]:
-    """Extract only the math regions used by the fixture harness."""
+    This parser runs only in the test harness after both PDF-only processing
+    runs. Inline examples are deliberately excluded from the display-equation
+    qualification metric.
+    """
     display_pattern = re.compile(
-        r"\\\[(.*?)\\\]|"
-        r"\\begin\{(equation\*?|align\*?|gather\*?|multline\*?)\}(.*?)"
-        r"\\end\{\2\}",
+        r"\\\\\[(.*?)\\\\\]|"
+        r"\\\\begin\\{(equation\\*?|align\\*?|gather\\*?|multline\\*?)\\}(.*?)"
+        r"\\\\end\\{\\2\\}",
         re.DOTALL,
     )
-    segments: list[str] = []
-    occupied: list[tuple[int, int]] = []
-    for match in display_pattern.finditer(tex):
-        segments.append(match.group(1) if match.group(1) is not None else match.group(3))
-        occupied.append(match.span())
-    inline_pattern = re.compile(r"(?<!\\)\$(?!\$)(.+?)(?<!\\)\$", re.DOTALL)
-    for match in inline_pattern.finditer(tex):
-        if not any(start <= match.start() < end for start, end in occupied):
-            segments.append(match.group(1))
-    return tuple(
-        re.sub(r"\\(?:displaystyle|textstyle|scriptstyle)\s*", "", segment).strip()
-        for segment in segments
-        if segment.strip()
-    )
-
+    result: dict[str, tuple[str, ...]] = {}
+    for chunk in re.split(r"\\\\newpage\\b", tex):
+        label = re.search(r"\\\\ttfamily\\s*([a-z0-9][a-z0-9-]+)", chunk)
+        if label is None:
+            continue
+        entry_id = label.group(1)
+        expressions = []
+        for match in display_pattern.finditer(chunk):
+            value = match.group(1) if match.group(1) is not None else match.group(3)
+            value = re.sub(r"\\\\(?:displaystyle|textstyle|scriptstyle)\\s*", "", value).strip()
+            if value:
+                expressions.append(value)
+        if entry_id in result:
+            raise AssertionError(f"duplicate source page identifier: {entry_id}")
+        result[entry_id] = tuple(expressions)
+    return result
 
 def _structural_fingerprint(node: SourceExpressionNode):
     """Return a syntax-tree fingerprint for the supported LaTeX subset."""
@@ -170,59 +180,91 @@ def test_checked_in_pdf_runs_through_production_pipeline_without_tex_sidecar(tmp
     assert FIXTURE_PDF.is_file()
     assert REFERENCE_TEX.is_file()
 
-    # First run occurs beside the reference file; the processing function
-    # receives only the PDF and cannot read the TeX sidecar.
-    beside_reference, page_count, archived_page_count = _process_pdf_only(
-        FIXTURE_PDF, tmp_path / "with-reference"
-    )
-
-    # Repeat with identical PDF bytes in a directory containing no TeX file.
-    isolated_pdf = tmp_path / "pdf-only" / FIXTURE_PDF.name
-    isolated_pdf.parent.mkdir(parents=True)
+    # Both runs use the exact same PDF path. Only the neighboring reference
+    # sidecar changes, so path-derived IDs and provenance remain comparable.
+    isolated_dir = tmp_path / "same-pdf-path"
+    isolated_dir.mkdir()
+    isolated_pdf = isolated_dir / FIXTURE_PDF.name
+    isolated_tex = isolated_dir / REFERENCE_TEX.name
     copyfile(FIXTURE_PDF, isolated_pdf)
-    assert not (isolated_pdf.parent / REFERENCE_TEX.name).exists()
-    without_reference, isolated_page_count, isolated_archive_count = _process_pdf_only(
-        isolated_pdf, tmp_path / "without-reference"
+    copyfile(REFERENCE_TEX, isolated_tex)
+    with_reference = _process_pdf_only(
+        isolated_pdf, tmp_path / "with-reference", max_pages=4
+    )
+    isolated_tex.unlink()
+    assert not isolated_tex.exists()
+    without_reference = _process_pdf_only(
+        isolated_pdf, tmp_path / "without-reference", max_pages=4
     )
 
-    with pymupdf.open(FIXTURE_PDF) as fixture_pdf:
-        total_fixture_pages = fixture_pdf.page_count
-    assert total_fixture_pages >= 60
-    assert page_count == min(total_fixture_pages, 4)
-    assert archived_page_count == page_count
-    assert isolated_page_count == page_count
-    assert isolated_archive_count == page_count
-    assert beside_reference
-    assert beside_reference == without_reference
+    with_eqs, page_count, archive_count, canonical_with = with_reference
+    without_eqs, isolated_page_count, isolated_archive_count, canonical_without = without_reference
+    assert page_count == isolated_page_count == 4
+    assert archive_count == isolated_archive_count == page_count
+    assert with_eqs == without_eqs
+    assert canonical_with == canonical_without
+    assert canonical_with["nodes"]
 
-    # Only now does the harness read the TeX reference. It is never supplied
-    # to _process_pdf_only or any production pipeline stage.
-    reference_segments = _extract_reference_math(REFERENCE_TEX.read_text(encoding="utf-8"))
-    assert len(reference_segments) >= 60
+    # The harness reads the reference only after both PDF-only runs complete.
+    assert REFERENCE_TEX.is_file()
 
-    # The CI smoke test compares the first PDF pages; a separate corpus run
-    # can pass max_pages=None to exercise every page.
-    sampled_reference_segments = reference_segments[:page_count]
-    source_fingerprints = [
-        _fingerprint_latex(segment, index)
-        for index, segment in enumerate(sampled_reference_segments)
-    ]
-    output_fingerprints = [
-        _fingerprint_latex(segment, index + 10000)
-        for index, segment in enumerate(beside_reference)
-    ]
-    source_comparable = Counter(item for item in source_fingerprints if item is not None)
-    output_comparable = Counter(item for item in output_fingerprints if item is not None)
-    structurally_matched = sum((source_comparable & output_comparable).values())
 
-    # Unsupported source constructs remain unscorable; the comparator must
-    # account for them rather than treating them as reconstruction failures.
-    assert sum(source_comparable.values()) + sum(
-        item is None for item in source_fingerprints
-    ) == len(sampled_reference_segments)
-    assert sum(output_comparable.values()) + sum(
-        item is None for item in output_fingerprints
-    ) == len(beside_reference)
-    assert structurally_matched <= min(
-        sum(source_comparable.values()), sum(output_comparable.values())
+@pytest.mark.slow
+def test_full_pdf_reconstruction_has_page_associated_structural_matches(tmp_path) -> None:
+    assert FIXTURE_PDF.is_file()
+    assert REFERENCE_TEX.is_file()
+
+    equations_by_page, page_count, archive_count, canonical = _process_pdf_only(
+        FIXTURE_PDF, tmp_path / "full-document", max_pages=None
     )
+    reference_pages = _extract_reference_page_math(
+        REFERENCE_TEX.read_text(encoding="utf-8")
+    )
+    assert len(reference_pages) >= 60
+    assert page_count == archive_count
+    assert page_count == len(reference_pages)
+    assert canonical["nodes"]
+
+    # The visible entry ID printed on each PDF page is the independent
+    # association key; source order is not used to pair equations.
+    page_to_entry: dict[int, str] = {}
+    with pymupdf.open(FIXTURE_PDF) as pdf:
+        assert pdf.page_count == page_count
+        for page_index, page in enumerate(pdf):
+            page_text = page.get_text("text", sort=False)
+            page_ids = [entry_id for entry_id in reference_pages if entry_id in page_text]
+            assert len(page_ids) == 1, (
+                f"PDF page {page_index + 1} has {len(page_ids)} corpus IDs: {page_ids}"
+            )
+            page_to_entry[page_index + 1] = page_ids[0]
+    assert len(set(page_to_entry.values())) == len(reference_pages)
+
+    assert set(equations_by_page).issubset(set(page_to_entry))
+    source_comparable = 0
+    output_comparable = 0
+    structurally_matched = 0
+    matched_pages = 0
+    for page_number, entry_id in page_to_entry.items():
+        source_fingerprints = [
+            _fingerprint_latex(value, page_number * 1000 + index)
+            for index, value in enumerate(reference_pages[entry_id])
+        ]
+        output_fingerprints = [
+            _fingerprint_latex(value, page_number * 1000 + 500 + index)
+            for index, value in enumerate(equations_by_page.get(page_number, ()))
+        ]
+        source_counts = Counter(value for value in source_fingerprints if value is not None)
+        output_counts = Counter(value for value in output_fingerprints if value is not None)
+        source_comparable += sum(source_counts.values())
+        output_comparable += sum(output_counts.values())
+        page_matches = sum((source_counts & output_counts).values())
+        structurally_matched += page_matches
+        matched_pages += page_matches > 0
+
+    # Unsupported syntax is accounted as unscorable by the parser. A fixture
+    # cannot qualify merely because zero source and output expressions matched.
+    assert source_comparable > 0
+    assert output_comparable > 0
+    assert structurally_matched > 0
+    assert matched_pages > 0
+    assert structurally_matched <= min(source_comparable, output_comparable)
