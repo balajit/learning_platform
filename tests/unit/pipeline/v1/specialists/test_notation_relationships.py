@@ -311,7 +311,7 @@ def test_scope_qualification_requires_region_and_column_evidence() -> None:
 
 
 
-def test_global_scope_requires_reviewed_page_region_and_column_membership(
+def test_untrusted_page_layout_review_cannot_unlock_global_scope(
     tmp_path: Path,
 ) -> None:
     archive, spatial_map = _captured_map(tmp_path)
@@ -364,11 +364,15 @@ def test_global_scope_requires_reviewed_page_region_and_column_membership(
         == graph.scope_qualification.layout_review_digest
     )
     assert graph.layout_review_digest is not None
-    assert graph.scope_qualification.region_boundary_status == "established"
-    assert graph.scope_qualification.column_boundary_status == "established"
-    assert graph.scope_qualification.global_resolution_eligible
-    assert not graph.scope_qualification.blocking_reasons
-    require_global_resolution_scope(graph)
+    assert graph.scope_qualification.region_boundary_status == "not_established"
+    assert graph.scope_qualification.column_boundary_status == "not_established"
+    assert not graph.scope_qualification.global_resolution_eligible
+    assert graph.scope_qualification.blocking_reasons == (
+        "page_region_membership_not_established",
+        "page_column_membership_not_established",
+    )
+    with pytest.raises(ValueError, match="global notation resolution is blocked"):
+        require_global_resolution_scope(graph)
 
     changed_review = review.model_copy(update={"review_id": "fixture-review-2"})
     changed_layout = apply_page_layout_review(layout_map, changed_review)
