@@ -33,7 +33,8 @@ def build_table_page_layout_references(
         if alternative.candidate_id in selected:
             if len(canonical_matches) != 1:
                 raise ValueError(
-                    "each selected table candidate must resolve to exactly one canonical TABLE element"
+                    "each selected table candidate must resolve to exactly one "
+                    "canonical TABLE element"
                 )
             canonical_id, payload, canonical_page = canonical_matches[0]
             if canonical_page != page_result.page_number:
@@ -46,7 +47,9 @@ def build_table_page_layout_references(
                         "canonical table payload does not retain its region component identity"
                     ) from exc
                 if payload.coordinate_space != component.coordinate_space:
-                    raise ValueError("canonical table coordinate space differs from its region evidence")
+                    raise ValueError(
+                        "canonical table coordinate space differs from its region evidence"
+                    )
                 if (
                     component_index >= len(payload.region_components)
                     or payload.region_components[component_index] != component.bounds
@@ -61,7 +64,9 @@ def build_table_page_layout_references(
             disposition = "active"
         else:
             if canonical_matches:
-                raise ValueError("unselected table alternatives cannot have canonical TABLE elements")
+                raise ValueError(
+                    "unselected table alternatives cannot have canonical TABLE elements"
+                )
             canonical_id = None
             disposition = "alternative_not_selected"
 
