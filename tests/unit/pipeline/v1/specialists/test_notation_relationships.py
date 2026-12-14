@@ -366,6 +366,7 @@ def test_untrusted_page_layout_review_cannot_unlock_global_scope(
         == graph.scope_qualification.layout_review_digest
     )
     assert graph.layout_review_digest is not None
+    assert graph.scope_qualification.layout_review_trust_status == "unverified"
     assert graph.scope_qualification.region_boundary_status == "not_established"
     assert graph.scope_qualification.column_boundary_status == "not_established"
     assert not graph.scope_qualification.global_resolution_eligible
