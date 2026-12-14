@@ -1182,3 +1182,19 @@ def test_runner_capture_populates_character_provenance_for_math_tokens(tmp_path)
         "/page/1/" in reference and "@" in reference
         for token in tokens for reference in token.character_source_references
     )
+
+
+def test_compound_single_glyph_nodes_have_one_direct_token_owner():
+    for glyph, expected_kind in (("v⃗", "vec"), ("x̄", "bar")):
+        result = reconstruct_equation([
+            MathToken(
+                text=glyph,
+                bbox=(0, 0, 10, 10),
+                source_references=(f"span/{expected_kind}",),
+            )
+        ])
+        assert result.node is not None
+        assert result.node.kind == expected_kind
+        assert result.node.token_indexes == (0,)
+        assert result.token_ownership[0]["owner_node_paths"] == ["root"]
+        assert result.accounting["unresolved"] == []

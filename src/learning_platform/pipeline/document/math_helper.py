@@ -2795,11 +2795,7 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                 kids: list[MathNode] = []
                 if head:
                     kids.append(
-                        MathNode(
-                            kind="atom",
-                            text=head,
-                            owned_token_indexes=(_source_token_index(toks[k], k),),
-                        )
+                        MathNode(kind="atom", text=head)
                     )
                 prev_x1 = _box(toks[k])[2]
                 run: list[int] = []
@@ -2926,11 +2922,7 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
             base = MathNode(
                 kind="vec",
                 kids=[
-                    MathNode(
-                        kind="atom",
-                        text=base.text[:-1],
-                        owned_token_indexes=(_source_token_index(t, k),),
-                    )
+                    MathNode(kind="atom", text=base.text[:-1])
                 ],
                 owned_token_indexes=(_source_token_index(t, k),),
             )
