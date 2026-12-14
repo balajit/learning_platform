@@ -202,3 +202,26 @@ def test_locally_rotated_table_region_preserves_captured_text_direction() -> Non
     )
 
     assert _local_rotation((0, 0, 100, 100), (block,)) == 90.0
+
+
+def test_mapping_shaped_captured_drawing_points_support_table_edges() -> None:
+    drawing = NativeObjectRecord(
+        kind="drawing",
+        page_number=1,
+        source_address=SourceAddress(
+            provider="pymupdf", document_id="doc", page_number=1,
+            element_type="drawing", native_position=(1,), stable_id="mapping-drawing",
+        ),
+        payload={"items": [
+            ["l", {"x": 0, "y": 0}, {"x": 100, "y": 0}],
+            ["l", {"x": 100, "y": 0}, {"x": 100, "y": 50}],
+            ["l", {"x": 100, "y": 50}, {"x": 0, "y": 50}],
+            ["l", {"x": 0, "y": 50}, {"x": 0, "y": 0}],
+        ]},
+    )
+
+    support = _edge_support((0, 0, 100, 50), _line_segments((drawing,)))
+
+    assert all(item.status == "supported" for item in support)
+    assert all(item.coverage_ratio == 1.0 for item in support)
+    assert all(item.source_ids == ("mapping-drawing",) for item in support)
