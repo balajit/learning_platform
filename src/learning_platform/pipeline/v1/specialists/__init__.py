@@ -18,7 +18,6 @@ from learning_platform.pipeline.v1.specialists.footnote_reconstruction import (
     FootnoteReconstructionSpecialist,
     register_footnote_reconstruction_specialist,
 )
-
 from learning_platform.pipeline.v1.specialists.list_reconstruction import (
     ListReconstructionExecutionResult,
     ListReconstructionInput,
@@ -32,7 +31,6 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
     SpatialObservation,
     build_page_spatial_map,
 )
-
 from learning_platform.pipeline.v1.specialists.registry import (
     SpecialistDescriptor,
     SpecialistProbe,

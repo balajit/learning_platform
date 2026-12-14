@@ -404,15 +404,15 @@ def build_page_spatial_map(
 
             if address.element_type in {"drawing", "image_occurrence", "image_resource"}:
                 bounds_record = record.get("bounds")
-                bounds: tuple[float, float, float, float] | None = None
-                coordinate_space: str | None = None
+                drawing_bounds: tuple[float, float, float, float] | None = None
+                drawing_coordinate_space: str | None = None
                 if isinstance(bounds_record, Mapping):
                     parsed_bounds = SpatialBounds.model_validate(bounds_record)
-                    bounds = (
+                    drawing_bounds = (
                         parsed_bounds.x0, parsed_bounds.y0,
                         parsed_bounds.x1, parsed_bounds.y1,
                     )
-                    coordinate_space = parsed_bounds.coordinate_space
+                    drawing_coordinate_space = parsed_bounds.coordinate_space
                 kind: SpatialObservationKind
                 if address.element_type == "drawing":
                     kind = "drawing"
@@ -451,8 +451,8 @@ def build_page_spatial_map(
                     kind=kind,
                     source_address_id=source_id,
                     source_order=position,
-                    bounds=bounds,
-                    coordinate_space=coordinate_space,
+                    bounds=drawing_bounds,
+                    coordinate_space=drawing_coordinate_space,
                     attributes=attributes,
                 ))
                 if address.element_type == "drawing" and isinstance(payload_mapping.get("items"), list):
