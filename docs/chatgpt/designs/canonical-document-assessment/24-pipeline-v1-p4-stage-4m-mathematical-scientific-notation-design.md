@@ -915,6 +915,6 @@ The following constraints apply to Stage 4_M and all upstream consumers:
 - Never infer canonical ownership from geometric containment, overlap, intersection or proximity. A graphic inside a paragraph's bounding envelope does not thereby become a paragraph child.
 - Use canonical TABLE_CELL ownership for table content boundaries; use SD-18 references for page-level spatial context. Neither model substitutes for the other.
 
-The current SD-18 implementation exposes an owner-neutral canonical-region overlay contract and a table-owned adapter. The adapter verifies selected candidate-to-canonical TABLE identity and checks available component geometry against the canonical table payload. It preserves unselected alternatives without assigning canonical element identities. It does not mutate CanonicalDocument B.
+The current SD-18 implementation exposes an owner-neutral canonical-region overlay contract and a table-owned adapter. The adapter preserves the exact P2 facet-collection identity and nested attempt/table index, verifies selected candidate-to-canonical TABLE identity, and checks available component geometry against the canonical table payload. It preserves unselected alternatives without assigning canonical element identities. It does not mutate CanonicalDocument B.
 
 This is an initial integration boundary, not completion of table spatial traversal. Generic traversal and spatial-relationship support for canonical-region overlays remain subsequent work. Figure-region integration remains deferred pending a V1 figure producer.
