@@ -12,8 +12,8 @@
 | Group | Page and Cross-Region Organization |
 | Status | Solution design complete for page-frame interpretation, region inventory, spatial relationships, and explicit uncertainty; visual qualification and non-zero page-rotation validation remain |
 | Evidence baseline | PyMuPDF 2.2 / MuPDF 1.28.6; seven one-page source PDFs; independent English source descriptions |
-| Implementation | No production changes authorized by this solution design |
-| Current authorization | Project owner authorized implementation of the Stage 4_M page-layout prerequisite on 2026-12-14; implementation and qualification remain pending |
+| Implementation | Initial Stage 4_M page-layout inventory and review-gated membership contract implemented in Pipeline V1; corpus and visual qualification pending |
+| Current authorization | Project owner authorized the Stage 4_M page-layout prerequisite on 2026-12-14; the initial inventory/review contract is implemented, while trusted review-artifact integration and corpus qualification remain pending |
 
 ## 1. Problem context and evidence boundary
 
@@ -372,3 +372,69 @@ Before SD-18 behavior is described as qualified, the evidence must include at le
 
 The current seven-page examples remain useful design evidence only. No visual qualification, non-zero-rotation validation, or end-to-end student presentation test is claimed by this amendment.
 
+
+
+## 11. Initial Pipeline V1 implementation status — 2026-12-14
+
+The Stage 4_M page-layout prerequisite has an initial implementation in
+`src/learning_platform/pipeline/v1/specialists/page_layout.py`. It consumes the
+existing `PageSpatialMap` view over sealed P1/P2 observations and does not open
+the PDF, rerun capture, or create source-observation identities.
+
+The current implementation deliberately stops short of asserting page layout:
+
+- Candidate regions are limited to P1-native source-hierarchy groupings: text
+  blocks with their spans/RAWDICT characters, drawings with their captured
+  components, and individual image occurrences. Image resources remain
+  separately accounted and are not treated as visible placements.
+- Candidate component bounds remain individually addressable. A union envelope
+  is emitted only when all grouped components have bounds in one declared
+  coordinate frame, and remains descriptive rather than a filled-area claim.
+- Component-level bounds intersection, containment, and touch relationships are
+  recorded in a shared coordinate frame; region envelopes are never used as
+  filled-area or overlap evidence. A relationship cap fails closed rather than
+  returning a partial map.
+- Reviewed regions carry a typed layout role, optional parent-region nesting,
+  overlapping component membership, and alternative-group identity. Parent
+  references are checked for missing nodes and cycles. Reviewed page columns
+  remain separate from table-local column topology.
+- Alignment, whitespace separation, adjacency, and automatic column-candidate
+  generation are not implemented in this initial slice; they remain SD-18 work.
+- Every page observation is accounted for as grouped by source hierarchy or
+  unassigned. Unassigned observations are not discarded.
+- No page columns, semantic region roles, or reading order are inferred.
+- `PageLayoutReview` binds a reviewed region/column assessment to the exact
+  archive, P2 index, page, candidate map, and source-visual review evidence.
+  It must account for every archived observation as region-member, explicitly
+  excluded with a reason, or unresolved with a reason. Non-supported region/
+  column memberships and page-level dispositions retain explicit reasons.
+  Overlapping region membership is allowed; page-column membership is explicit
+  and independent of table-local column indexes.
+- Notation scope qualification requires every candidate endpoint pair to share
+  a supported reviewed region and supported page column. Candidate-only,
+  partial, conflicting, unresolved, and cross-column cases remain ineligible.
+
+The current P1 archive preserves the displayed page rectangle, MediaBox,
+CropBox, rotation, and text coordinate-space label. It does not preserve the
+complete PDF/MuPDF/page-rotation/derotation transform chain. The new
+`PageFrameEvidence` retains the available values and explicitly records that
+the transform chain was not captured. Comparisons are restricted to matching
+declared coordinate spaces; no missing transform is reconstructed by guesswork.
+
+This is not SD-18 corpus qualification. No independent source-visual review
+artifact has yet been applied to the production page-layout map, and the
+seven-page source-description set does not satisfy the revised qualification
+gate in §10.5. The review contract validates internal references and complete
+observation accounting, but it does not authenticate the referenced visual
+artifact; a trusted review-artifact producer/registry remains required before
+review records can be treated as operationally trusted. The initial
+implementation also does not yet consume SD-10–SD-17 table/figure region
+assessments as first-class page regions. Those remain explicit gaps rather than
+inferred ownership.
+
+The next qualification work must add representative reviewed cases for
+single-column, multi-column, full-width interruption, discontiguous components,
+overlap/nesting, incomplete modalities, non-zero rotation and CropBox/MediaBox
+offsets. Any missing capture capability must be handled only through a
+separately approved, versioned P1 extension; Stage 4_M must not reopen PDFs or
+create a parallel evidence stream.

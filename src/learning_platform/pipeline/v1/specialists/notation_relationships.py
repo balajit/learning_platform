@@ -20,6 +20,10 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
     PageSpatialMap,
     SpatialObservation,
 )
+from learning_platform.pipeline.v1.specialists.page_layout import (
+    PageLayoutMap,
+    qualify_page_layout_scope,
+)
 
 RELATIONSHIP_PRODUCER = "notation_relationships"
 RELATIONSHIP_RULE_VERSION = "1.0"
@@ -74,6 +78,8 @@ class NotationScopeQualification(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     qualification_version: str = SCOPE_QUALIFICATION_VERSION
+    layout_map_id: str | None = Field(default=None, min_length=64, max_length=64)
+    layout_review_digest: str | None = Field(default=None, min_length=64, max_length=64)
     page_boundary_status: Literal["established"] = "established"
     canonical_owner_boundary_status: Literal["established"] = "established"
     region_boundary_status: BoundaryQualification
@@ -115,10 +121,24 @@ class NotationScopeQualification(BaseModel):
             expected_reasons_list.append("page_column_membership_not_established")
         expected_reasons = tuple(expected_reasons_list)
         if self.blocking_reasons != expected_reasons:
-            raise ValueError("scope blocking reasons must exactly reflect missing boundaries")
+            raise ValueError(
+                "scope blocking reasons must exactly reflect missing boundaries"
+            )
         if self.global_resolution_eligible != (not expected_reasons):
             raise ValueError(
-                "global resolution is eligible only when all page and owner boundaries are established"
+                "global resolution is eligible only when all page and owner "
+                "boundaries are established"
+            )
+        if self.global_resolution_eligible and (
+            self.layout_map_id is None or self.layout_review_digest is None
+        ):
+            raise ValueError(
+                "global resolution eligibility requires a qualified page-layout "
+                "map and review digest"
+            )
+        if self.layout_review_digest is not None and self.layout_map_id is None:
+            raise ValueError(
+                "page-layout review digest requires its page-layout map identity"
             )
         return self
 
@@ -210,6 +230,8 @@ class NotationRelationshipGraph(BaseModel):
     source_index_sha256: str = Field(min_length=64, max_length=64)
     document_id: str = Field(min_length=1)
     page_number: int = Field(ge=1)
+    layout_map_id: str | None = Field(default=None, min_length=64, max_length=64)
+    layout_review_digest: str | None = Field(default=None, min_length=64, max_length=64)
     scope_qualification: NotationScopeQualification
     producer: str = RELATIONSHIP_PRODUCER
     rule_version: str = RELATIONSHIP_RULE_VERSION
@@ -229,6 +251,14 @@ class NotationRelationshipGraph(BaseModel):
             self.scope_qualification.blocking_reasons
         ):
             raise ValueError("eligible notation scope cannot retain blocking reasons")
+        if self.layout_map_id != self.scope_qualification.layout_map_id:
+            raise ValueError(
+                "relationship graph and scope qualification layout IDs differ"
+            )
+        if self.layout_review_digest != self.scope_qualification.layout_review_digest:
+            raise ValueError(
+                "relationship graph and scope qualification review digests differ"
+            )
         return self
 
 
@@ -473,6 +503,7 @@ def build_notation_relationship_graph(
     spatial_map: PageSpatialMap,
     working_document: CanonicalDocument,
     *,
+    layout_map: PageLayoutMap | None = None,
     max_candidate_edges: int = 100_000,
 ) -> NotationRelationshipGraph:
     """Build neutral relationships within the exact upstream canonical owner path.
@@ -503,19 +534,33 @@ def build_notation_relationship_graph(
     ):
         raise ValueError("CanonicalDocument page geometry differs from archived spatial evidence")
 
-    # SD-18 has no production page-region/column map yet. Preserve that gap as
-    # an explicit gate; neither generic region_id strings nor geometry can
-    # establish hard layout ownership for global notation resolution.
-    scope_qualification = NotationScopeQualification(
-        region_boundary_status="not_established",
-        column_boundary_status="not_established",
-        reading_order_status=working_document.reading_order.status,
-        global_resolution_eligible=False,
-        blocking_reasons=(
-            "page_region_membership_not_established",
-            "page_column_membership_not_established",
-        ),
-    )
+    if layout_map is not None:
+        if (
+            layout_map.archive_id != spatial_map.archive_id
+            or layout_map.source_index_sha256 != spatial_map.source_index_sha256
+            or layout_map.page_number != spatial_map.page_number
+        ):
+            raise ValueError("page-layout map belongs to another archived page")
+        layout_observation_ids = {
+            item.observation_id for item in layout_map.observation_accounting
+        }
+        spatial_observation_ids = {
+            item.observation_id for item in spatial_map.observations
+        }
+        if (
+            len(layout_observation_ids) != len(layout_map.observation_accounting)
+            or layout_observation_ids != spatial_observation_ids
+        ):
+            raise ValueError(
+                "page-layout map observation inventory differs from spatial evidence"
+            )
+        if (
+            layout_map.page_geometry != spatial_map.page_geometry
+            or layout_map.page_frame != spatial_map.page_frame
+        ):
+            raise ValueError(
+                "page-layout map page frame differs from spatial evidence"
+            )
 
     owner_paths = _owner_paths(working_document, spatial_map.page_number)
     line_metadata = _line_metadata(spatial_map)
@@ -803,11 +848,60 @@ def build_notation_relationship_graph(
                 )
             active.append(current)
 
+    layout_evidence = (
+        qualify_page_layout_scope(
+            layout_map,
+            tuple(
+                (item.source_observation_id, item.target_observation_id)
+                for item in candidates
+            ),
+        )
+        if layout_map is not None
+        else None
+    )
+    region_established = bool(
+        layout_evidence and layout_evidence.region_membership_established
+    )
+    column_established = bool(
+        layout_evidence and layout_evidence.column_membership_established
+    )
+    blocking_reasons: list[ScopeBlockingReason] = []
+    if not region_established:
+        blocking_reasons.append("page_region_membership_not_established")
+    if not column_established:
+        blocking_reasons.append("page_column_membership_not_established")
+    scope_qualification = NotationScopeQualification(
+        layout_map_id=layout_map.page_layout_id if layout_map is not None else None,
+        layout_review_digest=(
+            layout_evidence.review_digest if layout_evidence is not None else None
+        ),
+        region_boundary_status=(
+            "established" if region_established else "not_established"
+        ),
+        column_boundary_status=(
+            "established" if column_established else "not_established"
+        ),
+        region_membership_evidence_ids=(
+            layout_evidence.region_evidence_ids
+            if region_established and layout_evidence
+            else ()
+        ),
+        column_membership_evidence_ids=(
+            layout_evidence.column_evidence_ids
+            if column_established and layout_evidence
+            else ()
+        ),
+        reading_order_status=working_document.reading_order.status,
+        global_resolution_eligible=not blocking_reasons,
+        blocking_reasons=tuple(blocking_reasons),
+    )
+
     graph_payload = {
         "archive_id": spatial_map.archive_id,
         "source_index_sha256": spatial_map.source_index_sha256,
         "document_id": working_document.document_id,
         "page_number": spatial_map.page_number,
+        "layout_map_id": layout_map.page_layout_id if layout_map is not None else None,
         "scope_qualification": scope_qualification.model_dump(mode="json"),
         "owner_paths": {
             source_id: [item.model_dump(mode="json") for item in path]
@@ -825,6 +919,10 @@ def build_notation_relationship_graph(
         source_index_sha256=spatial_map.source_index_sha256,
         document_id=working_document.document_id,
         page_number=spatial_map.page_number,
+        layout_map_id=layout_map.page_layout_id if layout_map is not None else None,
+        layout_review_digest=(
+            layout_evidence.review_digest if layout_evidence is not None else None
+        ),
         scope_qualification=scope_qualification,
         script_positions=tuple(sorted(
             script_positions, key=lambda item: item.observation_id

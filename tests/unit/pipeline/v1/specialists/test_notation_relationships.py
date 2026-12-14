@@ -34,6 +34,13 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
     PageSpatialMap,
     build_page_spatial_map,
 )
+from learning_platform.pipeline.v1.specialists.page_layout import (
+    PageLayoutReview,
+    ReviewedPageColumn,
+    ReviewedPageRegion,
+    apply_page_layout_review,
+    build_page_layout_map,
+)
 from learning_platform.pipeline.v1.specialists.notation_relationships import (
     NotationScopeQualification,
     build_notation_relationship_graph,
@@ -231,6 +238,46 @@ def test_relationship_candidate_limit_fails_without_returning_partial_graph(
         )
 
 
+def test_layout_map_must_match_exact_spatial_observation_inventory(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    observations = list(spatial_map.observations)
+    observations[0] = observations[0].model_copy(
+        update={"observation_id": "9" * 64}
+    )
+    mismatched_spatial_map = spatial_map.model_copy(
+        update={"observations": tuple(observations)}
+    )
+
+    with pytest.raises(ValueError, match="observation inventory differs"):
+        build_notation_relationship_graph(
+            mismatched_spatial_map, document, layout_map=layout_map
+        )
+
+
+def test_layout_map_must_match_exact_spatial_page_frame(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    assert spatial_map.page_frame is not None
+    changed_frame = spatial_map.page_frame.model_copy(
+        update={"rotation_degrees": 90}
+    )
+    mismatched_spatial_map = spatial_map.model_copy(
+        update={"page_frame": changed_frame}
+    )
+
+    with pytest.raises(ValueError, match="page frame differs"):
+        build_notation_relationship_graph(
+            mismatched_spatial_map, document, layout_map=layout_map
+        )
+
+
 def test_generic_reading_order_region_id_does_not_establish_column_scope(
     tmp_path: Path,
 ) -> None:
@@ -252,7 +299,7 @@ def test_generic_reading_order_region_id_does_not_establish_column_scope(
     assert not result.scope_qualification.global_resolution_eligible
 
 
-def test_scope_qualification_rejects_eligibility_without_region_and_column_evidence() -> None:
+def test_scope_qualification_requires_region_and_column_evidence() -> None:
     with pytest.raises(ValueError, match="scope blocking reasons"):
         NotationScopeQualification(
             region_boundary_status="not_established",
@@ -261,3 +308,71 @@ def test_scope_qualification_rejects_eligibility_without_region_and_column_evide
             global_resolution_eligible=True,
             blocking_reasons=(),
         )
+
+
+
+def test_global_scope_requires_reviewed_page_region_and_column_membership(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    candidate_only_graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    assert not candidate_only_graph.scope_qualification.global_resolution_eligible
+    assert candidate_only_graph.scope_qualification.blocking_reasons == (
+        "page_region_membership_not_established",
+        "page_column_membership_not_established",
+    )
+    observation_ids = tuple(
+        item.observation_id for item in spatial_map.observations
+    )
+    visual_evidence_id = "source-visual-review:fixture-page-1"
+    review = PageLayoutReview(
+        review_id="fixture-review-1",
+        page_layout_id=layout_map.page_layout_id,
+        archive_id=layout_map.archive_id,
+        source_index_sha256=layout_map.source_index_sha256,
+        page_number=layout_map.page_number,
+        source_visual_evidence_id=visual_evidence_id,
+        disposition="supported_region_map",
+        regions=(ReviewedPageRegion(
+            region_id="fixture-region",
+            region_role="content",
+            component_observation_ids=observation_ids,
+            disposition="supported",
+            evidence_ids=(visual_evidence_id,),
+        ),),
+        columns=(ReviewedPageColumn(
+            column_id="fixture-column",
+            region_ids=("fixture-region",),
+            component_observation_ids=observation_ids,
+            disposition="supported",
+            evidence_ids=(visual_evidence_id,),
+        ),),
+    )
+    reviewed_layout = apply_page_layout_review(layout_map, review)
+
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=reviewed_layout
+    )
+
+    assert graph.layout_map_id == reviewed_layout.page_layout_id
+    assert (
+        graph.layout_review_digest
+        == graph.scope_qualification.layout_review_digest
+    )
+    assert graph.layout_review_digest is not None
+    assert graph.scope_qualification.region_boundary_status == "established"
+    assert graph.scope_qualification.column_boundary_status == "established"
+    assert graph.scope_qualification.global_resolution_eligible
+    assert not graph.scope_qualification.blocking_reasons
+    require_global_resolution_scope(graph)
+
+    changed_review = review.model_copy(update={"review_id": "fixture-review-2"})
+    changed_layout = apply_page_layout_review(layout_map, changed_review)
+    changed_graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=changed_layout
+    )
+    assert changed_graph.graph_id != graph.graph_id

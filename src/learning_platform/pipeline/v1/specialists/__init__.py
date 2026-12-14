@@ -27,6 +27,7 @@ from learning_platform.pipeline.v1.specialists.list_reconstruction import (
 )
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
     NotationObservationLocator,
+    PageFrameEvidence,
     PageSpatialMap,
     SpatialObservation,
     build_page_spatial_map,
@@ -39,6 +40,22 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
     ScriptPositionEvidence,
     build_notation_relationship_graph,
     require_global_resolution_scope,
+)
+from learning_platform.pipeline.v1.specialists.page_layout import (
+    LayoutDisposition,
+    MembershipDisposition,
+    PageLayoutComponentBounds,
+    PageLayoutMap,
+    PageLayoutObservationAccounting,
+    PageLayoutRegionCandidate,
+    PageLayoutReview,
+    PageLayoutScopeEvidence,
+    PageLayoutSpatialRelationship,
+    ReviewedPageColumn,
+    ReviewedPageRegion,
+    apply_page_layout_review,
+    build_page_layout_map,
+    qualify_page_layout_scope,
 )
 from learning_platform.pipeline.v1.specialists.registry import (
     SpecialistDescriptor,
@@ -143,6 +160,7 @@ __all__ += [
 
 __all__ += [
     "NotationObservationLocator",
+    "PageFrameEvidence",
     "PageSpatialMap",
     "SpatialObservation",
     "build_page_spatial_map",
@@ -156,4 +174,21 @@ __all__ += [
     "ScriptPositionEvidence",
     "build_notation_relationship_graph",
     "require_global_resolution_scope",
+]
+
+__all__ += [
+    "LayoutDisposition",
+    "MembershipDisposition",
+    "PageLayoutComponentBounds",
+    "PageLayoutMap",
+    "PageLayoutObservationAccounting",
+    "PageLayoutRegionCandidate",
+    "PageLayoutReview",
+    "PageLayoutScopeEvidence",
+    "PageLayoutSpatialRelationship",
+    "ReviewedPageColumn",
+    "ReviewedPageRegion",
+    "apply_page_layout_review",
+    "build_page_layout_map",
+    "qualify_page_layout_scope",
 ]

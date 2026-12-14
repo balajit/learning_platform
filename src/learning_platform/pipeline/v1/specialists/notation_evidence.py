@@ -51,6 +51,67 @@ class NotationObservationLocator(BaseModel):
     nested_path: tuple[str | int, ...] = ()
 
 
+class PageFrameEvidence(BaseModel):
+    """Page-frame facts preserved by capture; transforms are never invented."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    page_rect_displayed: tuple[float, float, float, float] | None = None
+    page_rect_coordinate_space: str | None = None
+    media_box_pdf: tuple[float, float, float, float] | None = None
+    media_box_coordinate_space: str | None = None
+    crop_box_pdf: tuple[float, float, float, float] | None = None
+    crop_box_coordinate_space: str | None = None
+    rotation_degrees: int | None = None
+    text_coordinate_space: str | None = None
+    transform_chain_status: Literal["not_captured"] = "not_captured"
+
+    @model_validator(mode="after")
+    def validate_page_frame(self) -> PageFrameEvidence:
+        for name, bounds in (
+            ("displayed page rectangle", self.page_rect_displayed),
+            ("MediaBox", self.media_box_pdf),
+            ("CropBox", self.crop_box_pdf),
+        ):
+            if bounds is not None and not _valid_frame_bounds(bounds):
+                raise ValueError(f"{name} must be finite and have non-negative extent")
+        coordinate_spaces = (
+            self.page_rect_coordinate_space,
+            self.media_box_coordinate_space,
+            self.crop_box_coordinate_space,
+            self.text_coordinate_space,
+        )
+        if any(value is not None and not value.strip() for value in coordinate_spaces):
+            raise ValueError("page-frame coordinate-space labels must be non-empty")
+        if (
+            self.page_rect_displayed is not None
+            and self.page_rect_coordinate_space is None
+        ):
+            raise ValueError(
+                "displayed page rectangle requires its coordinate-space label"
+            )
+        if self.media_box_pdf is not None and self.media_box_coordinate_space is None:
+            raise ValueError("MediaBox requires its coordinate-space label")
+        if self.crop_box_pdf is not None and self.crop_box_coordinate_space is None:
+            raise ValueError("CropBox requires its coordinate-space label")
+        if self.rotation_degrees is not None and self.rotation_degrees not in {
+            0, 90, 180, 270,
+        }:
+            raise ValueError("page rotation must be a right-angle rotation")
+        return self
+
+
+def _valid_frame_bounds(
+    bounds: tuple[float, float, float, float],
+) -> bool:
+    x0, y0, x1, y1 = bounds
+    return (
+        all(math.isfinite(value) for value in bounds)
+        and x1 >= x0
+        and y1 >= y0
+    )
+
+
 class SpatialObservation(BaseModel):
     """Neutral page observation; it carries no mathematical-role assertion."""
 
@@ -108,6 +169,7 @@ class PageSpatialMap(BaseModel):
     page_number: int = Field(ge=1)
     page_status: Literal["captured", "failed", "unavailable"]
     page_geometry: PageGeometry | None = None
+    page_frame: PageFrameEvidence | None = None
     facet_coverage: tuple[FacetCoverage, ...] = ()
     observations: tuple[SpatialObservation, ...] = ()
 
@@ -264,6 +326,44 @@ def _page_geometry(archive: CaptureArchive, page_number: int) -> PageGeometry | 
     if not isinstance(raw_geometry, Mapping):
         raise ValueError(f"captured page {page_number} has no typed page geometry")
     return PageGeometry.model_validate(raw_geometry)
+
+
+def _page_frame(
+    archive: CaptureArchive, page_number: int
+) -> PageFrameEvidence | None:
+    envelope = _page_envelope(archive, page_number)
+    if envelope is None:
+        return None
+    raw_geometry = envelope.get("geometry")
+    if not isinstance(raw_geometry, Mapping):
+        return None
+    rotation = raw_geometry.get("rotation_degrees")
+    return PageFrameEvidence(
+        page_rect_displayed=_bounds(raw_geometry.get("page_rect_displayed")),
+        page_rect_coordinate_space=(
+            raw_geometry.get("page_rect_coordinate_space")
+            if isinstance(raw_geometry.get("page_rect_coordinate_space"), str)
+            else None
+        ),
+        media_box_pdf=_bounds(raw_geometry.get("media_box_pdf")),
+        media_box_coordinate_space=(
+            raw_geometry.get("media_box_coordinate_space")
+            if isinstance(raw_geometry.get("media_box_coordinate_space"), str)
+            else None
+        ),
+        crop_box_pdf=_bounds(raw_geometry.get("crop_box_pdf")),
+        crop_box_coordinate_space=(
+            raw_geometry.get("crop_box_coordinate_space")
+            if isinstance(raw_geometry.get("crop_box_coordinate_space"), str)
+            else None
+        ),
+        rotation_degrees=rotation if type(rotation) is int else None,
+        text_coordinate_space=(
+            raw_geometry.get("text_coordinate_space")
+            if isinstance(raw_geometry.get("text_coordinate_space"), str)
+            else None
+        ),
+    )
 
 
 def _facet_values(
@@ -565,6 +665,7 @@ def build_page_spatial_map(
         page_number=page_number,
         page_status=page_status,
         page_geometry=geometry,
+        page_frame=_page_frame(archive, page_number),
         facet_coverage=tuple(
             item for item in source_index.coverage
             if item.scope_kind == "page" and item.page_number == page_number

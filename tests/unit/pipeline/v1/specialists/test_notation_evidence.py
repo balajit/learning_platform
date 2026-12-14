@@ -74,6 +74,20 @@ def test_page_spatial_map_is_a_deterministic_view_of_existing_p1_p2_evidence(
     assert result.source_index_sha256 == source_index.index_sha256
     assert result.page_status == "captured"
     assert result.page_geometry is not None
+    assert result.page_frame is not None
+    assert result.page_frame.rotation_degrees == 0
+    assert result.page_frame.page_rect_displayed is not None
+    assert result.page_frame.page_rect_coordinate_space == (
+        "mupdf-top-left-y-down-displayed"
+    )
+    assert result.page_frame.media_box_pdf is not None
+    assert result.page_frame.media_box_coordinate_space == "pdf-bottom-left-y-up"
+    assert result.page_frame.crop_box_pdf is not None
+    assert result.page_frame.crop_box_coordinate_space == "pdf-bottom-left-y-up"
+    assert result.page_frame.text_coordinate_space == (
+        "mupdf-top-left-y-down-unrotated"
+    )
+    assert result.page_frame.transform_chain_status == "not_captured"
 
     kinds = {item.kind for item in result.observations}
     assert {"text_block", "text_span", "text_character", "drawing"} <= kinds
