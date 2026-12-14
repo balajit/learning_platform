@@ -42,12 +42,14 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
     require_global_resolution_scope,
 )
 from learning_platform.pipeline.v1.specialists.page_layout import (
-    LayoutDisposition,
-    MembershipDisposition,
     PageLayoutComponentBounds,
     PageLayoutMap,
     PageLayoutObservationAccounting,
+    PageLayoutSpatialElement,
     PageLayoutRegionCandidate,
+    PageLayoutColumnCandidate,
+    PageLayoutTraversal,
+    PageLayoutTraversalEntry,
     PageLayoutSpatialRelationship,
     build_page_layout_map,
 )
@@ -171,12 +173,14 @@ __all__ += [
 ]
 
 __all__ += [
-    "LayoutDisposition",
-    "MembershipDisposition",
     "PageLayoutComponentBounds",
     "PageLayoutMap",
     "PageLayoutObservationAccounting",
+    "PageLayoutSpatialElement",
     "PageLayoutRegionCandidate",
+    "PageLayoutColumnCandidate",
+    "PageLayoutTraversal",
+    "PageLayoutTraversalEntry",
     "PageLayoutSpatialRelationship",
     "build_page_layout_map",
 ]
