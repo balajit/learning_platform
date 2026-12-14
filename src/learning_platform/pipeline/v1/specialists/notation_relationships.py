@@ -261,11 +261,38 @@ class NotationRelationshipGraph(BaseModel):
         ))
         if unattributed_ids != self.unowned_observation_ids:
             raise ValueError("unowned observations differ from explicit owner-attribution outcomes")
+        attribution_by_id = {
+            item.observation_id: item for item in self.owner_attributions
+        }
         candidate_ids = [item.candidate_id for item in self.candidates]
         if len(candidate_ids) != len(set(candidate_ids)):
             raise ValueError("relationship graph contains duplicate candidate identities")
         if any(item.page_number != self.page_number for item in self.candidates):
             raise ValueError("relationship graph contains a candidate from another page")
+        for candidate in self.candidates:
+            source = attribution_by_id.get(candidate.source_observation_id)
+            target = attribution_by_id.get(candidate.target_observation_id)
+            if (
+                source is None or target is None
+                or source.status != "attributed"
+                or target.status != "attributed"
+                or source.owner_path != candidate.owner_path
+                or target.owner_path != candidate.owner_path
+            ):
+                raise ValueError(
+                    "relationship candidate endpoints must share their attributed canonical owner"
+                )
+        for position in self.script_positions:
+            attribution = attribution_by_id.get(position.observation_id)
+            if (
+                attribution is None
+                or attribution.status != "attributed"
+                or attribution.source_address_id != position.source_address_id
+                or attribution.owner_path != position.owner_path
+            ):
+                raise ValueError(
+                    "script-position evidence differs from its canonical owner attribution"
+                )
         if self.scope_qualification.global_resolution_eligible and (
             self.scope_qualification.blocking_reasons
         ):
@@ -939,6 +966,16 @@ def build_notation_relationship_graph(
             item.model_dump(mode="json")
             for item in sorted(owner_attributions, key=lambda value: value.observation_id)
         ],
+        "script_positions": [
+            item.model_dump(mode="json")
+            for item in sorted(script_positions, key=lambda value: value.observation_id)
+        ],
+        "candidates": [
+            item.model_dump(mode="json")
+            for item in sorted(candidates, key=lambda value: value.candidate_id)
+        ],
+        "unowned_observation_ids": sorted(unowned_ids),
+        "unmeasured_character_ids": sorted(set(unmeasured_ids)),
         "producer": RELATIONSHIP_PRODUCER,
         "rule_version": RELATIONSHIP_RULE_VERSION,
     }
