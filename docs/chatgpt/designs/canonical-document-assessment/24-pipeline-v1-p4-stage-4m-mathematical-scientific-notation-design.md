@@ -840,6 +840,7 @@ Stage 4_M consumes the page map as geometric context and provenance:
 - retain page-layout region references on notation relationship candidates where available;
 - use the SD-18 region traversal as page-level structural context, while preserving provider-native sequence and text-local ordering as distinct evidence;
 - do not require every notation observation to belong to a region or column before generating candidates;
+- retain partial or unresolved page traversal as context; it is not a global notation-resolution blocker when page identity and the existing canonical owner boundary have been mechanically validated;
 - do not prohibit a relationship merely because its endpoints lie in different spatial regions or columns;
 - continue to enforce the actual page identity and canonical owner boundary (paragraph, list item, table cell or standalone notation owner).
 
