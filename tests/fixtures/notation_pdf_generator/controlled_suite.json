@@ -945,6 +945,244 @@
           ]
         }
       ]
+    },
+    {
+      "case_id": "minus_sign_negative_control",
+      "description": "A textual subtraction operator must not be reinterpreted as a geometric fraction bar.",
+      "pages": [
+        {
+          "width": 220,
+          "height": 120,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "minus-expression",
+              "text": "a - b",
+              "x": 30,
+              "y": 70,
+              "fontsize": 14,
+              "font": "tiro"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "nested_delimiters",
+      "description": "Nested grouping delimiters and a quotient appear in one expression.",
+      "pages": [
+        {
+          "width": 320,
+          "height": 120,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "nested-expression",
+              "text": "(a + (b / c)) = d",
+              "x": 30,
+              "y": 70,
+              "fontsize": 14,
+              "font": "tiro"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "limit_expression",
+      "description": "A limit operator has a lowered condition adjacent to the operator.",
+      "pages": [
+        {
+          "width": 340,
+          "height": 120,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "limit-operator",
+              "text": "lim",
+              "x": 30,
+              "y": 60,
+              "fontsize": 14,
+              "font": "tiro"
+            },
+            {
+              "kind": "glyphs",
+              "element_id": "limit-condition",
+              "font": "tiro",
+              "fontsize": 7,
+              "glyphs": [
+                {
+                  "text": "x->0",
+                  "x": 48,
+                  "y": 72
+                }
+              ]
+            },
+            {
+              "kind": "text",
+              "element_id": "limit-body",
+              "text": "sin(x) / x = 1",
+              "x": 94,
+              "y": 60,
+              "fontsize": 14,
+              "font": "tiro"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "vector_arrow_ambiguous",
+      "description": "An arrow above a variable is ambiguous between vector accent and diagram annotation.",
+      "pages": [
+        {
+          "width": 240,
+          "height": 130,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "vector-symbol",
+              "text": "v",
+              "x": 30,
+              "y": 76,
+              "fontsize": 16,
+              "font": "tiro"
+            },
+            {
+              "kind": "polyline",
+              "element_id": "vector-arrow",
+              "points": [
+                [
+                  28,
+                  52
+                ],
+                [
+                  58,
+                  52
+                ],
+                [
+                  52,
+                  46
+                ],
+                [
+                  58,
+                  52
+                ],
+                [
+                  52,
+                  58
+                ]
+              ],
+              "width": 1.1
+            },
+            {
+              "kind": "text",
+              "element_id": "diagram-label",
+              "text": "direction",
+              "x": 88,
+              "y": 56,
+              "fontsize": 10,
+              "font": "tiro"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "checkmark_negative_control",
+      "description": "A checkmark beside ordinary prose is not a radical.",
+      "pages": [
+        {
+          "width": 220,
+          "height": 120,
+          "elements": [
+            {
+              "kind": "polyline",
+              "element_id": "checkmark",
+              "points": [
+                [
+                  28,
+                  68
+                ],
+                [
+                  36,
+                  78
+                ],
+                [
+                  55,
+                  48
+                ]
+              ],
+              "width": 1.4
+            },
+            {
+              "kind": "text",
+              "element_id": "checkmark-caption",
+              "text": "Correct",
+              "x": 68,
+              "y": 70,
+              "fontsize": 12,
+              "font": "tiro"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "chemistry_charge_script",
+      "description": "A chemical species has raised charge notation that must not be mistaken for a prose footnote.",
+      "pages": [
+        {
+          "width": 250,
+          "height": 120,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "iron-symbol",
+              "text": "Fe",
+              "x": 30,
+              "y": 62,
+              "fontsize": 14,
+              "font": "tiro"
+            },
+            {
+              "kind": "glyphs",
+              "element_id": "iron-charge",
+              "font": "tiro",
+              "fontsize": 8,
+              "glyphs": [
+                {
+                  "text": "3+",
+                  "x": 47,
+                  "y": 50
+                }
+              ]
+            },
+            {
+              "kind": "text",
+              "element_id": "sulfate-symbol",
+              "text": "+ SO4",
+              "x": 75,
+              "y": 62,
+              "fontsize": 14,
+              "font": "tiro"
+            },
+            {
+              "kind": "glyphs",
+              "element_id": "sulfate-charge",
+              "font": "tiro",
+              "fontsize": 8,
+              "glyphs": [
+                {
+                  "text": "2-",
+                  "x": 119,
+                  "y": 50
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }

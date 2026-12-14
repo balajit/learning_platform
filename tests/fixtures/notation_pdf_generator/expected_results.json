@@ -586,6 +586,217 @@
           ]
         }
       ]
+    },
+    {
+      "case_id": "minus_sign_negative_control",
+      "notation_family": "arithmetic-operator",
+      "owner_context": "standalone",
+      "expected_outcome": "recognized",
+      "expected_expression": "a-b",
+      "pair_id": "fraction-bar-controls",
+      "adversarial_role": "negative",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "a - b"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character"
+          ],
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "a - b",
+              "minimum_matches": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "nested_delimiters",
+      "notation_family": "nested-delimiters",
+      "owner_context": "standalone",
+      "expected_outcome": "recognized",
+      "expected_expression": "(a+(b/c))=d",
+      "pair_id": "delimiter-controls",
+      "adversarial_role": "positive",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "(a + (b / c)) = d"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character"
+          ],
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "(a + (b / c)) = d",
+              "minimum_matches": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "limit_expression",
+      "notation_family": "limit",
+      "owner_context": "standalone",
+      "expected_outcome": "recognized",
+      "expected_expression": "lim(x->0) sin(x)/x = 1",
+      "pair_id": "limit-controls",
+      "adversarial_role": "positive",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "lim",
+            "x->0",
+            "sin(x) / x = 1"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character"
+          ],
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "lim",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "text_span",
+              "text": "x->0",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "text_span",
+              "text": "sin(x) / x = 1",
+              "minimum_matches": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "vector_arrow_ambiguous",
+      "notation_family": "vector-accent",
+      "owner_context": "standalone",
+      "expected_outcome": "ambiguous",
+      "expected_expression": null,
+      "pair_id": "vector-controls",
+      "adversarial_role": "ambiguous",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "v",
+            "direction"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character",
+            "drawing",
+            "drawing_component"
+          ],
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "v",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "drawing_component",
+              "minimum_matches": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "checkmark_negative_control",
+      "notation_family": "radical",
+      "owner_context": "paragraph",
+      "expected_outcome": "non_notation",
+      "expected_expression": null,
+      "pair_id": "radical-controls",
+      "adversarial_role": "negative",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "Correct"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character",
+            "drawing",
+            "drawing_component"
+          ],
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "Correct",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "drawing_component",
+              "minimum_matches": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "chemistry_charge_script",
+      "notation_family": "chemical-charge",
+      "owner_context": "standalone",
+      "expected_outcome": "recognized_with_profile",
+      "expected_expression": "Fe3+ + SO4^2-",
+      "pair_id": "chemistry-controls",
+      "adversarial_role": "positive",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "Fe",
+            "+ SO4",
+            "3+",
+            "2-"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character"
+          ],
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "Fe",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "text_span",
+              "text": "3+",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "text_span",
+              "text": "SO4",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "text_span",
+              "text": "2-",
+              "minimum_matches": 1
+            }
+          ]
+        }
+      ]
     }
   ]
 }

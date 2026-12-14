@@ -13,8 +13,12 @@ The suite contains a mixed-layout capture smoke case and paired/differential not
 - a raised script and a prose footnote-marker ambiguity;
 - inline paragraph, worked list-item and table-cell owner contexts;
 - arithmetic precedence, radical notation, quantity/unit and chemical-reaction text;
-- a bracketed matrix ambiguity; and
-- centered ordinary prose versus a centered display equation.
+- a bracketed matrix ambiguity;
+- centered ordinary prose versus a centered display equation;
+- subtraction versus fraction-bar controls and nested delimiters;
+- limit notation with a lowered condition;
+- vector-arrow versus diagram-arrow ambiguity and a checkmark negative control; and
+- chemical charge scripts versus prose footnote markers.
 
 The expected notation outcomes are future Stage 4_M oracles. The current integration test qualifies PDF generation, P1/P2 observation preservation, source locator resolution and baseline mapping only. It does not claim mathematical recognition or owner-composition qualification.
 

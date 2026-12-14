@@ -13,7 +13,7 @@ The M.0 contract decisions are recorded in Part 25. The five-item qualification 
 | Work item | Artifacts now on branch | Current status | Exit evidence still required |
 |---|---|---|---|
 | **M0_1 — Validate test infrastructure** | `.github/workflows/ci.yml` runs generator unit tests, JSON generation CLI/schema output, generated-corpus P1/P2 integration, slow real-PDF smoke and notation evidence/relationship tests | Workflow established. Run #716 failed on a stale suite-ID assertion, fixed in commit `207f31b`. Run #719 had generator unit tests and CLI/schema steps pass; integration was in progress at last inspection. Runs #720–#723 cover later evidence-ledger and composition changes and must be checked against the current branch head. | Current-head Actions run succeeds end-to-end, including slow real-PDF and composition tests. |
-| **M0_2 — Build adversarial notation corpus** | `controlled_suite.json` has 16 generated cases; `expected_results.json` is separate | Authored. Cases cover fraction/competing bars/underline, script/footnote, paragraph/list/table owners, precedence, radical, quantity/unit, chemistry, matrix ambiguity and centered-text/display-equation controls. | Generator and integration tests pass for every case; inspect missing glyph/span or generation outcomes and revise fixture/oracle before acceptance. |
+| **M0_2 — Build adversarial notation corpus** | `controlled_suite.json` has 22 generated cases; `expected_results.json` is separate | Authored. Cases cover fraction/competing bars/underline/minus, script/footnote, paragraph/list/table owners, precedence, radical/checkmark, quantity/unit, chemical reaction/charge, matrix ambiguity, nested delimiters, limits, vector-arrow ambiguity and centered-text/display-equation controls. | Generator and integration tests pass for every case; inspect missing glyph/span or generation outcomes and revise fixture/oracle before acceptance. |
 | **M0_3 — Establish evidence qualification** | `test_notation_pdf_generator_e2e.py` resolves evidence selectors against actual P2-backed spatial observations and writes `source_evidence_ledger.json`; workflow uploads the ledger | Harness authored. It never guesses P1/P2 IDs from generator element IDs. Ledger records actual observation IDs, P2 identity keys, evidence locations, nested paths, source-address IDs, text, bounds and coordinate spaces. | Download/review the current-run ledger; verify each oracle selector resolves to the intended actual observation and inspect its archive location/nested path. Only then promote fixed P2 references into a golden oracle. |
 | **M0_4 — Evaluate recognition alternatives** | `notation-recognition-alternatives-evaluation-20261214.md`; `tests/unit/test_notation_recognition_alternatives.py` | Source-code comparison completed. SymPy 1.14.0/Lark 1.3.1 was exercised locally: supported algebraic examples parse; matrix and `\\ce` chemistry markup fail; `x/y/z` becomes `x/(y*z)`, so backend defaults do not define project semantics. No production parser selected. | Run the repository comparison test and record its result. This is a bounded alternatives assessment, not a parser accuracy benchmark. |
 | **M0_5 — Canonical composition qualification** | `test_notation_composition_contract.py` tests standalone, paragraph, list-item and table-cell contexts, including actual P2 SourceAddress lineage | Tests authored for one complete Equation, exact owner chain, source-address uniqueness, one-time inventory consumption and serialization/reload. A parametrized integration-style test uses an actual captured P2 SourceAddress in each owner context. | Current-head test execution must pass. The current qualification uses complete captured source spans; partial-span splitting/replacement is not implemented or claimed. |
@@ -22,7 +22,7 @@ The M.0 contract decisions are recorded in Part 25. The five-item qualification 
 
 The generator reads only `controlled_suite.json`. The separate oracle is loaded only after normal admission, P1 capture, archive reload, P2 indexing and baseline mapping. It records family, owner context, expected outcome, pair identity and source-evidence selectors.
 
-The original two-page mixed-layout case remains a capture smoke test. The 15 adversarial cases are:
+The original two-page mixed-layout case remains a capture smoke test. The 21 adversarial cases are:
 - fraction positive, competing bars and underline negative control;
 - raised script and raised prose-footnote ambiguity;
 - inline paragraph, worked list-item and table-cell expressions;
@@ -31,7 +31,11 @@ The original two-page mixed-layout case remains a capture smoke test. The 15 adv
 - quantity/unit;
 - chemical reaction text;
 - bracketed matrix ambiguity; and
-- centered ordinary prose versus centered display equation.
+- centered ordinary prose versus centered display equation;
+- subtraction versus fraction-bar controls and nested delimiters;
+- limit notation with a lowered condition;
+- vector-arrow versus diagram-arrow ambiguity and a checkmark negative control; and
+- chemical charge scripts.
 
 Expected notation outcomes are not asserted by the current mapper. They become recognition oracles only when Stage 4_M recognition/composition exists.
 

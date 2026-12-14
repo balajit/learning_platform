@@ -67,7 +67,7 @@ The pipeline owns typed artifact correctness and projection syntax, not identica
 
 The generator is implemented at `scripts/generate_notation_test_pdfs.py` (version 1.0.0; JSON suite schema 1.0). It supports multi-case/multi-page PDFs, text/textboxes/positioned glyphs, lines, rectangles, circles, polylines, images, rotation/crop, affine morph, font selection, opacity, deterministic metadata, SHA-256 manifests, safe suite-relative assets and rollback-safe publication. It uses the existing PyMuPDF dependency.
 
-`controlled_suite.json` contains one mixed-layout capture smoke case plus 15 adversarial cases. `expected_results.json` is independent and is never passed to the generator or pipeline. It records family, owner context, expected outcome, paired-control identity and evidence selectors. Current P1/P2 tests validate capture/evidence preservation, not mathematical recognition.
+`controlled_suite.json` contains one mixed-layout capture smoke case plus 21 adversarial cases. `expected_results.json` is independent and is never passed to the generator or pipeline. It records family, owner context, expected outcome, paired-control identity and evidence selectors. Current P1/P2 tests validate capture/evidence preservation, not mathematical recognition.
 
 The project owner is the acceptance authority for the expected-results oracle. The oracle must be authored/reviewed independently of pipeline output. Generated PDFs are primary controlled correctness inputs. Real PDFs are robustness/user-acceptance and discovery inputs unless independently adjudicated.
 

@@ -178,7 +178,9 @@ def test_generator_suite_contains_paired_adversarial_notation_cases() -> None:
         "script_positive", "footnote_ambiguous", "inline_paragraph_equation",
         "list_item_worked_step", "table_cell_equation", "operator_precedence",
         "radical_positive", "quantity_unit", "chemistry_formula", "matrix_ambiguous",
-        "centered_text_control", "display_equation",
+        "centered_text_control", "display_equation", "minus_sign_negative_control",
+        "nested_delimiters", "limit_expression", "vector_arrow_ambiguous",
+        "checkmark_negative_control", "chemistry_charge_script",
     }
     assert required <= case_ids
     assert len(case_ids) == len(suite.cases)
