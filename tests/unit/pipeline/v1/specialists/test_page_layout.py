@@ -719,7 +719,7 @@ def test_page_layout_does_not_order_overlapping_regions_in_one_column() -> None:
 def _table_alternative(candidate_id: str, component_id: str) -> TableTopologyAlternative:
     return TableTopologyAlternative(
         candidate_id=candidate_id,
-        attempt_id=f"attempt-{candidate_id[:4]}",
+        attempt_id=candidate_id.rsplit(":table:", 1)[0],
         attempt_family="baseline",
         table_index=0,
         region=TableRegionComponent(
@@ -738,8 +738,8 @@ def _table_alternative(candidate_id: str, component_id: str) -> TableTopologyAlt
 
 
 def test_page_layout_links_selected_table_to_existing_canonical_element() -> None:
-    selected_candidate_id = "6" * 64
-    alternative_candidate_id = "7" * 64
+    selected_candidate_id = "attempt-selected:table:0"
+    alternative_candidate_id = "attempt-alternative:table:0"
     selected_component_id = "selected-table-component"
     alternative_component_id = "alternative-table-component"
     canonical_table_id = uuid4()
@@ -783,9 +783,7 @@ def test_page_layout_links_selected_table_to_existing_canonical_element() -> Non
     assert references[selected_candidate_id].canonical_element_id == str(canonical_table_id)
     assert references[selected_candidate_id].disposition == "active"
     assert references[selected_candidate_id].source_collection_identity == "facet:page:1:tables"
-    assert references[selected_candidate_id].source_group_id == (
-        f"attempt-{selected_candidate_id[:4]}"
-    )
+    assert references[selected_candidate_id].source_group_id == "attempt-selected"
     assert references[selected_candidate_id].source_item_index == 0
     assert references[alternative_candidate_id].canonical_element_id is None
     assert references[alternative_candidate_id].disposition == "alternative_not_selected"
