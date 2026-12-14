@@ -1093,14 +1093,14 @@ def _validate_cell_evidence(
             coordinate,
             unresolved=True,
         ))
-    if state is CellState.MISSING_GEOMETRY:
+    if require_content and state is CellState.MISSING_GEOMETRY:
         findings.append(TopologyFinding(
             f"{cell_kind}_geometry_missing",
             "cell content or ownership has no usable geometry",
             coordinate,
             unresolved=True,
         ))
-    if state is CellState.GEOMETRY_UNCERTAIN:
+    if require_content and state is CellState.GEOMETRY_UNCERTAIN:
         findings.append(TopologyFinding(
             f"{cell_kind}_geometry_uncertain",
             "cell geometry is explicitly uncertain",
