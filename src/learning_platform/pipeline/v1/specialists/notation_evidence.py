@@ -1,0 +1,521 @@
+"""V1 page-wide notation evidence view over existing P1/P2 observations.
+
+This module does not capture, extract, normalize, or create source observations.
+Every map node points to an existing P2 identity and an exact archived location.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from collections.abc import Mapping, Sequence
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from learning_platform.models.v1.document import PageGeometry, SourceAddress, SpatialBounds
+from learning_platform.pipeline.v1.capture.archive import CaptureArchive
+from learning_platform.pipeline.v1.inventory.source_observation_index import (
+    EvidenceLocation,
+    FacetCoverage,
+    SourceObservationEntry,
+    SourceObservationIndex,
+    SourceObservationResolver,
+    reconcile_source_observation_index,
+)
+
+SpatialObservationKind = Literal[
+    "text_block",
+    "text_span",
+    "text_character",
+    "text_trace_character",
+    "drawing",
+    "drawing_component",
+    "image_occurrence",
+    "image_resource",
+    "bboxlog_event",
+]
+
+
+class NotationObservationLocator(BaseModel):
+    """Locator into an existing P2 entry and one of its exact archive locations.
+
+    nested_path is relative to evidence_location. It locates a member inside an
+    already captured collection/record; it is not a new SourceAddress.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    p2_identity_key: tuple[str, ...] = Field(min_length=1)
+    evidence_location: EvidenceLocation
+    nested_path: tuple[str | int, ...] = ()
+
+
+class SpatialObservation(BaseModel):
+    """Neutral page observation; it carries no mathematical-role assertion."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    observation_id: str = Field(min_length=64, max_length=64)
+    page_number: int = Field(ge=1)
+    kind: SpatialObservationKind
+    locator: NotationObservationLocator
+    source_address_id: str | None = None
+    source_order: tuple[int, ...] = ()
+    text: str | None = None
+    unicode_codepoint: int | None = Field(default=None, ge=0, le=0x10FFFF)
+    glyph_id: int | None = Field(default=None, ge=0)
+    origin: tuple[float, float] | None = None
+    bounds: tuple[float, float, float, float] | None = None
+    coordinate_space: str | None = None
+    attributes: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_geometry(self) -> SpatialObservation:
+        if self.bounds is not None:
+            if not all(math.isfinite(value) for value in self.bounds):
+                raise ValueError("observation bounds must be finite")
+            x0, y0, x1, y1 = self.bounds
+            if x1 < x0 or y1 < y0:
+                raise ValueError("observation bounds must have non-negative extent")
+        if self.origin is not None and not all(math.isfinite(value) for value in self.origin):
+            raise ValueError("observation origin must be finite")
+        if self.kind == "text_character" and self.source_address_id is None:
+            raise ValueError("RAWDICT character locator must retain its parent SourceAddress")
+        return self
+
+
+class PageSpatialMap(BaseModel):
+    """Deterministic, page-scoped view over immutable P1/P2 source observations."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    archive_id: str = Field(min_length=64, max_length=64)
+    source_index_sha256: str = Field(min_length=64, max_length=64)
+    capture_profile_id: str = Field(min_length=1)
+    capture_profile_version: str = Field(min_length=1)
+    page_number: int = Field(ge=1)
+    page_status: Literal["captured", "failed", "unavailable"]
+    page_geometry: PageGeometry | None = None
+    facet_coverage: tuple[FacetCoverage, ...] = ()
+    observations: tuple[SpatialObservation, ...] = ()
+
+    @model_validator(mode="after")
+    def validate_observations(self) -> PageSpatialMap:
+        observation_ids = [item.observation_id for item in self.observations]
+        if len(observation_ids) != len(set(observation_ids)):
+            raise ValueError("page spatial map contains duplicate derived observation IDs")
+        if any(item.page_number != self.page_number for item in self.observations):
+            raise ValueError("page spatial map contains an observation from another page")
+        return self
+
+
+def _stable_observation_id(
+    archive_id: str,
+    identity_key: tuple[str, ...],
+    location: EvidenceLocation,
+    nested_path: tuple[str | int, ...],
+) -> str:
+    payload = json.dumps(
+        {
+            "archive_id": archive_id,
+            "p2_identity_key": identity_key,
+            "evidence_location": location.model_dump(mode="json"),
+            "nested_path": nested_path,
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _bounds(value: object) -> tuple[float, float, float, float] | None:
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or len(value) != 4:
+        return None
+    try:
+        result = tuple(float(item) for item in value)
+    except (TypeError, ValueError):
+        return None
+    if not all(math.isfinite(item) for item in result):
+        return None
+    x0, y0, x1, y1 = result
+    if x1 < x0 or y1 < y0:
+        return None
+    return (x0, y0, x1, y1)
+
+
+def _origin(value: object) -> tuple[float, float] | None:
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or len(value) != 2:
+        return None
+    try:
+        result = (float(value[0]), float(value[1]))
+    except (TypeError, ValueError):
+        return None
+    return result if all(math.isfinite(item) for item in result) else None
+
+
+def _identity_location(entry: SourceObservationEntry) -> EvidenceLocation:
+    matches = [item for item in entry.evidence_locations if item.role == "identity"]
+    if len(matches) != 1:
+        raise ValueError(f"P2 entry {entry.identity_key} must have one identity location")
+    return matches[0]
+
+
+def _typed_record(
+    resolved: Mapping[tuple[str, ...], tuple[Any, ...]],
+    entry: SourceObservationEntry,
+) -> Mapping[str, Any]:
+    values = resolved.get(entry.identity_key)
+    if values is None:
+        raise ValueError(f"P2 resolver omitted {entry.identity_key}")
+    records = [
+        item for item in values
+        if isinstance(item, Mapping) and isinstance(item.get("source_address"), Mapping)
+    ]
+    if len(records) != 1:
+        raise ValueError(f"P2 entry {entry.identity_key} did not resolve to one typed record")
+    return records[0]
+
+
+def _observation(
+    *,
+    archive_id: str,
+    page_number: int,
+    entry: SourceObservationEntry,
+    location: EvidenceLocation,
+    nested_path: tuple[str | int, ...] = (),
+    kind: SpatialObservationKind,
+    source_address_id: str | None = None,
+    source_order: tuple[int, ...] = (),
+    text: str | None = None,
+    unicode_codepoint: int | None = None,
+    glyph_id: int | None = None,
+    origin: tuple[float, float] | None = None,
+    bounds: tuple[float, float, float, float] | None = None,
+    coordinate_space: str | None = None,
+    attributes: dict[str, Any] | None = None,
+) -> SpatialObservation:
+    return SpatialObservation(
+        observation_id=_stable_observation_id(
+            archive_id, entry.identity_key, location, nested_path
+        ),
+        page_number=page_number,
+        kind=kind,
+        locator=NotationObservationLocator(
+            p2_identity_key=entry.identity_key,
+            evidence_location=location,
+            nested_path=nested_path,
+        ),
+        source_address_id=source_address_id,
+        source_order=source_order,
+        text=text,
+        unicode_codepoint=unicode_codepoint,
+        glyph_id=glyph_id,
+        origin=origin,
+        bounds=bounds,
+        coordinate_space=coordinate_space,
+        attributes=attributes or {},
+    )
+
+
+def _page_envelope(archive: CaptureArchive, page_number: int) -> Mapping[str, Any] | None:
+    for envelope in archive.evidence.page_observations:
+        outcome = envelope.get("page_outcome")
+        if isinstance(outcome, Mapping) and outcome.get("page_index") == page_number - 1:
+            return envelope
+    return None
+
+
+def _page_geometry(archive: CaptureArchive, page_number: int) -> PageGeometry | None:
+    pages = archive.evidence.mapper_input.get("pages", [])
+    if not isinstance(pages, list):
+        raise ValueError("sealed mapper_input.pages must be a list")
+    matches = [
+        item for item in pages
+        if isinstance(item, Mapping) and item.get("page_number") == page_number
+    ]
+    if len(matches) > 1:
+        raise ValueError(f"archive contains duplicate mapper pages for page {page_number}")
+    if not matches:
+        return None
+    raw_geometry = matches[0].get("geometry")
+    if not isinstance(raw_geometry, Mapping):
+        raise ValueError(f"captured page {page_number} has no typed page geometry")
+    return PageGeometry.model_validate(raw_geometry)
+
+
+def _facet_values(
+    resolved: Mapping[tuple[str, ...], tuple[Any, ...]],
+    entry: SourceObservationEntry,
+) -> list[Any]:
+    values = resolved.get(entry.identity_key)
+    if values is None or len(values) != 1 or not isinstance(values[0], list):
+        raise ValueError(f"P2 facet {entry.identity_key} did not resolve to one collection")
+    return values[0]
+
+
+def build_page_spatial_map(
+    archive: CaptureArchive,
+    source_index: SourceObservationIndex,
+    page_number: int,
+) -> PageSpatialMap:
+    """Build a neutral view over existing P1/P2 observations for one physical page.
+
+    This function never opens a PDF and never creates source-observation identities.
+    Character/path/trace members retain the parent P2 identity plus a nested locator.
+    """
+    if page_number < 1 or page_number > archive.manifest.expected_page_count:
+        raise ValueError("page_number is outside the admitted physical page range")
+    if source_index.archive_id != archive.archive_id:
+        raise ValueError("P2 source index belongs to another capture archive")
+
+    reconcile_source_observation_index(archive, source_index)
+    page_outcomes = [
+        item for item in archive.manifest.page_outcomes
+        if item.page_index == page_number - 1
+    ]
+    if len(page_outcomes) != 1:
+        raise ValueError(f"archive must contain one outcome for page {page_number}")
+    page_status = page_outcomes[0].status
+    resolved = SourceObservationResolver().resolve_entries(archive, source_index)
+    envelope = _page_envelope(archive, page_number)
+    geometry = _page_geometry(archive, page_number)
+    text_coordinate_space: str | None = None
+    if envelope is not None:
+        raw_geometry = envelope.get("geometry")
+        if isinstance(raw_geometry, Mapping):
+            candidate = raw_geometry.get("text_coordinate_space")
+            if isinstance(candidate, str):
+                text_coordinate_space = candidate
+
+    observations: list[SpatialObservation] = []
+    for entry in source_index.entries:
+        if entry.scope_kind != "page" or entry.page_number != page_number:
+            continue
+
+        if entry.reference_kind == "source_address":
+            address = entry.source_address
+            if address is None:
+                raise ValueError("P2 source-address entry has no SourceAddress")
+            source_id = address.stable_id
+            position = address.native_position
+            record = _typed_record(resolved, entry)
+            identity_location = _identity_location(entry)
+
+            if address.element_type in {"text_block", "text_span"}:
+                bounds = _bounds(record.get("bounds"))
+                coordinate_space_value = record.get("coordinate_space")
+                coordinate_space = (
+                    coordinate_space_value if isinstance(coordinate_space_value, str) else None
+                )
+                if address.element_type == "text_block":
+                    line_geometry = record.get("line_geometry", [])
+                    observations.append(_observation(
+                        archive_id=archive.archive_id,
+                        page_number=page_number,
+                        entry=entry,
+                        location=identity_location,
+                        kind="text_block",
+                        source_address_id=source_id,
+                        source_order=position,
+                        bounds=bounds,
+                        coordinate_space=coordinate_space,
+                        attributes={
+                            "native_block_type": record.get("native_block_type"),
+                            "line_geometry": line_geometry if isinstance(line_geometry, list) else [],
+                        },
+                    ))
+                else:
+                    raw_text = record.get("text")
+                    observations.append(_observation(
+                        archive_id=archive.archive_id,
+                        page_number=page_number,
+                        entry=entry,
+                        location=identity_location,
+                        kind="text_span",
+                        source_address_id=source_id,
+                        source_order=position,
+                        text=raw_text if isinstance(raw_text, str) else None,
+                        bounds=bounds,
+                        coordinate_space=coordinate_space,
+                        attributes={
+                            "style": record.get("style", {}),
+                        },
+                    ))
+                    supporting = [
+                        item for item in entry.evidence_locations
+                        if item.role == "supporting" and "text_rawdict" in item.path
+                    ]
+                    if len(supporting) > 1:
+                        raise ValueError(f"text span {source_id} has multiple RAWDICT source locations")
+                    if supporting:
+                        raw_spans = [
+                            item for item in resolved[entry.identity_key]
+                            if isinstance(item, Mapping) and isinstance(item.get("chars"), list)
+                        ]
+                        if len(raw_spans) != 1:
+                            raise ValueError(
+                                f"text span {source_id} RAWDICT support did not resolve exactly once"
+                            )
+                        chars = raw_spans[0]["chars"]
+                        for char_index, raw_char in enumerate(chars):
+                            if not isinstance(raw_char, Mapping):
+                                raise ValueError(
+                                    f"text span {source_id} contains a malformed RAWDICT character"
+                                )
+                            character = raw_char.get("c")
+                            observations.append(_observation(
+                                archive_id=archive.archive_id,
+                                page_number=page_number,
+                                entry=entry,
+                                location=supporting[0],
+                                nested_path=("chars", char_index),
+                                kind="text_character",
+                                source_address_id=source_id,
+                                source_order=(*position, char_index),
+                                text=character if isinstance(character, str) else None,
+                                origin=_origin(raw_char.get("origin")),
+                                bounds=_bounds(raw_char.get("bbox")),
+                                coordinate_space=coordinate_space,
+                            ))
+                continue
+
+            if address.element_type in {"drawing", "image_occurrence", "image_resource"}:
+                bounds_record = record.get("bounds")
+                bounds: tuple[float, float, float, float] | None = None
+                coordinate_space: str | None = None
+                if isinstance(bounds_record, Mapping):
+                    parsed_bounds = SpatialBounds.model_validate(bounds_record)
+                    bounds = (
+                        parsed_bounds.x0, parsed_bounds.y0,
+                        parsed_bounds.x1, parsed_bounds.y1,
+                    )
+                    coordinate_space = parsed_bounds.coordinate_space
+                kind: SpatialObservationKind
+                if address.element_type == "drawing":
+                    kind = "drawing"
+                elif address.element_type == "image_occurrence":
+                    kind = "image_occurrence"
+                else:
+                    kind = "image_resource"
+                payload = record.get("payload")
+                attributes = payload if isinstance(payload, dict) else {}
+                observations.append(_observation(
+                    archive_id=archive.archive_id,
+                    page_number=page_number,
+                    entry=entry,
+                    location=identity_location,
+                    kind=kind,
+                    source_address_id=source_id,
+                    source_order=position,
+                    bounds=bounds,
+                    coordinate_space=coordinate_space,
+                    attributes=attributes,
+                ))
+                if address.element_type == "drawing" and isinstance(attributes.get("items"), list):
+                    for component_index, component in enumerate(attributes["items"]):
+                        component_kind = (
+                            component[0]
+                            if isinstance(component, (list, tuple)) and component
+                            and isinstance(component[0], str)
+                            else None
+                        )
+                        observations.append(_observation(
+                            archive_id=archive.archive_id,
+                            page_number=page_number,
+                            entry=entry,
+                            location=identity_location,
+                            nested_path=("payload", "items", component_index),
+                            kind="drawing_component",
+                            source_address_id=source_id,
+                            source_order=(*position, component_index),
+                            attributes={"provider_component_kind": component_kind},
+                        ))
+            continue
+
+        if entry.reference_kind != "facet_collection" or entry.facet_name not in {
+            "texttrace", "bboxlog",
+        }:
+            continue
+
+        collection = _facet_values(resolved, entry)
+        location = _identity_location(entry)
+        if entry.facet_name == "texttrace":
+            for trace_index, trace in enumerate(collection):
+                if not isinstance(trace, Mapping):
+                    raise ValueError("P1 texttrace collection contains a non-mapping record")
+                chars = trace.get("chars", [])
+                if not isinstance(chars, (list, tuple)):
+                    raise ValueError("P1 texttrace character collection is malformed")
+                trace_attributes = {
+                    key: trace[key]
+                    for key in (
+                        "font", "size", "flags", "wmode", "dir", "bidi_lvl",
+                        "seqno", "type", "opacity",
+                    )
+                    if key in trace
+                }
+                for char_index, raw_char in enumerate(chars):
+                    if not isinstance(raw_char, (list, tuple)) or len(raw_char) < 4:
+                        raise ValueError("P1 texttrace character record is malformed")
+                    codepoint = raw_char[0] if type(raw_char[0]) is int else None
+                    glyph_id = raw_char[1] if type(raw_char[1]) is int else None
+                    character = (
+                        chr(codepoint)
+                        if codepoint is not None
+                        and 0 <= codepoint <= 0x10FFFF
+                        and not 0xD800 <= codepoint <= 0xDFFF
+                        else None
+                    )
+                    observations.append(_observation(
+                        archive_id=archive.archive_id,
+                        page_number=page_number,
+                        entry=entry,
+                        location=location,
+                        nested_path=(trace_index, "chars", char_index),
+                        kind="text_trace_character",
+                        source_order=(trace_index, char_index),
+                        text=character,
+                        unicode_codepoint=codepoint,
+                        glyph_id=glyph_id,
+                        origin=_origin(raw_char[2]),
+                        bounds=_bounds(raw_char[3]),
+                        coordinate_space=text_coordinate_space,
+                        attributes=trace_attributes,
+                    ))
+        else:
+            for event_index, event in enumerate(collection):
+                event_type: str | None = None
+                event_bounds: tuple[float, float, float, float] | None = None
+                if isinstance(event, (list, tuple)):
+                    if event and isinstance(event[0], str):
+                        event_type = event[0]
+                    if len(event) > 1:
+                        event_bounds = _bounds(event[1])
+                observations.append(_observation(
+                    archive_id=archive.archive_id,
+                    page_number=page_number,
+                    entry=entry,
+                    location=location,
+                    nested_path=(event_index,),
+                    kind="bboxlog_event",
+                    source_order=(event_index,),
+                    bounds=event_bounds,
+                    attributes={"event_type": event_type},
+                ))
+
+    return PageSpatialMap(
+        archive_id=archive.archive_id,
+        source_index_sha256=source_index.index_sha256,
+        capture_profile_id=archive.manifest.profile.profile_id,
+        capture_profile_version=archive.manifest.profile.profile_version,
+        page_number=page_number,
+        page_status=page_status,
+        page_geometry=geometry,
+        facet_coverage=tuple(
+            item for item in source_index.coverage
+            if item.scope_kind == "page" and item.page_number == page_number
+        ),
+        observations=tuple(observations),
+    )
