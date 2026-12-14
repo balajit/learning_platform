@@ -162,6 +162,7 @@ A relationship record retains the two region/component references, the measured 
 **Columns and page-level traversal**
 
 - Identify columns and other spatial regions from repeated alignment, bounding boxes, x/y positions, whitespace separation, writing direction, native sequence evidence and the broader page structure.
+- For horizontal text flow, use left-edge alignment for left-to-right columns and right-edge alignment for right-to-left columns. If horizontal writing direction is absent, vertical, or mixed, do not infer a column sequence from x-coordinates alone; preserve the traversal as unresolved.
 - Represent columns as spatial features in the page model, not as automatic semantic or ownership boundaries. Content may span, cross, interrupt or wrap around them.
 - Derive a page-level traversal over regions and their content using the combined spatial evidence. Do not interleave columns by sorting every element by its top coordinate.
 - Preserve native extraction order, paint order and layout-derived traversal as distinct evidence. The derived traversal is a new, traceable result; it never overwrites source order.
