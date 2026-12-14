@@ -886,6 +886,13 @@ def _page_traversal(
     entries: list[PageLayoutTraversalEntry] = []
 
     if not columns:
+        if _page_direction_x(spatial_map) == 0:
+            return PageLayoutTraversal(
+                disposition="unresolved",
+                unresolved_region_candidate_ids=tuple(sorted(
+                    item.candidate_id for item in candidates
+                )),
+            )
         ordered = sorted(
             bounded.values(),
             key=lambda item: (
