@@ -67,6 +67,7 @@ class PageLayoutSpatialElement(BaseModel):
     origin: tuple[float, float] | None = None
     bounds: tuple[float, float, float, float] | None = None
     coordinate_space: str | None = None
+    region_candidate_ids: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def validate_element(self) -> PageLayoutSpatialElement:
@@ -78,6 +79,8 @@ class PageLayoutSpatialElement(BaseModel):
             raise ValueError("spatial element coordinate-space label must be non-empty")
         if self.bounds is not None and self.coordinate_space is None:
             raise ValueError("spatial element bounds require a coordinate-space label")
+        if len(set(self.region_candidate_ids)) != len(self.region_candidate_ids):
+            raise ValueError("spatial element region memberships must be unique")
         return self
 
 
@@ -347,6 +350,12 @@ class PageLayoutMap(BaseModel):
             for observation_id in candidate.component_observation_ids:
                 expected_memberships.setdefault(observation_id, set()).add(
                     candidate.candidate_id
+                )
+        for element in self.spatial_elements:
+            expected_region_ids = expected_memberships.get(element.observation_id, set())
+            if set(element.region_candidate_ids) != expected_region_ids:
+                raise ValueError(
+                    "spatial element region memberships differ from region components"
                 )
         for item in self.observation_accounting:
             expected_ids = expected_memberships.get(item.observation_id, set())
@@ -653,7 +662,12 @@ def _region_candidates(
 
 def _spatial_elements(
     spatial_map: PageSpatialMap,
+    candidates: tuple[PageLayoutRegionCandidate, ...],
 ) -> tuple[PageLayoutSpatialElement, ...]:
+    memberships: dict[str, list[str]] = {}
+    for candidate in candidates:
+        for observation_id in candidate.component_observation_ids:
+            memberships.setdefault(observation_id, []).append(candidate.candidate_id)
     return tuple(sorted(
         (
             PageLayoutSpatialElement(
@@ -663,6 +677,9 @@ def _spatial_elements(
                 origin=item.origin,
                 bounds=item.bounds,
                 coordinate_space=item.coordinate_space,
+                region_candidate_ids=tuple(sorted(
+                    memberships.get(item.observation_id, ())
+                )),
             )
             for item in spatial_map.observations
         ),
@@ -1117,7 +1134,7 @@ def build_page_layout_map(
         if spatial_map.page_status == "captured"
         else ()
     )
-    spatial_elements = _spatial_elements(spatial_map)
+    spatial_elements = _spatial_elements(spatial_map, candidates)
     columns = (
         _column_candidates(spatial_map, candidates)
         if spatial_map.page_status == "captured"
