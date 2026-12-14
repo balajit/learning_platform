@@ -1,16 +1,13 @@
-"""Conservative page-layout inventory over existing P1/P2 observations.
+"""Page-coordinate layout inventory over existing P1/P2 observations.
 
-This module builds source-hierarchy region candidates and neutral geometric
-relationships. It never infers semantic regions, columns, reading order, or
-hard membership from geometry. Review payloads are structurally validated but
-remain untrusted until a trusted source-visual review registry is integrated.
+The producer preserves source identities and geometry. It never opens the PDF,
+repeats extraction, or introduces a manual review artifact into production.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import math
-from collections.abc import Sequence
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -23,17 +20,7 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
 )
 
 PAGE_LAYOUT_PRODUCER = "page_layout"
-PAGE_LAYOUT_RULE_VERSION = "1.1"
-
-LayoutDisposition = Literal[
-    "supported_region_map",
-    "partial_region_map",
-    "conflicting_region_map",
-    "insufficient_evidence",
-    "observation_unavailable",
-]
-MembershipDisposition = Literal["supported", "candidate", "conflicting", "unresolved"]
-
+PAGE_LAYOUT_RULE_VERSION = "2.0"
 
 def _digest(payload: object) -> str:
     encoded = json.dumps(
@@ -174,178 +161,6 @@ class PageLayoutSpatialRelationship(BaseModel):
         return self
 
 
-class ReviewedPageRegion(BaseModel):
-    """A source-visually reviewed region and its possibly overlapping components."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    region_id: str = Field(min_length=1)
-    region_role: Literal[
-        "content", "header", "footer", "margin", "sidebar", "table",
-        "figure", "caption", "page_furniture", "other", "unknown",
-    ]
-    component_observation_ids: tuple[str, ...] = Field(min_length=1)
-    parent_region_ids: tuple[str, ...] = ()
-    alternative_group_id: str | None = Field(default=None, min_length=1)
-    disposition: MembershipDisposition
-    reason: str | None = None
-    evidence_ids: tuple[str, ...] = Field(min_length=1)
-
-    @model_validator(mode="after")
-    def validate_region(self) -> ReviewedPageRegion:
-        if len(set(self.component_observation_ids)) != len(self.component_observation_ids):
-            raise ValueError("reviewed region component identities must be unique")
-        if self.region_id in self.parent_region_ids:
-            raise ValueError("page region cannot be its own parent")
-        if len(set(self.parent_region_ids)) != len(self.parent_region_ids):
-            raise ValueError("reviewed region parent identities must be unique")
-        if self.disposition != "supported" and not self.reason:
-            raise ValueError("non-supported region membership requires an explicit reason")
-        if len(set(self.evidence_ids)) != len(self.evidence_ids):
-            raise ValueError("reviewed region evidence identities must be unique")
-        return self
-
-
-class ReviewedPageColumn(BaseModel):
-    """An explicitly reviewed page column; not a table-local column."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    column_id: str = Field(min_length=1)
-    region_ids: tuple[str, ...] = Field(min_length=1)
-    component_observation_ids: tuple[str, ...] = Field(min_length=1)
-    alternative_group_id: str | None = Field(default=None, min_length=1)
-    disposition: MembershipDisposition
-    reason: str | None = None
-    evidence_ids: tuple[str, ...] = Field(min_length=1)
-
-    @model_validator(mode="after")
-    def validate_column(self) -> ReviewedPageColumn:
-        if len(set(self.region_ids)) != len(self.region_ids):
-            raise ValueError("reviewed column region identities must be unique")
-        if len(set(self.component_observation_ids)) != len(self.component_observation_ids):
-            raise ValueError("reviewed column component identities must be unique")
-        if self.disposition != "supported" and not self.reason:
-            raise ValueError("non-supported column membership requires an explicit reason")
-        if len(set(self.evidence_ids)) != len(self.evidence_ids):
-            raise ValueError("reviewed column evidence identities must be unique")
-        return self
-
-
-class PageLayoutReview(BaseModel):
-    """Untrusted structural assessment tied to one exact page-layout map."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    review_id: str = Field(min_length=1)
-    page_layout_id: str = Field(min_length=64, max_length=64)
-    archive_id: str = Field(min_length=64, max_length=64)
-    source_index_sha256: str = Field(min_length=64, max_length=64)
-    page_number: int = Field(ge=1)
-    source_visual_evidence_id: str = Field(min_length=1)
-    disposition: LayoutDisposition
-    regions: tuple[ReviewedPageRegion, ...] = ()
-    columns: tuple[ReviewedPageColumn, ...] = ()
-    excluded_observation_ids: tuple[str, ...] = ()
-    unresolved_observation_ids: tuple[str, ...] = ()
-    exclusion_reason: str | None = None
-    unresolved_reason: str | None = None
-    disposition_reason: str | None = None
-    review_source: Literal["original_pdf_visual_review"] = "original_pdf_visual_review"
-
-    @model_validator(mode="after")
-    def validate_review(self) -> PageLayoutReview:
-        region_ids = [item.region_id for item in self.regions]
-        column_ids = [item.column_id for item in self.columns]
-        if len(region_ids) != len(set(region_ids)):
-            raise ValueError("page-layout review contains duplicate region identities")
-        if len(column_ids) != len(set(column_ids)):
-            raise ValueError("page-layout review contains duplicate column identities")
-        if len(set(self.excluded_observation_ids)) != len(self.excluded_observation_ids):
-            raise ValueError("excluded observation identities must be unique")
-        if len(set(self.unresolved_observation_ids)) != len(self.unresolved_observation_ids):
-            raise ValueError("unresolved observation identities must be unique")
-        if set(self.excluded_observation_ids) & set(self.unresolved_observation_ids):
-            raise ValueError("an observation cannot be both excluded and unresolved")
-        if self.excluded_observation_ids and not self.exclusion_reason:
-            raise ValueError("excluded observations require an explicit exclusion reason")
-        if self.unresolved_observation_ids and not self.unresolved_reason:
-            raise ValueError("unresolved observations require an explicit reason")
-        if self.disposition != "supported_region_map" and not self.disposition_reason:
-            raise ValueError("non-supported page-layout review requires an explicit reason")
-        region_alternatives: dict[str, list[ReviewedPageRegion]] = {}
-        for region in self.regions:
-            if region.alternative_group_id is not None:
-                region_alternatives.setdefault(region.alternative_group_id, []).append(region)
-        for group_id, alternatives in region_alternatives.items():
-            if len(alternatives) < 2:
-                raise ValueError(
-                    f"region alternative group {group_id} must contain multiple alternatives"
-                )
-            signatures = {
-                (
-                    item.region_role,
-                    item.component_observation_ids,
-                    item.parent_region_ids,
-                )
-                for item in alternatives
-            }
-            if len(signatures) < 2:
-                raise ValueError(
-                    f"region alternative group {group_id} contains duplicate alternatives"
-                )
-        column_alternatives: dict[str, list[ReviewedPageColumn]] = {}
-        for column in self.columns:
-            if column.alternative_group_id is not None:
-                column_alternatives.setdefault(column.alternative_group_id, []).append(column)
-        for group_id, alternatives in column_alternatives.items():
-            if len(alternatives) < 2:
-                raise ValueError(
-                    f"column alternative group {group_id} must contain multiple alternatives"
-                )
-            signatures = {
-                (item.region_ids, item.component_observation_ids)
-                for item in alternatives
-            }
-            if len(signatures) < 2:
-                raise ValueError(
-                    f"column alternative group {group_id} contains duplicate alternatives"
-                )
-        if self.disposition == "supported_region_map":
-            column_memberships: dict[str, set[str]] = {}
-            for column in self.columns:
-                if column.disposition == "supported":
-                    for observation_id in column.component_observation_ids:
-                        column_memberships.setdefault(observation_id, set()).add(
-                            column.column_id
-                        )
-            if any(len(column_ids) > 1 for column_ids in column_memberships.values()):
-                raise ValueError(
-                    "supported page columns cannot assign one observation to multiple columns"
-                )
-            if self.unresolved_observation_ids:
-                raise ValueError("supported region map cannot retain unresolved observations")
-            if not self.regions or not self.columns:
-                raise ValueError("supported region map requires reviewed regions and columns")
-            if any(item.disposition != "supported" for item in (*self.regions, *self.columns)):
-                raise ValueError(
-                    "supported region map requires supported region and column memberships"
-                )
-            if any(
-                item.alternative_group_id is not None
-                for item in (*self.regions, *self.columns)
-            ):
-                raise ValueError("supported region map cannot retain competing alternatives")
-            if any(
-                self.source_visual_evidence_id not in item.evidence_ids
-                for item in (*self.regions, *self.columns)
-            ):
-                raise ValueError(
-                    "supported memberships must cite the source visual review evidence"
-                )
-        return self
-
-
 class PageLayoutMap(BaseModel):
     """Deterministic page-local layout inventory over one sealed P1/P2 page."""
 
@@ -361,7 +176,6 @@ class PageLayoutMap(BaseModel):
     spatial_relationships: tuple[PageLayoutSpatialRelationship, ...] = ()
     observation_accounting: tuple[PageLayoutObservationAccounting, ...] = ()
     disposition: Literal["insufficient_evidence", "observation_unavailable"]
-    review: PageLayoutReview | None = None
     producer: str = PAGE_LAYOUT_PRODUCER
     rule_version: str = PAGE_LAYOUT_RULE_VERSION
 
@@ -541,170 +355,6 @@ class PageLayoutMap(BaseModel):
         })
         if self.page_layout_id != expected_layout_id:
             raise ValueError("page layout identity differs from its archived evidence inventory")
-        if self.review is not None:
-            _validate_review_bindings(self, self.review)
-        return self
-
-
-def _validate_review_bindings(
-    layout_map: PageLayoutMap,
-    review: PageLayoutReview,
-) -> PageLayoutReview:
-    review = PageLayoutReview.model_validate(review.model_dump(mode="python"))
-    if (
-        review.page_layout_id != layout_map.page_layout_id
-        or review.archive_id != layout_map.archive_id
-        or review.source_index_sha256 != layout_map.source_index_sha256
-        or review.page_number != layout_map.page_number
-    ):
-        raise ValueError("page-layout review identity does not match the supplied map")
-    if review.disposition == "supported_region_map" and (
-        layout_map.page_geometry is None
-        or layout_map.page_frame is None
-        or layout_map.page_frame.page_rect_displayed is None
-        or layout_map.page_frame.page_rect_coordinate_space is None
-        or layout_map.page_frame.media_box_pdf is None
-        or layout_map.page_frame.media_box_coordinate_space is None
-        or layout_map.page_frame.crop_box_pdf is None
-        or layout_map.page_frame.crop_box_coordinate_space is None
-        or layout_map.page_frame.rotation_degrees is None
-        or layout_map.page_frame.text_coordinate_space is None
-    ):
-        raise ValueError(
-            "supported page-layout review requires complete archived page-frame facts"
-        )
-    if review.disposition == "supported_region_map":
-        page_frame = layout_map.page_frame
-        page_geometry = layout_map.page_geometry
-        if (
-            page_frame is None
-            or page_geometry is None
-            or page_frame.rotation_degrees != 0
-            or page_frame.media_box_pdf != page_frame.crop_box_pdf
-            or page_frame.page_rect_coordinate_space
-            != "mupdf-top-left-y-down-displayed"
-            or page_frame.media_box_coordinate_space != "pdf-bottom-left-y-up"
-            or page_frame.crop_box_coordinate_space != "pdf-bottom-left-y-up"
-            or page_frame.text_coordinate_space
-            != "mupdf-top-left-y-down-unrotated"
-            or page_geometry.coordinate_space != "mupdf-top-left-y-down-unrotated"
-            or page_frame.page_rect_displayed
-            != (0.0, 0.0, page_geometry.width, page_geometry.height)
-        ):
-            raise ValueError(
-                "rotated, offset, or non-identity page frames require a captured "
-                "transform chain before scope qualification"
-            )
-    known_observations = {
-        item.observation_id for item in layout_map.observation_accounting
-    }
-    known_regions = {item.region_id for item in review.regions}
-    referenced_regions = {
-        region_id for column in review.columns for region_id in column.region_ids
-    }
-    if not referenced_regions.issubset(known_regions):
-        raise ValueError("reviewed column references an unknown page region")
-    parent_map = {
-        region.region_id: set(region.parent_region_ids)
-        for region in review.regions
-    }
-    if any(
-        not parents.issubset(known_regions)
-        for parents in parent_map.values()
-    ):
-        raise ValueError("reviewed region references an unknown parent region")
-    completed: set[str] = set()
-    active: set[str] = set()
-
-    def visit_region(region_id: str) -> None:
-        if region_id in active:
-            raise ValueError("reviewed page-region hierarchy contains a cycle")
-        if region_id in completed:
-            return
-        active.add(region_id)
-        for parent_id in parent_map[region_id]:
-            visit_region(parent_id)
-        active.remove(region_id)
-        completed.add(region_id)
-
-    for region_id in parent_map:
-        visit_region(region_id)
-    region_observations = {
-        observation_id
-        for region in review.regions
-        for observation_id in region.component_observation_ids
-    }
-    column_observations = {
-        observation_id
-        for column in review.columns
-        for observation_id in column.component_observation_ids
-    }
-    if not region_observations.issubset(known_observations):
-        raise ValueError("reviewed region references an observation outside the page map")
-    if not column_observations.issubset(known_observations):
-        raise ValueError("reviewed column references an observation outside the page map")
-    if not column_observations.issubset(region_observations):
-        raise ValueError("reviewed column components must belong to a reviewed page region")
-    regions_by_id = {item.region_id: item for item in review.regions}
-    for column in review.columns:
-        for observation_id in column.component_observation_ids:
-            matching_regions = [
-                regions_by_id[region_id]
-                for region_id in column.region_ids
-                if observation_id in regions_by_id[region_id].component_observation_ids
-            ]
-            if not matching_regions:
-                raise ValueError(
-                    "reviewed column component must belong to one of its referenced regions"
-                )
-            if column.disposition == "supported" and not any(
-                region.disposition == "supported" for region in matching_regions
-            ):
-                raise ValueError(
-                    "supported page column cannot depend only on non-supported regions"
-                )
-    excluded = set(review.excluded_observation_ids)
-    unresolved = set(review.unresolved_observation_ids)
-    if (excluded | unresolved) - known_observations:
-        raise ValueError("page-layout review references an unknown observation")
-    if (excluded | unresolved) & region_observations:
-        raise ValueError(
-            "excluded or unresolved observations cannot also be accepted region members"
-        )
-    accounted = region_observations | excluded | unresolved
-    if accounted != known_observations:
-        raise ValueError("page-layout review must account for every archived page observation")
-    return review
-
-
-class PageLayoutScopeEvidence(BaseModel):
-    """Scope assessment with an explicit trusted-review artifact status."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    region_membership_established: bool
-    column_membership_established: bool
-    region_evidence_ids: tuple[str, ...] = ()
-    column_evidence_ids: tuple[str, ...] = ()
-    review_digest: str | None = Field(default=None, min_length=64, max_length=64)
-    review_trust_status: Literal["not_provided", "unverified", "verified"] = (
-        "not_provided"
-    )
-
-    @model_validator(mode="after")
-    def validate_scope_evidence(self) -> PageLayoutScopeEvidence:
-        if self.region_membership_established != bool(self.region_evidence_ids):
-            raise ValueError("region scope status must match its evidence references")
-        if self.column_membership_established != bool(self.column_evidence_ids):
-            raise ValueError("column scope status must match its evidence references")
-        if (self.review_digest is None) != (
-            self.review_trust_status == "not_provided"
-        ):
-            raise ValueError("review trust status must match review artifact presence")
-        if (
-            self.region_membership_established or self.column_membership_established
-        ) and self.review_trust_status != "verified":
-            raise ValueError("established layout scope requires a trusted review artifact")
         return self
 
 
@@ -998,7 +648,7 @@ def build_page_layout_map(
     )
 
 
-def apply_page_layout_review(
+
     layout_map: PageLayoutMap,
     review: PageLayoutReview,
 ) -> PageLayoutMap:
