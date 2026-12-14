@@ -64,6 +64,12 @@ class NotationRelationDecision(BaseModel):
             raise ValueError("accepted notation decisions require source components")
         if self.structure_kind != "script_attachment" and self.position is not None:
             raise ValueError("only script attachment decisions may carry a position")
+        if self.structure_kind == "unsupported_pattern" and self.disposition not in {
+            "unsupported", "unresolved"
+        }:
+            raise ValueError("unsupported-pattern decisions must remain unsupported or unresolved")
+        if self.structure_kind != "unsupported_pattern" and self.disposition == "unsupported":
+            raise ValueError("structural notation decisions cannot use the unsupported disposition")
         if len(set(self.candidate_edge_ids)) != len(self.candidate_edge_ids):
             raise ValueError("notation decision candidate-edge references must be unique")
         if any(len(item) != 64 for item in self.candidate_edge_ids):
@@ -506,7 +512,7 @@ def _script_decisions(
         if any(value == 0 for value in offsets):
             decisions.append(_decision(
                 kind="script_attachment",
-                disposition="unresolved",
+                disposition="ambiguous",
                 owner_path=script_token.owner_path,
                 source_observation_ids=tuple(
                     item.observation_id for item in script_members
