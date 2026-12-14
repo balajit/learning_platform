@@ -9,12 +9,14 @@ import hashlib
 import json
 import unicodedata
 from collections import defaultdict
-from collections.abc import Iterable
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from learning_platform.pipeline.v1.specialists.notation_evidence import PageSpatialMap
+from learning_platform.pipeline.v1.specialists.notation_evidence import (
+    PageSpatialMap,
+    SpatialObservation,
+)
 from learning_platform.pipeline.v1.specialists.notation_relationships import (
     NotationOwnerReference,
     NotationRelationshipGraph,
@@ -256,7 +258,7 @@ def build_notation_candidate_set(
     }
     line_groups: dict[
         tuple[tuple[tuple[str, str], ...], tuple[int, ...], str],
-        list[tuple[object, tuple[NotationOwnerReference, ...]]],
+        list[tuple[SpatialObservation, tuple[NotationOwnerReference, ...]]],
     ] = defaultdict(list)
     consumed: set[str] = set()
     for observation in spatial_map.observations:
@@ -286,7 +288,7 @@ def build_notation_candidate_set(
         ))
         owner_path = members[0][1]
         line_tokens: list[NotationToken] = []
-        run: list[object] = []
+        run: list[SpatialObservation] = []
         run_class: str | None = None
         previous_index: int | None = None
 
