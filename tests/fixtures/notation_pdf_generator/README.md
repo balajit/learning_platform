@@ -16,9 +16,9 @@ P1 capture, P2 observation indexing, and baseline mapper projection have run.
 Run from the repository root:
 
 ```bash
-python scripts/generate_notation_test_pdfs.py \\
-  --input tests/fixtures/notation_pdf_generator/controlled_suite.json \\
-  --output-dir /tmp/notation-pdfs \\
+python scripts/generate_notation_test_pdfs.py \
+  --input tests/fixtures/notation_pdf_generator/controlled_suite.json \
+  --output-dir /tmp/notation-pdfs \
   --schema-output tests/fixtures/notation_pdf_generator/schema.json
 ```
 
