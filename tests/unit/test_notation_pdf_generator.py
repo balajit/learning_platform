@@ -17,7 +17,7 @@ _SUITE = _FIXTURE_ROOT / "controlled_suite.json"
 def test_generator_builds_controlled_mixed_content_pdf_and_manifest(tmp_path: Path) -> None:
     manifest = generate_suite(_SUITE, tmp_path)
 
-    assert manifest.suite_id == "notation-controlled-baseline-v1"
+    assert manifest.suite_id == "notation-adversarial-baseline-v1"
     assert len(manifest.cases) == len(PdfSuite.model_validate_json(_SUITE.read_text(encoding="utf-8")).cases)
     record = next(item for item in manifest.cases if item.case_id == "mixed_math_table_layout")
     assert record.page_count == 2
