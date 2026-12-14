@@ -12,8 +12,20 @@
 | Group | Page and Cross-Region Organization |
 | Status | Solution design complete for page-frame interpretation, region inventory, spatial relationships, and explicit uncertainty; visual qualification and non-zero page-rotation validation remain |
 | Evidence baseline | PyMuPDF 2.2 / MuPDF 1.28.6; seven one-page source PDFs; independent English source descriptions |
-| Implementation | Initial Stage 4_M inventory implementation exists; mechanical region reconstruction and page-level traversal are not yet implemented. The review-gated contract is transitional and will be replaced by the coordinate-based layout contract below. |
+| Implementation | Initial coordinate-map baseline is implemented: source observations retain page coordinates and identities; source-hierarchy region candidates, conservative aligned-column candidates, measured component relationships, and a bounded page-level traversal are derived. General spatial-region discovery, richer column/layout evidence, and non-zero rotation/CropBox qualification remain incomplete. |
 | Current authorization | Project owner authorized correction of the page-layout design and implementation on 2026-12-14. Human visual inspection belongs to offline fixture/corpus qualification, not a runtime review-artifact prerequisite. |
+
+## 1.0 Coordinate-plane interpretation of the page map
+
+The page is modeled like a geographic map: a shared coordinate frame locates source-backed features, while independent spatial layers describe how those features relate. The word *grid* means this coordinate-based spatial map and its indexing structure; it does not mean a fixed set of equal-sized page cells.
+
+- **Coordinate frame:** the page's coordinate space, origin, axis orientation, dimensions, rotation, boxes and transforms. Coordinates are comparable only when their frame is known and compatible.
+- **Spatial elements:** each captured P1/P2 observation remains an individually addressable feature at its original point, bounds or other captured geometry. Its original observation ID is attached to the page map; the layout does not mint a replacement source identity.
+- **Regions and columns:** derived overlays over those features. A feature may participate in more than one region or spatial relationship. Regions may overlap, nest, span columns, cross other regions, or contain discontiguous components. They are not mutually exclusive cells and do not partition the page by default.
+- **Relationships:** containment, intersection, alignment, adjacency, crossing, wrapping and other measured relationships connect the layers without collapsing them into one hierarchy. A road can cross a state boundary; similarly, a figure, equation, label or text block can cross or relate to more than one page region.
+- **Traversal:** a separate derived sequence over regions and spatially organized content. It is not a property of the coordinate grid itself and does not overwrite provider-native source order.
+
+The spatial map is the stable geometric substrate. Region hypotheses and traversal can evolve as evidence improves, while the original page frame and source observation identities remain fixed. Geometry and proximity do not by themselves establish semantic ownership or meaning.
 
 ## 1. Problem context and evidence boundary
 
