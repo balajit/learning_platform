@@ -20,7 +20,7 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
 from learning_platform.pipeline.v1.specialists.notation_relationships import (
     NotationOwnerReference,
     NotationRelationshipGraph,
-    _owner_key,
+    notation_owner_key,
 )
 
 
@@ -274,7 +274,6 @@ def build_notation_candidate_set(
         tuple[tuple[tuple[str, str], ...], tuple[int, ...], str],
         list[tuple[SpatialObservation, tuple[NotationOwnerReference, ...]]],
     ] = defaultdict(list)
-    consumed: set[str] = set()
     for observation in spatial_map.observations:
         if observation.kind != "text_character" or not observation.text:
             continue
@@ -284,7 +283,7 @@ def build_notation_candidate_set(
         if len(observation.source_order) < 4 or observation.source_address_id is None:
             continue
         line_key = (
-            _owner_key(attribution.owner_path),
+            notation_owner_key(attribution.owner_path),
             observation.source_order[:2],
             observation.source_address_id,
         )
