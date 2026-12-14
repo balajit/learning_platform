@@ -108,9 +108,126 @@ Distinguish:
 
 Do not merge a derivation sequence into one expression. Cross-page continuation belongs to PD-19, not this SD.
 
+
+### 6.1 Relationship adjudication — derive evidence before grouping
+
+The presence of two display candidates in the same region does not establish that they belong to the same equation, derivation or system. Evaluate relationships between preserved candidates explicitly. Do not replace the candidates with a group before the relationship has been adjudicated.
+
+#### 6.1.1 Build candidate facts
+
+For each display-line/equation candidate, retain or derive the following facts from their owning sources:
+
+- SD-05 candidate identity, source coverage, notation-family evidence outcome and parse alternatives;
+- whether the candidate is structurally complete under its SD-05 parse, or has an unresolved/open construct at the relevant line boundary;
+- SD-07 component identities and any established component/continuity relationship that crosses the line boundary;
+- established source reading-order position from PD-02/03;
+- page, column, paragraph and enclosing-owner identity from the framework/PD-18;
+- source references and direction-aware positions for relation operators, major operators, delimiter edges and stable expression starts;
+- equation-label, brace, enclosing-delimiter, environment or other explicit grouping-marker references;
+- original line geometry, writing direction and writing mode.
+
+These are candidate facts, not relationship conclusions. In particular, a complete parse describes the expression boundary; it does not establish whether the expression is related to another complete expression.
+
+#### 6.1.2 Apply owner boundaries before relationship tests
+
+Compare candidates only after resolving their established page/column and enclosing-owner context.
+
+- Candidates in different columns, table cells, unrelated paragraphs, headings or captions must not be grouped merely because their geometry is close or aligned.
+- A relationship may cross an ordinary line boundary only when an explicit source relationship supports that crossing; an owner boundary is not overridden by proximity.
+- Sharing an owner or display region makes candidates eligible for comparison. It does not establish continuation, derivation or system membership.
+
+Use PD-02/03 reading order to determine candidate sequence. Do not substitute paint order, extraction order or coordinate sorting for that sequence.
+
+#### 6.1.3 Test distinct relationship hypotheses
+
+For each adjacent candidate pair in source reading order, evaluate the following hypotheses independently. A pair may have more than one plausible hypothesis; preserve that conflict rather than forcing one generic "belongs together" result.
+
+**A. Continuation of one expression**
+
+Establish line continuation only when the source supports one expression crossing the line boundary. Accepting evidence is either:
+
+- an SD-07 structural relationship explicitly connects components on the two lines as parts of one expression; or
+- the SD-05 notation/grammar evidence identifies an open or incomplete construct at the boundary, and the next line supplies a compatible continuation that satisfies the expected grammatical/structural role.
+
+A line ending in an operator, an opening delimiter, or a line beginning with an operand/closing delimiter can corroborate the continuation hypothesis. Such boundary shape alone is not sufficient. Repeated alignment, indentation and compatible vertical spacing are layout corroboration, not proof of expression continuity.
+
+If the first candidate is independently complete and no cross-line SD-07 or SD-05 continuation evidence exists, do not merge the two candidates into one expression.
+
+**B. Derivation sequence**
+
+A derivation sequence consists of distinct expression candidates linked as source-presented steps. Establish this relationship only when the source explicitly supplies a step relationship, for example:
+
+- a recognized source/environment structure that declares an aligned derivation or step sequence;
+- a step marker or explanatory transition in the established reading sequence that is unambiguously attached to the candidate transition; or
+- another explicit source annotation/relationship that identifies the expressions as successive steps.
+
+Keep each equation candidate as a separate expression. Repeated equality-operator alignment, compatible spacing, indentation, equation numbering or vertical adjacency can corroborate the layout of a source-established sequence, but none of these geometric/layout observations alone establishes a derivation.
+
+This decision records how the source presents the steps. It does not validate the algebra, infer an unstated transformation, or claim that one equation is mathematically derived correctly from another.
+
+**C. Membership in an equation system**
+
+Establish common system membership when source structure identifies a shared system owner, for example:
+
+- a brace or enclosing delimiter visibly spans the candidate expressions and its association is supported by the source geometry;
+- an explicit system marker/label or recognized source environment identifies the expressions as members of one system; or
+- another explicit source grouping structure provides the common membership relationship.
+
+Keep the member equations as separate expression candidates and attach their common system relationship separately. Similar alignment, close vertical spacing, a shared display region or a common page/paragraph owner alone does not establish system membership.
+
+**D. No relationship established**
+
+If the candidate expressions remain separate and none of the relationship-specific tests above has establishing evidence, emit no relationship between them. This means only that the available source evidence does not establish a relationship. It must not be represented as proof that the equations are mathematically independent or unrelated in the underlying subject matter.
+
+**E. Unresolved relationship**
+
+Use an unresolved result when source evidence is incomplete, conflicting, or supports multiple plausible relationship hypotheses—for example, when the layout resembles a derivation but the source has no explicit step marker, or when a possible line continuation conflicts with a paragraph boundary. Preserve the candidate expressions and the competing hypotheses/evidence.
+
+#### 6.1.4 Separate establishing evidence from corroborating evidence
+
+For every proposed relationship, record which evidence is establishing and which is only corroborating.
+
+| Evidence | What it can establish or support | What it cannot establish by itself |
+|---|---|---|
+| SD-07 cross-line component/continuity relationship | Continuation of one expression, within SD-07's stated structural scope | Derivation or mathematical dependency between two complete expressions |
+| SD-05 open-construct/grammar evidence plus a compatible continuation on the next line | Continuation of one expression when the grammar and source boundary agree | A derivation sequence or equation-system membership |
+| Explicit source derivation environment, step marker or unambiguously attached transition | Source-presented derivation/step relationship | Mathematical correctness of the transformation |
+| Brace, enclosing delimiter, explicit system marker or source environment with supported common scope | Equation-system membership | Internal expression continuity between member equations |
+| Owner/paragraph/column boundaries | Scope constraints and reasons to reject unsupported grouping | A positive mathematical relationship |
+| Repeated alignment anchors, indentation, horizontal overlap and normalized vertical gap | Corroboration of a proposed layout/continuity interpretation | Continuation, derivation or system membership on their own |
+| Equation labels/numbers and numbering sequence | Label association and contextual corroboration where supported | Derivation, system membership or mathematical dependency on their own |
+| Adjacency, visual proximity, shared display region or completeness of each equation | Candidate ordering and layout context | Any positive relationship between candidates |
+
+No numeric weighted score may turn corroborating geometry into a semantic relationship. Geometric tolerances used for alignment or layout must be calibrated against the validation corpus; they do not replace relationship-specific source evidence.
+
+#### 6.1.5 Resolve conflicts without destructive merging
+
+Apply these rules after evaluating the hypotheses:
+
+1. An established owner boundary blocks grouping unless an explicit source relationship is recorded across that boundary.
+2. An established SD-07 cross-line expression structure supports expression continuation; do not reinterpret it as a derivation merely because the lines contain relation operators.
+3. A source-established derivation or system relationship links separate expression candidates; it never merges their internal expression trees.
+4. If one hypothesis has its required establishing evidence and competing hypotheses have only corroborating geometry, retain the established hypothesis and record the competing evidence as non-decisive.
+5. If two incompatible hypotheses both have plausible establishing evidence, or the required source evidence is unavailable, preserve the candidates and emit an unresolved relationship. Do not use proximity, alignment or a confidence-score tie-breaker.
+6. Do not infer a relationship transitively across a sequence merely because A is related to B and B is related to C. Establish the relevant source relationship or common parent for each edge/group.
+
+#### 6.1.6 Relationship result and provenance
+
+For each evaluated pair or explicitly scoped group, retain:
+
+- the source candidate IDs and their original line/expression identities;
+- the hypothesis evaluated and result: `CONTINUATION`, `DERIVATION_STEP`, `SYSTEM_MEMBER`, `NO_RELATION_ESTABLISHED` or `UNRESOLVED`;
+- the establishing source reference(s), if any;
+- corroborating and contradicting observations, kept distinct from establishing evidence;
+- the owner/reading-order context and geometric predicates considered;
+- rejected or unresolved alternative hypotheses and the reason they were not accepted.
+
+These labels describe SD-09 relationship outcomes; they do not assert mathematical independence, derivation correctness or scientific validity. Preserve the underlying equation candidates regardless of the relationship result.
+
+
 ## 7. Output and invariants
 
-Preserve equation region, ordered line refs, component refs, original geometry, alignment anchors, equation label refs, continuation/derivation relation, SD-05 evidence outcome and the geometric predicates supporting each layout relation. Do not emit an opaque aggregate confidence score. Keep each line's original source identity. Derived groupings never replace the underlying lines.
+Preserve equation region, ordered line refs, component refs, original geometry, alignment anchors, equation label refs, and each relationship adjudication from §6.1, including its establishing evidence, corroborating/contradicting observations, owner context, alternatives and unresolved status. Do not emit an opaque aggregate confidence score. Keep each line's original source identity. Derived groupings and relationships never replace the underlying equation candidates or source lines.
 
 The result must distinguish equation detection, line grouping, alignment, numbering and continuation; evidence supporting one does not automatically establish the others.
 
@@ -124,6 +241,13 @@ The result must distinguish equation detection, line grouping, alignment, number
 | Multi-line equation aligned at relation operator | Correct line grouping and explicit operator anchors |
 | Multi-line continuation with indentation | Joined only with corroborating continuity evidence |
 | Separate equations close vertically | Remain separate absent continuity evidence |
+| Two complete neighboring equations with repeated equality alignment only | Remain separate; alignment alone does not establish derivation or system membership |
+| Two complete equations under an explicit system brace/marker | Separate equation candidates linked to one system owner |
+| Two complete equations in a source-declared aligned derivation | Separate equation candidates linked as ordered derivation steps |
+| A line ending in an operator with no compatible next-line grammatical/structural continuation | Do not merge based on the boundary operator alone |
+| Ambiguous continuation versus separate equations | Preserve both candidates and an unresolved relationship with evidence |
+| Equations in different columns, table cells or unrelated owners | Do not group based on proximity or alignment |
+| A pair with no relationship-specific source evidence | Emit no relationship; do not claim mathematical independence |
 | Derivation steps | Separate equation nodes linked as a sequence, not one expression |
 | Equation number at right margin | Separate label associated only when evidence supports it |
 | Right-side numeric operand | Not misclassified as equation number |
