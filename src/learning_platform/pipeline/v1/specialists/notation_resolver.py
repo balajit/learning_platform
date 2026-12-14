@@ -18,6 +18,7 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
 )
 from learning_platform.pipeline.v1.specialists.notation_relationships import (
     NotationOwnerReference,
+    NotationRelationshipCandidate,
     NotationRelationshipGraph,
     ScriptPositionEvidence,
     _owner_key,
@@ -395,7 +396,9 @@ def _script_decisions(
             if item in observations
         ]
 
-    provider_predecessor_by_target: dict[str, list[object]] = defaultdict(list)
+    provider_predecessor_by_target: dict[
+        str, list[NotationRelationshipCandidate]
+    ] = defaultdict(list)
     for edge in graph.candidates:
         if edge.relationship_kind == "provider_sequence":
             provider_predecessor_by_target[edge.target_observation_id].append(edge)
@@ -417,20 +420,32 @@ def _script_decisions(
         script_positions = [
             positions.get(item.observation_id) for item in script_members
         ]
-        if (
-            not script_members
-            or any(item is None for item in script_positions)
-            or any(
-                item.normal_offset_from_line_reference == 0
-                for item in script_positions if item is not None
-            )
-        ):
+        if not script_members or any(item is None for item in script_positions):
             continue
 
         offsets = [
             item.normal_offset_from_line_reference
             for item in script_positions if item is not None
         ]
+        if all(value == 0 for value in offsets):
+            continue
+        if any(value == 0 for value in offsets):
+            decisions.append(_decision(
+                kind="script_attachment",
+                disposition="unresolved",
+                owner_path=script_token.owner_path,
+                source_observation_ids=tuple(
+                    item.observation_id for item in script_members
+                ),
+                source_token_ids=(script_token.token_id,),
+                evidence_observation_ids=tuple(
+                    item.observation_id for item in script_members
+                ),
+                evidence_token_ids=(script_token.token_id,),
+                rule_id="same-owner-provider-sequence-predecessor-with-nonbaseline-position",
+                reason="script token characters do not share a consistent non-baseline displacement",
+            ))
+            continue
         raised = all(value < 0 for value in offsets)
         lowered = all(value > 0 for value in offsets)
         position_label: Literal["raised", "lowered"] | None = (
