@@ -111,6 +111,7 @@ def _document_with_owners(
     owner_groups = [spans] if one_owner else list(grouped.values())
     nodes: list[DocumentElement] = []
     roots: list[UUID] = []
+    owner_elements: dict[UUID, DocumentElement] = {}
     for group_index, owner_spans in enumerate(owner_groups):
         owner_id = uuid4()
         child_ids: list[UUID] = []
@@ -136,19 +137,12 @@ def _document_with_owners(
         paragraph.child_ids = child_ids
         nodes.append(paragraph)
         roots.append(owner_id)
+        owner_elements[owner_id] = paragraph
 
     if bind_drawings:
+        if not one_owner:
+            raise ValueError("drawing binding helper requires one explicit owner")
         source_index = build_source_observation_index(archive)
-        figure_id = uuid4()
-        figure = DocumentElement(
-            id=figure_id,
-            type=ElementType.FIGURE,
-            page_number=page.page_number,
-            sequence=len(roots),
-            child_ids=[],
-        )
-        nodes.append(figure)
-        roots.append(figure_id)
         for entry in source_index.entries:
             address = entry.source_address
             if (
@@ -158,17 +152,7 @@ def _document_with_owners(
                 or address.page_number != page.page_number
             ):
                 continue
-            graphic_id = uuid4()
-            nodes.append(DocumentElement(
-                id=graphic_id,
-                type=ElementType.GRAPHIC,
-                parent_id=figure_id,
-                page_number=page.page_number,
-                sequence=len(figure.child_ids),
-                payload=GraphicPayload(graphic_kind="vector"),
-                source_addresses=[address],
-            ))
-            figure.child_ids.append(graphic_id)
+            owner_elements[roots[0]].source_addresses.append(address)
 
     return CanonicalDocument(
         document_id=capture.document_id,
@@ -347,28 +331,10 @@ def test_non_text_observations_require_explicit_canonical_source_ownership(
     drawing_address = drawing_entries[0].source_address
     assert drawing_address is not None
 
-    figure_id = uuid4()
-    figure = DocumentElement(
-        id=figure_id,
-        type=ElementType.FIGURE,
-        page_number=1,
-        sequence=len(document.roots),
-        child_ids=[],
+    paragraph = next(
+        item for item in document.nodes if item.type is ElementType.PARAGRAPH
     )
-    graphic_id = uuid4()
-    graphic = DocumentElement(
-        id=graphic_id,
-        type=ElementType.GRAPHIC,
-        parent_id=figure_id,
-        page_number=1,
-        sequence=0,
-        payload=GraphicPayload(graphic_kind="vector"),
-        source_addresses=[drawing_address],
-    )
-    figure.child_ids.append(graphic_id)
-    document.nodes.extend([figure, graphic])
-    document.roots.append(figure_id)
-    document.reading_order.root_ids.append(figure_id)
+    paragraph.source_addresses.append(drawing_address)
 
     layout_map = build_page_layout_map(spatial_map)
     graph = build_notation_relationship_graph(
@@ -388,11 +354,7 @@ def test_non_text_observations_require_explicit_canonical_source_ownership(
         assert attribution.status == "attributed"
         assert attribution.basis == "canonical_source_address"
         assert attribution.source_address_id == drawing_address.stable_id
-        assert any(
-            item.element_id == str(figure_id)
-            and item.element_type == "figure"
-            for item in attribution.owner_path
-        )
+        assert attribution.owner_path[-1].element_id == str(paragraph.id)
 
     unbound = [
         item for item in graph.owner_attributions
@@ -1194,10 +1156,9 @@ def test_explicit_source_address_attribution_supports_canonical_content_owners(
     )
     assert all(
         attribution_by_id[item.observation_id].status == "attributed"
-        and any(
-            owner.element_type == "figure"
-            for owner in attribution_by_id[item.observation_id].owner_path
-        )
+        and attribution_by_id[item.observation_id].basis == "canonical_source_address"
+        and attribution_by_id[item.observation_id].owner_path[-1].element_type
+        == expected_owner_type
         for item in drawing_components
     )
 
