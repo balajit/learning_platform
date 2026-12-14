@@ -464,6 +464,7 @@ def test_sd05_text_grammar_recognizes_equations_and_basic_expressions(
         (("3", "/", "4"), "sd05.expression.multiplicative.v1"),
         (("x", "²"), "sd05.expression.script_attachment.v1"),
         (("√", "x"), "sd05.expression.radical.v1"),
+        (("y", "23"), "sd05.expression.juxtaposition.v1"),
     )
     for parts, expected_production in cases:
         production_ids, evidence_ids = _grammar_evidence(make_tokens(parts))
@@ -479,7 +480,9 @@ def test_sd05_text_grammar_recognizes_equations_and_basic_expressions(
         item.token_id for item in prose_with_equation[3:]
     )
 
-    for incomplete in (("x", "="), ("=", "5"), ("a", "+")):
+    for incomplete in (
+        ("x", "="), ("=", "5"), ("a", "+"), ("y", " ", "23")
+    ):
         production_ids, evidence_ids = _grammar_evidence(
             make_tokens(incomplete)
         )
