@@ -324,7 +324,7 @@ class PageLayoutSpatialRelationship(BaseModel):
 
 
 class PageLayoutCanonicalRegionReference(BaseModel):
-    """Spatial overlay linked to an existing canonical table element, never its owner."""
+    """Owner-neutral spatial overlay linked to an existing canonical element identity."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -343,7 +343,7 @@ class PageLayoutCanonicalRegionReference(BaseModel):
         if self.disposition == "active" and self.canonical_element_id is None:
             raise ValueError("active canonical region references require an existing element identity")
         if self.disposition == "alternative_not_selected" and self.canonical_element_id is not None:
-            raise ValueError("unselected table alternatives cannot claim canonical element ownership")
+            raise ValueError("unselected region alternatives cannot claim canonical element ownership")
         if self.bounds is not None and not _valid_bounds(self.bounds):
             raise ValueError("canonical region bounds must be finite and non-negative")
         if self.bounds is not None and not self.coordinate_space:
@@ -445,8 +445,10 @@ class PageLayoutMap(BaseModel):
             )
             if item.disposition != expected_disposition:
                 raise ValueError("observation accounting disposition is inconsistent")
+        if any(item.page_number != self.page_number for item in self.canonical_region_references):
+            raise ValueError("canonical region reference belongs to another physical page")
         canonical_region_keys = [
-            (item.candidate_id, item.component_id)
+            (item.region_family, item.candidate_id, item.component_id)
             for item in self.canonical_region_references
         ]
         if len(canonical_region_keys) != len(set(canonical_region_keys)):
@@ -1326,11 +1328,10 @@ def build_page_layout_map(
     max_spatial_relationships: int = 100_000,
     max_spatial_comparisons: int = 1_000_000,
 ) -> PageLayoutMap:
-    """Build a page-coordinate spatial model and region traversal from P1/P2.
+    """Build a page-coordinate map and attach independently produced owner-neutral regions.
 
-    The page map is derived only from already captured observations. It retains
-    source identities, source-hierarchy regions, measured spatial relationships,
-    conservative column candidates and an explicit page-level traversal.
+    Canonical region references are overlays: this builder never changes canonical
+    parent/child relationships or infers ownership from geometric containment.
     """
     candidates = (
         _region_candidates(spatial_map)
