@@ -140,6 +140,13 @@ class NotationPageRegionReference(BaseModel):
 
     region_candidate_id: str = Field(min_length=64, max_length=64)
     traversal_index: int | None = Field(default=None, ge=0)
+    column_candidate_ids: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def validate_column_references(self) -> NotationPageRegionReference:
+        if len(set(self.column_candidate_ids)) != len(self.column_candidate_ids):
+            raise ValueError("page-region column references must be unique")
+        return self
 
 
 class NotationRelationshipCandidate(BaseModel):
@@ -528,12 +535,21 @@ def build_notation_relationship_graph(
         item.region_candidate_id: item.sequence_index
         for item in layout_map.traversal.entries
     }
+    columns_by_region: dict[str, list[str]] = defaultdict(list)
+    for entry in layout_map.traversal.entries:
+        if entry.column_candidate_id is not None:
+            columns_by_region[entry.region_candidate_id].append(
+                entry.column_candidate_id
+            )
     layout_region_references = {
         item.observation_id: tuple(sorted(
             (
                 NotationPageRegionReference(
                     region_candidate_id=region_id,
                     traversal_index=traversal_indices.get(region_id),
+                    column_candidate_ids=tuple(sorted(
+                        columns_by_region.get(region_id, ())
+                    )),
                 )
                 for region_id in item.region_candidate_ids
             ),
