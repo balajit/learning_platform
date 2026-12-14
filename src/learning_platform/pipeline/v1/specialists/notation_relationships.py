@@ -958,9 +958,7 @@ def build_notation_relationship_graph(
 
         # Sweep projected intervals so work is proportional to overlapping
         # intervals/candidate edges rather than every drawing × character pair.
-        events: list[tuple[
-            float, int, str, str, object
-        ]] = []
+        events: list[tuple[float, int, str, str, Any]] = []
         for character in text_members:
             position = position_by_id[character.observation_id]
             events.append((
