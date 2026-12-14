@@ -216,6 +216,33 @@ def _two_column_map(*, include_spanning: bool = False) -> PageSpatialMap:
     )
 
 
+def _stacked_image_map() -> PageSpatialMap:
+    coordinate_space = "mupdf-top-left-y-down-unrotated"
+    base = _spatial_map()
+    observations = tuple(
+        _observation(
+            f"b{index}" * 32,
+            kind="image_occurrence",
+            source_id=f"image-{index}",
+            source_order=(index,),
+            bounds=(40, y0, 260, y1),
+            coordinate_space=coordinate_space,
+        )
+        for index, (y0, y1) in enumerate(((10, 45), (60, 95), (110, 145)))
+    )
+    return PageSpatialMap(
+        archive_id=base.archive_id,
+        source_index_sha256=base.source_index_sha256,
+        capture_profile_id=base.capture_profile_id,
+        capture_profile_version=base.capture_profile_version,
+        page_number=base.page_number,
+        page_status=base.page_status,
+        page_geometry=base.page_geometry,
+        page_frame=base.page_frame,
+        observations=observations,
+    )
+
+
 def test_page_layout_map_is_deterministic_and_accounts_for_observations() -> None:
     spatial_map = _spatial_map()
 
@@ -365,3 +392,23 @@ def test_page_layout_does_not_compare_regions_across_coordinate_spaces() -> None
     assert set(layout_map.traversal.unresolved_region_candidate_ids) == {
         item.candidate_id for item in layout_map.region_candidates
     }
+
+
+def test_page_layout_orders_vertically_stacked_image_regions() -> None:
+    layout_map = build_page_layout_map(_stacked_image_map())
+
+    assert not layout_map.column_candidates
+    assert layout_map.traversal.disposition == "ordered"
+    assert [
+        item.region_candidate_id for item in layout_map.traversal.entries
+    ] == [
+        item.candidate_id for item in sorted(
+            layout_map.region_candidates,
+            key=lambda item: item.envelope_bounds[1] if item.envelope_bounds else 0.0,
+        )
+    ]
+    assert all(
+        item.ordering_basis == "vertical_flow"
+        for item in layout_map.traversal.entries
+    )
+    assert layout_map.disposition == "constructed"
