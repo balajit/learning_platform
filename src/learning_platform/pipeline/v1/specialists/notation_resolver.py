@@ -27,7 +27,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
 
 
 RESOLVER_PRODUCER = "notation_resolver"
-RESOLVER_RULE_VERSION = "1.0"
+RESOLVER_RULE_VERSION = "1.1"
 
 StructureKind = Literal["fraction", "script_attachment"]
 DecisionKind = Literal["fraction", "script_attachment", "unsupported_pattern"]
@@ -82,10 +82,10 @@ class NotationRelationDecision(BaseModel):
             raise ValueError("notation decision notation-candidate references must be SHA-256 identities")
         if len(set(self.grammar_production_ids)) != len(self.grammar_production_ids):
             raise ValueError("notation decision grammar-production references must be unique")
-        if self.structure_kind == "fraction" and self.disposition == "accepted" and (
+        if self.structure_kind in {"fraction", "script_attachment"} and self.disposition == "accepted" and (
             not self.notation_candidate_ids or not self.grammar_production_ids
         ):
-            raise ValueError("accepted fraction decisions require SD-05 candidate and grammar evidence")
+            raise ValueError("accepted structural decisions require SD-05 candidate and grammar evidence")
         if not all(math.isfinite(value) for value in self.measurements.values()):
             raise ValueError("notation decision measurements must be finite")
         return self
@@ -130,8 +130,10 @@ class ResolvedNotationStructure(BaseModel):
             or self.position is None
             or self.numerator_token_ids
             or self.denominator_token_ids
+            or self.notation_candidate_id is None
+            or not self.grammar_production_ids
         ):
-            raise ValueError("script structures require base, script and geometric position")
+            raise ValueError("script structures require base, script, geometric position and SD-05 grammar evidence")
         return self
 
 
@@ -595,6 +597,20 @@ def _script_decisions(
             if item in observations
         ]
 
+    script_grammar_candidates = {
+        item.candidate_id: item
+        for item in candidate_set.candidates
+        if item.outcome == "recognized"
+        and (
+            "sd05.expression.script_attachment.v1" in item.grammar_production_ids
+            or "sd05.expression.juxtaposition.v1" in item.grammar_production_ids
+        )
+    }
+    script_candidate_ids_by_token: dict[str, set[str]] = defaultdict(set)
+    for candidate_id, candidate in script_grammar_candidates.items():
+        for token_id in candidate.grammar_evidence_token_ids:
+            script_candidate_ids_by_token[token_id].add(candidate_id)
+
     provider_predecessor_by_target: dict[
         str, list[NotationRelationshipCandidate]
     ] = defaultdict(list)
@@ -608,7 +624,11 @@ def _script_decisions(
 
     for position in graph.script_positions:
         script_token = token_by_observation.get(position.observation_id)
-        if script_token is None or script_token.token_id in processed_tokens:
+        if (
+            script_token is None
+            or script_token.token_id in processed_tokens
+            or not script_candidate_ids_by_token.get(script_token.token_id)
+        ):
             continue
         processed_tokens.add(script_token.token_id)
 
@@ -762,6 +782,14 @@ def _script_decisions(
         script_observation_ids = tuple(
             item.observation_id for item in script_members
         )
+        shared_script_candidate_ids = (
+            script_candidate_ids_by_token.get(base_token.token_id, set())
+            & script_candidate_ids_by_token.get(script_token.token_id, set())
+        )
+        if len(shared_script_candidate_ids) != 1:
+            continue
+        script_candidate_id = next(iter(shared_script_candidate_ids))
+        script_candidate = script_grammar_candidates[script_candidate_id]
         source_observations = (base.observation_id, *script_observation_ids)
         source_tokens = (base_token.token_id, script_token.token_id)
         decisions.append(_decision(
@@ -776,6 +804,8 @@ def _script_decisions(
             reason="one same-owner provider-sequence predecessor and consistent non-baseline geometry support attachment; exponent/subscript semantics remain unassigned",
             position=position_label,
             candidate_edge_ids=(predecessor.candidate_id,),
+            notation_candidate_ids=(script_candidate_id,),
+            grammar_production_ids=script_candidate.grammar_production_ids,
         ))
         structures.append(_structure(
             kind="script_attachment",
@@ -786,6 +816,8 @@ def _script_decisions(
             script_token_id=script_token.token_id,
             position=position_label,
             rule_id=rule_id,
+            notation_candidate_id=script_candidate_id,
+            grammar_production_ids=script_candidate.grammar_production_ids,
         ))
     return decisions, structures
 

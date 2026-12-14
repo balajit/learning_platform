@@ -1,7 +1,7 @@
 """Typed, source-addressed notation candidates over immutable V1 evidence.
 
-Lexical alternatives are deliberately conservative: tokenization records what
-the source could represent without deciding mathematical meaning.
+Lexical alternatives preserve uncertainty; bounded SD-05 grammar productions
+recognize mathematical expression patterns from those source-addressed tokens.
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
 
 
 CANDIDATE_PRODUCER = "notation_candidates"
-CANDIDATE_RULE_VERSION = "1.0"
+CANDIDATE_RULE_VERSION = "1.1"
 TOKEN_RULE_VERSION = "1.0"
 
 LexicalKind = Literal[
@@ -84,7 +84,7 @@ class NotationToken(BaseModel):
 
 
 class NotationCandidate(BaseModel):
-    """A bounded owner-line candidate; not a recognized mathematical expression."""
+    """A bounded owner-line candidate with source-backed grammar evidence."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -267,6 +267,208 @@ def _candidate_id(
     })
 
 
+
+_EQUALITY_OPERATORS = frozenset({"=", "≡", "≈"})
+_BINARY_OPERATORS = frozenset({"+", "-", "−", "×", "*", "·", "÷", "/"})
+_RADICAL_OPERATORS = frozenset({"√"})
+_GRAMMAR_EQUATION = "sd05.equation.equality.v1"
+_GRAMMAR_ADDITIVE = "sd05.expression.additive.v1"
+_GRAMMAR_MULTIPLICATIVE = "sd05.expression.multiplicative.v1"
+_GRAMMAR_SCRIPT = "sd05.expression.script_attachment.v1"
+_GRAMMAR_JUXTAPOSITION = "sd05.expression.juxtaposition.v1"
+_GRAMMAR_RADICAL = "sd05.expression.radical.v1"
+
+
+def _has_kind(token: NotationToken, *kinds: str) -> bool:
+    available = {item.kind for item in token.alternatives}
+    return bool(available.intersection(kinds))
+
+
+def _is_operand_token(token: NotationToken) -> bool:
+    return _has_kind(
+        token, "number_candidate", "identifier_candidate", "single_symbol_candidate"
+    )
+
+
+def _consume_atom_forward(
+    tokens: list[NotationToken], index: int
+) -> tuple[int, tuple[str, ...], tuple[str, ...]] | None:
+    if index >= len(tokens):
+        return None
+    token = tokens[index]
+    if token.text in _RADICAL_OPERATORS and index + 1 < len(tokens):
+        operand = tokens[index + 1]
+        if _is_operand_token(operand):
+            end = index + 2
+            evidence = [token.token_id, operand.token_id]
+            productions = [_GRAMMAR_RADICAL]
+            if end < len(tokens) and _has_kind(
+                tokens[end], "script_character_candidate"
+            ):
+                evidence.append(tokens[end].token_id)
+                productions.append(_GRAMMAR_SCRIPT)
+                end += 1
+            return end, tuple(evidence), tuple(productions)
+    if not _is_operand_token(token):
+        return None
+    end = index + 1
+    evidence = [token.token_id]
+    productions: list[str] = []
+    if end < len(tokens) and _has_kind(
+        tokens[end], "script_character_candidate"
+    ):
+        evidence.append(tokens[end].token_id)
+        productions.append(_GRAMMAR_SCRIPT)
+        end += 1
+    return end, tuple(evidence), tuple(productions)
+
+
+def _consume_atom_backward(
+    tokens: list[NotationToken], end_index: int
+) -> tuple[int, tuple[str, ...], tuple[str, ...]] | None:
+    if end_index < 0:
+        return None
+    end = end_index
+    evidence: list[str] = []
+    productions: list[str] = []
+    if _has_kind(tokens[end], "script_character_candidate"):
+        evidence.append(tokens[end].token_id)
+        productions.append(_GRAMMAR_SCRIPT)
+        end -= 1
+    if end < 0 or not _is_operand_token(tokens[end]):
+        return None
+    evidence.insert(0, tokens[end].token_id)
+    start = end
+    if start > 0 and tokens[start - 1].text in _RADICAL_OPERATORS:
+        start -= 1
+        evidence.insert(0, tokens[start].token_id)
+        productions.append(_GRAMMAR_RADICAL)
+    return start, tuple(evidence), tuple(productions)
+
+
+def _parse_expression_forward(
+    tokens: list[NotationToken], start: int
+) -> tuple[int, tuple[str, ...], tuple[str, ...], bool] | None:
+    atom = _consume_atom_forward(tokens, start)
+    if atom is None:
+        return None
+    end, evidence, productions = atom
+    evidence_ids = list(evidence)
+    production_ids = list(productions)
+    has_binary_operator = False
+    while end < len(tokens) and tokens[end].text in _BINARY_OPERATORS:
+        next_atom = _consume_atom_forward(tokens, end + 1)
+        if next_atom is None:
+            break
+        next_end, next_evidence, next_productions = next_atom
+        operator = tokens[end].text
+        evidence_ids.extend((tokens[end].token_id, *next_evidence))
+        production_ids.append(
+            _GRAMMAR_ADDITIVE
+            if operator in {"+", "-", "−"}
+            else _GRAMMAR_MULTIPLICATIVE
+        )
+        production_ids.extend(next_productions)
+        end = next_end
+        has_binary_operator = True
+    return end, tuple(evidence_ids), tuple(production_ids), has_binary_operator
+
+
+def _parse_expression_backward(
+    tokens: list[NotationToken], end_index: int
+) -> tuple[int, tuple[str, ...], tuple[str, ...], bool] | None:
+    atom = _consume_atom_backward(tokens, end_index)
+    if atom is None:
+        return None
+    start, evidence, productions = atom
+    evidence_ids = list(evidence)
+    production_ids = list(productions)
+    has_binary_operator = False
+    while start > 0 and tokens[start - 1].text in _BINARY_OPERATORS:
+        previous_atom = _consume_atom_backward(tokens, start - 2)
+        if previous_atom is None:
+            break
+        previous_start, previous_evidence, previous_productions = previous_atom
+        operator = tokens[start - 1].text
+        evidence_ids = [
+            *previous_evidence, tokens[start - 1].token_id, *evidence_ids
+        ]
+        production_ids.append(
+            _GRAMMAR_ADDITIVE
+            if operator in {"+", "-", "−"}
+            else _GRAMMAR_MULTIPLICATIVE
+        )
+        production_ids.extend(previous_productions)
+        start = previous_start
+        has_binary_operator = True
+    return start, tuple(evidence_ids), tuple(production_ids), has_binary_operator
+
+
+def _grammar_evidence(
+    line_tokens: list[NotationToken],
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Recognize a conservative one-dimensional grammar without page geometry."""
+    significant = [item for item in line_tokens if not item.text.isspace()]
+    if not significant:
+        return (), ()
+    productions: set[str] = set()
+    evidence: set[str] = set()
+
+    # Adjacent source tokens can form an implicit-product candidate. Keep this
+    # deliberately narrow: a single-symbol operand followed immediately by a
+    # number. A later structural pass may distinguish inline juxtaposition from
+    # a raised/lowered attachment; this production does not assign that role.
+    significant_positions = [
+        (index, token)
+        for index, token in enumerate(line_tokens)
+        if not token.text.isspace()
+    ]
+    for (left_index, left), (right_index, right) in zip(
+        significant_positions, significant_positions[1:]
+    ):
+        if (
+            right_index == left_index + 1
+            and _has_kind(left, "single_symbol_candidate")
+            and _has_kind(right, "number_candidate")
+        ):
+            productions.add(_GRAMMAR_JUXTAPOSITION)
+            evidence.update((left.token_id, right.token_id))
+
+    for index, token in enumerate(significant):
+        if token.text not in _EQUALITY_OPERATORS:
+            continue
+        left = _parse_expression_backward(significant, index - 1)
+        right = _parse_expression_forward(significant, index + 1)
+        if left is None or right is None:
+            continue
+        left_start, left_ids, left_productions, _ = left
+        right_end, right_ids, right_productions, _ = right
+        if left_start >= index or right_end <= index + 1:
+            continue
+        productions.add(_GRAMMAR_EQUATION)
+        productions.update(left_productions)
+        productions.update(right_productions)
+        evidence.update(left_ids)
+        evidence.add(token.token_id)
+        evidence.update(right_ids)
+
+    for start in range(len(significant)):
+        parsed = _parse_expression_forward(significant, start)
+        if parsed is None:
+            continue
+        end, matched_ids, matched_productions, has_binary_operator = parsed
+        if end <= start + 1 and not matched_productions:
+            continue
+        if has_binary_operator or matched_productions:
+            productions.update(matched_productions)
+            evidence.update(matched_ids)
+
+    ordered_evidence = tuple(
+        item.token_id for item in line_tokens if item.token_id in evidence
+    )
+    return tuple(sorted(productions)), ordered_evidence
+
+
 def build_notation_candidate_set(
     spatial_map: PageSpatialMap,
     relationship_graph: NotationRelationshipGraph,
@@ -274,11 +476,12 @@ def build_notation_candidate_set(
     max_tokens: int = 50_000,
     max_candidate_tokens: int = 2_000,
 ) -> NotationCandidateSet:
-    """Tokenize attributed RAWDICT characters without assigning mathematical meaning.
+    """Tokenize attributed RAWDICT characters and recognize bounded text grammar.
 
-    Token boundaries are confined to one provider span and owner line. Alphabetic
-    runs remain whole identifier/prose alternatives; they are never split into
-    guessed variables or chemical element symbols.
+    Token boundaries remain inside provider spans. Grammar may combine those
+    source-addressed tokens across spans on the same canonical owner line.
+    Alphabetic runs remain whole identifier/prose alternatives; they are never
+    split into guessed variables or chemical element symbols.
     """
     if max_tokens < 1 or max_candidate_tokens < 1:
         raise ValueError("notation token and candidate limits must be positive")
@@ -293,7 +496,7 @@ def build_notation_candidate_set(
         item.observation_id: item for item in relationship_graph.owner_attributions
     }
     line_groups: dict[
-        tuple[tuple[tuple[str, str], ...], tuple[int, ...], str],
+        tuple[tuple[tuple[str, str], ...], tuple[int, ...]],
         list[tuple[SpatialObservation, tuple[NotationOwnerReference, ...]]],
     ] = defaultdict(list)
     for observation in spatial_map.observations:
@@ -307,7 +510,6 @@ def build_notation_candidate_set(
         line_key = (
             notation_owner_key(attribution.owner_path),
             observation.source_order[:2],
-            observation.source_address_id,
         )
         line_groups[line_key].append((observation, attribution.owner_path))
 
@@ -365,6 +567,7 @@ def build_notation_candidate_set(
                     char_class != run_class
                     or previous_index is None
                     or char_index != previous_index + 1
+                    or observation.source_address_id != run[0].source_address_id
                 )
             ):
                 flush()
@@ -387,19 +590,40 @@ def build_notation_candidate_set(
             alternative.kind == "operator_candidate"
             for token in line_tokens for alternative in token.alternatives
         )
-        outcome: Literal["pattern_only", "insufficient_evidence"] = (
-            "pattern_only" if has_operator else "insufficient_evidence"
+        grammar_production_ids, grammar_evidence_token_ids = _grammar_evidence(
+            line_tokens
+        )
+        outcome: Literal[
+            "recognized", "pattern_only", "insufficient_evidence"
+        ] = (
+            "recognized" if grammar_production_ids
+            else "pattern_only" if has_operator
+            else "insufficient_evidence"
         )
         candidates.append(NotationCandidate(
-            candidate_id=_candidate_id(spatial_map, owner_path, token_ids),
+            candidate_id=_candidate_id(
+                spatial_map,
+                owner_path,
+                token_ids,
+                grammar_production_ids,
+                grammar_evidence_token_ids,
+            ),
             page_number=spatial_map.page_number,
             owner_path=owner_path,
             token_ids=token_ids,
             source_observation_ids=observation_ids,
             outcome=outcome,
-            pattern_labels=("operator_bearing_owner_line",) if has_operator else (),
+            pattern_labels=(
+                tuple(sorted(grammar_production_ids))
+                if grammar_production_ids
+                else ("operator_bearing_owner_line",) if has_operator else ()
+            ),
+            grammar_production_ids=grammar_production_ids,
+            grammar_evidence_token_ids=grammar_evidence_token_ids,
             diagnostics=(
-                "lexical-pattern-only; no grammar or mathematical role asserted",
+                "grammar-recognized from source tokens; no page geometry used",
+            ) if grammar_production_ids else (
+                "lexical pattern found; no configured grammar production matched",
             ) if has_operator else (
                 "no configured notation pattern established",
             ),

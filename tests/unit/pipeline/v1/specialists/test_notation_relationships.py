@@ -47,6 +47,8 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
     require_global_resolution_scope,
 )
 from learning_platform.pipeline.v1.specialists.notation_candidates import (
+    NotationToken,
+    _grammar_evidence,
     _lexical_alternatives,
     build_notation_candidate_set,
 )
@@ -415,16 +417,77 @@ def test_notation_candidates_preserve_source_tokens_and_lexical_alternatives(
         == {"single_symbol_candidate", "identifier_candidate", "prose_candidate"}
         for token in identifiers
     )
+    recognized = [
+        item for item in first.candidates if item.outcome == "recognized"
+    ]
+    assert recognized
     assert any(
-        item.outcome == "pattern_only"
-        and "operator_bearing_owner_line" in item.pattern_labels
-        for item in first.candidates
+        "sd05.equation.equality.v1" in item.grammar_production_ids
+        for item in recognized
     )
     assert all(
-        "grammar or mathematical role" in diagnostic
-        for item in first.candidates if item.outcome == "pattern_only"
-        for diagnostic in item.diagnostics
+        set(item.grammar_evidence_token_ids).issubset(item.token_ids)
+        and item.grammar_production_ids
+        for item in recognized
     )
+    assert all(
+        "no page geometry used" in diagnostic
+        for item in recognized for diagnostic in item.diagnostics
+    )
+
+
+def test_sd05_text_grammar_recognizes_equations_and_basic_expressions(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(_archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    base = build_notation_candidate_set(spatial_map, graph).tokens[0]
+
+    def make_tokens(parts: tuple[str, ...]) -> list[NotationToken]:
+        return [
+            base.model_copy(update={
+                "token_id": f"{index + 1:064x}",
+                "text": part,
+                "alternatives": _lexical_alternatives(part),
+            })
+            for index, part in enumerate(parts)
+        ]
+
+    cases = (
+        (("x", "=", "5"), "sd05.equation.equality.v1"),
+        (("F", "=", "ma"), "sd05.equation.equality.v1"),
+        (("a", "+", "b"), "sd05.expression.additive.v1"),
+        (("3", "/", "4"), "sd05.expression.multiplicative.v1"),
+        (("x", "²"), "sd05.expression.script_attachment.v1"),
+        (("√", "x"), "sd05.expression.radical.v1"),
+        (("y", "23"), "sd05.expression.juxtaposition.v1"),
+    )
+    for parts, expected_production in cases:
+        production_ids, evidence_ids = _grammar_evidence(make_tokens(parts))
+        assert expected_production in production_ids
+        assert len(evidence_ids) == len(parts)
+
+    prose_with_equation = make_tokens(
+        ("The", "formula", "is", "x", "=", "y", "+", "2")
+    )
+    production_ids, evidence_ids = _grammar_evidence(prose_with_equation)
+    assert "sd05.equation.equality.v1" in production_ids
+    assert evidence_ids == tuple(
+        item.token_id for item in prose_with_equation[3:]
+    )
+
+    for incomplete in (
+        ("x", "="), ("=", "5"), ("a", "+"), ("y", " ", "23")
+    ):
+        production_ids, evidence_ids = _grammar_evidence(
+            make_tokens(incomplete)
+        )
+        assert production_ids == ()
+        assert evidence_ids == ()
 
 
 def test_notation_candidates_reject_cross_page_relationship_graphs(
@@ -704,9 +767,9 @@ def test_fraction_resolver_requires_sd05_grammar_candidate_before_using_geometry
 
     result = resolve_notation_candidates(spatial_map, graph, candidate_set)
 
-    # The current SD-05 builder emits only lexical/pattern candidates. A
-    # geometrically convincing 3 / 4 layout must therefore remain geometry,
-    # not become an accepted mathematical fraction.
+    # The text grammar sees the numerator and denominator as separate owner
+    # lines, so the stacked layout is not a textual fraction production. The
+    # geometry must remain neutral rather than initiating SD-05 recognition.
     assert all(item.outcome != "recognized" for item in candidate_set.candidates)
     assert all(
         not item.grammar_production_ids and not item.grammar_evidence_token_ids
@@ -757,6 +820,21 @@ def test_script_resolver_uses_same_owner_provider_sequence_across_spans(
         spatial_map, document, layout_map=layout_map
     )
     candidate_set = build_notation_candidate_set(spatial_map, graph)
+    grammar_candidates = [
+        item for item in candidate_set.candidates
+        if (
+            "sd05.expression.script_attachment.v1" in item.grammar_production_ids
+            or "sd05.expression.juxtaposition.v1" in item.grammar_production_ids
+        )
+    ]
+    assert grammar_candidates
+    assert any(
+        {"y", "23"}.issubset({
+            token.text for token in candidate_set.tokens
+            if token.token_id in item.grammar_evidence_token_ids
+        })
+        for item in grammar_candidates
+    )
 
     result = resolve_notation_candidates(spatial_map, graph, candidate_set)
 
@@ -777,6 +855,11 @@ def test_script_resolver_uses_same_owner_provider_sequence_across_spans(
         if token.token_id == script.base_token_id
     )
     assert base.text == "y"
+    assert script.notation_candidate_id is not None
+    assert (
+        "sd05.expression.script_attachment.v1" in script.grammar_production_ids
+        or "sd05.expression.juxtaposition.v1" in script.grammar_production_ids
+    )
     decision = next(
         item for item in result.decisions
         if item.disposition == "accepted"
@@ -784,6 +867,8 @@ def test_script_resolver_uses_same_owner_provider_sequence_across_spans(
         and item.source_token_ids == (script.base_token_id, script.script_token_id)
     )
     assert len(decision.candidate_edge_ids) == 1
+    assert decision.notation_candidate_ids == (script.notation_candidate_id,)
+    assert decision.grammar_production_ids == script.grammar_production_ids
     edge = next(
         item for item in graph.candidates
         if item.candidate_id == decision.candidate_edge_ids[0]
@@ -902,7 +987,7 @@ def test_notation_resolver_fails_closed_when_global_scope_is_blocked(
 
 
 
-def test_notation_resolver_reports_unimplemented_operator_patterns_as_unsupported(
+def test_notation_resolver_does_not_mark_grammar_recognized_equations_unsupported(
     tmp_path: Path,
 ) -> None:
     archive, spatial_map = _captured_map(tmp_path)
@@ -915,16 +1000,11 @@ def test_notation_resolver_reports_unimplemented_operator_patterns_as_unsupporte
 
     result = resolve_notation_candidates(spatial_map, graph, candidate_set)
 
-    unsupported = [
-        item for item in result.decisions
-        if item.structure_kind == "unsupported_pattern"
+    assert any(item.outcome == "recognized" for item in candidate_set.candidates)
+    assert not any(
+        item.structure_kind == "unsupported_pattern"
         and item.disposition == "unsupported"
-    ]
-    assert unsupported
-    assert all(item.source_token_ids for item in unsupported)
-    assert all(
-        "outside the enabled fraction and script structural rules" in item.reason
-        for item in unsupported
+        for item in result.decisions
     )
 
 
