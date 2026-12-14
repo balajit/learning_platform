@@ -830,3 +830,18 @@ The SD-18/PD-18 page-layout contract is the authority for the page-coordinate sp
 A region or column is not automatically a hard content-owner boundary. Notation candidate relationships may cross those spatial features when supported by geometry and the existing canonical owner context. The hard boundaries remain page identity and the established content owner (paragraph, list item, table cell or standalone notation owner). This avoids turning a spatial map into a semantic partition.
 
 No production stage requires a human visual-review payload or review registry. Human visual inspection is part of offline fixture/corpus qualification only. The fixture oracle is independent expected output, never production evidence.
+
+### 16.1 Page-map consumption contract
+
+The page map is a continuous page-coordinate model, not a fixed row/column tiling. It carries the original P1/P2 observation identities and geometry, then overlays source-backed region and column hypotheses plus measured spatial relationships. A source observation may belong to overlapping or nested regions; no region envelope is a semantic ownership boundary.
+
+Stage 4_M consumes the page map as geometric context and provenance:
+- use its page frame and coordinate-space labels when comparing observations;
+- retain page-layout region references on notation relationship candidates where available;
+- use the SD-18 region traversal as page-level structural context, while preserving provider-native sequence and text-local ordering as distinct evidence;
+- do not require every notation observation to belong to a region or column before generating candidates;
+- do not prohibit a relationship merely because its endpoints lie in different spatial regions or columns;
+- continue to enforce the actual page identity and canonical owner boundary (paragraph, list item, table cell or standalone notation owner).
+
+The page map does not decide whether a glyph is a superscript, whether two symbols form a fraction, or whether a nearby figure is semantically associated with an equation. Those remain Stage 4_M interpretation decisions backed by notation-specific evidence. Page layout supplies coordinates, spatial relationships and traversal—not notation semantics.
+
