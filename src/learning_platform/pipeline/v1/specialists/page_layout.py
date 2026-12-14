@@ -169,7 +169,7 @@ class PageLayoutTraversalEntry(BaseModel):
     ordering_basis: Literal[
         "column_flow",
         "spanning_band",
-        "page_spatial_fallback",
+        "vertical_flow",
     ]
     bounds: tuple[float, float, float, float]
 
@@ -830,26 +830,37 @@ def _page_traversal(
             bounded.values(),
             key=lambda item: (
                 item.envelope_bounds[1] if item.envelope_bounds else 0.0,
-                (
-                    -(item.envelope_bounds[0] if item.envelope_bounds else 0.0)
-                    if _page_direction_x(spatial_map) < 0
-                    else (item.envelope_bounds[0] if item.envelope_bounds else 0.0)
-                ),
+                item.envelope_bounds[0] if item.envelope_bounds else 0.0,
                 element_by_id.get(item.anchor_observation_id).source_order
                 if element_by_id.get(item.anchor_observation_id) is not None else (),
                 item.candidate_id,
             ),
         )
+        vertical_flow = all(
+            previous.envelope_bounds is not None
+            and current.envelope_bounds is not None
+            and previous.coordinate_space == current.coordinate_space
+            and previous.envelope_bounds[3] <= current.envelope_bounds[1]
+            and min(previous.envelope_bounds[2], current.envelope_bounds[2])
+            > max(previous.envelope_bounds[0], current.envelope_bounds[0])
+            for previous, current in zip(ordered, ordered[1:])
+        )
+        if not vertical_flow:
+            unresolved.update(item.candidate_id for item in ordered)
+            return PageLayoutTraversal(
+                disposition="unresolved",
+                unresolved_region_candidate_ids=tuple(sorted(unresolved)),
+            )
         for item in ordered:
             assert item.envelope_bounds is not None
             entries.append(PageLayoutTraversalEntry(
                 sequence_index=len(entries),
                 region_candidate_id=item.candidate_id,
-                ordering_basis="page_spatial_fallback",
+                ordering_basis="vertical_flow",
                 bounds=item.envelope_bounds,
             ))
         return PageLayoutTraversal(
-            disposition="partial",
+            disposition="ordered",
             entries=tuple(entries),
             unresolved_region_candidate_ids=tuple(sorted(unresolved)),
         )
