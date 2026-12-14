@@ -1,6 +1,6 @@
 # 24 — Pipeline V1 P4 Stage 4_M: Mathematical and Scientific Notation Design
 
-**Status:** V1 design and M.0 contract recorded; M.0 remains open; Stage 4_M implementation is not yet authorized or certified  
+**Status:** M.0 contract and capability inventory closed by the 2026-12-14 closure record; Stage 4_M implementation and certification remain separately gated  
 **Decision date:** 2026-12-14  
 **Repository baseline:** `feat/dev_canonical_model_impl_p4`  
 **Scope:** P4 Stage 4_M mathematical/scientific notation capability, including standalone expressions, paragraph interleaving, list-item/worked-step content and table-cell content  
@@ -1570,3 +1570,176 @@ Before M.0 is closed, the following contract points must be reviewed against thi
 - [ ] Set numeric acceptance thresholds only after controlled test results and product requirements are available.
 
 The JSON-driven generator is a planned test-data capability, not an existing implementation. No PDF generator, new test fixture, schema, renderer integration or pipeline code is created by this documentation amendment. No tests or notation-family certification are claimed. M.0 remains open until the outstanding contract and qualification decisions are reviewed and accepted.
+
+
+---
+
+## 21. Stage 4_M.0 closure record — 2026-12-14
+
+**Authority:** This section is the final M.0 decision record for this branch. It supersedes earlier statements in this document that the JSON generator is merely proposed, and it resolves the M.0 checklist in §§19.12 and 20.15. It does not authorize Stage 4_M.1+ implementation, claim notation recognition, or certify any notation family.
+
+### 21.1 M.0 scope and closure boundary
+
+M.0 is the contract-and-capability-inventory milestone. Its exit is a reviewed, implementable contract: owners, identities, source ranges, public canonical boundary, accounting, composition, evidence capability, parser decision policy, renderer boundary, test-oracle boundary, and implementation gates are explicit.
+
+M.0 does **not** require selecting a parser, renderer, source-image fallback, numeric acceptance thresholds, or claiming that the current narrow notation prototype is production-ready. Those are deliberately deferred decisions with explicit decision owners and gates. Treating a consciously deferred implementation choice as an unresolved M.0 contract is not useful; treating it as already selected would be equally incorrect.
+
+**M.0 status: CLOSED — contract/design only.** Stage 4_M.1 source-evidence qualification is the next authorized planning/implementation slice. Production notation composition remains unimplemented and uncertified until its own gates pass.
+
+### 21.2 Canonical Equation and typed artifact contract
+
+The external canonical boundary is the existing V1 element hierarchy:
+
+- One canonical `ElementType.EQUATION` represents one complete expression (inline or display). Parser tokens, numerator/denominator fragments, operators, script fragments, candidate edges and intermediate parse nodes are never emitted as separate canonical equations.
+- An Equation is placed under its already-established canonical owner: standalone owner, paragraph, list item or table cell. Stage 4_M does not create a parallel paragraph/list/table/document hierarchy.
+- The existing `EquationPayload` projection fields (`latex`, `mathml`, `plain_text`, `display`, `label`) are derived representations, not source truth. The future typed notation artifact is attached/referenced by the Equation payload within the existing CanonicalDocument envelope; it is not a second document.
+- The external artifact exposes only stable, consumer-useful information: schema version, deterministic artifact identity, recognition/reconstruction outcome, exact source references, derived projection values and their projection status, display/layout outcome, and bounded diagnostics. It does not expose parser-specific AST/forest/SLT classes, scoring internals, candidate-edge graphs or implementation-specific tokenization.
+- Internal processing may use a typed expression graph, SLT, packed alternatives or another representation. Those remain internal specialist artifacts and may change without changing the external Equation contract.
+
+A complete recognized expression may carry a normalized projection. An ambiguous or insufficiently evidenced expression must not be forced into a unique projection. Its source content remains represented in the existing owner as source-backed text/graphic content with an explicit unresolved/unsupported disposition; diagnostics may point to the relevant source references. Where an entire expression is known but its internal parse is ambiguous, one complete Equation result may carry an ambiguous outcome and omit the disputed normalized projection. In no case may fragments masquerade as complete equations.
+
+### 21.3 Source identity, nested locators and ranges
+
+The authoritative source chain is:
+
+`P1 sealed CaptureArchive → P2 SourceObservationIndex → P2 resolver → P3 claim/evidence (where a material decision is made) → P4 specialist result → CanonicalDocument B`.
+
+A notation source reference is anchored to the existing P2 observation identity and carries:
+
+1. archive identity and source-index digest;
+2. the exact P2 observation ID (and its source-address binding where present);
+3. facet identity (for example RAWDICT text, drawing component or image occurrence);
+4. a typed nested locator from the parent observation to the exact collection member/character/component;
+5. the declared source sequence identity when order/ranges are relevant; and
+6. an optional typed half-open range `[start, end)` over that declared sequence.
+
+The nested locator is not a new P1 SourceAddress. A collection index is valid only as one typed path segment under a named parent observation and facet; an unqualified integer index is not a source identity.
+
+A text range must declare its sequence, offset unit and indexing convention. The baseline offset unit is Unicode code points in the exact captured string. If provider character indexes, glyph/CID indexes, UTF-16 units or normalized text are used, the mapping to the captured sequence must be explicit and reversible for the covered interval. Ranges are never calculated from normalized LaTeX or rewritten prose.
+
+Deterministic derived IDs are scoped to the immutable inputs that make them reproducible: archive ID, source-index digest, page, existing owner path, source observation IDs, nested locator/range, producer identity and rule/profile version. Identical inputs and versions must replay to identical IDs. A different archive, source index or rule version may legitimately produce different derived IDs; IDs are not asserted to be stable across changed evidence.
+
+### 21.4 Two ledgers and exactly-one terminal disposition
+
+Keep two accounting ledgers separate:
+
+- **Canonical source-observation consumption:** the existing P4 reconciliation ledger accounts for each captured P2 source observation as it is projected into CanonicalDocument B. Splitting one captured span into multiple canonical children does not create multiple P2 observations.
+- **Notation terminal-unit disposition:** Stage 4_M declares the exact terminal units it analyzes (text ranges/atoms and only those drawing/image components that P1 actually exposes). Each declared terminal unit receives exactly one final disposition for that run.
+
+The internal terminal outcomes are: `consumed`, `retained_non_notation`, `unresolved`, `unsupported`, `unavailable`, `excluded_by_scope`, `limit_exceeded`, or `failed`. Alternative parses and intermediate candidate states are not terminal dispositions. Multiple alternatives may reference one atom, but they do not multiply its final accounting outcome.
+
+Validation/reconciliation owns the exactly-one invariant. A missing or duplicate disposition fails the Stage 4_M reconciliation gate. A limit-exceeded result must retain references to all not-yet-processed terminal units. Terminal dispositions are internal pipeline accounting; they do not create user-facing queues, workflow tasks or external consumer actions.
+
+### 21.5 Shared owner composition contract
+
+The existing canonical owner is authoritative. The shared builder/owner-composition boundary must provide one validated source-range-aware replacement operation with the following logical inputs: existing owner ID, original P2 source observation reference, and an ordered list of child segments. A child segment is either (a) an exact residual text range, (b) one complete Equation/artifact reference, or (c) an already-owned content reference explicitly supported by the owning stage.
+
+The operation must validate, before mutation:
+
+- every range refers to the same declared source sequence and lies within its bounds;
+- ranges do not overlap and are ordered in source order;
+- text ranges plus explicit notation/graphic dispositions account for the declared source units exactly once;
+- punctuation and whitespace are retained, not trimmed or silently reassigned;
+- one source interval has one canonical presentation owner;
+- the Equation remains a single complete expression and is attached to the original owner;
+- page identity and the hard owner boundary do not change;
+- the original P2 observation remains traceable and is consumed once by the canonical reconciliation ledger; and
+- a failed validation leaves the working document unchanged.
+
+The operation belongs in the shared builder boundary, not in a paragraph-only, list-only or table-only notation parser. Context adapters supply the owner and established insertion position only. All four contexts use the same notation artifact, grammar and source-accounting rules.
+
+### 21.6 Recognition, grammar and parser decisions
+
+One bounded compositional notation grammar is the target across standalone, paragraph, list-item and table-cell contexts. Version the vocabulary/aliases, identifier and unit conventions, chemical-symbol conventions, notation-family productions, precedence/associativity profile, parser implementation and resource limits independently.
+
+The accepted arithmetic convention is standard mathematical precedence and associativity, with PEMDAS used only as a teaching mnemonic: grouping first; exponentiation before multiplication/division; multiplication and division at equal precedence, conventionally left-to-right; addition and subtraction at equal precedence, conventionally left-to-right; explicit grouping overrides defaults. Unary signs, exponent scope, implicit multiplication, function application and domain-specific constructs require explicit cases. A genuinely ambiguous source remains ambiguous.
+
+Do not split arbitrary alphabetic prose into variables, units or element symbols without supported lexical/structural evidence. Unknown glyphs and unsupported constructs remain visible and traceable.
+
+**Parser choice remains deferred.** Before selecting a parser, compare at least a conventional deterministic baseline and one ambiguity-preserving/generalized alternative on the same controlled corpus. Measure supported-case correctness, ambiguity preservation, provenance retention, exact accounting, nested expressions, deterministic replay, bounded worst-case work, explicit limit behavior and operational complexity. No parser algorithm or packed-forest representation is part of the external canonical contract.
+
+### 21.7 P1/P2 evidence capability inventory
+
+Stage 4_M consumes only the sealed P1 archive through the P2 index/resolver. It never reopens the PDF or performs a second extraction pass.
+
+| Evidence capability | Current V1 inventory | M.0 rule |
+|---|---|---|
+| RAWDICT text/span/character observations | Captured by the current PyMuPDF path; nested characters remain members of parent observations | Preserve parent P2 identity plus nested locator |
+| Text geometry, direction, writing mode, font/size/flags | Present where emitted by the provider/capture facet | Record exact profile and availability; typography is not semantic role |
+| Drawing observations/components | Captured through the current drawing facet | Do not infer unavailable clipping/group/paint context |
+| Text trace and bbox-log | Optional/profile-dependent | No array-index join to RAWDICT; absent means unavailable |
+| Images/image occurrences | Captured where present in the selected profile | Preserve occurrence identity; no OCR or image-only equation reconstruction |
+| Page geometry, MediaBox/CropBox/rotation | Captured in the current archive | Compare only declared compatible coordinate spaces |
+| Complete PDF/MuPDF/page-rotation/derotation transform chain | Not established as a complete contract | No fabricated transforms; record insufficient evidence where needed |
+| Page raster/crop fallback | Not established by the current P1 profile | Unavailable; no P4 PDF reopening |
+| General font-program/resource extraction | Not established as a general capability | Targeted font investigation only after a material glyph gap is demonstrated |
+
+A P1 extension is proposed only when a named, accepted Stage 4_M capability cannot be supported with the current archive. The proposal must identify the exact missing facet, consumer, data shape, profile/version change, storage/performance impact and replay tests. P1 owners approve and qualify it before P4 consumes it.
+
+### 21.8 Projection and rendering policy
+
+The pipeline owns the correctness of the typed artifact and the syntax/serialization of the projections it emits. It does not guarantee identical appearance in arbitrary downstream applications, fonts or renderer versions.
+
+- LaTeX, MathML and plain text are derived projections, each with an explicit status and producer/version.
+- A named, versioned reference renderer may be used in qualification tests to detect invalid projection syntax and compare a controlled rendering result. The renderer is not a production dependency by default and its visual output is not proof of recognition correctness.
+- No arbitrary TeX macros, shell commands or source-provided executable content may be run. Projection rendering is allowlisted and resource-bounded.
+- A projection failure does not erase a valid source-backed artifact.
+- Source-image/page-crop fallback is unavailable under the current capture profile. It may be reconsidered only after a separately approved P1 raster/crop capability is implemented and qualified.
+
+This closes the M.0 policy question without selecting a renderer package or promising downstream visual parity.
+
+### 21.9 Test-data generator and independent oracle inventory
+
+The branch already contains the JSON-driven generator; earlier §20.12/§20.15 statements that it is only proposed are superseded.
+
+**Implemented generator:** `scripts/generate_notation_test_pdfs.py`, generator version `1.0.0`. Its Pydantic `PdfSuite` contract is schema version `1.0`. It supports multi-case suites, multi-page PDFs, text, text boxes, individually positioned glyph runs, lines, rectangles, circles, polylines and image placements; page dimensions, rotation, crop box, affine morph, font selection/font files, color/opacity, paint order and overflow outcomes; safe suite-relative asset paths; deterministic metadata; SHA-256 input/PDF/font digests; and rollback-capable publication. PyMuPDF is already a declared project dependency, so the generator adds no production dependency.
+
+**Independent oracle:** `tests/fixtures/notation_pdf_generator/expected_results.json` is read by the integration test only after admission, P1 capture, P2 indexing and baseline mapping have completed. The generator receives only `controlled_suite.json`; it does not read the oracle or embed expected semantic output in the PDF or generation manifest. The oracle is therefore outside the pipeline input boundary.
+
+**Current fixture scope:** `controlled_suite.json` contains one two-page mixed-content case covering prose, a positioned superscript candidate, fraction-like text and a horizontal rule, table-like linework, overlap, a vector diagram, an image, skew, page rotation, crop-box behavior, off-page content and text-box overflow. The oracle currently checks extraction/capture observations and geometry. It does **not** qualify mathematical recognition, exact notation structure, owner composition or terminal accounting; those capabilities do not yet exist as an end-to-end Stage 4_M path.
+
+**Authored test coverage:** `tests/unit/test_notation_pdf_generator.py` covers generation, PDF properties, byte reproducibility for a fixed runtime, overwrite safety, strict schema validation, suite-relative resource safety, non-standard JSON rejection, discriminated element kinds, affine-transform validation and rollback on failed suite generation. `tests/integration/test_notation_pdf_generator_e2e.py` covers the generated PDF through normal admission, P1 capture, archive reload, P2 indexing, baseline mapping and page spatial-map construction; a separate slow test sends the real AP Physics PDF through the same capture/index/map foundation. These are authored tests, not a claim that they were executed in this session.
+
+**Initial qualification scope for the next stages:** build paired/differential generated cases for (1) arithmetic/operator precedence and grouping, (2) raised/lowered scripts versus footnotes/ordinals/charges, (3) fraction bars versus minus/underline/table rules, (4) radicals versus check marks/diagram strokes, (5) delimiter nesting and matrices versus ordinary tables, (6) quantities/units and vector accents versus arrows, and (7) inline/display expressions in standalone, paragraph, list-item and table-cell owners. Every family must include positive, negative and ambiguous/insufficient-evidence expectations. The current mixed-content fixture is a generator smoke fixture, not that full corpus.
+
+The project owner is the acceptance authority for the independently authored expected-result manifest. The oracle must be authored/reviewed before the pipeline output is inspected for that case. Real PDFs remain robustness/user-acceptance inputs and discovery sources; they become correctness oracles only after independent adjudication.
+
+### 21.10 Qualification metrics and implementation gates
+
+Report results by notation family × canonical owner context × capture/evidence profile × expected outcome class. At minimum report supported-case precision/recall, false-positive and false-negative categories, ambiguity/abstention correctness, source-reference resolution, terminal-unit accounting, owner-sequence integrity, deterministic replay, serialization/reload, projection validity and resource-limit behavior.
+
+M.0 sets no numeric thresholds. Thresholds require (a) a representative independently authored controlled corpus, (b) observed baseline results, and (c) explicit product acceptance requirements. Do not derive a threshold from a small synthetic suite or select one merely to make a prototype pass.
+
+The implementation order after M.0 is:
+
+1. qualify exact P1/P2 source facets and neutral geometry (Stage 4_M.1);
+2. finalize typed internal token/alternative/graph artifacts and deterministic IDs;
+3. establish bounded recognition and compare parser alternatives;
+4. implement candidate-bound global resolution and explicit abstention;
+5. implement the shared source-range-aware builder operation;
+6. compose the same complete Equation artifact into standalone, paragraph and list-item owners;
+7. integrate table-cell composition against independently established cell ownership;
+8. qualify display layout, reference projection rendering, archive/reload, P3 evidence and both accounting ledgers;
+9. run the controlled generated corpus and real-PDF robustness suite, publish capability-specific results, and only then consider Stage 4_M certification.
+
+Stage 4_T may continue non-mathematical topology work, but textbook mixed-content table certification remains blocked until all four Stage 4_M owner-context gates pass.
+
+### 21.11 M.0 exit matrix
+
+| M.0 exit item | Closure decision | Status |
+|---|---|---|
+| Typed artifact and canonical Equation boundary | Complete-expression Equation; typed external artifact; parser internals remain private | Closed |
+| Expression graph and alternatives | Internal, algorithm-dependent; ambiguity preserved; no external AST contract | Closed |
+| P2 atom identity, nested locator and typed ranges | Parent observation + typed nested locator + explicit sequence/range semantics | Closed |
+| Separate source-observation and terminal-unit ledgers | Distinct purposes; exactly-one terminal outcome validated by reconciliation | Closed |
+| Shared owner replacement/splitting | One transactional, validated builder operation with exact interval accounting | Closed |
+| Grammar/profile and precedence | One versioned compositional grammar; standard conventions; explicit edge-case fixtures | Closed |
+| Parser comparison protocol | Metrics and comparison gate recorded; algorithm intentionally deferred | Closed |
+| P1 capability and missing-evidence policy | Inventory and P1-extension approval rule recorded | Closed |
+| Projection/renderer/fallback policy | Reference-renderer-only qualification; no downstream guarantee; fallback unavailable | Closed |
+| Corpus owner and oracle boundary | Project owner approves independent oracle; generated PDFs are primary correctness inputs | Closed |
+| Initial family/context/adversarial scope | Paired/differential corpus scope recorded; current smoke fixture limitation explicit | Closed |
+| Metrics and threshold-setting | Required metrics and evidence-driven threshold process recorded; numeric thresholds deferred | Closed |
+| Implementation/test/migration gates | Ordered Stage 4_M.1+ gates; V1 clean-design rule; no legacy migration | Closed |
+
+**Final M.0 disposition:** all M.0 contract and governance decisions are recorded. M.0 is closed as a design milestone. This is not a claim that the authored tests pass, that a notation recognizer exists end-to-end, that any owner context is qualified, or that Stage 4_M is certified. Those are subsequent implementation and evidence gates.
