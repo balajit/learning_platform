@@ -21,6 +21,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
     NotationRelationshipCandidate,
     NotationRelationshipGraph,
     ScriptPositionEvidence,
+    require_global_resolution_scope,
     _owner_key,
 )
 
@@ -591,6 +592,19 @@ def _validate_resolution_inputs(
     ):
         raise ValueError("notation owner attributions do not exactly cover the spatial observation inventory")
 
+    candidate_payload = {
+        "archive_id": spatial_map.archive_id,
+        "source_index_sha256": spatial_map.source_index_sha256,
+        "relationship_graph_id": relationship_graph.graph_id,
+        "page_number": spatial_map.page_number,
+        "tokens": [item.model_dump(mode="json") for item in candidate_set.tokens],
+        "candidates": [item.model_dump(mode="json") for item in candidate_set.candidates],
+        "unconsumed_observation_ids": list(candidate_set.unconsumed_observation_ids),
+        "rule_version": candidate_set.rule_version,
+    }
+    if _digest(candidate_payload) != candidate_set.candidate_set_id:
+        raise ValueError("notation candidate-set identity does not match its contents")
+
     text_observation_ids = {
         item.observation_id for item in spatial_map.observations
         if item.kind == "text_character"
@@ -700,6 +714,7 @@ def resolve_notation_candidates(
     ):
         raise ValueError("notation resolver inputs do not describe the same archived page and graph")
 
+    require_global_resolution_scope(relationship_graph)
     _validate_resolution_inputs(spatial_map, relationship_graph, candidate_set)
     fraction_decisions, fraction_structures = _fraction_decisions(
         spatial_map, relationship_graph, candidate_set
