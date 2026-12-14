@@ -1,6 +1,6 @@
 # 24 — Pipeline V1 P4 Stage 4_M: Mathematical and Scientific Notation Design
 
-**Status:** Detailed architecture and execution design — documentation only; implementation authorization is separate  
+**Status:** Detailed architecture; Stage 4_M implementation authorized and in progress  
 **Decision date:** 2026-12-13  
 **Repository baseline:** `feat/dev_canonical_model_impl_p4`  
 **Scope:** P4 Stage 4_M mathematical/scientific notation capability, including standalone expressions, paragraph interleaving, list-item/worked-step content and table-cell content  
@@ -74,7 +74,41 @@ The 2026-12-07 LaTeX symbol vocabulary and equation reconstruction solution bank
 
 ## 3. Goals, non-goals and capability boundary
 
-### 3.1 Goals
+### 3.1 Reuse as architectural concepts
+
+The isolated equation-processing prototype was built to investigate the logic and expose failure modes for Stage 4_M. It is a research artifact, not a production subsystem, implementation template or alternate pipeline. Its value is the architectural knowledge and experimental evidence recorded in its code, fixtures, reports and tests.
+
+Carry forward these concepts into the V1 design:
+
+- **Page-wide spatial map:** consider the complete set of already captured observations together, rather than treating provider text blocks or isolated equation boxes as semantic units.
+- **Revisable region hypotheses:** use overlapping candidate regions to organize analysis. A region is a hypothesis, not a source owner, hard partition or replacement for existing page/column/paragraph/list-item/table-cell boundaries.
+- **Symbol/primitive relationship candidates:** represent possible relationships among existing text, glyph, drawing and image observations, retaining the evidence and source references for each candidate.
+- **LOS and non-LOS exploration:** retain line-of-sight, blocked-line-of-sight and other geometric relationships as candidate-generation evidence. Neither visibility nor proximity establishes a mathematical relationship; an obscured relationship must not be discarded solely because LOS is blocked.
+- **Global constraint-aware resolution:** evaluate compatible candidate relationships together, including component exclusivity, source order, grammar compatibility, nesting and existing owner boundaries, rather than making independent nearest-neighbour attachments.
+- **Symbol Layout Tree (SLT) and bounded alternatives:** represent reconstructed expression structure separately from source observations and the canonical document hierarchy. Preserve competing structures and unresolved components when evidence does not select one.
+- **Determinism and explicit limits:** make the same inputs/profile produce reproducible candidates and decisions; report bounded-work/alternative limits explicitly.
+- **Adversarial evaluation:** retain positive, negative, ambiguous and incomplete cases, including blocked/misleading LOS and conflicting structural hypotheses, as regression evidence.
+
+These are concepts to preserve and qualify. They do not require production to reproduce the prototype's classes, data structures, algorithms or current behavior.
+
+### 3.2 Adapt before production use
+
+Stage 4_M is a continuation of the existing Pipeline V1 processing flow. It consumes the observations and established ownership produced upstream; it does not perform source capture again, reopen the PDF, independently extract content, or create a parallel source-observation stream.
+
+Before any prototype-derived concept is used in production, adapt it to the following V1 boundaries:
+
+- **Use the existing evidence authority.** Resolve source observations from the sealed P1 archive through P2. A derived spatial map is an index/view over those existing observations; it is not a new capture result or a second source of truth.
+- **Preserve upstream identities.** Every candidate node and relationship must refer back to the existing P2-resolvable source observation. For nested content inside a captured facet, retain the exact archive/facet locator and nested position; do not mint replacement source identities or pretend that collection members are independent P1 observations.
+- **Consume existing page and owner context.** Use the page/column/reading-order context and paragraph, list-item and table-cell boundaries established by their owning Pipeline V1 stages. Stage 4_M must not rediscover, replace or reprocess those structures.
+- **Keep evidence and interpretation distinct.** Neutral geometry records measured facts; recognition produces lexical/grammar candidates; relationship resolution produces notation structure. A derived candidate or SLT node is an interpretation with provenance, not a newly observed source fact.
+- **Use V1 claim and result contracts.** Record material decisions, alternatives, dependencies, evidence, method/version and abstention through P3 and the existing specialist result/accounting boundaries. Do not transplant prototype confidence weights or promote a heuristic ranking to a claim assessment.
+- **Project into the existing A/B model.** Preserve immutable CanonicalDocument A and contribute to the single CanonicalDocument B through the established builder and owner contracts. The SLT is an internal notation interpretation artifact, not a second document tree.
+- **Respect capture-profile limits.** Use only facets and detail actually present in the archived capture. Missing, unsupported or incomplete evidence remains explicit. If a required capability is genuinely absent, document the evidence gap and obtain a separately approved, versioned P1 extension; P4 must not compensate by reopening or reprocessing the PDF.
+- **Requalify algorithms against V1 evidence.** Prototype results and fixtures guide experiments, but each production rule must be versioned and evaluated against source-adjudicated positive, negative and ambiguous cases. Discard or redesign any approach whose assumptions conflict with V1 provenance, owner boundaries, P3 evidence rules or source-accounting requirements.
+
+No prototype module is imported as a production dependency merely because it exists. Reuse is selective and evidence-driven: retain the learning, adapt the interface, and independently qualify the production behavior.
+
+### 3.3 Goals
 
 Stage 4_M must:
 
@@ -90,7 +124,7 @@ Stage 4_M must:
 - Account for every declared text/graphic terminal unit exactly once or explicitly record unresolved, unsupported, unavailable, excluded or failed outcomes.
 - Retain a faithful source-render/image fallback where structured reconstruction cannot be certified.
 
-### 3.2 Explicit non-goals
+### 3.4 Explicit non-goals
 
 - Equation solving, symbolic simplification, proof checking, algebraic equivalence or mathematical correctness.
 - Dimensional analysis, unit conversion, physical-law validation or inference of what a variable means.
@@ -103,7 +137,7 @@ Stage 4_M must:
 - Replacing table topology, list hierarchy, paragraph composition or source inventory.
 - Generating instructional explanations or transforming source content into a pedagogical solution.
 
-### 3.3 Domain meaning is deliberately constrained
+### 3.5 Domain meaning is deliberately constrained
 
 **Mathematics:** recognize configured notation syntax and its source-supported structure. Do not claim theorem validity or evaluate the expression.
 
@@ -714,24 +748,18 @@ These decisions require prototype evidence and a separate implementation plan. T
 
 ## 14. Prioritized implementation recommendation
 
-1. Build and evaluate the isolated equation-processing prototype against a broad, controlled LaTeX/PDF corpus before freezing Stage 4_M contracts.
-2. Qualify the page-wide spatial map against the complete P1/P2 observation inventory; keep source identity, coordinates, region hypotheses and owner boundaries explicit.
-3. Establish LOS and non-LOS candidate-edge generation, including blocked/misleading LOS controls, without treating edges as semantic truth.
-4. Implement a deterministic global-constraint resolver and SLT/packed alternatives; compare any later learned graph parser against this baseline on held-out annotated pages.
-5. Use observed parser, graph, geometry and PDF-extraction failure modes to define the Stage 4_M.0 contract inventory and current V1 model design.
-6. Qualify P1/P2 source evidence against real math-bearing PDFs and identify only the missing capture facets.
-7. Qualify standalone notation and paragraph/list composition.
-8. Qualify notation inside table cells using stable cell-owner fixtures.
-9. Complete display layout, rendering comparison, archive/reload and capability-specific certification.
-10. Reopen Stage 4_T textbook table certification only after the Stage 4_M four-context gate passes.
+The isolated prototype has completed its research purpose: it established and exercised candidate approaches for page-wide spatial evidence, relationship generation, global resolution and SLT representation. Active standalone prototype feature development is paused. Preserve its implementation, fixtures, reports and failure cases as research references; do not extend it as a second product path.
 
+Stage 4_M now proceeds inside Pipeline V1, using the existing P1/P2 observations and the owners already established by preceding stages. The production sequence is:
 
+1. **Establish the V1 contract boundary.** Confirm the exact inputs and outputs for the existing archive/index/resolver, specialist execution, P3 claims, owner contracts, canonical builder and reconciliation. Define how prototype concepts map to those existing interfaces without creating a second evidence or document model.
+2. **Implement the Stage 4_M specialist incrementally.** Begin with the smallest source-backed slice over existing archived observations. It must be deterministic, page/owner scoped, provenance-preserving and explicit about unsupported or insufficient evidence.
+3. **Qualify neutral evidence and candidate generation.** Use the prototype's positive, negative and ambiguous fixtures to evaluate page-wide spatial indexing, revisable region hypotheses and LOS/non-LOS candidate generation over the observations already captured by P1/P2.
+4. **Establish the deterministic global resolver and SLT.** Enforce source-component, grammar, nesting and owner-boundary constraints; retain competing alternatives and abstain when evidence is insufficient. Do not adopt the prototype's heuristic confidence weights as semantic truth.
+5. **Integrate the shared notation representation with existing owners.** Qualify standalone notation, then paragraph and list-item composition, and then table-cell composition against independently established owner boundaries. Reuse one grammar and representation across all four contexts.
+6. **Complete display layout, rendering and certification.** Compare derived projections with source renderings, retain source-render fallback, and run archive/reload, P3 evidence, source reconciliation and deterministic replay.
 
-**Hybrid reconstruction prototype update (2026-12-13):** The isolated equation prototype now builds a page-wide spatial map with glyph, drawing and image observations; page/block/line/connected-component region hypotheses; LOS and blocked-LOS candidate edges; cross-line geometry candidates; and a deterministic global resolver that emits selected relation indices, tied alternatives, unresolved candidates and an SLT for nested structures. The prototype also serializes these artifacts in its reconstruction report. Focused tests cover blocked LOS, conflicting alternatives, nested structures and incomplete operand abstention. A PDF-only production-path fixture test exercises extraction/archive reload and CanonicalDocument construction on a bounded page sample, then reads the TeX reference only in the harness for structural comparison and oracle-isolation checks.
-
-This is an experimental prototype, not a production-stage replacement. The page map now represents text-trace characters as separate source-addressable nodes, retaining trace/character indices, glyph IDs, font and size, full trace text and character count, origins, paint sequence, writing mode, bidi level and direction. These nodes are not deduplicated against RAWDICT glyphs because the channels describe different PDF observations and may disagree; bbox-less trace and RAWDICT character observations remain represented but do not participate in geometric candidate generation. The resolver now consumes relation-tagged structural candidate edges as a connectivity check; LOS, blocked-LOS and above/below edges remain evidence rather than semantic constraints. Duplicate relation hypotheses collapse to one representative, nested ownership must fit within one parent operand role, detector ties remain competing candidates, and alternatives are composed across independent conflict components into complete page-level parses when within configured limits. Conflict selection is confidence-weighted using current heuristic ranking weights, not calibrated probabilities. Relation-tagged structural edges currently enforce connectivity only; LOS, blocked-LOS and above/below evidence do not yet contribute to relation scoring or semantic ownership constraints. These changes remain experimental and are not a production-stage replacement. No learned MathSeer/QD-GGA model has been adopted.
-
-**Prototype implementation update (2026-12-13):** An isolated equation-processing prototype now exists under `src/learning_platform/prototypes/equations/`, with its driver at `scripts/run_equation_processing_prototype.py` and a 68-entry curated corpus fixture. The first run generated and read a 68-page PDF, preserving 12,463 character observations, 1,871 text-trace records and 64 drawing records. With SymPy 1.14.0 and its Lark backend, the corpus produced 2 parsed, 2 ambiguous, 10 explicitly unsupported and 54 failed symbolic parse outcomes. These results show why TeX compilation, symbolic parsing and PDF evidence capture must be measured independently. The prototype is research tooling and does not alter P1/P2/P3 or CanonicalDocument production contracts.
+No Stage 4_M step performs PDF capture, re-extraction or a second source-inventory pass. A capture extension is considered only when a named capability is demonstrably impossible with the archived evidence and is separately approved/versioned under P1. Stage 4_T textbook mixed-content certification remains gated on successful Stage 4_M qualification across all four owner contexts.
 
 ## 15. Reviewed source documents
 
