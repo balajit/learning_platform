@@ -216,6 +216,34 @@ def _two_column_map(*, include_spanning: bool = False) -> PageSpatialMap:
     )
 
 
+def _overlapping_single_column_map() -> PageSpatialMap:
+    coordinate_space = "mupdf-top-left-y-down-unrotated"
+    base = _spatial_map()
+    observations = (
+        _observation(
+            "c1" * 32, kind="text_block", source_id="overlap-top",
+            source_order=(0,), bounds=(30, 20, 150, 75),
+            coordinate_space=coordinate_space,
+        ),
+        _observation(
+            "c2" * 32, kind="text_block", source_id="overlap-bottom",
+            source_order=(1,), bounds=(30, 60, 150, 110),
+            coordinate_space=coordinate_space,
+        ),
+    )
+    return PageSpatialMap(
+        archive_id=base.archive_id,
+        source_index_sha256=base.source_index_sha256,
+        capture_profile_id=base.capture_profile_id,
+        capture_profile_version=base.capture_profile_version,
+        page_number=base.page_number,
+        page_status=base.page_status,
+        page_geometry=base.page_geometry,
+        page_frame=base.page_frame,
+        observations=observations,
+    )
+
+
 def _stacked_image_map() -> PageSpatialMap:
     coordinate_space = "mupdf-top-left-y-down-unrotated"
     base = _spatial_map()
@@ -449,3 +477,16 @@ def test_page_layout_orders_vertically_stacked_image_regions() -> None:
         for item in layout_map.traversal.entries
     )
     assert layout_map.disposition == "constructed"
+
+
+
+def test_page_layout_does_not_order_overlapping_regions_in_one_column() -> None:
+    layout_map = build_page_layout_map(_overlapping_single_column_map())
+
+    assert len(layout_map.column_candidates) == 1
+    assert layout_map.traversal.disposition == "unresolved"
+    assert not layout_map.traversal.entries
+    assert set(layout_map.traversal.unresolved_region_candidate_ids) == {
+        item.candidate_id for item in layout_map.region_candidates
+    }
+    assert layout_map.disposition == "partial"
