@@ -64,7 +64,7 @@ class PageLayoutSpatialElement(BaseModel):
 
     observation_id: str = Field(min_length=64, max_length=64)
     locator: NotationObservationLocator
-    source_address_id: str | None = None
+    source_address_id: str | None = Field(default=None, min_length=1)
     kind: SpatialObservationKind
     source_order: tuple[int, ...] = ()
     origin: tuple[float, float] | None = None
