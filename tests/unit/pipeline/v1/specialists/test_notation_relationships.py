@@ -42,6 +42,9 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
 from learning_platform.pipeline.v1.specialists.notation_candidates import (
     build_notation_candidate_set,
 )
+from learning_platform.pipeline.v1.specialists.notation_resolver import (
+    resolve_notation_candidates,
+)
 
 
 def _limits() -> ProcessingLimits:
@@ -77,7 +80,12 @@ def _source_pdf(path: Path) -> None:
     document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
 
 
-def _document_with_owners(archive: CaptureArchive, *, one_owner: bool) -> CanonicalDocument:
+def _document_with_owners(
+    archive: CaptureArchive,
+    *,
+    one_owner: bool,
+    bind_drawings: bool = False,
+) -> CanonicalDocument:
     capture = ArchiveToMapperAdapter().to_mapper_input(archive)
     page = capture.pages[0]
     spans: list[CapturedTextSpan] = [
@@ -93,6 +101,7 @@ def _document_with_owners(archive: CaptureArchive, *, one_owner: bool) -> Canoni
     owner_groups = [spans] if one_owner else list(grouped.values())
     nodes: list[DocumentElement] = []
     roots: list[UUID] = []
+    owner_elements: dict[UUID, DocumentElement] = {}
     for group_index, owner_spans in enumerate(owner_groups):
         owner_id = uuid4()
         child_ids: list[UUID] = []
@@ -118,6 +127,32 @@ def _document_with_owners(archive: CaptureArchive, *, one_owner: bool) -> Canoni
         paragraph.child_ids = child_ids
         nodes.append(paragraph)
         roots.append(owner_id)
+        owner_elements[owner_id] = paragraph
+
+    if bind_drawings:
+        if not one_owner:
+            raise ValueError("drawing binding helper requires one explicit owner")
+        source_index = build_source_observation_index(archive)
+        for entry in source_index.entries:
+            address = entry.source_address
+            if (
+                entry.reference_kind != "source_address"
+                or address is None
+                or address.element_type != "drawing"
+                or address.page_number != page.page_number
+            ):
+                continue
+            graphic_id = uuid4()
+            nodes.append(DocumentElement(
+                id=graphic_id,
+                type=ElementType.GRAPHIC,
+                parent_id=roots[0],
+                page_number=page.page_number,
+                sequence=len(owner_elements[roots[0]].child_ids),
+                payload=GraphicPayload(graphic_kind="vector"),
+                source_addresses=[address],
+            ))
+            owner_elements[roots[0]].child_ids.append(graphic_id)
 
     return CanonicalDocument(
         document_id=capture.document_id,
@@ -133,6 +168,27 @@ def _document_with_owners(archive: CaptureArchive, *, one_owner: bool) -> Canoni
         nodes=nodes,
         reading_order=ReadingOrder(root_ids=roots),
     )
+
+
+def _fraction_pdf(path: Path) -> None:
+    document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = document.new_page(width=240, height=160)
+    page.insert_text((110, 48), "3", fontsize=12)
+    page.insert_text((110, 92), "4", fontsize=12)
+    page.draw_line((104, 65), (122, 65), color=(0, 0, 0), width=0.8)
+    document.save(path)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+
+def _script_pdf(path: Path) -> None:
+    document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = document.new_page(width=240, height=120)
+    page.insert_htmlbox(
+        pymupdf.Rect(24, 24, 210, 90),
+        "<p style='font-size:18pt; margin:0'>x + y<sup>23</sup></p>",
+    )
+    document.save(path)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
 
 
 def _captured_map(tmp_path: Path) -> tuple[CaptureArchive, PageSpatialMap]:
@@ -503,3 +559,111 @@ def test_layout_map_must_match_exact_spatial_page_frame(
         build_notation_relationship_graph(
             mismatched_spatial_map, document, layout_map=layout_map
         )
+
+
+
+def test_fraction_resolver_requires_an_explicitly_owned_stroke_and_exact_operands(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "fraction-owner.pdf"
+    _fraction_pdf(source)
+    limits = _limits()
+    admitted = admit_source(
+        source, staging_directory=tmp_path / "admitted", limits=limits
+    )
+    capture_run = capture_pdf_to_archive(
+        admitted,
+        profile=create_pymupdf_capture_profile(limits),
+        archive_directory=tmp_path / "archive",
+    )
+    archive = load_capture_archive(capture_run.archive_path)
+    source_index = build_source_observation_index(archive)
+    spatial_map = build_page_spatial_map(archive, source_index, 1)
+    document = _document_with_owners(
+        archive, one_owner=True, bind_drawings=True
+    )
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+
+    result = resolve_notation_candidates(spatial_map, graph, candidate_set)
+
+    fractions = [
+        item for item in result.structures
+        if item.structure_kind == "fraction"
+    ]
+    assert len(fractions) == 1
+    structure = fractions[0]
+    token_by_id = {item.token_id: item for item in candidate_set.tokens}
+    assert token_by_id[structure.numerator_token_ids[0]].text == "3"
+    assert token_by_id[structure.denominator_token_ids[0]].text == "4"
+    accepted = [
+        item for item in result.decisions
+        if item.structure_kind == "fraction" and item.disposition == "accepted"
+    ]
+    assert len(accepted) == 1
+    assert accepted[0].evidence_observation_ids
+
+
+def test_script_resolver_uses_same_owner_provider_sequence_across_spans(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "script-owner.pdf"
+    _script_pdf(source)
+    limits = _limits()
+    admitted = admit_source(
+        source, staging_directory=tmp_path / "admitted", limits=limits
+    )
+    capture_run = capture_pdf_to_archive(
+        admitted,
+        profile=create_pymupdf_capture_profile(limits),
+        archive_directory=tmp_path / "archive",
+    )
+    archive = load_capture_archive(capture_run.archive_path)
+    source_index = build_source_observation_index(archive)
+    spatial_map = build_page_spatial_map(archive, source_index, 1)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+
+    result = resolve_notation_candidates(spatial_map, graph, candidate_set)
+
+    scripts = [
+        item for item in result.structures
+        if item.structure_kind == "script_attachment"
+    ]
+    assert scripts
+    script = next(
+        item for item in scripts
+        if next(
+            token.text for token in candidate_set.tokens
+            if token.token_id == item.script_token_id
+        ) == "23"
+    )
+    base = next(
+        token for token in candidate_set.tokens
+        if token.token_id == script.base_token_id
+    )
+    assert base.text == "y"
+    decision = next(
+        item for item in result.decisions
+        if item.disposition == "accepted"
+        and item.structure_kind == "script_attachment"
+        and item.source_token_ids == (script.base_token_id, script.script_token_id)
+    )
+    assert len(decision.candidate_edge_ids) == 1
+    edge = next(
+        item for item in graph.candidates
+        if item.candidate_id == decision.candidate_edge_ids[0]
+    )
+    assert edge.relationship_kind == "provider_sequence"
+    assert edge.source_observation_id in base.source_observation_ids
+    assert edge.target_observation_id in next(
+        token for token in candidate_set.tokens
+        if token.token_id == script.script_token_id
+    ).source_observation_ids
