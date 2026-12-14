@@ -410,6 +410,7 @@ The current implementation in `src/learning_platform/pipeline/v1/specialists/pag
 - The input is the existing text/drawing/image/text-trace/bbox-log spatial inventory assembled by `notation_evidence.py`. It does not yet include every P1/P2 facet or upstream table/figure region identity.
 - Region discovery is still limited to source-hierarchy groupings. General spatial-region hypotheses formed from coherent groups across independent observations are not yet implemented.
 - Column detection is a conservative exact-edge baseline, not a complete model of variable-width columns, sidebars, wrapping, nested bands or all mixed page layouts.
+- Spatial relationships currently cover component-bounds containment, intersection and touch. Gap/whitespace adjacency, shared alignment/baseline, wrapping/interleaving constraints and competing traversal alternatives are not yet fully represented.
 - The P1 page-frame capture does not preserve the complete PDF/MuPDF/page-rotation/derotation transform chain. Available page rectangle, MediaBox, CropBox, rotation and coordinate-space labels are preserved; missing transforms are not fabricated.
 - Non-zero rotation, CropBox offsets, vertical writing, mixed-direction pages and complex multi-region traversal remain unqualified. Unsupported or ambiguous cases must remain partial/unresolved.
 
