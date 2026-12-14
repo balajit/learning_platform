@@ -130,16 +130,20 @@ def _stable_observation_id(
     return hashlib.sha256(payload).hexdigest()
 
 
+def _finite_number(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    result = float(value)
+    return result if math.isfinite(result) else None
+
+
 def _bounds(value: object) -> tuple[float, float, float, float] | None:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or len(value) != 4:
         return None
-    try:
-        result = tuple(float(item) for item in value)
-    except (TypeError, ValueError):
+    numbers = [_finite_number(item) for item in value]
+    if any(item is None for item in numbers):
         return None
-    if not all(math.isfinite(item) for item in result):
-        return None
-    x0, y0, x1, y1 = result
+    x0, y0, x1, y1 = numbers
     if x1 < x0 or y1 < y0:
         return None
     return (x0, y0, x1, y1)
@@ -148,13 +152,10 @@ def _bounds(value: object) -> tuple[float, float, float, float] | None:
 def _origin(value: object) -> tuple[float, float] | None:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or len(value) != 2:
         return None
-    try:
-        result = (float(value[0]), float(value[1]))
-    except (TypeError, ValueError):
+    numbers = [_finite_number(item) for item in value]
+    if any(item is None for item in numbers):
         return None
-    if not all(math.isfinite(item) for item in result):
-        return None
-    return (result[0], result[1])
+    return (numbers[0], numbers[1])
 
 
 def _identity_location(entry: SourceObservationEntry) -> EvidenceLocation:
