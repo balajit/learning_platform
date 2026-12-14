@@ -243,3 +243,128 @@ The notation candidate remains the semantic constraint. Geometry can support rel
 ## Recommended next step
 
 Inspect the current SD-05 candidate/resolver contract and select one real PDF equation whose rendered page and PyMuPDF evidence are both available. Then implement only the evidence adapter and ledger for that case. Do not start with a general-purpose equation-region algorithm.
+
+
+## Extended equation geography test corpus
+
+The following LaTeX examples extend the nested-fraction walkthrough into a small structural test corpus. They are supplied as source expressions so the exact notation is preserved. Each example exercises different ways that mathematical membership and spatial extent can be distributed across text, glyph placement, drawing paths, and layout regions.
+
+These are **test inputs**, not claims about how a particular PDF renderer or PyMuPDF will encode them. To validate geography, render each expression to a PDF, capture its PyMuPDF evidence, and compare the observed member relationships with the known LaTeX structure.
+
+### 1. Nested fractions and continued fractions
+
+Tests nested `\\frac`/`\\cfrac` structures, repeated fraction bars, and the continuation symbol `\\ddots`.
+
+Source:
+
+```latex
+\\cfrac{1}{1 + \\cfrac{z^2}{2 + \\cfrac{z^2}{3 + \\ddots}}}
+```
+
+Geography questions:
+- Can the resolver distinguish each nested numerator and denominator scope?
+- Can it associate each visible fraction bar with the correct candidate fraction?
+- Does it retain the vertical continuation of the continued fraction without flattening the nesting?
+- Can it exclude nearby or intersecting marks that are not part of the fraction structure?
+
+Also retain the previously supplied `\\Phi(x,y)` expression as the deeper mixed additive/nested-fraction case in the worked structural example above.
+
+### 2. Heavy subscripts, superscripts, and indices
+
+Tests multi-level scripts, Greek symbols, accents, bold vector notation, and tensor-style indices.
+
+Source:
+
+```latex
+T^{\\mu\\nu}_{\\ \\ \\rho\\sigma}(\\mathbf{k}_i, \\omega_{n_m}) = \\sum_{a,b=1}^{N} \\tilde{g}_{ab}^{(2)} \\left( \\frac{\\hat{\\psi}_{i,j}^{k_\\ell}}{\\bar{\\xi}_{m_n}} \\right)^{p+q}
+```
+
+Geography questions:
+- Do raised and lowered glyphs remain attached to the correct base symbols?
+- Can origins, character boxes, font size, and ascender/descender evidence distinguish scripts from ordinary inline continuation?
+- Can the resolver keep multi-level indices grouped without treating their spatially displaced glyphs as separate equation regions?
+- Can it associate the parenthesized fraction and its outer exponent with the right expression scope?
+
+### 3. Integrals, sums, and products with large limits
+
+Tests large operators with upper/lower limits, nested expressions, scalable delimiters, and an exponential containing an integral.
+
+Source:
+
+```latex
+\\mathcal{Z} = \\int_{-\\infty}^{\\infty} \\mathcal{D}\\phi \\prod_{x} \\left[ \\sum_{n=0}^{\\infty} \\frac{(-1)^n}{n!} \\left( \\frac{\\lambda}{4!} \\phi_x^4 \\right)^n \\right] \\exp\\!\\left( -\\frac{1}{2} \\int d^4x \\, \\partial_\\mu \\phi \\, \\partial^\\mu \\phi \\right)
+```
+
+Geography questions:
+- Can the resolver associate upper and lower limits with the correct integral or summation operator?
+- Can it distinguish operator limits from adjacent scripts and ordinary expression content?
+- Can it preserve the containment of the fraction inside the sum, the power on the parenthesized term, and the integral inside the exponential?
+- Can scalable brackets and parentheses be associated with the content they enclose?
+- Can it avoid assuming that visual height alone determines semantic scope?
+
+### 4. Block matrices and piecewise functions
+
+Tests matrix row/column geography, alignment by columns, ellipses, nested fractions in cells, and the two-branch layout of a cases expression.
+
+Source:
+
+```latex
+\\mathbf{M}_{ij} = \\begin{pmatrix}
+\\frac{a_{11}}{b_{11} + c_{11}} & \\frac{a_{12}}{b_{12} + c_{12}} & \\cdots & \\frac{a_{1n}}{b_{1n} + c_{1n}} \\
+\\frac{a_{21}}{b_{21} + c_{21}} & \\ddots & & \\vdots \\
+\\vdots & & \\frac{a_{k,k}}{b_{k,k}} & \\frac{a_{k,n}}{b_{k,n}}
+\\end{pmatrix}, \\qquad
+f(x) = \\begin{cases}
+\\dfrac{e^{-x^2/2}}{\\sqrt{2\\pi\\sigma^2}}, & x \\ge 0 \\[10pt]
+\\displaystyle \\sum_{m=1}^{\\infty} \\frac{\\sin(mx)}{m^2 + 1}, & x < 0
+\\end{cases}
+```
+
+Geography questions:
+- Can the resolver identify the matrix as one enclosing structure while retaining individual cell scopes?
+- Can it infer row and column relationships from alignment and spatial organization without relying on text extraction order alone?
+- Can it preserve empty cells and alignment positions rather than collapsing the matrix into a text run?
+- Can it associate each cases expression with its corresponding condition on the same row?
+- Can it distinguish the large left brace from unrelated drawing paths and retain the two branches as children of one piecewise construct?
+
+### 5. Multi-line aligned derivation
+
+Tests multi-line equation grouping, alignment markers, explicit line breaks, indentation, operators, and text-style commands.
+
+Source:
+
+```latex
+\\begin{aligned}
+\\mathcal{L}_{\\mathrm{eff}} &= \\frac{1}{2} g^{\\mu\\nu} \\partial_\\mu \\varphi \\, \\partial_\\nu \\varphi - V(\\varphi) + \\sum_{k=1}^{3} \\bar{\\psi}_k \\left( i\\gamma^\\rho D_\\rho - m_k \\right) \\psi_k \\
+&\\quad - \\frac{1}{4} F_{\\alpha\\beta} F^{\\alpha\\beta} + \\frac{\\theta g^2}{32\\pi^2} F_{\\alpha\\beta} \\tilde{F}^{\\alpha\\beta}
+\\end{aligned}
+```
+
+Geography questions:
+- Can the resolver treat both visual lines as one aligned derivation while preserving their separate line membership?
+- Can it identify the alignment column around the equality marker?
+- Can indentation on the continuation line be interpreted as layout evidence rather than as a new independent equation?
+- Can it retain the sum, fraction terms, and parenthesized operator expression as nested structures within the correct line?
+- Can line direction, origins, span boxes, and block coordinates work together when line breaks and alignment are explicit?
+
+## How to use this corpus
+
+The corpus should validate the evidence strategy in layers, not be used to tune one universal spatial heuristic.
+
+For each rendered fixture, retain:
+- the exact LaTeX source above;
+- the generated PDF and page render;
+- the raw PyMuPDF extraction and geometry observations;
+- a human-checked structural annotation identifying equation members and relationships;
+- the resolver's accepted, excluded, and unresolved observations;
+- the candidate envelope and its coordinate frame.
+
+Evaluate at least these separate outcomes:
+
+1. **Membership:** did the resolver include the symbols and drawing objects that contribute to the equation, without absorbing neighboring material?
+2. **Structural scope:** did it preserve nested fractions, scripts, limits, matrix cells, cases branches, and aligned lines?
+3. **Spatial grouping:** did it associate objects according to the rendered layout rather than extraction or paint order alone?
+4. **Uncertainty:** did it leave genuinely ambiguous assignments unresolved?
+5. **Traceability:** can every conclusion be traced back to its PyMuPDF observation and the evidence sources used?
+
+The examples exercise different structural families. They should not all be forced through the same sequence: for example, matrix and aligned layouts need strong block/line/column evidence, while nested fractions need candidate-bound bar and numerator/denominator evidence. The shared output remains the same evidence ledger, with route-specific evidence collection and reconciliation.
