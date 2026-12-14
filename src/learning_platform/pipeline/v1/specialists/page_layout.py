@@ -2,8 +2,8 @@
 
 This module builds source-hierarchy region candidates and neutral geometric
 relationships. It never infers semantic regions, columns, reading order, or
-hard membership from geometry. Those memberships require an explicit review
-bound to the exact archived page and its source visual evidence.
+hard membership from geometry. Review payloads are structurally validated but
+remain untrusted until a trusted source-visual review registry is integrated.
 """
 from __future__ import annotations
 
@@ -233,7 +233,7 @@ class ReviewedPageColumn(BaseModel):
 
 
 class PageLayoutReview(BaseModel):
-    """Explicit adjudication tied to the exact page-layout map and source visual."""
+    """Untrusted structural assessment tied to one exact page-layout map."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -983,7 +983,7 @@ def apply_page_layout_review(
     layout_map: PageLayoutMap,
     review: PageLayoutReview,
 ) -> PageLayoutMap:
-    """Attach a source-visual review after validating exact page/evidence identity."""
+    """Attach an untrusted review payload after validating exact page identity."""
     layout_map = PageLayoutMap.model_validate(layout_map.model_dump(mode="python"))
     review = _validate_review_bindings(layout_map, review)
     return layout_map.model_copy(update={"review": review})
