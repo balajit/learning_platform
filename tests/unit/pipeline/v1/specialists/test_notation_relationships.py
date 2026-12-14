@@ -765,3 +765,30 @@ def test_notation_resolver_fails_closed_when_global_scope_is_blocked(
 
     with pytest.raises(ValueError, match="global notation resolution is blocked"):
         resolve_notation_candidates(spatial_map, blocked_graph, candidate_set)
+
+
+
+def test_notation_resolver_reports_unimplemented_operator_patterns_as_unsupported(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+
+    result = resolve_notation_candidates(spatial_map, graph, candidate_set)
+
+    unsupported = [
+        item for item in result.decisions
+        if item.structure_kind == "unsupported_pattern"
+        and item.disposition == "unsupported"
+    ]
+    assert unsupported
+    assert all(item.source_token_ids for item in unsupported)
+    assert all(
+        "outside the enabled fraction and script structural rules" in item.reason
+        for item in unsupported
+    )
