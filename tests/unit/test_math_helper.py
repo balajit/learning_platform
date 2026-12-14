@@ -1129,3 +1129,53 @@ def test_unowned_parser_output_is_not_repaired_by_post_parse_text_matching():
     assert result.accounting["represented"] == []
     assert result.accounting["unresolved"] == [0]
     assert result.status == MathReconstructionStatus.PARTIALLY_RECONSTRUCTED.value
+
+
+def test_tokenize_preserves_native_character_provenance_per_token():
+    from learning_platform.pipeline.document.models import Span, SpanProvenance
+
+    span = Span(
+        text="x+1",
+        bbox=(0.0, 0.0, 30.0, 10.0),
+        size=10.0,
+        provenance=SpanProvenance(source_reference="doc/page/1/span/0@capture"),
+        character_boxes=[
+            {"text": "x", "bbox": (0.0, 0.0, 10.0, 10.0), "source_reference": "doc/page/1/char/0@capture"},
+            {"text": "+", "bbox": (10.0, 0.0, 20.0, 10.0), "source_reference": "doc/page/1/char/1@capture"},
+            {"text": "1", "bbox": (20.0, 0.0, 30.0, 10.0), "source_reference": "doc/page/1/char/2@capture"},
+        ],
+    )
+    tokens = tokenize([span])
+    assert [token.text for token in tokens] == ["x", "+", "1"]
+    assert [token.character_source_references for token in tokens] == [
+        ("doc/page/1/char/0@capture",),
+        ("doc/page/1/char/1@capture",),
+        ("doc/page/1/char/2@capture",),
+    ]
+    assert all(token.geometry_authority == "native_character" for token in tokens)
+    assert all(token.source_references[0] == "doc/page/1/span/0@capture" for token in tokens)
+
+
+def test_runner_capture_populates_character_provenance_for_math_tokens(tmp_path):
+    import pymupdf
+
+    from learning_platform.pipeline.document.runner import extract_page_layout
+
+    document = pymupdf.open()
+    page = document.new_page(width=200, height=100)
+    page.insert_text((30, 50), "x + 1", fontsize=18)
+    layout, _history = extract_page_layout(page, str(tmp_path / "character-capture.pdf"))
+    spans = [
+        span for block in layout.blocks_in_order()
+        for line in block.lines for span in line.spans if span.text.strip()
+    ]
+    captured = [span for span in spans if span.character_boxes]
+    assert captured, "runner capture must preserve RawCharacter references and geometry"
+    tokens = tokenize(captured)
+    assert tokens
+    assert any(token.character_source_references for token in tokens)
+    assert all(
+        reference.endswith("@page-1")
+        for token in tokens for reference in token.character_source_references
+    )
+    document.close()

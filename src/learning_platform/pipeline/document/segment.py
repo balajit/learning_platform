@@ -2278,9 +2278,48 @@ def segment_page(
                 # Symbol-font ink still counts (formula typography).
                 if is_symbol_font(s.get("font")) or had_symbol and cleaned:
                     symbol_ink = True
+                character_boxes: list[dict[str, object]] = []
+                if extraction_context is not None:
+                    try:
+                        raw_span = (
+                            extraction_context.evidence.text_blocks[native_bi]
+                            .lines[li]
+                            .spans[si]
+                        )
+                        for character in raw_span.characters:
+                            character_reference = getattr(
+                                getattr(character, "source_reference", None),
+                                "stable_id",
+                                None,
+                            )
+                            raw_character_bbox = getattr(character, "bbox", None)
+                            raw_character_bbox = getattr(
+                                raw_character_bbox, "values", raw_character_bbox
+                            )
+                            try:
+                                character_bbox = tuple(float(value) for value in raw_character_bbox)
+                            except (TypeError, ValueError):
+                                character_bbox = ()
+                            representation = getattr(character, "text_representation", None)
+                            character_text = (
+                                getattr(representation, "display_text", None)
+                                or getattr(character, "display_text", None)
+                                or getattr(character, "normalized_text", None)
+                                or getattr(character, "text", None)
+                                or ""
+                            )
+                            if character_reference and len(character_bbox) == 4:
+                                character_boxes.append({
+                                    "text": str(character_text),
+                                    "bbox": character_bbox,
+                                    "source_reference": str(character_reference),
+                                })
+                    except (AttributeError, IndexError, TypeError):
+                        character_boxes = []
                 out_spans.append(
                     Span(
                         text=cleaned,
+                        character_boxes=character_boxes,
                         raw_text=raw_text,
                         normalized_text=representation.normalized_text,
                         display_text=cleaned,

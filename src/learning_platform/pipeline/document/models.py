@@ -98,6 +98,8 @@ class Span(BaseModel):
     # Empty = unmatched (mock pages, extraction skew) → span-box fallback.
     # Token subdivision packs inside these boxes and never crosses one.
     word_boxes: list = Field(default_factory=list)
+    # Character-level capture observations with immutable source identity.
+    character_boxes: list[dict[str, object]] = Field(default_factory=list)
     # Native word index into the segment line's word list (-1 unknown).
     # Assigned only when the span's x-range sits strictly inside exactly
     # one native word (same-word grouping is extractor ground truth, so

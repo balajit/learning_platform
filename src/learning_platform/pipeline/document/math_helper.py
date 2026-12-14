@@ -158,6 +158,7 @@ class MathToken:
     grid_row: int = -1  # pure-bbox grid row of the source span (-1 unknown)
     grid_col: int = -1  # pure-bbox grid column of the source span
     source_references: tuple[str, ...] = ()
+    character_source_references: tuple[str, ...] = ()
     transformation_ids: tuple[str, ...] = ()
     geometry_authority: str = "inferred_span"
     source_index: int = -1  # stable index in the original reconstruction input
@@ -198,6 +199,7 @@ class MathToken:
             "role_kind": self.role_kind,
             "size": self.size,
             "source_references": list(self.source_references),
+            "character_source_references": list(self.character_source_references),
             "text": self.text,
             "transformation_ids": list(self.transformation_ids),
         }
@@ -933,6 +935,28 @@ def reorder_fused_separators(items: list) -> list:
     return _fixed
 
 
+def _character_refs_for_box(
+    characters: list[dict], box: tuple[float, float, float, float]
+) -> tuple[str, ...]:
+    """Map token geometry to overlapping native character observations."""
+    references: list[str] = []
+    for character in characters:
+        try:
+            char_box = tuple(float(value) for value in character.get("bbox", ()))
+            if len(char_box) != 4:
+                continue
+            overlap_x = max(0.0, min(box[2], char_box[2]) - max(box[0], char_box[0]))
+            overlap_y = max(0.0, min(box[3], char_box[3]) - max(box[1], char_box[1]))
+            if overlap_x <= 0 or overlap_y <= 0:
+                continue
+            reference = str(character.get("source_reference") or "")
+            if reference and reference not in references:
+                references.append(reference)
+        except (TypeError, ValueError, IndexError, AttributeError):
+            continue
+    return tuple(references)
+
+
 def tokenize(spans: list) -> list[MathToken]:
     """Raw spans -> classified role/state tokens (order preserved).
 
@@ -959,6 +983,7 @@ def tokenize(spans: list) -> list[MathToken]:
             font = str(g("font", "") or "")
             marker = bool(g("is_marker", False))
             words = list(g("word_boxes", []) or [])
+            characters = list(g("character_boxes", []) or [])
             grid = (int(g("grid_row", -1) or -1), int(g("grid_col", -1) or -1))
             source_references = _stable_ids(g("source_references", g("source_reference")))
             transformation_ids = _stable_ids(g("transformation_ids", g("transformation_id")))
@@ -970,6 +995,7 @@ def tokenize(spans: list) -> list[MathToken]:
             font = str(getattr(s, "font", "") or "")
             marker = bool(getattr(s, "is_marker", False))
             words = list(getattr(s, "word_boxes", []) or [])
+            characters = list(getattr(s, "character_boxes", []) or [])
             grid = (int(getattr(s, "grid_row", -1) or -1), int(getattr(s, "grid_col", -1) or -1))
             provenance = getattr(s, "provenance", None)
             source_references = _stable_ids(
@@ -1012,6 +1038,7 @@ def tokenize(spans: list) -> list[MathToken]:
                 "font": font,
                 "marker": marker,
                 "words": words,
+                "characters": characters,
                 "grid": grid,
                 "gap_before": bool(_gap_before or _leading),
                 "source_references": source_references,
@@ -1095,7 +1122,17 @@ def tokenize(spans: list) -> list[MathToken]:
             r.get("transformation_ids", ()),
         ):
             piece["marker"] = piece.get("marker", r["marker"])
-            piece["geometry_authority"] = r.get("geometry_authority", "inferred_span")
+            character_references = _character_refs_for_box(
+                r.get("characters", []), tuple(piece["bbox"])
+            )
+            piece["character_source_references"] = character_references
+            piece["source_references"] = tuple(dict.fromkeys(
+                (*piece.get("source_references", ()), *character_references)
+            ))
+            piece["geometry_authority"] = (
+                "native_character" if character_references
+                else r.get("geometry_authority", "inferred_span")
+            )
             sliced.append(piece)
         # The raw span's own boundary rides the head piece; interior
         # word boundaries come from _split_run itself and stand.
@@ -1130,6 +1167,12 @@ def tokenize(spans: list) -> list[MathToken]:
                     (*merged[-1].get("source_references", ()), *tk.get("source_references", ()))
                 )
             )
+            merged[-1]["character_source_references"] = tuple(dict.fromkeys(
+                (*merged[-1].get("character_source_references", ()),
+                 *tk.get("character_source_references", ()))
+            ))
+            if merged[-1]["character_source_references"]:
+                merged[-1]["geometry_authority"] = "native_character"
             merged[-1]["transformation_ids"] = tuple(
                 dict.fromkeys(
                     (*merged[-1].get("transformation_ids", ()), *tk.get("transformation_ids", ()))
@@ -1205,6 +1248,13 @@ def tokenize(spans: list) -> list[MathToken]:
                             )
                         )
                     ),
+                    "character_source_references": tuple(dict.fromkeys(
+                        (
+                            *a.get("character_source_references", ()),
+                            *h.get("character_source_references", ()),
+                            *c.get("character_source_references", ()),
+                        )
+                    )),
                     "transformation_ids": tuple(
                         dict.fromkeys(
                             (
@@ -1229,6 +1279,7 @@ def tokenize(spans: list) -> list[MathToken]:
             font=str(t.get("font", "") or ""),
             marker=bool(t.get("marker", False)),
             source_references=tuple(t.get("source_references", ())),
+            character_source_references=tuple(t.get("character_source_references", ())),
             transformation_ids=tuple(t.get("transformation_ids", ())),
             geometry_authority=str(t.get("geometry_authority", "inferred_span")),
             grid_row=int(t.get("grid", (-1, -1))[0]),
