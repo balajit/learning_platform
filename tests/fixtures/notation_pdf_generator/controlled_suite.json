@@ -1,0 +1,339 @@
+{
+  "schema_version": "1.0",
+  "suite_id": "notation-controlled-baseline-v1",
+  "cases": [
+    {
+      "case_id": "mixed_math_table_layout",
+      "description": "Mixed prose, positioned glyphs, drawing primitives, and table-like content.",
+      "metadata": {
+        "title": "Controlled notation scenario",
+        "author": "Learning Platform test generator",
+        "subject": "Synthetic PDF for pipeline qualification",
+        "keywords": "controlled,notation,layout"
+      },
+      "pages": [
+        {
+          "width": 420,
+          "height": 320,
+          "rotation": 0,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "prose-equation",
+              "text": "A force is F = ma.",
+              "x": 28,
+              "y": 36,
+              "font": "helv",
+              "fontsize": 12
+            },
+            {
+              "kind": "text",
+              "element_id": "script-base",
+              "text": "x",
+              "x": 32,
+              "y": 76,
+              "font": "tiro",
+              "fontsize": 18
+            },
+            {
+              "kind": "glyphs",
+              "element_id": "script-glyph",
+              "font": "tiro",
+              "fontsize": 10,
+              "glyphs": [
+                {
+                  "text": "2",
+                  "x": 44,
+                  "y": 65
+                }
+              ]
+            },
+            {
+              "kind": "line",
+              "element_id": "fraction-bar",
+              "p1": [
+                30,
+                105
+              ],
+              "p2": [
+                88,
+                105
+              ],
+              "width": 1.2
+            },
+            {
+              "kind": "text",
+              "element_id": "fraction-numerator",
+              "text": "a + b",
+              "x": 38,
+              "y": 98,
+              "fontsize": 9
+            },
+            {
+              "kind": "text",
+              "element_id": "fraction-denominator",
+              "text": "c - d",
+              "x": 38,
+              "y": 119,
+              "fontsize": 9
+            },
+            {
+              "kind": "text",
+              "element_id": "table-heading",
+              "text": "TABLE A",
+              "x": 170,
+              "y": 42,
+              "fontsize": 11
+            },
+            {
+              "kind": "line",
+              "element_id": "table-top",
+              "p1": [
+                160,
+                52
+              ],
+              "p2": [
+                390,
+                52
+              ]
+            },
+            {
+              "kind": "line",
+              "element_id": "table-header-bottom",
+              "p1": [
+                160,
+                82
+              ],
+              "p2": [
+                390,
+                82
+              ]
+            },
+            {
+              "kind": "line",
+              "element_id": "table-middle",
+              "p1": [
+                160,
+                116
+              ],
+              "p2": [
+                390,
+                116
+              ]
+            },
+            {
+              "kind": "line",
+              "element_id": "table-bottom",
+              "p1": [
+                160,
+                150
+              ],
+              "p2": [
+                390,
+                150
+              ]
+            },
+            {
+              "kind": "line",
+              "element_id": "table-left",
+              "p1": [
+                160,
+                52
+              ],
+              "p2": [
+                160,
+                150
+              ]
+            },
+            {
+              "kind": "line",
+              "element_id": "table-column",
+              "p1": [
+                270,
+                52
+              ],
+              "p2": [
+                270,
+                150
+              ]
+            },
+            {
+              "kind": "line",
+              "element_id": "table-right",
+              "p1": [
+                390,
+                52
+              ],
+              "p2": [
+                390,
+                150
+              ]
+            },
+            {
+              "kind": "text",
+              "element_id": "table-cell-a",
+              "text": "cell 1",
+              "x": 174,
+              "y": 72,
+              "fontsize": 9
+            },
+            {
+              "kind": "text",
+              "element_id": "table-cell-b",
+              "text": "cell 2",
+              "x": 284,
+              "y": 72,
+              "fontsize": 9
+            },
+            {
+              "kind": "rect",
+              "element_id": "overlap-box",
+              "rect": [
+                26,
+                170,
+                118,
+                220
+              ],
+              "color": {
+                "red": 0.1,
+                "green": 0.1,
+                "blue": 0.1
+              },
+              "fill": {
+                "red": 0.9,
+                "green": 0.9,
+                "blue": 0.9
+              },
+              "width": 0.8
+            },
+            {
+              "kind": "text",
+              "element_id": "overlap-text",
+              "text": "overlap",
+              "x": 42,
+              "y": 198,
+              "fontsize": 12
+            },
+            {
+              "kind": "circle",
+              "element_id": "diagram-node",
+              "center": [
+                185,
+                205
+              ],
+              "radius": 18,
+              "width": 1
+            },
+            {
+              "kind": "polyline",
+              "element_id": "diagram-connector",
+              "points": [
+                [
+                  203,
+                  205
+                ],
+                [
+                  230,
+                  205
+                ],
+                [
+                  245,
+                  190
+                ]
+              ],
+              "width": 1.2
+            },
+            {
+              "kind": "image",
+              "element_id": "tiny-image",
+              "path": "pixel.png",
+              "rect": [
+                350,
+                175,
+                370,
+                195
+              ],
+              "keep_proportion": false
+            },
+            {
+              "kind": "text",
+              "element_id": "skewed-label",
+              "text": "skew",
+              "x": 300,
+              "y": 220,
+              "fontsize": 10,
+              "morph": {
+                "fixpoint": [
+                  300,
+                  220
+                ],
+                "matrix": [
+                  1,
+                  0.18,
+                  0.08,
+                  1,
+                  0,
+                  0
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "width": 300,
+          "height": 220,
+          "rotation": 90,
+          "cropbox": [
+            0,
+            0,
+            280,
+            200
+          ],
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "rotated-page-text",
+              "text": "v = d / t",
+              "x": 25,
+              "y": 42,
+              "fontsize": 13
+            },
+            {
+              "kind": "textbox",
+              "element_id": "intentional-overflow",
+              "text": "This text is intentionally too long for the tiny box and should be recorded as an overflow scenario.",
+              "rect": [
+                20,
+                70,
+                82,
+                82
+              ],
+              "fontsize": 11
+            },
+            {
+              "kind": "text",
+              "element_id": "partially-off-page",
+              "text": "edge",
+              "x": 286,
+              "y": 215,
+              "fontsize": 12
+            },
+            {
+              "kind": "line",
+              "element_id": "edge-line",
+              "p1": [
+                280,
+                200
+              ],
+              "p2": [
+                320,
+                200
+              ],
+              "width": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

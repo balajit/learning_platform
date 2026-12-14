@@ -1,0 +1,43 @@
+{
+  "oracle_version": "1.0",
+  "suite_id": "notation-controlled-baseline-v1",
+  "cases": [
+    {
+      "case_id": "mixed_math_table_layout",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "A force is F = ma.",
+            "TABLE A",
+            "cell 1",
+            "cell 2",
+            "overlap"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character",
+            "drawing",
+            "drawing_component",
+            "image_occurrence"
+          ],
+          "minimum_drawing_components": 10
+        },
+        {
+          "page_number": 2,
+          "required_span_text": [
+            "v = d / t"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character",
+            "drawing"
+          ],
+          "expected_rotation_degrees": 90,
+          "expected_textbox_overflow_element": "intentional-overflow",
+          "expected_crop_box": true
+        }
+      ]
+    }
+  ]
+}

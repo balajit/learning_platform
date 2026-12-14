@@ -1,0 +1,170 @@
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import pymupdf
+import pytest
+from pydantic import ValidationError
+
+from scripts.generate_notation_test_pdfs import PdfSuite, generate_suite
+
+_FIXTURE_ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "notation_pdf_generator"
+_SUITE = _FIXTURE_ROOT / "controlled_suite.json"
+
+
+def test_generator_builds_controlled_mixed_content_pdf_and_manifest(tmp_path: Path) -> None:
+    manifest = generate_suite(_SUITE, tmp_path)
+
+    assert manifest.suite_id == "notation-controlled-baseline-v1"
+    assert len(manifest.cases) == 1
+    record = manifest.cases[0]
+    assert record.page_count == 2
+    assert len(record.pdf_sha256) == 64
+    assert record.byte_size > 0
+
+    pdf_path = tmp_path / record.pdf_path
+    with pymupdf.open(pdf_path) as document:
+        assert document.page_count == 2
+        assert document[0].rotation == 0
+        assert document[1].rotation == 90
+        assert document[1].cropbox.width == 280
+        assert document[1].cropbox.height == 200
+        page_one_text = document[0].get_text("text")
+        assert "A force is F = ma." in page_one_text
+        assert "TABLE A" in page_one_text
+        assert "cell 1" in page_one_text
+        assert len(document[0].get_images(full=True)) == 1
+
+    overflow = [
+        element
+        for page in record.pages
+        for element in page.elements
+        if element.element_id == "intentional-overflow"
+    ]
+    assert len(overflow) == 1
+    assert overflow[0].status == "textbox_overflow"
+    assert overflow[0].remaining_height is not None
+    assert overflow[0].remaining_height < 0
+
+    manifest_text = (tmp_path / "generation_manifest.json").read_text(encoding="utf-8")
+    assert "expected_results" not in manifest_text
+    assert "required_span_text" not in manifest_text
+
+
+def test_generator_is_byte_reproducible_for_same_input_and_runtime(tmp_path: Path) -> None:
+    first = generate_suite(_SUITE, tmp_path / "first")
+    second = generate_suite(_SUITE, tmp_path / "second")
+
+    assert first.cases[0].pdf_sha256 == second.cases[0].pdf_sha256
+    assert first.input_sha256 == second.input_sha256
+
+
+def test_generator_refuses_to_overwrite_without_explicit_flag(tmp_path: Path) -> None:
+    generate_suite(_SUITE, tmp_path)
+
+    with pytest.raises(FileExistsError, match="refusing to overwrite"):
+        generate_suite(_SUITE, tmp_path)
+
+    replacement = generate_suite(_SUITE, tmp_path, overwrite=True)
+    assert replacement.cases[0].pdf_sha256 == hashlib.sha256(
+        (tmp_path / "mixed_math_table_layout.pdf").read_bytes()
+    ).hexdigest()
+
+
+def test_suite_schema_rejects_unknown_fields_and_duplicate_ids() -> None:
+    base = json.loads(_SUITE.read_text(encoding="utf-8"))
+    with pytest.raises(ValidationError):
+        PdfSuite.model_validate({**base, "unexpected": True})
+
+    duplicate = json.loads(json.dumps(base))
+    duplicate["cases"].append(duplicate["cases"][0])
+    with pytest.raises(ValidationError, match="unique"):
+        PdfSuite.model_validate(duplicate)
+
+
+def test_generator_rejects_resource_paths_escaping_suite_directory(tmp_path: Path) -> None:
+    suite = {
+        "schema_version": "1.0",
+        "suite_id": "unsafe-resource-test",
+        "cases": [{
+            "case_id": "unsafe-image",
+            "pages": [{
+                "elements": [{
+                    "kind": "image",
+                    "element_id": "outside-image",
+                    "path": "../outside.png",
+                    "rect": [0, 0, 10, 10],
+                }],
+            }],
+        }],
+    }
+    suite_path = tmp_path / "suite.json"
+    suite_path.write_text(json.dumps(suite), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="remain inside suite directory"):
+        generate_suite(suite_path, tmp_path / "output")
+
+
+def test_generator_rejects_non_standard_json_numeric_constants(tmp_path: Path) -> None:
+    suite_path = tmp_path / "suite.json"
+    suite_path.write_text(
+        '{"schema_version":"1.0","suite_id":"bad","cases":[],"bad":NaN}',
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="non-standard JSON"):
+        generate_suite(suite_path, tmp_path / "output")
+
+
+def test_suite_json_schema_exposes_discriminated_element_kinds() -> None:
+    schema = PdfSuite.model_json_schema()
+    page_schema = schema["$defs"]["PageSpec"]
+    element_schema = page_schema["properties"]["elements"]["items"]
+
+    assert element_schema["discriminator"]["propertyName"] == "kind"
+    assert set(element_schema["discriminator"]["mapping"]) == {
+        "text", "textbox", "glyphs", "line", "rect", "circle", "polyline", "image",
+    }
+
+
+def test_morph_matrix_must_not_collapse_the_linear_transform() -> None:
+    base = json.loads(_SUITE.read_text(encoding="utf-8"))
+    base["cases"][0]["pages"][0]["elements"][-1]["morph"]["matrix"] = [
+        1, 2, 2, 4, 0, 0,
+    ]
+    with pytest.raises(ValidationError, match="non-zero linear determinant"):
+        PdfSuite.model_validate(base)
+
+
+def test_failed_suite_render_does_not_replace_existing_outputs(tmp_path: Path) -> None:
+    import shutil
+
+    output = tmp_path / "output"
+    original = generate_suite(_SUITE, output)
+    original_pdf = (output / original.cases[0].pdf_path).read_bytes()
+    original_manifest = (output / "generation_manifest.json").read_bytes()
+
+    suite = json.loads(_SUITE.read_text(encoding="utf-8"))
+    suite["cases"].append({
+        "case_id": "late-invalid-case",
+        "pages": [{
+            "elements": [{
+                "kind": "image",
+                "element_id": "outside-image",
+                "path": "../outside.png",
+                "rect": [0, 0, 10, 10],
+            }],
+        }],
+    })
+    suite_path = tmp_path / "suite.json"
+    suite_path.write_text(json.dumps(suite), encoding="utf-8")
+    shutil.copyfile(_FIXTURE_ROOT / "pixel.png", tmp_path / "pixel.png")
+
+    with pytest.raises(ValueError, match="remain inside suite directory"):
+        generate_suite(suite_path, output, overwrite=True)
+
+    assert (output / original.cases[0].pdf_path).read_bytes() == original_pdf
+    assert (output / "generation_manifest.json").read_bytes() == original_manifest
+    assert not (output / "late-invalid-case.pdf").exists()
