@@ -783,7 +783,9 @@ def test_page_layout_links_selected_table_to_existing_canonical_element() -> Non
     assert references[selected_candidate_id].canonical_element_id == str(canonical_table_id)
     assert references[selected_candidate_id].disposition == "active"
     assert references[selected_candidate_id].source_collection_identity == "facet:page:1:tables"
-    assert references[selected_candidate_id].source_group_id == f"attempt-{selected_candidate_id[:4]}"
+    assert references[selected_candidate_id].source_group_id == (
+        f"attempt-{selected_candidate_id[:4]}"
+    )
     assert references[selected_candidate_id].source_item_index == 0
     assert references[alternative_candidate_id].canonical_element_id is None
     assert references[alternative_candidate_id].disposition == "alternative_not_selected"
