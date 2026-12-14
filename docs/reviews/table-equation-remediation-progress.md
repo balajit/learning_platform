@@ -138,3 +138,36 @@ transcriptions were not regenerated or weakened.
 | G8 — End-to-end fidelity | Blocked | Source comparison exists; visual canonical rendering evidence remains unavailable |
 | G9 — Regression | Blocked | Full suite remains red and failure-level closure is incomplete |
 | G10 — Release readiness | Blocked | Readiness remains `NOT READY` |
+
+
+## 2026-12-14 — P0–P3 foundation implementation update
+
+Implementation branch: `feat/dev_canonical_model_impl_p4`  
+Code HEAD: `79f99626818cde86bcaa917b6a5d619246dbc7cc`
+
+This update is an implementation delta, not a phase certification.
+
+### Changes applied
+
+- **P1 / topology validation:** Native table topology validation now distinguishes extraction failure, observed-content absence, physically-empty/content contradiction, invalid confidence, and missing native source references. Missing/uncertain geometry remains an explicit compatibility disposition; it is only promoted to an unresolved finding for native-observed evidence.
+- **P2 / canonical table emission:** Table-cell math reconstruction metadata is retained with the canonical cell. The completeness pass now discovers and accounts for table-cell math results that do not already appear on ordinary layout lines.
+- **P3 / character provenance:** Segmentation retains the original native span index after filtering empty spans. Captured RawCharacter text, geometry, and stable source references are carried on the resulting Span and mapped to token pieces only when the character sequence aligns exactly with the span text. When it does not align, the tokenizer abstains and retains span-level provenance rather than assigning glyph references by broad bounding-box overlap.
+- **P3 / parser ownership:** Math tokens receive stable original-input indexes before recursive parsing. AST nodes distinguish directly owned token indexes from subtree token indexes, serialize stable node paths, and propagate source references and geometry from parser-owned tokens. Post-parse text matching is no longer used to assign token ownership. Duplicate direct owners are unresolved.
+- **P3 / conservation:** Completeness requires every token to have exactly one parser-node owner or an explicit exclusion. Table-cell reconstruction results participate in the same ledger.
+
+### Verification state
+
+GitHub Actions run [49193715573](https://github.com/balajit/learning_platform/actions/runs/49193715573) is the current non-slow, non-integration unit-suite gate for this HEAD. The workflow command is:
+
+`uv run --locked pytest --ignore=tests/integration -m "not integration and not slow and not server"`
+
+No PASS is claimed until that run completes. The older 27-failure count recorded against commit `7b5f5b1` is historical and is not a result for this HEAD.
+
+### Remaining gates before Stage 4
+
+- **P0:** Current unit-suite result must complete; separately run and classify slow and integration suites rather than treating the default CI subset as full qualification.
+- **P1:** Runner-level native-table lifecycle and competing-candidate reconciliation still need explicit end-to-end assertions. Borderless candidate promotion remains unqualified.
+- **P2:** Multi-row/multi-level header projection and arbitrary removed-row interruption of row/column spans remain unqualified. Do not silently infer these cases.
+- **P3:** The new ownership and capture contracts have focused unit coverage, but complete source-to-canonical reconciliation and miss-ledger verification across the full PDF pipeline still need a production-runner qualification test.
+
+**Stage 4 math remains blocked** until these remaining gates are either implemented and tested or explicitly accepted as out-of-scope with a documented fail-closed behavior.
