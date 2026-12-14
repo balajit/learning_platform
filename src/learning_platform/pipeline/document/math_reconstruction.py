@@ -424,17 +424,40 @@ def _json_value(value):
     return None
 
 
-def _token_ownership(tokens: tuple[MathToken, ...]) -> tuple[dict[str, object], ...]:
+def _token_owner_paths(node: MathNode | None) -> dict[int, tuple[str, ...]]:
+    """Return the stable, most-local AST node path owning each input token."""
+    owners: dict[int, list[str]] = {}
+    def visit(current: MathNode) -> None:
+        for index in current.owned_token_indexes:
+            owners.setdefault(index, []).append(current.node_path)
+        for child in current.kids:
+            visit(child)
+        for row in current.matrix_rows:
+            for child in row:
+                visit(child)
+        for pair in current.pairs:
+            for child in pair:
+                visit(child)
+        for child in (current.body, current.lower, current.upper):
+            if child is not None:
+                visit(child)
+    if node is not None:
+        visit(node)
+    return {index: tuple(paths) for index, paths in owners.items()}
+
+
+def _token_ownership(tokens: tuple[MathToken, ...], node: MathNode | None = None) -> tuple[dict[str, object], ...]:
+    owners = _token_owner_paths(node)
     return tuple(
         {
             "bound_to": token.bound_to,
             "claimed_by": _json_value(token.claimed_by),
             "group": token.group,
+            "owner_node_paths": list(owners.get(index, ())),
             "token_index": index,
         }
         for index, token in enumerate(tokens)
     )
-
 
 def _box(token: MathToken) -> tuple[float, float, float, float]:
     try:
@@ -444,30 +467,27 @@ def _box(token: MathToken) -> tuple[float, float, float, float]:
 
 
 def _annotate_tree(node: MathNode, tokens: tuple[MathToken, ...]) -> tuple[int, ...]:
-    """Attach source facts from parser-assigned token indexes only.
-
-    The parser owns token consumption. This pass propagates immutable source
-    references and geometry up the AST; it never guesses ownership by matching
-    rendered text back to the input stream.
-    """
-    def visit(current: MathNode) -> tuple[int, ...]:
-        children = list(current.kids)
-        children.extend(child for row in current.matrix_rows for child in row)
-        children.extend(child for pair in current.pairs for child in pair)
-        children.extend(
-            child for child in (current.body, current.lower, current.upper)
-            if child is not None
-        )
+    """Propagate parser-owned token facts and assign stable AST paths."""
+    def visit(current: MathNode, path: str) -> tuple[int, ...]:
+        current.node_path = path
         indexes = {
-            int(index)
-            for index in current.token_indexes
+            int(index) for index in current.owned_token_indexes
             if isinstance(index, int) and 0 <= index < len(tokens)
         }
-        for child in children:
-            indexes.update(visit(child))
+        children: list[tuple[MathNode, str]] = []
+        children.extend((child, f"{path}/children/{index}") for index, child in enumerate(current.kids))
+        for row_index, row in enumerate(current.matrix_rows):
+            children.extend((child, f"{path}/rows/{row_index}/cells/{column_index}") for column_index, child in enumerate(row))
+        for pair_index, pair in enumerate(current.pairs):
+            children.extend((child, f"{path}/pairs/{pair_index}/{side}") for side, child in enumerate(pair))
+        for name, child in (("body", current.body), ("lower", current.lower), ("upper", current.upper)):
+            if child is not None:
+                children.append((child, f"{path}/{name}"))
+        for child, child_path in children:
+            indexes.update(visit(child, child_path))
         ordered = tuple(sorted(indexes))
         current.token_indexes = ordered
-        references = []
+        references: list[str] = []
         boxes = []
         for index in ordered:
             token = tokens[index]
@@ -480,16 +500,10 @@ def _annotate_tree(node: MathNode, tokens: tuple[MathToken, ...]) -> tuple[int, 
                 boxes.append(box)
         current.source_references = _ordered_unique(references)
         if boxes:
-            current.bbox = (
-                min(box[0] for box in boxes),
-                min(box[1] for box in boxes),
-                max(box[2] for box in boxes),
-                max(box[3] for box in boxes),
-            )
-        current.inference = "observed" if ordered else "inferred"
+            current.bbox = (min(x[0] for x in boxes), min(x[1] for x in boxes), max(x[2] for x in boxes), max(x[3] for x in boxes))
+        current.inference = "observed" if current.owned_token_indexes else "inferred"
         return ordered
-
-    return visit(node)
+    return visit(node, "root")
 
 def _deduplicated_indexes(tokens: tuple[MathToken, ...]) -> tuple[int, ...]:
     seen: set[tuple[object, ...]] = set()
@@ -743,7 +757,11 @@ def reconstruct_equation(
     represented_indexes: tuple[int, ...] = ()
     if node is not None:
         represented_indexes = _annotate_tree(node, token_tuple)
-    represented = set(represented_indexes)
+    owner_paths = _token_owner_paths(node)
+    duplicate_owned_indexes = {index for index, paths in owner_paths.items() if len(paths) != 1}
+    if duplicate_owned_indexes:
+        diagnostics = (*diagnostics, "duplicate_parser_token_ownership")
+    represented = set(represented_indexes) - duplicate_owned_indexes
     excluded = set(duplicate_indexes)
     for index, token in enumerate(token_tuple):
         if not (token.text or "").strip():
@@ -764,6 +782,8 @@ def reconstruct_equation(
                 if index in represented
                 else "duplicate_or_whitespace"
                 if index in excluded
+                else "duplicate_parser_node_ownership"
+                if index in duplicate_owned_indexes
                 else "no_parser_node_owner"
             ),
         }
@@ -813,7 +833,7 @@ def reconstruct_equation(
         source_references=refs,
         transformation_ids=transforms,
         tokens=serialized_tokens,
-        token_ownership=_token_ownership(token_tuple),
+        token_ownership=_token_ownership(token_tuple, node),
         token_dispositions=token_dispositions,
         accounting=accounting,
         physics_profile=classify_physics_expression(token_tuple, node).to_dict(),

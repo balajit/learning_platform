@@ -222,6 +222,8 @@ class MathNode:
     text: str = ""
     kids: list = field(default_factory=list)
     token_indexes: tuple[int, ...] = ()
+    owned_token_indexes: tuple[int, ...] = ()
+    node_path: str = ""
     source_references: tuple[str, ...] = ()
     bbox: tuple | None = None
     inference: str = "observed"
@@ -235,7 +237,11 @@ class MathNode:
 
     def __post_init__(self) -> None:
         """Propagate parser-assigned token ownership through the AST."""
-        indexes = list(self.token_indexes)
+        direct_indexes = self.owned_token_indexes or self.token_indexes
+        self.owned_token_indexes = tuple(
+            sorted(set(int(index) for index in direct_indexes if int(index) >= 0))
+        )
+        indexes = list(self.owned_token_indexes)
         children = list(self.kids)
         children.extend(child for row in self.matrix_rows for child in row)
         children.extend(child for pair in self.pairs for child in pair)
@@ -256,6 +262,8 @@ class MathNode:
             "children": [child.to_dict() for child in self.kids],
             "inference": self.inference,
             "kind": self.kind,
+            "node_path": self.node_path,
+            "owned_token_indexes": list(self.owned_token_indexes),
             "source_references": list(self.source_references),
             "text": self.text,
             "token_indexes": list(self.token_indexes),
@@ -2433,7 +2441,7 @@ def _parse_bounded_operator_literal(toks: list[MathToken]) -> MathNode | None:
         body=body,
         lower=lower,
         upper=upper,
-        token_indexes=(_source_token_index(live[operator_index], operator_index),),
+        owned_token_indexes=(_source_token_index(live[operator_index], operator_index),),
     )
 
 
@@ -2461,7 +2469,7 @@ def _parse_multiline_rows(toks: list[MathToken]) -> MathNode | None:
         kind="multiline",
         pairs=tuple(pairs),
         alignment_operators=tuple(operators),
-        token_indexes=relation_indexes,
+        owned_token_indexes=relation_indexes,
     )
 
 
@@ -2509,7 +2517,7 @@ def _parse_matrix_literal(toks: list[MathToken]) -> MathNode | None:
     return MathNode(
         kind="matrix",
         matrix_rows=tuple(parsed_rows),
-        token_indexes=structural_indexes,
+        owned_token_indexes=structural_indexes,
     )
 
 
@@ -2580,7 +2588,7 @@ def _parse_system_literal(toks: list[MathToken]) -> MathNode | None:
             kind="system",
             pairs=tuple(pairs),
             alignment_operators=tuple(operators),
-            token_indexes=tuple(
+            owned_token_indexes=tuple(
                 _source_token_index(token, index)
                 for index, token in enumerate(live)
                 if (token.text or "").strip() in {"{", "}", "⎧", "⎩", ";", *REL_OPS}
@@ -2659,14 +2667,14 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
             n = MathNode(
                 kind="atom",
                 text=(t.text or "").strip(),
-                token_indexes=(_source_token_index(t, op),),
+                owned_token_indexes=(_source_token_index(t, op),),
             )
             return _wrap_cancelled(t, n)
         inner = [m for m in range(op + 1, cl) if m not in done]
         node = MathNode(
             kind="group",
             kids=[_parse_rel(inner)] if inner else [],
-            token_indexes=(
+            owned_token_indexes=(
                 _source_token_index(toks[op], op),
                 _source_token_index(toks[cl], cl),
             ),
@@ -2739,7 +2747,7 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                         MathNode(
                             kind="atom",
                             text=head,
-                            token_indexes=(_source_token_index(toks[k], k),),
+                            owned_token_indexes=(_source_token_index(toks[k], k),),
                         )
                     )
                 prev_x1 = _box(toks[k])[2]
@@ -2775,7 +2783,7 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                 node = MathNode(
                     kind="sqrt",
                     kids=kids,
-                    token_indexes=(_source_token_index(toks[k], k),),
+                    owned_token_indexes=(_source_token_index(toks[k], k),),
                 )
                 factors.append(_wrap_cancelled(toks[k], node))
                 j = m
@@ -2838,7 +2846,7 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                     MathNode(
                         kind="atom",
                         text=(toks[q].text or "").strip(),
-                        token_indexes=(_source_token_index(toks[q], q),),
+                        owned_token_indexes=(_source_token_index(toks[q], q),),
                     )
                     for q in run
                 ],
@@ -2853,7 +2861,7 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
             base = MathNode(
                 kind="atom",
                 text=(t.text or "").strip(),
-                token_indexes=(_source_token_index(t, k),),
+                owned_token_indexes=(_source_token_index(t, k),),
             )
             return _wrap_cancelled(t, base)
         if not (t.text or "").strip():
@@ -2861,7 +2869,7 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
         base = MathNode(
             kind="atom",
             text=(t.text or "").strip(),
-            token_indexes=(_source_token_index(t, k),),
+            owned_token_indexes=(_source_token_index(t, k),),
         )
         if base.text.endswith("\u20d7") and len(base.text) > 1:
             base = MathNode(
@@ -2870,10 +2878,10 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                     MathNode(
                         kind="atom",
                         text=base.text[:-1],
-                        token_indexes=(_source_token_index(t, k),),
+                        owned_token_indexes=(_source_token_index(t, k),),
                     )
                 ],
-                token_indexes=(_source_token_index(t, k),),
+                owned_token_indexes=(_source_token_index(t, k),),
             )
         if base.text.endswith("\u0304") and len(base.text) > 1:
             base = MathNode(
@@ -2882,10 +2890,10 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                     MathNode(
                         kind="atom",
                         text=base.text[:-1],
-                        token_indexes=(_source_token_index(t, k),),
+                        owned_token_indexes=(_source_token_index(t, k),),
                     )
                 ],
-                token_indexes=(_source_token_index(t, k),),
+                owned_token_indexes=(_source_token_index(t, k),),
             )
         base = _attach_scripts(base, k)
         if t.cancelled and base.kind != "cancel":
@@ -2944,7 +2952,7 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                     kind="term",
                     text=sign,
                     kids=[term],
-                    token_indexes=(operator_index,) if operator_index >= 0 else (),
+                    owned_token_indexes=(operator_index,) if operator_index >= 0 else (),
                 )
                 for sign, term, operator_index in terms
             ],
@@ -2958,7 +2966,7 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
             MathNode(
                 kind="atom",
                 text=text or "",
-                token_indexes=(_source_token_index(toks[oi], oi),),
+                owned_token_indexes=(_source_token_index(toks[oi], oi),),
             ),
         )
 
@@ -3000,7 +3008,7 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                         MathNode(
                             kind="atom",
                             text=op,
-                            token_indexes=(_source_token_index(toks[_oi], _oi),),
+                            owned_token_indexes=(_source_token_index(toks[_oi], _oi),),
                         )
                     )
                     out.append(n)
@@ -3046,7 +3054,7 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                     kind="rel",
                     text=op,
                     kids=[node, right],
-                    token_indexes=(_source_token_index(toks[oi], oi),),
+                    owned_token_indexes=(_source_token_index(toks[oi], oi),),
                 )
         seq = head + ([node] if node is not None else []) + tail
         if not seq:
@@ -3121,7 +3129,7 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                     node = MathNode(
                         kind="frac",
                         kids=[_parse_additive(_num), _parse_atom_simple(j)],
-                        token_indexes=tuple(
+                        owned_token_indexes=tuple(
                             _source_token_index(toks[q], q)
                             for q in range(min(i, j) + 1, max(i, j))
                             if (toks[q].text or "").strip() in {"/", "⁄", "÷"}
@@ -3162,7 +3170,7 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                     node = MathNode(
                         kind="frac",
                         kids=[_parse_atom_simple(i), _parse_atom_simple(j)],
-                        token_indexes=tuple(
+                        owned_token_indexes=tuple(
                             _source_token_index(toks[q], q)
                             for q in range(min(i, j) + 1, max(i, j))
                             if (toks[q].text or "").strip() in {"/", "⁄", "÷"}
@@ -3209,7 +3217,7 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                     node = MathNode(
                         kind="frac",
                         kids=[_parse_atom_simple(i), _parse_atom_simple(j)],
-                        token_indexes=tuple(
+                        owned_token_indexes=tuple(
                             _source_token_index(toks[q], q)
                             for q in range(min(i, j) + 1, max(i, j))
                             if (toks[q].text or "").strip() in {"/", "⁄", "÷"}
@@ -3290,7 +3298,7 @@ def parse_equation(toks: list[MathToken], bars=()) -> MathNode | None:
                 node = MathNode(
                     kind="frac",
                     kids=[_parse_additive(num), _parse_additive(den)],
-                    token_indexes=(_source_token_index(toks[k], k),),
+                    owned_token_indexes=(_source_token_index(toks[k], k),),
                 )
                 if node.kids[0] is None or node.kids[1] is None:
                     continue
