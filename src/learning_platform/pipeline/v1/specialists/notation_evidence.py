@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from learning_platform.models.v1.document import PageGeometry, SourceAddress, SpatialBounds
+from learning_platform.models.v1.document import PageGeometry, SpatialBounds
 from learning_platform.pipeline.v1.capture.archive import CaptureArchive
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     EvidenceLocation,
@@ -152,7 +152,9 @@ def _origin(value: object) -> tuple[float, float] | None:
         result = (float(value[0]), float(value[1]))
     except (TypeError, ValueError):
         return None
-    return result if all(math.isfinite(item) for item in result) else None
+    if not all(math.isfinite(item) for item in result):
+        return None
+    return (result[0], result[1])
 
 
 def _identity_location(entry: SourceObservationEntry) -> EvidenceLocation:
