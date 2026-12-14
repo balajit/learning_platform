@@ -60,6 +60,45 @@ class NotationOwnerReference(BaseModel):
     element_type: OwnerElementType
 
 
+OwnerAttributionStatus = Literal["attributed", "unattributed"]
+OwnerAttributionBasis = Literal[
+    "canonical_source_address",
+    "source_address_not_bound",
+    "no_source_address",
+]
+
+
+class NotationObservationOwnerAttribution(BaseModel):
+    """Auditable owner binding for one observation, derived only from canonical source links."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    observation_id: str = Field(min_length=64, max_length=64)
+    source_address_id: str | None = None
+    status: OwnerAttributionStatus
+    basis: OwnerAttributionBasis
+    owner_path: tuple[NotationOwnerReference, ...] = ()
+
+    @model_validator(mode="after")
+    def validate_attribution(self) -> NotationObservationOwnerAttribution:
+        if self.status == "attributed":
+            if (
+                self.source_address_id is None
+                or self.basis != "canonical_source_address"
+                or not self.owner_path
+            ):
+                raise ValueError("attributed observations require a canonical source-address owner path")
+        elif self.owner_path:
+            raise ValueError("unattributed observations cannot carry an owner path")
+        elif self.basis == "canonical_source_address":
+            raise ValueError("canonical source-address basis requires an attributed owner")
+        if self.basis == "no_source_address" and self.source_address_id is not None:
+            raise ValueError("no-source-address basis cannot carry a source address")
+        if self.basis == "source_address_not_bound" and self.source_address_id is None:
+            raise ValueError("unbound-source-address basis requires a source address")
+        return self
+
+
 class NotationScopeQualification(BaseModel):
     """Page and canonical-owner scope validated by the graph builder.
 
@@ -205,6 +244,7 @@ class NotationRelationshipGraph(BaseModel):
     scope_qualification: NotationScopeQualification
     producer: str = RELATIONSHIP_PRODUCER
     rule_version: str = RELATIONSHIP_RULE_VERSION
+    owner_attributions: tuple[NotationObservationOwnerAttribution, ...] = ()
     script_positions: tuple[ScriptPositionEvidence, ...] = ()
     candidates: tuple[NotationRelationshipCandidate, ...] = ()
     unowned_observation_ids: tuple[str, ...] = ()
@@ -212,6 +252,15 @@ class NotationRelationshipGraph(BaseModel):
 
     @model_validator(mode="after")
     def validate_graph(self) -> NotationRelationshipGraph:
+        attribution_ids = [item.observation_id for item in self.owner_attributions]
+        if len(attribution_ids) != len(set(attribution_ids)):
+            raise ValueError("relationship graph contains duplicate owner attributions")
+        unattributed_ids = tuple(sorted(
+            item.observation_id for item in self.owner_attributions
+            if item.status == "unattributed"
+        ))
+        if unattributed_ids != self.unowned_observation_ids:
+            raise ValueError("unowned observations differ from explicit owner-attribution outcomes")
         candidate_ids = [item.candidate_id for item in self.candidates]
         if len(candidate_ids) != len(set(candidate_ids)):
             raise ValueError("relationship graph contains duplicate candidate identities")
@@ -564,6 +613,7 @@ def build_notation_relationship_graph(
     line_metadata = _line_metadata(spatial_map)
     span_flags = _span_flags_by_source(spatial_map)
 
+    owner_attributions: list[NotationObservationOwnerAttribution] = []
     owned_observations: list[tuple[SpatialObservation, tuple[NotationOwnerReference, ...]]] = []
     unowned_ids: list[str] = []
     for observation in spatial_map.observations:
@@ -571,7 +621,23 @@ def build_notation_relationship_graph(
         owner_path = owner_paths.get(source_id) if source_id is not None else None
         if owner_path is None:
             unowned_ids.append(observation.observation_id)
+            owner_attributions.append(NotationObservationOwnerAttribution(
+                observation_id=observation.observation_id,
+                source_address_id=source_id,
+                status="unattributed",
+                basis=(
+                    "source_address_not_bound" if source_id is not None
+                    else "no_source_address"
+                ),
+            ))
         else:
+            owner_attributions.append(NotationObservationOwnerAttribution(
+                observation_id=observation.observation_id,
+                source_address_id=source_id,
+                status="attributed",
+                basis="canonical_source_address",
+                owner_path=owner_path,
+            ))
             owned_observations.append((observation, owner_path))
 
     characters_by_line: dict[LineKey, list[tuple[SpatialObservation, tuple[NotationOwnerReference, ...]]]] = defaultdict(list)
@@ -869,6 +935,10 @@ def build_notation_relationship_graph(
             source_id: [item.model_dump(mode="json") for item in path]
             for source_id, path in sorted(owner_paths.items())
         },
+        "owner_attributions": [
+            item.model_dump(mode="json")
+            for item in sorted(owner_attributions, key=lambda value: value.observation_id)
+        ],
         "producer": RELATIONSHIP_PRODUCER,
         "rule_version": RELATIONSHIP_RULE_VERSION,
     }
@@ -883,6 +953,9 @@ def build_notation_relationship_graph(
         page_number=spatial_map.page_number,
         layout_map_id=layout_map.page_layout_id,
         scope_qualification=scope_qualification,
+        owner_attributions=tuple(sorted(
+            owner_attributions, key=lambda item: item.observation_id
+        )),
         script_positions=tuple(sorted(
             script_positions, key=lambda item: item.observation_id
         )),
