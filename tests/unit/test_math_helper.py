@@ -1070,3 +1070,56 @@ def test_parser_native_ownership_marks_unconsumed_tokens_unresolved():
 
     assert node.token_indexes == (0,)
     assert node.source_references == ("span/x",)
+
+def test_parser_native_ownership_covers_fraction_and_script_operators():
+    fraction = reconstruct_equation(
+        [
+            MathToken(text="a", bbox=(0, 0, 5, 8), source_references=("span/a",)),
+            MathToken(text="/", bbox=(6, 0, 10, 8), source_references=("span/slash",)),
+            MathToken(text="b", bbox=(11, 0, 16, 8), source_references=("span/b",)),
+        ]
+    )
+    assert fraction.node is not None and fraction.node.kind == "frac"
+    assert fraction.node.token_indexes == (0, 1, 2)
+    assert fraction.node.kids[0].token_indexes == (0,)
+    assert fraction.node.kids[1].token_indexes == (2,)
+    assert fraction.accounting["unresolved"] == []
+
+    scripted = reconstruct_equation(
+        [
+            MathToken(text="v", bbox=(0, 0, 6, 8), source_references=("span/v",)),
+            MathToken(
+                text="0",
+                bbox=(6, 5, 10, 11),
+                role="sub",
+                source_references=("span/zero",),
+            ),
+        ]
+    )
+    assert scripted.node is not None
+    assert scripted.node.token_indexes == (0, 1)
+    assert scripted.accounting["unresolved"] == []
+
+
+def test_unowned_parser_output_is_not_repaired_by_post_parse_text_matching():
+    from unittest.mock import patch
+
+    token = MathToken(
+        text="x",
+        bbox=(0, 0, 5, 8),
+        source_references=("span/x",),
+    )
+    unowned = MathNode(kind="atom", text="x")
+
+    with patch(
+        "learning_platform.pipeline.document.math_reconstruction.parse_equation",
+        return_value=unowned,
+    ):
+        result = reconstruct_equation([token])
+
+    assert result.node is not None
+    assert result.node.token_indexes == ()
+    assert result.node.source_references == ()
+    assert result.accounting["represented"] == []
+    assert result.accounting["unresolved"] == [0]
+    assert result.status == MathReconstructionStatus.PARTIALLY_RECONSTRUCTED.value
