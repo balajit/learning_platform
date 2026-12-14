@@ -820,9 +820,20 @@ def test_script_resolver_uses_same_owner_provider_sequence_across_spans(
         spatial_map, document, layout_map=layout_map
     )
     candidate_set = build_notation_candidate_set(spatial_map, graph)
+    grammar_candidates = [
+        item for item in candidate_set.candidates
+        if (
+            "sd05.expression.script_attachment.v1" in item.grammar_production_ids
+            or "sd05.expression.juxtaposition.v1" in item.grammar_production_ids
+        )
+    ]
+    assert grammar_candidates
     assert any(
-        "sd05.expression.script_attachment.v1" in item.grammar_production_ids
-        for item in candidate_set.candidates
+        {"y", "23"}.issubset({
+            token.text for token in candidate_set.tokens
+            if token.token_id in item.grammar_evidence_token_ids
+        })
+        for item in grammar_candidates
     )
 
     result = resolve_notation_candidates(spatial_map, graph, candidate_set)
@@ -844,6 +855,11 @@ def test_script_resolver_uses_same_owner_provider_sequence_across_spans(
         if token.token_id == script.base_token_id
     )
     assert base.text == "y"
+    assert script.notation_candidate_id is not None
+    assert (
+        "sd05.expression.script_attachment.v1" in script.grammar_production_ids
+        or "sd05.expression.juxtaposition.v1" in script.grammar_production_ids
+    )
     decision = next(
         item for item in result.decisions
         if item.disposition == "accepted"
@@ -851,6 +867,8 @@ def test_script_resolver_uses_same_owner_provider_sequence_across_spans(
         and item.source_token_ids == (script.base_token_id, script.script_token_id)
     )
     assert len(decision.candidate_edge_ids) == 1
+    assert decision.notation_candidate_ids == (script.notation_candidate_id,)
+    assert decision.grammar_production_ids == script.grammar_production_ids
     edge = next(
         item for item in graph.candidates
         if item.candidate_id == decision.candidate_edge_ids[0]
