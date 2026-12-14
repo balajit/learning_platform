@@ -306,7 +306,11 @@ def _capture_document_child(
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(failure_partial, failure_path)
-        return
+        # The document extraction stack may leave non-daemon native/OCR threads
+        # alive after the result envelope is durable. This process is disposable;
+        # exit immediately so interpreter teardown cannot turn a published result
+        # into a false capture failure in the parent.
+        os._exit(0)
 
     destination = Path(result_path)
     partial = destination.with_suffix(".partial")
@@ -333,6 +337,10 @@ def _capture_document_child(
         stream.flush()
         os.fsync(stream.fileno())
     os.replace(completion_tmp, complete)
+    # Both the result and completion marker have been flushed and atomically
+    # published. Do not wait for optional native/OCR background threads to shut
+    # down during interpreter finalization in this disposable worker.
+    os._exit(0)
 
 
 def capture_document_isolated(
