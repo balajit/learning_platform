@@ -1,0 +1,146 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pymupdf
+import pytest
+
+from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
+from learning_platform.pipeline.v1.capture.archive import load_capture_archive
+from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
+from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
+from learning_platform.pipeline.v1.inventory.source_observation_index import (
+    build_source_observation_index,
+)
+from learning_platform.pipeline.v1.specialists.notation_evidence import (
+    build_page_spatial_map,
+)
+
+
+def _limits() -> ProcessingLimits:
+    return ProcessingLimits(
+        max_source_bytes=5_000_000,
+        max_pages=5,
+        max_text_bytes=100_000,
+        max_drawings_per_page=500,
+        max_image_bytes=2_000_000,
+        max_image_width=4000,
+        max_image_height=4000,
+        max_image_pixels=8_000_000,
+        max_page_seconds=60.0,
+        max_worker_rss_bytes=512_000_000,
+        max_document_seconds=120.0,
+        max_document_worker_rss_bytes=1_000_000_000,
+        max_total_rss_bytes=4_000_000_000,
+        max_workers=1,
+        max_queue_depth=1,
+        max_temp_storage_bytes=10_000_000,
+        max_retries=0,
+        page_chunk_size=1,
+    )
+
+
+def _source_pdf(path: Path) -> None:
+    document = pymupdf.open()
+    page = document.new_page(width=300, height=180)
+    page.insert_text((30, 50), "v = 12 m/s", fontsize=12)
+    page.draw_line((30, 70), (150, 70), color=(0, 0, 0), width=1)
+    document.save(path)
+    document.close()
+
+
+def test_page_spatial_map_is_a_deterministic_view_of_existing_p1_p2_evidence(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "notation-evidence.pdf"
+    _source_pdf(source)
+    limits = _limits()
+    admitted = admit_source(
+        source, staging_directory=tmp_path / "admitted", limits=limits
+    )
+    capture_run = capture_pdf_to_archive(
+        admitted,
+        profile=create_pymupdf_capture_profile(limits),
+        archive_directory=tmp_path / "archive",
+    )
+    archive = load_capture_archive(capture_run.archive_path)
+    source_index = build_source_observation_index(archive)
+
+    result = build_page_spatial_map(archive, source_index, 1)
+    repeated = build_page_spatial_map(archive, source_index, 1)
+
+    assert result == repeated
+    assert result.archive_id == archive.archive_id
+    assert result.source_index_sha256 == source_index.index_sha256
+    assert result.page_status == "captured"
+    assert result.page_geometry is not None
+
+    kinds = {item.kind for item in result.observations}
+    assert {"text_block", "text_span", "text_character", "drawing"} <= kinds
+    assert "drawing_component" in kinds
+    assert "text_trace_character" in kinds
+    assert "bboxlog_event" in kinds
+
+    indexed_keys = {item.identity_key for item in source_index.entries}
+    assert all(
+        item.locator.p2_identity_key in indexed_keys
+        for item in result.observations
+    )
+
+    rawdict_characters = [
+        item for item in result.observations if item.kind == "text_character"
+    ]
+    assert rawdict_characters
+    assert all(item.source_address_id is not None for item in rawdict_characters)
+    assert all(
+        item.locator.p2_identity_key == ("source", item.source_address_id)
+        and item.locator.nested_path[0] == "chars"
+        for item in rawdict_characters
+    )
+
+    text_trace_characters = [
+        item for item in result.observations if item.kind == "text_trace_character"
+    ]
+    assert text_trace_characters
+    assert all(item.locator.p2_identity_key[0] == "facet" for item in text_trace_characters)
+
+    assert type(result).model_validate_json(result.model_dump_json()) == result
+
+
+def test_page_spatial_map_rejects_an_index_from_another_archive(tmp_path: Path) -> None:
+    source = tmp_path / "notation-evidence.pdf"
+    _source_pdf(source)
+    limits = _limits()
+    admitted = admit_source(
+        source, staging_directory=tmp_path / "admitted", limits=limits
+    )
+    capture_run = capture_pdf_to_archive(
+        admitted,
+        profile=create_pymupdf_capture_profile(limits),
+        archive_directory=tmp_path / "archive",
+    )
+    archive = load_capture_archive(capture_run.archive_path)
+    source_index = build_source_observation_index(archive)
+    foreign_index = source_index.model_copy(update={"archive_id": "f" * 64})
+
+    with pytest.raises(ValueError, match="another capture archive"):
+        build_page_spatial_map(archive, foreign_index, 1)
+
+
+def test_page_spatial_map_rejects_a_non_physical_page_number(tmp_path: Path) -> None:
+    source = tmp_path / "notation-evidence.pdf"
+    _source_pdf(source)
+    limits = _limits()
+    admitted = admit_source(
+        source, staging_directory=tmp_path / "admitted", limits=limits
+    )
+    capture_run = capture_pdf_to_archive(
+        admitted,
+        profile=create_pymupdf_capture_profile(limits),
+        archive_directory=tmp_path / "archive",
+    )
+    archive = load_capture_archive(capture_run.archive_path)
+    source_index = build_source_observation_index(archive)
+
+    with pytest.raises(ValueError, match="physical page range"):
+        build_page_spatial_map(archive, source_index, 2)
