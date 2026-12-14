@@ -35,6 +35,7 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
 from learning_platform.pipeline.v1.specialists.notation_relationships import (
     NotationOwnerReference,
     NotationScopeQualification,
+    NotationPageRegionReference,
     NotationRelationshipCandidate,
     NotationRelationshipGraph,
     ScriptPositionEvidence,
@@ -165,6 +166,7 @@ __all__ += [
 __all__ += [
     "NotationOwnerReference",
     "NotationScopeQualification",
+    "NotationPageRegionReference",
     "NotationRelationshipCandidate",
     "NotationRelationshipGraph",
     "ScriptPositionEvidence",
