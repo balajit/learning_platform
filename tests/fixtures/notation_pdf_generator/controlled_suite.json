@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "suite_id": "notation-controlled-baseline-v1",
+  "suite_id": "notation-adversarial-baseline-v1",
   "cases": [
     {
       "case_id": "mixed_math_table_layout",
@@ -330,6 +330,603 @@
                 200
               ],
               "width": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "fraction_positive",
+      "description": "Single horizontal bar with independently positioned numerator and denominator.",
+      "pages": [
+        {
+          "width": 240,
+          "height": 160,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "numerator",
+              "text": "3",
+              "x": 110,
+              "y": 48,
+              "fontsize": 12,
+              "font": "helv"
+            },
+            {
+              "kind": "line",
+              "element_id": "fraction-bar",
+              "p1": [
+                104,
+                65
+              ],
+              "p2": [
+                122,
+                65
+              ],
+              "width": 0.8
+            },
+            {
+              "kind": "text",
+              "element_id": "denominator",
+              "text": "4",
+              "x": 110,
+              "y": 92,
+              "fontsize": 12,
+              "font": "helv"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "fraction_competing_bars",
+      "description": "Two competing horizontal bars divide the same numerator and denominator.",
+      "pages": [
+        {
+          "width": 240,
+          "height": 160,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "numerator-left",
+              "text": "3",
+              "x": 102,
+              "y": 48,
+              "fontsize": 12,
+              "font": "helv"
+            },
+            {
+              "kind": "text",
+              "element_id": "numerator-right",
+              "text": "5",
+              "x": 120,
+              "y": 48,
+              "fontsize": 12,
+              "font": "helv"
+            },
+            {
+              "kind": "line",
+              "element_id": "bar-upper",
+              "p1": [
+                101,
+                62
+              ],
+              "p2": [
+                131,
+                62
+              ],
+              "width": 0.8
+            },
+            {
+              "kind": "line",
+              "element_id": "bar-lower",
+              "p1": [
+                101,
+                68
+              ],
+              "p2": [
+                131,
+                68
+              ],
+              "width": 0.8
+            },
+            {
+              "kind": "text",
+              "element_id": "denominator",
+              "text": "4",
+              "x": 112,
+              "y": 92,
+              "fontsize": 12,
+              "font": "helv"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "underline_negative_control",
+      "description": "A horizontal underline beneath ordinary prose is not a fraction bar.",
+      "pages": [
+        {
+          "width": 260,
+          "height": 140,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "underlined-prose",
+              "text": "important",
+              "x": 30,
+              "y": 55,
+              "fontsize": 12,
+              "font": "helv"
+            },
+            {
+              "kind": "line",
+              "element_id": "underline",
+              "p1": [
+                29,
+                59
+              ],
+              "p2": [
+                92,
+                59
+              ],
+              "width": 0.8
+            },
+            {
+              "kind": "text",
+              "element_id": "following-prose",
+              "text": "ordinary prose continues",
+              "x": 30,
+              "y": 88,
+              "fontsize": 12,
+              "font": "helv"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "script_positive",
+      "description": "A raised glyph adjacent to a base is a positive script-attachment case.",
+      "pages": [
+        {
+          "width": 220,
+          "height": 120,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "script-base",
+              "text": "x",
+              "x": 30,
+              "y": 76,
+              "fontsize": 18,
+              "font": "tiro"
+            },
+            {
+              "kind": "glyphs",
+              "element_id": "script-raised",
+              "font": "tiro",
+              "fontsize": 10,
+              "glyphs": [
+                {
+                  "text": "2",
+                  "x": 44,
+                  "y": 65
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "footnote_ambiguous",
+      "description": "A raised numeral after prose is an adversarial footnote-marker case.",
+      "pages": [
+        {
+          "width": 260,
+          "height": 120,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "footnote-prose",
+              "text": "The value of x is 2",
+              "x": 30,
+              "y": 60,
+              "fontsize": 12,
+              "font": "tiro"
+            },
+            {
+              "kind": "glyphs",
+              "element_id": "footnote-marker",
+              "font": "tiro",
+              "fontsize": 7,
+              "glyphs": [
+                {
+                  "text": "1",
+                  "x": 139,
+                  "y": 48
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "inline_paragraph_equation",
+      "description": "Prose, one inline expression and trailing prose occupy one paragraph owner.",
+      "pages": [
+        {
+          "width": 420,
+          "height": 110,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "paragraph-before",
+              "text": "The force is ",
+              "x": 30,
+              "y": 60,
+              "fontsize": 12,
+              "font": "helv"
+            },
+            {
+              "kind": "text",
+              "element_id": "inline-equation",
+              "text": "F = ma",
+              "x": 108,
+              "y": 60,
+              "fontsize": 12,
+              "font": "helv"
+            },
+            {
+              "kind": "text",
+              "element_id": "paragraph-after",
+              "text": ", where m is mass.",
+              "x": 160,
+              "y": 60,
+              "fontsize": 12,
+              "font": "helv"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "list_item_worked_step",
+      "description": "A worked list item contains explanatory text followed by a formula.",
+      "pages": [
+        {
+          "width": 300,
+          "height": 120,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "list-marker",
+              "text": "1.",
+              "x": 30,
+              "y": 58,
+              "fontsize": 12,
+              "font": "helv"
+            },
+            {
+              "kind": "text",
+              "element_id": "list-prompt",
+              "text": "Calculate the speed:",
+              "x": 52,
+              "y": 58,
+              "fontsize": 12,
+              "font": "helv"
+            },
+            {
+              "kind": "text",
+              "element_id": "list-equation",
+              "text": "v = d / t",
+              "x": 52,
+              "y": 86,
+              "fontsize": 12,
+              "font": "helv"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "table_cell_equation",
+      "description": "An equation is content inside a table cell and must retain cell ownership.",
+      "pages": [
+        {
+          "width": 270,
+          "height": 145,
+          "elements": [
+            {
+              "kind": "line",
+              "element_id": "table-top",
+              "p1": [
+                25,
+                35
+              ],
+              "p2": [
+                235,
+                35
+              ],
+              "width": 1
+            },
+            {
+              "kind": "line",
+              "element_id": "table-header-bottom",
+              "p1": [
+                25,
+                70
+              ],
+              "p2": [
+                235,
+                70
+              ],
+              "width": 1
+            },
+            {
+              "kind": "line",
+              "element_id": "table-bottom",
+              "p1": [
+                25,
+                112
+              ],
+              "p2": [
+                235,
+                112
+              ],
+              "width": 1
+            },
+            {
+              "kind": "line",
+              "element_id": "table-left",
+              "p1": [
+                25,
+                35
+              ],
+              "p2": [
+                25,
+                112
+              ],
+              "width": 1
+            },
+            {
+              "kind": "line",
+              "element_id": "table-column",
+              "p1": [
+                130,
+                35
+              ],
+              "p2": [
+                130,
+                112
+              ],
+              "width": 1
+            },
+            {
+              "kind": "line",
+              "element_id": "table-right",
+              "p1": [
+                235,
+                35
+              ],
+              "p2": [
+                235,
+                112
+              ],
+              "width": 1
+            },
+            {
+              "kind": "text",
+              "element_id": "table-heading",
+              "text": "Quantity",
+              "x": 42,
+              "y": 58,
+              "fontsize": 10,
+              "font": "helv"
+            },
+            {
+              "kind": "text",
+              "element_id": "table-cell-equation",
+              "text": "v = d / t",
+              "x": 42,
+              "y": 96,
+              "fontsize": 12,
+              "font": "helv"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "operator_precedence",
+      "description": "Multiplication has precedence over addition; the expression is a controlled arithmetic oracle.",
+      "pages": [
+        {
+          "width": 280,
+          "height": 120,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "precedence-expression",
+              "text": "2 + 3 × 4 = 14",
+              "x": 30,
+              "y": 70,
+              "fontsize": 14,
+              "font": "tiro"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "radical_positive",
+      "description": "A radical glyph precedes its radicand.",
+      "pages": [
+        {
+          "width": 220,
+          "height": 120,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "radical-glyph",
+              "text": "√",
+              "x": 30,
+              "y": 70,
+              "fontsize": 16,
+              "font": "tiro"
+            },
+            {
+              "kind": "text",
+              "element_id": "radicand",
+              "text": "x + 1",
+              "x": 44,
+              "y": 70,
+              "fontsize": 16,
+              "font": "tiro"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "quantity_unit",
+      "description": "A measured quantity and its unit remain one source-backed notation expression.",
+      "pages": [
+        {
+          "width": 260,
+          "height": 120,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "quantity-unit",
+              "text": "v = 12 m/s",
+              "x": 30,
+              "y": 70,
+              "fontsize": 14,
+              "font": "tiro"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "chemistry_formula",
+      "description": "A compact chemical reaction uses ordinary captured text and an explicit reaction arrow.",
+      "pages": [
+        {
+          "width": 320,
+          "height": 120,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "chemical-reaction",
+              "text": "2H2 + O2 -> 2H2O",
+              "x": 30,
+              "y": 70,
+              "fontsize": 14,
+              "font": "tiro"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "matrix_ambiguous",
+      "description": "A bracketed two-row arrangement is contrasted with an ordinary table.",
+      "pages": [
+        {
+          "width": 220,
+          "height": 125,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "matrix-left-bracket",
+              "text": "[",
+              "x": 30,
+              "y": 58,
+              "fontsize": 20,
+              "font": "tiro"
+            },
+            {
+              "kind": "text",
+              "element_id": "matrix-row-one",
+              "text": "1   0",
+              "x": 48,
+              "y": 58,
+              "fontsize": 14,
+              "font": "tiro"
+            },
+            {
+              "kind": "text",
+              "element_id": "matrix-row-two",
+              "text": "0   1",
+              "x": 48,
+              "y": 86,
+              "fontsize": 14,
+              "font": "tiro"
+            },
+            {
+              "kind": "text",
+              "element_id": "matrix-right-bracket",
+              "text": "]",
+              "x": 100,
+              "y": 86,
+              "fontsize": 20,
+              "font": "tiro"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "centered_text_control",
+      "description": "Centered ordinary prose is a negative control for display-equation detection.",
+      "pages": [
+        {
+          "width": 260,
+          "height": 120,
+          "elements": [
+            {
+              "kind": "textbox",
+              "element_id": "centered-prose",
+              "text": "Important note",
+              "rect": [
+                55,
+                40,
+                205,
+                80
+              ],
+              "fontsize": 14,
+              "align": "center"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "display_equation",
+      "description": "A centered equation is paired with centered ordinary prose.",
+      "pages": [
+        {
+          "width": 260,
+          "height": 120,
+          "elements": [
+            {
+              "kind": "textbox",
+              "element_id": "centered-equation",
+              "text": "F = ma",
+              "rect": [
+                55,
+                40,
+                205,
+                80
+              ],
+              "fontsize": 16,
+              "align": "center",
+              "font": "tiro"
             }
           ]
         }

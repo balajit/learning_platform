@@ -18,8 +18,8 @@ def test_generator_builds_controlled_mixed_content_pdf_and_manifest(tmp_path: Pa
     manifest = generate_suite(_SUITE, tmp_path)
 
     assert manifest.suite_id == "notation-controlled-baseline-v1"
-    assert len(manifest.cases) == 1
-    record = manifest.cases[0]
+    assert len(manifest.cases) == len(PdfSuite.model_validate_json(_SUITE.read_text(encoding="utf-8")).cases)
+    record = next(item for item in manifest.cases if item.case_id == "mixed_math_table_layout")
     assert record.page_count == 2
     assert len(record.pdf_sha256) == 64
     assert record.byte_size > 0
@@ -168,3 +168,17 @@ def test_failed_suite_render_does_not_replace_existing_outputs(tmp_path: Path) -
     assert (output / original.cases[0].pdf_path).read_bytes() == original_pdf
     assert (output / "generation_manifest.json").read_bytes() == original_manifest
     assert not (output / "late-invalid-case.pdf").exists()
+
+
+def test_generator_suite_contains_paired_adversarial_notation_cases() -> None:
+    suite = PdfSuite.model_validate_json(_SUITE.read_text(encoding="utf-8"))
+    case_ids = {item.case_id for item in suite.cases}
+    required = {
+        "fraction_positive", "fraction_competing_bars", "underline_negative_control",
+        "script_positive", "footnote_ambiguous", "inline_paragraph_equation",
+        "list_item_worked_step", "table_cell_equation", "operator_precedence",
+        "radical_positive", "quantity_unit", "chemistry_formula", "matrix_ambiguous",
+        "centered_text_control", "display_equation",
+    }
+    assert required <= case_ids
+    assert len(case_ids) == len(suite.cases)

@@ -1,1 +1,45 @@
 name: CI
+
+on:
+  push:
+    branches:
+      - feat/dev_canonical_model_impl_p4
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  notation-m0:
+    name: Stage 4_M M.0 generator and evidence qualification
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - name: Install locked project and development dependencies
+        run: uv sync --locked --group dev
+      - name: Run generator unit tests
+        run: uv run pytest tests/unit/test_notation_pdf_generator.py -q
+      - name: Exercise the JSON generation CLI and schema output
+        run: |
+          uv run python scripts/generate_notation_test_pdfs.py \
+            --input tests/fixtures/notation_pdf_generator/controlled_suite.json \
+            --output-dir "$RUNNER_TEMP/notation-pdfs" \
+            --schema-output "$RUNNER_TEMP/notation-pdf-suite.schema.json"
+          test -s "$RUNNER_TEMP/notation-pdf-suite.schema.json"
+          test -s "$RUNNER_TEMP/notation-pdfs/generation_manifest.json"
+      - name: Run P1/P2 generated-corpus integration
+        run: uv run pytest tests/integration/test_notation_pdf_generator_e2e.py -m "integration and not slow" -q
+      - name: Run slow real-PDF capture smoke
+        run: uv run pytest tests/integration/test_notation_pdf_generator_e2e.py -m slow -q
+      - name: Run notation evidence and relationship unit tests
+        run: |
+          uv run pytest \
+            tests/unit/pipeline/v1/specialists/test_notation_evidence.py \
+            tests/unit/pipeline/v1/specialists/test_notation_relationships.py \
+            -q

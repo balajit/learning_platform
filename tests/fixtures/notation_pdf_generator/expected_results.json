@@ -1,9 +1,15 @@
 {
   "oracle_version": "1.0",
-  "suite_id": "notation-controlled-baseline-v1",
+  "suite_id": "notation-adversarial-baseline-v1",
   "cases": [
     {
       "case_id": "mixed_math_table_layout",
+      "notation_family": "mixed-layout",
+      "owner_context": "mixed",
+      "expected_outcome": "capture_smoke_only",
+      "oracle_scope": "capture-and-observation-only",
+      "pair_id": null,
+      "adversarial_role": "baseline",
       "pages": [
         {
           "page_number": 1,
@@ -21,7 +27,24 @@
             "drawing_component",
             "image_occurrence"
           ],
-          "minimum_drawing_components": 10
+          "minimum_drawing_components": 10,
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "A force is F = ma.",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "text_span",
+              "text": "TABLE A",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "drawing_component",
+              "provider_component_kind": "l",
+              "minimum_matches": 1
+            }
+          ]
         },
         {
           "page_number": 2,
@@ -35,7 +58,532 @@
           ],
           "expected_rotation_degrees": 90,
           "expected_textbox_overflow_element": "intentional-overflow",
-          "expected_crop_box": true
+          "expected_crop_box": true,
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "v = d / t",
+              "minimum_matches": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "fraction_positive",
+      "notation_family": "fraction",
+      "owner_context": "standalone",
+      "expected_outcome": "recognized",
+      "expected_expression": "3/4",
+      "pair_id": "fraction-bar-controls",
+      "adversarial_role": "positive",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "3",
+            "4"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character",
+            "drawing",
+            "drawing_component"
+          ],
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "3",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "text_span",
+              "text": "4",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "drawing_component",
+              "provider_component_kind": "l",
+              "minimum_matches": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "fraction_competing_bars",
+      "notation_family": "fraction",
+      "owner_context": "standalone",
+      "expected_outcome": "ambiguous",
+      "expected_expression": null,
+      "pair_id": "fraction-bar-controls",
+      "adversarial_role": "ambiguous",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "3",
+            "5",
+            "4"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character",
+            "drawing_component"
+          ],
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "3",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "text_span",
+              "text": "5",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "text_span",
+              "text": "4",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "drawing_component",
+              "provider_component_kind": "l",
+              "minimum_matches": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "underline_negative_control",
+      "notation_family": "fraction",
+      "owner_context": "paragraph",
+      "expected_outcome": "non_notation",
+      "expected_expression": null,
+      "pair_id": "fraction-bar-controls",
+      "adversarial_role": "negative",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "important",
+            "ordinary prose continues"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character",
+            "drawing_component"
+          ],
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "important",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "drawing_component",
+              "provider_component_kind": "l",
+              "minimum_matches": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "script_positive",
+      "notation_family": "script-attachment",
+      "owner_context": "standalone",
+      "expected_outcome": "recognized",
+      "expected_expression": "x^2",
+      "pair_id": "script-footnote-controls",
+      "adversarial_role": "positive",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "x",
+            "2"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character"
+          ],
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "x",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "text_span",
+              "text": "2",
+              "minimum_matches": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "footnote_ambiguous",
+      "notation_family": "script-attachment",
+      "owner_context": "paragraph",
+      "expected_outcome": "ambiguous",
+      "expected_expression": null,
+      "pair_id": "script-footnote-controls",
+      "adversarial_role": "ambiguous",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "The value of x is 2",
+            "1"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character"
+          ],
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "The value of x is 2",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "text_span",
+              "text": "1",
+              "minimum_matches": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "inline_paragraph_equation",
+      "notation_family": "arithmetic-relation",
+      "owner_context": "paragraph",
+      "expected_outcome": "recognized",
+      "expected_expression": "F=ma",
+      "pair_id": "owner-context-inline",
+      "adversarial_role": "positive",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "The force is",
+            "F = ma",
+            "where m is mass."
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character"
+          ],
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "The force is",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "text_span",
+              "text": "F = ma",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "text_span",
+              "text": "where m is mass.",
+              "minimum_matches": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "list_item_worked_step",
+      "notation_family": "arithmetic-relation",
+      "owner_context": "list_item",
+      "expected_outcome": "recognized",
+      "expected_expression": "v=d/t",
+      "pair_id": "owner-context-inline",
+      "adversarial_role": "positive",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "1.",
+            "Calculate the speed:",
+            "v = d / t"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character"
+          ],
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "1.",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "text_span",
+              "text": "Calculate the speed:",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "text_span",
+              "text": "v = d / t",
+              "minimum_matches": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "table_cell_equation",
+      "notation_family": "quantity-relation",
+      "owner_context": "table_cell",
+      "expected_outcome": "recognized",
+      "expected_expression": "v=d/t",
+      "pair_id": "owner-context-inline",
+      "adversarial_role": "positive",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "Quantity",
+            "v = d / t"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character",
+            "drawing_component"
+          ],
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "Quantity",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "text_span",
+              "text": "v = d / t",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "drawing_component",
+              "provider_component_kind": "l",
+              "minimum_matches": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "operator_precedence",
+      "notation_family": "arithmetic-precedence",
+      "owner_context": "standalone",
+      "expected_outcome": "recognized",
+      "expected_expression": "2+(3×4)=14",
+      "pair_id": "precedence-controls",
+      "adversarial_role": "positive",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "2 + 3 × 4 = 14"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character"
+          ],
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "2 + 3 × 4 = 14",
+              "minimum_matches": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "radical_positive",
+      "notation_family": "radical",
+      "owner_context": "standalone",
+      "expected_outcome": "recognized",
+      "expected_expression": "sqrt(x+1)",
+      "pair_id": "radical-controls",
+      "adversarial_role": "positive",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "√",
+            "x + 1"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character"
+          ],
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "√",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "text_span",
+              "text": "x + 1",
+              "minimum_matches": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "quantity_unit",
+      "notation_family": "quantity-unit",
+      "owner_context": "standalone",
+      "expected_outcome": "recognized",
+      "expected_expression": "v=12 m/s",
+      "pair_id": "unit-controls",
+      "adversarial_role": "positive",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "v = 12 m/s"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character"
+          ],
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "v = 12 m/s",
+              "minimum_matches": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "chemistry_formula",
+      "notation_family": "chemical-reaction",
+      "owner_context": "standalone",
+      "expected_outcome": "recognized_with_profile",
+      "expected_expression": "2H2+O2->2H2O",
+      "pair_id": "chemistry-controls",
+      "adversarial_role": "positive",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "2H2 + O2 -> 2H2O"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character"
+          ],
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "2H2 + O2 -> 2H2O",
+              "minimum_matches": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "matrix_ambiguous",
+      "notation_family": "matrix-array",
+      "owner_context": "standalone",
+      "expected_outcome": "ambiguous",
+      "expected_expression": null,
+      "pair_id": "matrix-table-controls",
+      "adversarial_role": "ambiguous",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "1   0",
+            "0   1"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character"
+          ],
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "1   0",
+              "minimum_matches": 1
+            },
+            {
+              "kind": "text_span",
+              "text": "0   1",
+              "minimum_matches": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "centered_text_control",
+      "notation_family": "display-layout",
+      "owner_context": "paragraph",
+      "expected_outcome": "non_notation",
+      "expected_expression": null,
+      "pair_id": "centered-layout-controls",
+      "adversarial_role": "negative",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "Important note"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character"
+          ],
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "Important note",
+              "minimum_matches": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "display_equation",
+      "notation_family": "display-layout",
+      "owner_context": "standalone",
+      "expected_outcome": "recognized",
+      "expected_expression": "F=ma",
+      "pair_id": "centered-layout-controls",
+      "adversarial_role": "positive",
+      "pages": [
+        {
+          "page_number": 1,
+          "required_span_text": [
+            "F = ma"
+          ],
+          "required_observation_kinds": [
+            "text_span",
+            "text_character"
+          ],
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "F = ma",
+              "minimum_matches": 1
+            }
+          ]
         }
       ]
     }

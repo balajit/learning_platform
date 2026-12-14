@@ -1,33 +1,34 @@
 # Controlled notation PDF fixtures
 
-`controlled_suite.json` is the generator input. It describes PDF construction
-only: page geometry/rotation, positioned text and glyphs, drawing primitives,
-image placement, tables assembled from text and lines, overlap, clipping at the
-page edge, and a deliberately undersized text box.
+`controlled_suite.json` is the versioned generator input (schema 1.0). It describes PDF construction only: page geometry/rotation, positioned text and glyphs, drawing primitives, image placement, text boxes, table-like linework, overlap, clipping, affine transforms and overflow.
 
-`expected_results.json` is an independent test oracle. The generator does not
-read it, and it is not copied into generated PDF metadata or the generation
-manifest. The end-to-end test loads it only after the normal V1 source admission,
-P1 capture, P2 observation indexing, and baseline mapper projection have run.
+`expected_results.json` is a separately authored oracle. It records notation family, canonical owner context, expected recognition/abstention outcome, paired-control identity and source-evidence selectors. The generator does not read it, and it is not copied into PDF metadata or the generation manifest. The integration test loads it only after the normal V1 admission, P1 capture, archive reload, P2 indexing and baseline mapper projection have run.
 
-`PdfSuite.model_json_schema()` is the machine-readable schema source; use
-`--schema-output` to emit a JSON Schema file whenever a consumer needs one.
+The expected source-evidence selectors intentionally do **not** contain P1/P2 IDs guessed from generator element IDs. The integration test resolves each selector against the actual `PageSpatialMap`, asserts its P2 identity key and exact archived locator exist in the current source index, and writes a `source_evidence_ledger.json` under pytest's temporary directory. That ledger is the artifact Luna should inspect when validating generated observations. If a future golden case needs fixed P2 identities, author them only after inspecting this generated ledger from the actual run.
+
+## Current suite coverage
+
+The suite contains a mixed-layout capture smoke case and paired/differential notation cases for:
+- a simple fraction, competing fraction bars and an underline negative control;
+- a raised script and a prose footnote-marker ambiguity;
+- inline paragraph, worked list-item and table-cell owner contexts;
+- arithmetic precedence, radical notation, quantity/unit and chemical-reaction text;
+- a bracketed matrix ambiguity; and
+- centered ordinary prose versus a centered display equation.
+
+The expected notation outcomes are future Stage 4_M oracles. The current integration test qualifies PDF generation, P1/P2 observation preservation, source locator resolution and baseline mapping only. It does not claim mathematical recognition or owner-composition qualification.
+
+`PdfSuite.model_json_schema()` is the machine-readable generator schema source; use `--schema-output` to emit a JSON Schema file whenever a consumer needs one.
 
 Run from the repository root:
 
 ```bash
-python scripts/generate_notation_test_pdfs.py \
+uv run python scripts/generate_notation_test_pdfs.py \
   --input tests/fixtures/notation_pdf_generator/controlled_suite.json \
   --output-dir /tmp/notation-pdfs \
-  --schema-output tests/fixtures/notation_pdf_generator/schema.json
+  --schema-output /tmp/notation-pdf-suite.schema.json
 ```
 
-These controlled PDFs complement, rather than replace, qualification against real source PDFs.
-The slow integration smoke test also sends the committed AP Physics review PDF through V1 admission, capture, indexing, and mapper projection; it is a real-source robustness check, not an independently annotated notation-accuracy oracle.
+The generator uses the already-declared PyMuPDF dependency. It records runtime versions, input digest, font-file digests, generated PDF digests and per-element rendering outcomes in `generation_manifest.json`. It refuses to overwrite outputs unless `--overwrite` is supplied. Byte reproducibility is scoped to identical input and runtime versions.
 
-The generator uses the already-declared PyMuPDF dependency. It records the
-runtime versions, input digest, font-file digests, generated PDF digests, and
-per-element rendering outcomes in `generation_manifest.json`. It refuses to
-overwrite outputs unless `--overwrite` is supplied. Byte reproducibility is
-qualified for identical input and runtime; changing PyMuPDF/MuPDF or fonts is a
-new generation environment and is recorded in the manifest.
+The slow integration smoke test also sends the committed AP Physics review PDF through V1 admission, capture, indexing and mapper projection. It is a real-source robustness check, not an independently annotated notation-accuracy oracle.

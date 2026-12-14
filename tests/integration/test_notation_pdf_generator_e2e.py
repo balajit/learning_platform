@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -14,7 +15,11 @@ from learning_platform.pipeline.v1.inventory.source_observation_index import (
 )
 from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
 from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import map_capture_observations
-from learning_platform.pipeline.v1.specialists.notation_evidence import build_page_spatial_map
+from learning_platform.pipeline.v1.specialists.notation_evidence import (
+    PageSpatialMap,
+    SpatialObservation,
+    build_page_spatial_map,
+)
 from scripts.generate_notation_test_pdfs import generate_suite
 
 _FIXTURE_ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "notation_pdf_generator"
@@ -55,89 +60,171 @@ def _limits(
     )
 
 
+def _evidence_matches(
+    observation: SpatialObservation,
+    descriptor: dict[str, Any],
+) -> bool:
+    if observation.kind != descriptor["kind"]:
+        return False
+    expected_text = descriptor.get("text")
+    if expected_text is not None and (
+        observation.text is None or expected_text not in observation.text
+    ):
+        return False
+    expected_component = descriptor.get("provider_component_kind")
+    if expected_component is not None and (
+        observation.attributes.get("provider_component_kind") != expected_component
+    ):
+        return False
+    return True
+
+
+def _qualify_source_evidence(
+    page_map: PageSpatialMap,
+    source_index: Any,
+    expected_page: dict[str, Any],
+) -> list[dict[str, Any]]:
+    indexed_keys = {entry.identity_key for entry in source_index.entries}
+    ledger: list[dict[str, Any]] = []
+    for descriptor in expected_page.get("source_evidence", []):
+        matches = [
+            item for item in page_map.observations
+            if _evidence_matches(item, descriptor)
+        ]
+        minimum = descriptor.get("minimum_matches", 1)
+        assert len(matches) >= minimum, (
+            f"expected at least {minimum} source observations for {descriptor}; "
+            f"found {len(matches)}"
+        )
+        for observation in matches:
+            assert observation.locator.p2_identity_key in indexed_keys
+            assert observation.observation_id
+            assert observation.locator.evidence_location is not None
+            if observation.kind in {
+                "text_character", "text_trace_character", "drawing_component", "bboxlog_event",
+            }:
+                assert observation.locator.nested_path
+            ledger.append({
+                "page_number": observation.page_number,
+                "observation_id": observation.observation_id,
+                "kind": observation.kind,
+                "p2_identity_key": list(observation.locator.p2_identity_key),
+                "evidence_location": observation.locator.evidence_location.model_dump(mode="json"),
+                "nested_path": list(observation.locator.nested_path),
+                "source_address_id": observation.source_address_id,
+                "text": observation.text,
+                "bounds": observation.bounds,
+                "coordinate_space": observation.coordinate_space,
+            })
+    return ledger
+
+
 @pytest.mark.integration
 @pytest.mark.e2e
-def test_generated_pdf_qualifies_through_normal_v1_capture_and_observation_mapping(
+def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_mapping(
     tmp_path: Path,
 ) -> None:
     generated = generate_suite(_SUITE_PATH, tmp_path / "generated")
-    pdf_path = tmp_path / "generated" / generated.cases[0].pdf_path
-
-    limits = _limits()
-    admitted = admit_source(
-        pdf_path,
-        staging_directory=tmp_path / "admitted",
-        limits=limits,
-    )
-    capture_run = capture_pdf_to_archive(
-        admitted,
-        profile=create_pymupdf_capture_profile(limits),
-        archive_directory=tmp_path / "capture-archive",
-    )
-    archive = load_capture_archive(capture_run.archive_path)
-    source_index = build_source_observation_index(archive)
-
-    mapped = map_capture_observations(ArchiveToMapperAdapter().to_mapper_input(archive))
-    assert mapped.document.metadata.extraction is not None
-    assert mapped.document.metadata.extraction.archive_id == archive.archive_id
-    assert mapped.document.metadata.extraction.page_count == 2
-    assert mapped.mapping_report.archive_id == archive.archive_id
-
-    spatial_maps = {
-        page_number: build_page_spatial_map(archive, source_index, page_number)
-        for page_number in range(1, archive.manifest.expected_page_count + 1)
-    }
-    assert set(spatial_maps) == {1, 2}
-
-    # The oracle is loaded only after the normal source admission, P1 capture,
-    # P2 indexing, and mapper projection have completed. It is never supplied
-    # to the generator, capture profile, archive, or pipeline functions.
     oracle = json.loads(_ORACLE_PATH.read_text(encoding="utf-8"))
     assert oracle["suite_id"] == generated.suite_id
-    expected_case = next(
-        item for item in oracle["cases"]
-        if item["case_id"] == generated.cases[0].case_id
+    assert oracle["oracle_version"] == "1.0"
+
+    expected_by_id = {item["case_id"]: item for item in oracle["cases"]}
+    assert set(expected_by_id) == {item.case_id for item in generated.cases}
+    evidence_ledger: list[dict[str, Any]] = []
+
+    for generated_case in generated.cases:
+        pdf_path = tmp_path / "generated" / generated_case.pdf_path
+        limits = _limits()
+        admitted = admit_source(
+            pdf_path,
+            staging_directory=tmp_path / f"admitted-{generated_case.case_id}",
+            limits=limits,
+        )
+        capture_run = capture_pdf_to_archive(
+            admitted,
+            profile=create_pymupdf_capture_profile(limits),
+            archive_directory=tmp_path / f"archive-{generated_case.case_id}",
+        )
+        archive = load_capture_archive(capture_run.archive_path)
+        source_index = build_source_observation_index(archive)
+        mapped = map_capture_observations(
+            ArchiveToMapperAdapter().to_mapper_input(archive)
+        )
+        assert mapped.document.metadata.extraction is not None
+        assert mapped.document.metadata.extraction.archive_id == archive.archive_id
+        assert mapped.document.metadata.extraction.page_count == generated_case.page_count
+        assert mapped.mapping_report.archive_id == archive.archive_id
+
+        spatial_maps = {
+            page_number: build_page_spatial_map(archive, source_index, page_number)
+            for page_number in range(1, archive.manifest.expected_page_count + 1)
+        }
+        expected_case = expected_by_id[generated_case.case_id]
+        for expected_page in expected_case["pages"]:
+            page_number = expected_page["page_number"]
+            page_map = spatial_maps[page_number]
+            assert page_map.page_status == "captured"
+            observed_kinds = {item.kind for item in page_map.observations}
+            assert set(expected_page["required_observation_kinds"]) <= observed_kinds
+
+            span_text = [
+                item.text for item in page_map.observations
+                if item.kind == "text_span" and item.text is not None
+            ]
+            for expected_text in expected_page["required_span_text"]:
+                assert any(expected_text in observed for observed in span_text), (
+                    f"{generated_case.case_id} page {page_number} lost expected "
+                    f"source text {expected_text!r}; observed={span_text!r}"
+                )
+
+            minimum_components = expected_page.get("minimum_drawing_components")
+            if minimum_components is not None:
+                component_count = sum(
+                    item.kind == "drawing_component" for item in page_map.observations
+                )
+                assert component_count >= minimum_components
+
+            expected_rotation = expected_page.get("expected_rotation_degrees")
+            if expected_rotation is not None:
+                assert page_map.page_frame is not None
+                assert page_map.page_frame.rotation_degrees == expected_rotation
+
+            if expected_page.get("expected_crop_box"):
+                assert page_map.page_frame is not None
+                assert page_map.page_frame.crop_box_pdf is not None
+
+            overflow_element = expected_page.get("expected_textbox_overflow_element")
+            if overflow_element is not None:
+                rendered = {
+                    item.element_id: item for item in generated_case.pages[page_number - 1].elements
+                }
+                assert rendered[overflow_element].status == "textbox_overflow"
+
+            evidence_ledger.extend(
+                _qualify_source_evidence(page_map, source_index, expected_page)
+            )
+
+        # Expected notation outcomes are an independent future Stage 4_M oracle.
+        # This test deliberately validates only generation and P1/P2 evidence;
+        # it does not pretend that the current V1 mapper is a math recognizer.
+        assert expected_case["expected_outcome"] in {
+            "capture_smoke_only", "recognized", "recognized_with_profile",
+            "ambiguous", "non_notation", "insufficient_evidence",
+        }
+
+    ledger_path = tmp_path / "source_evidence_ledger.json"
+    ledger_path.write_text(
+        json.dumps({
+            "ledger_version": "1.0",
+            "suite_id": generated.suite_id,
+            "evidence": evidence_ledger,
+        }, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+        encoding="utf-8",
     )
-    generated_case = generated.cases[0]
-
-    for expected_page in expected_case["pages"]:
-        page_number = expected_page["page_number"]
-        page_map = spatial_maps[page_number]
-        assert page_map.page_status == "captured"
-        observed_kinds = {item.kind for item in page_map.observations}
-        assert set(expected_page["required_observation_kinds"]) <= observed_kinds
-
-        span_text = [
-            item.text for item in page_map.observations
-            if item.kind == "text_span" and item.text is not None
-        ]
-        for expected_text in expected_page["required_span_text"]:
-            assert any(expected_text in observed for observed in span_text), (
-                f"page {page_number} did not preserve expected text span {expected_text!r}; "
-                f"observed={span_text!r}"
-            )
-
-        minimum_components = expected_page.get("minimum_drawing_components")
-        if minimum_components is not None:
-            component_count = sum(
-                item.kind == "drawing_component" for item in page_map.observations
-            )
-            assert component_count >= minimum_components
-
-        expected_rotation = expected_page.get("expected_rotation_degrees")
-        if expected_rotation is not None:
-            assert page_map.page_frame is not None
-            assert page_map.page_frame.rotation_degrees == expected_rotation
-
-        if expected_page.get("expected_crop_box"):
-            assert page_map.page_frame is not None
-            assert page_map.page_frame.crop_box_pdf is not None
-
-        overflow_element = expected_page.get("expected_textbox_overflow_element")
-        if overflow_element is not None:
-            generation_page = generated_case.pages[page_number - 1]
-            rendered = {item.element_id: item for item in generation_page.elements}
-            assert rendered[overflow_element].status == "textbox_overflow"
+    assert ledger_path.is_file()
+    assert evidence_ledger
+    assert all(item["p2_identity_key"] for item in evidence_ledger)
 
 
 @pytest.mark.integration
