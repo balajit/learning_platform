@@ -281,7 +281,7 @@ The SD-18 prerequisite now has an initial production implementation in `speciali
 The implementation:
 - builds deterministic candidate groups only from existing P1 source hierarchy (text block → spans/RAWDICT characters; drawing → captured path components; image occurrence → individual candidate); image resources remain separately accounted and are not treated as visible placements;
 - preserves original component bounds and emits a descriptive envelope only when every component has bounds in the same declared coordinate frame;
-- records measured component-level bounds intersection, containment, and touch relationships in a shared coordinate space, never from union envelopes, with a fail-closed relationship limit;
+- records measured component-level bounds intersection, containment, and touch relationships in a shared coordinate space, never from union envelopes, with independent fail-closed comparison and relationship limits;
 - accounts for every P1/P2 observation as grouped by native source hierarchy or explicitly unassigned;
 - does not infer semantic page regions, page columns, reading order, or hard membership from geometry;
 - accepts a structurally validated `PageLayoutReview` only when it is bound to the exact archive, P2 index, page-layout map, and a source-visual review evidence identifier; the exact review digest is carried into notation graph identity, but this record remains untrusted until a registry-backed visual-review artifact is available;
