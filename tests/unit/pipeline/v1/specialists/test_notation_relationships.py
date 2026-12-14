@@ -36,6 +36,7 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
 )
 from learning_platform.pipeline.v1.specialists.page_layout import build_page_layout_map
 from learning_platform.pipeline.v1.specialists.notation_relationships import (
+    NotationScopeQualification,
     build_notation_relationship_graph,
     require_global_resolution_scope,
 )
@@ -767,10 +768,17 @@ def test_notation_resolver_fails_closed_when_global_scope_is_blocked(
         spatial_map, document, layout_map=layout_map
     )
     candidate_set = build_notation_candidate_set(spatial_map, graph)
-    blocked_scope = graph.scope_qualification.model_copy(update={
-        "global_resolution_eligible": False,
-        "blocking_reasons": ("canonical-owner-boundary-unresolved",),
-    })
+    blocked_scope = NotationScopeQualification(
+        layout_map_id=graph.layout_map_id,
+        reading_order_status=graph.scope_qualification.reading_order_status,
+        page_layout_traversal_disposition=(
+            graph.scope_qualification.page_layout_traversal_disposition
+        ),
+        page_boundary_status="established",
+        canonical_owner_boundary_status="unresolved",
+        global_resolution_eligible=False,
+        blocking_reasons=("canonical-owner-boundary-unresolved",),
+    )
     blocked_graph = graph.model_copy(update={
         "scope_qualification": blocked_scope,
     })
@@ -840,7 +848,7 @@ def test_fraction_resolver_abstains_when_multiple_operands_fit_the_stroke(
     )
     assert any(
         item.structure_kind == "fraction"
-        and item.disposition == "unresolved"
+        and item.disposition == "ambiguous"
         for item in result.decisions
     )
 
@@ -898,3 +906,23 @@ def test_lexical_alternatives_distinguish_scripts_from_math_symbols() -> None:
     assert {
         item.kind for item in _lexical_alternatives("½")
     } == {"single_symbol_candidate"}
+
+
+
+def test_notation_resolver_rejects_tampered_relationship_graph_identity(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    tampered_graph = graph.model_copy(update={
+        "candidates": graph.candidates[:-1],
+    })
+
+    assert not tampered_graph.verify_identity()
+    with pytest.raises(ValueError, match="relationship graph identity"):
+        resolve_notation_candidates(spatial_map, tampered_graph, candidate_set)
