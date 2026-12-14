@@ -61,6 +61,7 @@ class SpatialObservation(BaseModel):
     kind: SpatialObservationKind
     locator: NotationObservationLocator
     source_address_id: str | None = None
+    # Provider-native position only; this is not a reading-order assertion.
     source_order: tuple[int, ...] = ()
     text: str | None = None
     unicode_codepoint: int | None = Field(default=None, ge=0, le=0x10FFFF)
@@ -406,7 +407,28 @@ def build_page_spatial_map(
                 else:
                     kind = "image_resource"
                 payload = record.get("payload")
-                attributes = payload if isinstance(payload, dict) else {}
+                payload_mapping = payload if isinstance(payload, Mapping) else {}
+                if address.element_type == "drawing":
+                    attributes = {
+                        key: payload_mapping[key]
+                        for key in (
+                            "type", "seqno", "level", "closePath", "fill",
+                            "color", "width", "lineCap", "lineJoin", "dashes",
+                        )
+                        if key in payload_mapping
+                    }
+                    raw_items = payload_mapping.get("items")
+                    if isinstance(raw_items, list):
+                        attributes["component_count"] = len(raw_items)
+                else:
+                    attributes = {
+                        key: payload_mapping[key]
+                        for key in (
+                            "block_index", "asset_sha256", "width", "height",
+                            "transform", "xref", "resource",
+                        )
+                        if key in payload_mapping
+                    }
                 observations.append(_observation(
                     archive_id=archive.archive_id,
                     page_number=page_number,
@@ -419,8 +441,8 @@ def build_page_spatial_map(
                     coordinate_space=coordinate_space,
                     attributes=attributes,
                 ))
-                if address.element_type == "drawing" and isinstance(attributes.get("items"), list):
-                    for component_index, component in enumerate(attributes["items"]):
+                if address.element_type == "drawing" and isinstance(payload_mapping.get("items"), list):
+                    for component_index, component in enumerate(payload_mapping["items"]):
                         component_kind = (
                             component[0]
                             if isinstance(component, (list, tuple)) and component
