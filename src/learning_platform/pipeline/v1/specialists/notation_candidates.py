@@ -1,7 +1,7 @@
 """Typed, source-addressed notation candidates over immutable V1 evidence.
 
-Lexical alternatives are deliberately conservative: tokenization records what
-the source could represent without deciding mathematical meaning.
+Lexical alternatives preserve uncertainty; bounded SD-05 grammar productions
+recognize mathematical expression patterns from those source-addressed tokens.
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
 
 
 CANDIDATE_PRODUCER = "notation_candidates"
-CANDIDATE_RULE_VERSION = "1.0"
+CANDIDATE_RULE_VERSION = "1.1"
 TOKEN_RULE_VERSION = "1.0"
 
 LexicalKind = Literal[
