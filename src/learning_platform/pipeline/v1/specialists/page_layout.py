@@ -74,15 +74,6 @@ class PageLayoutSpatialElement(BaseModel):
 
     @model_validator(mode="after")
     def validate_element(self) -> PageLayoutSpatialElement:
-        provenance_values = (
-            self.source_collection_identity,
-            self.source_group_id,
-            self.source_item_index,
-        )
-        if any(value is not None for value in provenance_values) and not all(
-            value is not None for value in provenance_values
-        ):
-            raise ValueError("nested source provenance must be complete when supplied")
         if self.bounds is not None and not _valid_bounds(self.bounds):
             raise ValueError("spatial element bounds must be finite and non-negative")
         if self.origin is not None and not all(math.isfinite(value) for value in self.origin):
@@ -352,6 +343,15 @@ class PageLayoutCanonicalRegionReference(BaseModel):
 
     @model_validator(mode="after")
     def validate_reference(self) -> PageLayoutCanonicalRegionReference:
+        provenance_values = (
+            self.source_collection_identity,
+            self.source_group_id,
+            self.source_item_index,
+        )
+        if any(value is not None for value in provenance_values) and not all(
+            value is not None for value in provenance_values
+        ):
+            raise ValueError("nested source provenance must be complete when supplied")
         if self.disposition == "active" and self.canonical_element_id is None:
             raise ValueError(
                 "active canonical region references require an existing element identity"
