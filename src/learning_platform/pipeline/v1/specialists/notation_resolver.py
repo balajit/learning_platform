@@ -599,7 +599,10 @@ def _script_decisions(
         item.candidate_id: item
         for item in candidate_set.candidates
         if item.outcome == "recognized"
-        and "sd05.expression.script_attachment.v1" in item.grammar_production_ids
+        and (
+            "sd05.expression.script_attachment.v1" in item.grammar_production_ids
+            or "sd05.expression.juxtaposition.v1" in item.grammar_production_ids
+        )
     }
     script_candidate_ids_by_token: dict[str, set[str]] = defaultdict(set)
     for candidate_id, candidate in script_grammar_candidates.items():
