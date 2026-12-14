@@ -839,6 +839,13 @@ def test_real_pdf_capture_archive_builds_reverse_resolvable_source_index(
                 expected_entry_keys.add(
                     ("facet", "page", str(page_number), facet_name)
                 )
+        table_evidence = envelope.get("tables")
+        if isinstance(table_evidence, dict):
+            table_attempts = table_evidence.get("attempts")
+            if isinstance(table_attempts, list) and table_attempts:
+                expected_entry_keys.add(
+                    ("facet", "page", str(page_number), "tables")
+                )
     assert {entry.identity_key for entry in index.entries} == expected_entry_keys
 
     result_summary = reconcile_source_observation_index(loaded, index)
