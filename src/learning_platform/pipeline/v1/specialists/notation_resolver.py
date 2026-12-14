@@ -697,6 +697,59 @@ def _script_decisions(
     return decisions, structures
 
 
+def _resolve_fraction_component_exclusivity(
+    decisions: list[NotationRelationDecision],
+    structures: list[ResolvedNotationStructure],
+) -> tuple[list[NotationRelationDecision], list[ResolvedNotationStructure]]:
+    """Abstain when separate fraction bars claim the same operand token."""
+    structures_by_token: dict[str, list[str]] = defaultdict(list)
+    for structure in structures:
+        if structure.structure_kind != "fraction":
+            continue
+        for token_id in structure.component_token_ids:
+            structures_by_token[token_id].append(structure.structure_id)
+    conflicting_structure_ids = {
+        structure_id
+        for structure_ids in structures_by_token.values()
+        if len(structure_ids) > 1
+        for structure_id in structure_ids
+    }
+    if not conflicting_structure_ids:
+        return decisions, structures
+
+    conflicting_tokens = {
+        token_id
+        for token_id, structure_ids in structures_by_token.items()
+        if len(structure_ids) > 1
+    }
+    revised: list[NotationRelationDecision] = []
+    for decision in decisions:
+        if (
+            decision.structure_kind == "fraction"
+            and decision.disposition == "accepted"
+            and conflicting_tokens.intersection(decision.source_token_ids)
+        ):
+            revised.append(_decision(
+                kind="fraction",
+                disposition="ambiguous",
+                owner_path=decision.owner_path,
+                source_observation_ids=decision.source_observation_ids,
+                source_token_ids=decision.source_token_ids,
+                evidence_observation_ids=decision.evidence_observation_ids,
+                evidence_token_ids=decision.evidence_token_ids,
+                rule_id="global-fraction-component-exclusivity",
+                reason="multiple candidate strokes claim at least one identical operand token; neither fraction is selected",
+                candidate_edge_ids=decision.candidate_edge_ids,
+                measurements=decision.measurements,
+            ))
+        else:
+            revised.append(decision)
+    return revised, [
+        item for item in structures
+        if item.structure_id not in conflicting_structure_ids
+    ]
+
+
 def _validate_resolution_inputs(
     spatial_map: PageSpatialMap,
     relationship_graph: NotationRelationshipGraph,
@@ -847,6 +900,9 @@ def resolve_notation_candidates(
     fraction_decisions, fraction_structures = _fraction_decisions(
         spatial_map, relationship_graph, candidate_set
     )
+    fraction_decisions, fraction_structures = _resolve_fraction_component_exclusivity(
+        fraction_decisions, fraction_structures
+    )
     script_decisions, script_structures = _script_decisions(
         spatial_map, relationship_graph, candidate_set
     )
@@ -899,6 +955,14 @@ def resolve_notation_candidates(
         (*structural_decisions, *unsupported_decisions),
         key=lambda item: item.decision_id,
     ))
+    graph_candidate_ids = {
+        item.candidate_id for item in relationship_graph.candidates
+    }
+    if any(
+        not set(item.candidate_edge_ids).issubset(graph_candidate_ids)
+        for item in decisions
+    ):
+        raise ValueError("notation decision references a candidate edge outside its relationship graph")
     structures = tuple(sorted(
         (*fraction_structures, *script_structures),
         key=lambda item: item.structure_id,
