@@ -174,6 +174,7 @@ def test_relationship_graph_is_deterministic_and_keeps_neutral_measurements(
     assert result.scope_qualification.canonical_owner_boundary_status == "established"
     assert result.scope_qualification.region_boundary_status == "not_established"
     assert result.scope_qualification.column_boundary_status == "not_established"
+    assert result.scope_qualification.layout_review_trust_status == "not_provided"
     assert result.scope_qualification.reading_order_status == document.reading_order.status
     assert not result.scope_qualification.global_resolution_eligible
     assert result.scope_qualification.blocking_reasons == (
