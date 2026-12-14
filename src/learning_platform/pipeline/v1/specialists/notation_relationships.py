@@ -926,6 +926,142 @@ def build_notation_relationship_graph(
                     )
             active_by_line[current_line].append(current)
 
+    # Horizontal drawing primitives receive neutral cross-line projection edges
+    # to same-owner text characters. The resolver may evaluate these candidates;
+    # this layer does not label them as fraction bars or assign operand roles.
+    drawing_components_by_owner_space: dict[
+        tuple[OwnerKey, str],
+        list[tuple[SpatialObservation, tuple[NotationOwnerReference, ...]]],
+    ] = defaultdict(list)
+    for observation, owner_path in owned_observations:
+        if (
+            observation.kind == "drawing_component"
+            and observation.attributes.get("provider_component_kind") == "l"
+            and observation.bounds is not None
+            and observation.coordinate_space is not None
+            and observation.bounds[2] > observation.bounds[0]
+            and abs(observation.bounds[3] - observation.bounds[1]) <= 0.25
+        ):
+            drawing_components_by_owner_space[
+                (notation_owner_key(owner_path), observation.coordinate_space)
+            ].append((observation, owner_path))
+
+    for direction_key, text_members in sorted(
+        characters_by_owner_direction.items(), key=lambda item: item[0]
+    ):
+        owner_key, coordinate_space, direction = direction_key
+        drawing_members = drawing_components_by_owner_space.get(
+            (owner_key, coordinate_space), ()
+        )
+        if not drawing_members:
+            continue
+
+        # Sweep projected intervals so work is proportional to overlapping
+        # intervals/candidate edges rather than every drawing × character pair.
+        events: list[tuple[
+            float, int, str, str, object
+        ]] = []
+        for character in text_members:
+            position = position_by_id[character.observation_id]
+            events.append((
+                position.along_bounds[0],
+                1,
+                character.observation_id,
+                "text",
+                (character, position),
+            ))
+        for drawing, owner_path in drawing_members:
+            assert drawing.bounds is not None
+            along_bounds, normal_bounds = _project_bounds(drawing.bounds, direction)
+            events.append((
+                along_bounds[0],
+                0,
+                drawing.observation_id,
+                "drawing",
+                (drawing, owner_path, along_bounds, normal_bounds),
+            ))
+        events.sort(key=lambda item: (item[0], item[1], item[2]))
+
+        active_text: dict[str, tuple[SpatialObservation, ScriptPositionEvidence]] = {}
+        active_drawings: dict[
+            str,
+            tuple[
+                SpatialObservation,
+                tuple[NotationOwnerReference, ...],
+                tuple[float, float],
+                tuple[float, float],
+            ],
+        ] = {}
+        for start, _kind_order, observation_id, event_kind, payload in events:
+            active_text = {
+                key: value for key, value in active_text.items()
+                if value[1].along_bounds[1] >= start
+            }
+            active_drawings = {
+                key: value for key, value in active_drawings.items()
+                if value[2][1] >= start
+            }
+            if event_kind == "drawing":
+                drawing, owner_path, along_bounds, normal_bounds = payload
+                for character, position in active_text.values():
+                    overlap = min(along_bounds[1], position.along_bounds[1]) - max(
+                        along_bounds[0], position.along_bounds[0]
+                    )
+                    if overlap < 0:
+                        continue
+                    _append_candidate(
+                        candidates,
+                        page_map=spatial_map,
+                        layout_region_references=layout_region_references,
+                        source=drawing,
+                        target=character,
+                        owner_path=owner_path,
+                        relationship_kind="cross_line_projection_overlap",
+                        candidate_basis="non_line_of_sight_geometry",
+                        visibility="not_evaluated",
+                        coordinate_space=coordinate_space,
+                        measurements={
+                            "along_axis_overlap": overlap,
+                            "normal_origin_delta": (
+                                position.normal_origin
+                                - (normal_bounds[0] + normal_bounds[1]) / 2
+                            ),
+                            "drawing_normal_extent": normal_bounds[1] - normal_bounds[0],
+                        },
+                        max_candidate_edges=max_candidate_edges,
+                    )
+                active_drawings[observation_id] = payload
+            else:
+                character, position = payload
+                for drawing, owner_path, along_bounds, normal_bounds in active_drawings.values():
+                    overlap = min(along_bounds[1], position.along_bounds[1]) - max(
+                        along_bounds[0], position.along_bounds[0]
+                    )
+                    if overlap < 0:
+                        continue
+                    _append_candidate(
+                        candidates,
+                        page_map=spatial_map,
+                        layout_region_references=layout_region_references,
+                        source=drawing,
+                        target=character,
+                        owner_path=owner_path,
+                        relationship_kind="cross_line_projection_overlap",
+                        candidate_basis="non_line_of_sight_geometry",
+                        visibility="not_evaluated",
+                        coordinate_space=coordinate_space,
+                        measurements={
+                            "along_axis_overlap": overlap,
+                            "normal_origin_delta": (
+                                position.normal_origin
+                                - (normal_bounds[0] + normal_bounds[1]) / 2
+                            ),
+                            "drawing_normal_extent": normal_bounds[1] - normal_bounds[0],
+                        },
+                        max_candidate_edges=max_candidate_edges,
+                    )
+                active_text[observation_id] = payload
+
     # General bounds-overlap candidates include owned drawing and image observations.
     # Aggregate text block/span boxes are excluded so they cannot occlude their own atoms.
     for (owner_space, observations) in sorted(
