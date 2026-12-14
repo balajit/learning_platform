@@ -687,6 +687,9 @@ class PageLayoutScopeEvidence(BaseModel):
     region_evidence_ids: tuple[str, ...] = ()
     column_evidence_ids: tuple[str, ...] = ()
     review_digest: str | None = Field(default=None, min_length=64, max_length=64)
+    review_trust_status: Literal["not_provided", "unverified", "verified"] = (
+        "not_provided"
+    )
 
     @model_validator(mode="after")
     def validate_scope_evidence(self) -> PageLayoutScopeEvidence:
@@ -694,10 +697,14 @@ class PageLayoutScopeEvidence(BaseModel):
             raise ValueError("region scope status must match its evidence references")
         if self.column_membership_established != bool(self.column_evidence_ids):
             raise ValueError("column scope status must match its evidence references")
+        if (self.review_digest is None) != (
+            self.review_trust_status == "not_provided"
+        ):
+            raise ValueError("review trust status must match review artifact presence")
         if (
             self.region_membership_established or self.column_membership_established
-        ) and self.review_digest is None:
-            raise ValueError("established layout scope requires the exact review digest")
+        ) and self.review_trust_status != "verified":
+            raise ValueError("established layout scope requires a trusted review artifact")
         return self
 
 
@@ -1022,4 +1029,5 @@ def qualify_page_layout_scope(
         region_membership_established=False,
         column_membership_established=False,
         review_digest=_digest(review.model_dump(mode="json")),
+        review_trust_status="unverified",
     )
