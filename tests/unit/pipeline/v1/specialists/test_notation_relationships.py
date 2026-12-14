@@ -721,3 +721,47 @@ def test_equation_corpus_pdf_produces_source_backed_script_attachments(
         and len(item.component_observation_ids) == len(set(item.component_observation_ids))
         for item in scripts
     )
+
+
+
+def test_notation_resolver_rejects_tampered_candidate_lineage(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    token = candidate_set.tokens[0].model_copy(update={
+        "source_observation_ids": ("f" * 64,),
+    })
+    tampered = candidate_set.model_copy(update={
+        "tokens": (token, *candidate_set.tokens[1:]),
+    })
+
+    with pytest.raises(ValueError, match="identity does not match its contents"):
+        resolve_notation_candidates(spatial_map, graph, tampered)
+
+
+def test_notation_resolver_fails_closed_when_global_scope_is_blocked(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    blocked_scope = graph.scope_qualification.model_copy(update={
+        "global_resolution_eligible": False,
+        "blocking_reasons": ("canonical-owner-boundary-unresolved",),
+    })
+    blocked_graph = graph.model_copy(update={
+        "scope_qualification": blocked_scope,
+    })
+
+    with pytest.raises(ValueError, match="global notation resolution is blocked"):
+        resolve_notation_candidates(spatial_map, blocked_graph, candidate_set)
