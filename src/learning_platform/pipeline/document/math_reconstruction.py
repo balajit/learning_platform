@@ -431,7 +431,8 @@ def _token_owner_paths(node: MathNode | None) -> dict[int, tuple[str, ...]]:
         for index in current.owned_token_indexes:
             owners.setdefault(index, []).append(current.node_path)
         for child in current.kids:
-            visit(child)
+            if child is not None:
+                visit(child)
         for row in current.matrix_rows:
             for child in row:
                 visit(child)
@@ -475,7 +476,11 @@ def _annotate_tree(node: MathNode, tokens: tuple[MathToken, ...]) -> tuple[int, 
             if isinstance(index, int) and 0 <= index < len(tokens)
         }
         children: list[tuple[MathNode, str]] = []
-        children.extend((child, f"{path}/children/{index}") for index, child in enumerate(current.kids))
+        children.extend(
+            (child, f"{path}/children/{index}")
+            for index, child in enumerate(current.kids)
+            if child is not None
+        )
         for row_index, row in enumerate(current.matrix_rows):
             children.extend((child, f"{path}/rows/{row_index}/cells/{column_index}") for column_index, child in enumerate(row))
         for pair_index, pair in enumerate(current.pairs):

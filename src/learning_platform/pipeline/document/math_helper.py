@@ -242,9 +242,9 @@ class MathNode:
             sorted(set(int(index) for index in direct_indexes if int(index) >= 0))
         )
         indexes = list(self.owned_token_indexes)
-        children = list(self.kids)
-        children.extend(child for row in self.matrix_rows for child in row)
-        children.extend(child for pair in self.pairs for child in pair)
+        children = [child for child in self.kids if child is not None]
+        children.extend(child for row in self.matrix_rows for child in row if child is not None)
+        children.extend(child for pair in self.pairs for child in pair if child is not None)
         children.extend(
             child for child in (self.body, self.lower, self.upper) if child is not None
         )
