@@ -55,6 +55,7 @@ jobs:
       - name: Run slow real-PDF capture smoke
         run: uv run pytest tests/integration/test_notation_pdf_generator_e2e.py -m slow -q
       - name: Run notation evidence and relationship unit tests
+        if: always()
         run: |
           uv run pytest \
             tests/unit/pipeline/v1/specialists/test_notation_evidence.py \
