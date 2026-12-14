@@ -12,10 +12,16 @@ from learning_platform.models.v1.document import (
     DocumentElement,
     DocumentMetadata,
     ElementType,
+    EquationPayload,
     ExtractionBinding,
     GraphicPayload,
+    ListItemPayload,
+    ListPayload,
     PageRecord,
     ReadingOrder,
+    TableCellPayload,
+    TablePayload,
+    TableRowPayload,
     TextSegmentPayload,
 )
 from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
@@ -202,6 +208,90 @@ def _script_pdf(path: Path) -> None:
     )
     document.save(path)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
     document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+
+def _retype_single_owner(
+    document: CanonicalDocument,
+    owner_type: ElementType,
+) -> CanonicalDocument:
+    owner = next(
+        item for item in document.nodes if item.type is ElementType.PARAGRAPH
+    )
+    children = list(owner.child_ids)
+    page_number = owner.page_number
+    if owner_type is ElementType.PARAGRAPH:
+        return document
+    if owner_type is ElementType.LIST_ITEM:
+        list_id = uuid4()
+        container = DocumentElement(
+            id=list_id,
+            type=ElementType.LIST,
+            page_number=page_number,
+            sequence=0,
+            child_ids=[owner.id],
+            payload=ListPayload(style="bullet"),
+        )
+        replacement = DocumentElement(
+            id=owner.id,
+            type=ElementType.LIST_ITEM,
+            parent_id=list_id,
+            page_number=page_number,
+            sequence=0,
+            child_ids=children,
+            payload=ListItemPayload(marker="•"),
+        )
+        roots = [list_id]
+        inserted = [container, replacement]
+    elif owner_type is ElementType.TABLE_CELL:
+        table_id, row_id = uuid4(), uuid4()
+        table = DocumentElement(
+            id=table_id,
+            type=ElementType.TABLE,
+            page_number=page_number,
+            sequence=0,
+            child_ids=[row_id],
+            payload=TablePayload(layout="grid"),
+        )
+        row = DocumentElement(
+            id=row_id,
+            type=ElementType.TABLE_ROW,
+            parent_id=table_id,
+            page_number=page_number,
+            sequence=0,
+            child_ids=[owner.id],
+            payload=TableRowPayload(row_index=0),
+        )
+        replacement = DocumentElement(
+            id=owner.id,
+            type=ElementType.TABLE_CELL,
+            parent_id=row_id,
+            page_number=page_number,
+            sequence=0,
+            child_ids=children,
+            payload=TableCellPayload(row_index=0, column_index=0),
+        )
+        roots = [table_id]
+        inserted = [table, row, replacement]
+    elif owner_type is ElementType.EQUATION:
+        replacement = DocumentElement(
+            id=owner.id,
+            type=ElementType.EQUATION,
+            page_number=page_number,
+            sequence=0,
+            child_ids=children,
+            payload=EquationPayload(plain_text=""),
+        )
+        roots = [owner.id]
+        inserted = [replacement]
+    else:
+        raise ValueError(f"unsupported test owner type: {owner_type}")
+
+    existing = [item for item in document.nodes if item.id != owner.id]
+    data = document.model_dump(mode="python")
+    data["nodes"] = [*inserted, *existing]
+    data["roots"] = roots
+    data["reading_order"] = ReadingOrder(root_ids=roots)
+    return CanonicalDocument.model_validate(data)
 
 
 def _captured_map(tmp_path: Path) -> tuple[CaptureArchive, PageSpatialMap]:
@@ -926,3 +1016,45 @@ def test_notation_resolver_rejects_tampered_relationship_graph_identity(
     assert not tampered_graph.verify_identity()
     with pytest.raises(ValueError, match="relationship graph identity"):
         resolve_notation_candidates(spatial_map, tampered_graph, candidate_set)
+
+
+
+@pytest.mark.parametrize(
+    ("owner_type", "expected_owner_type"),
+    [
+        (ElementType.PARAGRAPH, "paragraph"),
+        (ElementType.LIST_ITEM, "list_item"),
+        (ElementType.TABLE_CELL, "table_cell"),
+        (ElementType.EQUATION, "equation"),
+    ],
+)
+def test_explicit_source_address_attribution_supports_canonical_content_owners(
+    tmp_path: Path,
+    owner_type: ElementType,
+    expected_owner_type: str,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(
+        archive, one_owner=True, bind_drawings=True
+    )
+    document = _retype_single_owner(document, owner_type)
+    layout_map = build_page_layout_map(spatial_map)
+
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+
+    drawing_components = [
+        item for item in spatial_map.observations
+        if item.kind == "drawing_component"
+    ]
+    assert drawing_components
+    attribution_by_id = {
+        item.observation_id: item for item in graph.owner_attributions
+    }
+    assert all(
+        attribution_by_id[item.observation_id].status == "attributed"
+        and attribution_by_id[item.observation_id].owner_path[-1].element_type
+        == expected_owner_type
+        for item in drawing_components
+    )
