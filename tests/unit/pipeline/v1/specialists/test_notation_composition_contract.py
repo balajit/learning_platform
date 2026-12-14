@@ -391,12 +391,8 @@ def _capture_actual_equation_source(tmp_path: Path) -> tuple[Any, ...]:
     return archive, source_index, mapper_input, page_input, span, page_map
 
 
-@pytest.mark.parametrize(
-    "context", ["standalone", "paragraph", "list_item", "table_cell"]
-)
 def test_actual_p2_source_address_survives_equation_composition_in_every_owner(
     tmp_path: Path,
-    context: str,
 ) -> None:
     (
         _archive,
@@ -426,19 +422,27 @@ def test_actual_p2_source_address_survives_equation_composition_in_every_owner(
         geometry=page_input.geometry,
         source_address=page_input.source_address,
     )
-    document, _source_ids = _compose(
-        context,
-        equation_source=source_address,
-        page_record=page_record,
-        document_id=mapper_input.document_id,
-    )
-    equation = next(
-        item for item in document.nodes if item.type is ElementType.EQUATION
-    )
-    assert equation.source_addresses == [source_address]
-    assert equation.source_addresses[0].stable_id == indexed[0].source_address.stable_id
-    inventory = {
-        item.source_id: item
-        for item in document.page_element_inventory[0].elements
-    }
-    assert inventory[source_address.stable_id].status == "consumed"
+    for context in ("standalone", "paragraph", "list_item", "table_cell"):
+        document, source_ids = _compose(
+            context,
+            equation_source=source_address,
+            page_record=page_record,
+            document_id=mapper_input.document_id,
+        )
+        equation = next(
+            item for item in document.nodes if item.type is ElementType.EQUATION
+        )
+        assert equation.source_addresses == [source_address]
+        assert equation.source_addresses[0].stable_id == indexed[0].source_address.stable_id
+        address_occurrences = Counter(
+            address.stable_id
+            for element in document.nodes
+            for address in element.source_addresses
+        )
+        assert address_occurrences[source_address.stable_id] == 1
+        assert address_occurrences == Counter(source_ids)
+        inventory = {
+            item.source_id: item
+            for item in document.page_element_inventory[0].elements
+        }
+        assert inventory[source_address.stable_id].status == "consumed"
