@@ -21,7 +21,6 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
     NotationOwnerReference,
     NotationRelationshipCandidate,
     NotationRelationshipGraph,
-    ScriptPositionEvidence,
     require_global_resolution_scope,
     _owner_key,
 )
@@ -30,8 +29,11 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
 RESOLVER_PRODUCER = "notation_resolver"
 RESOLVER_RULE_VERSION = "1.0"
 
-StructureKind = Literal["fraction", "script_attachment", "unsupported_pattern"]
-DecisionDisposition = Literal["accepted", "rejected", "unresolved", "unsupported"]
+StructureKind = Literal["fraction", "script_attachment"]
+DecisionKind = Literal["fraction", "script_attachment", "unsupported_pattern"]
+DecisionDisposition = Literal[
+    "accepted", "rejected", "ambiguous", "unresolved", "unsupported"
+]
 
 
 class NotationRelationDecision(BaseModel):
@@ -40,7 +42,7 @@ class NotationRelationDecision(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     decision_id: str = Field(min_length=64, max_length=64)
-    structure_kind: StructureKind
+    structure_kind: DecisionKind
     disposition: DecisionDisposition
     owner_path: tuple[NotationOwnerReference, ...] = Field(min_length=1)
     source_observation_ids: tuple[str, ...] = ()
@@ -153,7 +155,7 @@ def _digest(payload: object) -> str:
 
 def _decision(
     *,
-    kind: StructureKind,
+    kind: DecisionKind,
     disposition: DecisionDisposition,
     owner_path: tuple[NotationOwnerReference, ...],
     source_observation_ids: tuple[str, ...] = (),
@@ -389,7 +391,7 @@ def _fraction_decisions(
         elif above or below:
             decisions.append(_decision(
                 kind="fraction",
-                disposition="unresolved" if above and below else "rejected",
+                disposition="ambiguous" if above and below else "rejected",
                 owner_path=owner.owner_path,
                 source_observation_ids=(bar.observation_id,),
                 source_token_ids=tuple(sorted(
@@ -545,7 +547,7 @@ def _script_decisions(
         if len(predecessor_edges) != 1:
             decisions.append(_decision(
                 kind="script_attachment",
-                disposition="unresolved",
+                disposition="ambiguous",
                 owner_path=script_token.owner_path,
                 source_observation_ids=tuple(
                     item.observation_id for item in script_members
@@ -757,6 +759,8 @@ def resolve_notation_candidates(
     and unresolved alternatives are returned as separate records. The function
     never crosses an existing owner boundary or assigns exponent/subscript meaning.
     """
+    if not relationship_graph.verify_identity():
+        raise ValueError("notation relationship graph identity does not match its contents")
     if (
         relationship_graph.archive_id != spatial_map.archive_id
         or relationship_graph.source_index_sha256 != spatial_map.source_index_sha256
