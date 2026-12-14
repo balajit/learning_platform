@@ -325,6 +325,10 @@ def test_text_trace_characters_are_first_class_spatial_nodes() -> None:
     assert len(trace_nodes) == 2
     assert trace_nodes[0].node_id == "p0:t7:c0"
     assert trace_nodes[0].glyph_id == 120
+    assert trace_nodes[0].font == "TraceFont"
+    assert trace_nodes[0].font_size == 11.0
+    assert trace_nodes[0].trace_text == "xy"
+    assert trace_nodes[0].trace_character_count == 2
     assert trace_nodes[0].sequence_number == 42
     assert trace_nodes[1].bbox is None
     assert trace_nodes[1].value == "y"

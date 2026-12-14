@@ -84,7 +84,7 @@ The next evaluation should run the full 68-entry generated corpus, inspect per-e
 
 The geometry pass now emits a page-wide spatial map alongside the existing relation hypotheses:
 
-- source-addressable RAWDICT glyph, text-trace character, drawing and image observation nodes in one page coordinate system; text-trace nodes retain trace/character identity, glyph ID, origin, paint sequence, writing mode, bidi level and direction independently of RAWDICT glyph nodes; bbox-less observations remain in the source inventory;
+- source-addressable RAWDICT glyph, text-trace character, drawing and image observation nodes in one page coordinate system; text-trace nodes retain trace/character identity, glyph ID, font/size, full trace text/count, origin, paint sequence, writing mode, bidi level and direction independently of RAWDICT glyph nodes; bbox-less observations remain in the source inventory;
 - page, provider-block, provider-line and connected-component region hypotheses that may overlap;
 - LOS edges and blocked/non-LOS horizontal candidates with intervening glyph evidence;
 - cross-line above/below candidates and structural edges tied to existing operand hypotheses;

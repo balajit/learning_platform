@@ -76,6 +76,8 @@ def build_page_spatial_map(
                 line_index=glyph.line_index,
                 span_index=glyph.span_index,
                 character_index=glyph.character_index,
+                font=glyph.font,
+                font_size=glyph.font_size,
             )
         )
         glyphs_by_line[(glyph.block_index, glyph.line_index)].append(index)
@@ -126,8 +128,10 @@ def build_page_spatial_map(
                     kind="text_trace", page_index=page.page_index,
                     bbox=character.bbox, value=character.value,
                     source_index=trace.index, trace_character_index=trace_character_index,
-                    glyph_id=character.glyph_id, origin=character.origin,
-                    sequence_number=trace.sequence_number, writing_mode=trace.writing_mode,
+                    glyph_id=character.glyph_id, font=trace.font, font_size=trace.size,
+                    trace_text=trace.text, trace_character_count=trace.character_count,
+                    origin=character.origin, sequence_number=trace.sequence_number,
+                    writing_mode=trace.writing_mode,
                     bidi_level=trace.bidi_level, direction=trace.direction,
                 ))
         elif trace.text:
@@ -136,6 +140,8 @@ def build_page_spatial_map(
             nodes.append(SpatialObservationNode(
                 node_id=trace_node_id, kind="text_trace",
                 page_index=page.page_index, value=trace.text, source_index=trace.index,
+                font=trace.font, font_size=trace.size, trace_text=trace.text,
+                trace_character_count=trace.character_count,
                 sequence_number=trace.sequence_number, writing_mode=trace.writing_mode,
                 bidi_level=trace.bidi_level, direction=trace.direction,
             ))
@@ -160,7 +166,8 @@ def build_page_spatial_map(
                         kind="glyph", page_index=page.page_index, value=character.value,
                         source_index=character.index, block_index=block.index,
                         line_index=line.index, span_index=span.index,
-                        character_index=character.index, origin=character.origin,
+                        character_index=character.index, font=span.font,
+                        font_size=span.size, origin=character.origin,
                     ))
 
     edges: list[SpatialCandidateEdge] = []

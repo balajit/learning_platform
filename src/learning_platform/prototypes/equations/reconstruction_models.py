@@ -106,6 +106,10 @@ class SpatialObservationNode(PrototypeModel):
     character_index: int | None = None
     trace_character_index: int | None = None
     glyph_id: int | None = None
+    font: str | None = None
+    font_size: float | None = None
+    trace_text: str | None = None
+    trace_character_count: int | None = None
     origin: tuple[float, float] | None = None
     sequence_number: int | None = None
     writing_mode: int | None = None
