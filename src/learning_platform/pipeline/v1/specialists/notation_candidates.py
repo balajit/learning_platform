@@ -267,6 +267,187 @@ def _candidate_id(
     })
 
 
+
+_EQUALITY_OPERATORS = frozenset({"=", "≡", "≈"})
+_BINARY_OPERATORS = frozenset({"+", "-", "−", "×", "*", "·", "÷", "/"})
+_RADICAL_OPERATORS = frozenset({"√"})
+_GRAMMAR_EQUATION = "sd05.equation.equality.v1"
+_GRAMMAR_ADDITIVE = "sd05.expression.additive.v1"
+_GRAMMAR_MULTIPLICATIVE = "sd05.expression.multiplicative.v1"
+_GRAMMAR_SCRIPT = "sd05.expression.script_attachment.v1"
+_GRAMMAR_RADICAL = "sd05.expression.radical.v1"
+
+
+def _has_kind(token: NotationToken, *kinds: str) -> bool:
+    available = {item.kind for item in token.alternatives}
+    return bool(available.intersection(kinds))
+
+
+def _is_operand_token(token: NotationToken) -> bool:
+    return _has_kind(
+        token, "number_candidate", "identifier_candidate", "single_symbol_candidate"
+    )
+
+
+def _consume_atom_forward(
+    tokens: list[NotationToken], index: int
+) -> tuple[int, tuple[str, ...], tuple[str, ...]] | None:
+    if index >= len(tokens):
+        return None
+    token = tokens[index]
+    if token.text in _RADICAL_OPERATORS and index + 1 < len(tokens):
+        operand = tokens[index + 1]
+        if _is_operand_token(operand):
+            end = index + 2
+            evidence = [token.token_id, operand.token_id]
+            productions = [_GRAMMAR_RADICAL]
+            if end < len(tokens) and _has_kind(
+                tokens[end], "script_character_candidate"
+            ):
+                evidence.append(tokens[end].token_id)
+                productions.append(_GRAMMAR_SCRIPT)
+                end += 1
+            return end, tuple(evidence), tuple(productions)
+    if not _is_operand_token(token):
+        return None
+    end = index + 1
+    evidence = [token.token_id]
+    productions: list[str] = []
+    if end < len(tokens) and _has_kind(
+        tokens[end], "script_character_candidate"
+    ):
+        evidence.append(tokens[end].token_id)
+        productions.append(_GRAMMAR_SCRIPT)
+        end += 1
+    return end, tuple(evidence), tuple(productions)
+
+
+def _consume_atom_backward(
+    tokens: list[NotationToken], end_index: int
+) -> tuple[int, tuple[str, ...], tuple[str, ...]] | None:
+    if end_index < 0:
+        return None
+    end = end_index
+    evidence: list[str] = []
+    productions: list[str] = []
+    if _has_kind(tokens[end], "script_character_candidate"):
+        evidence.append(tokens[end].token_id)
+        productions.append(_GRAMMAR_SCRIPT)
+        end -= 1
+    if end < 0 or not _is_operand_token(tokens[end]):
+        return None
+    evidence.insert(0, tokens[end].token_id)
+    start = end
+    if start > 0 and tokens[start - 1].text in _RADICAL_OPERATORS:
+        start -= 1
+        evidence.insert(0, tokens[start].token_id)
+        productions.append(_GRAMMAR_RADICAL)
+    return start, tuple(evidence), tuple(productions)
+
+
+def _parse_expression_forward(
+    tokens: list[NotationToken], start: int
+) -> tuple[int, tuple[str, ...], tuple[str, ...], bool] | None:
+    atom = _consume_atom_forward(tokens, start)
+    if atom is None:
+        return None
+    end, evidence, productions = atom
+    evidence_ids = list(evidence)
+    production_ids = list(productions)
+    has_binary_operator = False
+    while end < len(tokens) and tokens[end].text in _BINARY_OPERATORS:
+        next_atom = _consume_atom_forward(tokens, end + 1)
+        if next_atom is None:
+            break
+        next_end, next_evidence, next_productions = next_atom
+        operator = tokens[end].text
+        evidence_ids.extend((tokens[end].token_id, *next_evidence))
+        production_ids.append(
+            _GRAMMAR_ADDITIVE
+            if operator in {"+", "-", "−"}
+            else _GRAMMAR_MULTIPLICATIVE
+        )
+        production_ids.extend(next_productions)
+        end = next_end
+        has_binary_operator = True
+    return end, tuple(evidence_ids), tuple(production_ids), has_binary_operator
+
+
+def _parse_expression_backward(
+    tokens: list[NotationToken], end_index: int
+) -> tuple[int, tuple[str, ...], tuple[str, ...], bool] | None:
+    atom = _consume_atom_backward(tokens, end_index)
+    if atom is None:
+        return None
+    start, evidence, productions = atom
+    evidence_ids = list(evidence)
+    production_ids = list(productions)
+    has_binary_operator = False
+    while start > 0 and tokens[start - 1].text in _BINARY_OPERATORS:
+        previous_atom = _consume_atom_backward(tokens, start - 2)
+        if previous_atom is None:
+            break
+        previous_start, previous_evidence, previous_productions = previous_atom
+        operator = tokens[start - 1].text
+        evidence_ids = [
+            *previous_evidence, tokens[start - 1].token_id, *evidence_ids
+        ]
+        production_ids.append(
+            _GRAMMAR_ADDITIVE
+            if operator in {"+", "-", "−"}
+            else _GRAMMAR_MULTIPLICATIVE
+        )
+        production_ids.extend(previous_productions)
+        start = previous_start
+        has_binary_operator = True
+    return start, tuple(evidence_ids), tuple(production_ids), has_binary_operator
+
+
+def _grammar_evidence(
+    line_tokens: list[NotationToken],
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Recognize a conservative one-dimensional grammar without page geometry."""
+    significant = [item for item in line_tokens if not item.text.isspace()]
+    if not significant:
+        return (), ()
+    productions: set[str] = set()
+    evidence: set[str] = set()
+
+    for index, token in enumerate(significant):
+        if token.text not in _EQUALITY_OPERATORS:
+            continue
+        left = _parse_expression_backward(significant, index - 1)
+        right = _parse_expression_forward(significant, index + 1)
+        if left is None or right is None:
+            continue
+        left_start, left_ids, left_productions, _ = left
+        right_end, right_ids, right_productions, _ = right
+        if left_start >= index or right_end <= index + 1:
+            continue
+        productions.add(_GRAMMAR_EQUATION)
+        productions.update(left_productions)
+        productions.update(right_productions)
+        evidence.update(left_ids)
+        evidence.add(token.token_id)
+        evidence.update(right_ids)
+
+    for start in range(len(significant)):
+        parsed = _parse_expression_forward(significant, start)
+        if parsed is None:
+            continue
+        end, matched_ids, matched_productions, has_binary_operator = parsed
+        if end <= start + 1 and not matched_productions:
+            continue
+        if has_binary_operator or matched_productions:
+            productions.update(matched_productions)
+            evidence.update(matched_ids)
+
+    ordered_evidence = tuple(
+        item.token_id for item in line_tokens if item.token_id in evidence
+    )
+    return tuple(sorted(productions)), ordered_evidence
+
+
 def build_notation_candidate_set(
     spatial_map: PageSpatialMap,
     relationship_graph: NotationRelationshipGraph,
