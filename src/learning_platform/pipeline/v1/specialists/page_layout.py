@@ -22,7 +22,7 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
 )
 
 PAGE_LAYOUT_PRODUCER = "page_layout"
-PAGE_LAYOUT_RULE_VERSION = "2.6"
+PAGE_LAYOUT_RULE_VERSION = "2.7"
 
 
 def _digest(payload: object) -> str:
@@ -721,8 +721,12 @@ def _page_direction_x(spatial_map: PageSpatialMap) -> float | None:
                 directions.append(float(direction[0]))
     if not directions:
         return None
-    if any(value > 0 for value in directions) and any(
-        value < 0 for value in directions
+    if (
+        any(value == 0 for value in directions)
+        or (
+            any(value > 0 for value in directions)
+            and any(value < 0 for value in directions)
+        )
     ):
         return 0.0
     if all(value == 0 for value in directions):
