@@ -74,6 +74,8 @@ class PageLayoutSpatialElement(BaseModel):
             raise ValueError("spatial element bounds must be finite and non-negative")
         if self.origin is not None and not all(math.isfinite(value) for value in self.origin):
             raise ValueError("spatial element origin must be finite")
+        if self.coordinate_space is not None and not self.coordinate_space.strip():
+            raise ValueError("spatial element coordinate-space label must be non-empty")
         if self.bounds is not None and self.coordinate_space is None:
             raise ValueError("spatial element bounds require a coordinate-space label")
         return self
@@ -170,6 +172,16 @@ class PageLayoutTraversalEntry(BaseModel):
         "page_spatial_fallback",
     ]
     bounds: tuple[float, float, float, float]
+
+    @model_validator(mode="after")
+    def validate_entry(self) -> PageLayoutTraversalEntry:
+        if not _valid_bounds(self.bounds):
+            raise ValueError("traversal entry bounds must be finite and non-negative")
+        if self.ordering_basis == "column_flow" and self.column_candidate_id is None:
+            raise ValueError("column-flow traversal entries require a column identity")
+        if self.ordering_basis != "column_flow" and self.column_candidate_id is not None:
+            raise ValueError("non-column traversal entries cannot claim column membership")
+        return self
 
 
 class PageLayoutTraversal(BaseModel):
@@ -308,6 +320,9 @@ class PageLayoutMap(BaseModel):
             raise ValueError("page layout contains duplicate spatial element identities")
         if set(spatial_element_ids) != known_observations:
             raise ValueError("spatial element inventory differs from observation accounting")
+        spatial_elements_by_id = {
+            item.observation_id: item for item in self.spatial_elements
+        }
         component_ids = [
             observation_id
             for candidate in self.region_candidates
@@ -317,6 +332,16 @@ class PageLayoutMap(BaseModel):
             raise ValueError(
                 "region candidate references an observation outside the page inventory"
             )
+        for candidate in self.region_candidates:
+            for component in candidate.component_bounds:
+                element = spatial_elements_by_id[component.observation_id]
+                if (
+                    element.bounds != component.bounds
+                    or element.coordinate_space != component.coordinate_space
+                ):
+                    raise ValueError(
+                        "region component geometry differs from its spatial element"
+                    )
         expected_memberships: dict[str, set[str]] = {}
         for candidate in self.region_candidates:
             for observation_id in candidate.component_observation_ids:
@@ -337,6 +362,8 @@ class PageLayoutMap(BaseModel):
         if len(column_ids) != len(set(column_ids)):
             raise ValueError("page layout contains duplicate column candidate identities")
         for column in self.column_candidates:
+            if column.page_number != self.page_number:
+                raise ValueError("column candidate belongs to another page")
             if any(
                 region_id not in candidates_by_id
                 for region_id in column.region_candidate_ids
@@ -366,6 +393,16 @@ class PageLayoutMap(BaseModel):
         } | set(self.traversal.unresolved_region_candidate_ids)
         if traversal_region_ids != set(candidate_ids):
             raise ValueError("page traversal must account for every region candidate")
+        if self.disposition == "observation_unavailable" and (
+            self.traversal.disposition != "observation_unavailable"
+        ):
+            raise ValueError("unavailable page layout requires unavailable traversal")
+        if self.disposition == "constructed" and self.traversal.disposition != "ordered":
+            raise ValueError("constructed page layout requires an ordered traversal")
+        if self.disposition == "partial" and self.traversal.disposition not in {
+            "partial", "unresolved",
+        }:
+            raise ValueError("partial page layout requires a partial or unresolved traversal")
         if any(
             item.region_candidate_id not in candidates_by_id
             for item in self.traversal.entries
@@ -654,8 +691,12 @@ def _page_direction_x(spatial_map: PageSpatialMap) -> float:
                 and math.isfinite(float(direction[0]))
             ):
                 directions.append(float(direction[0]))
-    if not directions:
-        return 1.0
+    if not directions or (any(value > 0 for value in directions) and any(
+        value < 0 for value in directions
+    )):
+        return 0.0 if directions else 1.0
+    if all(value == 0 for value in directions):
+        return 0.0
     return -1.0 if sum(directions) < 0 else 1.0
 
 
@@ -692,6 +733,8 @@ def _column_candidates(
         groups.setdefault((item.coordinate_space or "", x0), []).append(item)
 
     direction_x = _page_direction_x(spatial_map)
+    if direction_x == 0:
+        return ()
     ordered_groups = sorted(
         (
             (space, x0, members)
@@ -763,6 +806,14 @@ def _page_traversal(
         if item.envelope_bounds is not None and item.coordinate_space is not None
     }
     unresolved = {item.candidate_id for item in candidates} - set(bounded)
+    coordinate_spaces = {item.coordinate_space for item in bounded.values()}
+    if len(coordinate_spaces) > 1:
+        return PageLayoutTraversal(
+            disposition="unresolved",
+            unresolved_region_candidate_ids=tuple(sorted(
+                item.candidate_id for item in candidates
+            )),
+        )
     if not bounded:
         return PageLayoutTraversal(
             disposition="unresolved",
@@ -839,6 +890,16 @@ def _page_traversal(
         item.envelope_bounds[1] if item.envelope_bounds else 0.0,
         item.candidate_id,
     ))
+    for previous, current in zip(spanning, spanning[1:]):
+        if (
+            previous.envelope_bounds is not None
+            and current.envelope_bounds is not None
+            and current.envelope_bounds[1] < previous.envelope_bounds[3]
+        ):
+            unresolved.update((previous.candidate_id, current.candidate_id))
+    spanning = [
+        item for item in spanning if item.candidate_id not in unresolved
+    ]
     cursor_y = float("-inf")
     for span in spanning:
         assert span.envelope_bounds is not None
