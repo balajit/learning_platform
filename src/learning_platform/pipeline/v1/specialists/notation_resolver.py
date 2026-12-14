@@ -48,6 +48,7 @@ class NotationRelationDecision(BaseModel):
     rule_version: str = RESOLVER_RULE_VERSION
     reason: str = Field(min_length=1)
     position: Literal["raised", "lowered"] | None = None
+    candidate_edge_ids: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def validate_decision(self) -> NotationRelationDecision:
@@ -57,6 +58,10 @@ class NotationRelationDecision(BaseModel):
             raise ValueError("accepted notation decisions require source components")
         if self.structure_kind != "script_attachment" and self.position is not None:
             raise ValueError("only script attachment decisions may carry a position")
+        if len(set(self.candidate_edge_ids)) != len(self.candidate_edge_ids):
+            raise ValueError("notation decision candidate-edge references must be unique")
+        if any(len(item) != 64 for item in self.candidate_edge_ids):
+            raise ValueError("notation decision candidate-edge references must be SHA-256 identities")
         return self
 
 
@@ -152,6 +157,7 @@ def _decision(
     rule_id: str,
     reason: str,
     position: Literal["raised", "lowered"] | None = None,
+    candidate_edge_ids: tuple[str, ...] = (),
 ) -> NotationRelationDecision:
     payload = {
         "kind": kind,
@@ -164,6 +170,7 @@ def _decision(
         "rule_id": rule_id,
         "reason": reason,
         "position": position,
+        "candidate_edge_ids": candidate_edge_ids,
         "rule_version": RESOLVER_RULE_VERSION,
     }
     return NotationRelationDecision(
@@ -178,6 +185,7 @@ def _decision(
         rule_id=rule_id,
         reason=reason,
         position=position,
+        candidate_edge_ids=candidate_edge_ids,
     )
 
 
@@ -379,80 +387,164 @@ def _script_decisions(
     positions = {
         item.observation_id: item for item in graph.script_positions
     }
+    observations_by_token: dict[str, list[SpatialObservation]] = defaultdict(list)
+    for token in candidate_set.tokens:
+        observations_by_token[token.token_id] = [
+            observations[item]
+            for item in token.source_observation_ids
+            if item in observations
+        ]
+
+    provider_predecessor_by_target: dict[str, list[object]] = defaultdict(list)
+    for edge in graph.candidates:
+        if edge.relationship_kind == "provider_sequence":
+            provider_predecessor_by_target[edge.target_observation_id].append(edge)
+
     decisions: list[NotationRelationDecision] = []
     structures: list[ResolvedNotationStructure] = []
+    processed_tokens: set[str] = set()
 
     for position in graph.script_positions:
-        if position.normal_offset_from_line_reference == 0:
-            continue
-        script = observations.get(position.observation_id)
         script_token = token_by_observation.get(position.observation_id)
-        script_owner = owner_by_observation.get(position.observation_id)
+        if script_token is None or script_token.token_id in processed_tokens:
+            continue
+        processed_tokens.add(script_token.token_id)
+
+        script_members = sorted(
+            observations_by_token.get(script_token.token_id, ()),
+            key=lambda item: (item.source_order, item.observation_id),
+        )
+        script_positions = [
+            positions.get(item.observation_id) for item in script_members
+        ]
         if (
-            script is None or script_token is None or script_owner is None
-            or len(script.source_order) < 4
+            not script_members
+            or any(item is None for item in script_positions)
+            or any(
+                item.normal_offset_from_line_reference == 0
+                for item in script_positions if item is not None
+            )
         ):
             continue
-        expected_order = (*script.source_order[:-1], script.source_order[-1] - 1)
-        bases = [
-            item for item in observations.values()
-            if item.source_address_id == position.source_address_id
-            and item.source_order == expected_order
-            and item.observation_id in owner_by_observation
-            and _owner_key(owner_by_observation[item.observation_id].owner_path)
-            == _owner_key(position.owner_path)
+
+        offsets = [
+            item.normal_offset_from_line_reference
+            for item in script_positions if item is not None
         ]
-        position_label: Literal["raised", "lowered"] = (
-            "raised" if position.normal_offset_from_line_reference < 0 else "lowered"
+        raised = all(value < 0 for value in offsets)
+        lowered = all(value > 0 for value in offsets)
+        position_label: Literal["raised", "lowered"] | None = (
+            "raised" if raised else "lowered" if lowered else None
         )
-        rule_id = "same-span-immediate-provider-predecessor-with-nonbaseline-position"
-        if len(bases) != 1:
+        first_script = script_members[0]
+        script_owner = owner_by_observation.get(first_script.observation_id)
+        if (
+            position_label is None
+            or script_owner is None
+            or any(
+                item.observation_id not in owner_by_observation
+                or _owner_key(owner_by_observation[item.observation_id].owner_path)
+                != _owner_key(script_token.owner_path)
+                for item in script_members
+            )
+        ):
             decisions.append(_decision(
                 kind="script_attachment",
                 disposition="unresolved",
-                owner_path=position.owner_path,
-                source_observation_ids=(position.observation_id,),
+                owner_path=script_token.owner_path,
+                source_observation_ids=tuple(
+                    item.observation_id for item in script_members
+                ),
                 source_token_ids=(script_token.token_id,),
-                evidence_observation_ids=(position.observation_id,),
+                evidence_observation_ids=tuple(
+                    item.observation_id for item in script_members
+                ),
                 evidence_token_ids=(script_token.token_id,),
-                rule_id=rule_id,
-                reason="no unique immediately preceding source character is available as a base",
-                position=position_label,
+                rule_id="same-owner-provider-predecessor-with-consistent-script-position",
+                reason="script token members do not share one attributed owner and a consistent raised/lowered displacement",
             ))
             continue
-        base = bases[0]
-        base_token = token_by_observation.get(base.observation_id)
-        if base_token is None:
+
+        predecessor_edges = [
+            edge for edge in provider_predecessor_by_target.get(
+                first_script.observation_id, ()
+            )
+            if _owner_key(edge.owner_path) == _owner_key(script_token.owner_path)
+        ]
+        rule_id = "same-owner-provider-sequence-predecessor-with-nonbaseline-position"
+        if len(predecessor_edges) != 1:
             decisions.append(_decision(
                 kind="script_attachment",
                 disposition="unresolved",
-                owner_path=position.owner_path,
-                source_observation_ids=(base.observation_id, position.observation_id),
+                owner_path=script_token.owner_path,
+                source_observation_ids=tuple(
+                    item.observation_id for item in script_members
+                ),
                 source_token_ids=(script_token.token_id,),
-                evidence_observation_ids=(base.observation_id, position.observation_id),
+                evidence_observation_ids=tuple(
+                    item.observation_id for item in script_members
+                ),
                 evidence_token_ids=(script_token.token_id,),
                 rule_id=rule_id,
-                reason="immediate source predecessor has no token representation",
+                reason="no unique immediately preceding source character is available in the same owner line",
                 position=position_label,
             ))
             continue
-        source_tokens = tuple(dict.fromkeys((base_token.token_id, script_token.token_id)))
-        source_observations = (base.observation_id, position.observation_id)
+
+        predecessor = predecessor_edges[0]
+        base = observations.get(predecessor.source_observation_id)
+        base_token = (
+            token_by_observation.get(base.observation_id)
+            if base is not None else None
+        )
+        if (
+            base is None
+            or base_token is None
+            or base_token.token_id == script_token.token_id
+            or _owner_key(base_token.owner_path) != _owner_key(script_token.owner_path)
+        ):
+            decisions.append(_decision(
+                kind="script_attachment",
+                disposition="unresolved",
+                owner_path=script_token.owner_path,
+                source_observation_ids=(
+                    *((base.observation_id,) if base is not None else ()),
+                    *(item.observation_id for item in script_members),
+                ),
+                source_token_ids=(script_token.token_id,),
+                evidence_observation_ids=(
+                    *((base.observation_id,) if base is not None else ()),
+                    *(item.observation_id for item in script_members),
+                ),
+                evidence_token_ids=(script_token.token_id,),
+                rule_id=rule_id,
+                reason="the provider-sequence predecessor has no distinct token in the same canonical owner",
+                position=position_label,
+                candidate_edge_ids=(predecessor.candidate_id,),
+            ))
+            continue
+
+        script_observation_ids = tuple(
+            item.observation_id for item in script_members
+        )
+        source_observations = (base.observation_id, *script_observation_ids)
+        source_tokens = (base_token.token_id, script_token.token_id)
         decisions.append(_decision(
             kind="script_attachment",
             disposition="accepted",
-            owner_path=position.owner_path,
+            owner_path=script_token.owner_path,
             source_observation_ids=source_observations,
             source_token_ids=source_tokens,
             evidence_observation_ids=source_observations,
             evidence_token_ids=source_tokens,
             rule_id=rule_id,
-            reason="one immediate same-span predecessor and a non-baseline geometric position support structural attachment; semantic role remains unassigned",
+            reason="one same-owner provider-sequence predecessor and consistent non-baseline geometry support attachment; exponent/subscript semantics remain unassigned",
             position=position_label,
+            candidate_edge_ids=(predecessor.candidate_id,),
         ))
         structures.append(_structure(
             kind="script_attachment",
-            owner_path=position.owner_path,
+            owner_path=script_token.owner_path,
             observation_ids=source_observations,
             token_ids=source_tokens,
             base_token_id=base_token.token_id,
