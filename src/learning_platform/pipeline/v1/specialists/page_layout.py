@@ -845,13 +845,13 @@ def _spatial_relationships(
             if component.bounds[2] >= current.bounds[0]
         ]
         for previous_candidate_id, previous in active:
-            if previous_candidate_id == current_candidate_id:
-                continue
             comparisons += 1
             if comparisons > max_comparisons:
                 raise ValueError(
                     "page layout comparison limit exceeded; no partial map was returned"
                 )
+            if previous_candidate_id == current_candidate_id:
+                continue
             overlap_x = min(previous.bounds[2], current.bounds[2]) - max(
                 previous.bounds[0], current.bounds[0]
             )
