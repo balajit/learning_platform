@@ -84,7 +84,7 @@ class NotationToken(BaseModel):
 
 
 class NotationCandidate(BaseModel):
-    """A bounded owner-line candidate; not a recognized mathematical expression."""
+    """A bounded owner-line candidate with source-backed grammar evidence."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
