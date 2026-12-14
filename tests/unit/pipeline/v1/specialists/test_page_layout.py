@@ -432,6 +432,41 @@ def test_page_layout_derives_two_column_traversal_from_aligned_text_regions() ->
     assert layout_map.disposition == "constructed"
 
 
+def test_page_layout_orders_right_aligned_rtl_columns_right_to_left() -> None:
+    spatial_map = _two_column_map()
+    observations = tuple(
+        item.model_copy(update={
+            "attributes": {"line_geometry": [{"direction": [-1.0, 0.0]}]},
+        })
+        if item.kind == "text_block"
+        else item
+        for item in spatial_map.observations
+    )
+    rtl_map = spatial_map.model_copy(update={"observations": observations})
+
+    layout_map = build_page_layout_map(rtl_map)
+
+    assert len(layout_map.column_candidates) == 2
+    assert all(
+        item.alignment_basis == "shared_right_edge"
+        for item in layout_map.column_candidates
+    )
+    candidates_by_id = {
+        item.candidate_id: item for item in layout_map.region_candidates
+    }
+    traversed_anchors = [
+        candidates_by_id[item.region_candidate_id].anchor_observation_id
+        for item in layout_map.traversal.entries
+    ]
+    assert traversed_anchors == [
+        "a3" * 32,
+        "a4" * 32,
+        "a1" * 32,
+        "a2" * 32,
+    ]
+    assert layout_map.traversal.disposition == "ordered"
+
+
 def test_page_layout_preserves_spanning_regions_between_column_bands() -> None:
     layout_map = build_page_layout_map(_two_column_map(include_spanning=True))
 
