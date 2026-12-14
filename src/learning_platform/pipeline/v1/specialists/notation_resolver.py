@@ -22,7 +22,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
     NotationRelationshipCandidate,
     NotationRelationshipGraph,
     require_global_resolution_scope,
-    _owner_key,
+    notation_owner_key,
 )
 
 
@@ -295,11 +295,11 @@ def _fraction_decisions(
         if bar_width <= 0 or abs(y1 - y0) > 0.25:
             continue
         bar_y = (y0 + y1) / 2
-        owner_key = _owner_key(owner.owner_path)
+        owner_key = notation_owner_key(owner.owner_path)
         above: list[tuple[NotationToken, tuple[float, float, float, float, str], float]] = []
         below: list[tuple[NotationToken, tuple[float, float, float, float, str], float]] = []
         for token in candidate_set.tokens:
-            if _owner_key(token.owner_path) != owner_key or token.text.isspace():
+            if notation_owner_key(token.owner_path) != owner_key or token.text.isspace():
                 continue
             geometry = token_geometry.get(token.token_id)
             if geometry is None or geometry[4] != bar.coordinate_space:
@@ -532,8 +532,8 @@ def _script_decisions(
             or script_owner is None
             or any(
                 item.observation_id not in owner_by_observation
-                or _owner_key(owner_by_observation[item.observation_id].owner_path)
-                != _owner_key(script_token.owner_path)
+                or notation_owner_key(owner_by_observation[item.observation_id].owner_path)
+                != notation_owner_key(script_token.owner_path)
                 for item in script_members
             )
         ):
@@ -558,7 +558,7 @@ def _script_decisions(
             edge for edge in provider_predecessor_by_target.get(
                 first_script.observation_id, ()
             )
-            if _owner_key(edge.owner_path) == _owner_key(script_token.owner_path)
+            if notation_owner_key(edge.owner_path) == notation_owner_key(script_token.owner_path)
         ]
         rule_id = "same-owner-provider-sequence-predecessor-with-nonbaseline-position"
         if len(predecessor_edges) != 1:
@@ -594,7 +594,7 @@ def _script_decisions(
             base is None
             or base_token is None
             or base_token.token_id == script_token.token_id
-            or _owner_key(base_token.owner_path) != _owner_key(script_token.owner_path)
+            or notation_owner_key(base_token.owner_path) != notation_owner_key(script_token.owner_path)
         ):
             decisions.append(_decision(
                 kind="script_attachment",
