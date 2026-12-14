@@ -1,8 +1,23 @@
 from __future__ import annotations
 
+from uuid import uuid4
+
 import pytest
 
-from learning_platform.models.v1.document import PageGeometry
+from learning_platform.models.v1.document import (
+    CanonicalDocument,
+    DocumentElement,
+    ElementType,
+    PageGeometry,
+    ReadingOrder,
+    TablePayload,
+)
+from learning_platform.pipeline.v1.specialists.tables.contracts import (
+    TableEdgeSupport,
+    TablePageResult,
+    TableRegionComponent,
+    TableTopologyAlternative,
+)
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     EvidenceLocation,
 )
@@ -696,3 +711,74 @@ def test_page_layout_does_not_order_overlapping_regions_in_one_column() -> None:
         item.candidate_id for item in layout_map.region_candidates
     }
     assert layout_map.disposition == "partial"
+
+
+def _table_alternative(candidate_id: str, component_id: str) -> TableTopologyAlternative:
+    return TableTopologyAlternative(
+        candidate_id=candidate_id,
+        attempt_id=f"attempt-{candidate_id[:4]}",
+        attempt_family="baseline",
+        table_index=0,
+        region=TableRegionComponent(
+            component_id=component_id,
+            page_number=1,
+            bounds=(20.0, 80.0, 180.0, 150.0),
+            coordinate_space="mupdf-top-left-y-down-unrotated",
+            local_rotation_degrees=0.0,
+            edge_support=tuple(
+                TableEdgeSupport(edge=edge, status="supported", reason="fixture")
+                for edge in ("top", "right", "bottom", "left")
+            ),
+        ),
+        rows=(),
+    )
+
+
+def test_page_layout_links_selected_table_to_existing_canonical_element() -> None:
+    selected_candidate_id = "6" * 64
+    alternative_candidate_id = "7" * 64
+    selected_component_id = "selected-table-component"
+    alternative_component_id = "alternative-table-component"
+    canonical_table_id = uuid4()
+    table_result = TablePageResult(
+        page_number=1,
+        status="completed",
+        alternatives=(
+            _table_alternative(selected_candidate_id, selected_component_id),
+            _table_alternative(alternative_candidate_id, alternative_component_id),
+        ),
+        selected_candidate_ids=(selected_candidate_id,),
+        composition_applied=True,
+    )
+    table_payload = TablePayload(
+        candidate_id=selected_candidate_id,
+        region_components=((20.0, 80.0, 180.0, 150.0),),
+        region_component_ids=(selected_component_id,),
+        region_component_rotations=(0.0,),
+        coordinate_space="mupdf-top-left-y-down-unrotated",
+    )
+    canonical_document = CanonicalDocument(
+        document_id="fixture-document",
+        roots=[canonical_table_id],
+        nodes=[DocumentElement(
+            id=canonical_table_id,
+            type=ElementType.TABLE,
+            page_number=1,
+            payload=table_payload,
+        )],
+        reading_order=ReadingOrder(root_ids=[canonical_table_id]),
+    )
+
+    layout_map = build_page_layout_map(
+        _spatial_map(),
+        table_page_result=table_result,
+        canonical_document=canonical_document,
+    )
+
+    references = {item.candidate_id: item for item in layout_map.canonical_region_references}
+    assert references[selected_candidate_id].canonical_element_id == str(canonical_table_id)
+    assert references[selected_candidate_id].disposition == "active"
+    assert references[alternative_candidate_id].canonical_element_id is None
+    assert references[alternative_candidate_id].disposition == "alternative_not_selected"
+    assert canonical_document.nodes[0].parent_id is None
+    assert canonical_document.nodes[0].child_ids == []
