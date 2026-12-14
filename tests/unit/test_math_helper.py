@@ -1164,7 +1164,11 @@ def test_runner_capture_populates_character_provenance_for_math_tokens(tmp_path)
     document = pymupdf.open()
     page = document.new_page(width=200, height=100)
     page.insert_text((30, 50), "x + 1", fontsize=18)
-    layout, _history = extract_page_layout(page, str(tmp_path / "character-capture.pdf"))
+    pdf_path = tmp_path / "character-capture.pdf"
+    document.save(pdf_path)
+    document.close()
+    with pymupdf.open(pdf_path) as captured_document:
+        layout, _history = extract_page_layout(captured_document[0], str(pdf_path))
     spans = [
         span for block in layout.blocks_in_order()
         for line in block.lines for span in line.spans if span.text.strip()
@@ -1175,7 +1179,6 @@ def test_runner_capture_populates_character_provenance_for_math_tokens(tmp_path)
     assert tokens
     assert any(token.character_source_references for token in tokens)
     assert all(
-        reference.endswith("@page-1")
+        "/page/1/" in reference and "@" in reference
         for token in tokens for reference in token.character_source_references
     )
-    document.close()
