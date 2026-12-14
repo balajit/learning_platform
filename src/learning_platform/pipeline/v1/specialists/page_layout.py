@@ -336,6 +336,7 @@ class PageLayoutCanonicalRegionReference(BaseModel):
     source_group_id: str | None = None
     source_item_index: int | None = Field(default=None, ge=0)
     canonical_element_id: str | None = None
+    canonical_parent_element_id: str | None = None
     disposition: Literal["active", "alternative_not_selected"]
     bounds: tuple[float, float, float, float] | None = None
     coordinate_space: str | None = None
@@ -356,7 +357,9 @@ class PageLayoutCanonicalRegionReference(BaseModel):
             raise ValueError(
                 "active canonical region references require an existing element identity"
             )
-        if self.disposition == "alternative_not_selected" and self.canonical_element_id is not None:
+        if self.disposition == "alternative_not_selected" and (
+            self.canonical_element_id is not None or self.canonical_parent_element_id is not None
+        ):
             raise ValueError(
                 "unselected region alternatives cannot claim canonical element ownership"
             )
