@@ -36,3 +36,20 @@ uv run python scripts/generate_notation_test_pdfs.py \
 The generator uses the already-declared PyMuPDF dependency. It records runtime versions, input digest, font-file digests, generated PDF digests and per-element rendering outcomes in `generation_manifest.json`. It refuses to overwrite outputs unless `--overwrite` is supplied. Byte reproducibility is scoped to identical input and runtime versions.
 
 The slow integration smoke test also sends the committed AP Physics review PDF through V1 admission, capture, indexing and mapper projection. It is a real-source robustness check, not an independently annotated notation-accuracy oracle.
+
+
+## M1-C canonical projection gate
+
+The integration test `test_m1c_generator_input_is_checked_against_canonical_document_and_projection_gaps`
+uses a schema 1.1 generator input containing nested clipping and transparency
+scopes, then sends the generated PDF through normal admission, P1 capture,
+archive reload, P2 indexing and canonical mapping.
+
+The gate compares input page geometry/rotation and capture provenance with the
+resulting `CanonicalDocument`. It also verifies that observed drawing-context
+source records receive an explicit `unsupported_by_mapping_contract`
+disposition and no canonical target. This is intentional: the current mapper
+does not project drawing contexts into canonical nodes. A successful run
+therefore qualifies page-level canonical invariants and verifies honest
+accounting of the unsupported paint scopes; it does **not** qualify clip,
+transparency, or drawing-semantic preservation in the canonical document.
