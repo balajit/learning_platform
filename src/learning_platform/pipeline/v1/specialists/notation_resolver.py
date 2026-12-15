@@ -146,7 +146,7 @@ class NeutralScriptBaseCandidate(BaseModel):
     token_ids: tuple[str, ...] = Field(min_length=1)
     source_observation_ids: tuple[str, ...] = Field(min_length=1)
     candidate_edge_ids: tuple[str, ...] = Field(min_length=1)
-    relative_position: Literal["raised", "lowered"]
+    relative_position: Literal["raised", "lowered"] | None = None
     parent_attachment_candidate_ids: tuple[str, ...] = ()
     measurements: dict[str, float] = Field(default_factory=dict)
 
@@ -164,6 +164,8 @@ class NeutralScriptBaseCandidate(BaseModel):
             raise ValueError("nested script parent candidate references must be unique")
         if any(len(item) != 64 for item in self.parent_attachment_candidate_ids):
             raise ValueError("nested script parent candidate references must be SHA-256 identities")
+        if self.parent_attachment_candidate_ids and self.relative_position is None:
+            raise ValueError("nested script bases require a measured relative position")
         if not all(math.isfinite(value) for value in self.measurements.values()):
             raise ValueError("neutral script base measurements must be finite")
         return self
@@ -641,8 +643,10 @@ def _neutral_script_attachment_candidates(
                     )
                     measurements = base_measurements(group, script_group)
                     normal_delta = measurements["normal_origin_delta"]
-                    relative_position: Literal["raised", "lowered"] = (
-                        "raised" if normal_delta < 0 else "lowered"
+                    relative_position: Literal["raised", "lowered"] | None = (
+                        "raised" if normal_delta < 0
+                        else "lowered" if normal_delta > 0
+                        else None
                     )
                     parent_attachment_candidate_ids = tuple(sorted(
                         item.candidate_id
