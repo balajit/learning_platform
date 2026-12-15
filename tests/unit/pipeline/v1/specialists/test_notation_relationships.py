@@ -1738,6 +1738,85 @@ def test_sd06_neutral_base_group_candidates_do_not_require_sd05_grammar(
     )
 
 
+def test_sd06_incompletely_measured_token_cannot_become_a_base_candidate(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map, _document, graph = _capture_m1b_generated_case(
+        tmp_path, "multi_character_raised_lowered_groups"
+    )
+    characters = _characters_by_text(spatial_map)
+    missing_base_observation_id = characters["a"].observation_id
+    payload = graph.model_dump(mode="json")
+    payload.pop("graph_id")
+    payload["script_positions"] = [
+        item for item in payload["script_positions"]
+        if item["observation_id"] != missing_base_observation_id
+    ]
+    incomplete_graph = NotationRelationshipGraph.model_validate({
+        **payload,
+        "graph_id": _relationship_graph_identity_digest(payload),
+    })
+    candidate_set = build_notation_candidate_set(spatial_map, incomplete_graph)
+    result = resolve_notation_candidates(spatial_map, incomplete_graph, candidate_set)
+    tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
+    raised_candidates = [
+        item for item in result.script_attachment_candidates
+        if item.position == "raised"
+        and "".join(tokens_by_id[token_id].text for token_id in item.script_token_ids) == "123"
+    ]
+    assert raised_candidates
+    assert all(
+        missing_base_observation_id not in base.source_observation_ids
+        for candidate in raised_candidates
+        for base in candidate.base_candidates
+    )
+
+
+@pytest.mark.parametrize(
+    ("offset", "expected_position"),
+    [(-0.5, None), (-0.500001, "raised"), (0.5, None), (0.500001, "lowered")],
+)
+def test_sd06_neutral_baseline_band_has_explicit_inclusive_boundary(
+    tmp_path: Path,
+    offset: float,
+    expected_position: str | None,
+) -> None:
+    _archive, spatial_map, _document, graph = _capture_m1b_generated_case(
+        tmp_path, "horizontal_baseline_raised_lowered"
+    )
+    original_candidate_set = build_notation_candidate_set(spatial_map, graph)
+    script_token = next(item for item in original_candidate_set.tokens if item.text == "2")
+    target_observation_id = script_token.source_observation_ids[0]
+    payload = graph.model_dump(mode="json")
+    payload.pop("graph_id")
+    updated_positions = []
+    for item in payload["script_positions"]:
+        if item["observation_id"] == target_observation_id:
+            item = {
+                **item,
+                "normal_origin": item["line_origin_reference_normal"] + offset,
+                "normal_offset_from_line_reference": offset,
+            }
+        updated_positions.append(item)
+    payload["script_positions"] = updated_positions
+    adjusted_graph = NotationRelationshipGraph.model_validate({
+        **payload,
+        "graph_id": _relationship_graph_identity_digest(payload),
+    })
+    candidate_set = build_notation_candidate_set(spatial_map, adjusted_graph)
+    result = resolve_notation_candidates(spatial_map, adjusted_graph, candidate_set)
+    tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
+    target_candidates = [
+        item for item in result.script_attachment_candidates
+        if "".join(tokens_by_id[token_id].text for token_id in item.script_token_ids) == "2"
+    ]
+    if expected_position is None:
+        assert not target_candidates
+    else:
+        assert len(target_candidates) == 1
+        assert target_candidates[0].position == expected_position
+
+
 def test_sd06_dominant_span_size_reference_resists_script_population_skew(
     tmp_path: Path,
 ) -> None:
