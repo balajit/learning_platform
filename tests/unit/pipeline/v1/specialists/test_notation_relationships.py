@@ -1765,7 +1765,9 @@ def test_sd06_incompletely_measured_token_cannot_become_a_base_candidate(
     raised_candidates = [
         item for item in result.script_attachment_candidates
         if item.position == "raised"
-        and "".join(tokens_by_id[token_id].text for token_id in item.script_token_ids) == "123"
+        and "".join(
+            tokens_by_id[token_id].text for token_id in item.script_token_ids
+        ) == "123"
     ]
     assert raised_candidates
     assert all(
@@ -1788,7 +1790,9 @@ def test_sd06_neutral_baseline_band_has_explicit_inclusive_boundary(
         tmp_path, "horizontal_baseline_raised_lowered"
     )
     original_candidate_set = build_notation_candidate_set(spatial_map, graph)
-    script_token = next(item for item in original_candidate_set.tokens if item.text == "2")
+    script_token = next(
+        item for item in original_candidate_set.tokens if item.text == "2"
+    )
     target_observation_id = script_token.source_observation_ids[0]
     payload = graph.model_dump(mode="json")
     payload.pop("graph_id")
@@ -1811,7 +1815,9 @@ def test_sd06_neutral_baseline_band_has_explicit_inclusive_boundary(
     tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
     target_candidates = [
         item for item in result.script_attachment_candidates
-        if "".join(tokens_by_id[token_id].text for token_id in item.script_token_ids) == "2"
+        if "".join(
+            tokens_by_id[token_id].text for token_id in item.script_token_ids
+        ) == "2"
     ]
     if expected_position is None:
         assert not target_candidates
