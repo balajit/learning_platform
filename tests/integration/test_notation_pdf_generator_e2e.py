@@ -28,6 +28,7 @@ _FIXTURE_ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "notation_pdf
 _SUITE_PATH = _FIXTURE_ROOT / "controlled_suite.json"
 _ORACLE_PATH = _FIXTURE_ROOT / "expected_results.json"
 _EXPECTED_SOURCE_EVIDENCE_PATH = _FIXTURE_ROOT / "expected_source_evidence.json.gz"
+_EXPECTED_SOURCE_IDENTITY_PATH = _FIXTURE_ROOT / "expected_source_identity.json"
 _REAL_PDF_PATH = Path(__file__).resolve().parents[1] / "unit" / "fixtures" / "pdfs" / "AP_Physics_1_Review2.pdf"
 
 
@@ -310,7 +311,13 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
     )
     assert expected_source_evidence["baseline_version"] == "1.0"
     assert expected_source_evidence["suite_id"] == generated.suite_id
+    identity_baseline = json.loads(_EXPECTED_SOURCE_IDENTITY_PATH.read_text(encoding="utf-8"))
+    assert identity_baseline["baseline_version"] == "1.1"
+    assert identity_baseline["suite_id"] == generated.suite_id
+    assert identity_baseline["oracle_version"] == oracle["oracle_version"]
+    identity_cases = identity_baseline["cases"]
     expected_source_cases = expected_source_evidence["cases"]
+    assert set(identity_cases) == set(expected_source_cases)
     actual_source_cases: dict[str, list[dict[str, Any]]] = {}
     parent_observations: dict[tuple[str, ...], list[dict[str, Any]]] = {}
     for item in evidence_ledger:
@@ -331,12 +338,15 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
     assert set(actual_source_cases) == set(expected_source_cases)
     for case_id, actual_items in actual_source_cases.items():
         expected_case = expected_source_cases[case_id]
-        assert {item["archive_id"] for item in evidence_ledger if item["case_id"] == case_id} == {
-            expected_case["archive_id"]
+        expected_identity = identity_cases[case_id]
+        case_items = [item for item in evidence_ledger if item["case_id"] == case_id]
+        assert {item["archive_id"] for item in case_items} == {
+            expected_identity["archive_id"]
         }
-        assert {item["source_index_sha256"] for item in evidence_ledger if item["case_id"] == case_id} == {
-            expected_case["source_index_sha256"]
+        assert {item["source_index_sha256"] for item in case_items} == {
+            expected_identity["source_index_sha256"]
         }
+        assert len(case_items) == expected_identity["observation_count"]
         actual_items.sort(
             key=lambda item: (
                 item["page_number"], item["kind"], item["observation_id"]
