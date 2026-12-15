@@ -3054,7 +3054,7 @@ def test_c1_emits_page_relative_and_continuous_alignment_candidates_with_p2_prov
     assert spatial_map.page_frame is not None
     assert spatial_map.page_frame.page_rect_coordinate_space is not None
     assert all(
-        item.coordinate_space == spatial_map.page_frame.page_rect_coordinate_space
+        item.coordinate_space == spatial_map.page_frame.text_coordinate_space
         and item.measurement_labels["page_vertical_order"] == "source_above_target"
         and "vertical_interval_gap" in item.measurements
         and "horizontal_interval_overlap" in item.measurements
@@ -3079,7 +3079,7 @@ def test_c1_abstains_page_relative_relations_when_page_frame_is_incompatible(
     archive, spatial_map = _captured_map(tmp_path)
     assert spatial_map.page_frame is not None
     incompatible_frame = spatial_map.page_frame.model_copy(update={
-        "page_rect_coordinate_space": "deliberately-incompatible-page-frame",
+        "text_coordinate_space": "deliberately-incompatible-page-frame",
     })
     incompatible_map = type(spatial_map).model_validate({
         **spatial_map.model_dump(mode="python"),
