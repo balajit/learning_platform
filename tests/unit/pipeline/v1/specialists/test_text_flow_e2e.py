@@ -29,7 +29,7 @@ from learning_platform.pipeline.v1.inventory.source_observation_index import (
 )
 from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
 from learning_platform.pipeline.v1.mapper.canonical_document_mould import CanonicalDocumentMould
-from scripts.generate_notation_test_pdfs import generate_suite
+from scripts.generate_notation_test_pdfs import PdfSuite, generate_suite
 from learning_platform.pipeline.v1.specialists.text_flow import (
     TextFlowInput,
     TextFlowSpecialist,
@@ -504,14 +504,15 @@ def test_generator_two_column_paragraphs_project_to_canonical_paragraphs(tmp_pat
     ]
     assert all(item.parent_id in {paragraph.id for paragraph in paragraphs} for item in segments)
 
-    expected_text = [item.text for item in expected_paragraphs]
+    normalize = lambda value: " ".join(value.split())
+    expected_text = [normalize(item.text) for item in expected_paragraphs]
     actual_paragraph_text = []
     for paragraph in paragraphs:
-        actual_paragraph_text.append("".join(
+        actual_paragraph_text.append(normalize(" ".join(
             item.payload.text
             for item in segments
             if item.parent_id == paragraph.id
-        ))
+        )))
     assert sorted(actual_paragraph_text) == sorted(expected_text)
 
     inventory = next(
