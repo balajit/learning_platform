@@ -1,22 +1,22 @@
 # 26 — Pipeline V1 P4 Stage 4_M.0 Qualification Progress
 
 **Branch:** `feat/dev_canonical_model_impl_p4`  
-**Date:** 2026-12-14  
-**Status:** In progress — do not mark M.0 complete until current-head tests and evidence-ledger review pass.
+**Date:** 2026-12-15  
+**Status:** M.0 qualification complete on current head, within the explicitly stated scope and limitations below.
 
 ## Executive disposition
 
-The M.0 contract decisions are recorded in Part 25. The five-item qualification workstream is separate. Expected notation outcomes are future Stage 4_M oracles; current P1/P2 tests do not claim mathematical recognition.
+The M.0 contract decisions are recorded in Part 25. All five qualification work items now have passing current-head execution evidence, and the current-run P1/P2 ledger has been downloaded and reviewed. This closes the M.0 qualification workstream; it does not certify mathematical recognition accuracy, select a production parser, or implement the post-M.0 source-range composition engine. Expected notation outcomes remain future Stage 4_M recognition oracles.
 
 ## M.0 work items
 
 | Work item | Artifacts now on branch | Current status | Exit evidence still required |
 |---|---|---|---|
-| **M0_1 — Validate test infrastructure** | `.github/workflows/ci.yml` runs generator unit tests, JSON generation CLI/schema output, generated-corpus P1/P2 integration, slow real-PDF smoke and notation evidence/relationship tests | Workflow established. Run #716 exposed a stale suite-ID assertion (fixed in `207f31b`) and run #722 exposed a document-worker shutdown race. The worker now exits immediately after its result and completion marker are durably published. Run #729 passed generator unit tests, CLI/schema generation, the 16-case integration, the slow real-PDF smoke with an explicit 2 GB document-worker budget, and is currently executing the notation unit-test step. Runs #730 and #731 passed the expanded 22-case generated-corpus integration; their slow real-PDF and final unit-test steps were still running at the time of this update. Run #733 validates the newly pinned P2 evidence baseline on the current branch head. | Current-head Actions run succeeds end-to-end, including slow real-PDF and composition tests. |
-| **M0_2 — Build adversarial notation corpus** | `controlled_suite.json` has 22 generated cases; `expected_results.json` is separate | Authored and executed. The 22-case generator unit/CLI steps passed in run #730; the generated-PDF artifact contains 22 PDFs, the manifest and the emitted JSON Schema. Cases cover fraction/competing bars/underline/minus, script/footnote, paragraph/list/table owners, precedence, radical/checkmark, quantity/unit, chemical reaction/charge, matrix ambiguity, nested delimiters, limits, vector-arrow ambiguity and centered-text/display-equation controls. | Generator and integration tests pass for every case; inspect missing glyph/span or generation outcomes and revise fixture/oracle before acceptance. |
-| **M0_3 — Establish evidence qualification** | `test_notation_pdf_generator_e2e.py` resolves evidence selectors against actual P2-backed spatial observations and writes `source_evidence_ledger.json`; workflow uploads the ledger | Harness executed and reviewed on the 22-case suite. Runs #730 and #731 each produced 69 evidence records across 22 cases, with 62 distinct P2 parent identities and 69 unique observation IDs. All evidence locations were present; every drawing-component observation had a nested path. The two runs reproduced all P2 identities, observation IDs, archive IDs, source-index digests, evidence paths and nested locators exactly. The reviewed references are now pinned in `expected_source_evidence.json.gz`; the integration test compares the current run against this actual-observation baseline. The harness never guesses P1/P2 IDs from generator element IDs. | Download/review the current-run ledger; verify each oracle selector resolves to the intended actual observation and inspect its archive location/nested path. Only then promote fixed P2 references into a golden oracle. |
-| **M0_4 — Evaluate recognition alternatives** | `notation-recognition-alternatives-evaluation-20261214.md`; `tests/unit/test_notation_recognition_alternatives.py` | Source-code comparison completed. SymPy 1.14.0/Lark 1.3.1 was exercised locally: supported algebraic examples parse; matrix and `\\ce` chemistry markup fail; `x/y/z` becomes `x/(y*z)`, so backend defaults do not define project semantics. No production parser selected. | The repository comparison test is now included in the workflow's final unit-test step (configured to run even if the slow smoke fails). Run #729's final unit-test step is in progress; run #733 repeats it on the current branch head. This is a bounded alternatives assessment, not a parser accuracy benchmark. |
-| **M0_5 — Canonical composition qualification** | `test_notation_composition_contract.py` tests standalone, paragraph, list-item and table-cell contexts, including actual P2 SourceAddress lineage | Tests authored for one complete Equation, exact owner chain, source-address uniqueness, one-time inventory consumption and serialization/reload. A parametrized integration-style test uses an actual captured P2 SourceAddress in each owner context. | The repository workflow now includes the composition tests in its final unit-test step (configured to run even if the slow smoke fails). Run #729's final unit-test step is in progress; run #733 repeats it on the current branch head. The current qualification uses complete captured source spans; partial-span splitting/replacement is not implemented or claimed. |
+| **M0_1 — Validate test infrastructure** | `.github/workflows/ci.yml` runs generator unit tests, JSON generation CLI/schema output, generated-corpus P1/P2 integration, slow real-PDF smoke and notation evidence/relationship tests | **Passed on run #767**, exact head `ef270475655c4fd3cfbea9e8ec8cadbc0d7b9ce2`: generator unit tests 10 passed; CLI/schema generation succeeded; generated-corpus integration 1 passed; slow AP Physics real-PDF smoke 1 passed; final notation/evidence/relationship/parser-alternative/composition suite 65 passed. Entire Actions job succeeded. | **Satisfied.** Current-head workflow completed successfully. |
+| **M0_2 — Build adversarial notation corpus** | `controlled_suite.json` has 22 generated cases; `expected_results.json` is independent | **Passed on run #767.** The generated artifact contains 22 PDFs, generation manifest and JSON Schema. Cases cover fraction/competing bars/underline/minus, script/footnote, paragraph/list/table owners, precedence, radical/checkmark, quantity/unit, chemical reaction/charge, matrix ambiguity, nested delimiters, limits, vector-arrow ambiguity and centered-text/display-equation controls. Six multi-case control groups are present; six other pair labels currently identify singleton exploratory cases, so this is not a fully pair-matched benchmark for every family. | **Satisfied for M.0 corpus qualification.** The generator and P1/P2 integration passed every authored case. Singleton families remain explicit corpus limitations, not claimed matched controls. |
+| **M0_3 — Establish evidence qualification** | `test_notation_pdf_generator_e2e.py` resolves evidence selectors against actual P2-backed spatial observations and writes `source_evidence_ledger.json`; workflow uploads the ledger | **Passed and reviewed on run #767.** The downloaded ledger contains 69 evidence records across 22 cases, 62 distinct P2 parent identities and 69 unique observation IDs. All 69 records have archive locations and source-index digests; all 29 drawing-component records have nested paths. Integration compared every current evidence selector and P2 reference against the committed `expected_source_evidence.json.gz` baseline. Representative nested paths and shared-parent/multiple-component cases were inspected directly. No identity is inferred from generator element IDs. | **Satisfied.** Current ledger is reviewed and the exact-reference baseline comparison passed. |
+| **M0_4 — Evaluate recognition alternatives** | `tests/unit/test_notation_recognition_alternatives.py`; recognition-alternatives evaluation recorded in the M.0 design notes | **Passed on run #767.** The bounded comparison exercises SymPy 1.14.0/Lark 1.3.1: supported algebraic examples parse; matrix and `\\ce` chemistry markup fail; `x/y/z` becomes `x/(y*z)`, so backend defaults do not define project semantics. No production parser selected. The full alternatives test is included in the 65-passing final suite. | **Satisfied as a bounded alternatives assessment, not a parser accuracy benchmark.** Production selection remains deferred; the deterministic candidate/constraint baseline remains the current direction. |
+| **M0_5 — Canonical composition qualification** | `test_notation_composition_contract.py` tests standalone, paragraph, list-item and table-cell contexts, including actual P2 SourceAddress lineage | **Passed on run #767.** The final suite verifies one complete Equation, exact owner chain, source-address uniqueness, one-time inventory consumption and serialization/reload. A parametrized integration-style test uses an actual captured P2 SourceAddress in each of the four owner contexts. | **Satisfied for complete-source-span composition qualification.** Partial-span splitting/replacement is explicitly outside this M.0 qualification and remains post-M.0 implementation work. |
 
 ## Corpus and oracle boundary
 
@@ -47,7 +47,7 @@ The workflow publishes:
 - `notation-m0-generated-pdfs`: generated PDFs, generation manifest and JSON Schema;
 - `notation-m0-source-evidence-ledger`: actual P1/P2 observation references resolved by the integration run.
 
-Review this ledger before promoting any actual observation ID to a checked-in expected reference.
+The current-run ledger was downloaded and inspected. The integration test resolves every selector and compares its actual P2 identity, archive ID, source-index digest, evidence location and nested path against the committed baseline.
 
 ## Recognition-alternatives conclusion
 
@@ -65,17 +65,40 @@ The tests validate the canonical model's current owner rules and builder account
 
 This is not qualification of partial text-span splitting, global equation recognition, display-layout inference or production Stage 4_M composition.
 
-## Required final verification
+## Current-head final verification — run #767
 
-1. Check the latest Actions run for the exact branch head.
-2. Confirm generator unit tests and JSON generation CLI/schema output pass.
-3. Confirm every generated case traverses admission → P1 capture → archive reload → P2 index → mapper → spatial map.
-4. Download and inspect both workflow artifacts; verify every evidence selector resolves to the intended actual observation.
-5. Confirm the slow AP Physics real-PDF capture smoke passes.
-6. Confirm notation evidence/relationship, parser-alternative and four-owner composition tests pass.
-7. Record the exact passing commit SHA and any cases that remain ambiguous, unsupported or unavailable.
+**Result:** GitHub Actions completed successfully on `ef270475655c4fd3cfbea9e8ec8cadbc0d7b9ce2`.
 
-**M.0 exit rule:** do not declare M.0 complete until all five work items have passing execution evidence and the generated P1/P2 ledger has been reviewed. If any item fails, fix it and rerun; do not weaken assertions or convert unresolved cases into false positives.
+| Step | Result |
+|---|---:|
+| Generator unit tests | 10 passed |
+| JSON generation CLI and schema publication | Passed |
+| Generated-corpus P1/P2 integration | 1 passed |
+| Source-evidence ledger publication | Passed |
+| Slow AP Physics real-PDF capture smoke | 1 passed |
+| Notation evidence, relationships, alternatives and composition | 65 passed |
+| Overall workflow | **Success** |
+
+The final pytest step emitted one non-blocking warning: the optional FastMCP import is incompatible with the installed MCP package API, so the project falls back to `MCPServer`. GitHub Actions also emitted a Node.js 20 deprecation warning for the workflow's actions. Neither warning caused a test failure; both should be handled as separate maintenance items.
+
+The current-run artifacts were downloaded:
+- `notation-m0-generated-pdfs`: 22 PDFs, generation manifest and JSON Schema.
+- `notation-m0-source-evidence-ledger`: 69 actual P1/P2 evidence records.
+
+The evidence ledger was inspected. The integration test verified every selector against actual P2 observations and the committed golden baseline. There are no missing archive IDs, source-index digests or evidence locations; all drawing-component records have typed nested paths.
+
+## M.0 disposition and explicit boundaries
+
+**M.0 qualification is complete** under the contract and exit criteria in Part 25. This is not a claim that Stage 4_M has a production mathematical recognizer.
+
+Remaining boundaries are intentionally preserved:
+- The corpus has six multi-case control groups and six singleton exploratory groups; it is not a fully pair-matched benchmark for every notation family.
+- The alternatives assessment is bounded and does not establish comparative parser accuracy or select a production parser.
+- The deterministic candidate/constraint baseline remains the current direction; generalized/learned parsing is deferred.
+- Composition is qualified for complete source spans across standalone, paragraph, list-item and table-cell ownership. Partial-span splitting/replacement is not implemented or claimed.
+- Mathematical recognition accuracy, display-layout inference, renderer equivalence and textbook-table certification remain outside M.0.
+
+The 65 passing tests include the parser-alternative and four-owner composition tests. The generated P1/P2 evidence baseline is reviewed and pinned. These satisfy the M.0 exit rule without weakening assertions or converting unresolved cases into false positives.
 
 
 ## Observed P1/P2 evidence qualification (runs #730 and #731)
