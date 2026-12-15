@@ -343,7 +343,9 @@ class RowHypothesis(BaseModel):
             for item in self.pairwise_measurements
         }
         if len(actual) != len(self.pairwise_measurements) or actual != expected:
-            raise ValueError("row hypothesis must retain one exact measurement for every interval-group pair")
+            raise ValueError(
+                "row hypothesis must retain one exact measurement for every interval-group pair"
+            )
         for pair in self.pairwise_measurements:
             first = group_by_id[pair.first_interval_group_id]
             second = group_by_id[pair.second_interval_group_id]
@@ -401,13 +403,21 @@ class PageGeometryCandidate(BaseModel):
                 "page_y_center_delta",
             }
             if not required.issubset(self.measurements):
-                raise ValueError("page above/below candidate is missing required page-axis measurements")
+                raise ValueError(
+                    "page above/below candidate is missing required page-axis measurements"
+                )
             if self.measurements["page_y_center_delta"] <= 0:
-                raise ValueError("page above/below candidate must be directed from smaller to larger page-y")
+                raise ValueError(
+                    "page above/below candidate must be directed from smaller to larger page-y"
+                )
             if self.measurements["horizontal_interval_overlap"] < 0:
-                raise ValueError("page above/below candidate requires horizontal projection overlap/contact")
+                raise ValueError(
+                    "page above/below candidate requires horizontal projection overlap/contact"
+                )
             if self.measurement_labels.get("page_vertical_order") != "source_above_target":
-                raise ValueError("page above/below candidate must preserve its directed page-y label")
+                raise ValueError(
+                    "page above/below candidate must preserve its directed page-y label"
+                )
         else:
             required = {
                 "left_edge_delta", "right_edge_delta", "top_edge_delta",
@@ -417,22 +427,30 @@ class PageGeometryCandidate(BaseModel):
                 "rectangle_separation",
             }
             if not required.issubset(self.measurements):
-                raise ValueError("alignment/proximity candidate is missing required rectangle measurements")
+                raise ValueError(
+                    "alignment/proximity candidate is missing required rectangle measurements"
+                )
             search_axes = self.measurement_labels.get("neighbor_search_axes", "")
             if not search_axes:
-                raise ValueError("alignment/proximity candidate must retain its neighbor-search axis")
+                raise ValueError(
+                    "alignment/proximity candidate must retain its neighbor-search axis"
+                )
             if max(
                 self.measurements["horizontal_interval_overlap"],
                 self.measurements["vertical_interval_overlap"],
             ) < 0 and "diagonal" not in search_axes.split("+"):
-                raise ValueError("non-diagonal alignment candidates require projection overlap/contact on one axis")
+                raise ValueError(
+                    "non-diagonal alignment candidates require projection overlap/contact on one axis"
+                )
             if "diagonal" in search_axes.split("+") and not (
                 self.measurements["horizontal_interval_overlap"] < 0
                 and self.measurements["vertical_interval_overlap"] < 0
             ):
                 raise ValueError("diagonal proximity candidates require positive gaps on both axes")
             if not self.measurement_labels.get("nearest_edge_pair"):
-                raise ValueError("alignment/proximity candidate must retain its nearest-edge descriptor")
+                raise ValueError(
+                    "alignment/proximity candidate must retain its nearest-edge descriptor"
+                )
         return self
 
 
@@ -538,7 +556,9 @@ class NotationRelationshipGraph(BaseModel):
                 or target.status != candidate.target_owner_attribution_status
                 or target.owner_path != candidate.target_owner_path
             ):
-                raise ValueError("page geometry candidate owner provenance differs from graph attribution")
+                raise ValueError(
+                    "page geometry candidate owner provenance differs from graph attribution"
+                )
         row_ids = [item.hypothesis_id for item in self.row_hypotheses]
         if len(row_ids) != len(set(row_ids)):
             raise ValueError("relationship graph contains duplicate row hypotheses")
@@ -553,10 +573,14 @@ class NotationRelationshipGraph(BaseModel):
                 else "unambiguous"
             )
             if row.ambiguity_status != expected_ambiguity:
-                raise ValueError("row hypothesis ambiguity status differs from competing memberships")
+                raise ValueError(
+                    "row hypothesis ambiguity status differs from competing memberships"
+                )
             if row.page_number != self.page_number:
                 raise ValueError("row hypothesis belongs to another page")
-            member_attributions = [attribution_by_id.get(item) for item in row.member_observation_ids]
+            member_attributions = [
+                attribution_by_id.get(item) for item in row.member_observation_ids
+            ]
             if any(item is None for item in member_attributions):
                 raise ValueError("row hypothesis references an unknown page observation")
             concrete_attributions = [item for item in member_attributions if item is not None]
@@ -1163,8 +1187,14 @@ def _nearest_diagonal_pairs(
                         selected = left
                         left -= 1
                     else:
-                        left_key = (abs(group_x_centers[left] - current_x_center), group_members[left].observation_id)
-                        right_key = (abs(group_x_centers[right] - current_x_center), group_members[right].observation_id)
+                        left_key = (
+                            abs(group_x_centers[left] - current_x_center),
+                            group_members[left].observation_id,
+                        )
+                        right_key = (
+                            abs(group_x_centers[right] - current_x_center),
+                            group_members[right].observation_id,
+                        )
                         if left_key <= right_key:
                             selected = left
                             left -= 1
@@ -1238,8 +1268,12 @@ def _geometry_pair_measurements(
     else:
         nearest_edge_pair = "intersecting_or_overlapping"
     labels = {
-        "horizontal_projection": "overlap" if overlap_x > 0 else "contact" if overlap_x == 0 else "disjoint",
-        "vertical_projection": "overlap" if overlap_y > 0 else "contact" if overlap_y == 0 else "disjoint",
+        "horizontal_projection": (
+            "overlap" if overlap_x > 0 else "contact" if overlap_x == 0 else "disjoint"
+        ),
+        "vertical_projection": (
+            "overlap" if overlap_y > 0 else "contact" if overlap_y == 0 else "disjoint"
+        ),
         "nearest_edge_pair": nearest_edge_pair,
         "exact_left_edge_alignment": str(sx0 == tx0).lower(),
         "exact_right_edge_alignment": str(sx1 == tx1).lower(),
@@ -1349,7 +1383,9 @@ def _row_hypotheses_for_group(
                 member_observation_ids=sorted_ids,
             ))
         pair_measurements: list[RowPairMeasurement] = []
-        for first, second in combinations(sorted(interval_groups, key=lambda item: item.group_id), 2):
+        for first, second in combinations(
+            sorted(interval_groups, key=lambda item: item.group_id), 2
+        ):
             comparisons += 1
             if comparisons > comparison_budget:
                 raise ValueError(
@@ -1357,7 +1393,9 @@ def _row_hypotheses_for_group(
                 )
             overlap = min(first.bottom, second.bottom) - max(first.top, second.top)
             if overlap < 0:
-                raise ValueError("internal row-hypothesis interval clique is not pairwise overlapping")
+                raise ValueError(
+                    "internal row-hypothesis interval clique is not pairwise overlapping"
+                )
             pair_measurements.append(RowPairMeasurement(
                 first_interval_group_id=first.group_id,
                 second_interval_group_id=second.group_id,
