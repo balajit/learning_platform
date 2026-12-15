@@ -955,3 +955,172 @@ Then inspect all warnings and failures, especially the generated LOS blocker geo
 | tests/unit/pipeline/v1/specialists/test_notation_relationships.py | 432842ff50da6272596b281ea8604fbb1591b59e |
 | tests/unit/pipeline/v1/specialists/test_page_layout.py | c685cadfa93c2913eb25c2628538690d0f278dab |
 
+M1-C :
+
+
+## **What the current branch establishes**
+
+The branch is at `47eba75b3bdda399fb7e33a6ea366d84869f917e`. The governing document confirms two important constraints:
+
+- `PageSpatialMap` and `PageLayoutMap` are the existing page-wide evidence and layout representations; the work should extend them rather than create a parallel extraction or mapping pipeline.
+- The current capture profile does **not** preserve the complete transform chain or extended drawing clip/group hierarchy. Therefore, the existing evidence cannot support a defensible claim of complete visual occlusion.
+
+The existing relationship graph is also deliberately narrow: it currently emits provider sequence, writing-direction adjacency, cross-line projection overlap, and general bounds-overlap candidates. It already enforces page and canonical-owner boundaries, exact source observation identities, and explicit abstention in several incomplete-evidence cases.
+
+That is a sound foundation. I would not replace it with a universal page-coordinate sort, a single distance threshold, or a classifier that guesses structural meaning. Those approaches would be especially dangerous around fractions, superscripts, multi-column layouts, diagrams, and overlapping equation components.
+
+## **Design decision: four gaps need two evidence layers**
+
+I recommend separating the solution into:
+
+1. **Neutral geometric relations**, computed from the existing `PageSpatialMap` observations and their declared coordinate frames.
+2. **Paint/compositing evidence**, captured from the PDF rendering pipeline and linked to source observations only where identity can be established.
+
+This avoids a common architectural mistake: putting every relation into one graph and treating all edges as equally trustworthy.
+
+### **1. Page-relative above/below**
+
+Use the page coordinate frame, not the text writing direction, for this family. For two observations in the same declared page coordinate space, record:
+
+- Vertical interval separation and overlap.
+- Horizontal interval overlap.
+- Center-to-center displacement.
+- Which observation is geometrically above the other.
+
+The relation should be emitted as a *measured candidate*, including zero-gap contact and overlapping cases. It must not require a magic point threshold. Comparisons across incompatible or unqualified coordinate spaces abstain.
+
+This is intentionally distinct from the existing line-local projection relation. A rotated line can have a meaningful local normal while its page-relative above/below relationship remains a separate geometric fact.
+
+### **2. Generic alignment and edge proximity**
+
+Do not define alignment as “within 2 points” or “within 5% of font size.” Such thresholds are document-scale dependent and can collapse distinct structures.
+
+Instead, record continuous measurements for the relevant pairs:
+
+- Left-edge, right-edge, top-edge and bottom-edge offsets.
+- Horizontal and vertical center offsets.
+- Interval overlap on the orthogonal axis.
+- Minimum rectangle-to-rectangle separation and the nearest edge pair.
+
+Exact coincidence can be identified exactly. Near alignment and proximity remain measured candidates, with their distances retained. A later consumer can apply a calibrated tolerance if it has a defensible scale and uncertainty model.
+
+### **3. Row hypotheses**
+
+A row is not simply a set of boxes whose vertical centers are close. That fails for mixed font sizes, fractions, raised/lowered characters, and tall symbols.
+
+I recommend generating **overlap-based row hypotheses** from vertical intervals in one compatible page frame:
+
+- Build an interval-overlap graph over eligible observations.
+- Preserve the exact member observation IDs and pairwise overlap/gap measurements.
+- Keep competing memberships when one tall observation overlaps multiple plausible rows.
+- Abstain from a single row assignment when the evidence creates an ambiguous bridge.
+- Keep row hypotheses separate from `PageLayoutMap`'s existing source-hierarchy regions and column traversal.
+
+This produces useful geometric group candidates without deciding that a row is a mathematical numerator, denominator, matrix row, or equation line.
+
+### **4. Full visual occlusion: the important correction**
+
+I would not equate capturing clipping, groups, and paint order with having complete visual-occlusion evidence. Those are necessary, but they are not sufficient for arbitrary PDFs.
+
+A later-painted object does not necessarily obscure an earlier object. Its visible contribution also depends on:
+
+- Effective clipping paths and nested graphics-state scopes.
+- Transparency and fill/stroke opacity.
+- Blend modes and transparency groups.
+- Soft masks and image masks.
+- Text rendering modes.
+- Transformations and the actual painted path, rather than only its bounding rectangle.
+- Optional-content visibility and other rendering conditions.
+
+For example, a later translucent image can overlap an earlier equation without fully obscuring it. A bounding-box intersection and later paint sequence cannot establish that the equation is invisible.
+
+**The correct target is a paint/compositing evidence model with explicit qualification states**, not a Boolean `occluded` flag.
+
+I would distinguish:
+
+| State           | Meaning                                                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------------------------ |
+| `not_captured`  | Required paint evidence was not collected.                                                                   |
+| `partial`       | Some paint evidence exists, but relevant scopes or properties are missing.                                   |
+| `candidate`     | Paint order and geometry suggest possible occlusion.                                                         |
+| `qualified`     | The captured rendering evidence supports a specific visibility conclusion within a declared rendering scope. |
+| `indeterminate` | Evidence conflicts or cannot establish the conclusion.                                                       |
+
+Even `qualified` must identify the rendering scope and supported conditions. We should not promise universal pixel-accurate occlusion for every PDF based only on PyMuPDF's high-level extraction APIs.
+
+## **Target architecture**
+
+**P1 capture and immutable P2 evidence**
+
+Text · drawings · images · page frames · paint events · clip/group scopes
+
+**Neutral geometry**
+
+Above/below · alignment · proximity · overlap · row hypotheses
+
+**Paint evidence**
+
+Paint order · clipping · groups · transparency · masks
+
+**Source-addressed relationship graph**
+
+Measurements, evidence references, ambiguity and qualification status
+
+**Later equation reconstruction**
+
+Consumes qualified candidates; does not rewrite neutral observations
+
+The key boundary is that geometry and paint evidence remain independent. A paint-order event must not be invented from source order, and a geometric relationship must not be upgraded because two observations happen to share a region.
+
+## **Implementation plan I would approve**
+
+| Increment | Implementation                                                          | Acceptance condition                                                              |
+| --------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| C1        | Page-relative relations and continuous alignment/proximity measurements | Controlled geometric cases, frame compatibility, exact P2 provenance              |
+| C2        | Row-hypothesis generation and ambiguity preservation                    | Mixed-size, overlapping, bridged and competing-row controls                       |
+| C3        | Extended paint-event capture and nested clip/group evidence             | Runtime/API qualification, archive reload and exact source crosswalk              |
+| C4        | Occlusion qualification                                                 | Transparency, clipping, groups, masks, paint-order and negative controls          |
+| C5        | Integration and regression                                              | Existing specialist tests, real-PDF corpus, resource-limit and determinism checks |
+
+A few important implementation choices:
+
+- Use spatial sweeps and interval algorithms rather than comparing every object against every other object. Keep explicit comparison and candidate limits; fail without returning a silently truncated graph.
+- Preserve original measurements and source observations. New relationships get their own versioned identities.
+- Do not merge rows into canonical document elements at this stage.
+- Keep page-wide spatial context distinct from canonical owner attribution. The existing owner boundary remains a hard constraint for equation candidate edges.
+- Do not infer coordinate transforms when the captured transform chain is unavailable.
+- Preserve unresolved candidates rather than selecting whichever geometric match happens to have the smallest distance.
+
+## **Migration and compatibility**
+
+The current `pymupdf-native` profile is version 5. The current drawing capture calls `Page.get_drawings()` without extended capture. Text trace and bbox log are already captured as optional evidence, but the current spatial observation model does not expose a complete paint-event and clipping/group model.
+
+I would therefore:
+
+1. Preserve profile-v5 archive interpretation.
+2. Introduce a new, explicitly versioned capture profile for additional paint evidence.
+3. Add new P2 evidence records and nested locators without changing existing source identities.
+4. Make new facets explicitly optional or unavailable when the runtime cannot capture them.
+5. Version the geometry and relationship producers independently.
+6. Rebuild maps from the same archive and index contract, never by reopening the PDF inside the relationship builder.
+
+No existing archive should be silently reinterpreted as containing paint evidence it never captured.
+
+## **Testing and qualification**
+
+The existing 94-passing focused specialist tests are a useful starting baseline, not evidence for these four remaining families.
+
+The new tests should include:
+
+- Above/below with exact edge contact, overlapping bounds, rotated English text and incompatible frames.
+- Exact alignment, near alignment, unequal dimensions and orthogonal projection overlap.
+- Rows with mixed font sizes, tall glyphs, overlapping intervals, ambiguous bridges and independent canonical owners.
+- Paint sequences with opaque and translucent overlaps, nested clips, nested groups, masks, clipping boundaries and missing paint records.
+- Repeated capture and archive reload to establish deterministic identities and exact P2 locators.
+- Resource-limit controls proving no partial graph is returned.
+
+The real-PDF corpus should supplement these controlled fixtures, not replace them. Expected outcomes must be independently established from the source documents.
+
+
+One architectural principle I want to emphasize: the goal should not be to make every PDF produce a definite answer. It should be to make every supported PDF produce the strongest defensible evidence available—and to make uncertainty explicit everywhere else. That is what will make the equation-handling foundation generalize across documents rather than overfit to the current fixtures.
+
