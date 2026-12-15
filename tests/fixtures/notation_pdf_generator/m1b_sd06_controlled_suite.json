@@ -86,6 +86,205 @@
           ]
         }
       ]
+    },
+    {
+      "case_id": "mixed_font_sizes_same_baseline",
+      "description": "Different font sizes aligned to one inline baseline.",
+      "pages": [
+        {
+          "width": 420,
+          "height": 180,
+          "elements": [
+            {
+              "kind": "inline_text",
+              "element_id": "mixed-size-baseline",
+              "rect": [
+                24,
+                32,
+                390,
+                100
+              ],
+              "fontsize": 18,
+              "runs": [
+                {
+                  "text": "a",
+                  "fontsize": 10
+                },
+                {
+                  "text": "b",
+                  "fontsize": 18
+                },
+                {
+                  "text": "c",
+                  "fontsize": 28
+                },
+                {
+                  "text": "d",
+                  "fontsize": 14
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "multi_character_raised_lowered_groups",
+      "description": "Multi-character raised and lowered groups around a six-character ordinary baseline.",
+      "pages": [
+        {
+          "width": 420,
+          "height": 180,
+          "elements": [
+            {
+              "kind": "inline_text",
+              "element_id": "multi-script-groups",
+              "rect": [
+                24,
+                32,
+                390,
+                100
+              ],
+              "fontsize": 18,
+              "runs": [
+                {
+                  "text": "abcdef"
+                },
+                {
+                  "text": "123",
+                  "baseline_shift": 5,
+                  "fontsize": 12
+                },
+                {
+                  "text": "ijk",
+                  "baseline_shift": -4,
+                  "fontsize": 12
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "median_reference_skew_challenge",
+      "description": "Raised group outnumbers ordinary and lowered characters to challenge the all-character median.",
+      "pages": [
+        {
+          "width": 420,
+          "height": 180,
+          "elements": [
+            {
+              "kind": "inline_text",
+              "element_id": "median-skew",
+              "rect": [
+                24,
+                32,
+                390,
+                100
+              ],
+              "fontsize": 18,
+              "runs": [
+                {
+                  "text": "abc"
+                },
+                {
+                  "text": "12345678",
+                  "baseline_shift": 5,
+                  "fontsize": 12
+                },
+                {
+                  "text": "i",
+                  "baseline_shift": -4,
+                  "fontsize": 12
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "semantic_negative_controls",
+      "description": "Raised footnote, ordinal suffix and unit exponent are geometric controls, not semantic labels.",
+      "pages": [
+        {
+          "width": 420,
+          "height": 180,
+          "elements": [
+            {
+              "kind": "inline_text",
+              "element_id": "semantic-negative-controls",
+              "rect": [
+                24,
+                32,
+                390,
+                100
+              ],
+              "fontsize": 18,
+              "runs": [
+                {
+                  "text": "word "
+                },
+                {
+                  "text": "1",
+                  "baseline_shift": 5,
+                  "fontsize": 12
+                },
+                {
+                  "text": " 1"
+                },
+                {
+                  "text": "st",
+                  "baseline_shift": 5,
+                  "fontsize": 12
+                },
+                {
+                  "text": " m"
+                },
+                {
+                  "text": "2",
+                  "baseline_shift": 5,
+                  "fontsize": 12
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "ambiguous_base_candidate",
+      "description": "Two plausible same-owner baseline symbols precede one raised numeral.",
+      "pages": [
+        {
+          "width": 420,
+          "height": 180,
+          "elements": [
+            {
+              "kind": "inline_text",
+              "element_id": "ambiguous-base",
+              "rect": [
+                24,
+                32,
+                390,
+                100
+              ],
+              "fontsize": 18,
+              "runs": [
+                {
+                  "text": "x y"
+                },
+                {
+                  "text": "2",
+                  "baseline_shift": 5,
+                  "fontsize": 12
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }
