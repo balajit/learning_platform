@@ -80,10 +80,15 @@ class PagePaintOverlapCandidate(BaseModel):
         if self.layer_relation != expected_layer_relation:
             raise ValueError("layer relation must match the captured layer values")
         if (
-            self.earlier_locator.p2_identity_key[0] != "facet"
-            or self.later_locator.p2_identity_key[0] != "facet"
+            self.earlier_locator.p2_identity_key != ("facet", "bboxlog")
+            or self.later_locator.p2_identity_key != ("facet", "bboxlog")
         ):
-            raise ValueError("paint event locators must retain P2 facet identities")
+            raise ValueError("paint event locators must retain the exact P2 bboxlog identity")
+        if (
+            self.earlier_locator.nested_path != (self.earlier_paint_sequence,)
+            or self.later_locator.nested_path != (self.later_paint_sequence,)
+        ):
+            raise ValueError("paint event locators must match exact bboxlog sequence positions")
         return self
 
 
@@ -110,6 +115,8 @@ class PagePaintRelationshipMap(BaseModel):
         candidate_ids = [item.candidate_id for item in self.candidates]
         if len(candidate_ids) != len(set(candidate_ids)):
             raise ValueError("paint relationship map contains duplicate candidate IDs")
+        if len(self.unresolved_event_ids) != len(set(self.unresolved_event_ids)):
+            raise ValueError("paint relationship map contains duplicate unresolved events")
         if any(item.page_number != self.page_number for item in self.candidates):
             raise ValueError("paint relationship candidate belongs to another page")
         if self.comparison_count > self.comparison_budget:
