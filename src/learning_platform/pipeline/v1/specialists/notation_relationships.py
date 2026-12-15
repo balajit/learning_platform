@@ -297,6 +297,7 @@ class RowHypothesis(BaseModel):
     owner_path: tuple[NotationOwnerReference, ...] = Field(min_length=1)
     member_observation_ids: tuple[str, ...] = Field(min_length=2)
     pairwise_measurements: tuple[RowPairMeasurement, ...] = ()
+    ambiguity_status: Literal["unambiguous", "competing_memberships"] = "unambiguous"
     producer: str = RELATIONSHIP_PRODUCER
     rule_version: str = RELATIONSHIP_RULE_VERSION
 
@@ -402,7 +403,18 @@ class NotationRelationshipGraph(BaseModel):
         row_ids = [item.hypothesis_id for item in self.row_hypotheses]
         if len(row_ids) != len(set(row_ids)):
             raise ValueError("relationship graph contains duplicate row hypotheses")
+        row_membership_counts: dict[str, int] = defaultdict(int)
         for row in self.row_hypotheses:
+            for observation_id in row.member_observation_ids:
+                row_membership_counts[observation_id] += 1
+        for row in self.row_hypotheses:
+            expected_ambiguity = (
+                "competing_memberships"
+                if any(row_membership_counts[item] > 1 for item in row.member_observation_ids)
+                else "unambiguous"
+            )
+            if row.ambiguity_status != expected_ambiguity:
+                raise ValueError("row hypothesis ambiguity status differs from competing memberships")
             if row.page_number != self.page_number:
                 raise ValueError("row hypothesis belongs to another page")
             for observation_id in row.member_observation_ids:
@@ -1781,6 +1793,21 @@ def build_notation_relationship_graph(
             )
             geometry_comparisons += used
             row_hypotheses.extend(hypotheses)
+
+    row_membership_counts: dict[str, int] = defaultdict(int)
+    for hypothesis in row_hypotheses:
+        for observation_id in hypothesis.member_observation_ids:
+            row_membership_counts[observation_id] += 1
+    row_hypotheses = [
+        item.model_copy(update={
+            "ambiguity_status": (
+                "competing_memberships"
+                if any(row_membership_counts[member] > 1 for member in item.member_observation_ids)
+                else "unambiguous"
+            )
+        })
+        for item in row_hypotheses
+    ]
 
     scope_qualification = NotationScopeQualification(
         layout_map_id=layout_map.page_layout_id,
