@@ -28,6 +28,7 @@ from learning_platform.pipeline.v1.specialists.page_layout import PageLayoutMap
 
 RELATIONSHIP_PRODUCER = "notation_relationships"
 RELATIONSHIP_RULE_VERSION = "2.6"
+PAGE_Y_DOWN_COORDINATE_SPACE = "mupdf-top-left-y-down-unrotated"
 
 OwnerElementType = Literal["paragraph", "list_item", "table_cell", "equation"]
 RelationshipKind = Literal[
@@ -420,8 +421,8 @@ class PageGeometryCandidate(BaseModel):
                 )
         else:
             required = {
-                "left_edge_delta", "right_edge_delta", "top_edge_delta",
-                "bottom_edge_delta", "center_delta_x", "center_delta_y",
+                "x_min_edge_delta", "x_max_edge_delta", "y_min_edge_delta",
+                "y_max_edge_delta", "center_delta_x", "center_delta_y",
                 "horizontal_interval_overlap", "vertical_interval_overlap",
                 "horizontal_interval_gap", "vertical_interval_gap",
                 "rectangle_separation",
@@ -1231,10 +1232,10 @@ def _geometry_pair_measurements(
     gap_x = max(0.0, -overlap_x)
     gap_y = max(0.0, -overlap_y)
     measurements = {
-        "left_edge_delta": tx0 - sx0,
-        "right_edge_delta": tx1 - sx1,
-        "top_edge_delta": ty0 - sy0,
-        "bottom_edge_delta": ty1 - sy1,
+        "x_min_edge_delta": tx0 - sx0,
+        "x_max_edge_delta": tx1 - sx1,
+        "y_min_edge_delta": ty0 - sy0,
+        "y_max_edge_delta": ty1 - sy1,
         "center_delta_x": ((tx0 + tx1) - (sx0 + sx1)) / 2,
         "center_delta_y": ((ty0 + ty1) - (sy0 + sy1)) / 2,
         "horizontal_interval_overlap": overlap_x,
@@ -1245,23 +1246,23 @@ def _geometry_pair_measurements(
     }
     if gap_x > 0 and gap_y > 0:
         horizontal_pair = (
-            "source_right_to_target_left" if sx1 < tx0
-            else "target_right_to_source_left"
+            "source_x_max_to_target_x_min" if sx1 < tx0
+            else "target_x_max_to_source_x_min"
         )
         vertical_pair = (
-            "source_bottom_to_target_top" if sy1 < ty0
-            else "target_bottom_to_source_top"
+            "source_y_max_to_target_y_min" if sy1 < ty0
+            else "target_y_max_to_source_y_min"
         )
         nearest_edge_pair = f"{horizontal_pair}+{vertical_pair}"
     elif gap_x > 0 or (overlap_x == 0 and overlap_y > 0):
         nearest_edge_pair = (
-            "source_right_to_target_left" if sx1 <= tx0
-            else "target_right_to_source_left"
+            "source_x_max_to_target_x_min" if sx1 <= tx0
+            else "target_x_max_to_source_x_min"
         )
     elif gap_y > 0 or (overlap_y == 0 and overlap_x > 0):
         nearest_edge_pair = (
-            "source_bottom_to_target_top" if sy1 <= ty0
-            else "target_bottom_to_source_top"
+            "source_y_max_to_target_y_min" if sy1 <= ty0
+            else "target_y_max_to_source_y_min"
         )
     elif overlap_x == 0 and overlap_y == 0:
         nearest_edge_pair = "corner_contact"
@@ -1275,10 +1276,10 @@ def _geometry_pair_measurements(
             "overlap" if overlap_y > 0 else "contact" if overlap_y == 0 else "disjoint"
         ),
         "nearest_edge_pair": nearest_edge_pair,
-        "exact_left_edge_alignment": str(sx0 == tx0).lower(),
-        "exact_right_edge_alignment": str(sx1 == tx1).lower(),
-        "exact_top_edge_alignment": str(sy0 == ty0).lower(),
-        "exact_bottom_edge_alignment": str(sy1 == ty1).lower(),
+        "exact_x_min_edge_alignment": str(sx0 == tx0).lower(),
+        "exact_x_max_edge_alignment": str(sx1 == tx1).lower(),
+        "exact_y_min_edge_alignment": str(sy0 == ty0).lower(),
+        "exact_y_max_edge_alignment": str(sy1 == ty1).lower(),
     }
     return measurements, labels
 
@@ -2073,10 +2074,10 @@ def build_notation_relationship_graph(
     # observation frame to match the captured page text coordinate frame.
     page_frame = spatial_map.page_frame
     page_coordinate_space = (
-        page_frame.text_coordinate_space
+        PAGE_Y_DOWN_COORDINATE_SPACE
         if page_frame is not None
         and page_frame.page_rect_displayed is not None
-        and page_frame.text_coordinate_space is not None
+        and page_frame.text_coordinate_space == PAGE_Y_DOWN_COORDINATE_SPACE
         else None
     )
     geometry_groups: dict[str, list[SpatialObservation]] = defaultdict(list)
