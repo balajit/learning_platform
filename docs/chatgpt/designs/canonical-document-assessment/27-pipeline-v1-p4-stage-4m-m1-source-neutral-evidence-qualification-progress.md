@@ -581,7 +581,7 @@ This increment adds a distinct neutral evidence output to `specialists/notation_
 
 Adjacent script tokens with a consistent signed displacement are grouped using provider-sequence edges, including across provider spans. For a measured script group, the resolver considers same-owner baseline tokens ending at its immediate provider predecessor. Contiguous baseline suffix groups are retained as alternatives rather than forcing a character-level or expression-level base. More than one alternative produces `ambiguous`; no supported predecessor, inconsistent/incomplete script geometry, or an exceeded alternative bound produces `unresolved`. The generator does not cross whitespace to find a more distant base.
 
-The baseline band is currently `0.5` coordinate units, matching the ordinary-run tolerance already exercised by the controlled M1-B fixtures. This is a limited controlled-suite parameter, not a corpus-calibrated universal threshold. The resolver caps alternatives at 256 per script group and emits an unresolved result rather than silently truncating an over-limit set. Candidate IDs and the resolution identity include the neutral output and resolver rule version (advanced to `1.2`).
+The baseline band is currently `0.5` coordinate units, matching the ordinary-run tolerance exercised by the controlled M1-B fixtures. This is an implementation parameter only; neither the controlled fixtures nor a finite real-PDF/held-out corpus can establish it as a valid measurement threshold for an arbitrary-document target population. The resolver caps alternatives at 256 per script group and emits an unresolved result rather than silently truncating an over-limit set. Candidate IDs and the resolution identity include the neutral output and resolver rule version (advanced to `1.2`).
 
 The new output is validated against the input token inventory and graph: token groups must retain their exact source observations and owner; each base edge must be an existing provider-sequence edge whose source is the base group's final observation and whose target is the script group's first observation. The existing SD-05-backed structure path remains separate and unchanged: accepted script structures still require grammar evidence. No exponent, subscript, charge, isotope or other semantic role is added.
 
@@ -591,7 +591,7 @@ Acceptance coverage added or strengthened:
 2. The ambiguous-predecessor fixture retains both plausible base alternatives in the neutral candidate output.
 3. The owner-boundary fixture does not create a neutral candidate joining observations attributed to different canonical owners.
 
-**Qualification limits:** this increment does not select among multiple base groups, infer semantic roles, qualify nested-script attachment, or establish universal gap/size thresholds. Native vertical writing and bidi remain unqualified; rotated Latin evidence does not substitute for those cases. The 0.5 baseline band and suffix-group alternatives require broader corpus/held-out evaluation before stronger precision claims.
+**Qualification limits:** this increment does not select among multiple base groups, infer semantic roles, qualify nested-script attachment, or establish universal gap/size thresholds. Native vertical writing and bidi remain unqualified; rotated Latin evidence does not substitute for those cases. The validity of the `0.5` baseline band remains an open measurement-model question; increasing or holding out a finite PDF corpus is not a path to establishing a universal threshold for arbitrary documents.
 
 Owner validation command:
 
@@ -621,7 +621,7 @@ uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_relationships.
 
 The 19 passing tests include the selected SD-06 coverage for neutral candidate generation without SD-05 grammar candidates, multi-character base-group provenance and deterministic output, ambiguous base alternatives, and canonical-owner boundary protection. The one strict expected failure remains the unit-style negative control: a raised unit numeral can still be admitted by the current SD-05 juxtaposition grammar without unit semantics. The six warnings were reported in the run summary; their details were not supplied.
 
-**Disposition:** this run validates the selected focused tests for implementation increment 2. The 26 deselected tests were not exercised. It does not close M1-B or qualify native vertical writing, bidi ordering, nested scripts, corpus-calibrated baseline bands, or the remaining evidence-quality matrix. The `0.5` baseline band remains a controlled-suite parameter, not a validated universal threshold.
+**Disposition:** this run validates the selected focused tests for implementation increment 2. The 26 deselected tests were not exercised. It does not close M1-B or qualify native vertical writing, bidi ordering, nested scripts, the validity of the `0.5` baseline band, or the remaining evidence-quality matrix. The `0.5` baseline band remains an implementation parameter, not a validated measurement standard.
 
 ### 20. M1-B evidence-quality follow-up — incomplete token geometry and baseline-band boundary
 
@@ -637,3 +637,22 @@ Two focused regression/qualification tests were added:
 **Implementation commits:** `134ba63b10f5b23193fb3520bce6cec0aa563b00` (incomplete-evidence abstention), `cbb529a5ef316cb840557a39ff9272cf5084a594` (resolver rule version 1.3).  
 **Acceptance-test commits:** `00f5299b98099c47df9cb24063e3497ee10ebebd`, `bb4194d78548e21f7dfe1baa62a1570b5213db7a` (formatting only).  
 **Validation status:** implementation and tests are committed; the new tests have not yet been run. The earlier push workflow runs 836–838 were cancelled, and no successful CI result is currently available for this follow-up. Rerun the focused SD-06 command and inspect any failures before considering this follow-up validated. This work does not calibrate the `0.5` band against the real-PDF corpus, and it does not qualify native vertical writing or bidi.
+
+
+### 21. P4 math closure carry-forward — investigate the `0.5` baseline band
+
+**Status:** open; must be addressed before P4 math is closed.
+
+The `0.5` baseline band used by M1-B neutral script-position/base-group candidate generation is not to be treated as a qualified measurement threshold. Its appearance in controlled fixtures and the inclusive-boundary regression test establish only current implementation behavior. They do not establish that the value measures baseline displacement correctly across an arbitrary target population of documents.
+
+**Required work before P4 math closure:**
+
+1. Revisit the measurement contract that produces the offset consumed by the resolver. Trace its units, normalization (if any), coordinate frame, baseline/reference construction, writing-direction basis, and dependence on captured font/span geometry. Do not assume that “coordinate units” are comparable across documents until the source implementation proves what they mean.
+2. Determine whether a baseline-vs-raised/lowered decision can be derived from source-supported, document-relative geometry and an explicit measurement-uncertainty/error model, rather than a universal fixed band. Keep raw geometry, derived measurements, and uncertainty/provenance distinct.
+3. Define the conditions under which the available evidence is sufficient to classify a token as baseline, raised, or lowered. If the measurement model cannot establish the distinction, the resolver must abstain or preserve an indeterminate/unresolved disposition; it must not convert missing or incomparable evidence into baseline evidence.
+4. Reassess whether the fixed `0.5` band should remain as a narrowly scoped implementation parameter, be replaced by a principled bound derived from the measurement model, or be removed in favor of abstention where no defensible bound exists. Any chosen behavior must have an explicit contract and versioned derived identities.
+5. Update the implementation, tests, and design/progress documentation to reflect the resulting measurement contract before declaring the P4 mathematical-notation work complete.
+
+**Evidence principle:** no finite collection of PDFs, however carefully selected or held out, can prove a universal threshold for arbitrary documents. Real and generated documents may be useful to expose counterexamples, exercise known coordinate/typography conditions, and falsify assumptions; they must not be presented as establishing universal validity. The objective is a defensible measurement model with explicit limits and abstention—not tuning `0.5` to make a sample corpus pass.
+
+This item is a P4 math closure dependency, not a request to expand the corpus until the fixed value appears stable. It does not itself qualify the current implementation or close M1-B.
