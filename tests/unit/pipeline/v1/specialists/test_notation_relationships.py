@@ -546,6 +546,19 @@ def test_sd05_text_grammar_recognizes_equations_and_basic_expressions(
         assert expected_production in production_ids
         assert len(evidence_ids) == len(parts)
 
+    # The shared symbol registry marks m/kg as unit alternatives. They must
+    # not be promoted to generic variable juxtaposition or script productions
+    # merely because a numeral is adjacent or raised.
+    assert "unit_candidate" in {
+        item.kind for item in _lexical_alternatives("m")
+    }
+    for unit_expression in (("m", "2"), ("m", "²"), ("kg", "2")):
+        production_ids, _evidence_ids = _grammar_evidence(
+            make_tokens(unit_expression)
+        )
+        assert "sd05.expression.juxtaposition.v1" not in production_ids
+        assert "sd05.expression.script_attachment.v1" not in production_ids
+
     prose_with_equation = make_tokens(
         ("The", "formula", "is", "x", "=", "y", "+", "2")
     )
@@ -2400,6 +2413,17 @@ def test_sd06_semantic_negative_controls_do_not_resolve_geometry_alone(
         item.structure_kind == "script_attachment"
         for item in result.structures
     )
+    if case_id == "unit_negative_control":
+        assert "unit_candidate" in {
+            alternative.kind
+            for token in candidate_set.tokens if token.text == "m"
+            for alternative in token.alternatives
+        }
+        assert all(
+            "sd05.expression.juxtaposition.v1" not in item.grammar_production_ids
+            and "sd05.expression.script_attachment.v1" not in item.grammar_production_ids
+            for item in candidate_set.candidates
+        )
 
 
 @pytest.mark.parametrize(
