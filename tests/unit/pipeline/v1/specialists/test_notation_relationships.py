@@ -3133,6 +3133,16 @@ def test_c2_row_hypotheses_preserve_mixed_size_bridge_membership_and_pairwise_ge
         if bridge.observation_id in item.member_observation_ids
     ]
     assert len(bridge_memberships) >= 2
+    assert all(
+        item.ambiguity_status == "competing_memberships"
+        for item in bridge_memberships
+    )
+    span_sizes = {
+        item.attributes.get("style", {}).get("size")
+        for item in spatial_map.observations
+        if item.kind == "text_span" and isinstance(item.attributes.get("style"), dict)
+    }
+    assert 8 in span_sizes and 18 in span_sizes
     assert any(
         characters["A"].observation_id in item.member_observation_ids
         and characters["B"].observation_id in item.member_observation_ids
