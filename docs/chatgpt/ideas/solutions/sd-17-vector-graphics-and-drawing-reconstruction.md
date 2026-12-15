@@ -12,7 +12,7 @@
 | Group | Image and Figure Reconstruction (PD-13–PD-17) |
 | Status | Solution design complete for path/primitive preservation, paint attributes, clipping/group context, paint-order corroboration, and explicit coverage gaps; M1-C C3 capture-only preservation is authored, while source-specific visual adjudication and full SD-17 implementation qualification remain open |
 | Evidence baseline | PyMuPDF 2.2; MuPDF 1.28.6; seven independent test pages |
-| Implementation | M1-C C3 now authors profile-v6 capture of extended drawings and layered bbox-log events, plus neutral P2-backed clip/group observations; owner validation is pending. Vector reconstruction, compositing evaluation and semantic classification are not implemented |
+| Implementation | M1-C C3 authors profile-v6 capture of extended drawings and layered bbox-log events, plus neutral P2-backed clip/group observations. C4 authors page-wide, P2-backed positive-area paint-order overlap candidates. Owner validation and visual adjudication remain pending. Vector reconstruction, compositing evaluation and semantic classification are not implemented |
 
 ## 1. Problem context and evidence boundary
 
@@ -383,3 +383,16 @@ Add explicit checks for fill-shade events, unsupported paint types, partially/fu
 ## 12. Change history
 
 - **2026-12-06:** Adversarial review added page-wide paint accounting beyond get_drawings(), cautious event correlation, preservation of clip/group scope uncertainty, unsupported-operation fallback, and explicit student-facing graphic fidelity constraints.
+
+
+## 13. M1-C C4 — bounded paint-order overlap candidates
+
+C4's first implementation increment consumes the archived P2-backed `PageSpatialMap` paint-log events. It emits a neutral candidate only when two events have a usable event type, exact paint sequence position, finite positive-area bbox, and a positive-area rectangle intersection. Candidate direction follows the earlier-to-later paint sequence.
+
+The output preserves both exact P2 bbox-log locators, event types, bounds, intersection geometry, sequence delta and available layer values. A layer comparison is descriptive; it does not evaluate optional-content visibility. The producer requires capture profile v6 and abstains when the page/profile/paint evidence is unavailable. It uses a bounded x-interval sweep and fails closed when the configured geometry-comparison budget is exceeded.
+
+**Interpretation boundary:** a later paint event whose bbox overlaps an earlier event is only a possible visual-interaction candidate. Bbox intersection does not establish that the later operation covers the earlier operation's actual painted pixels. The current evidence does not establish clip/group scope for each event, transparency/knockout effects, optional-content state, or final composited appearance. C4 therefore emits no visible/occluded status and performs no render adjudication. It does not correlate a paint event to a specific drawing path or semantic component.
+
+The producer is deliberately separate from notation/equation relationship edges and does not change P1/P2, capture profile, source identity, canonical ownership or SD-18. Existing profile-v5 archives remain readable, but this producer abstains on them because this increment requires profile v6.
+
+**Owner validation:** `tests/unit/pipeline/v1/specialists/test_page_paint_relationships.py` contains synthetic contract tests and a generated-PDF capture/archive/P2 integration control. These tests are authored, not yet owner-run. Full clip/group scoping, compositing, unsupported paint reconstruction, and independent pixel-level visual adjudication remain deferred qualification work.
