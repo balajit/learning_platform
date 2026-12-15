@@ -77,7 +77,7 @@ def test_inline_text_generator_keeps_raised_and_lowered_runs_in_one_line(
             for span in line.get("spans", [])
             for char in span.get("chars", [])
         ]
-        assert "".join(char["c"] for char in chars) == "abcdef2i"
+        assert "".join(char["c"] for char in chars) == "abc2defi"
         assert len(lines) == 1
         assert {char["c"] for char in chars} >= {"a", "2", "i"}
 
