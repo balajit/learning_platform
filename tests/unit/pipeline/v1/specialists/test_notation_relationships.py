@@ -3078,7 +3078,7 @@ def test_c1_emits_page_relative_and_continuous_alignment_candidates_with_p2_prov
     assert alignment
     assert spatial_map.page_frame is not None
     assert spatial_map.page_frame.page_rect_coordinate_space is not None
-    assert spatial_map.page_frame.text_coordinate_space is not None
+    assert spatial_map.page_frame.text_coordinate_space == "mupdf-top-left-y-down-unrotated"
     assert all(
         item.coordinate_space == spatial_map.page_frame.text_coordinate_space
         and item.measurement_labels["page_vertical_order"] == "source_above_target"
@@ -3087,17 +3087,17 @@ def test_c1_emits_page_relative_and_continuous_alignment_candidates_with_p2_prov
         for item in above_below
     )
     assert any(
-        item.measurement_labels["exact_left_edge_alignment"] == "true"
-        or item.measurement_labels["exact_right_edge_alignment"] == "true"
+        item.measurement_labels["exact_x_min_edge_alignment"] == "true"
+        or item.measurement_labels["exact_x_max_edge_alignment"] == "true"
         for item in alignment
     )
     assert any(item.measurements["rectangle_separation"] > 0 for item in alignment)
     assert all(
         item.measurements["rectangle_separation"] >= 0
-        and "left_edge_delta" in item.measurements
-        and "right_edge_delta" in item.measurements
-        and "top_edge_delta" in item.measurements
-        and "bottom_edge_delta" in item.measurements
+        and "x_min_edge_delta" in item.measurements
+        and "x_max_edge_delta" in item.measurements
+        and "y_min_edge_delta" in item.measurements
+        and "y_max_edge_delta" in item.measurements
         and "nearest_edge_pair" in item.measurement_labels
         for item in alignment
     )
@@ -3351,7 +3351,7 @@ def test_c1_edge_contact_and_diagonal_corner_proximity_keep_exact_measurements(
     assert contact.measurements["horizontal_interval_overlap"] == 0
     assert contact.measurements["vertical_interval_overlap"] > 0
     assert contact.measurement_labels["nearest_edge_pair"] in {
-        "source_right_to_target_left", "target_right_to_source_left",
+        "source_x_max_to_target_x_min", "target_x_max_to_source_x_min",
     }
     diagonal = next(
         item for item in graph.page_geometry_candidates
