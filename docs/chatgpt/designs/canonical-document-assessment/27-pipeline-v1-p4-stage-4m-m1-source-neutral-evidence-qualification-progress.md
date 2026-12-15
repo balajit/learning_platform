@@ -1238,4 +1238,28 @@ Then run the downstream specialist regression surface:
 uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_evidence.py tests/unit/pipeline/v1/specialists/test_page_paint_relationships.py tests/unit/pipeline/v1/specialists/test_notation_relationships.py tests/unit/pipeline/v1/specialists/test_page_layout.py
 ```
 
+#### 32.6 Initial owner-run failure and locator-contract correction — 2026-12-15
+
+The first focused owner run reported a failure in
+`test_paint_overlap_candidates_use_captured_archive_and_exact_p2_event_locators`.
+Pydantic rejected a candidate because the C4 validator expected the abbreviated identity
+`("facet", "bboxlog")`. The actual P2 facet-collection identity is page-scoped:
+`("facet", "page", "1", "bboxlog")` for physical page 1, with the identity evidence
+location `page_observations:/0/bboxlog`.
+
+The producer validator was corrected to require the complete identity derived from the
+candidate's page number, the exact `page_observations` section, the page-specific
+`/{page_number - 1}/bboxlog` identity path, and the `identity` location role. The
+synthetic test locators were corrected to use the same canonical P2 shape. The event
+nested-path checks remain exact and sequence-indexed.
+
+**Correction commits:**
+- Production validator: `de4a0a7983039276e2ffc96693c6b7df58e2f81a`
+- Synthetic locator fixtures: `d53f3fbdb66fe9863dd6b18d44ff43275a00b9e1`
+
+This was a producer/test contract mismatch; the P2 index contract was not changed or
+weakened. The focused C4 suite has **not yet been rerun** after this correction.
+C4 qualification therefore remains pending.
+
+
 C3's owner-run capture/archive regression commands in §31 remain independently required. Do not interpret a passing C4 unit suite as visual-occlusion qualification. M1-C remains open pending C3 regression results, C4 owner-run validation, independently adjudicated visual controls, and corpus review.
