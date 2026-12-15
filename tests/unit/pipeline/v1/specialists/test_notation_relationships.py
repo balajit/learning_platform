@@ -790,9 +790,6 @@ def test_writing_direction_adjacency_records_clear_and_intervening_p2_observatio
     graph = build_notation_relationship_graph(
         spatial_map, document, layout_map=layout_map
     )
-    observations = {
-        item.observation_id: item for item in spatial_map.observations
-    }
     endpoints = {
         item.observation_id
         for item in spatial_map.observations
