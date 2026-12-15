@@ -1,7 +1,50 @@
 {
   "schema_version": "1.0",
-  "suite_id": "m1b-sd06-rotated-latin-v1",
+  "suite_id": "m1b-sd06-horizontal-and-rotated-v1",
   "cases": [
+    {
+      "case_id": "horizontal_baseline_raised_lowered",
+      "description": "One inline horizontal provider line with ordinary, raised and lowered Latin characters.",
+      "pages": [
+        {
+          "width": 360,
+          "height": 180,
+          "elements": [
+            {
+              "kind": "inline_text",
+              "element_id": "horizontal-inline-run",
+              "rect": [
+                24,
+                32,
+                330,
+                100
+              ],
+              "fontsize": 18,
+              "runs": [
+                {
+                  "text": "abc",
+                  "baseline_shift": 0
+                },
+                {
+                  "text": "2",
+                  "baseline_shift": 5,
+                  "fontsize": 12
+                },
+                {
+                  "text": "def",
+                  "baseline_shift": 0
+                },
+                {
+                  "text": "i",
+                  "baseline_shift": -4,
+                  "fontsize": 12
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
     {
       "case_id": "rotated_latin_90",
       "description": "Latin text run rotated 90 degrees for SD-06 local-axis qualification.",
