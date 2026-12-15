@@ -4,7 +4,7 @@
 **Kickoff date:** 2026-12-15  
 **Baseline commit before kickoff:** `2e669a4812d472eb3e610e1544f988142615cf22`  
 **Kickoff documentation commit:** `72a0edc8daaee391054337a734de6e7848bf0440`  
-**Status:** M.1 started; M1-A fixture inventory and source-contract assessment partially completed; archive-backed M1-A qualification is blocked by the current P1 page-worker exit failure. No M1-A pass or M.1 closure is claimed.
+**Status:** M.1 started; the seven-fixture M1-A capture/archive-reload/P2-ledger milestone passed in CI on 2026-12-15 using `pymupdf-native` profile v5. M1-A remains partially complete because exact visual-region adjudication and the remaining provenance/negative-control checks are still open. M1-B/C remain baseline-inspected; M1-D is not started. No M.1 closure is claimed.
 
 ## 1. Executive disposition
 
@@ -22,7 +22,7 @@ This work must reuse the sealed P1 archive, P2 source index/resolver, existing n
 
 | Component | Verified current responsibility | M.1 treatment |
 |---|---|---|
-| `capture/pymupdf/profile.py` | Versioned `pymupdf-native` profile (v4), runtime versions, declared API calls and required/optional/unsupported facets | Qualify actual profile/facet behavior per selected page |
+| `capture/pymupdf/profile.py` | Versioned `pymupdf-native` profile (v5), runtime versions, declared API calls and required/optional/unsupported facets | Qualify actual profile/facet behavior per selected page |
 | `capture/pymupdf/page_capture.py` | RAWDICT text, span/line metadata, page boxes/rotation, drawings, images, optional text trace and bbox log | Audit preservation, exact facet status and missing evidence |
 | `capture/contracts.py` | Immutable profile/runtime/page/facet result contracts | Reuse; avoid a second capability schema unless a demonstrated gap requires it |
 | `inventory/source_observation_index.py` | Archive-backed source identities, evidence locations, reverse resolution and facet coverage | Preserve exact P2 parent identities and nested paths |
@@ -47,7 +47,7 @@ This work must reuse the sealed P1 archive, P2 source index/resolver, existing n
 
 | ID | Workstream | Status | Evidence still required |
 |---|---|---|---|
-| M1-A | P1/P2 source-facet qualification | **In progress — inventory and code-path assessment complete; capture/reload qualification blocked** | Exact visual region adjudication; successful P1 capture/archive reload; per-page facet ledger; P2 index digest and top-level/nested locator resolution; deterministic replay |
+| M1-A | P1/P2 source-facet qualification | **Capture/archive-reload/P2 ledger passed; overall M1-A remains partial** | Exact visual-region adjudication; explicit per-fixture source-atom/region oracle; targeted negative control for prohibited positional texttrace/RAWDICT joins; final M1-A review |
 | M1-B | SD-06 neutral script-position qualification | **Baseline inspected** | Passing horizontal, rotated-text, vertical, mixed-font, bidirectional, multi-character-base, footnote/ordinal and missing-evidence cases |
 | M1-C | SD-07 Phase 1 neutral geometry qualification | **Baseline inspected** | Complete neutral inventory, compatible-frame comparisons, LOS/non-LOS and occlusion cases, owner/page scope, SD-18 integration, deterministic replay |
 | M1-D | P1 profile gap decision and final replay | **Not started** | Evidence-backed decision on whether any narrowly scoped P1 extension is necessary; archive/replay and full CI |
@@ -140,7 +140,7 @@ Neutral phase output must not label fraction bars, radicals, vector accents, del
 
 ## 8. Exit status
 
-**M.1 remains open.** M1-A has a deterministic fixture-byte/page inventory and a source-code/CI baseline assessment, but its archive-backed qualification has not passed: the current CI run fails during P1 worker shutdown before reliable page capture can be established. No successful M1-A archive/P2 ledger, visual region adjudication, or nested-locator replay is claimed. M1-B/C remain baseline-inspected only; M1-D remains not started. No parser, notation-family recognition, display-layout inference, renderer parity, owner composition, or Stage 4_T certification is qualified here.
+**M.1 remains open.** The seven-fixture M1-A capture/archive-reload/P2-ledger milestone has passed (see §11), including deterministic double captures, complete P2 entry resolution and nested locator replay. M1-A is not fully closed: exact visual-region/source-atom adjudication and a dedicated negative positional-join control remain outstanding. M1-B/C remain baseline-inspected only; M1-D remains not started. No parser, notation-family recognition, display-layout inference, renderer parity, owner composition, or Stage 4_T certification is qualified here.
 
 
 ## 9. Appendix update — detailed M.1 execution playbook
@@ -159,7 +159,7 @@ The appendix also defines the dependency-aware execution order, expected artifac
 
 ### 10.1 Disposition and evidence boundary
 
-M1-A is **partially completed, not qualified**. The fixture-byte inventory and the relevant P1/P2 implementation/test paths have been inspected. The required end-to-end proof—capture through the normal P1 path, sealed archive reload, P2 identity/index construction, exact top-level and nested resolution, per-page facet outcomes and deterministic replay—has not been completed.
+M1-A's capture/provenance sub-milestone is **qualified**; overall M1-A remains **partially complete**. The fixture-byte inventory and relevant P1/P2 paths have been inspected, and the required end-to-end proof for this sub-milestone—normal P1 capture, sealed archive reload, P2 index construction, top-level and nested resolution, per-page facet outcomes and deterministic replay—passed for all seven candidate fixtures in CI Run #779. Exact visual-region/source-atom adjudication and a dedicated positional-join negative control remain open.
 
 This distinction is intentional. A fixture hash and a profile declaration establish input identity and declared capability; neither proves that a particular page was captured, that a facet was preserved, or that an archived observation resolves through P2.
 
@@ -187,11 +187,11 @@ The inspected implementation is:
 - `src/learning_platform/pipeline/v1/capture/pymupdf/page_capture.py`
 - `src/learning_platform/pipeline/v1/capture/contracts.py`
 
-The profile factory declares `profile_id="pymupdf-native"`, `profile_version="4"`, sequential execution, unsorted RAWDICT text capture, no normalization, and no TextPage reuse. The required page facets are `geometry` and `text`. Optional facets are `layout_lists`, `metadata`, `navigation`, `page_labels`, `images`, `drawings`, `links`, `annotations`, `widgets`, `texttrace`, `bboxlog` and `tables`. OCR is explicitly unsupported.
+The profile factory now declares `profile_id="pymupdf-native"`, `profile_version="5"`, sequential execution, unsorted RAWDICT text capture, no normalization, and no TextPage reuse. Profile v5 also explicitly invokes `Document.to_chunks(use_ocr=False)` for layout-list metadata so that optional list extraction cannot start an implicit OCR pipeline. The required page facets are `geometry` and `text`. Optional facets are `layout_lists`, `metadata`, `navigation`, `page_labels`, `images`, `drawings`, `links`, `annotations`, `widgets`, `texttrace`, `bboxlog` and `tables`. OCR is explicitly unsupported.
 
 The declared calls include page rectangle/MediaBox/CropBox/rotation, `Page.get_text("rawdict", sort=False)`, image resources and extraction, `Page.get_drawings()`, links, annotations, widgets, text trace, bbox log and table attempts. Drawing capture currently uses `Page.get_drawings()` without the extended clip/group hierarchy; no complete clipping, grouping or visibility claim is supported by that call.
 
-The repository requires Python `>=3.13` and declares PyMuPDF `>=2.2,<2.3`; the lockfile pins PyMuPDF `2.2`. The inspected CI job used CPython `3.13.18`. The exact MuPDF engine version must still be taken from a successful capture's `CaptureRuntime` record; it was not established by the failed capture run below.
+The repository requires Python `>=3.13` and declares PyMuPDF `>=2.2,<2.3`; the lockfile pins PyMuPDF `2.2`. The inspected CI job used CPython `3.13.18`. A successful M1-A capture recorded Python `3.13.18`, PyMuPDF `2.2` and MuPDF `1.28.6` in `CaptureRuntime` (see §11).
 
 ### 10.4 Facet disposition semantics observed in the implementation
 
@@ -234,11 +234,11 @@ The CI run associated with commit `28096330630b34d8d1a56a511950f63be2d9a1a3` is 
 - The notation evidence/relationship unit-test step reported **13 failed, 52 passed**. The first spatial-map capture test also failed because capture returned a failed page; subsequent empty-page/index and single-spatial-page errors are downstream symptoms of those failed capture fixtures and should not yet be treated as independent neutral-geometry defects.
 - The job emitted a FastMCP import warning and fell back to `MCPServer`; this is recorded as a warning, not established as the cause of the capture failure.
 
-The observed failure mechanism is in `src/learning_platform/pipeline/v1/capture/pymupdf/page_process.py`: after the completion marker and result file appear, the parent calls `join(timeout=0.5)`; if the worker is still alive, it sets `worker_exit_timeout` and enters the process-stop/reap path. The underlying reason the worker remains alive after publishing its result is **not yet established**. Increasing the timeout without diagnosing process shutdown would weaken the evidence rather than prove correctness. This failure currently blocks reliable M1-A archive capture and also invalidates the current CI evidence for dependent spatial-map tests.
+The worker-exit failure was subsequently addressed in commit `8f7e07215f0d92b7576d1e4778ad8b73cbdda7ec`: after flushing/fsyncing the result and atomically publishing its completion marker, the disposable page worker calls `os._exit(0)` rather than entering interpreter finalization that could wait on native/OCR thread pools. The layout-list capture now calls `Document.to_chunks(use_ocr=False)`, and the capture profile was bumped from v4 to v5. The M1-A test then passed. This establishes the behavior under the CI runtime; it does not by itself prove that all shutdown behavior is safe on every platform or process start method.
 
-No successful seven-fixture P1 archive or P2 index was produced by this work. The failed CI run is M.0 workflow evidence and must not be represented as an M1-A test run or as evidence that any candidate facet was absent.
+The original Run #773 did not produce a successful seven-fixture ledger. The subsequent Run #779 includes the explicit M1-A integration step and did produce the qualified ledger/artifact described in §11. The failed M.0 generated-corpus and unit-test steps in Run #779 are separate failures and do not negate the independently passing M1-A test.
 
-A retry of the failed job in Run #773 was requested after inspecting the failure logs. At the time of this update, the rerun is queued/pending and has no result yet. Its outcome must be recorded separately; even a passing M.0 retry will not replace the missing seven-fixture M1-A ledger.
+Run #779 is the first CI run with the seven-fixture qualification step. Its M1-A step passed and published the artifact `notation-m1a-seven-fixture-source-facet-ledger` (artifact ID `16831987689`).
 
 ### 10.7 M1-A completion matrix
 
@@ -247,14 +247,14 @@ A retry of the failed job in Run #773 was requested after inspecting the failure
 | Fixture byte SHA-256, byte length and physical page | Recorded for all seven candidates | Complete |
 | Candidate purpose and exact region | Purpose recorded from Part 24; exact visual regions not yet adjudicated | Partial |
 | Capture profile and declared facet contract | Profile v4 and facet declarations inspected | Complete as code inspection; not per-page qualification |
-| Exact Python/PyMuPDF/MuPDF runtime identity | Python 3.13.18 and locked PyMuPDF 2.2 identified for CI; MuPDF engine runtime value not recorded from a successful archive | Partial |
-| P1 page outcome and per-facet status/counts | No successful capture ledger for the seven candidates | Not complete |
-| Sealed archive identity and reload stability | Not produced for the seven candidates | Not complete |
-| P2 index digest and profile-relative facet coverage | Not produced for the seven candidates | Not complete |
-| Top-level source observation resolution | Not demonstrated for the seven candidates | Not complete |
-| Nested RAWDICT character and drawing-component resolution | Contract inspected; no M1-A fixture replay evidence | Not complete |
-| Texttrace/bboxlog independent identity/cardinality | Contract inspected; no seven-fixture capture ledger or negative join test | Not complete |
-| Deterministic capture/reload replay | Not run successfully | Not complete |
+| Exact Python/PyMuPDF/MuPDF runtime identity | Python 3.13.18, PyMuPDF 2.2, MuPDF 1.28.6 recorded in each capture runtime | Complete |
+| P1 page outcome and per-facet status/counts | Captured outcomes and page-facet status/counts recorded for both deterministic runs of all seven candidates | Complete for this corpus/profile |
+| Sealed archive identity and reload stability | 14 sealed archives (two captures per fixture) reloaded and verified; archive identities stable across each pair | Complete |
+| P2 index digest and profile-relative facet coverage | P2 index digest and profile-relative coverage recorded for all 14 reloaded archives; no findings on captured pages | Complete |
+| Top-level source observation resolution | Every P2 entry resolved; resolved-entry count equals entry count for both captures of every fixture | Complete |
+| Nested RAWDICT character and drawing-component resolution | Nested paths resolved and value-checked; corpus contains 15,918 text-character and 7,239 drawing-component locators across the seven fixtures (per first capture) | Complete for captured nested evidence |
+| Texttrace/bboxlog independent identity/cardinality | Independent record/character/event counts recorded for all fixtures; explicit negative positional-join regression still outstanding | Partial |
+| Deterministic capture/reload replay | Both captures per fixture produced identical archive/manifest/evidence/P2/facet/replay identities | Complete |
 | Evidence-gap list for M1-D | Initial known gaps recorded in §§2.2, 6 and this update; final gap classification depends on successful capture | Partial |
 
 **M1-A exit decision:** do not mark M1-A passed. The deterministic fixture inventory is complete, but the archive-backed qualification is blocked by the existing P1 worker-exit failure and by pending visual-region adjudication. Do not change the P1 profile based on this failure: it is currently a process-lifecycle/capture-execution failure, not demonstrated evidence that profile v4 lacks a required facet.
@@ -307,3 +307,75 @@ This is contextual research for the neutral spatial model, not proof that M1-A c
 5. Verify archive reload and repeated replay produce the same identities, evidence locations and facet dispositions. Add a negative test that forbids positional texttrace/RAWDICT joins.
 6. Classify every remaining evidence gap for M1-D. Prefer no P1 profile change unless a named M1-A requirement cannot be satisfied from a successfully captured profile-v4 archive.
 
+
+
+### 11. M1-A capture/archive-reload/P2 qualification result — 2026-12-15
+
+#### 11.1 CI execution and artifact
+
+The branch head for this qualification was commit `8f7e07215f0d92b7576d1e4778ad8b73cbdda7ec` (`fix(capture): disable implicit OCR and exit workers after publication`). CI Run **#779**, run ID `49437651183`, executed:
+
+```bash
+uv run pytest tests/integration/test_m1a_source_facet_qualification.py \
+  -m "integration and not slow" -q
+```
+
+Result: **1 passed in 114.99s**. The test captured every candidate twice through the normal P1 path, loaded and verified each sealed archive, built/resolved the P2 source-observation index, built the page spatial map, checked nested locators and wrote the deterministic ledger.
+
+Published artifact:
+- Name: `notation-m1a-seven-fixture-source-facet-ledger`
+- Artifact ID: `16831987689`
+- Run: [CI #779](https://github.com/balajit/learning_platform/actions/runs/49437651183)
+- Artifact ZIP SHA-256: `6e840078526167e9c124158062cf13a766c411fd301b11c768cec728601f6ce5`
+- Artifact size: 12,702,424 bytes.
+- The artifact contains the 95,690,499-byte JSON ledger and 14 sealed archives (two captures for each of seven fixtures), including manifests, evidence payloads and content-addressed assets.
+
+Ledger summary: `status=passed`, `qualified_fixture_count=7`, `failed_fixture_count=0`, `failures=[]`. All seven source byte lengths and SHA-256 values matched the pinned inventory. Both captures per fixture had page outcome `captured`; each P2 index had zero findings; every P2 entry resolved (`resolved_entry_count == entry_count)); and both runs had matching archive ID, manifest ID, evidence digest, P2 index digest, facet records and canonical replay digest.
+
+#### 11.2 Runtime and profile identity
+
+All 14 capture records report:
+- Python `3.13.18`
+- PyMuPDF `2.2`
+- MuPDF `1.28.6`
+- Capture profile `pymupdf-native` version `5`.
+
+Profile v5 records the explicit `Document.to_chunks(use_ocr=False)` call for layout-list metadata. The page worker publishes the result and completion marker durably, then calls `os._exit(0)` so the disposable child does not block on interpreter finalization. The profile version bump is required because the capture API/options changed; v4 archives remain identifiable as v4 rather than being silently reinterpreted.
+
+#### 11.3 Per-fixture P1/P2 result
+
+The table reports first-capture counts; the second capture reproduced the same counts and identities.
+
+| Fixture | Page | Archive ID (prefix) | P2 entries / resolved | P2 findings | Spatial observations | Nested text chars | Nested drawing components | Native table candidates |
+|---|---:|---|---:|---:|---:|---:|---:|---:|
+| `e_equations.pdf` | 1 | `43e775e8253e` | 344 / 344 | 0 | 4,442 | 1,882 | 42 | 0 |
+| `chem_p12.pdf` | 1 | `1a38a0b29f83` | 1,434 / 1,434 | 0 | 15,479 | 3,825 | 5,162 | 0 |
+| `t_quantities.pdf` | 1 | `3259b92813c1` | 1,104 / 1,104 | 0 | 6,252 | 1,741 | 556 | 1 |
+| `bigler_p314.pdf` | 1 | `5bc57aaa8bf4` | 237 / 237 | 0 | 4,201 | 1,861 | 13 | 0 |
+| `t_periodic.pdf` | 1 | `54c7bf0ee7a4` | 899 / 899 | 0 | 6,366 | 2,229 | 340 | 1 |
+| `a2_p09.pdf` | 1 | `faf3f111a829` | 1,212 / 1,212 | 0 | 6,521 | 1,919 | 466 | 2 |
+| `a2_p19.pdf` | 1 | `9ae27e407648` | 1,295 / 1,295 | 0 | 8,638 | 2,461 | 660 | 1 |
+
+Across the first capture of each fixture, the ledger records 15,918 nested RAWDICT character locators, 7,239 nested drawing-component locators, 15,823 independent texttrace character records and 6,476 bbox-log events. These are provider/capture counts, not counts of canonical semantic elements. The source index resolved all P2 entries for all fixtures, including nested character and drawing-component values checked against their archived parent evidence.
+
+Per-page facets explicitly recorded `observed` or `checked_absent` dispositions and counts. For example, image facets are `checked_absent` for `t_periodic.pdf` and `a2_p19.pdf`; this means the profile's native image-resource capture found no image resources, not that the pages contain no visual graphical content. Table-finder results include zero candidates on several fixtures and are not visual table truth. No OCR evidence was produced or inferred.
+
+#### 11.4 Qualification boundary and outstanding CI failures
+
+This result closes the requested **seven-fixture capture/reload/P2-ledger milestone**. It does not adjudicate exact visual regions or prove that the named candidate purpose exists in a particular region. The ledger explicitly records `visual_region_adjudication=not performed` and each fixture as `visual_region_status=not_adjudicated`. A full-page capture/provenance ledger must not be misrepresented as a visual geometry oracle.
+
+Run #779 was not fully green:
+- The earlier generated-corpus P1/P2 integration failed at its expected archive/source-index identity comparison. The observed differing digest values are `a898c2a8f22fa7cf770275adbae031b03d179b3aeff8c218e7c1cdd9aa20c202` and `a30cd0a9def5ea5bedb6f85ec0d33db7d9c726f12e0d88102aff4d214430152a`. This must be reconciled with the v5 profile/archive identity change without weakening the assertion.
+- The focused unit-test batch reported **82 passed, 1 failed**. The failure is `test_layout_list_metadata_is_sealed_and_reverse_resolvable`: its local `Document.to_chunks` monkeypatch still accepts only the document argument, while production now calls it with `use_ocr=False`. Update the test double to accept/assert the keyword and rerun.
+- The slow real-PDF smoke was skipped because the earlier integration step failed.
+- The FastMCP import fallback warning remains a warning, not an established cause of M1-A failure.
+
+These failures do not invalidate the independent M1-A test result, but the branch must not be described as fully green or as having completed M.1.
+
+#### 11.5 Remaining M1-A work and next milestone
+
+1. Render and independently adjudicate the exact target regions/source atoms in all seven PDFs. Keep visual region selection separate from provider capture counts and table-finder results.
+2. Add an explicit negative test that texttrace records and RAWDICT characters are not correlated by list index; retain independent identity/cardinality.
+3. Repair the generated-corpus expected evidence/archive identity baseline for profile v5 through a reviewed deterministic regeneration, preserving strict identity checks.
+4. Fix the stale layout-list test double and rerun the focused test batch, then rerun the slow real-PDF smoke and full CI.
+5. After M1-A closes, proceed to the SD-06 position evidence qualification (M1-B), then SD-07/SD-18 neutral geometry qualification (M1-C). Do not start M1-D profile expansion unless the new evidence names a concrete missing capture capability.
