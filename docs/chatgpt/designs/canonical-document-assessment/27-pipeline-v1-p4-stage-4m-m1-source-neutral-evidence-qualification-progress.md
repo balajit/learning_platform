@@ -1285,3 +1285,15 @@ A follow-up contract hardening makes the unresolved context boundary machine-rea
 - Focused assertions require the explicit status for both synthetic and captured-archive candidates.
 
 This is a contract clarification, not clip/group scope resolution. No association is inferred from drawing sequence proximity, hierarchy level, layer equality, or bounding boxes. The generated-PDF regression that was already in progress exercises the prior `1.0` revision; rerun the focused C4 module against `1.1` after that run completes.
+
+
+#### 32.8 Provider hierarchy follow-up review — 2026-12-15
+
+The repository pins PyMuPDF `2.2` in `uv.lock` (with the compatible `>=2.2,<2.3` project constraint). The official PyMuPDF 2.2 documentation describes two relevant provider contracts:
+
+- `Page.get_drawings(extended=True)` emits `clip` and `group` records. Their `level` values define a hierarchy: a context applies to subsequent paths at greater levels; lower-level paths end preceding scopes, and a same-level clip/group of the same kind ends the prior scope. See [Page: vector graphics](https://pymupdf.readthedocs.io/en/latest/classes/page/drawings.html).
+- `Page.get_bboxlog()` preserves paint-command order, and its item index equals `seqno` in dictionaries returned by `Page.get_drawings()` and `Page.get_texttrace()`. See [Functions — Page.get_bboxlog](https://pymupdf.readthedocs.io/en/latest/functions.html).
+
+This is a useful provider-defined basis for a future, narrowly qualified context resolver; it means the hierarchy is not inherently unknowable. However, it does not justify assigning every bbox-log event a clip/group context without further controls. `get_drawings()` is the vector-graphics projection, whereas bbox-log events also include text, images and shading. The capture currently projects context records and bbox-log events as separate observations and does not create their crosswalk. The next implementation should therefore prove exact event-family matching and nested-scope behavior against the pinned runtime before emitting associations. Unknown or unmatched events must remain explicitly unresolved; no nearest-sequence or bounds-based guess is acceptable.
+
+The `1.1` candidate status remains `not_attempted` until that follow-on resolver and its generated-PDF controls are implemented and owner-validated. The future scope is not pixel-level compositing or visibility adjudication.
