@@ -12,6 +12,7 @@
 | Group | Mathematical and Scientific Notation Reconstruction (PD-05–PD-09) |
 | Status | Proposed; algorithm specified; source-supported baseline reference and measurement-uncertainty contract remain open |
 | Implementation | Partial M1-B implementation exists in Pipeline V1; full SD-06 measurement and qualification closure remains open |
+| Language scope for M1-B | English only; general bidirectional/multilingual text handling is out of scope |
 
 ## 1. PyMuPDF evidence and limits
 
@@ -147,16 +148,16 @@ The native superscript indication is the TextPage span flag bit, exposed as PyMu
 
 The get_texttrace() span flags are a different low-level set and do not carry the TextPage superscript bit. Do not read TEXT_FONT_SUPERSCRIPT from text-trace flags. Text trace remains useful for glyph identity, paint sequence, visibility and direction diagnostics, with its own source identity.
 
-### 8.2 Writing mode and bidirectional text
+### 8.2 Writing direction and M1-B language scope
 
-The local coordinate basis must account for both line direction and writing mode:
+M1-B supports English-language textbook material only. General multilingual processing and bidirectional-text handling are out of scope; they are not implementation requirements or acceptance criteria for this milestone.
 
-- Retain each TextPage line's dir and wmode. Do not assume wmode=0 or that the writing progression is always left-to-right.
-- Use the local writing progression and its normal to measure script displacement and adjacency. For vertical writing, the baseline/attachment axes must follow the vertical writing mode rather than treating x as the universal baseline axis.
-- For bidirectional runs, preserve the logical source sequence from the reading-order owner and retain text-trace bidi information where available. Geometric left/right proximity alone must not reverse token order or determine the base.
-- If the effective progression axis or bidi relationship cannot be established, preserve the measured placement and return unresolved attachment rather than guessing.
+For supported English text:
 
-Rotated text with a reliable direction remains eligible for normalized geometry. A direction vector that is missing, inconsistent or insufficient to establish progression is an abstention case.
+- Retain each TextPage line's `dir` and `wmode` as source observations.
+- Use the established reading-order owner's source sequence. Do not infer or rewrite logical token order from geometric left/right proximity.
+- Use a reliable local direction vector for supported horizontal or rotated text. If direction or progression cannot be established, preserve measured placement and return unresolved attachment rather than guessing.
+- Native vertical-writing reconstruction remains deferred; do not treat synthetic axis-projection tests as qualification of native vertical PDFs.
 
 ### 8.3 Attachment is a source relation, not a mathematical interpretation
 
@@ -175,7 +176,6 @@ Add explicit validation for:
 - Native superscript flag present on a span containing a footnote/reference marker: preserve the native span flag, but do not label it an exponent.
 - Superscript-looking text in a heading, ordinal, citation, table header or ordinary prose.
 - Vertical writing and rotated writing with non-horizontal progression.
-- Right-to-left and mixed-direction text where visual order differs from logical reading order.
 - Adjacent multi-character bases with competing attachment candidates.
 - A script attached to a grouped base, formula or multi-character identifier.
 - RAWDICT and text-trace observations with different grouping, spaces and cardinality: no positional join by array index.
@@ -184,7 +184,7 @@ Add explicit validation for:
 ### 8.5 PyMuPDF API references
 
 - [TextPage span flags, line direction/wmode and RAWDICT character fields](https://pymupdf.readthedocs.io/en/latest/textpage.html)
-- [Text trace fields, bidi and differences from TextPage extraction](https://pymupdf.readthedocs.io/en/latest/functions.html)
+- [Text trace fields and differences from TextPage extraction](https://pymupdf.readthedocs.io/en/latest/functions.html)
 
 These are observation APIs. They do not expose a general native subscript classifier or decide the semantic role of a raised/lowered character.
 
