@@ -854,3 +854,16 @@ Two SD-06 test contracts were tightened without changing resolver production beh
 No resolver logic, position qualification, candidate semantics, or production rule versions were changed. These are corrections to the test oracle and its source fixture, not evidence that the unqualified measurement contract has been solved.
 
 **Validation:** no pytest command or CI workflow was run for this update. The owner must run the two corrected tests first, then the full notation-relationships module, and report results against the resulting commit. M1-B remains open.
+### 27. SD-06 owner-boundary and same-level tokenization test-oracle correction
+
+**Status:** test and controlled-fixture corrections committed; execution pending owner approval.
+
+Two further failures reported from the full notation-relationships module at `6e0c71f7` were caused by fixture/tokenization assumptions, not by evidence of a resolver production defect. The corrections are limited to the test oracle and controlled fixture:
+
+1. **Nested script owner boundary:** the previous test combined `separate_span_owners=True` with a fixture whose base and each script character were emitted as separate provider spans. That arrangement gave the script characters different canonical owners, so no multi-character script group could exist. A new controlled case, `nested_script_owner_boundary_negative`, emits the baseline `x` and raised `ab` as separate provider spans. Span-level ownership therefore keeps `a` and `b` together while placing `x` in a different owner. The test now requires the `ab` script group and verifies that it has no base candidates and emits no accepted structure. This directly tests that internal grouping does not authorize cross-owner attachment.
+
+2. **Same-level adjacent scripts:** the candidate tokenizer intentionally treats adjacent alphabetic characters as one whole token. The observed group `("ab",)` is therefore the expected representation; the prior `("a", "b")` assertion incorrectly prescribed character-level tokenization. The test now asserts the single `ab` token group and excludes separate `a` and `b` groups, while retaining the no-nested-parent assertion.
+
+No resolver implementation, candidate semantics, qualification contract, or production rule versions changed. The changes align the controlled fixture and assertions with the existing provider-span ownership and tokenizer contracts.
+
+**Validation:** the fixture JSON and committed source content were statically checked after the updates. No pytest command or CI workflow was run. The owner should run these two tests first, then the full notation-relationships module, against the final commit. M1-B remains open.
