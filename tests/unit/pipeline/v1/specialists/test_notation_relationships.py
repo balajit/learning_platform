@@ -1752,6 +1752,9 @@ def test_sd06_incompletely_measured_token_cannot_become_a_base_candidate(
         item for item in payload["script_positions"]
         if item["observation_id"] != missing_base_observation_id
     ]
+    payload["unmeasured_character_ids"] = sorted({
+        *payload["unmeasured_character_ids"], missing_base_observation_id
+    })
     incomplete_graph = NotationRelationshipGraph.model_validate({
         **payload,
         "graph_id": _relationship_graph_identity_digest(payload),
