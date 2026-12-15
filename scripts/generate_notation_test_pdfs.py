@@ -523,6 +523,8 @@ def _font_names(case: CaseSpec) -> list[str]:
     names: set[str] = set()
     for page in case.pages:
         for element in page.elements:
+            if isinstance(element, InlineTextSpec):
+                names.add("helv")
             if isinstance(element, (TextSpec, TextBoxSpec, GlyphRunSpec)):
                 names.add(element.font)
                 if isinstance(element, GlyphRunSpec):
