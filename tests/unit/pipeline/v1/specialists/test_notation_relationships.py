@@ -3044,7 +3044,9 @@ def test_sd06_explicit_vertical_wmode_uses_local_axis_but_remains_unqualified(
 def test_c1_emits_page_relative_and_continuous_alignment_candidates_with_p2_provenance(
     tmp_path: Path,
 ) -> None:
-    archive, spatial_map = _captured_map(tmp_path)
+    source = tmp_path / "c1-page-geometry.pdf"
+    _sd18_multi_column_control_pdf(source)
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
     document = _document_with_owners(archive, one_owner=True)
     layout_map = build_page_layout_map(spatial_map)
     graph = build_notation_relationship_graph(
