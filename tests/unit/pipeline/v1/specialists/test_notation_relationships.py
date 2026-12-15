@@ -108,10 +108,11 @@ def _document_with_owners(
         for block in page.text_blocks
         for span in block.spans
     ]
-    grouped: dict[tuple[int, int], list[CapturedTextSpan]] = defaultdict(list)
+    grouped: dict[tuple[int, ...], list[CapturedTextSpan]] = defaultdict(list)
     for span in spans:
-        position = span.source_address.native_position
-        grouped[(position[0], position[1])].append(span)
+        # Keep provider spans distinct within a line. This lets the owner-boundary
+        # fixture place the ordinary run and raised run under separate owners.
+        grouped[span.source_address.native_position].append(span)
 
     owner_groups = [spans] if one_owner else list(grouped.values())
     nodes: list[DocumentElement] = []
@@ -1872,6 +1873,11 @@ def test_sd06_ambiguous_base_predecessors_abstain_instead_of_selecting_one(
         *payload["candidates"],
         duplicate.model_dump(mode="json"),
     ]
+    # Graph identity is computed over candidates in canonical candidate-ID
+    # order; model_validate enforces that same canonical serialization.
+    payload["candidates"] = sorted(
+        payload["candidates"], key=lambda item: item["candidate_id"]
+    )
     ambiguous_graph = NotationRelationshipGraph.model_validate({
         **payload,
         "graph_id": _relationship_graph_identity_digest(payload),
