@@ -3131,6 +3131,7 @@ def test_c1_abstains_page_relative_relations_when_page_frame_is_incompatible(
 ) -> None:
     archive, spatial_map = _captured_map(tmp_path)
     assert spatial_map.page_frame is not None
+    assert spatial_map.page_geometry is not None
     incompatible_coordinate_space = "deliberately-incompatible-page-frame"
     # Keep the PageSpatialMap/PageLayoutMap frame invariant intact: the frame
     # and page geometry agree, but this valid coordinate-space label is not
