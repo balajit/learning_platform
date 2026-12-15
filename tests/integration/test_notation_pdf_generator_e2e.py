@@ -179,7 +179,11 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
         for expected_page in expected_case["pages"]:
             page_number = expected_page["page_number"]
             page_map = spatial_maps[page_number]
-            assert page_map.page_status == "captured"
+            assert page_map.page_status == "captured", (
+                "page capture did not qualify: "
+                f"outcomes={[item.model_dump(mode='json') for item in archive.manifest.page_outcomes]!r}; "
+                f"page_observations={archive.evidence.page_observations!r}"
+            )
             observed_kinds = {item.kind for item in page_map.observations}
             assert set(expected_page["required_observation_kinds"]) <= observed_kinds
 
