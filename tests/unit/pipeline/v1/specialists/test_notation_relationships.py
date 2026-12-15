@@ -437,6 +437,7 @@ def _edge_contact_and_corner_geometry_pdf(path: Path) -> None:
     page.draw_rect(pymupdf.Rect(30, 30, 40, 40), color=None, fill=(0, 0, 0))
     page.draw_rect(pymupdf.Rect(40, 30, 50, 40), color=None, fill=(0, 0, 0))
     page.draw_rect(pymupdf.Rect(65, 60, 75, 70), color=None, fill=(0, 0, 0))
+    page.draw_rect(pymupdf.Rect(30, 40, 40, 50), color=None, fill=(0, 0, 0))
     page.insert_text((20, 125), "ANCHOR", fontname="cour", fontsize=10)
     document.save(path)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
     document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
@@ -3218,7 +3219,7 @@ def test_c2_row_hypotheses_preserve_mixed_size_bridge_membership_and_pairwise_ge
         ))
         assert grouped_members == hypothesis.member_observation_ids
         assert all(
-            pair.vertical_overlap >= 0 and pair.vertical_gap == 0
+            pair.vertical_overlap > 0 and pair.vertical_gap == 0
             for pair in hypothesis.pairwise_measurements
         )
         assert all(
@@ -3333,15 +3334,15 @@ def test_c1_edge_contact_and_diagonal_corner_proximity_keep_exact_measurements(
     graph = build_notation_relationship_graph(
         spatial_map, document, layout_map=layout_map
     )
-    components = sorted(
-        (
-            item for item in spatial_map.observations
-            if item.kind == "drawing_component" and item.bounds is not None
-        ),
-        key=lambda item: item.bounds[0] if item.bounds else 0,
-    )
-    assert len(components) >= 3
-    left, touching, corner = components[:3]
+    components = [
+        item for item in spatial_map.observations
+        if item.kind == "drawing_component" and item.bounds is not None
+    ]
+    assert len(components) >= 4
+    left = next(item for item in components if item.bounds == (30.0, 30.0, 40.0, 40.0))
+    touching = next(item for item in components if item.bounds == (40.0, 30.0, 50.0, 40.0))
+    corner = next(item for item in components if item.bounds == (65.0, 60.0, 75.0, 70.0))
+    below = next(item for item in components if item.bounds == (30.0, 40.0, 40.0, 50.0))
     contact = next(
         item for item in graph.page_geometry_candidates
         if item.relationship_kind == "alignment_edge_proximity"
@@ -3353,6 +3354,20 @@ def test_c1_edge_contact_and_diagonal_corner_proximity_keep_exact_measurements(
     assert contact.measurement_labels["nearest_edge_pair"] in {
         "source_x_max_to_target_x_min", "target_x_max_to_source_x_min",
     }
+    vertical_contact = next(
+        item for item in graph.page_geometry_candidates
+        if item.relationship_kind == "page_above_below"
+        and {item.source_observation_id, item.target_observation_id}
+        == {left.observation_id, below.observation_id}
+    )
+    assert vertical_contact.measurements["vertical_interval_gap"] == 0
+    assert vertical_contact.measurements["vertical_interval_overlap"] == 0
+    assert not any(
+        {left.observation_id, below.observation_id}.issubset(
+            set(hypothesis.member_observation_ids)
+        )
+        for hypothesis in graph.row_hypotheses
+    )
     diagonal = next(
         item for item in graph.page_geometry_candidates
         if item.relationship_kind == "alignment_edge_proximity"
