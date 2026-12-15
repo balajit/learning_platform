@@ -635,5 +635,5 @@ Two focused regression/qualification tests were added:
 2. Exercise offsets at `-0.5`, `+0.5`, and just outside both boundaries (`-0.500001`, `+0.500001`) to make the current inclusive baseline-band boundary explicit.
 
 **Implementation commits:** `134ba63b10f5b23193fb3520bce6cec0aa563b00` (incomplete-evidence abstention), `cbb529a5ef316cb840557a39ff9272cf5084a594` (resolver rule version 1.3).  
-**Acceptance-test commit:** `00f5299b98099c47df9cb24063e3497ee10ebebd`.  
+**Acceptance-test commits:** `00f5299b98099c47df9cb24063e3497ee10ebebd`, `bb4194d78548e21f7dfe1baa62a1570b5213db7a` (formatting only).  
 **Validation status:** implementation and tests are committed; the new tests have not yet been run. The earlier push workflow runs 836–838 were cancelled, and no successful CI result is currently available for this follow-up. Rerun the focused SD-06 command and inspect any failures before considering this follow-up validated. This work does not calibrate the `0.5` band against the real-PDF corpus, and it does not qualify native vertical writing or bidi.
