@@ -823,6 +823,82 @@ def test_writing_direction_adjacency_records_clear_and_intervening_p2_observatio
         assert attributions[blocker_id].owner_path != candidate.owner_path
 
 
+
+def test_provider_sequence_retains_source_order_when_glyph_geometry_is_missing(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    target = next(
+        item for item in spatial_map.observations
+        if item.kind == "text_character"
+        and item.text == "="
+        and item.source_order[:2] == (0, 0)
+    )
+    observations = tuple(
+        item.model_copy(update={"origin": None, "bounds": None})
+        if item.observation_id == target.observation_id
+        else item
+        for item in spatial_map.observations
+    )
+    changed_map = spatial_map.model_copy(update={"observations": observations})
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(changed_map)
+
+    graph = build_notation_relationship_graph(
+        changed_map, document, layout_map=layout_map
+    )
+    sequence_edges = [
+        item for item in graph.candidates
+        if item.relationship_kind == "provider_sequence"
+        and target.observation_id in {
+            item.source_observation_id, item.target_observation_id,
+        }
+    ]
+
+    assert len(sequence_edges) == 2
+    assert target.observation_id in graph.unmeasured_character_ids
+    assert all(item.coordinate_space is None for item in sequence_edges)
+    _assert_candidate_p2_locators(sequence_edges[0], changed_map)
+
+
+def test_provider_sequence_abstains_for_a_line_with_incomplete_source_order(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    target = next(
+        item for item in spatial_map.observations
+        if item.kind == "text_character"
+        and item.text == "="
+        and item.source_order[:2] == (0, 0)
+    )
+    line_key = target.source_order[:2]
+    observations = tuple(
+        item.model_copy(update={"source_order": line_key})
+        if item.observation_id == target.observation_id
+        else item
+        for item in spatial_map.observations
+    )
+    changed_map = spatial_map.model_copy(update={"observations": observations})
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(changed_map)
+
+    graph = build_notation_relationship_graph(
+        changed_map, document, layout_map=layout_map
+    )
+    observations_by_id = {
+        item.observation_id: item for item in changed_map.observations
+    }
+    line_edges = [
+        item for item in graph.candidates
+        if item.relationship_kind == "provider_sequence"
+        and observations_by_id[item.source_observation_id].source_order[:2] == line_key
+        and observations_by_id[item.target_observation_id].source_order[:2] == line_key
+    ]
+
+    assert not line_edges
+    assert target.observation_id in graph.unmeasured_character_ids
+
+
 def test_cross_line_projection_candidate_survives_a_blocked_direct_segment(
     tmp_path: Path,
 ) -> None:
