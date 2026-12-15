@@ -61,7 +61,7 @@ def create_pymupdf_capture_profile(
 
     return CaptureProfile(
         profile_id="pymupdf-native",
-        profile_version="5",
+        profile_version="6",
         api_calls=(
             "Document.metadata",
             "Document.get_toc",
@@ -74,12 +74,12 @@ def create_pymupdf_capture_profile(
             "Document.to_chunks(use_ocr=False) -> Chunk.metadata.lists/types",
             "Page.get_images(full=True)",
             "Document.extract_image(xref)",
-            "Page.get_drawings",
+            "Page.get_drawings(extended=True)",
             "Page.get_links",
             "Page.annots",
             "Page.widgets",
             "Page.get_texttrace",
-            "Page.get_bboxlog",
+            "Page.get_bboxlog(layers=True)",
             f"Page.find_tables() [attempts: {', '.join(table_attempts)}]",
         ),
         text_flags=text_flags,
