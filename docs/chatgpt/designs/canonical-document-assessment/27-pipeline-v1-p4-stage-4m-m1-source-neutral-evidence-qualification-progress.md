@@ -1137,3 +1137,70 @@ uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_evidence.py te
 ```
 
 No C4 visibility/occlusion qualification is implied. No warnings are attributed to this implementation by this entry.
+
+
+### 32. M1-C C4 — bounded paint-order overlap candidates — 2026-12-15
+
+**Branch:** `feat/dev_canonical_model_impl_p4`  
+**Status:** first conservative candidate-generation increment authored; owner-run validation pending. C3's broader regression run is independently pending.
+
+#### 32.1 Current-state assessment
+
+C3 provides profile-v6 extended drawing records, clip/group context, and layered bbox-log observations. `PageSpatialMap` retains each bbox-log event's event type, bounds, layer when supplied, paint sequence index, and exact P2 facet locator. The current capture/projection contract does not establish which clip/group record scopes a given paint event, evaluate optional-content state, or calculate final composited pixels.
+
+Accordingly, C4 does not attempt to reconstruct clip/group scope or infer visible/occluded state. It derives only a bounded candidate relation between two ordered paint-log events whose captured axis-aligned bounds have positive-area intersection.
+
+#### 32.2 Production design and implementation
+
+New specialist module: `src/learning_platform/pipeline/v1/specialists/page_paint_relationships.py`.
+
+- Adds immutable `PagePaintOverlapCandidate` and `PagePaintRelationshipMap` contracts with rule version `1.0`.
+- Consumes the existing `PageSpatialMap`; it does not reopen a PDF, call PyMuPDF, create P1 source observations, or change P2 indexing.
+- Requires a captured page and capture profile version `6`. Missing/older capture profile, failed page, absent bbox-log events, or no usable events produces an explicit abstention rather than a guessed result.
+- Considers bbox-log events with a non-empty event type, exact non-negative `paint_sequence`, and finite positive-area bounds. Events without those facts remain listed by observation ID in `unresolved_event_ids`.
+- Emits a candidate only when two eligible event rectangles have strictly positive-area intersection. Exact edge contact alone is not a candidate.
+- Candidate direction follows the exact bbox-log event sequence: earlier paint event to later paint event. It is not reading order, semantic order, or proof that the later event hides the earlier event.
+- Preserves event types, original bounds, intersection bounds/area, sequence positions/delta, available layer values, and exact P2 `("facet", "bboxlog")` locators whose nested indexes must match the paint sequence.
+- Layer relation is descriptive only (`same`, `different`, or `unavailable`). It does not infer optional-content visibility or layer compositing.
+- Uses an x-interval sweep to avoid unconditional all-pairs work. `max_geometry_comparisons` is enforced fail-closed; exceeding it raises without returning a partial map.
+- Candidate identity is deterministic from archive identity, P2 index digest, page, rule version, and the two source observation IDs.
+- Render adjudication remains explicitly `not_performed`. No `visible`, `occluded`, semantic attachment, or compositing disposition is emitted.
+
+The specialist is separate from `NotationRelationshipGraph`: paint relationships do not become equation/notation edges or weaken canonical-owner boundaries.
+
+#### 32.3 Validation controls authored
+
+New test module: `tests/unit/pipeline/v1/specialists/test_page_paint_relationships.py`.
+
+1. Synthetic ordered events verify positive-area overlap, non-overlap exclusion, event direction, layer comparison, intersection measurements, and exact P2 nested locators.
+2. Deterministic replay and Pydantic serialization/reload are checked.
+3. Profile-v5 and failed-page inputs abstain explicitly.
+4. Events without usable bounds remain auditable and do not receive fabricated geometry.
+5. Comparison-budget overflow fails without returning a partial map.
+6. A generated PDF with overlapping vector and text paint is captured through normal P1 capture, archive reload, P2 index construction and PageSpatialMap projection; the test checks that emitted candidates retain exact P2 bbox-log identities.
+
+These tests are authored controls, not passing results. They do not visually adjudicate the generated PDF or establish actual pixel occlusion.
+
+#### 32.4 Compatibility and scope
+
+- No capture-profile, P1 archive, P2 source-index, PageSpatialMap, canonical-owner, SD-18, notation candidate, or existing relationship-rule version changes are made by C4.
+- Existing profile-v5 archives remain readable by existing projection code, but this C4 producer abstains on them because the current increment requires profile v6.
+- C4 does not establish complete paint inventory for arbitrary PDFs. Unsupported bbox-log events remain source observations; missing or unusable bounds are not reconstructed from drawing paths.
+- This candidate relation is not a replacement for the existing line-of-sight segment/bounds test. LOS and paint-order overlap answer different geometric questions.
+- Full clip/group scope resolution, transparency/knockout evaluation, optional-content state, shading reconstruction, image/text object correlation, and final pixel-level visual adjudication remain open.
+
+#### 32.5 Owner-run validation
+
+Run the new C4 controls:
+
+```bash
+uv run pytest -q tests/unit/pipeline/v1/specialists/test_page_paint_relationships.py
+```
+
+Then run the downstream specialist regression surface:
+
+```bash
+uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_evidence.py tests/unit/pipeline/v1/specialists/test_page_paint_relationships.py tests/unit/pipeline/v1/specialists/test_notation_relationships.py tests/unit/pipeline/v1/specialists/test_page_layout.py
+```
+
+C3's owner-run capture/archive regression commands in §31 remain independently required. Do not interpret a passing C4 unit suite as visual-occlusion qualification. M1-C remains open pending C3 regression results, C4 owner-run validation, independently adjudicated visual controls, and corpus review.
