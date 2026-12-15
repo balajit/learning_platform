@@ -3170,10 +3170,16 @@ def test_c2_row_hypotheses_preserve_mixed_size_bridge_membership_and_pairwise_ge
         for item in bridge_memberships
     )
     for hypothesis in bridge_memberships:
-        expected_pair_count = len(hypothesis.member_observation_ids) * (
-            len(hypothesis.member_observation_ids) - 1
+        expected_pair_count = len(hypothesis.interval_groups) * (
+            len(hypothesis.interval_groups) - 1
         ) // 2
         assert len(hypothesis.pairwise_measurements) == expected_pair_count
+        grouped_members = tuple(sorted(
+            member_id
+            for group in hypothesis.interval_groups
+            for member_id in group.member_observation_ids
+        ))
+        assert grouped_members == hypothesis.member_observation_ids
         assert all(
             pair.vertical_overlap >= 0 and pair.vertical_gap == 0
             for pair in hypothesis.pairwise_measurements
