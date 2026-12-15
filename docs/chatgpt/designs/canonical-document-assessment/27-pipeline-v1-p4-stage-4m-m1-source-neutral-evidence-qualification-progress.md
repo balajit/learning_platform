@@ -1109,3 +1109,31 @@ uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_evidence.py te
 ```
 
 Review resource-limit outcomes on the extended record count, archive/P2 identity parity, fixture paint-sequence correspondence and warnings. Do not mark C3 qualified until the owner-run tests pass and the preserved clip/group/layer evidence is reviewed. C4 remains open.
+
+
+### 31. M1-C C3 focused owner-run validation — 2026-12-15
+
+**Branch:** `feat/dev_canonical_model_impl_p4`
+
+**Exact command:**
+
+```bash
+uv run pytest -q tests/unit/pipeline/v1/test_pymupdf_capture.py -k 'extended_drawing_context_and_layered_paint_log_survive_archive_reload'
+```
+
+**Owner-reported result:**
+
+```text
+1 passed, 24 deselected, 6 warnings in 14.02s
+```
+
+The focused C3 test passed. This verifies the fixture-specific extended drawing-context and layered paint-log capture/archive-reload/P2 projection assertions in §30.4, including the corrected access path for successful captured-page native objects through `loaded.evidence.mapper_input["pages"][0]["native_objects"]`; supplemental `page_observations` are not the successful page's native-object collection.
+
+**Qualification boundary:** this is one focused test, not the full capture-contract or downstream specialist regression surface. C3 remains pending owner validation until the following commands pass and their evidence is reviewed:
+
+```bash
+uv run pytest -q tests/unit/pipeline/v1/test_capture_contracts.py tests/unit/pipeline/v1/test_pymupdf_capture.py
+uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_evidence.py tests/unit/pipeline/v1/specialists/test_notation_relationships.py tests/unit/pipeline/v1/specialists/test_page_layout.py
+```
+
+No C4 visibility/occlusion qualification is implied. No warnings are attributed to this implementation by this entry.
