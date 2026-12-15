@@ -27,7 +27,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
 
 
 RESOLVER_PRODUCER = "notation_resolver"
-RESOLVER_RULE_VERSION = "1.1"
+RESOLVER_RULE_VERSION = "1.2"
 
 StructureKind = Literal["fraction", "script_attachment"]
 DecisionKind = Literal["fraction", "script_attachment", "unsupported_pattern"]
@@ -137,6 +137,63 @@ class ResolvedNotationStructure(BaseModel):
         return self
 
 
+class NeutralScriptBaseCandidate(BaseModel):
+    """One source-backed base/group alternative for a neutral script attachment."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    candidate_id: str = Field(min_length=64, max_length=64)
+    token_ids: tuple[str, ...] = Field(min_length=1)
+    source_observation_ids: tuple[str, ...] = Field(min_length=1)
+    candidate_edge_ids: tuple[str, ...] = Field(min_length=1)
+    measurements: dict[str, float] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_base_candidate(self) -> NeutralScriptBaseCandidate:
+        if len(set(self.token_ids)) != len(self.token_ids):
+            raise ValueError("neutral script base token references must be unique")
+        if len(set(self.source_observation_ids)) != len(self.source_observation_ids):
+            raise ValueError("neutral script base observation references must be unique")
+        if len(set(self.candidate_edge_ids)) != len(self.candidate_edge_ids):
+            raise ValueError("neutral script base edge references must be unique")
+        if not all(math.isfinite(value) for value in self.measurements.values()):
+            raise ValueError("neutral script base measurements must be finite")
+        return self
+
+
+class NeutralScriptAttachmentCandidate(BaseModel):
+    """Geometry-only attachment alternatives; never a selected or semantic relation."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    candidate_id: str = Field(min_length=64, max_length=64)
+    owner_path: tuple[NotationOwnerReference, ...] = Field(min_length=1)
+    script_token_ids: tuple[str, ...] = Field(min_length=1)
+    script_observation_ids: tuple[str, ...] = Field(min_length=1)
+    position: Literal["raised", "lowered"] | None = None
+    disposition: Literal["candidate", "ambiguous", "unresolved"]
+    base_candidates: tuple[NeutralScriptBaseCandidate, ...] = ()
+    rule_id: str = Field(min_length=1)
+    reason: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_attachment_candidate(self) -> NeutralScriptAttachmentCandidate:
+        if len(set(self.script_token_ids)) != len(self.script_token_ids):
+            raise ValueError("neutral script token references must be unique")
+        if len(set(self.script_observation_ids)) != len(self.script_observation_ids):
+            raise ValueError("neutral script observation references must be unique")
+        candidate_ids = [item.candidate_id for item in self.base_candidates]
+        if len(candidate_ids) != len(set(candidate_ids)):
+            raise ValueError("neutral script base candidates must be unique")
+        if self.disposition == "candidate" and len(self.base_candidates) != 1:
+            raise ValueError("a singular neutral script candidate requires exactly one base alternative")
+        if self.disposition == "ambiguous" and len(self.base_candidates) < 2:
+            raise ValueError("an ambiguous neutral script candidate requires multiple base alternatives")
+        if self.disposition == "unresolved" and self.base_candidates:
+            raise ValueError("unresolved neutral script candidates cannot select base alternatives")
+        return self
+
+
 class NotationResolutionResult(BaseModel):
     """Deterministic selected structures plus all rejected and unresolved decisions."""
 
@@ -150,6 +207,7 @@ class NotationResolutionResult(BaseModel):
     candidate_set_id: str = Field(min_length=64, max_length=64)
     structures: tuple[ResolvedNotationStructure, ...] = ()
     decisions: tuple[NotationRelationDecision, ...] = ()
+    script_attachment_candidates: tuple[NeutralScriptAttachmentCandidate, ...] = ()
     producer: str = RESOLVER_PRODUCER
     rule_version: str = RESOLVER_RULE_VERSION
 
@@ -157,6 +215,9 @@ class NotationResolutionResult(BaseModel):
     def validate_resolution(self) -> NotationResolutionResult:
         decision_ids = [item.decision_id for item in self.decisions]
         structure_ids = [item.structure_id for item in self.structures]
+        attachment_ids = [item.candidate_id for item in self.script_attachment_candidates]
+        if len(attachment_ids) != len(set(attachment_ids)):
+            raise ValueError("notation resolution contains duplicate neutral attachment candidate identities")
         if len(decision_ids) != len(set(decision_ids)):
             raise ValueError("notation resolution contains duplicate decision identities")
         if len(structure_ids) != len(set(structure_ids)):
@@ -298,6 +359,249 @@ def _token_geometry(
         max(item.bounds[3] for item in bounded if item.bounds is not None),
         next(iter(spaces)),
     )
+
+
+_NEUTRAL_BASELINE_TOLERANCE = 0.5
+_MAX_NEUTRAL_BASE_ALTERNATIVES = 256
+
+
+def _neutral_script_attachment_candidates(
+    graph: NotationRelationshipGraph,
+    candidate_set: NotationCandidateSet,
+) -> tuple[NeutralScriptAttachmentCandidate, ...]:
+    """Generate source-neutral base/group alternatives without consulting SD-05.
+
+    The 0.5 coordinate-unit baseline band is the tolerance already exercised by
+    the controlled M1-B ordinary-run fixtures. It is not corpus-calibrated.
+    Candidate generation is intentionally permissive: multiple contiguous base
+    groups remain alternatives rather than being reduced to a semantic choice.
+    """
+    positions = {item.observation_id: item for item in graph.script_positions}
+    token_by_observation = {
+        source_id: token
+        for token in candidate_set.tokens
+        for source_id in token.source_observation_ids
+    }
+    tokens_by_line: dict[
+        tuple[tuple[tuple[str, str], ...], tuple[int, ...]], list[NotationToken]
+    ] = defaultdict(list)
+    token_position_values: dict[str, list[float | None]] = {}
+    token_state: dict[str, Literal["baseline", "raised", "lowered", "unresolved"]] = {}
+
+    for token in candidate_set.tokens:
+        if len(token.source_order_start) < 3:
+            continue
+        line_key = (notation_owner_key(token.owner_path), token.source_order_start[:2])
+        tokens_by_line[line_key].append(token)
+        offsets = [
+            positions[source_id].normal_offset_from_line_reference
+            if source_id in positions else None
+            for source_id in token.source_observation_ids
+        ]
+        token_position_values[token.token_id] = offsets
+        known = [value for value in offsets if value is not None]
+        if len(known) != len(offsets) or not known:
+            token_state[token.token_id] = (
+                "unresolved" if any(
+                    abs(value) > _NEUTRAL_BASELINE_TOLERANCE for value in known
+                ) else "baseline"
+            )
+        elif all(value < -_NEUTRAL_BASELINE_TOLERANCE for value in known):
+            token_state[token.token_id] = "raised"
+        elif all(value > _NEUTRAL_BASELINE_TOLERANCE for value in known):
+            token_state[token.token_id] = "lowered"
+        elif all(abs(value) <= _NEUTRAL_BASELINE_TOLERANCE for value in known):
+            token_state[token.token_id] = "baseline"
+        else:
+            token_state[token.token_id] = "unresolved"
+
+    for line_tokens in tokens_by_line.values():
+        line_tokens.sort(key=lambda item: (
+            item.source_order_start, item.source_order_end, item.token_id
+        ))
+
+    provider_predecessors: dict[str, list[NotationRelationshipCandidate]] = defaultdict(list)
+    for edge in graph.candidates:
+        if edge.relationship_kind == "provider_sequence":
+            provider_predecessors[edge.target_observation_id].append(edge)
+
+    def contiguous(left: NotationToken, right: NotationToken) -> bool:
+        return (
+            left.source_order_end[:-1] == right.source_order_start[:-1]
+            and left.source_order_end[-1] + 1 == right.source_order_start[-1]
+        )
+
+    def base_measurements(
+        base_tokens: tuple[NotationToken, ...],
+        script_tokens: tuple[NotationToken, ...],
+    ) -> dict[str, float]:
+        base_positions = [
+            positions[source_id]
+            for token in base_tokens
+            for source_id in token.source_observation_ids
+            if source_id in positions
+        ]
+        script_positions = [
+            positions[source_id]
+            for token in script_tokens
+            for source_id in token.source_observation_ids
+            if source_id in positions
+        ]
+        base_along_start = min(item.along_bounds[0] for item in base_positions)
+        base_along_end = max(item.along_bounds[1] for item in base_positions)
+        script_along_start = min(item.along_bounds[0] for item in script_positions)
+        script_along_end = max(item.along_bounds[1] for item in script_positions)
+        base_normal = sum(item.normal_origin for item in base_positions) / len(base_positions)
+        script_normal = sum(item.normal_origin for item in script_positions) / len(script_positions)
+        return {
+            "along_gap": script_along_start - base_along_end,
+            "base_group_along_width": base_along_end - base_along_start,
+            "script_group_along_width": script_along_end - script_along_start,
+            "normal_origin_delta": script_normal - base_normal,
+        }
+
+    output: list[NeutralScriptAttachmentCandidate] = []
+    for line_key, line_tokens in sorted(tokens_by_line.items(), key=lambda item: item[0]):
+        index_by_token = {item.token_id: index for index, item in enumerate(line_tokens)}
+        script_indices = [
+            index for index, token in enumerate(line_tokens)
+            if token_state.get(token.token_id) in {"raised", "lowered", "unresolved"}
+            and not token.text.isspace()
+        ]
+        consumed_script_tokens: set[str] = set()
+        for script_index in script_indices:
+            first_token = line_tokens[script_index]
+            if first_token.token_id in consumed_script_tokens:
+                continue
+            state = token_state[first_token.token_id]
+            if state == "unresolved":
+                script_group = (first_token,)
+                position_label = None
+            else:
+                position_label = state
+                group_end = script_index
+                while group_end + 1 < len(line_tokens):
+                    next_token = line_tokens[group_end + 1]
+                    if (
+                        token_state.get(next_token.token_id) != state
+                        or next_token.text.isspace()
+                        or not contiguous(line_tokens[group_end], next_token)
+                    ):
+                        break
+                    group_end += 1
+                script_group = tuple(line_tokens[script_index:group_end + 1])
+            consumed_script_tokens.update(item.token_id for item in script_group)
+            script_observation_ids = tuple(
+                source_id for token in script_group for source_id in token.source_observation_ids
+            )
+            first_script_observation = script_group[0].source_observation_ids[0]
+            base_groups: dict[tuple[str, ...], dict[str, object]] = {}
+
+            if position_label is not None:
+                for edge in provider_predecessors.get(first_script_observation, ()):
+                    base_token = token_by_observation.get(edge.source_observation_id)
+                    if (
+                        base_token is None
+                        or base_token.text.isspace()
+                        or notation_owner_key(base_token.owner_path) != line_key[0]
+                        or base_token.source_order_start[:2] != line_key[1]
+                        or token_state.get(base_token.token_id) != "baseline"
+                    ):
+                        continue
+                    base_index = index_by_token.get(base_token.token_id)
+                    if base_index is None:
+                        continue
+                    run_start = base_index
+                    while run_start > 0:
+                        previous = line_tokens[run_start - 1]
+                        current = line_tokens[run_start]
+                        if (
+                            previous.text.isspace()
+                            or token_state.get(previous.token_id) != "baseline"
+                            or not contiguous(previous, current)
+                        ):
+                            break
+                        run_start -= 1
+                    for start in range(run_start, base_index + 1):
+                        group = tuple(line_tokens[start:base_index + 1])
+                        group_ids = tuple(item.token_id for item in group)
+                        if group_ids not in base_groups:
+                            base_groups[group_ids] = {
+                                "tokens": group,
+                                "edge_ids": set(),
+                            }
+                        cast_edge_ids = base_groups[group_ids]["edge_ids"]
+                        assert isinstance(cast_edge_ids, set)
+                        cast_edge_ids.add(edge.candidate_id)
+
+            base_candidates: list[NeutralScriptBaseCandidate] = []
+            if len(base_groups) <= _MAX_NEUTRAL_BASE_ALTERNATIVES:
+                for token_ids, entry in sorted(base_groups.items()):
+                    group = entry["tokens"]
+                    edge_ids = tuple(sorted(entry["edge_ids"]))
+                    assert isinstance(group, tuple)
+                    source_ids = tuple(
+                        source_id for token in group for source_id in token.source_observation_ids
+                    )
+                    measurements = base_measurements(group, script_group)
+                    payload = {
+                        "token_ids": token_ids,
+                        "source_observation_ids": source_ids,
+                        "candidate_edge_ids": edge_ids,
+                        "measurements": measurements,
+                        "rule_version": RESOLVER_RULE_VERSION,
+                    }
+                    base_candidates.append(NeutralScriptBaseCandidate(
+                        candidate_id=_digest(payload),
+                        token_ids=token_ids,
+                        source_observation_ids=source_ids,
+                        candidate_edge_ids=edge_ids,
+                        measurements=measurements,
+                    ))
+
+            if state == "unresolved" or len(base_groups) > _MAX_NEUTRAL_BASE_ALTERNATIVES:
+                disposition: Literal["candidate", "ambiguous", "unresolved"] = "unresolved"
+                base_candidates = []
+                reason = (
+                    "script token members have incomplete or inconsistent positional evidence"
+                    if state == "unresolved"
+                    else "neutral base alternative limit exceeded; no partial candidate set returned"
+                )
+            elif len(base_candidates) == 1:
+                disposition = "candidate"
+                reason = "one same-owner provider-sequence predecessor supports a neutral base/group candidate"
+            elif len(base_candidates) > 1:
+                disposition = "ambiguous"
+                reason = "multiple contiguous same-owner base groups remain plausible; alternatives are preserved"
+            else:
+                disposition = "unresolved"
+                reason = "no measured same-owner baseline predecessor is available"
+
+            payload = {
+                "owner_path": [item.model_dump(mode="json") for item in first_token.owner_path],
+                "script_token_ids": tuple(item.token_id for item in script_group),
+                "script_observation_ids": script_observation_ids,
+                "position": position_label,
+                "disposition": disposition,
+                "base_candidates": [
+                    item.model_dump(mode="json") for item in base_candidates
+                ],
+                "rule_id": "source-neutral-same-owner-provider-sequence-base-group-candidate",
+                "reason": reason,
+                "rule_version": RESOLVER_RULE_VERSION,
+            }
+            output.append(NeutralScriptAttachmentCandidate(
+                candidate_id=_digest(payload),
+                owner_path=first_token.owner_path,
+                script_token_ids=tuple(item.token_id for item in script_group),
+                script_observation_ids=script_observation_ids,
+                position=position_label,
+                disposition=disposition,
+                base_candidates=tuple(base_candidates),
+                rule_id="source-neutral-same-owner-provider-sequence-base-group-candidate",
+                reason=reason,
+            ))
+    return tuple(sorted(output, key=lambda item: item.candidate_id))
 
 
 def _fraction_decisions(
@@ -1022,6 +1326,9 @@ def resolve_notation_candidates(
 
     require_global_resolution_scope(relationship_graph)
     _validate_resolution_inputs(spatial_map, relationship_graph, candidate_set)
+    neutral_script_candidates = _neutral_script_attachment_candidates(
+        relationship_graph, candidate_set
+    )
     fraction_decisions, fraction_structures = _fraction_decisions(
         spatial_map, relationship_graph, candidate_set
     )
@@ -1100,6 +1407,9 @@ def resolve_notation_candidates(
         "candidate_set_id": candidate_set.candidate_set_id,
         "structures": [item.model_dump(mode="json") for item in structures],
         "decisions": [item.model_dump(mode="json") for item in decisions],
+        "script_attachment_candidates": [
+            item.model_dump(mode="json") for item in neutral_script_candidates
+        ],
         "rule_version": RESOLVER_RULE_VERSION,
     }
     return NotationResolutionResult(
@@ -1111,4 +1421,5 @@ def resolve_notation_candidates(
         candidate_set_id=candidate_set.candidate_set_id,
         structures=structures,
         decisions=decisions,
+        script_attachment_candidates=neutral_script_candidates,
     )
