@@ -370,11 +370,10 @@ def test_page_layout_map_is_deterministic_and_accounts_for_observations() -> Non
     }
     assert drawing_region.geometry_disposition == "partial"
     assert drawing_region.envelope_bounds == (150.0, 10.0, 180.0, 40.0)
-    assert result.spatial_relationships
-    assert any(
-        item.relationship_kind == "bounds_contains"
-        for item in result.spatial_relationships
-    )
+    relationship_kinds = {
+        item.relationship_kind for item in result.spatial_relationships
+    }
+    assert {"bounds_intersection", "bounds_contains"} <= relationship_kinds
     trace_accounting = next(
         item for item in result.observation_accounting
         if item.observation_id == _TRACE_ID
@@ -442,6 +441,39 @@ def test_region_geometry_disposition_distinguishes_unavailable_and_conflicting()
     assert by_anchor[_TEXT_BLOCK_ID].geometry_disposition == "complete"
     assert by_anchor[_DRAWING_ID].geometry_disposition == "partial"
     assert by_anchor[_IMAGE_ID].geometry_disposition == "complete"
+
+
+
+@pytest.mark.parametrize(
+    ("touching_bounds", "expected_overlap_y"),
+    [
+        ((100.0, 30.0, 110.0, 40.0), 10.0),
+        ((100.0, 60.0, 110.0, 70.0), 0.0),
+    ],
+)
+def test_page_layout_touch_measurements_distinguish_edge_from_corner_contact(
+    touching_bounds: tuple[float, float, float, float],
+    expected_overlap_y: float,
+) -> None:
+    spatial_map = _spatial_map()
+    observations = tuple(
+        item.model_copy(update={"bounds": touching_bounds})
+        if item.observation_id == _IMAGE2_ID
+        else item
+        for item in spatial_map.observations
+    )
+    layout_map = build_page_layout_map(
+        spatial_map.model_copy(update={"observations": observations})
+    )
+
+    touch = next(
+        item for item in layout_map.spatial_relationships
+        if item.relationship_kind == "bounds_touch"
+        and {item.source_component_observation_id, item.target_component_observation_id}
+        == {_TEXT_BLOCK_ID, _IMAGE2_ID}
+    )
+    assert touch.overlap_x == 0.0
+    assert touch.overlap_y == pytest.approx(expected_overlap_y)
 
 
 def test_spatial_element_region_memberships_must_match_region_components() -> None:
