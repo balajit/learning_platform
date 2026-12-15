@@ -45,6 +45,7 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
 )
 from learning_platform.pipeline.v1.specialists.page_layout import build_page_layout_map
 from learning_platform.pipeline.v1.specialists.notation_relationships import (
+    NotationRelationshipCandidate,
     NotationRelationshipGraph,
     NotationScopeQualification,
     _relationship_graph_identity_digest,
@@ -406,7 +407,7 @@ def _sd18_multi_column_control_pdf(path: Path) -> None:
 
 
 def _assert_candidate_p2_locators(
-    candidate: object, spatial_map: PageSpatialMap
+    candidate: NotationRelationshipCandidate, spatial_map: PageSpatialMap
 ) -> None:
     observations = {
         item.observation_id: item for item in spatial_map.observations
