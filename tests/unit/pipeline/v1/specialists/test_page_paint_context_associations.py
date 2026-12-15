@@ -19,6 +19,7 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
     build_page_spatial_map,
 )
 from learning_platform.pipeline.v1.specialists.page_paint_context_associations import (
+    PaintEventContextAssociation,
     build_page_paint_context_association_map,
 )
 
@@ -360,7 +361,9 @@ def test_generated_pdf_nested_clip_group_and_mixed_paint_contexts_round_trip(
         item.event_observation_id: item for item in result.associations
     }
 
-    def association_for_bounds(bounds: tuple[float, float, float, float]):
+    def association_for_bounds(
+        bounds: tuple[float, float, float, float],
+    ) -> PaintEventContextAssociation:
         event = next(
             item for item in events_by_id.values()
             if item.attributes.get("event_type") == "fill-path" and item.bounds == bounds
