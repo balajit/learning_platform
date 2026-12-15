@@ -1199,7 +1199,7 @@ def test_equation_corpus_pdf_retains_scripts_without_unqualified_attachment(
         and item.position_classification_status == "unqualified"
         for item in graph.script_positions
     )
-    assert token_by_id
+    assert any(item.text in {"2", "3"} for item in token_by_id.values())
 
 
 
