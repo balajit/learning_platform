@@ -314,6 +314,7 @@ def build_page_paint_context_association_map(
         )
 
     sequence_events: dict[int, SpatialObservation] = {}
+    duplicate_sequences: set[int] = set()
     unresolved_items: list[UnresolvedPaintContextEvent] = []
     for event in events:
         sequence = _int_attribute(event, "paint_sequence")
@@ -322,8 +323,18 @@ def build_page_paint_context_association_map(
         if sequence is None:
             unresolved_items.append(unresolved(event, "missing_paint_sequence", None, event_type))
             continue
+        if sequence in duplicate_sequences:
+            unresolved_items.append(
+                unresolved(event, "ambiguous_paint_sequence", sequence, event_type)
+            )
+            continue
         if sequence in sequence_events:
             previous = sequence_events.pop(sequence)
+            duplicate_sequences.add(sequence)
+            unresolved_items = [
+                item for item in unresolved_items
+                if item.observation_id != previous.observation_id
+            ]
             unresolved_items.append(
                 unresolved(
                     previous,
