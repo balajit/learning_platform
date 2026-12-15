@@ -569,7 +569,7 @@ The single expected failure remains the known unit-style negative control: SD-05
 **Branch:** `feat/dev_canonical_model_impl_p4`  
 **Implementation commits:** `43abe996196badbc840706e0dd1d04bbb5e7ce8d`, `89dfa3ba48cb3f752be13f003a521e891d28ad7a`, `33d6f2997ce45e813ebb06ada3e4a28469328b1c`, `a5920175262b0d3a502c06cdb57dd15df8bf5b2c`  
 **Acceptance-test commits:** `d3aae6e8bef557fb15997bc127ee0160be93e8aa`, `4880687b2fd1f53ab4abbf1f74d801d71c1d8723`, `de895e235cba35e82d31b8c6e83626ae2c37e1a3`, `18bdf9deff5974e36927b54cf23575ab034c942f`  
-**Status:** implemented; owner-run validation pending.
+**Status:** implemented; focused owner-run validation recorded in §19; broader M1-B qualification remains open.
 
 This increment adds a distinct neutral evidence output to `specialists/notation_resolver.py`:
 
@@ -599,7 +599,7 @@ Owner validation command:
 pytest -q tests/unit/pipeline/v1/specialists/test_notation_relationships.py -k sd06
 ```
 
-No local test execution is claimed. The preceding `18 passed, 26 deselected, 1 xfailed` result validates increment 1 only; it predates these resolver and test changes. The new increment is awaiting the owner's rerun.
+The focused owner-run validation is recorded in §19. It validates the selected SD-06 tests for this increment only; broader M1-B qualification remains open.
 ### 19. M1-B implementation increment 2 — owner validation result
 
 The owner ran the focused SD-06 suite after the grammar-independent neutral base/group candidate implementation:
@@ -621,3 +621,15 @@ uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_relationships.
 The 19 passing tests include the selected SD-06 coverage for neutral candidate generation without SD-05 grammar candidates, multi-character base-group provenance and deterministic output, ambiguous base alternatives, and canonical-owner boundary protection. The one strict expected failure remains the unit-style negative control: a raised unit numeral can still be admitted by the current SD-05 juxtaposition grammar without unit semantics. The six warnings were reported in the run summary; their details were not supplied.
 
 **Disposition:** this run validates the selected focused tests for implementation increment 2. The 26 deselected tests were not exercised. It does not close M1-B or qualify native vertical writing, bidi ordering, nested scripts, corpus-calibrated baseline bands, or the remaining evidence-quality matrix. The `0.5` baseline band remains a controlled-suite parameter, not a validated universal threshold.
+### 20. M1-B evidence-quality follow-up — incomplete token geometry and baseline-band boundary
+
+After the focused run in §19, code inspection identified an evidence-quality gap in neutral base/group classification: when a token had missing position measurements, the resolver could classify it as `baseline` if its remaining measured offsets were within the baseline band. A token with no measured offsets could also fall through to `baseline`. That allowed incomplete geometry to be used as evidence for a base candidate.
+
+The resolver now classifies any partially measured or wholly unmeasured token as `unresolved`. It does not synthesize a baseline state from absent measurements. The resolver rule version was advanced from `1.2` to `1.3` so derived neutral candidate identities reflect the changed rule.
+
+Two focused regression/qualification tests were added:
+
+1. Remove one character position from a multi-character ordinary base token and assert that the missing source observation cannot appear in any neutral base candidate for the raised `123` group.
+2. Exercise offsets at `-0.5`, `+0.5`, and just outside both boundaries (`-0.500001`, `+0.500001`) to make the current inclusive baseline-band boundary explicit.
+
+**Validation status:** implementation and tests are committed; the new tests have not yet been run. The owner must rerun the focused SD-06 command and inspect any failures before this follow-up is considered validated. This work does not calibrate the `0.5` band against the real-PDF corpus, and it does not qualify native vertical writing or bidi.
