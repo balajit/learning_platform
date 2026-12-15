@@ -410,7 +410,7 @@ class PyMuPDFPageCaptureWorker:
                 failures.append({"facet": "images", "error": type(exc).__name__, "message": str(exc)})
 
             try:
-                drawings = list(page.get_drawings() or [])
+                drawings = list(page.get_drawings(extended=True) or [])
                 limit = profile.limits.max_drawings_per_page
                 for index, drawing in enumerate(drawings[:limit]):
                     payload = _json_safe(drawing)
@@ -420,7 +420,11 @@ class PyMuPDFPageCaptureWorker:
                         kind="drawing",
                         position=(index,),
                         payload=payload if isinstance(payload, dict) else {"value": payload},
-                        bounds=drawing.get("rect") if isinstance(drawing, Mapping) else None,
+                        bounds=(
+                            drawing.get("rect")
+                            if drawing.get("rect") is not None
+                            else drawing.get("scissor")
+                        ) if isinstance(drawing, Mapping) else None,
                     ))
                 status = "partial" if len(drawings) > limit else (
                     "observed" if drawings else "checked_absent"
@@ -449,7 +453,7 @@ class PyMuPDFPageCaptureWorker:
                     facets.append(CapturedFacetOutcome(facet=facet_name, status="unsupported"))
                     continue
                 try:
-                    values = list(method() or [])
+                    values = list((method(layers=True) if facet_name == "bboxlog" else method()) or [])
                     for index, value in enumerate(values):
                         if isinstance(value, Mapping):
                             record = {
