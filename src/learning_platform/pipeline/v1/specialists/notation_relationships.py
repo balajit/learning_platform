@@ -10,6 +10,7 @@ import json
 import math
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from itertools import combinations
 from statistics import median
 from typing import Literal
 
@@ -24,7 +25,7 @@ from learning_platform.pipeline.v1.specialists.page_layout import PageLayoutMap
 
 
 RELATIONSHIP_PRODUCER = "notation_relationships"
-RELATIONSHIP_RULE_VERSION = "2.5"
+RELATIONSHIP_RULE_VERSION = "2.6"
 
 OwnerElementType = Literal["paragraph", "list_item", "table_cell", "equation"]
 RelationshipKind = Literal[
@@ -32,6 +33,8 @@ RelationshipKind = Literal[
     "writing_direction_adjacency",
     "cross_line_projection_overlap",
     "bounds_overlap_candidate",
+    "page_above_below",
+    "alignment_edge_proximity",
 ]
 CandidateBasis = Literal[
     "provider_sequence",
@@ -240,6 +243,7 @@ class NotationRelationshipCandidate(BaseModel):
     coordinate_space: str | None = None
     intervening_observation_ids: tuple[str, ...] = ()
     measurements: dict[str, float] = Field(default_factory=dict)
+    measurement_labels: dict[str, str] = Field(default_factory=dict)
     producer: str = RELATIONSHIP_PRODUCER
     rule_version: str = RELATIONSHIP_RULE_VERSION
 
@@ -259,6 +263,56 @@ class NotationRelationshipCandidate(BaseModel):
             raise ValueError("visibility is evaluated only for line-of-sight candidates")
         if not all(math.isfinite(value) for value in self.measurements.values()):
             raise ValueError("relationship measurements must be finite")
+        return self
+
+
+class RowPairMeasurement(BaseModel):
+    """Pairwise vertical-interval evidence inside one overlap-based row hypothesis."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    first_observation_id: str = Field(min_length=64, max_length=64)
+    second_observation_id: str = Field(min_length=64, max_length=64)
+    vertical_overlap: float = Field(ge=0)
+    vertical_gap: float = Field(ge=0)
+
+    @model_validator(mode="after")
+    def validate_pair(self) -> RowPairMeasurement:
+        if self.first_observation_id >= self.second_observation_id:
+            raise ValueError("row pair observation IDs must be distinct and sorted")
+        if self.vertical_overlap > 0 and self.vertical_gap != 0:
+            raise ValueError("overlapping row intervals cannot have a positive gap")
+        return self
+
+
+class RowHypothesis(BaseModel):
+    """Ambiguity-preserving maximal clique of overlapping page-y intervals."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    hypothesis_id: str = Field(min_length=64, max_length=64)
+    page_number: int = Field(ge=1)
+    coordinate_space: str = Field(min_length=1)
+    owner_path: tuple[NotationOwnerReference, ...] = Field(min_length=1)
+    member_observation_ids: tuple[str, ...] = Field(min_length=2)
+    pairwise_measurements: tuple[RowPairMeasurement, ...] = ()
+    producer: str = RELATIONSHIP_PRODUCER
+    rule_version: str = RELATIONSHIP_RULE_VERSION
+
+    @model_validator(mode="after")
+    def validate_hypothesis(self) -> RowHypothesis:
+        if tuple(sorted(set(self.member_observation_ids))) != self.member_observation_ids:
+            raise ValueError("row hypothesis members must be unique and sorted")
+        expected = {
+            (left, right)
+            for left, right in combinations(self.member_observation_ids, 2)
+        }
+        actual = {
+            (item.first_observation_id, item.second_observation_id)
+            for item in self.pairwise_measurements
+        }
+        if len(actual) != len(self.pairwise_measurements) or actual != expected:
+            raise ValueError("row hypothesis must retain exactly one measurement for every member pair")
         return self
 
 
@@ -287,6 +341,7 @@ class NotationRelationshipGraph(BaseModel):
     owner_attributions: tuple[NotationObservationOwnerAttribution, ...] = ()
     script_positions: tuple[ScriptPositionEvidence, ...] = ()
     candidates: tuple[NotationRelationshipCandidate, ...] = ()
+    row_hypotheses: tuple[RowHypothesis, ...] = ()
     unowned_observation_ids: tuple[str, ...] = ()
     unmeasured_character_ids: tuple[str, ...] = ()
     measurement_dispositions: tuple[ScriptPositionMeasurementDisposition, ...] = ()
@@ -310,6 +365,10 @@ class NotationRelationshipGraph(BaseModel):
             "candidates": [
                 item.model_dump(mode="json")
                 for item in sorted(self.candidates, key=lambda value: value.candidate_id)
+            ],
+            "row_hypotheses": [
+                item.model_dump(mode="json")
+                for item in sorted(self.row_hypotheses, key=lambda value: value.hypothesis_id)
             ],
             "unowned_observation_ids": sorted(self.unowned_observation_ids),
             "unmeasured_character_ids": sorted(self.unmeasured_character_ids),
@@ -339,6 +398,20 @@ class NotationRelationshipGraph(BaseModel):
         candidate_ids = [item.candidate_id for item in self.candidates]
         if len(candidate_ids) != len(set(candidate_ids)):
             raise ValueError("relationship graph contains duplicate candidate identities")
+        row_ids = [item.hypothesis_id for item in self.row_hypotheses]
+        if len(row_ids) != len(set(row_ids)):
+            raise ValueError("relationship graph contains duplicate row hypotheses")
+        for row in self.row_hypotheses:
+            if row.page_number != self.page_number:
+                raise ValueError("row hypothesis belongs to another page")
+            for observation_id in row.member_observation_ids:
+                attribution = attribution_by_id.get(observation_id)
+                if (
+                    attribution is None
+                    or attribution.status != "attributed"
+                    or attribution.owner_path != row.owner_path
+                ):
+                    raise ValueError("row hypothesis members must share their attributed canonical owner")
         disposition_ids = [item.observation_id for item in self.measurement_dispositions]
         if len(disposition_ids) != len(set(disposition_ids)):
             raise ValueError("relationship graph contains duplicate measurement dispositions")
@@ -675,6 +748,7 @@ def _append_candidate(
     coordinate_space: str | None = None,
     intervening_ids: tuple[str, ...] = (),
     measurements: dict[str, float] | None = None,
+    measurement_labels: dict[str, str] | None = None,
     max_candidate_edges: int,
 ) -> None:
     if len(candidates) >= max_candidate_edges:
@@ -698,8 +772,194 @@ def _append_candidate(
         coordinate_space=coordinate_space,
         intervening_observation_ids=intervening_ids,
         measurements=measurements or {},
+        measurement_labels=measurement_labels or {},
     ))
 
+
+
+def _interval_overlap(
+    first: tuple[float, float], second: tuple[float, float]
+) -> float:
+    return min(first[1], second[1]) - max(first[0], second[0])
+
+
+def _nearest_projection_pairs(
+    observations: Sequence[SpatialObservation],
+    *,
+    primary_axis: int,
+    comparison_budget: int,
+) -> tuple[set[tuple[str, str]], int]:
+    """Find nearest neighbors in both directions with orthogonal projection contact.
+
+    This bounded sweep emits local geometric neighbors, not every possible pair.
+    It has no distance threshold: a distant nearest neighbor remains a measured
+    candidate, while a comparison budget prevents pathological scans.
+    """
+    if primary_axis not in {0, 1}:
+        raise ValueError("primary axis must be x or y")
+    orthogonal_axis = 1 - primary_axis
+    def interval(item: SpatialObservation, axis: int) -> tuple[float, float]:
+        assert item.bounds is not None
+        return (item.bounds[axis], item.bounds[axis + 2])
+    ordered = sorted(
+        observations,
+        key=lambda item: (
+            (interval(item, primary_axis)[0] + interval(item, primary_axis)[1]) / 2,
+            item.observation_id,
+        ),
+    )
+    pairs: set[tuple[str, str]] = set()
+    comparisons = 0
+    for index, current in enumerate(ordered):
+        for step in (-1, 1):
+            cursor = index + step
+            while 0 <= cursor < len(ordered):
+                comparisons += 1
+                if comparisons > comparison_budget:
+                    raise ValueError(
+                        "notation geometry comparison limit exceeded; no partial graph was returned"
+                    )
+                other = ordered[cursor]
+                if _interval_overlap(
+                    interval(current, orthogonal_axis),
+                    interval(other, orthogonal_axis),
+                ) >= 0:
+                    pairs.add(tuple(sorted((current.observation_id, other.observation_id))))
+                    break
+                cursor += step
+    return pairs, comparisons
+
+
+def _geometry_pair_measurements(
+    source: SpatialObservation, target: SpatialObservation
+) -> tuple[dict[str, float], dict[str, str]]:
+    assert source.bounds is not None and target.bounds is not None
+    sx0, sy0, sx1, sy1 = source.bounds
+    tx0, ty0, tx1, ty1 = target.bounds
+    overlap_x = _interval_overlap((sx0, sx1), (tx0, tx1))
+    overlap_y = _interval_overlap((sy0, sy1), (ty0, ty1))
+    gap_x = max(0.0, -overlap_x)
+    gap_y = max(0.0, -overlap_y)
+    measurements = {
+        "left_edge_delta": tx0 - sx0,
+        "right_edge_delta": tx1 - sx1,
+        "top_edge_delta": ty0 - sy0,
+        "bottom_edge_delta": ty1 - sy1,
+        "center_delta_x": ((tx0 + tx1) - (sx0 + sx1)) / 2,
+        "center_delta_y": ((ty0 + ty1) - (sy0 + sy1)) / 2,
+        "horizontal_interval_overlap": overlap_x,
+        "vertical_interval_overlap": overlap_y,
+        "horizontal_interval_gap": gap_x,
+        "vertical_interval_gap": gap_y,
+        "rectangle_separation": math.hypot(gap_x, gap_y),
+    }
+    labels = {
+        "horizontal_projection": "overlap" if overlap_x > 0 else "contact" if overlap_x == 0 else "disjoint",
+        "vertical_projection": "overlap" if overlap_y > 0 else "contact" if overlap_y == 0 else "disjoint",
+        "nearest_edge_pair": (
+            "corner" if gap_x > 0 and gap_y > 0
+            else "horizontal_edges" if gap_x > 0
+            else "vertical_edges" if gap_y > 0
+            else "overlapping_or_touching"
+        ),
+        "exact_left_edge_alignment": str(sx0 == tx0).lower(),
+        "exact_right_edge_alignment": str(sx1 == tx1).lower(),
+        "exact_top_edge_alignment": str(sy0 == ty0).lower(),
+        "exact_bottom_edge_alignment": str(sy1 == ty1).lower(),
+    }
+    return measurements, labels
+
+
+def _row_hypothesis_id(
+    spatial_map: PageSpatialMap,
+    owner_path: tuple[NotationOwnerReference, ...],
+    coordinate_space: str,
+    member_ids: tuple[str, ...],
+) -> str:
+    payload = {
+        "archive_id": spatial_map.archive_id,
+        "source_index_sha256": spatial_map.source_index_sha256,
+        "page_number": spatial_map.page_number,
+        "owner_path": [item.model_dump(mode="json") for item in owner_path],
+        "coordinate_space": coordinate_space,
+        "member_observation_ids": member_ids,
+        "rule_version": RELATIONSHIP_RULE_VERSION,
+    }
+    return hashlib.sha256(json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")).hexdigest()
+
+
+def _row_hypotheses_for_group(
+    spatial_map: PageSpatialMap,
+    owner_path: tuple[NotationOwnerReference, ...],
+    coordinate_space: str,
+    observations: Sequence[SpatialObservation],
+    *,
+    comparison_budget: int,
+) -> tuple[list[RowHypothesis], int]:
+    """Return maximal cliques of overlapping y intervals; bridges may join several rows."""
+    ordered = sorted(
+        observations,
+        key=lambda item: (item.bounds[1], item.bounds[3], item.observation_id)
+        if item.bounds is not None else (0.0, 0.0, item.observation_id),
+    )
+    active: list[SpatialObservation] = []
+    cliques: set[tuple[str, ...]] = set()
+    comparisons = 0
+    index = 0
+    while index < len(ordered):
+        assert ordered[index].bounds is not None
+        start = ordered[index].bounds[1]
+        same_start: list[SpatialObservation] = []
+        while index < len(ordered) and ordered[index].bounds is not None and ordered[index].bounds[1] == start:
+            same_start.append(ordered[index])
+            index += 1
+        active = [item for item in active if item.bounds is not None and item.bounds[3] >= start]
+        clique = tuple(sorted({item.observation_id for item in (*active, *same_start)}))
+        if len(clique) >= 2:
+            cliques.add(clique)
+        active.extend(same_start)
+    maximal = [
+        members for members in cliques
+        if not any(set(members) < set(other) for other in cliques)
+    ]
+    by_id = {item.observation_id: item for item in ordered}
+    hypotheses: list[RowHypothesis] = []
+    for members in sorted(maximal):
+        pair_measurements: list[RowPairMeasurement] = []
+        for first_id, second_id in combinations(members, 2):
+            comparisons += 1
+            if comparisons > comparison_budget:
+                raise ValueError(
+                    "notation row measurement limit exceeded; no partial graph was returned"
+                )
+            first = by_id[first_id]
+            second = by_id[second_id]
+            assert first.bounds is not None and second.bounds is not None
+            overlap = _interval_overlap(
+                (first.bounds[1], first.bounds[3]),
+                (second.bounds[1], second.bounds[3]),
+            )
+            if overlap < 0:
+                raise ValueError("internal row-hypothesis interval clique is not pairwise overlapping")
+            pair_measurements.append(RowPairMeasurement(
+                first_observation_id=first_id,
+                second_observation_id=second_id,
+                vertical_overlap=overlap,
+                vertical_gap=0.0,
+            ))
+        hypotheses.append(RowHypothesis(
+            hypothesis_id=_row_hypothesis_id(
+                spatial_map, owner_path, coordinate_space, members
+            ),
+            page_number=spatial_map.page_number,
+            coordinate_space=coordinate_space,
+            owner_path=owner_path,
+            member_observation_ids=members,
+            pairwise_measurements=tuple(pair_measurements),
+        ))
+    return hypotheses, comparisons
 
 def build_notation_relationship_graph(
     spatial_map: PageSpatialMap,
@@ -707,6 +967,7 @@ def build_notation_relationship_graph(
     *,
     layout_map: PageLayoutMap,
     max_candidate_edges: int = 100_000,
+    max_geometry_comparisons: int = 1_000_000,
 ) -> NotationRelationshipGraph:
     """Build neutral relationships within the exact upstream canonical owner path.
 
@@ -716,6 +977,8 @@ def build_notation_relationship_graph(
     """
     if max_candidate_edges < 1:
         raise ValueError("max_candidate_edges must be positive")
+    if max_geometry_comparisons < 1:
+        raise ValueError("max_geometry_comparisons must be positive")
     if spatial_map.page_number < 1:
         raise ValueError("spatial map page number must be positive")
     extraction = working_document.metadata.extraction
@@ -1009,6 +1272,8 @@ def build_notation_relationship_graph(
             )].append(observation)
 
     candidates: list[NotationRelationshipCandidate] = []
+    row_hypotheses: list[RowHypothesis] = []
+    geometry_comparisons = 0
     # Provider sequence is a source-order relation, not a geometric one. Keep
     # it independent of coordinate-frame and glyph-geometry qualification so
     # an unmeasured character cannot silently disappear between two neighbors.
@@ -1347,6 +1612,124 @@ def build_notation_relationship_graph(
                 )
             active.append(current)
 
+
+    # C1/C2 geometry uses only source-addressed atoms in a shared declared frame.
+    # Page-relative y ordering and row hypotheses additionally require the
+    # observation frame to match the captured displayed-page rectangle frame.
+    page_frame = spatial_map.page_frame
+    page_coordinate_space = (
+        page_frame.page_rect_coordinate_space
+        if page_frame is not None and page_frame.page_rect_displayed is not None
+        else None
+    )
+    geometry_groups: dict[
+        tuple[OwnerKey, str],
+        list[tuple[SpatialObservation, tuple[NotationOwnerReference, ...]]],
+    ] = defaultdict(list)
+    eligible_geometry_kinds = {"text_character", "drawing_component", "image_occurrence"}
+    for observation, owner_path in owned_observations:
+        if (
+            observation.kind in eligible_geometry_kinds
+            and observation.bounds is not None
+            and observation.coordinate_space is not None
+        ):
+            geometry_groups[(notation_owner_key(owner_path), observation.coordinate_space)].append(
+                (observation, owner_path)
+            )
+
+    for (_owner_key, coordinate_space), owned_group in sorted(
+        geometry_groups.items(), key=lambda item: item[0]
+    ):
+        members = [item[0] for item in owned_group]
+        owner_path = owned_group[0][1]
+        by_id = {item.observation_id: item for item in members}
+        horizontal_pairs, used = _nearest_projection_pairs(
+            members, primary_axis=0,
+            comparison_budget=max_geometry_comparisons - geometry_comparisons,
+        )
+        geometry_comparisons += used
+        vertical_pairs, used = _nearest_projection_pairs(
+            members, primary_axis=1,
+            comparison_budget=max_geometry_comparisons - geometry_comparisons,
+        )
+        geometry_comparisons += used
+
+        for first_id, second_id in sorted(horizontal_pairs | vertical_pairs):
+            source, target = by_id[first_id], by_id[second_id]
+            measurements, labels = _geometry_pair_measurements(source, target)
+            _append_candidate(
+                candidates,
+                page_map=spatial_map,
+                layout_region_references=layout_region_references,
+                source=source,
+                target=target,
+                owner_path=owner_path,
+                relationship_kind="alignment_edge_proximity",
+                candidate_basis="non_line_of_sight_geometry",
+                visibility="not_evaluated",
+                coordinate_space=coordinate_space,
+                measurements=measurements,
+                measurement_labels=labels,
+                max_candidate_edges=max_candidate_edges,
+            )
+
+        # Above/below is page-relative, never derived from the text writing axis.
+        # It is emitted only when the source frame is explicitly the displayed
+        # page rectangle frame; otherwise the graph abstains for this family.
+        if coordinate_space == page_coordinate_space:
+            for first_id, second_id in sorted(vertical_pairs):
+                first, second = by_id[first_id], by_id[second_id]
+                assert first.bounds is not None and second.bounds is not None
+                first_center_y = (first.bounds[1] + first.bounds[3]) / 2
+                second_center_y = (second.bounds[1] + second.bounds[3]) / 2
+                if first_center_y == second_center_y:
+                    continue
+                source, target = (
+                    (first, second) if first_center_y < second_center_y
+                    else (second, first)
+                )
+                measurements, labels = _geometry_pair_measurements(source, target)
+                measurements["vertical_interval_gap"] = max(
+                    0.0,
+                    source.bounds[1] - target.bounds[3],
+                    target.bounds[1] - source.bounds[3],
+                )
+                measurements["horizontal_interval_overlap"] = _interval_overlap(
+                    (source.bounds[0], source.bounds[2]),
+                    (target.bounds[0], target.bounds[2]),
+                )
+                measurements["page_y_center_delta"] = (
+                    (target.bounds[1] + target.bounds[3])
+                    - (source.bounds[1] + source.bounds[3])
+                ) / 2
+                labels["page_vertical_order"] = "source_above_target"
+                _append_candidate(
+                    candidates,
+                    page_map=spatial_map,
+                    layout_region_references=layout_region_references,
+                    source=source,
+                    target=target,
+                    owner_path=owner_path,
+                    relationship_kind="page_above_below",
+                    candidate_basis="non_line_of_sight_geometry",
+                    visibility="not_evaluated",
+                    coordinate_space=coordinate_space,
+                    measurements=measurements,
+                    measurement_labels=labels,
+                    max_candidate_edges=max_candidate_edges,
+                )
+
+        if coordinate_space == page_coordinate_space:
+            hypotheses, used = _row_hypotheses_for_group(
+                spatial_map,
+                owner_path,
+                coordinate_space,
+                members,
+                comparison_budget=max_geometry_comparisons - geometry_comparisons,
+            )
+            geometry_comparisons += used
+            row_hypotheses.extend(hypotheses)
+
     scope_qualification = NotationScopeQualification(
         layout_map_id=layout_map.page_layout_id,
         reading_order_status=working_document.reading_order.status,
@@ -1374,6 +1757,10 @@ def build_notation_relationship_graph(
             item.model_dump(mode="json")
             for item in sorted(candidates, key=lambda value: value.candidate_id)
         ],
+        "row_hypotheses": [
+            item.model_dump(mode="json")
+            for item in sorted(row_hypotheses, key=lambda value: value.hypothesis_id)
+        ],
         "unowned_observation_ids": sorted(unowned_ids),
         "unmeasured_character_ids": sorted(unmeasured_reasons),
         "measurement_dispositions": [
@@ -1400,6 +1787,9 @@ def build_notation_relationship_graph(
         )),
         candidates=tuple(sorted(
             candidates, key=lambda item: item.candidate_id
+        )),
+        row_hypotheses=tuple(sorted(
+            row_hypotheses, key=lambda item: item.hypothesis_id
         )),
         unowned_observation_ids=tuple(sorted(unowned_ids)),
         unmeasured_character_ids=tuple(sorted(unmeasured_reasons)),
