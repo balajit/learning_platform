@@ -1297,3 +1297,68 @@ The repository pins PyMuPDF `2.2` in `uv.lock` (with the compatible `>=2.2,<2.3`
 This is a useful provider-defined basis for a future, narrowly qualified context resolver; it means the hierarchy is not inherently unknowable. However, it does not justify assigning every bbox-log event a clip/group context without further controls. `get_drawings()` is the vector-graphics projection, whereas bbox-log events also include text, images and shading. The capture currently projects context records and bbox-log events as separate observations and does not create their crosswalk. The next implementation should therefore prove exact event-family matching and nested-scope behavior against the pinned runtime before emitting associations. Unknown or unmatched events must remain explicitly unresolved; no nearest-sequence or bounds-based guess is acceptable.
 
 The `1.1` candidate status remains `not_attempted` until that follow-on resolver and its generated-PDF controls are implemented and owner-validated. The future scope is not pixel-level compositing or visibility adjudication.
+
+
+#### 32.9 C4 — separate vector-path clip/group context association — 2026-12-15
+
+**Status:** implementation and controls authored; owner-run validation pending.
+
+A separate specialist now associates only qualified vector-path bbox-log events with archived extended-drawing clip/group scopes:
+
+- Production module: `src/learning_platform/pipeline/v1/specialists/page_paint_context_associations.py`.
+- Test module: `tests/unit/pipeline/v1/specialists/test_page_paint_context_associations.py`.
+- Entry point: `build_page_paint_context_association_map(PageSpatialMap)`.
+- The existing `build_page_paint_relationship_map` overlap generator is unchanged. Context association is a separate result and does not alter overlap candidate semantics.
+
+**Exact event-to-path match**
+
+- A bbox-log event is eligible only for `fill-path` or `stroke-path`.
+- Its non-negative `paint_sequence` must exactly equal one and only one archived drawing record's `seqno`.
+- The drawing record's provider `type` must agree: `f` for `fill-path`, `s` for `stroke-path`.
+- Combined fill/stroke records (`fs`), duplicate sequence matches, missing records, mismatched event types, malformed sequence locators, or incomplete drawing hierarchy remain unresolved. There is no nearest-sequence, source-order-proximity, layer, or bounds-based fallback.
+- The event retains its exact page-scoped bboxlog P2 facet locator and event-index nested path. The matched drawing retains its source-address P2 locator. Every active clip/group reference retains the context drawing's source-address P2 locator and exact `("payload",)` nested path.
+
+**Provider hierarchy**
+
+The resolver processes archived `drawing` and `drawing_context` observations in their captured source order:
+
+- A clip/group context applies only to subsequent path records whose `level` is strictly greater than the context's level.
+- A path at an equal or lower level ends active contexts at that level or deeper.
+- A new context at a level ends active scopes at that level or deeper; same-level same-kind records therefore replace the prior scope, while lower-level enclosing contexts remain active.
+- Context references are returned outer-to-inner by hierarchy level and source order.
+- A missing/invalid level or ambiguous drawing source order prevents later associations whose context stack would depend on that incomplete hierarchy.
+- The resolver requires complete page-level `drawings` and `bboxlog` facet outcomes (`observed` or `checked_absent`). Partial, failed, unsupported, or missing coverage causes explicit abstention for the page's paint events.
+
+This follows the pinned provider's extended-drawing level and scope rules and its documented `seqno`/bbox-log index correspondence. See [PyMuPDF Page: vector graphics](https://pymupdf.readthedocs.io/en/latest/classes/page/drawings.html) and [PyMuPDF Functions: Page.get_bboxlog](https://pymupdf.readthedocs.io/en/latest/functions.html).
+
+**Explicit unresolved families and interpretation boundary**
+
+- Text (`fill-text`, `stroke-text`, `ignore-text`), image (`fill-image`), shading (`fill-shade`), and any other non-vector-path event families remain in the unresolved-event ledger. This increment does not attempt a text-trace or image-occurrence crosswalk.
+- Events with incomplete capture, missing sequence, unmatched/ambiguous drawing records, unsupported drawing types, invalid P2 locators, or incomplete hierarchy remain individually auditable as unresolved.
+- An association means only that a vector path's provider sequence identity is matched to the clip/group records active under the provider's hierarchy. It is not a visibility, clipping-effect, opacity, knockout, blend-mode, occlusion, semantic-attachment, or pixel-compositing assertion.
+- No PDF is reopened by the specialist; no P1/P2 identity family, capture profile, archive schema, or existing overlap candidate algorithm is changed.
+
+**Controls authored**
+
+The focused suite includes:
+1. Synthetic hierarchy controls for nested clip/group contexts, same-level same-kind scope replacement, and lower/equal-level path scope termination.
+2. Exact P2 locator assertions for event, drawing, and every associated context.
+3. Explicit unresolved text, image, and shading event families.
+4. Ambiguous `seqno`, unsupported combined `fs`, and incomplete-facet abstention controls.
+5. A generated PDF with nested clipping paths, nested transparency-group Form XObjects, paths after nested and outer scope endings, plus text, image, and shading paint events. The test exercises normal capture, archive reload, P2 index construction, PageSpatialMap projection, association, and serialization round-trip.
+
+**Owner-run validation**
+
+Run the focused new suite:
+
+```bash
+uv run pytest -q tests/unit/pipeline/v1/specialists/test_page_paint_context_associations.py
+```
+
+Then run the C4 and downstream specialist surface:
+
+```bash
+uv run pytest -q tests/unit/pipeline/v1/specialists/test_page_paint_relationships.py tests/unit/pipeline/v1/specialists/test_page_paint_context_associations.py tests/unit/pipeline/v1/specialists/test_notation_evidence.py tests/unit/pipeline/v1/specialists/test_notation_relationships.py tests/unit/pipeline/v1/specialists/test_page_layout.py
+```
+
+These tests are authored controls, not passing results. The generated-PDF assertions must be reviewed against the repository's pinned PyMuPDF 2.2 runtime. No tests were run as part of this change. C4 and M1-C remain unqualified pending owner-run validation and independent visual/corpus review.
