@@ -492,7 +492,7 @@ def _line_metadata(
             key = (block_index, line_index)
             direction = _finite_pair(raw_line.get("direction"))
             writing_mode = raw_line.get("writing_mode")
-            if direction is None:
+            if direction is None or type(writing_mode) is not int or writing_mode not in {0, 1}:
                 result[key] = None
                 continue
             magnitude = math.hypot(*direction)
@@ -500,7 +500,7 @@ def _line_metadata(
                 result[key] = None
                 continue
             normalized = direction[0] / magnitude, direction[1] / magnitude
-            mode = writing_mode if type(writing_mode) is int else None
+            mode = writing_mode
             candidate = (normalized, mode)
             if key not in result:
                 result[key] = candidate
