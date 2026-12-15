@@ -136,6 +136,7 @@ def _capture_and_index(
     archive_directory = (
         archive_root / source_path.stem / f"capture-{capture_number}"
     )
+    archive_directory.parent.mkdir(parents=True, exist_ok=True)
     capture_run = capture_pdf_to_archive(
         admitted,
         profile=profile,
@@ -261,16 +262,93 @@ def _capture_and_index(
         for entry in source_index.entries
         if entry.source_address is not None
     )
+    table_evidence = page_envelope.get("tables")
+    table_attempts = (
+        table_evidence.get("attempts", [])
+        if isinstance(table_evidence, Mapping) else []
+    )
+    document_facts = (
+        archive.evidence.document_observations[0]
+        if archive.evidence.document_observations else {}
+    )
+    navigation = document_facts.get("navigation", {})
+    navigation = navigation if isinstance(navigation, Mapping) else {}
+    metadata = document_facts.get("metadata", {})
+    metadata = metadata if isinstance(metadata, Mapping) else {}
+    layout_lists = document_facts.get("layout_lists", [])
+    page_facet_counts = {
+        "geometry": {
+            "page_frames": int(isinstance(page_envelope.get("geometry"), Mapping)),
+        },
+        "text": rawdict_counts,
+        "images": {
+            "resources": source_type_counts["image_resource"],
+            "occurrences": source_type_counts["image_occurrence"],
+            "asset_payloads": len(archive.assets),
+        },
+        "drawings": {
+            "records": source_type_counts["drawing"],
+            "components": nested_counts["drawing_component"],
+        },
+        "links": {"records": source_type_counts["link"]},
+        "annotations": {"records": source_type_counts["annotation"]},
+        "widgets": {"records": source_type_counts["widget"]},
+        "texttrace": {
+            "records": len(texttrace_records),
+            "characters": texttrace_character_count,
+        },
+        "bboxlog": {"events": len(bboxlog_events)},
+        "tables": {
+            "attempts": len(table_attempts),
+            "successful_attempts": sum(
+                item.get("status") == "available"
+                for item in table_attempts if isinstance(item, Mapping)
+            ),
+            "failed_attempts": sum(
+                item.get("status") == "failed"
+                for item in table_attempts if isinstance(item, Mapping)
+            ),
+            "native_table_candidates": sum(
+                int(item.get("table_count") or 0)
+                for item in table_attempts
+                if isinstance(item, Mapping)
+                and isinstance(item.get("table_count"), int)
+            ),
+        },
+    }
+    document_facet_counts = {
+        "metadata": {"fields": len(metadata)},
+        "navigation": {
+            "outline_entries": len(navigation.get("outline", []))
+            if isinstance(navigation.get("outline", []), list) else 0,
+        },
+        "page_labels": {
+            "labels": len(navigation.get("page_labels", []))
+            if isinstance(navigation.get("page_labels", []), list) else 0,
+        },
+        "layout_lists": {
+            "groups": len(layout_lists) if isinstance(layout_lists, list) else 0,
+        },
+        "ocr": {"records": 0, "supported": False},
+    }
     coverage = [
         item.model_dump(mode="json")
         for item in source_index.coverage
     ]
     page_facets = [
-        item for item in coverage
+        {
+            **item,
+            "counts": page_facet_counts.get(item["facet_name"], {}),
+        }
+        for item in coverage
         if item["scope_kind"] == "page" and item["page_number"] == 1
     ]
     document_facets = [
-        item for item in coverage if item["scope_kind"] == "document"
+        {
+            **item,
+            "counts": document_facet_counts.get(item["facet_name"], {}),
+        }
+        for item in coverage if item["scope_kind"] == "document"
     ]
     declared_facet_names = (
         set(archive.manifest.profile.required_facets)
@@ -315,6 +393,7 @@ def _capture_and_index(
         },
         "runtime": archive.manifest.runtime.model_dump(mode="json"),
         "page_outcome": page_outcome.model_dump(mode="json"),
+        "page_failures": page_envelope.get("failures", []),
         "page_facets": page_facets,
         "document_facets": document_facets,
         "rawdict_counts": rawdict_counts,
