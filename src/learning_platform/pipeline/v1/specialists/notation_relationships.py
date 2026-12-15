@@ -10,6 +10,7 @@ import json
 import math
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from bisect import bisect_left
 from itertools import combinations
 import heapq
 from statistics import median
@@ -965,52 +966,92 @@ def _nearest_projection_pairs(
     *,
     primary_axis: int,
     comparison_budget: int,
-    strict_primary_order: bool = False,
 ) -> tuple[set[tuple[str, str]], int]:
-    """Find nearest neighbors in both directions with orthogonal projection contact.
+    """Find nearest neighbors with orthogonal projection overlap/contact.
 
-    This bounded sweep emits local geometric neighbors, not every possible pair.
-    It has no distance threshold: a distant nearest neighbor remains a measured
-    candidate, while a comparison budget prevents pathological scans.
+    Observations are grouped by their primary-axis centers. For each observation,
+    neighboring center groups are visited outward; within each group a binary
+    search locates the nearest orthogonal interval candidates. The first
+    orthogonal-overlapping neighbor is retained in each direction. This avoids
+    quadratic scans across long rows sharing one primary-axis center while
+    preserving an explicit comparison budget for pathological unmatched groups.
     """
     if primary_axis not in {0, 1}:
         raise ValueError("primary axis must be x or y")
     orthogonal_axis = 1 - primary_axis
+
     def interval(item: SpatialObservation, axis: int) -> tuple[float, float]:
         assert item.bounds is not None
         return (item.bounds[axis], item.bounds[axis + 2])
-    ordered = sorted(
-        observations,
-        key=lambda item: (
-            (interval(item, primary_axis)[0] + interval(item, primary_axis)[1]) / 2,
-            item.observation_id,
-        ),
-    )
+
+    def center(item: SpatialObservation, axis: int) -> float:
+        lower, upper = interval(item, axis)
+        return (lower + upper) / 2
+
+    groups: dict[float, list[SpatialObservation]] = defaultdict(list)
+    for item in observations:
+        groups[center(item, primary_axis)].append(item)
+    ordered_centers = sorted(groups)
+    center_index = {value: index for index, value in enumerate(ordered_centers)}
+    orthogonal_groups: dict[float, tuple[list[SpatialObservation], list[float]]] = {}
+    for primary_center, members in groups.items():
+        ordered_members = sorted(
+            members,
+            key=lambda item: (center(item, orthogonal_axis), item.observation_id),
+        )
+        orthogonal_groups[primary_center] = (
+            ordered_members,
+            [center(item, orthogonal_axis) for item in ordered_members],
+        )
+
     pairs: set[tuple[str, str]] = set()
     comparisons = 0
-    for index, current in enumerate(ordered):
+    for current in observations:
+        current_primary = center(current, primary_axis)
+        current_index = center_index[current_primary]
+        current_orthogonal = center(current, orthogonal_axis)
+        current_interval = interval(current, orthogonal_axis)
         for step in (-1, 1):
-            cursor = index + step
-            while 0 <= cursor < len(ordered):
-                comparisons += 1
-                if comparisons > comparison_budget:
-                    raise ValueError(
-                        "notation geometry comparison limit exceeded; no partial graph was returned"
-                    )
-                other = ordered[cursor]
-                if strict_primary_order:
-                    current_center = sum(interval(current, primary_axis)) / 2
-                    other_center = sum(interval(other, primary_axis)) / 2
-                    if current_center == other_center:
-                        cursor += step
-                        continue
-                if _interval_overlap(
-                    interval(current, orthogonal_axis),
-                    interval(other, orthogonal_axis),
-                ) >= 0:
-                    pairs.add(tuple(sorted((current.observation_id, other.observation_id))))
+            group_cursor = current_index + step
+            while 0 <= group_cursor < len(ordered_centers):
+                group_center = ordered_centers[group_cursor]
+                group_members, group_centers = orthogonal_groups[group_center]
+                insertion = bisect_left(group_centers, current_orthogonal)
+                left, right = insertion - 1, insertion
+                found = False
+                while left >= 0 or right < len(group_members):
+                    if left < 0:
+                        selected = right
+                        right += 1
+                    elif right >= len(group_members):
+                        selected = left
+                        left -= 1
+                    else:
+                        left_distance = abs(group_centers[left] - current_orthogonal)
+                        right_distance = abs(group_centers[right] - current_orthogonal)
+                        if (left_distance, group_members[left].observation_id) <= (
+                            right_distance, group_members[right].observation_id
+                        ):
+                            selected = left
+                            left -= 1
+                        else:
+                            selected = right
+                            right += 1
+                    other = group_members[selected]
+                    comparisons += 1
+                    if comparisons > comparison_budget:
+                        raise ValueError(
+                            "notation geometry comparison limit exceeded; no partial graph was returned"
+                        )
+                    if _interval_overlap(
+                        current_interval, interval(other, orthogonal_axis)
+                    ) >= 0:
+                        pairs.add(tuple(sorted((current.observation_id, other.observation_id))))
+                        found = True
+                        break
+                if found:
                     break
-                cursor += step
+                group_cursor += step
     return pairs, comparisons
 
 
@@ -1881,7 +1922,6 @@ def build_notation_relationship_graph(
             members,
             primary_axis=1,
             comparison_budget=max_geometry_comparisons - geometry_comparisons,
-            strict_primary_order=True,
         )
         geometry_comparisons += used
 
