@@ -504,7 +504,9 @@ def test_generator_two_column_paragraphs_project_to_canonical_paragraphs(tmp_pat
     ]
     assert all(item.parent_id in {paragraph.id for paragraph in paragraphs} for item in segments)
 
-    normalize = lambda value: " ".join(value.split())
+    def normalize(value: str) -> str:
+        return " ".join(value.split())
+
     expected_text = [normalize(item.text) for item in expected_paragraphs]
     actual_paragraph_text = []
     for paragraph in paragraphs:
