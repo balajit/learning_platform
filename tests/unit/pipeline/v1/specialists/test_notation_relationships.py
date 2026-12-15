@@ -41,7 +41,9 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
 )
 from learning_platform.pipeline.v1.specialists.page_layout import build_page_layout_map
 from learning_platform.pipeline.v1.specialists.notation_relationships import (
+    NotationRelationshipGraph,
     NotationScopeQualification,
+    _relationship_graph_identity_digest,
     build_notation_relationship_graph,
     require_global_resolution_scope,
 )
@@ -961,8 +963,12 @@ def test_notation_resolver_fails_closed_when_global_scope_is_blocked(
         global_resolution_eligible=False,
         blocking_reasons=("canonical-owner-boundary-unresolved",),
     )
-    blocked_graph = graph.model_copy(update={
-        "scope_qualification": blocked_scope,
+    blocked_payload = graph.model_dump(mode="json")
+    blocked_payload.pop("graph_id")
+    blocked_payload["scope_qualification"] = blocked_scope.model_dump(mode="json")
+    blocked_graph = NotationRelationshipGraph.model_validate({
+        **blocked_payload,
+        "graph_id": _relationship_graph_identity_digest(blocked_payload),
     })
 
     with pytest.raises(ValueError, match="global notation resolution is blocked"):
