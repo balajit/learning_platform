@@ -1279,6 +1279,7 @@ C3's owner-run capture/archive and downstream specialist regression commands in 
 A follow-up contract hardening makes the unresolved context boundary machine-readable on every emitted candidate:
 
 - `PagePaintOverlapCandidate.clip_group_association_status` is fixed to `not_attempted`. This is intentionally distinct from a successful or failed association: C4 has no qualified algorithm that maps a bbox-log event to the applicable extended-drawing clip/group records.
+- This reflects the current source model: `drawing_context` observations are projected from drawing source records with their own source locators, while `bboxlog_event` observations are projected from the separate page bbox-log facet with event-index locators. The projection preserves both evidence families but creates no event-to-context crosswalk.
 - `render_adjudication_status` remains `not_performed`; geometric overlap is not pixel-level visibility evidence.
 - The paint-relationship rule version advances from `1.0` to `1.1`, so deterministic candidate identities reflect the changed rule contract.
 - Focused assertions require the explicit status for both synthetic and captured-archive candidates.
