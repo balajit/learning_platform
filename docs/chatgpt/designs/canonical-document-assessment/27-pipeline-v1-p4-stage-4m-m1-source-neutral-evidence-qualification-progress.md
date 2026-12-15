@@ -972,7 +972,7 @@ The producer uses a nearest vertical-neighbor sweep. Candidate endpoints must ha
 
 #### 29.2 C1 — generic alignment and edge proximity
 
-The new `alignment_edge_proximity` relation is stored in the separate page-wide `page_geometry_candidates` collection. It is emitted between local nearest neighbors found by horizontal and vertical projection sweeps. Comparisons require a shared declared coordinate-space label, but do not require a shared canonical owner. Both endpoints retain their exact owner-attribution status/path so later consumers can apply their own ownership gates without losing page context. No font-size, page-size, fixed-point, ratio or learned distance threshold is introduced. The nearest neighbor may be distant; its separation remains a measured value rather than a pass/fail decision.
+The new `alignment_edge_proximity` relation is stored in the separate page-wide `page_geometry_candidates` collection. It is emitted between local nearest neighbors found by horizontal/vertical projection sweeps and a separate diagonal-corner sweep for pairs with positive gaps on both axes. Comparisons require a shared declared coordinate-space label, but do not require a shared canonical owner. Both endpoints retain their exact owner-attribution status/path so later consumers can apply their own ownership gates without losing page context. No font-size, page-size, fixed-point, ratio or learned distance threshold is introduced. The nearest neighbor may be distant; its separation remains a measured value rather than a pass/fail decision.
 
 Each candidate records:
 
@@ -982,7 +982,7 @@ Each candidate records:
 - exact left/right/top/bottom edge-coincidence flags;
 - a nearest-edge-pair descriptor, including directional edge pairs and corner cases.
 
-The sweep groups observations by primary-axis center, then uses a binary search over orthogonal-axis centers to find the nearest interval-overlapping neighbor in each direction. Exact coincident-center pairs are retained as a bounded adjacent chain. It emits a bounded local-neighbor graph, not every pair of observations. This is deliberate: a full all-pairs proximity graph on a long text line grows quadratically and would turn a neutral evidence stage into an unbounded workload. The graph builder now accepts `max_geometry_comparisons` (default 1,000,000), bounding nearest-neighbor checks, row membership expansion and distinct interval-group pair measurements; exceeding this budget or the shared candidate-edge limit raises and returns no partial graph.
+The projection sweeps group observations by primary-axis center, then use a binary search over orthogonal-axis centers to find the nearest interval-overlapping neighbor in each direction. A separate diagonal sweep finds local corner-separated neighbors whose x and y intervals are both disjoint. Exact coincident-center pairs are retained as a bounded adjacent chain. It emits a bounded local-neighbor graph, not every pair of observations. This is deliberate: a full all-pairs proximity graph on a long text line grows quadratically and would turn a neutral evidence stage into an unbounded workload. The graph builder now accepts `max_geometry_comparisons` (default 1,000,000), bounding nearest-neighbor checks, row membership expansion and distinct interval-group pair measurements; exceeding this budget or the shared candidate-edge limit raises and returns no partial graph.
 
 #### 29.3 C2 — overlap-based row hypotheses
 
