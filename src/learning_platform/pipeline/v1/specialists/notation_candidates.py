@@ -13,7 +13,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from learning_platform.pipeline.document.math_helper import symbol_spec
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
     PageSpatialMap,
     SpatialObservation,
@@ -45,6 +44,13 @@ LexicalKind = Literal[
 
 _OPERATOR_CHARS = frozenset("=+-−×÷*/·^_<>≤≥≈≠∝→↔∑∫√∏∂∇")
 _DELIMITER_CHARS = frozenset("()[]{}")
+UNIT_VOCABULARY_VERSION = "1.0"
+# Deliberately bounded V1 lexical vocabulary. This is not a complete SI
+# registry; new unit conventions require an explicit versioned extension.
+_V1_UNIT_SYMBOLS = frozenset({
+    "A", "Hz", "J", "K", "N", "Pa", "V", "W", "cd", "g", "h",
+    "kg", "m", "min", "mol", "rad", "s", "sr", "T", "Ω", "μm",
+})
 
 
 class NotationLexicalAlternative(BaseModel):
@@ -190,11 +196,8 @@ def _lexical_alternatives(text: str) -> tuple[NotationLexicalAlternative, ...]:
     elif all(_is_script_character(char) for char in text):
         kinds = ("script_character_candidate",)
     elif all(unicodedata.category(char).startswith("L") for char in text):
-        unit_spec = symbol_spec(text)
         unit_alternative = (
-            ("unit_candidate",)
-            if unit_spec is not None and unit_spec.category == "unit"
-            else ()
+            ("unit_candidate",) if text in _V1_UNIT_SYMBOLS else ()
         )
         kinds = (
             (*unit_alternative, "single_symbol_candidate", "identifier_candidate", "prose_candidate")
@@ -215,7 +218,14 @@ def _lexical_alternatives(text: str) -> tuple[NotationLexicalAlternative, ...]:
     else:
         kinds = ("unknown",)
     return tuple(
-        NotationLexicalAlternative(kind=kind, rule_id=f"unicode-{kind}")
+        NotationLexicalAlternative(
+            kind=kind,
+            rule_id=(
+                f"v1-unit-vocabulary-{UNIT_VOCABULARY_VERSION}"
+                if kind == "unit_candidate"
+                else f"unicode-{kind}"
+            ),
+        )
         for kind in kinds
     )
 
