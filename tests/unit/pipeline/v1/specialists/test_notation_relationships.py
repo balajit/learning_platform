@@ -425,6 +425,7 @@ def _cross_owner_row_pdf(path: Path) -> None:
     page = document.new_page(width=360, height=120)
     page.insert_text((30, 50), "LEFT", fontname="cour", fontsize=12)
     page.insert_text((220, 50), "RIGHT", fontname="cour", fontsize=12)
+    page.insert_text((30, 90), "LOWER", fontname="cour", fontsize=12)
     document.save(path)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
     document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
 
@@ -3267,6 +3268,10 @@ def test_c1_c2_page_geometry_and_row_hypotheses_preserve_page_context_across_own
     assert cross_owner_geometry
     assert any(
         item.relationship_kind == "alignment_edge_proximity"
+        for item in cross_owner_geometry
+    )
+    assert any(
+        item.relationship_kind == "page_above_below"
         for item in cross_owner_geometry
     )
     assert any(item.owner_scope == "cross_owner" for item in graph.row_hypotheses)
