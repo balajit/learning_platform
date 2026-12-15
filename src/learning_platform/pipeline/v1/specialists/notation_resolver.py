@@ -27,7 +27,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
 
 
 RESOLVER_PRODUCER = "notation_resolver"
-RESOLVER_RULE_VERSION = "1.4"
+RESOLVER_RULE_VERSION = "1.5"
 
 StructureKind = Literal["fraction", "script_attachment"]
 DecisionKind = Literal["fraction", "script_attachment", "unsupported_pattern"]
@@ -146,6 +146,8 @@ class NeutralScriptBaseCandidate(BaseModel):
     token_ids: tuple[str, ...] = Field(min_length=1)
     source_observation_ids: tuple[str, ...] = Field(min_length=1)
     candidate_edge_ids: tuple[str, ...] = Field(min_length=1)
+    relative_position: Literal["raised", "lowered"]
+    parent_attachment_candidate_ids: tuple[str, ...] = ()
     measurements: dict[str, float] = Field(default_factory=dict)
 
     @model_validator(mode="after")
@@ -156,6 +158,12 @@ class NeutralScriptBaseCandidate(BaseModel):
             raise ValueError("neutral script base observation references must be unique")
         if len(set(self.candidate_edge_ids)) != len(self.candidate_edge_ids):
             raise ValueError("neutral script base edge references must be unique")
+        if len(set(self.parent_attachment_candidate_ids)) != len(
+            self.parent_attachment_candidate_ids
+        ):
+            raise ValueError("nested script parent candidate references must be unique")
+        if any(len(item) != 64 for item in self.parent_attachment_candidate_ids):
+            raise ValueError("nested script parent candidate references must be SHA-256 identities")
         if not all(math.isfinite(value) for value in self.measurements.values()):
             raise ValueError("neutral script base measurements must be finite")
         return self
@@ -405,6 +413,7 @@ def _neutral_script_attachment_candidates(
         tuple[tuple[tuple[str, str], ...], tuple[int, ...]], list[NotationToken]
     ] = defaultdict(list)
     token_state: dict[str, Literal["baseline", "raised", "lowered", "unresolved"]] = {}
+    token_normal_offset: dict[str, float] = {}
 
     for token in candidate_set.tokens:
         if len(token.source_order_start) < 3:
@@ -417,6 +426,8 @@ def _neutral_script_attachment_candidates(
             for source_id in token.source_observation_ids
         ]
         known = [value for value in offsets if value is not None]
+        if len(known) == len(offsets) and known:
+            token_normal_offset[token.token_id] = sum(known) / len(known)
         if len(known) != len(offsets) or not known:
             # A partially measured (or wholly unmeasured) token cannot establish
             # baseline membership. Missing offsets must not become base evidence.
@@ -452,6 +463,43 @@ def _neutral_script_attachment_candidates(
                 left.source_observation_ids[-1],
                 right.source_observation_ids[0],
             ) in provider_sequence_pairs
+        )
+
+    def same_script_level(left: NotationToken, right: NotationToken) -> bool:
+        left_offset = token_normal_offset.get(left.token_id)
+        right_offset = token_normal_offset.get(right.token_id)
+        return (
+            left_offset is not None
+            and right_offset is not None
+            and abs(left_offset - right_offset)
+            <= _PROVISIONAL_POSITION_GROUPING_TOLERANCE
+        )
+
+    def nested_base_supported(
+        base_token: NotationToken,
+        script_tokens: tuple[NotationToken, ...],
+    ) -> bool:
+        base_state = token_state.get(base_token.token_id)
+        if base_state == "baseline":
+            return True
+        if base_state not in {"raised", "lowered"}:
+            return False
+        base_offset = token_normal_offset.get(base_token.token_id)
+        script_offsets = [
+            token_normal_offset.get(item.token_id) for item in script_tokens
+        ]
+        if base_offset is None or any(item is None for item in script_offsets):
+            return False
+        script_offset = sum(
+            item for item in script_offsets if item is not None
+        ) / len(script_offsets)
+        # A nested child remains on the same side of the line reference but
+        # lies closer to that reference than its proposed script-group base.
+        return (
+            base_state == token_state.get(script_tokens[0].token_id)
+            and base_offset * script_offset > 0
+            and abs(base_offset) - abs(script_offset)
+            > _PROVISIONAL_POSITION_GROUPING_TOLERANCE
         )
 
     def base_measurements(
@@ -509,6 +557,9 @@ def _neutral_script_attachment_candidates(
                         token_state.get(next_token.token_id) != state
                         or next_token.text.isspace()
                         or not contiguous(line_tokens[group_end], next_token)
+                        or not same_script_level(
+                            line_tokens[group_end], next_token
+                        )
                     ):
                         break
                     group_end += 1
@@ -548,20 +599,22 @@ def _neutral_script_attachment_candidates(
                         or base_token.text.isspace()
                         or notation_owner_key(base_token.owner_path) != line_key[0]
                         or base_token.source_order_start[:2] != line_key[1]
-                        or token_state.get(base_token.token_id) != "baseline"
+                        or not nested_base_supported(base_token, script_group)
                     ):
                         continue
                     base_index = index_by_token.get(base_token.token_id)
                     if base_index is None:
                         continue
+                    base_state = token_state.get(base_token.token_id)
                     run_start = base_index
                     while run_start > 0:
                         previous = line_tokens[run_start - 1]
                         current = line_tokens[run_start]
                         if (
                             previous.text.isspace()
-                            or token_state.get(previous.token_id) != "baseline"
+                            or token_state.get(previous.token_id) != base_state
                             or not contiguous(previous, current)
+                            or not same_script_level(previous, current)
                         ):
                             break
                         run_start -= 1
@@ -587,10 +640,24 @@ def _neutral_script_attachment_candidates(
                         source_id for token in group for source_id in token.source_observation_ids
                     )
                     measurements = base_measurements(group, script_group)
+                    normal_delta = measurements["normal_origin_delta"]
+                    relative_position: Literal["raised", "lowered"] = (
+                        "raised" if normal_delta < 0 else "lowered"
+                    )
+                    parent_attachment_candidate_ids = tuple(sorted(
+                        item.candidate_id
+                        for item in output
+                        if (
+                            item.owner_path == first_token.owner_path
+                            and item.script_token_ids == token_ids
+                        )
+                    ))
                     payload = {
                         "token_ids": token_ids,
                         "source_observation_ids": source_ids,
                         "candidate_edge_ids": edge_ids,
+                        "relative_position": relative_position,
+                        "parent_attachment_candidate_ids": parent_attachment_candidate_ids,
                         "measurements": measurements,
                         "rule_version": RESOLVER_RULE_VERSION,
                     }
@@ -599,6 +666,8 @@ def _neutral_script_attachment_candidates(
                         token_ids=token_ids,
                         source_observation_ids=source_ids,
                         candidate_edge_ids=edge_ids,
+                        relative_position=relative_position,
+                        parent_attachment_candidate_ids=parent_attachment_candidate_ids,
                         measurements=measurements,
                     ))
 
@@ -632,7 +701,7 @@ def _neutral_script_attachment_candidates(
                 "base_candidates": [
                     item.model_dump(mode="json") for item in base_candidates
                 ],
-                "rule_id": "source-neutral-same-owner-provider-sequence-base-group-candidate",
+                "rule_id": "source-neutral-hierarchical-same-owner-provider-sequence-base-group-candidate",
                 "reason": reason,
                 "measurement_status": "unqualified",
                 "rule_version": RESOLVER_RULE_VERSION,
@@ -649,7 +718,7 @@ def _neutral_script_attachment_candidates(
                 disposition=disposition,
                 measurement_status="unqualified",
                 base_candidates=tuple(base_candidates),
-                rule_id="source-neutral-same-owner-provider-sequence-base-group-candidate",
+                rule_id="source-neutral-hierarchical-same-owner-provider-sequence-base-group-candidate",
                 reason=reason,
             ))
     return tuple(sorted(output, key=lambda item: item.candidate_id))
@@ -663,6 +732,7 @@ def _validate_neutral_script_candidates(
     """Fail closed if neutral attachment references drift from their inputs."""
     tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
     edges_by_id = {item.candidate_id: item for item in graph.candidates}
+    candidates_by_id = {item.candidate_id: item for item in candidates}
     for candidate in candidates:
         script_tokens = [
             tokens_by_id[token_id] for token_id in candidate.script_token_ids
@@ -691,6 +761,18 @@ def _validate_neutral_script_candidates(
             )
             if expected_base_observations != base.source_observation_ids:
                 raise ValueError("neutral script base observations differ from their token group")
+            for parent_id in base.parent_attachment_candidate_ids:
+                parent = candidates_by_id.get(parent_id)
+                if (
+                    parent is None
+                    or parent.owner_path != candidate.owner_path
+                    or parent.script_token_ids != base.token_ids
+                    or parent.script_observation_ids != base.source_observation_ids
+                    or parent.candidate_id == candidate.candidate_id
+                    or tokens_by_id[parent.script_token_ids[-1]].source_order_end
+                    >= script_tokens[0].source_order_start
+                ):
+                    raise ValueError("nested script base references an unrelated or non-preceding parent candidate")
             for edge_id in base.candidate_edge_ids:
                 edge = edges_by_id.get(edge_id)
                 if (
