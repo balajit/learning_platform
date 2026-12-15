@@ -58,6 +58,7 @@ jobs:
         if: always()
         run: |
           uv run pytest \
+            tests/unit/pipeline/v1/capture/test_page_capture_geometry.py \
             tests/unit/pipeline/v1/specialists/test_page_layout.py \
             tests/unit/pipeline/v1/specialists/test_notation_evidence.py \
             tests/unit/pipeline/v1/specialists/test_notation_relationships.py \
