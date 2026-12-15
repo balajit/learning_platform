@@ -174,9 +174,11 @@ def test_extended_drawing_context_and_layered_paint_log_survive_archive_reload(t
     loaded = load_capture_archive(result.archive_path)
     loaded.verify()
     envelope = loaded.evidence.page_observations[0]
-
+    # Successful pages retain native objects in the mapper-input page record;
+    # page_observations holds the supplemental raw provider facets (bboxlog, etc.).
+    captured_page = loaded.evidence.mapper_input["pages"][0]
     drawing_records = [
-        item for item in envelope["native_objects"] if item["kind"] == "drawing"
+        item for item in captured_page["native_objects"] if item["kind"] == "drawing"
     ]
     drawing_types = {item["payload"].get("type") for item in drawing_records}
     assert {"clip", "group", "f", "s"} <= drawing_types
