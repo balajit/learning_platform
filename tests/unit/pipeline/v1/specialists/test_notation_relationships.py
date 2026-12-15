@@ -1953,6 +1953,24 @@ def test_sd06_ambiguous_base_predecessors_abstain_instead_of_selecting_one(
         and "multiple immediately preceding source characters" in item.reason
         for item in decisions
     )
+    neutral_candidates = [
+        item for item in result.script_attachment_candidates
+        if script_observation.observation_id in item.script_observation_ids
+    ]
+    assert len(neutral_candidates) == 1
+    assert neutral_candidates[0].disposition == "ambiguous"
+    assert {
+        token_id
+        for base in neutral_candidates[0].base_candidates
+        for token_id in base.token_ids
+    } >= {
+        next(
+            token.token_id for token in build_notation_candidate_set(
+                spatial_map, ambiguous_graph
+            ).tokens
+            if alternative_base.observation_id in token.source_observation_ids
+        )
+    }
     assert not result.structures
 
 
@@ -1985,6 +2003,14 @@ def test_sd06_owner_boundary_prevents_cross_owner_script_attachment(
         item.disposition == "accepted"
         and item.structure_kind == "script_attachment"
         for item in result.decisions
+    )
+    assert not any(
+        characters["y"].observation_id in candidate.script_observation_ids
+        and any(
+            characters["2"].observation_id in base.source_observation_ids
+            for base in candidate.base_candidates
+        )
+        for candidate in result.script_attachment_candidates
     )
 
 
