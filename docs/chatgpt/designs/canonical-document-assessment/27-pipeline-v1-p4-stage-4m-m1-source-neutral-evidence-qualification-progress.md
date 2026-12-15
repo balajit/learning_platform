@@ -816,10 +816,11 @@ The neutral resolver now represents nested script attachments as an explicit can
 2. Parent and child scripts on opposite sides of the line reference.
 3. Adjacent raised tokens at the same level remain one multi-character script group, not a nested hierarchy.
 4. A competing predecessor is retained as an alternative alongside the nested parent candidate; no parent is selected.
-5. Existing canonical-owner boundary and deterministic replay coverage remains in force.
+5. Nested parent references are rejected when base and child tokens belong to separate canonical owners.
+6. Existing general canonical-owner boundary and deterministic replay coverage remains in force.
 
 **Implementation commits:** `3eee73fb4035104674fd737504493cb520eb6a14`, `d498a116a890cdc7954a6f8b90ef3e77d0fa3a2d`, `ebbb47b54143ff29f0ad1a1250dd5eae167a18d8`, `8ed3bbcc0018e37f547d8fb3de3d4bba383eb79d`.  
-**Fixture/test commits:** `03d475d2c145a20684120874f1b00029da42e1b1`, `facfefc74b6fc9d73da8e721c9072e4589f113c2`, `90b06c835546e74f22136e7189e0b575ec0da243`, `3531205299e1f7ffdfb11354a34c0ea9b01042d4`.
+**Fixture/test commits:** `03d475d2c145a20684120874f1b00029da42e1b1`, `facfefc74b6fc9d73da8e721c9072e4589f113c2`, `90b06c835546e74f22136e7189e0b575ec0da243`, `3531205299e1f7ffdfb11354a34c0ea9b01042d4`, `339b99fd91a8ff903c425ff01e16ee86ab6b8383`.
 
 **Qualification limit:** a difference between two measured offsets is still interpreted through an unqualified provisional grouping rule. The new hierarchy preserves possible structure and lineage; it does not qualify that hierarchy as a true mathematical nesting decision. Native vertical and bidi remain outside the demonstrated support.
 
