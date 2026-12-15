@@ -22,6 +22,7 @@ from learning_platform.pipeline.v1.capture.pymupdf.profile import (
     create_pymupdf_capture_profile,
     pymupdf_runtime,
 )
+from learning_platform.pipeline.v1.specialists.notation_evidence import build_page_spatial_map
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     SourceObservationResolver,
     build_source_observation_index,
@@ -107,6 +108,9 @@ def test_native_profile_preserves_repeated_whitespace_and_pins_ligature_flag(tmp
         "TEXT_PRESERVE_LIGATURES",
         "TEXT_PRESERVE_IMAGES",
     )
+    assert profile.profile_version == "6"
+    assert "Page.get_drawings(extended=True)" in profile.api_calls
+    assert "Page.get_bboxlog(layers=True)" in profile.api_calls
     assert profile.sort_text is False
     assert profile.normalization_policy == "none"
 
@@ -140,6 +144,84 @@ def test_pdf_capture_archives_native_text_geometry_and_drawing_evidence(tmp_path
         and "text_span" in item.source_reference_id
         for item in mapped.mapping_report.observations
     )
+
+
+
+@pytest.mark.integration
+def test_extended_drawing_context_and_layered_paint_log_survive_archive_reload(tmp_path) -> None:
+    source = (
+        Path(__file__).resolve().parents[3]
+        / "docs"
+        / "chatgpt"
+        / "testdata"
+        / "a2_p09.pdf"
+    )
+    result = _capture(
+        source,
+        tmp_path,
+        max_pages=2,
+        max_text_bytes=5_000_000,
+        max_drawings_per_page=10_000,
+        max_image_bytes=20_000_000,
+        max_image_width=20_000,
+        max_image_height=20_000,
+        max_image_pixels=200_000_000,
+        max_page_seconds=180.0,
+        max_document_seconds=240.0,
+        max_worker_rss_bytes=2_000_000_000,
+        max_document_worker_rss_bytes=2_000_000_000,
+        max_temp_storage_bytes=30_000_000,
+    )
+    loaded = load_capture_archive(result.archive_path)
+    loaded.verify()
+    envelope = loaded.evidence.page_observations[0]
+
+    drawing_records = [
+        item for item in envelope["native_objects"] if item["kind"] == "drawing"
+    ]
+    drawing_types = {item["payload"].get("type") for item in drawing_records}
+    assert {"clip", "group", "f", "s"} <= drawing_types
+
+    bboxlog = envelope["bboxlog"]
+    assert bboxlog
+    assert all(isinstance(event, list) and len(event) == 3 for event in bboxlog)
+    bboxlog_by_sequence = {index: event for index, event in enumerate(bboxlog)}
+    for drawing in drawing_records:
+        drawing_type = drawing["payload"].get("type")
+        if drawing_type not in {"f", "s"}:
+            continue
+        sequence = drawing["payload"].get("seqno")
+        assert type(sequence) is int
+        assert bboxlog_by_sequence[sequence][0] == (
+            "fill-path" if drawing_type == "f" else "stroke-path"
+        )
+
+    index = build_source_observation_index(loaded)
+    spatial_map = build_page_spatial_map(loaded, index, 1)
+    drawing_contexts = [
+        item for item in spatial_map.observations if item.kind == "drawing_context"
+    ]
+    assert {"clip", "group"} <= {
+        item.attributes["type"] for item in drawing_contexts
+    }
+    assert all(
+        item.source_address_id is not None
+        and item.locator.p2_identity_key == ("source", item.source_address_id)
+        and item.locator.nested_path == ("payload",)
+        for item in drawing_contexts
+    )
+
+    bboxlog_observations = [
+        item for item in spatial_map.observations if item.kind == "bboxlog_event"
+    ]
+    assert len(bboxlog_observations) == len(bboxlog)
+    for observation in bboxlog_observations:
+        sequence = observation.source_order[0]
+        event = bboxlog[sequence]
+        assert observation.attributes["paint_sequence"] == sequence
+        assert observation.attributes["event_type"] == event[0]
+        assert observation.attributes["layer"] == event[2]
+        assert observation.locator.nested_path == (sequence,)
 
 def test_real_pdf_link_rectangles_survive_capture_and_archive_reload(tmp_path) -> None:
     source = (
@@ -458,7 +540,7 @@ def test_table_attempt_capture_policy_is_part_of_the_sealed_profile(tmp_path) ->
     loaded = load_capture_archive(result.archive_path)
     attempts = loaded.evidence.page_observations[0]["tables"]["attempts"]
 
-    assert loaded.manifest.profile.profile_version == "4"
+    assert loaded.manifest.profile.profile_version == "6"
     assert loaded.manifest.profile.table_attempts == names
     assert [item["name"] for item in attempts] == list(names)
 
