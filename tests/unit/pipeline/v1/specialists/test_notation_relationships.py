@@ -53,6 +53,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
 )
 from learning_platform.pipeline.v1.specialists.notation_candidates import (
     NotationToken,
+    _digest as _notation_candidate_digest,
     _grammar_evidence,
     _lexical_alternatives,
     build_notation_candidate_set,
@@ -1670,6 +1671,66 @@ def test_sd06_multi_character_raised_and_lowered_groups_keep_signed_offsets(
     assert all(
         abs(measured[char].normal_offset_from_line_reference) <= 0.5
         for char in "abcdef"
+    )
+
+
+def test_sd06_neutral_base_group_candidates_do_not_require_sd05_grammar(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map, _document, graph = _capture_m1b_generated_case(
+        tmp_path, "multi_character_raised_lowered_groups"
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+
+    # Preserve the exact source tokenization while removing every SD-05 grammar
+    # candidate. Recompute the candidate-set identity rather than passing a
+    # deliberately inconsistent fixture to the resolver.
+    grammar_free_payload = {
+        "archive_id": candidate_set.archive_id,
+        "source_index_sha256": candidate_set.source_index_sha256,
+        "relationship_graph_id": candidate_set.relationship_graph_id,
+        "page_number": candidate_set.page_number,
+        "tokens": [
+            item.model_dump(mode="json") for item in candidate_set.tokens
+        ],
+        "candidates": [],
+        "unconsumed_observation_ids": candidate_set.unconsumed_observation_ids,
+        "rule_version": candidate_set.rule_version,
+    }
+    grammar_free_candidate_set = candidate_set.model_copy(update={
+        "candidate_set_id": _notation_candidate_digest(grammar_free_payload),
+        "candidates": (),
+    })
+
+    result = resolve_notation_candidates(
+        spatial_map, graph, grammar_free_candidate_set
+    )
+
+    assert result.script_attachment_candidates
+    assert any(
+        item.position == "raised"
+        and item.disposition == "candidate"
+        and any(
+            tuple(
+                token.text
+                for token in candidate_set.tokens
+                if token.token_id in base.token_ids
+            ) == ("abcdef",)
+            for base in item.base_candidates
+        )
+        and tuple(
+            token.text
+            for token in candidate_set.tokens
+            if token.token_id in item.script_token_ids
+        ) == ("123",)
+        for item in result.script_attachment_candidates
+    )
+    # Neutral candidates are not promoted into accepted structures or SD-05
+    # decisions merely because their geometric position is measurable.
+    assert not result.structures
+    assert not any(
+        item.structure_kind == "script_attachment"
+        for item in result.decisions
     )
 
 
