@@ -10,7 +10,7 @@ The M.0 contract decisions are recorded in Part 25. All five qualification work 
 
 ## M.0 work items
 
-| Work item | Artifacts now on branch | Current status | Exit evidence still required |
+| Work item | Artifacts now on branch | Current status | Exit evidence |
 |---|---|---|---|
 | **M0_1 — Validate test infrastructure** | `.github/workflows/ci.yml` runs generator unit tests, JSON generation CLI/schema output, generated-corpus P1/P2 integration, slow real-PDF smoke and notation evidence/relationship tests | **Passed on run #767**, exact head `ef270475655c4fd3cfbea9e8ec8cadbc0d7b9ce2`: generator unit tests 10 passed; CLI/schema generation succeeded; generated-corpus integration 1 passed; slow AP Physics real-PDF smoke 1 passed; final notation/evidence/relationship/parser-alternative/composition suite 65 passed. Entire Actions job succeeded. | **Satisfied.** Current-head workflow completed successfully. |
 | **M0_2 — Build adversarial notation corpus** | `controlled_suite.json` has 22 generated cases; `expected_results.json` is independent | **Passed on run #767.** The generated artifact contains 22 PDFs, generation manifest and JSON Schema. Cases cover fraction/competing bars/underline/minus, script/footnote, paragraph/list/table owners, precedence, radical/checkmark, quantity/unit, chemical reaction/charge, matrix ambiguity, nested delimiters, limits, vector-arrow ambiguity and centered-text/display-equation controls. Six multi-case control groups are present; six other pair labels currently identify singleton exploratory cases, so this is not a fully pair-matched benchmark for every family. | **Satisfied for M.0 corpus qualification.** The generator and P1/P2 integration passed every authored case. Singleton families remain explicit corpus limitations, not claimed matched controls. |
@@ -65,9 +65,9 @@ The tests validate the canonical model's current owner rules and builder account
 
 This is not qualification of partial text-span splitting, global equation recognition, display-layout inference or production Stage 4_M composition.
 
-## Current-head final verification — run #767
+## Current-head final verification — run #768
 
-**Result:** GitHub Actions completed successfully on `ef270475655c4fd3cfbea9e8ec8cadbc0d7b9ce2`.
+**Result:** GitHub Actions completed successfully on the exact branch head `fa446cd7b5585791ad11337b647d2982a102d744`. Run #767 qualified the implementation commit; run #768 reran the complete workflow after the documentation update, so the recorded closure applies to the final branch head.
 
 | Step | Result |
 |---|---:|
@@ -89,7 +89,7 @@ The evidence ledger was inspected. The integration test verified every selector 
 
 ## M.0 disposition and explicit boundaries
 
-**M.0 qualification is complete** under the contract and exit criteria in Part 25. This is not a claim that Stage 4_M has a production mathematical recognizer.
+**M.0 is closed** under the contract and exit criteria in Part 25. Closure is recorded against branch head `fa446cd7b5585791ad11337b647d2982a102d744`, whose full GitHub Actions run #768 completed successfully. This is not a claim that Stage 4_M has a production mathematical recognizer.
 
 Remaining boundaries are intentionally preserved:
 - The corpus has six multi-case control groups and six singleton exploratory groups; it is not a fully pair-matched benchmark for every notation family.
@@ -98,7 +98,7 @@ Remaining boundaries are intentionally preserved:
 - Composition is qualified for complete source spans across standalone, paragraph, list-item and table-cell ownership. Partial-span splitting/replacement is not implemented or claimed.
 - Mathematical recognition accuracy, display-layout inference, renderer equivalence and textbook-table certification remain outside M.0.
 
-The 65 passing tests include the parser-alternative and four-owner composition tests. The generated P1/P2 evidence baseline is reviewed and pinned. These satisfy the M.0 exit rule without weakening assertions or converting unresolved cases into false positives.
+The final-head run #768 repeated the complete workflow successfully: 10 generator unit tests, the CLI/schema exercise, generated-corpus P1/P2 integration, the real-PDF smoke, and 65 notation/evidence/relationship/alternatives/composition tests all passed. The parser-alternative and four-owner composition tests are included in that final 65-test suite. The generated P1/P2 evidence baseline is reviewed and pinned. These satisfy the M.0 exit rule without weakening assertions or converting unresolved cases into false positives.
 
 
 ## Observed P1/P2 evidence qualification (runs #730 and #731)
