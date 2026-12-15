@@ -1,4 +1,4 @@
-"""Bounded deterministic notation structure rules over typed V1 candidates."""
+"""Neutral notation attachment candidates and bounded typed structure rules."""
 from __future__ import annotations
 
 import hashlib
@@ -171,6 +171,9 @@ class NeutralScriptAttachmentCandidate(BaseModel):
     script_token_ids: tuple[str, ...] = Field(min_length=1)
     script_observation_ids: tuple[str, ...] = Field(min_length=1)
     position: Literal["raised", "lowered"] | None = None
+    coordinate_space: str | None = None
+    writing_direction: tuple[float, float] | None = None
+    writing_mode: int | None = None
     disposition: Literal["candidate", "ambiguous", "unresolved"]
     base_candidates: tuple[NeutralScriptBaseCandidate, ...] = ()
     rule_id: str = Field(min_length=1)
@@ -182,6 +185,18 @@ class NeutralScriptAttachmentCandidate(BaseModel):
             raise ValueError("neutral script token references must be unique")
         if len(set(self.script_observation_ids)) != len(self.script_observation_ids):
             raise ValueError("neutral script observation references must be unique")
+        if self.position is not None and (
+            self.coordinate_space is None or self.writing_direction is None
+        ):
+            raise ValueError("measured neutral script candidates require their coordinate basis")
+        if self.writing_direction is not None and (
+            not all(math.isfinite(value) for value in self.writing_direction)
+            or not math.isclose(
+                math.hypot(*self.writing_direction), 1.0,
+                rel_tol=1e-9, abs_tol=1e-9,
+            )
+        ):
+            raise ValueError("neutral script candidate direction must be normalized and finite")
         candidate_ids = [item.candidate_id for item in self.base_candidates]
         if len(candidate_ids) != len(set(candidate_ids)):
             raise ValueError("neutral script base candidates must be unique")
@@ -501,6 +516,26 @@ def _neutral_script_attachment_candidates(
                 source_id for token in script_group for source_id in token.source_observation_ids
             )
             first_script_observation = script_group[0].source_observation_ids[0]
+            script_position_reference = next(
+                (
+                    positions[source_id]
+                    for source_id in script_observation_ids
+                    if source_id in positions
+                ),
+                None,
+            )
+            coordinate_space = (
+                script_position_reference.coordinate_space
+                if script_position_reference is not None else None
+            )
+            writing_direction = (
+                script_position_reference.writing_direction
+                if script_position_reference is not None else None
+            )
+            writing_mode = (
+                script_position_reference.writing_mode
+                if script_position_reference is not None else None
+            )
             base_groups: dict[tuple[str, ...], dict[str, object]] = {}
 
             if position_label is not None:
@@ -588,6 +623,9 @@ def _neutral_script_attachment_candidates(
                 "script_token_ids": tuple(item.token_id for item in script_group),
                 "script_observation_ids": script_observation_ids,
                 "position": position_label,
+                "coordinate_space": coordinate_space,
+                "writing_direction": writing_direction,
+                "writing_mode": writing_mode,
                 "disposition": disposition,
                 "base_candidates": [
                     item.model_dump(mode="json") for item in base_candidates
@@ -602,12 +640,63 @@ def _neutral_script_attachment_candidates(
                 script_token_ids=tuple(item.token_id for item in script_group),
                 script_observation_ids=script_observation_ids,
                 position=position_label,
+                coordinate_space=coordinate_space,
+                writing_direction=writing_direction,
+                writing_mode=writing_mode,
                 disposition=disposition,
                 base_candidates=tuple(base_candidates),
                 rule_id="source-neutral-same-owner-provider-sequence-base-group-candidate",
                 reason=reason,
             ))
     return tuple(sorted(output, key=lambda item: item.candidate_id))
+
+
+def _validate_neutral_script_candidates(
+    graph: NotationRelationshipGraph,
+    candidate_set: NotationCandidateSet,
+    candidates: tuple[NeutralScriptAttachmentCandidate, ...],
+) -> None:
+    """Fail closed if neutral attachment references drift from their inputs."""
+    tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
+    edges_by_id = {item.candidate_id: item for item in graph.candidates}
+    for candidate in candidates:
+        script_tokens = [
+            tokens_by_id[token_id] for token_id in candidate.script_token_ids
+            if token_id in tokens_by_id
+        ]
+        if len(script_tokens) != len(candidate.script_token_ids):
+            raise ValueError("neutral script candidate references an unknown token")
+        if any(item.owner_path != candidate.owner_path for item in script_tokens):
+            raise ValueError("neutral script candidate crosses a canonical owner boundary")
+        expected_script_observations = tuple(
+            source_id for token in script_tokens for source_id in token.source_observation_ids
+        )
+        if expected_script_observations != candidate.script_observation_ids:
+            raise ValueError("neutral script candidate observations differ from its token group")
+        for base in candidate.base_candidates:
+            base_tokens = [
+                tokens_by_id[token_id] for token_id in base.token_ids
+                if token_id in tokens_by_id
+            ]
+            if len(base_tokens) != len(base.token_ids):
+                raise ValueError("neutral script base candidate references an unknown token")
+            if any(item.owner_path != candidate.owner_path for item in base_tokens):
+                raise ValueError("neutral script base candidate crosses a canonical owner boundary")
+            expected_base_observations = tuple(
+                source_id for token in base_tokens for source_id in token.source_observation_ids
+            )
+            if expected_base_observations != base.source_observation_ids:
+                raise ValueError("neutral script base observations differ from their token group")
+            for edge_id in base.candidate_edge_ids:
+                edge = edges_by_id.get(edge_id)
+                if (
+                    edge is None
+                    or edge.relationship_kind != "provider_sequence"
+                    or edge.target_observation_id not in candidate.script_observation_ids
+                    or edge.source_observation_id not in base.source_observation_ids
+                    or edge.owner_path != candidate.owner_path
+                ):
+                    raise ValueError("neutral script base candidate references an unrelated graph edge")
 
 
 def _fraction_decisions(
@@ -1334,6 +1423,9 @@ def resolve_notation_candidates(
     _validate_resolution_inputs(spatial_map, relationship_graph, candidate_set)
     neutral_script_candidates = _neutral_script_attachment_candidates(
         relationship_graph, candidate_set
+    )
+    _validate_neutral_script_candidates(
+        relationship_graph, candidate_set, neutral_script_candidates
     )
     fraction_decisions, fraction_structures = _fraction_decisions(
         spatial_map, relationship_graph, candidate_set
