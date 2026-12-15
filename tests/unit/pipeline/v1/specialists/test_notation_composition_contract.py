@@ -111,6 +111,8 @@ def _equation(
     source: SourceAddress,
     *,
     display: bool,
+    latex: str = r"\frac{x+2}{3}=5",
+    plain_text: str = "(x + 2) / 3 = 5",
 ) -> DocumentElement:
     return DocumentElement(
         id=uuid4(),
@@ -119,8 +121,8 @@ def _equation(
         page_number=1,
         sequence=sequence,
         payload=EquationPayload(
-            latex=r"\frac{x+2}{3}=5",
-            plain_text="(x + 2) / 3 = 5",
+            latex=latex,
+            plain_text=plain_text,
             display=display,
         ),
         source_addresses=[source],
@@ -133,10 +135,13 @@ def _compose(
     equation_source: SourceAddress | None = None,
     page_record: PageRecord | None = None,
     document_id: str = "m0-composition-document",
+    equation_latex: str = r"\frac{x+2}{3}=5",
+    equation_plain_text: str = "(x + 2) / 3 = 5",
+    include_surrounding_text: bool = True,
 ) -> tuple[CanonicalDocument, tuple[str, ...]]:
     source_ids = (
         ("equation-source",)
-        if context == "standalone"
+        if context == "standalone" or not include_surrounding_text
         else ("before-source", "equation-source", "after-source")
     )
     if equation_source is not None:
@@ -241,23 +246,29 @@ def _compose(
         else:
             raise AssertionError(f"unknown owner context: {context}")
 
-        builder.add_child(
-            paragraph_id,
-            _text(paragraph_id, 0, "Before ", addresses["before-source"]),
-        )
+        sequence = 0
+        if include_surrounding_text:
+            builder.add_child(
+                paragraph_id,
+                _text(paragraph_id, sequence, "Before ", addresses["before-source"]),
+            )
+            sequence += 1
         builder.add_child(
             paragraph_id,
             _equation(
                 paragraph_id,
-                1,
+                sequence,
                 addresses["equation-source"],
                 display=False,
+                latex=equation_latex,
+                plain_text=equation_plain_text,
             ),
         )
-        builder.add_child(
-            paragraph_id,
-            _text(paragraph_id, 2, " after.", addresses["after-source"]),
-        )
+        if include_surrounding_text:
+            builder.add_child(
+                paragraph_id,
+                _text(paragraph_id, sequence + 1, " after.", addresses["after-source"]),
+            )
 
     for source_id in source_ids:
         builder.mark_source_consumed(1, source_id)
@@ -428,10 +439,16 @@ def test_actual_p2_source_address_survives_equation_composition_in_every_owner(
             equation_source=source_address,
             page_record=page_record,
             document_id=mapper_input.document_id,
+            equation_latex="x = y + 2",
+            equation_plain_text="x = y + 2",
+            include_surrounding_text=False,
         )
         equation = next(
             item for item in document.nodes if item.type is ElementType.EQUATION
         )
+        assert isinstance(equation.payload, EquationPayload)
+        assert equation.payload.latex == "x = y + 2"
+        assert equation.payload.plain_text == "x = y + 2"
         assert equation.source_addresses == [source_address]
         assert equation.source_addresses[0].stable_id == indexed[0].source_address.stable_id
         address_occurrences = Counter(
