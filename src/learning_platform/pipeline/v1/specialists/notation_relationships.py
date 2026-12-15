@@ -418,13 +418,19 @@ class PageGeometryCandidate(BaseModel):
             }
             if not required.issubset(self.measurements):
                 raise ValueError("alignment/proximity candidate is missing required rectangle measurements")
+            search_axes = self.measurement_labels.get("neighbor_search_axes", "")
+            if not search_axes:
+                raise ValueError("alignment/proximity candidate must retain its neighbor-search axis")
             if max(
                 self.measurements["horizontal_interval_overlap"],
                 self.measurements["vertical_interval_overlap"],
-            ) < 0:
-                raise ValueError("alignment/proximity candidate requires projection overlap/contact on one axis")
-            if not self.measurement_labels.get("neighbor_search_axes"):
-                raise ValueError("alignment/proximity candidate must retain its neighbor-search axis")
+            ) < 0 and "diagonal" not in search_axes.split("+"):
+                raise ValueError("non-diagonal alignment candidates require projection overlap/contact on one axis")
+            if "diagonal" in search_axes.split("+") and not (
+                self.measurements["horizontal_interval_overlap"] < 0
+                and self.measurements["vertical_interval_overlap"] < 0
+            ):
+                raise ValueError("diagonal proximity candidates require positive gaps on both axes")
             if not self.measurement_labels.get("nearest_edge_pair"):
                 raise ValueError("alignment/proximity candidate must retain its nearest-edge descriptor")
         return self
