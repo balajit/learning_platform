@@ -56,6 +56,21 @@ jobs:
           name: notation-m0-source-evidence-ledger
           path: ${{ runner.temp }}/notation-m0-source-evidence-ledger.json
           if-no-files-found: warn
+      - name: Run M1-A seven-fixture capture, archive reload and P2 qualification
+        if: ${{ !cancelled() }}
+        env:
+          LP_M1A_LEDGER_PATH: ${{ runner.temp }}/m1a-source-facet-ledger.json
+          LP_M1A_ARCHIVE_ROOT: ${{ runner.temp }}/m1a-capture-archives
+        run: uv run pytest tests/integration/test_m1a_source_facet_qualification.py -m "integration and not slow" -q
+      - name: Publish M1-A source-facet ledger and sealed archives
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: notation-m1a-seven-fixture-source-facet-ledger
+          path: |
+            ${{ runner.temp }}/m1a-source-facet-ledger.json
+            ${{ runner.temp }}/m1a-capture-archives
+          if-no-files-found: warn
       - name: Run slow real-PDF capture smoke
         run: uv run pytest tests/integration/test_notation_pdf_generator_e2e.py -m slow -q
       - name: Run notation evidence and relationship unit tests
