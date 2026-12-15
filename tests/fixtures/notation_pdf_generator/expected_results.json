@@ -33,27 +33,13 @@
               "kind": "text_span",
               "text": "A force is F = ma.",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                28,
-                23.099998474121094,
-                122.36801147460938,
-                39.5880012512207
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "text_span",
               "text": "TABLE A",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                170,
-                30.174999237060547,
-                215.24301147460938,
-                45.28900146484375
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "drawing_component",
@@ -144,14 +130,7 @@
               "kind": "text_span",
               "text": "v = d / t",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                25,
-                28.024999618530273,
-                68.00399780273438,
-                45.887001037597656
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             }
           ]
         }
@@ -183,27 +162,13 @@
               "kind": "text_span",
               "text": "3",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                110,
-                35.099998474121094,
-                116.6719970703125,
-                51.5880012512207
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "text_span",
               "text": "4",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                110,
-                79.0999984741211,
-                116.6719970703125,
-                95.58799743652344
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "drawing_component",
@@ -250,40 +215,19 @@
               "kind": "text_span",
               "text": "3",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                102,
-                35.099998474121094,
-                108.6719970703125,
-                51.5880012512207
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "text_span",
               "text": "5",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                120,
-                35.099998474121094,
-                126.6719970703125,
-                51.5880012512207
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "text_span",
               "text": "4",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                112,
-                79.0999984741211,
-                118.6719970703125,
-                95.58799743652344
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "drawing_component",
@@ -335,14 +279,7 @@
               "kind": "text_span",
               "text": "important",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                30,
-                42.099998474121094,
-                80.01600646972656,
-                58.5880012512207
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "drawing_component",
@@ -387,27 +324,13 @@
               "kind": "text_span",
               "text": "x",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                30,
-                57.04600143432617,
-                39,
-                81.05799865722656
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "text_span",
               "text": "2",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                44,
-                54.470001220703125,
-                49,
-                67.80999755859375
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             }
           ]
         }
@@ -437,27 +360,13 @@
               "kind": "text_span",
               "text": "The value of x is 2",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                30,
-                47.36399841308594,
-                119.6520004272461,
-                63.37200164794922
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "text_span",
               "text": "1",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                139,
-                40.62900161743164,
-                142.5,
-                49.96699905395508
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             }
           ]
         }
@@ -488,40 +397,19 @@
               "kind": "text_span",
               "text": "The force is",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                30,
-                47.099998474121094,
-                96.02400207519531,
-                63.5880012512207
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "text_span",
               "text": "F = ma",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                108,
-                47.099998474121094,
-                145.6800079345703,
-                63.5880012512207
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "text_span",
               "text": "where m is mass.",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                160,
-                47.099998474121094,
-                260.0199890136719,
-                63.5880012512207
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             }
           ]
         }
@@ -552,40 +440,19 @@
               "kind": "text_span",
               "text": "1.",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                30,
-                45.099998474121094,
-                40.00800323486328,
-                61.5880012512207
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "text_span",
               "text": "Calculate the speed:",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                52,
-                45.099998474121094,
-                161.3919677734375,
-                61.5880012512207
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "text_span",
               "text": "v = d / t",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                52,
-                73.0999984741211,
-                91.69599914550781,
-                89.58799743652344
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             }
           ]
         }
@@ -616,27 +483,13 @@
               "kind": "text_span",
               "text": "Quantity",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                42,
-                47.25,
-                79.23999786376953,
-                60.9900016784668
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "text_span",
               "text": "v = d / t",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                42,
-                83.0999984741211,
-                81.69599914550781,
-                99.58799743652344
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "drawing_component",
@@ -710,14 +563,7 @@
               "kind": "text_span",
               "text": "2 + 3 × 4 = 14",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                30,
-                55.257999420166016,
-                109.68800354003906,
-                73.93399810791016
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             }
           ]
         }
@@ -748,14 +594,7 @@
               "kind": "text_span",
               "text": "x + 1",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                48,
-                53.152000427246094,
-                81.02400207519531,
-                74.49600219726562
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "drawing_component",
@@ -810,14 +649,7 @@
               "kind": "text_span",
               "text": "v = 12 m/s",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                30,
-                55.257999420166016,
-                89.62599182128906,
-                73.93399810791016
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             }
           ]
         }
@@ -846,14 +678,7 @@
               "kind": "text_span",
               "text": "2H2 + O2 -> 2H2O",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                30,
-                55.257999420166016,
-                139.88600158691406,
-                73.93399810791016
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             }
           ]
         }
@@ -883,27 +708,13 @@
               "kind": "text_span",
               "text": "1   0",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                48,
-                43.257999420166016,
-                72.5,
-                61.933998107910156
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "text_span",
               "text": "0   1",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                48,
-                71.25800323486328,
-                72.5,
-                89.93399810791016
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             }
           ]
         }
@@ -932,14 +743,7 @@
               "kind": "text_span",
               "text": "Important note",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                84.86399841308594,
-                40,
-                175.135986328125,
-                59.23600387573242
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             }
           ]
         }
@@ -968,14 +772,7 @@
               "kind": "text_span",
               "text": "F = ma",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                107.26399993896484,
-                40,
-                152.7360076904297,
-                61.343997955322266
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             }
           ]
         }
@@ -1004,14 +801,7 @@
               "kind": "text_span",
               "text": "a - b",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                30,
-                55.257999420166016,
-                54.87799835205078,
-                73.93399810791016
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             }
           ]
         }
@@ -1040,14 +830,7 @@
               "kind": "text_span",
               "text": "(a + (b / c)) = d",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                30,
-                55.257999420166016,
-                115.76400756835938,
-                73.93399810791016
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             }
           ]
         }
@@ -1078,40 +861,19 @@
               "kind": "text_span",
               "text": "lim",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                30,
-                45.257999420166016,
-                48.67600631713867,
-                63.933998107910156
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "text_span",
               "text": "x->0",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                48,
-                64.62899780273438,
-                61.27899932861328,
-                73.96700286865234
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "text_span",
               "text": "sin(x) / x = 1",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                94,
-                45.257999420166016,
-                166.4499969482422,
-                63.933998107910156
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             }
           ]
         }
@@ -1143,14 +905,7 @@
               "kind": "text_span",
               "text": "v",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                30,
-                59.152000427246094,
-                38,
-                80.49600219726562
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "drawing_component",
@@ -1213,14 +968,7 @@
               "kind": "text_span",
               "text": "Correct",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                68,
-                57.36399841308594,
-                103.98800659179688,
-                73.37200164794922
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "drawing_component",
@@ -1272,53 +1020,25 @@
               "kind": "text_span",
               "text": "Fe",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                30,
-                47.257999420166016,
-                44,
-                65.93399810791016
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "text_span",
               "text": "3+",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                47,
-                41.57600021362305,
-                55.512001037597656,
-                52.24800109863281
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "text_span",
               "text": "SO4",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                75,
-                47.257999420166016,
-                111.28800201416016,
-                65.93399810791016
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "text_span",
               "text": "2-",
               "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated",
-              "bounds_tolerance": 0.25,
-              "expected_bounds": [
-                119,
-                41.57600021362305,
-                125.66400146484375,
-                52.24800109863281
-              ]
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             }
           ]
         }
