@@ -453,7 +453,7 @@ class PyMuPDFPageCaptureWorker:
                     facets.append(CapturedFacetOutcome(facet=facet_name, status="unsupported"))
                     continue
                 try:
-                    values = list((method(layers=True) if facet_name == "bboxlog" else method()) or [])
+                    values = list(method() or [])
                     for index, value in enumerate(values):
                         if isinstance(value, Mapping):
                             record = {
@@ -500,7 +500,7 @@ class PyMuPDFPageCaptureWorker:
                     facets.append(CapturedFacetOutcome(facet=facet_name, status="unsupported"))
                     continue
                 try:
-                    values = list(method() or [])
+                    values = list((method(layers=True) if facet_name == "bboxlog" else method()) or [])
                     raw_observations[facet_name] = _json_safe(values)
                     facets.append(CapturedFacetOutcome(
                         facet=facet_name, status="observed" if values else "checked_absent"
