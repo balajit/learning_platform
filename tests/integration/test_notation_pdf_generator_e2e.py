@@ -100,6 +100,12 @@ def _evidence_matches(
             for candidate in candidates
         ):
             return False
+    expected_coordinate_space = descriptor.get("expected_coordinate_space")
+    if (
+        expected_coordinate_space is not None
+        and observation.coordinate_space != expected_coordinate_space
+    ):
+        return False
     return True
 
 
@@ -124,9 +130,16 @@ def _qualify_source_evidence(
             f"found {len(matches)}"
         )
         expected_bounds_any_of = descriptor.get("expected_bounds_any_of")
+        expected_bounds = descriptor.get("expected_bounds")
         if expected_bounds_any_of is not None:
-            assert len(matches) == len(expected_bounds_any_of), (
-                f"expected exactly {len(expected_bounds_any_of)} geometry-qualified "
+            expected_count = len(expected_bounds_any_of)
+        elif expected_bounds is not None:
+            expected_count = 1
+        else:
+            expected_count = None
+        if expected_count is not None:
+            assert len(matches) == expected_count, (
+                f"expected exactly {expected_count} geometry-qualified "
                 f"observations for {descriptor}; found {len(matches)}"
             )
         for observation in matches:
