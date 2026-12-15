@@ -26,7 +26,7 @@ from typing import Annotated, Literal, TypeAlias
 import pymupdf
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-GENERATOR_VERSION = "1.0.0"
+GENERATOR_VERSION = "1.1.0"
 _FIXED_PDF_DATE = "D:20000101000000Z"
 _CASE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
 
@@ -245,10 +245,45 @@ class ImageSpec(SpecModel):
         return self
 
 
+class ClipSpec(SpecModel):
+    """A polygon clip scope around a sequence of child elements.
+
+    Coordinates use the generator's unrotated, top-left page coordinate space.
+    The scope is represented as PDF graphics-state operators, not as an image
+    mask or a post-render crop.
+    """
+
+    kind: Literal["clip"]
+    element_id: str = Field(min_length=1)
+    path: list[tuple[float, float]] = Field(min_length=3)
+    children: list["ElementSpec"] = Field(min_length=1)
+    fill_rule: Literal["nonzero", "evenodd"] = "nonzero"
+
+    @model_validator(mode="after")
+    def validate_path(self) -> ClipSpec:
+        if len(set(self.path)) < 3:
+            raise ValueError("clip path must contain at least three distinct points")
+        return self
+
+
+class TransparencyGroupSpec(SpecModel):
+    """A nested PDF transparency-group Form XObject."""
+
+    kind: Literal["transparency_group"]
+    element_id: str = Field(min_length=1)
+    children: list["ElementSpec"] = Field(min_length=1)
+    isolated: bool = True
+    knockout: bool = False
+    overlay: bool = True
+
+
 ElementSpec: TypeAlias = Annotated[
-    TextSpec | TextBoxSpec | GlyphRunSpec | InlineTextSpec | LineSpec | RectSpec | CircleSpec | PolylineSpec | ImageSpec,
+    TextSpec | TextBoxSpec | GlyphRunSpec | InlineTextSpec | LineSpec | RectSpec | CircleSpec | PolylineSpec | ImageSpec | ClipSpec | TransparencyGroupSpec,
     Field(discriminator="kind"),
 ]
+
+ClipSpec.model_rebuild()
+TransparencyGroupSpec.model_rebuild()
 
 
 class PageSpec(SpecModel):
@@ -265,9 +300,15 @@ class PageSpec(SpecModel):
             x0, y0, x1, y1 = self.cropbox
             if x0 < 0 or y0 < 0 or x1 > self.width or y1 > self.height or x1 <= x0 or y1 <= y0:
                 raise ValueError("cropbox must be a positive rectangle inside the media box")
-        ids = [item.element_id for item in self.elements]
-        if len(ids) != len(set(ids)):
-            raise ValueError("element_id values must be unique within a page")
+        element_ids: list[str] = []
+        pending = list(self.elements)
+        while pending:
+            element = pending.pop()
+            element_ids.append(element.element_id)
+            if isinstance(element, (ClipSpec, TransparencyGroupSpec)):
+                pending.extend(element.children)
+        if len(element_ids) != len(set(element_ids)):
+            raise ValueError("element_id values must be unique within a page, including nested elements")
         return self
 
 
@@ -285,7 +326,7 @@ class CaseSpec(SpecModel):
 
 
 class PdfSuite(SpecModel):
-    schema_version: Literal["1.0"]
+    schema_version: Literal["1.0", "1.1"]
     suite_id: str = Field(min_length=1, max_length=100)
     cases: list[CaseSpec] = Field(min_length=1)
 
@@ -294,6 +335,19 @@ class PdfSuite(SpecModel):
         ids = [case.case_id for case in self.cases]
         if len(ids) != len(set(ids)):
             raise ValueError("case_id values must be unique within a suite")
+        if self.schema_version == "1.0":
+            pending = [
+                element
+                for case in self.cases
+                for page in case.pages
+                for element in page.elements
+            ]
+            while pending:
+                element = pending.pop()
+                if isinstance(element, (ClipSpec, TransparencyGroupSpec)):
+                    raise ValueError(
+                        "clip and transparency_group elements require schema_version 1.1"
+                    )
         return self
 
 
@@ -302,6 +356,10 @@ class RenderedElement(SpecModel):
     kind: str
     status: Literal["rendered", "textbox_overflow"]
     remaining_height: float | None = None
+    children: list["RenderedElement"] = Field(default_factory=list)
+
+
+RenderedElement.model_rebuild()
 
 
 class PageGenerationRecord(SpecModel):
@@ -370,11 +428,128 @@ def _morph(value: MorphSpec | None) -> tuple[pymupdf.Point, pymupdf.Matrix] | No
     return (pymupdf.Point(value.fixpoint), pymupdf.Matrix(*value.matrix))
 
 
+def _add_content_stream(document: pymupdf.Document, content: bytes) -> int:
+    xref = document.get_new_xref()
+    document.update_object(xref, "<< >>")
+    document.update_stream(xref, content)
+    return xref
+
+
+def _wrap_content_range(
+    page: pymupdf.Page,
+    *,
+    start: int,
+    end: int,
+    prefix: bytes,
+    suffix: bytes,
+) -> None:
+    contents = page.get_contents()
+    if end <= start:
+        return
+    if start < 0 or end > len(contents):
+        raise ValueError("generated content-stream range is invalid")
+    document = page.parent
+    prefix_xref = _add_content_stream(document, prefix)
+    suffix_xref = _add_content_stream(document, suffix)
+    wrapped = [
+        *contents[:start],
+        prefix_xref,
+        *contents[start:end],
+        suffix_xref,
+        *contents[end:],
+    ]
+    document.xref_set_key(
+        page.xref,
+        "Contents",
+        "[" + " ".join(f"{xref} 0 R" for xref in wrapped) + "]",
+    )
+
+
+def _draw_clip(
+    page: pymupdf.Page,
+    element: ClipSpec,
+    base_directory: Path,
+) -> RenderedElement:
+    start = len(page.get_contents())
+    rendered_children = [
+        _draw_element(page, child, base_directory)
+        for child in element.children
+    ]
+    end = len(page.get_contents())
+    if end > start:
+        operators: list[str] = []
+        for index, (x, y) in enumerate(element.path):
+            pdf_y = page.rect.height - y
+            operators.append(
+                f"{x:.6f} {pdf_y:.6f} {'m' if index == 0 else 'l'}"
+            )
+        operators.append("h")
+        operators.append("W*" if element.fill_rule == "evenodd" else "W")
+        operators.append("n")
+        _wrap_content_range(
+            page,
+            start=start,
+            end=end,
+            prefix=("q\n" + "\n".join(operators) + "\n").encode("ascii"),
+            suffix=b"Q\n",
+        )
+    return RenderedElement(
+        element_id=element.element_id,
+        kind=element.kind,
+        status="rendered",
+        children=rendered_children,
+    )
+
+
+def _draw_transparency_group(
+    page: pymupdf.Page,
+    element: TransparencyGroupSpec,
+    base_directory: Path,
+) -> RenderedElement:
+    source_document = pymupdf.open()
+    try:
+        source_page = source_document.new_page(
+            width=page.rect.width,
+            height=page.rect.height,
+        )
+        rendered_children = [
+            _draw_element(source_page, child, base_directory)
+            for child in element.children
+        ]
+        form_xref = page.show_pdf_page(
+            page.rect,
+            source_document,
+            0,
+            overlay=element.overlay,
+        )
+        isolated = "true" if element.isolated else "false"
+        knockout = "true" if element.knockout else "false"
+        page.parent.xref_set_key(
+            form_xref,
+            "Group",
+            f"<< /S /Transparency /CS /DeviceRGB /I {isolated} /K {knockout} >>",
+        )
+    finally:
+        source_document.close()
+    return RenderedElement(
+        element_id=element.element_id,
+        kind=element.kind,
+        status="rendered",
+        children=rendered_children,
+    )
+
+
 def _draw_element(
     page: pymupdf.Page,
     element: ElementSpec,
     base_directory: Path,
 ) -> RenderedElement:
+    if isinstance(element, ClipSpec):
+        return _draw_clip(page, element, base_directory)
+
+    if isinstance(element, TransparencyGroupSpec):
+        return _draw_transparency_group(page, element, base_directory)
+
     if isinstance(element, TextSpec):
         page.insert_text(
             (element.x, element.y), element.text,
@@ -519,10 +694,21 @@ def _draw_element(
     raise TypeError(f"unsupported element model: {type(element).__name__}")
 
 
+def _walk_elements(elements: list[ElementSpec]) -> list[ElementSpec]:
+    ordered: list[ElementSpec] = []
+    pending = list(reversed(elements))
+    while pending:
+        element = pending.pop()
+        ordered.append(element)
+        if isinstance(element, (ClipSpec, TransparencyGroupSpec)):
+            pending.extend(reversed(element.children))
+    return ordered
+
+
 def _font_names(case: CaseSpec) -> list[str]:
     names: set[str] = set()
     for page in case.pages:
-        for element in page.elements:
+        for element in _walk_elements(page.elements):
             if isinstance(element, InlineTextSpec):
                 names.add("helv")
             if isinstance(element, (TextSpec, TextBoxSpec, GlyphRunSpec)):
@@ -535,7 +721,7 @@ def _font_names(case: CaseSpec) -> list[str]:
 def _font_file_records(case: CaseSpec, base_directory: Path) -> list[dict[str, str]]:
     paths: set[str] = set()
     for page in case.pages:
-        for element in page.elements:
+        for element in _walk_elements(page.elements):
             if isinstance(element, (TextSpec, TextBoxSpec, GlyphRunSpec)) and element.fontfile:
                 paths.add(element.fontfile)
     return [
