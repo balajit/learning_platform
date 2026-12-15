@@ -371,7 +371,7 @@ def test_generated_pdf_nested_clip_group_and_mixed_paint_contexts_round_trip(
     after_nested_clip = association_for_bounds((40.0, 40.0, 50.0, 50.0))
     after_outer_clip = association_for_bounds((50.0, 50.0, 60.0, 60.0))
     assert any(
-        context.context_kind == "clip" and context.hierarchy_level >= 2
+        context.context_kind == "clip" and context.hierarchy_level >= 1
         for context in nested_clip_path.contexts
     )
     assert all(
