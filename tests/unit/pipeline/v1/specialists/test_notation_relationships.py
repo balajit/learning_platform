@@ -1822,6 +1822,31 @@ def test_sd06_nested_script_candidates_support_opposite_global_position(
     )
 
 
+def test_sd06_nested_script_hierarchy_does_not_cross_owner_boundaries(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map, _document, graph = _capture_m1b_generated_case(
+        tmp_path,
+        "nested_script_candidate",
+        one_owner=False,
+        separate_span_owners=True,
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    result = resolve_notation_candidates(spatial_map, graph, candidate_set)
+
+    assert result.script_attachment_candidates
+    assert all(
+        not candidate.base_candidates
+        for candidate in result.script_attachment_candidates
+    )
+    assert all(
+        not base.parent_attachment_candidate_ids
+        for candidate in result.script_attachment_candidates
+        for base in candidate.base_candidates
+    )
+    assert not result.structures
+
+
 def test_sd06_same_level_adjacent_scripts_remain_one_group_not_nested(
     tmp_path: Path,
 ) -> None:
