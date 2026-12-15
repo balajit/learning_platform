@@ -1,31 +1,30 @@
 from __future__ import annotations
 
-import pytest
-
 from pathlib import Path
 
 import pymupdf
+import pytest
 
+from learning_platform.models.v1.document import PageGeometry
 from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
 from learning_platform.pipeline.v1.capture.archive import load_capture_archive
 from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
-from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
+from learning_platform.pipeline.v1.capture.pymupdf.profile import (
+    create_pymupdf_capture_profile,
+)
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
+    EvidenceLocation,
     build_source_observation_index,
 )
-from learning_platform.pipeline.v1.specialists.notation_evidence import build_page_spatial_map
-
-from learning_platform.models.v1.document import PageGeometry
-from learning_platform.pipeline.v1.inventory.source_observation_index import EvidenceLocation
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
     NotationObservationLocator,
     PageSpatialMap,
     SpatialObservation,
+    build_page_spatial_map,
 )
 from learning_platform.pipeline.v1.specialists.page_paint_relationships import (
     build_page_paint_relationship_map,
 )
-
 
 def _page_map(
     events: list[dict[str, object]],
@@ -227,7 +226,6 @@ def test_paint_overlap_comparison_budget_fails_without_partial_map() -> None:
         build_page_paint_relationship_map(page, max_geometry_comparisons=1)
 
 
-
 def test_paint_overlap_candidates_use_captured_archive_and_exact_p2_event_locators(
     tmp_path: Path,
 ) -> None:
@@ -239,7 +237,9 @@ def test_paint_overlap_candidates_use_captured_archive_and_exact_p2_event_locato
         color=(0.0, 0.0, 0.0),
         fill=(0.8, 0.2, 0.2),
     )
-    page.insert_text((45, 65), "overlapping text", fontsize=14, color=(0.0, 0.0, 0.0))
+    page.insert_text(
+        (45, 65), "overlapping text", fontsize=14, color=(0.0, 0.0, 0.0)
+    )
     page.draw_rect(
         pymupdf.Rect(80, 60, 170, 125),
         color=None,
