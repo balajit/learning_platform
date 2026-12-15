@@ -236,6 +236,14 @@ class NotationRelationshipCandidate(BaseModel):
         return self
 
 
+def _relationship_graph_identity_digest(payload: Mapping[str, Any]) -> str:
+    """Hash the complete immutable graph payload, excluding its graph_id field."""
+    encoded = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
 class NotationRelationshipGraph(BaseModel):
     """Deterministic graph over existing observations and existing canonical owners."""
 
@@ -281,10 +289,7 @@ class NotationRelationshipGraph(BaseModel):
             "producer": self.producer,
             "rule_version": self.rule_version,
         }
-        encoded = json.dumps(
-            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-        ).encode("utf-8")
-        return hashlib.sha256(encoded).hexdigest() == self.graph_id
+        return _relationship_graph_identity_digest(payload) == self.graph_id
 
     @model_validator(mode="after")
     def validate_graph(self) -> NotationRelationshipGraph:
@@ -1147,9 +1152,7 @@ def build_notation_relationship_graph(
         "producer": RELATIONSHIP_PRODUCER,
         "rule_version": RELATIONSHIP_RULE_VERSION,
     }
-    graph_id = hashlib.sha256(json.dumps(
-        graph_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    ).encode("utf-8")).hexdigest()
+    graph_id = _relationship_graph_identity_digest(graph_payload)
     return NotationRelationshipGraph(
         graph_id=graph_id,
         archive_id=spatial_map.archive_id,
