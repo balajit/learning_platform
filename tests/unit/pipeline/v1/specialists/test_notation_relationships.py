@@ -2043,7 +2043,10 @@ def test_sd06_contradictory_origin_or_bbox_evidence_is_not_measured(
     changed_map = spatial_map.model_copy(
         update={"observations": tuple(observations)}
     )
-    layout_map = build_page_layout_map(changed_map)
+    # Page-layout construction validates component bounds as an upstream contract.
+    # Keep that map based on the original valid capture; this test injects malformed
+    # geometry specifically at the notation-relationship boundary.
+    layout_map = build_page_layout_map(spatial_map)
     graph = build_notation_relationship_graph(
         changed_map, document, layout_map=layout_map
     )
