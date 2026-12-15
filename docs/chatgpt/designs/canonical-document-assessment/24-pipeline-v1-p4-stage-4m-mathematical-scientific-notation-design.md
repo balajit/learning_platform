@@ -1678,3 +1678,278 @@ No mathematical parser is selected or expanded by M.1. No semantic notation-fami
 6. Run the focused tests, then the full branch CI; inspect the generated source/facet/geometry evidence artifacts before recording M.1 closure.
 
 See [Part 27 — M.1 source and neutral evidence qualification progress](27-pipeline-v1-p4-stage-4m-m1-source-neutral-evidence-qualification-progress.md) for the execution log and current exit status.
+
+
+---
+
+## 23. Appendix A — M.1 source and neutral evidence qualification playbook
+
+**Purpose.** This appendix turns the M.1 kickoff assessment into an executable qualification plan. It records what has been learned from the current V1 implementation, what must be proven, the order in which evidence should be gathered, the expected artifacts and tests for M1-A through M1-D, and the decisions that must remain open until the evidence exists.
+
+**Status at authoring:** planning and baseline assessment only. The kickoff inspection is not a qualification run. M.1-A through M.1-D must be updated with commit references, commands, test outcomes and artifact locations as work is executed. No item below should be read as passed merely because its test or deliverable is specified.
+
+### 23.1 Qualification question and boundary
+
+M.1 answers one bounded question:
+
+> Can Pipeline V1 reproduce source-backed position, geometry and neutral spatial relationships from the sealed P1 archive through P2, with exact provenance, explicit capture limitations and deterministic replay?
+
+M.1 does not answer whether an observation is an exponent, subscript, fraction bar, radical, vector accent, delimiter, equation, chemical symbol or other notation role. It does not select or qualify a parser, grammar, notation-family recognizer, display-equation classifier, renderer, owner-composition adapter or Stage 4_T table certification.
+
+The intended evidence chain is:
+
+1. Original fixture bytes and independently selected physical page/region.
+2. P1 capture profile, producer/runtime identity, page result and per-facet outcome.
+3. Sealed archive and its stable identity.
+4. P2 source-observation index/resolver identity and exact source observation.
+5. Nested member locator where the evidence is a character, path component or other member inside a captured observation.
+6. Neutral page-spatial evidence and its coordinate-frame declaration.
+7. SD-06 position measurements and/or SD-07 Phase 1 neutral relationships, each retaining the P2 provenance above.
+8. Deterministic replay and explicit accounting of observed, unavailable, unsupported, partial, failed, unresolved and excluded evidence.
+
+P4 must not reopen the original PDF or create a second extraction stream to fill a gap. If a required fact was not captured, M.1 records the gap and M1-D decides whether a narrowly scoped, versioned P1 profile change is justified.
+
+### 23.2 Initial assessment — what the current code gives us
+
+The current implementation is a useful foundation, but it is not yet a qualified neutral-evidence pipeline.
+
+| Area | Verified baseline | Consequence for M.1 |
+|---|---|---|
+| Capture profile | `pymupdf-native` profile v4 records profile/runtime information, declared API calls and required/optional/unsupported facets | The actual page-level outcomes and API behavior need a reproducible fixture ledger; profile declarations alone do not prove a facet was present on a page |
+| Page capture | P1 captures unsorted RAWDICT text, span/line metadata, page boxes and rotation, drawings, images, and optional texttrace/bboxlog | M1-A must establish what is preserved, with what cardinality, and under which exact capture options |
+| Coordinate frames | Page rectangle, MediaBox, CropBox, rotation and coordinate-space labels are present; the complete PDF/MuPDF/rotation/derotation transform chain is not | Cross-frame geometry must abstain until compatible-frame evidence or an explicitly captured transform is available |
+| Drawing evidence | Current drawing capture uses `Page.get_drawings()` without extended clip/group hierarchy | Do not infer complete clipping, grouping, paint order or visibility from the current drawing facet |
+| Optional paint evidence | Texttrace and bboxlog may be unavailable and can vary in cardinality by page | Absence, API unsupported, capture failure and not-requested/not-checked are different outcomes; preserve the distinction |
+| Source identity | P2 indexes archive-backed observations; RAWDICT characters and drawing path components are nested members of parent observations | Nested evidence retains the parent P2 identity plus a stable nested path; it must not be promoted to an invented independent P1 source address |
+| Texttrace relationship | Texttrace has its own grouping/cardinality and is not a positional mirror of RAWDICT | Array-index joins are invalid; any correspondence must be explicit, evidence-backed and independently tested |
+| Script evidence | TextPage superscript flags are span-level; texttrace flags are a different field set; there is no general native subscript flag | Native flags, measured position and candidate attachment remain separate observations |
+| Direction/baseline | Existing relationship code can use line direction and writing mode when available | Missing, contradictory or insufficient direction/baseline evidence must remain unresolved; horizontal defaults are not acceptable |
+| Page layout | SD-18 supplies an initial spatial map, region/column hypotheses, traversal, relationships and accounting | M.1 should integrate and qualify this view, not build a competing page map; broader region/table/figure and rotation/CropBox behavior remains open |
+| Relationship graph | Existing notation relationships provide owner/scope, direction projection, script-position measurements and geometric candidates | This is a foundation, not proof of the complete SD-07 Phase 1 neutral graph |
+
+The principal engineering judgment is to qualify the evidence authority and frame compatibility before tuning geometric heuristics. A sophisticated relationship algorithm cannot repair ambiguous source identity, an unrecorded transform or missing paint evidence.
+
+### 23.3 Execution order and dependency rationale
+
+The work is ordered to reduce rework and prevent downstream tests from asserting facts the capture layer cannot support.
+
+| Order | Work | Depends on | Exit artifact / decision |
+|---|---|---|---|
+| 0 | Freeze and record the branch baseline; verify the existing tests and current profile contracts used by the work | Current M.1 kickoff | Baseline commit, test inventory and known-warning record |
+| 1 | **M1-A:** build the fixture/page/facet/source-identity ledger | P1/P2 capture and archive contracts | Reproducible evidence inventory and named gaps |
+| 2 | **M1-B:** qualify SD-06 neutral script-position evidence | M1-A confirms source fields, direction/baseline availability and locator behavior | Independent expected observations and passing focused tests |
+| 3 | **M1-C:** qualify SD-07 Phase 1 neutral spatial inventory/relationships and SD-18 integration | M1-A source/frame facts; M1-B direction/projection behavior where shared | Neutral graph/map replay, accounting and adversarial evidence |
+| 4 | **M1-D:** decide on capture-profile changes, then run final archive/replay and CI qualification | Findings from M1-A/B/C | Explicit no-change/change decision, profile version if changed, final qualification record |
+
+M1-B and M1-C may have implementation work in parallel only after M1-A has established the source identity and frame contracts they rely on. Their acceptance must not be merged: a passing script-position suite does not establish neutral graph completeness, and a passing geometry graph does not establish correct local writing-direction measurements.
+
+M1-D is a decision gate, not a presumption that P1 must change. The preferred outcome is no profile change when the archived evidence is sufficient. A change is warranted only when a named M.1 requirement cannot be supported from the current sealed archive and the missing fact is appropriate for P1 to capture.
+
+### 23.4 M1-A — P1/P2 source-facet and provenance qualification
+
+**Objective.** Prove that every neutral-evidence input can be traced to the sealed archive and P2 index, and establish exactly which source facets are present, partial, unavailable, unsupported or failed for each selected page.
+
+**Scope.**
+- RAWDICT blocks, lines, spans and characters, including original text, source ordering, origin/bbox and available font/style/size/flags/direction/wmode fields.
+- Page frame facts: page rectangle, MediaBox, CropBox, rotation and declared coordinate spaces.
+- Drawing observations and nested path components, including only those paint/clip/group facts actually captured.
+- Image observations and available image metadata/payload references.
+- Optional texttrace and bboxlog observations, their independent identity/cardinality and per-page status.
+- Capture profile ID/version, declared API calls/options, Python/PyMuPDF/MuPDF versions, P1 page outcome, archive identity and P2 index identity/digest.
+- Exact P2 source identity, archive evidence location and nested path for every derived member.
+
+**Execution tasks.**
+1. Select physical pages and exact regions from the candidate fixture corpus in §9.2. Record why each page is included; do not choose pages solely from a filename or assumed subject.
+2. Compute SHA-256 from the actual fixture bytes and record the fixture path, byte length and physical page number. Do not substitute a Git blob/object ID for the file digest.
+3. Capture through the existing P1 pipeline and reload the sealed archive through the normal archive path. Do not add a direct-PDF shortcut to P4 tests.
+4. Build a per-page, per-facet ledger. Use explicit statuses that distinguish at least: observed, absent in source/page, partial, unavailable, unsupported, failed and not checked/not requested. Record counts and reason/evidence for non-observed outcomes.
+5. Resolve representative top-level and nested observations through P2. Prove that a nested RAWDICT character or drawing path component resolves through its parent observation and exact nested locator.
+6. Record source order and raw values before any derived normalization or geometric projection.
+7. Verify that texttrace and bboxlog retain their own identities and cardinalities. Add a negative assertion preventing undocumented index-based matching with RAWDICT.
+8. Verify archive reload produces the same P2 identity/evidence locations and facet dispositions for the same profile/runtime inputs.
+
+**Recommended fixture strategy.** Use `e_equations.pdf`, `chem_p12.pdf`, `t_quantities.pdf`, `bigler_p314.pdf`, `t_periodic.pdf`, `a2_p09.pdf` and `a2_p19.pdf` as discovery candidates. Add small controlled PDFs for capture conditions that cannot be isolated reliably in the real corpus. Visual adjudication must identify the exact page/region and expected source atoms before a real-PDF case becomes a strict geometry oracle.
+
+**Deliverables.**
+- A machine-readable or otherwise deterministic fixture/page/facet manifest.
+- A human-readable summary of per-facet status and capture-profile/runtime identity.
+- A list of source-identity and coordinate-frame gaps, each linked to an affected fixture/page and downstream requirement.
+- Focused archive/reload and P2 nested-locator tests.
+
+**Acceptance criteria.**
+- Every included page has a byte-level fixture identity and physical page number.
+- Every claimed observation is archive-backed and resolves through P2.
+- Nested members retain parent identity plus exact nested path.
+- Optional/unsupported/failed/absent states are not collapsed into a single null/empty interpretation.
+- Texttrace/bboxlog are not joined to RAWDICT by array position.
+- Repeated capture/reload under the same declared profile/runtime produces stable identity and facet accounting.
+- The ledger does not claim clip/group visibility, transforms or other details the current API call did not capture.
+
+**Non-goals and stop conditions.** M1-A does not classify notation, infer script roles, decide geometric relationships or change P1 capture. If a test needs a field not present in the archive, record the gap for M1-D instead of reopening the PDF or silently extending the capture path.
+
+### 23.5 M1-B — SD-06 neutral script-position qualification
+
+**Objective.** Prove that measured local position and candidate attachment facts are reproducible under the actual writing direction and coordinate frame, without asserting semantic superscript/subscript roles.
+
+**Evidence dimensions to keep separate.**
+1. Native TextPage superscript flag, when present, with its span-level scope.
+2. Captured character/span geometry and baseline/origin evidence.
+3. Derived projection onto a local writing-direction basis and its normal.
+4. Measured raised/lowered positional relation, including method/version and required inputs.
+5. Candidate attachment to a source-backed base or base group, including alternatives/abstention.
+6. Semantic interpretation (exponent, subscript, footnote, ordinal, unit power, charge, isotope, etc.), explicitly outside M.1.
+
+**Execution tasks.**
+1. Establish the source fields and frame preconditions from M1-A. No measurement should proceed as if coordinates were comparable when frame compatibility is unknown.
+2. For each line/span, derive the local writing-direction basis only from supported captured direction/wmode facts. Preserve raw coordinates and record derived projections separately.
+3. Validate the baseline/reference construction used by the current implementation. If a baseline cannot be established from source evidence, return an explicit unresolved outcome.
+4. Test horizontal writing, non-horizontal/rotated text, vertical writing and mixed-font/size lines. Include bidirectional ordering and multi-character base groups.
+5. Include negative controls where raised text is a footnote, ordinal, annotation or superscripted unit and where visual proximity does not establish attachment.
+6. Include ambiguous/multiple possible bases and missing/contradictory direction or baseline. Confirm that the system preserves geometry and abstains rather than falling back to horizontal assumptions.
+7. Compare native span flags and measured position without treating one as a substitute for the other. Do not reinterpret texttrace flags as TextPage superscript flags.
+8. Keep expected observations independent of the implementation under test. For controlled PDFs, author the expected line direction, baseline and positions from the generator specification; for real PDFs, visually adjudicate exact source spans first.
+
+**Required test matrix.**
+
+| Case family | Positive/negative evidence to assert | Required failure behavior |
+|---|---|---|
+| Horizontal baseline | Correct local basis and measured relative position | No semantic role emitted |
+| Rotated text | Basis follows captured line direction, not page-horizontal assumption | Abstain if frame/direction cannot be reconciled |
+| Vertical writing | Vertical writing mode/direction is respected | Do not force horizontal projection |
+| Mixed font/size | Geometry and style remain separate inputs | Do not let font size alone prove attachment |
+| Bidirectional text | Source order and local directional progression remain explicit | Do not equate reading order with x-coordinate order |
+| Multi-character base | Candidate base group retains all source locators | Do not attach to a single nearest character by default |
+| Footnote/ordinal/unit negative | Position/native flag may be present without semantic exponent claim | Do not classify role in M.1 |
+| Ambiguous/missing evidence | Alternatives or unresolved state retained | No guessed baseline, direction or attachment |
+
+**Deliverables.**
+- Focused SD-06 tests with independent expected observations.
+- A compact per-case evidence record showing raw geometry, local basis, baseline/reference, derived measurement, native flag (if any), candidate attachment and abstention reason.
+- Deterministic replay assertions tied to the M1-A archive/P2 identities.
+
+**Acceptance criteria.**
+- Raw source geometry is preserved; derived values are separately identified and reproducible.
+- Local direction/wmode is used where available; unsupported or contradictory evidence leads to unresolved status.
+- Native span flags, geometric measurements and attachment candidates are distinct.
+- Candidate attachment resolves to exact P2 identities, including every member of a multi-character base.
+- Negative controls demonstrate that footnotes, ordinals and raised units are not semantically promoted.
+- No semantic script-role labels are emitted by the M.1 output.
+
+### 23.6 M1-C — SD-07 Phase 1 neutral geometry qualification
+
+**Objective.** Prove that the page-wide neutral spatial inventory and relationship candidates are complete within declared capture/work limits, frame-safe, provenance-preserving and compatible with SD-18 layout context.
+
+**Neutral inventory requirements.**
+- Include every in-scope P1/P2 text, drawing and image observation available in the selected page archive, with explicit treatment of unavailable/unsupported facets.
+- Retain modality, raw content or payload reference, source order/grouping, exact P2 identity, nested path, geometry, coordinate frame, direction/wmode, style and paint facts where actually captured.
+- Preserve original source observations. A spatial map is a derived view, not a replacement source of truth.
+- Retain page identity and established canonical owner context. Region/column membership is contextual evidence, not a new owner boundary.
+
+**Relationship families to qualify where source inputs support them.**
+- Source/provider sequence.
+- Adjacency along the local writing direction.
+- Above/below and relative position.
+- Alignment and shared-edge/edge-proximity candidates.
+- Overlap/intersection and enclosure/containment.
+- Candidate line-of-sight and non-line-of-sight.
+- Intervening observations and occlusion/blocking evidence.
+- Cross-region/column spatial relations where page and owner scope permit them.
+
+These are neutral geometric descriptions. They must not encode “fraction bar”, “radical”, “vector”, “superscript”, “matrix”, “equation”, “chemical bond” or another notation interpretation.
+
+**Execution tasks.**
+1. Define the inventory completeness boundary from the M1-A facet ledger. “Complete” means complete relative to the archived, declared in-scope facets—not complete relative to everything visually present in the PDF.
+2. Verify frame compatibility before every geometric comparison. Preserve original coordinates and frame labels; no implicit transform or guessed normalization.
+3. Integrate the existing SD-18 page-layout map and its exact observation accounting. Do not independently rediscover a second region/column/page traversal.
+4. Qualify relation generation with controlled arrangements that isolate adjacency, alignment, overlap, containment, occlusion, LOS and non-LOS. Keep the expected geometry independent from the algorithm.
+5. Test cases where an intervening observation blocks a candidate LOS and cases where absence of LOS does not eliminate a plausible geometric relation. Record the intervening/occluding evidence.
+6. Test across columns/regions while preserving page identity and established owner scope. A region crossing is not automatically an owner crossing or a semantic relationship.
+7. Verify every relation endpoint and nested component resolves to P2; no synthesized source identity.
+8. Verify deterministic relation identity/order/measurements for the same archive, profile and producer/rule versions.
+9. Exercise explicit work/relationship limits. If limits prevent complete enumeration, emit a bounded/partial result with accounting; never present silent truncation as a complete graph.
+10. Verify no semantic notation vocabulary leaks into neutral relation types, labels or result claims.
+
+**Deliverables.**
+- A neutral inventory/map report with per-facet accounting and source locators.
+- A relationship report with relation type, endpoints, frame, raw/derived measurements, method/version, intervening observations and any unresolved/limit status.
+- SD-18 integration tests proving reuse of the same page-layout evidence and accounting.
+- Adversarial fixtures for LOS/non-LOS, occlusion, cross-column geometry, mixed modalities and missing facets.
+
+**Acceptance criteria.**
+- Inventory completeness is stated relative to captured/in-scope facets and all exclusions/limitations are visible.
+- Every derived item and relation endpoint is P2-resolvable; nested members retain parent locator plus nested path.
+- All geometric comparisons are within compatible declared frames.
+- LOS is one candidate signal only; non-LOS and occlusion evidence are retained where applicable.
+- Page identity and established owner boundaries are enforced; region/column hypotheses remain contextual.
+- SD-18 is consumed rather than duplicated, and accounting reconciles to its declared scope.
+- Repeated runs are deterministic; resource limits and incomplete evidence are explicit.
+- No notation-family or mathematical-role assertion is present.
+
+### 23.7 M1-D — P1 capture-profile gap decision and final replay
+
+**Objective.** Close the loop between downstream evidence requirements and upstream capture. Decide, using M1-A/B/C results, whether profile v4 is sufficient or whether a narrowly scoped, versioned P1 extension is required; then prove archive compatibility and final reproducibility.
+
+**Decision procedure.**
+1. Collect each unresolved M1-A/B/C requirement as a concrete evidence-gap record: affected fixture/page, missing fact, current facet/status, downstream consumer, why the fact is required, and why existing archived evidence cannot support it.
+2. Classify the gap:
+   - already available but not indexed/resolved correctly (fix P2 or consumer, not P1);
+   - available but not preserved in the archive (investigate P1 serialization/profile);
+   - not captured by the current API/options (candidate P1 extension);
+   - inherently unavailable/unsupported for the source/runtime (retain explicit limitation; do not promise a fix);
+   - not actually required for M.1 exit (defer without expanding scope).
+3. Prefer no profile change when evidence suffices. Do not add extended drawing capture or transform data merely because it may be useful later; tie every proposed addition to a named M.1 acceptance requirement and a demonstrated failing case.
+4. If a P1 change is justified, specify the exact new API call/option/facet, expected payload, cost/limits, failure semantics, compatibility behavior and why the information belongs in the sealed capture archive.
+5. Version the capture profile when its declared behavior or archived evidence contract changes. Preserve the ability to identify and read prior profile-v4 archives; do not silently reinterpret old archives as if the new facet had been captured.
+6. Add capture-level tests, archive serialization/reload tests, P2 indexing/resolution tests and downstream replay tests for both old and new profile behavior.
+7. Re-run M1-A/B/C against the final profile decision and record exact producer/runtime versions, commit SHA, commands, test counts, artifacts and known limitations.
+8. Run focused suites first, then the required full CI workflow. Inspect artifacts and warnings; a green workflow does not replace visual/source evidence review.
+
+**Potential gaps to adjudicate, not pre-approved changes.**
+- Complete page coordinate transform chain, including rotation/derotation and CropBox/MediaBox relationships.
+- Extended drawing clip/group hierarchy and any paint/visibility facts required by a named neutral relation.
+- Missing or inconsistently available texttrace/bboxlog evidence.
+- Any source field needed for local direction/baseline or SD-18 integration that is genuinely absent from the sealed archive.
+
+**Acceptance criteria.**
+- Every proposed capture change is justified by a specific failing M.1 requirement and a source-backed gap record.
+- The decision explicitly states “no P1 change” or identifies the exact profile version/change; silence is not a decision.
+- Old archives remain identifiable and readable under their original profile contract.
+- New archive evidence survives serialization/reload and is indexed/resolvable through P2.
+- M1-A/B/C pass against the final profile decision, or remaining unsupported cases are explicitly excluded from the M.1 capability claim with rationale.
+- Final replay is deterministic for fixed archive/profile/runtime/producer versions.
+- Focused tests and full CI results are recorded against the exact final commit.
+
+### 23.8 Cross-cutting test and evidence discipline
+
+All M.1 workstreams follow these rules:
+
+- **Independent expected observations:** do not derive golden values from the output being tested. Controlled-fixture generator specifications and independent visual adjudication are acceptable sources of expected evidence.
+- **Source identity before geometry:** every test should establish P1 archive/P2 identity and locator correctness before asserting a derived measurement or relation.
+- **Raw versus derived:** preserve original values; derived projections, normalized measurements and candidate relations carry method/version and never overwrite source facts.
+- **Frame compatibility:** no comparison across frames without a captured, declared transform. An unresolved comparison is a valid outcome.
+- **Status precision:** distinguish absent, partial, failed, unavailable, unsupported, not requested, unresolved and excluded. Do not encode these as interchangeable empty lists or nulls.
+- **No semantic leakage:** neutral evidence contracts and relation names must not encode notation roles.
+- **No silent truncation:** every configured limit is visible in output/accounting and tests.
+- **Deterministic replay:** compare stable identities, ordering and measurements under fixed input/profile/runtime/producer versions; do not compare only aggregate counts.
+- **Backward compatibility:** any P1 profile change is versioned and tested against previously sealed archives.
+- **Reviewable artifacts:** retain fixture manifest, per-page facet ledger, expected-observation source, test command/result, commit SHA and artifact location in the progress record.
+
+### 23.9 M.1 closure checklist
+
+M.1 is ready for closure review only when all boxes below have evidence attached in Part 27 or linked qualification artifacts:
+
+- [ ] M1-A fixture/page/facet manifest is reproducible and includes byte SHA-256, physical page, profile/runtime and archive/P2 identities.
+- [ ] M1-A top-level and nested source locators resolve exactly after archive reload.
+- [ ] M1-A optional/unsupported/failed/absent facet states are distinct and accurately reported.
+- [ ] M1-B horizontal, rotated, vertical, mixed-font, bidirectional and multi-character-base cases pass with independent expected observations.
+- [ ] M1-B footnote/ordinal/unit negative controls and missing/contradictory direction/baseline cases abstain correctly.
+- [ ] M1-B raw geometry, native flags, derived position and candidate attachment remain distinct.
+- [ ] M1-C neutral inventory and source accounting reconcile to the declared P1/P2/SD-18 scope.
+- [ ] M1-C same-frame relation families, LOS/non-LOS, intervening observations and occlusion cases pass.
+- [ ] M1-C page/owner scope and deterministic replay pass; no semantic notation labels are emitted.
+- [ ] M1-D records an explicit P1 profile decision and backward-compatibility outcome.
+- [ ] Any profile extension passes capture, archive reload, P2 resolution and downstream replay tests; prior archives remain supported.
+- [ ] Focused tests and full CI pass on the exact final commit; artifacts and non-blocking warnings are reviewed.
+- [ ] Part 27 records the final evidence, limitations, unresolved items and closure decision.
+
+Until these criteria are evidenced, M.1 remains open. Passing M.1 qualifies only source and neutral evidence; all later Stage 4_M recognition, reconstruction, owner composition, rendering and Stage 4_T certification gates remain independent.
