@@ -2260,6 +2260,7 @@ def test_sd06_semantic_negative_controls_do_not_resolve_geometry_alone(
         ("origin", "missing_origin"),
         ("bounds", "missing_bounds"),
         ("direction", "missing_or_conflicting_line_basis"),
+        ("writing_mode", "missing_or_conflicting_line_basis"),
     ],
 )
 def test_sd06_measurement_abstentions_have_reason_specific_identity_bound_dispositions(
@@ -2282,13 +2283,13 @@ def test_sd06_measurement_abstentions_have_reason_specific_identity_bound_dispos
                 item = item.model_copy(update={"origin": None})
             elif missing_evidence == "bounds":
                 item = item.model_copy(update={"bounds": None})
-        if missing_evidence == "direction" and item.kind == "text_block":
+        if missing_evidence in {"direction", "writing_mode"} and item.kind == "text_block":
             attributes = dict(item.attributes)
             line_geometry = [
                 dict(line) for line in attributes.get("line_geometry", [])
             ]
             for line in line_geometry:
-                line.pop("direction", None)
+                line.pop(missing_evidence, None)
             attributes["line_geometry"] = line_geometry
             item = item.model_copy(update={"attributes": attributes})
         observations.append(item)
