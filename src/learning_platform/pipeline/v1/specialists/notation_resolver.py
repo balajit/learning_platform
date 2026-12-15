@@ -27,7 +27,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
 
 
 RESOLVER_PRODUCER = "notation_resolver"
-RESOLVER_RULE_VERSION = "1.3"
+RESOLVER_RULE_VERSION = "1.4"
 
 StructureKind = Literal["fraction", "script_attachment"]
 DecisionKind = Literal["fraction", "script_attachment", "unsupported_pattern"]
@@ -175,6 +175,7 @@ class NeutralScriptAttachmentCandidate(BaseModel):
     writing_direction: tuple[float, float] | None = None
     writing_mode: int | None = None
     disposition: Literal["candidate", "ambiguous", "unresolved"]
+    measurement_status: Literal["unqualified"] = "unqualified"
     base_candidates: tuple[NeutralScriptBaseCandidate, ...] = ()
     rule_id: str = Field(min_length=1)
     reason: str = Field(min_length=1)
@@ -632,6 +633,7 @@ def _neutral_script_attachment_candidates(
                 ],
                 "rule_id": "source-neutral-same-owner-provider-sequence-base-group-candidate",
                 "reason": reason,
+                "measurement_status": "unqualified",
                 "rule_version": RESOLVER_RULE_VERSION,
             }
             output.append(NeutralScriptAttachmentCandidate(
@@ -644,6 +646,7 @@ def _neutral_script_attachment_candidates(
                 writing_direction=writing_direction,
                 writing_mode=writing_mode,
                 disposition=disposition,
+                measurement_status="unqualified",
                 base_candidates=tuple(base_candidates),
                 rule_id="source-neutral-same-owner-provider-sequence-base-group-candidate",
                 reason=reason,
@@ -1053,8 +1056,34 @@ def _script_decisions(
                     item.observation_id for item in script_members
                 ),
                 evidence_token_ids=(script_token.token_id,),
-                rule_id="same-owner-provider-sequence-predecessor-with-nonbaseline-position",
+                rule_id="source-supported-script-position-measurement-contract",
                 reason="script token has incomplete geometric position evidence",
+            ))
+            continue
+
+        if any(
+            item is None
+            or item.position_classification_status != "qualified"
+            or item.measurement_uncertainty_status != "bounded"
+            for item in script_positions
+        ):
+            decisions.append(_decision(
+                kind="script_attachment",
+                disposition="unresolved",
+                owner_path=script_token.owner_path,
+                source_observation_ids=tuple(
+                    item.observation_id for item in script_members
+                ),
+                source_token_ids=(script_token.token_id,),
+                evidence_observation_ids=tuple(
+                    item.observation_id for item in script_members
+                ),
+                evidence_token_ids=(script_token.token_id,),
+                rule_id="source-supported-script-position-measurement-contract",
+                reason=(
+                    "raw displacement is retained, but no source-supported baseline "
+                    "reference and measurement-uncertainty bound qualify a raised/lowered decision"
+                ),
             ))
             continue
 
