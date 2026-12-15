@@ -148,7 +148,7 @@ def test_layout_list_metadata_is_sealed_and_reverse_resolvable(monkeypatch, tmp_
     monkeypatch.setattr(
         pymupdf.Document,
         "to_chunks",
-        lambda _document: _FakeChunkedDocument(),
+        _fake_to_chunks,
         raising=False,
     )
 
