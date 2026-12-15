@@ -1195,7 +1195,7 @@ New specialist module: `src/learning_platform/pipeline/v1/specialists/page_paint
 - Considers bbox-log events with a non-empty event type, exact non-negative `paint_sequence`, and finite positive-area bounds. Events without those facts remain listed by observation ID in `unresolved_event_ids`.
 - Emits a candidate only when two eligible event rectangles have strictly positive-area intersection. Exact edge contact alone is not a candidate.
 - Candidate direction follows the exact bbox-log event sequence: earlier paint event to later paint event. It is not reading order, semantic order, or proof that the later event hides the earlier event.
-- Preserves event types, original bounds, intersection bounds/area, sequence positions/delta, available layer values, and exact P2 `("facet", "bboxlog")` locators whose nested indexes must match the paint sequence.
+- Preserves event types, original bounds, intersection bounds/area, sequence positions/delta, available layer values, and exact page-scoped P2 `("facet", "page", str(page_number), "bboxlog")` locators whose nested indexes must match the paint sequence.
 - Layer relation is descriptive only (`same`, `different`, or `unavailable`). It does not infer optional-content visibility or layer compositing.
 - Uses an x-interval sweep to avoid unconditional all-pairs work. `max_geometry_comparisons` is enforced fail-closed; exceeding it raises without returning a partial map.
 - Candidate identity is deterministic from archive identity, P2 index digest, page, rule version, and the two source observation IDs.
@@ -1258,8 +1258,17 @@ nested-path checks remain exact and sequence-indexed.
 - Synthetic locator fixtures: `d53f3fbdb66fe9863dd6b18d44ff43275a00b9e1`
 
 This was a producer/test contract mismatch; the P2 index contract was not changed or
-weakened. The focused C4 suite has **not yet been rerun** after this correction.
-C4 qualification therefore remains pending.
+weakened. The next focused owner run reported **7 passed and 1 failed** in
+`test_paint_overlap_candidates_preserve_sequence_layers_and_p2_locators`. The
+remaining failure was a stale assertion in the synthetic test that still expected
+`("facet", "bboxlog")`, even though its fixture locator and the production validator
+now use the canonical page-scoped identity. The assertion was corrected to expect
+`("facet", "page", "1", "bboxlog")`; no production behavior or P2 contract was changed.
+
+**Follow-up test correction commit:** pending commit creation.
+
+The focused C4 suite must be rerun after this assertion correction. C4 qualification
+therefore remains pending.
 
 
 C3's owner-run capture/archive and downstream specialist regression commands in §31 have passed. Do not interpret a passing C4 unit suite as visual-occlusion qualification. M1-C remains open pending C4 owner-run validation, independently adjudicated visual controls, and corpus review.
