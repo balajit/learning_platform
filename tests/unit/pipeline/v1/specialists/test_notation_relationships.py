@@ -1707,24 +1707,28 @@ def test_sd06_neutral_base_group_candidates_do_not_require_sd05_grammar(
     )
 
     assert result.script_attachment_candidates
-    assert any(
-        item.position == "raised"
+    raised_group = next(
+        item for item in result.script_attachment_candidates
+        if item.position == "raised"
         and item.disposition == "candidate"
-        and any(
-            tuple(
-                token.text
-                for token in candidate_set.tokens
-                if token.token_id in base.token_ids
-            ) == ("abcdef",)
-            for base in item.base_candidates
-        )
         and tuple(
             token.text
             for token in candidate_set.tokens
             if token.token_id in item.script_token_ids
         ) == ("123",)
-        for item in result.script_attachment_candidates
     )
+    base_group = raised_group.base_candidates[0]
+    assert tuple(
+        token.text
+        for token in candidate_set.tokens
+        if token.token_id in base_group.token_ids
+    ) == ("abcdef",)
+    assert len(base_group.source_observation_ids) == 6
+    assert raised_group.coordinate_space is not None
+    assert raised_group.writing_direction == pytest.approx((1.0, 0.0))
+    assert resolve_notation_candidates(
+        spatial_map, graph, grammar_free_candidate_set
+    ).script_attachment_candidates == result.script_attachment_candidates
     # Neutral candidates are not promoted into accepted structures or SD-05
     # decisions merely because their geometric position is measurable.
     assert not result.structures
