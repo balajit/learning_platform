@@ -419,6 +419,16 @@ def _mixed_size_row_bridge_pdf(path: Path) -> None:
     document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
 
 
+
+def _cross_owner_row_pdf(path: Path) -> None:
+    document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = document.new_page(width=360, height=120)
+    page.insert_text((30, 50), "LEFT", fontname="cour", fontsize=12)
+    page.insert_text((220, 50), "RIGHT", fontname="cour", fontsize=12)
+    document.save(path)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+
 def _assert_candidate_p2_locators(
     candidate: NotationRelationshipCandidate, spatial_map: PageSpatialMap
 ) -> None:
@@ -3042,11 +3052,11 @@ def test_c1_emits_page_relative_and_continuous_alignment_candidates_with_p2_prov
     )
 
     above_below = [
-        item for item in graph.candidates
+        item for item in graph.page_geometry_candidates
         if item.relationship_kind == "page_above_below"
     ]
     alignment = [
-        item for item in graph.candidates
+        item for item in graph.page_geometry_candidates
         if item.relationship_kind == "alignment_edge_proximity"
     ]
     assert above_below
@@ -3069,8 +3079,13 @@ def test_c1_emits_page_relative_and_continuous_alignment_candidates_with_p2_prov
         and "nearest_edge_pair" in item.measurement_labels
         for item in alignment
     )
+    observations_by_id = {item.observation_id: item for item in spatial_map.observations}
     for candidate in (*above_below, *alignment):
-        _assert_candidate_p2_locators(candidate, spatial_map)
+        for observation_id in (candidate.source_observation_id, candidate.target_observation_id):
+            observation = observations_by_id[observation_id]
+            assert observation.locator.p2_identity_key
+            assert observation.locator.evidence_location is not None
+            assert observation.locator.nested_path
 
 
 def test_c1_abstains_page_relative_relations_when_page_frame_is_incompatible(
@@ -3092,11 +3107,11 @@ def test_c1_abstains_page_relative_relations_when_page_frame_is_incompatible(
     )
     assert not any(
         item.relationship_kind == "page_above_below"
-        for item in graph.candidates
+        for item in graph.page_geometry_candidates
     )
     assert any(
         item.relationship_kind == "alignment_edge_proximity"
-        for item in graph.candidates
+        for item in graph.page_geometry_candidates
     )
 
 
@@ -3137,6 +3152,7 @@ def test_c2_row_hypotheses_preserve_mixed_size_bridge_membership_and_pairwise_ge
         item.ambiguity_status == "competing_memberships"
         for item in bridge_memberships
     )
+    assert all(item.owner_scope == "single_owner" for item in bridge_memberships)
     span_sizes = {
         item.attributes.get("style", {}).get("size")
         for item in spatial_map.observations
@@ -3184,3 +3200,38 @@ def test_c1_c2_geometry_comparison_budget_fails_without_partial_graph(
             layout_map=layout_map,
             max_geometry_comparisons=1,
         )
+
+
+
+def test_page_geometry_and_row_hypotheses_preserve_page_context_across_owners(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "cross-owner-row.pdf"
+    _cross_owner_row_pdf(source)
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=False)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+
+    cross_owner_geometry = [
+        item for item in graph.page_geometry_candidates
+        if item.source_owner_path != item.target_owner_path
+    ]
+    assert cross_owner_geometry
+    assert any(
+        item.relationship_kind == "alignment_edge_proximity"
+        for item in cross_owner_geometry
+    )
+    assert any(item.owner_scope == "cross_owner" for item in graph.row_hypotheses)
+
+    # Page geometry may cross owners; equation-candidate edges remain bounded.
+    attribution_by_id = {
+        item.observation_id: item for item in graph.owner_attributions
+    }
+    assert all(
+        attribution_by_id[item.source_observation_id].owner_path
+        == attribution_by_id[item.target_observation_id].owner_path
+        for item in graph.candidates
+    )
