@@ -4,7 +4,7 @@
 **Kickoff date:** 2026-12-15  
 **Baseline commit before kickoff:** `2e669a4812d472eb3e610e1544f988142615cf22`  
 **Kickoff documentation commit:** `72a0edc8daaee391054337a734de6e7848bf0440`  
-**Status:** M.1 started; the seven-fixture M1-A capture/archive-reload/P2-ledger milestone passed in CI on 2026-12-15 using `pymupdf-native` profile v5. M1-A remains partially complete because exact visual-region adjudication and the remaining provenance/negative-control checks are still open. M1-B has partial implementation for nested neutral script hierarchy and the bounded SD-05 unit false-positive guard; the post-change validation is pending. M1-C remains baseline-inspected; M1-D is not started. No M.1 closure is claimed.
+**Status:** M.1 started; the seven-fixture M1-A capture/archive-reload/P2-ledger milestone passed in CI on 2026-12-15 using `pymupdf-native` profile v5. M1-A remains partially complete because exact visual-region adjudication and the remaining provenance/negative-control checks are still open. M1-B has partial implementation for nested neutral script hierarchy and the bounded SD-05 unit false-positive guard; the post-change validation is pending. M1-C source audit and targeted implementation/test increment are authored; owner-run validation is pending. M1-D is not started. No M.1 closure is claimed.
 
 ## 1. Executive disposition
 
@@ -49,7 +49,7 @@ This work must reuse the sealed P1 archive, P2 source index/resolver, existing n
 |---|---|---|---|
 | M1-A | P1/P2 source-facet qualification | **Capture/archive-reload/P2 ledger and positional-join negative control passed; visual adjudication remains open** | Exact visual-region/source-atom adjudication and final M1-A review |
 | M1-B | SD-06 neutral script-position qualification | **Partial implementation; full notation-relationships module passed at commit `0aa808c`, then nested-script hierarchy and bounded SD-05 unit false-positive changes were committed; those follow-up changes await validation** | Source-supported baseline/uncertainty contract, native vertical and bidi support-scope disposition, nested-script positive/negative/ambiguous cases, unit grammar regression, full evidence matrix and owner-run validation on the latest commit |
-| M1-C | SD-07 Phase 1 neutral geometry qualification | **Baseline inspected; qualification scope gaps identified** | Relation-family coverage matrix and controlled tests for alignment, above/below, enclosure/containment, overlap, LOS/obstruction, owner/page scope, SD-18 integration and deterministic replay |
+| M1-C | SD-07 Phase 1 neutral geometry qualification | **Source audit and targeted implementation/test increment authored; owner validation pending** | Relation-family matrix; source-order independence; LOS clear/blocked and non-LOS controls; drawing-primitive geometry without an unqualified tolerance; overlap/containment/contact controls; multi-column/spanning SD-18 graph integration; focused owner-run validation; remaining unsupported above/below/generic alignment/row relations explicitly dispositioned |
 | M1-D | P1 profile gap decision and final replay | **Not started** | Evidence-backed decision on whether any narrowly scoped P1 extension is necessary; archive/replay and full CI |
 
 “Baseline inspected” is not a passing qualification status.
@@ -134,12 +134,12 @@ Neutral phase output must not label fraction bars, radicals, vector accents, del
 4. Fix the stale layout-list test double to accept and assert `use_ocr=False`; rerun the focused P1 worker/layout-list/specialist suite.
 5. Rerun the slow real-PDF smoke and full CI after the focused failures are resolved.
 6. Extend SD-06 tests for rotated/vertical/bidirectional/mixed-font and missing-evidence behavior, keeping all outputs neutral.
-7. Qualify SD-07 Phase 1 map/relationship completeness and exact SD-18 integration, including LOS/non-LOS and occlusion controls.
+7. Run the authored M1-C focused specialist tests on the selected branch head; inspect failures/warnings and retain the explicit open disposition for page-relative above/below, generic alignment/edge-proximity and row hypotheses until source/frame evidence and independent controls justify them.
 8. Decide on further P1 capture changes only from measured evidence gaps.
 
 ## 8. Exit status
 
-**M.1 remains open.** The seven-fixture M1-A capture/archive-reload/P2-ledger milestone has passed (see §11), including deterministic double captures, complete P2 entry resolution and nested locator replay. M1-A is not fully closed: exact visual-region/source-atom adjudication and a dedicated negative positional-join control remain outstanding. M1-B now has partial neutral nested-script and SD-05 unit-grammar implementation (see §§23–25), but its follow-up tests and the broader measurement/writing-mode evidence gates remain open. M1-C remains baseline-inspected; M1-D remains not started. No parser, notation-family recognition, display-layout inference, renderer parity, owner composition, or Stage 4_T certification is qualified here.
+**M.1 remains open.** The seven-fixture M1-A capture/archive-reload/P2-ledger milestone has passed (see §11), including deterministic double captures, complete P2 entry resolution and nested locator replay. M1-A is not fully closed: exact visual-region/source-atom adjudication and a dedicated negative positional-join control remain outstanding. M1-B now has partial neutral nested-script and SD-05 unit-grammar implementation (see §§23–25), but its follow-up tests and the broader measurement/writing-mode evidence gates remain open. M1-C now has a source-backed relation-family audit and a targeted code/test increment (see §§15.3 and 28); owner-run validation and the explicitly unsupported relation families remain open. M1-D remains not started. No parser, notation-family recognition, display-layout inference, renderer parity, owner composition, or Stage 4_T certification is qualified here.
 
 
 ## 9. Appendix update — detailed M.1 execution playbook
@@ -501,20 +501,65 @@ The M0 generator now has a constrained `inline_text` element for controlled same
 
 #### 15.3 M1-C / SD-07 Phase 1 neutral-geometry qualification
 
-The current PageSpatialMap and PageLayoutMap are useful foundations: they retain source-backed observations and P2 locators, validate page/archive/index identity, derive owner attribution from canonical source addresses, and preserve page and canonical-owner boundaries. SD-18 traversal and region/column hypotheses are contextual layout evidence, not semantic ownership gates. Unresolved traversal must remain a valid explicit outcome where the evidence does not establish a reliable order.
+**Audit disposition — 2026-12-15.** The source-level audit is complete for the four M1-C kickoff items: relation-family coverage, LOS/obstruction behavior, the drawing-component tolerance, and SD-18 integration. The implementation/test increment below is authored, but has not been run by the assistant. M1-C is not qualified until the owner runs the focused tests and reviews the resulting evidence. This section records current capabilities and deliberate non-claims rather than treating every design family as implemented.
 
-The current layout region candidates are primarily provider-hierarchy groupings (text under provider text-block hierarchy, drawing components under provider drawing hierarchy, and image occurrences individually). This is not yet equivalent to the broader set of alternative spatial region hypotheses described by the design. Keep source-hierarchy regions distinct from geometry-derived spatial hypotheses; do not treat provider grouping as proof of a semantic region.
+**Verified source boundary.**
 
-The current notation relationship graph emits provider_sequence, writing_direction_adjacency, cross_line_projection_overlap and bounds_overlap_candidate. The SD-18 layout map separately records region-level bounds_intersection, bounds_contains and bounds_touch. This is a useful initial vocabulary, but completeness against the design's above/below, alignment, overlap/intersection, enclosure/containment, shared-edge and candidate LOS/non-LOS relations has not been demonstrated.
+- specialists/notation_evidence.py builds a page-scoped view from the sealed P1 archive and P2 index. Every SpatialObservation retains a P2 identity key, exact evidence location and nested path. RAWDICT characters and drawing components are nested members of their parent source observations, not new P1 SourceAddresses.
+- specialists/page_layout.py (PAGE_LAYOUT_RULE_VERSION = 3.2) builds source-hierarchy region candidates, exact-edge column hypotheses, traversal entries/unresolved region IDs, observation accounting and region-component bounds relations. Its region groupings are not independent geometry-derived region hypotheses.
+- specialists/notation_relationships.py now uses RELATIONSHIP_RULE_VERSION = 2.5. Its graph candidates carry observation IDs; the corresponding exact P2 locators are resolved through the same input PageSpatialMap. The graph does not create a second source identity or replace the source map.
+- The graph builder verifies archive/index/page identity, exact equality of the layout-map and spatial-map observation inventories, and page-frame equality. Candidate endpoints must have the same established canonical owner path. Region/column membership remains context, not ownership.
+- Geometric comparisons are partitioned by declared coordinate-space labels. No implicit transform is applied. PageFrameEvidence.transform_chain_status remains not_captured, so comparisons across different coordinate spaces or unproven transforms abstain.
 
-Before adding relation implementations, create a relation-family coverage matrix. For each family, record: source evidence required; coordinate-frame compatibility preconditions; the neutral measurement; whether the result is a source observation, relation or candidate hypothesis; positive, negative and ambiguous controlled cases; and required abstention behavior. Ensure each graph endpoint and each intervening observation can be cross-walked to its exact P2 locator.
+**Relation-family coverage matrix.**
 
-The current line-of-sight check tests whether a segment between character centers intersects bounds of intervening observations. Treat this only as a geometric obstruction candidate, not proof of visual occlusion or attachment: the current evidence does not establish complete clipping/group visibility or complete paint order. Add controlled clear-path, one-intervening-observation, multiple-intervening-observation, cross-owner and plausible-non-LOS cases. A candidate's lack of direct LOS must not by itself prove or disprove attachment.
+| Relation family | Required source evidence and frame | Neutral measurement / output kind | Current implementation and qualification disposition |
+|---|---|---|---|
+| Provider/source sequence | RAWDICT character observations, exact P2 locators and complete (block, line, span, character) source order; same page and canonical owner. Geometry/frame are not prerequisites. | Directed provider_sequence candidate; no geometric measurement. | Implemented in rule v2.5 independently of glyph geometry. A character with missing geometry remains in the source sequence. A line with incomplete source order is withheld rather than bridging across the unorderable character; if the line itself cannot be identified, sequence candidates are withheld for that owner. Positive, missing-geometry and incomplete-order controls are authored. |
+| Writing-direction adjacency / LOS | Valid character origin/bounds; one unambiguous captured line direction/wmode; same provider line, owner and coordinate space. | along_origin_delta plus a center-to-center segment test; visibility = clear/blocked; exact IDs of intervening observations. This is a candidate relation, not an attachment. | Implemented for adjacent measured characters. The blocker inventory is page-wide within the same declared coordinate space and can include an observation owned by another paragraph; candidate endpoints still cannot cross canonical owners. Clear-path, one-blocker, multiple-blocker and cross-owner blocker controls are authored. |
+| Cross-line projection overlap / non-LOS | Valid character geometry, same canonical owner, same coordinate space and same captured local writing-direction basis. | Projected along-axis interval overlap and signed local-normal origin delta; non_line_of_sight_geometry candidate with visibility not_evaluated. | Implemented as a plausible geometric candidate. It is not a page-above/below label, not a direct-visibility claim and not proof of attachment. A control places a separate glyph between the endpoint centers while retaining the projection candidate. |
+| General bounds-overlap candidate | Bounded non-aggregate observations with the same owner and coordinate space. | Page-x/page-y overlap values; non_line_of_sight_geometry candidate. | Implemented at observation level. The current sweep retains zero-overlap contact candidates as well as positive overlap; it is not a semantic relationship. |
+| Bounds intersection | Component bounds in different source-hierarchy region candidates and the same coordinate space. | Positive overlap on both page axes; region-component relation. | Implemented by SD-18 PageLayoutMap. Positive intersection is asserted in the controlled layout fixture. It does not imply semantic grouping. |
+| Enclosure / containment | Component bounds in different source-hierarchy region candidates and the same coordinate space. | Directional rectangle containment; region-component relation. | Implemented as bounds_contains. The direction is validated against the original component bounds. Containment is not canonical ownership or semantic enclosure. |
+| Shared-edge / contact | Same-frame component bounds with exactly zero overlap on at least one axis. | bounds_touch with raw overlap_x and overlap_y. | Implemented for exact contact. New controls distinguish a shared-edge contact (one overlap axis positive) from a corner contact (both zero). The type name still groups both; no proximity epsilon is introduced. |
+| Column alignment | Text-region bounds and exact repeated shared-left/shared-right edge in one coordinate space, with captured horizontal page direction. | SD-18 column hypothesis; exact alignment coordinate and member region IDs. | Implemented as contextual column hypotheses, not a generic notation-graph alignment edge. It uses exact equality, not fuzzy alignment. Two-column and spanning-band controls are authored. |
+| Page-relative above/below | Same-frame bounds plus a proven page-axis orientation/transform contract. | A directed page-y separation relation with explicit gap. | Not emitted as a distinct relation. cross_line_projection_overlap.normal_origin_delta is local-axis evidence; SD-18 vertical traversal is ordering context. Neither is promoted to a general above/below relation, especially for rotated English text. |
+| Generic alignment / edge proximity | Same-frame edges/centers and independently justified precision/uncertainty bounds. | Candidate alignment axes and signed edge/center deltas. | Not emitted as a generic graph relation. Exact repeated text edges are available only through column hypotheses. Near-alignment thresholds are intentionally not guessed. |
+| Row hypotheses | Same-frame component/region evidence and independent row controls. | Candidate row membership/order. | Not implemented. Current SD-18 support is column hypotheses and page traversal; no row relation is claimed. |
 
-The horizontal drawing-component classification currently uses a fixed 0.25 page-unit tolerance. Qualify that tolerance against captured coordinate precision and generated controls before treating it as a structural precondition; otherwise preserve the raw geometry without the classification. Do not introduce arbitrary geometric tolerances as semantic boundaries.
+**P2 locator and source-accounting rule.** Every candidate endpoint and every LOS intervening ID must resolve by observation ID through the exact PageSpatialMap supplied to the graph builder. The resolved observation must retain its P2 identity_key, evidence_location and nested path (for example, a RAWDICT character's ("chars", index) path or a drawing component's ("payload", "items", index) path). The graph's IDs are not independent source addresses. The new controls assert this crosswalk for endpoints and intervening observations. Page-layout accounting continues to account for the full spatial-map observation inventory, including unassigned observations.
 
-SD-18 integration should include multi-column pages, regions spanning columns, mixed horizontal directions, rotated content, incompatible coordinate frames and pages where traversal must remain unresolved. Geometry comparisons must be restricted to declared compatible frames. The current absence of a complete transform chain and extended drawing clip/group hierarchy limits claims across incompatible transforms and about full visual occlusion; it does not automatically require a P1 extension if the M.1 contract can safely abstain in those cases.
+**LOS and obstruction qualification.**
 
+- The current LOS predicate is a segment-versus-axis-aligned-bounds slab test between the centers of adjacent measured characters in the local writing direction. It has no distance tolerance.
+- Intervening observations are selected from the same declared coordinate space, excluding the two endpoints and aggregate text block/span observations. Texttrace and bboxlog records are not treated as RAWDICT blockers.
+- A blocked result means only that one or more captured observation bounds intersect the tested segment. It is not proof of visible occlusion: current capture does not establish the complete clipping/group hierarchy or complete paint/visibility order.
+- A clear result is also not proof of attachment. A visible segment can connect unrelated content.
+- Cross-owner observations may be retained as blockers, but graph endpoints remain within one canonical owner. A non-LOS projection candidate is not deleted because a different segment is obstructed; its visibility remains not_evaluated. The system does not infer a path or attachment from that obstruction.
+- The authored controls cover a clear path, one and multiple intervening observations, an intervening observation owned by a different paragraph, and a plausible cross-line projection candidate whose direct center segment intersects another captured glyph.
+
+**Drawing-component tolerance disposition.**
+
+The former abs(bounds.y1 - bounds.y0) <= 0.25 condition was not a captured coordinate-precision or stroke-width uncertainty bound. notation_evidence._drawing_component_bounds() derives a line component's bounds from its captured endpoints; the parent drawing record separately retains style fields such as stroke width. The old condition also required positive page-x extent, so it acted as a page-axis orientation filter and excluded vertical/rotated line primitives. There is no evidence supporting 0.25 as a universal structural boundary.
+
+The condition and positive-x-extent gate have therefore been removed. Rule version advanced to 2.5. Provider line components with valid bounds and a declared coordinate space remain raw geometry and may contribute neutral projected-overlap candidates regardless of page-axis orientation. The candidate records both projected along-axis and normal-axis extents; no primitive orientation or mathematical role is inferred. A generated vertical-line control has zero page-x extent and a 30-page-unit normal extent. This is a deliberate removal of an unqualified threshold, not a claim that a new tolerance has been calibrated.
+
+**SD-18 integration disposition.**
+
+- The graph consumes the exact PageLayoutMap supplied by the caller; it does not rediscover columns or traversal.
+- Existing validation checks the exact page/archive/index identity, observation inventory and page frame. Candidate page-region references carry the same region IDs, traversal indices and column IDs from that map.
+- The new two-column/spanning-band control verifies two column hypotheses, an ordered spanning-band traversal, graph reuse of the exact map ID, accounting parity, and region references for both column members and the spanning region.
+- Existing tests cover unresolved traversal as context rather than a graph gate, incompatible coordinate spaces, exact layout inventory/frame mismatch, cross-region candidates within one owner, and column/spanning-region traversal. The rotated-Latin tests now also assert that the graph retains the exact layout-map ID and traversal disposition.
+- The negative-x column test has been renamed to describe its actual scope: a captured negative-x line-direction vector and shared-right-edge column ordering. It is not a bidirectional-language or multilingual test. M1-C remains English-only; no general bidi or non-English support is added.
+
+**Four M1-C kickoff items — completion status.**
+
+1. Relation-family coverage matrix: authored above, including evidence, frame preconditions, measurements, candidate/relation distinction, existing coverage and explicit unsupported families.
+2. LOS/non-LOS and obstruction controls: authored for clear, single/multiple blocker, cross-owner blocker and plausible non-LOS projection; exact P2 locator crosswalk is asserted.
+3. Drawing-component tolerance: the unqualified 0.25 page-unit filter is removed and the rule version is advanced; vertical primitive geometry is covered by a generated control. No replacement threshold is introduced.
+4. SD-18 integration: multi-column/spanning-band graph integration is covered, with existing unresolved-traversal, incompatible-frame and rotated-English tests retained.
+
+**Remaining M1-C qualification gates.** The above/below, generic alignment/edge-proximity and row families are not silently treated as complete. They require a defensible frame/measurement contract and independent controlled cases before implementation or acceptance. Full visual occlusion is also not claimed without captured clipping/group/paint evidence. The owner must run the focused specialist suites, inspect warnings and failures, and confirm the generated controls against the actual PyMuPDF runtime before M1-C can advance from “authored, validation pending.” No M1-C closure or full SD-07 Phase 1 completeness is claimed here.
 
 
 ### 16. M1-B implementation increment 1 — local baseline and evidence abstention
@@ -867,3 +912,46 @@ Two further failures reported from the full notation-relationships module at `6e
 No resolver implementation, candidate semantics, qualification contract, or production rule versions changed. The changes align the controlled fixture and assertions with the existing provider-span ownership and tokenizer contracts.
 
 **Validation:** the fixture JSON and committed source content were statically checked after the updates. No pytest command or CI workflow was run. The owner should run these two tests first, then the full notation-relationships module, against the final commit. M1-B remains open.
+
+### 28. M1-C implementation and controlled qualification increment — 2026-12-15
+
+**Status:** implementation and test authoring committed; owner-run validation pending. No pytest command was run by the assistant.
+
+**Production changes.**
+
+- src/learning_platform/pipeline/v1/specialists/notation_relationships.py
+  - Advanced RELATIONSHIP_RULE_VERSION from 2.4 to 2.5.
+  - Decoupled provider_sequence from glyph geometry and coordinate-space qualification. Source-order adjacency now retains a character whose bounds/origin are unavailable. If source order is incomplete for a known provider line, sequence candidates for that line are withheld; if the line cannot be identified, sequence candidates for that owner are withheld rather than bridging an unknown position.
+  - Removed the fixed 0.25 page-y-extent and positive-page-x-extent gate for provider line drawing components. All valid, frame-addressed provider line primitives can contribute neutral projection candidates. Added drawing_along_extent beside drawing_normal_extent; no primitive orientation or mathematical role is inferred.
+- No P1 capture profile, P2 source-index/resolver, canonical owner, or SD-18 production contract was changed.
+
+**Controlled tests authored.**
+
+- tests/unit/pipeline/v1/specialists/test_notation_relationships.py
+  - Clear LOS and one-/multiple-intervening-observation cases.
+  - Cross-owner obstruction while keeping candidate endpoints within one canonical owner.
+  - Exact P2 locator crosswalk for candidate endpoints and intervening observations.
+  - Non-LOS cross-line projection candidate retained when a captured glyph lies between endpoint centers; visibility remains not_evaluated.
+  - Provider sequence retained with missing glyph geometry and withheld when source order for the line is incomplete.
+  - Vertical drawing primitive with zero page-x extent and a 30-page-unit normal extent remains available as neutral projection evidence.
+  - Two-column/spanning-band SD-18 map reuse, traversal/column references and accounting parity.
+  - Rotated-English graph test asserts exact layout-map identity and traversal disposition.
+- tests/unit/pipeline/v1/specialists/test_page_layout.py
+  - Positive bounds intersection and containment assertions.
+  - Exact edge-contact versus corner-contact measurement controls.
+  - Renamed the negative-x line-direction column test so it cannot be mistaken for bidirectional-language coverage.
+
+**Validation boundary.** These are authored acceptance controls, not passing test results. The owner must run at least:
+
+    uv run pytest -q tests/unit/pipeline/v1/specialists/test_page_layout.py tests/unit/pipeline/v1/specialists/test_notation_relationships.py
+
+Then inspect all warnings and failures, especially the generated LOS blocker geometry, the expected two-column spanning traversal, and the vertical drawing-component projection. If a generated control does not capture the expected provider blocks/lines or exact geometry, correct the fixture/test oracle before changing production behavior. Do not mark M1-C qualified solely because tests pass: the unsupported above/below, generic alignment/edge-proximity and row relation families remain explicit scope gaps pending a separate evidence-backed decision.
+
+**Changed-file identities at authoring time.**
+
+| File | Blob SHA |
+|---|---|
+| src/learning_platform/pipeline/v1/specialists/notation_relationships.py | 53718df816451372b941d56f58638bbf2b005e38 |
+| tests/unit/pipeline/v1/specialists/test_notation_relationships.py | 432842ff50da6272596b281ea8604fbb1591b59e |
+| tests/unit/pipeline/v1/specialists/test_page_layout.py | c685cadfa93c2913eb25c2628538690d0f278dab |
+
