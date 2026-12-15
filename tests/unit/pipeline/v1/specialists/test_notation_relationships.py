@@ -3132,20 +3132,15 @@ def test_c1_abstains_page_relative_relations_when_page_frame_is_incompatible(
     archive, spatial_map = _captured_map(tmp_path)
     assert spatial_map.page_frame is not None
     assert spatial_map.page_geometry is not None
-    incompatible_coordinate_space = "deliberately-incompatible-page-frame"
-    # Keep the PageSpatialMap/PageLayoutMap frame invariant intact: the frame
-    # and page geometry agree, but this valid coordinate-space label is not
-    # eligible for the C1 page-relative relation rule.
-    incompatible_frame = spatial_map.page_frame.model_copy(update={
-        "text_coordinate_space": incompatible_coordinate_space,
-    })
-    incompatible_geometry = spatial_map.page_geometry.model_copy(update={
-        "coordinate_space": incompatible_coordinate_space,
+    # Preserve the geometry captured in the archive and the canonical document.
+    # An absent text-frame label is valid metadata, but cannot qualify page-y
+    # relations because the builder requires the exact captured y-down frame.
+    unavailable_text_frame = spatial_map.page_frame.model_copy(update={
+        "text_coordinate_space": None,
     })
     incompatible_map = type(spatial_map).model_validate({
         **spatial_map.model_dump(mode="python"),
-        "page_frame": incompatible_frame,
-        "page_geometry": incompatible_geometry,
+        "page_frame": unavailable_text_frame,
     })
     document = _document_with_owners(archive, one_owner=True)
     layout_map = build_page_layout_map(incompatible_map)
