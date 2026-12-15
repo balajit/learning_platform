@@ -522,7 +522,7 @@ SD-18 integration should include multi-column pages, regions spanning columns, m
 **Branch:** `feat/dev_canonical_model_impl_p4`  
 **Production implementation commits:** `2c73d0e368d49b82d8d1775d099f60905796f26a`, `67b97e56d8c87c5f07a02dde0d983de58d568e01`, `0cde4857ea2563f5d16974375377f79fc8b57bab`  
 **Acceptance-test commit:** `3b48f22206163cc51f2964c4c0a82442b7cfa220`  
-**Status:** implemented; awaiting owner-run test validation.
+**Status:** implemented; focused SD-06 owner-run validation passed on commit `8dd725e0df7840d3a7e7d596758a732e26004ccb` (see §17).
 
 This increment makes three narrowly scoped production changes in `specialists/notation_relationships.py`:
 
@@ -546,4 +546,19 @@ Owner validation command:
 pytest -q tests/unit/pipeline/v1/specialists/test_notation_relationships.py -k sd06
 ```
 
-No local test execution is claimed. The two previously failing test nodes passed in the owner's run on commit `5c0d44a59146b347e90237b546ebd2fbb7a1a0f7`; that result predates this production increment and does not validate the changes above.
+No local test execution is claimed. The earlier two-node result on commit `5c0d44a59146b347e90237b546ebd2fbb7a1a0f7` predates this production increment and is not used as its validation. See §17 for the owner's subsequent focused SD-06 run.
+
+
+### 17. M1-B implementation increment 1 — owner validation result
+
+The owner reran the focused SD-06 suite after commit `8dd725e0df7840d3a7e7d596758a732e26004ccb` (which corrected the malformed-bounds fixture boundary described below):
+
+```text
+18 passed, 26 deselected, 1 xfailed, 6 warnings in 143.86s (0:02:23)
+```
+
+The run validates the selected SD-06 tests for this increment, including the malformed/reversed-bounds case. The fixture now builds its `PageLayoutMap` from the original valid spatial map, then passes the deliberately malformed changed map to `build_notation_relationship_graph`. This keeps the test at the notation-relationship boundary: the page-layout schema's separate invariant that component bounds must be finite and ordered is not weakened.
+
+The single expected failure remains the known unit-style negative control: SD-05's current juxtaposition grammar can still admit a raised unit numeral without unit semantics. It is not counted as a pass and remains open. The 26 deselected tests were not exercised by this command. Six warnings were reported; their contents were not included in the supplied result.
+
+**Disposition:** implementation increment 1 is validated against the selected SD-06 suite. This does not qualify all M1-B cases, native vertical writing, bidi behavior, or independent candidate-agnostic base/group attachment. The next implementation increment must address neutral base/group candidate generation without making it depend on SD-05 grammar candidates, while preserving ambiguity and canonical-owner boundaries.
