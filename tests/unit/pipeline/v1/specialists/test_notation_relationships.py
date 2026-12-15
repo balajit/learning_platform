@@ -319,6 +319,81 @@ def _captured_map(tmp_path: Path) -> tuple[CaptureArchive, PageSpatialMap]:
     return archive, spatial_map
 
 
+def test_texttrace_and_rawdict_character_locators_are_not_positionally_joined(
+    tmp_path: Path,
+) -> None:
+    """Negative control: the two character streams have separate P2 identities."""
+    archive, spatial_map = _captured_map(tmp_path)
+    rawdict_characters = [
+        item for item in spatial_map.observations
+        if item.kind == "text_character"
+    ]
+    texttrace_characters = [
+        item for item in spatial_map.observations
+        if item.kind == "text_trace_character"
+    ]
+    assert rawdict_characters
+    assert texttrace_characters
+
+    rawdict_locators = {
+        (item.locator.p2_identity_key, item.locator.evidence_location.model_dump_json(),
+         item.locator.nested_path)
+        for item in rawdict_characters
+    }
+    texttrace_locators = {
+        (item.locator.p2_identity_key, item.locator.evidence_location.model_dump_json(),
+         item.locator.nested_path)
+        for item in texttrace_characters
+    }
+    assert rawdict_locators.isdisjoint(texttrace_locators)
+
+    rawdict_parent_keys = {item.locator.p2_identity_key for item in rawdict_characters}
+    trace_parent_keys = {item.locator.p2_identity_key for item in texttrace_characters}
+    assert rawdict_parent_keys
+    assert trace_parent_keys
+    assert rawdict_parent_keys.isdisjoint(trace_parent_keys)
+    assert all(key[0] == "source" for key in rawdict_parent_keys)
+    assert all(
+        key[0] == "facet" and key[-1] == "texttrace"
+        for key in trace_parent_keys
+    )
+    assert all(
+        len(item.locator.nested_path) == 2
+        and item.locator.nested_path[0] == "chars"
+        for item in rawdict_characters
+    )
+    assert all(
+        len(item.locator.nested_path) == 3
+        and item.locator.nested_path[1] == "chars"
+        for item in texttrace_characters
+    )
+
+    # Deliberately construct the tempting but invalid positional pairing. Even
+    # where zip() yields pairs, the paired observations resolve through distinct
+    # P2 identities and archive locations; the pair index is not provenance.
+    positional_pairs = tuple(zip(rawdict_characters, texttrace_characters))
+    assert positional_pairs
+    assert all(
+        left.locator.p2_identity_key != right.locator.p2_identity_key
+        and left.locator.evidence_location != right.locator.evidence_location
+        for left, right in positional_pairs
+    )
+
+    # Reordering one stream cannot alter the other's locator identity set.
+    reordered_rawdict = tuple(reversed(rawdict_characters))
+    assert {
+        (item.locator.p2_identity_key, item.locator.evidence_location.model_dump_json(),
+         item.locator.nested_path)
+        for item in reordered_rawdict
+    } == rawdict_locators
+    assert {
+        (item.locator.p2_identity_key, item.locator.evidence_location.model_dump_json(),
+         item.locator.nested_path)
+        for item in texttrace_characters
+    } == texttrace_locators
+    assert spatial_map.archive_id == archive.archive_id
+
+
 def test_non_text_observations_require_explicit_canonical_source_ownership(
     tmp_path: Path,
 ) -> None:
