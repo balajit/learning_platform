@@ -1519,3 +1519,496 @@ def test_fraction_resolver_preserves_competing_bar_geometry_without_sd05_candida
         )
         for bar_id in bar_ids
     )
+
+
+def _capture_m1b_generated_case(
+    tmp_path: Path,
+    case_id: str,
+    *,
+    one_owner: bool = True,
+) -> tuple[CaptureArchive, PageSpatialMap, CanonicalDocument, object]:
+    repository_root = Path(__file__).resolve().parents[5]
+    suite = (
+        repository_root
+        / "tests"
+        / "fixtures"
+        / "notation_pdf_generator"
+        / "m1b_sd06_controlled_suite.json"
+    )
+    generated = tmp_path / "generated"
+    subprocess.run(
+        [
+            sys.executable,
+            str(repository_root / "scripts" / "generate_notation_test_pdfs.py"),
+            "--input", str(suite),
+            "--output-dir", str(generated),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    limits = _limits()
+    admitted = admit_source(
+        generated / f"{case_id}.pdf",
+        staging_directory=tmp_path / "admitted",
+        limits=limits,
+    )
+    capture_run = capture_pdf_to_archive(
+        admitted,
+        profile=create_pymupdf_capture_profile(limits),
+        archive_directory=tmp_path / "archive",
+    )
+    archive = load_capture_archive(capture_run.archive_path)
+    source_index = build_source_observation_index(archive)
+    spatial_map = build_page_spatial_map(archive, source_index, 1)
+    document = _document_with_owners(
+        archive, one_owner=one_owner
+    )
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    return archive, spatial_map, document, graph
+
+
+def _characters_by_text(spatial_map: PageSpatialMap) -> dict[str, object]:
+    return {
+        item.text: item
+        for item in spatial_map.observations
+        if item.kind == "text_character" and item.text is not None
+    }
+
+
+def _normal_origin(
+    origin: tuple[float, float],
+    direction: tuple[float, float],
+) -> float:
+    return origin[0] * -direction[1] + origin[1] * direction[0]
+
+
+def test_sd06_mixed_font_sizes_preserve_one_horizontal_baseline(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map, _document, graph = _capture_m1b_generated_case(
+        tmp_path, "mixed_font_sizes_same_baseline"
+    )
+    selected = _characters_by_text(spatial_map)
+    assert set("abcd") <= selected.keys()
+    observations = {char: selected[char] for char in "abcd"}
+    assert len({item.source_order[:2] for item in observations.values()}) == 1
+    assert len({item.coordinate_space for item in observations.values()}) == 1
+    assert all(item.origin is not None and item.bounds is not None for item in observations.values())
+
+    positions = {
+        item.observation_id: item for item in graph.script_positions
+    }
+    measured = {
+        char: positions[item.observation_id]
+        for char, item in observations.items()
+    }
+    assert len({item.owner_path for item in measured.values()}) == 1
+    assert len({item.coordinate_space for item in measured.values()}) == 1
+    direction = next(iter(measured.values())).writing_direction
+    assert direction == pytest.approx((1.0, 0.0), abs=1e-6)
+
+    expected_baseline = median(
+        _normal_origin(item.origin, direction)
+        for item in observations.values()
+        if item.origin is not None
+    )
+    for char, observation in observations.items():
+        position = measured[char]
+        assert position.line_origin_reference_normal == pytest.approx(expected_baseline)
+        assert position.normal_offset_from_line_reference == pytest.approx(
+            _normal_origin(observation.origin, direction) - expected_baseline
+        )
+        assert abs(position.normal_offset_from_line_reference) <= 0.5
+
+
+def test_sd06_multi_character_raised_and_lowered_groups_keep_signed_offsets(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map, _document, graph = _capture_m1b_generated_case(
+        tmp_path, "multi_character_raised_lowered_groups"
+    )
+    selected = _characters_by_text(spatial_map)
+    required = set("abcdef123ijk")
+    assert required <= selected.keys()
+    observations = {char: selected[char] for char in required}
+    assert len({item.source_order[:2] for item in observations.values()}) == 1
+    assert len({item.coordinate_space for item in observations.values()}) == 1
+    assert all(item.origin is not None and item.bounds is not None for item in observations.values())
+
+    positions = {
+        item.observation_id: item for item in graph.script_positions
+    }
+    measured = {
+        char: positions[item.observation_id]
+        for char, item in observations.items()
+    }
+    assert len({item.owner_path for item in measured.values()}) == 1
+    direction = next(iter(measured.values())).writing_direction
+    ordinary_reference = median(
+        _normal_origin(observations[char].origin, direction)
+        for char in "abcdef"
+        if observations[char].origin is not None
+    )
+    assert all(
+        measured[char].line_origin_reference_normal == pytest.approx(ordinary_reference)
+        for char in required
+    )
+    assert all(
+        measured[char].normal_offset_from_line_reference < 0
+        for char in "123"
+    )
+    assert all(
+        measured[char].normal_offset_from_line_reference > 0
+        for char in "ijk"
+    )
+    assert all(
+        abs(measured[char].normal_offset_from_line_reference) <= 0.5
+        for char in "abcdef"
+    )
+
+
+def test_sd06_skewed_script_population_exposes_median_reference_bias(
+    tmp_path: Path,
+) -> None:
+    """Keep a regression oracle for the current all-character median failure mode."""
+    _archive, spatial_map, _document, graph = _capture_m1b_generated_case(
+        tmp_path, "median_reference_skew_challenge"
+    )
+    selected = _characters_by_text(spatial_map)
+    required = set("abc12345678i")
+    assert required <= selected.keys()
+    observations = {char: selected[char] for char in required}
+    assert len({item.source_order[:2] for item in observations.values()}) == 1
+
+    positions = {
+        item.observation_id: item for item in graph.script_positions
+    }
+    measured = {
+        char: positions[item.observation_id]
+        for char, item in observations.items()
+    }
+    direction = next(iter(measured.values())).writing_direction
+    ordinary_reference = median(
+        _normal_origin(observations[char].origin, direction)
+        for char in "abc"
+        if observations[char].origin is not None
+    )
+    all_character_reference = median(
+        _normal_origin(item.origin, direction)
+        for item in observations.values()
+        if item.origin is not None
+    )
+    graph_reference = next(iter(measured.values())).line_origin_reference_normal
+
+    # This is intentionally a passing characterization test: it proves that
+    # the current median includes script-group members and can move away from
+    # the ordinary baseline when one displaced population dominates.
+    assert graph_reference == pytest.approx(all_character_reference)
+    assert abs(graph_reference - ordinary_reference) > 1.0
+
+
+@pytest.mark.parametrize("missing_evidence", ["origin", "bounds", "direction", "zero_direction"])
+def test_sd06_missing_or_invalid_geometry_is_left_unmeasured(
+    tmp_path: Path,
+    missing_evidence: str,
+) -> None:
+    _archive, spatial_map, document, _graph = _capture_m1b_generated_case(
+        tmp_path, "horizontal_baseline_raised_lowered"
+    )
+    selected = _characters_by_text(spatial_map)
+    target = selected["2"]
+    observations = list(spatial_map.observations)
+    if missing_evidence in {"origin", "bounds"}:
+        observations = [
+            item.model_copy(update={missing_evidence: None})
+            if item.observation_id == target.observation_id else item
+            for item in observations
+        ]
+    else:
+        changed = []
+        for item in observations:
+            if item.kind != "text_block" or not item.source_order:
+                changed.append(item)
+                continue
+            attributes = dict(item.attributes)
+            line_geometry = [
+                dict(line) for line in attributes.get("line_geometry", [])
+            ]
+            for line in line_geometry:
+                if missing_evidence == "direction":
+                    line.pop("direction", None)
+                else:
+                    line["direction"] = [0.0, 0.0]
+            attributes["line_geometry"] = line_geometry
+            changed.append(item.model_copy(update={"attributes": attributes}))
+        observations = changed
+
+    changed_map = spatial_map.model_copy(
+        update={"observations": tuple(observations)}
+    )
+    layout_map = build_page_layout_map(changed_map)
+    graph = build_notation_relationship_graph(
+        changed_map, document, layout_map=layout_map
+    )
+    measured_ids = {item.observation_id for item in graph.script_positions}
+    unmeasured_ids = set(graph.unmeasured_character_ids)
+
+    if missing_evidence in {"origin", "bounds"}:
+        assert target.observation_id in unmeasured_ids
+        assert target.observation_id not in measured_ids
+    else:
+        character_ids = {
+            item.observation_id for item in changed_map.observations
+            if item.kind == "text_character"
+        }
+        assert character_ids <= unmeasured_ids
+        assert not (character_ids & measured_ids)
+
+
+def test_sd06_conflicting_direction_records_are_not_silently_selected(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map, document, _graph = _capture_m1b_generated_case(
+        tmp_path, "horizontal_baseline_raised_lowered"
+    )
+    observations = []
+    for item in spatial_map.observations:
+        if item.kind != "text_block" or not item.source_order:
+            observations.append(item)
+            continue
+        attributes = dict(item.attributes)
+        line_geometry = [
+            dict(line) for line in attributes.get("line_geometry", [])
+        ]
+        if line_geometry:
+            contradictory = dict(line_geometry[0])
+            direction = contradictory.get("direction", [1.0, 0.0])
+            contradictory["direction"] = [-direction[0], -direction[1]]
+            line_geometry.append(contradictory)
+        attributes["line_geometry"] = line_geometry
+        observations.append(item.model_copy(update={"attributes": attributes}))
+    changed_map = spatial_map.model_copy(
+        update={"observations": tuple(observations)}
+    )
+    layout_map = build_page_layout_map(changed_map)
+    graph = build_notation_relationship_graph(
+        changed_map, document, layout_map=layout_map
+    )
+    character_ids = {
+        item.observation_id for item in changed_map.observations
+        if item.kind == "text_character"
+    }
+    assert character_ids <= set(graph.unmeasured_character_ids)
+    assert not character_ids.intersection(
+        item.observation_id for item in graph.script_positions
+    )
+
+
+def test_sd06_negative_controls_keep_geometry_separate_from_semantic_roles(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map, _document, graph = _capture_m1b_generated_case(
+        tmp_path, "semantic_negative_controls"
+    )
+    selected = [
+        item for item in spatial_map.observations
+        if item.kind == "text_character" and item.text in {"1", "s", "t", "2"}
+    ]
+    assert selected
+    assert len({item.source_order[:2] for item in selected}) == 1
+    positions = {
+        item.observation_id: item for item in graph.script_positions
+    }
+    raised = [
+        positions[item.observation_id]
+        for item in selected
+        if item.observation_id in positions
+        and positions[item.observation_id].normal_offset_from_line_reference < -0.5
+    ]
+    assert raised
+    assert all(
+        not hasattr(position, "semantic_role")
+        and not hasattr(position, "exponent_role")
+        and not hasattr(position, "subscript_role")
+        for position in graph.script_positions
+    )
+    serialized = graph.model_dump(mode="json")
+    assert "semantic_role" not in serialized
+    assert "exponent_role" not in serialized
+    assert "subscript_role" not in serialized
+
+
+def test_sd06_ambiguous_base_predecessors_abstain_instead_of_selecting_one(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map, document, graph = _capture_m1b_generated_case(
+        tmp_path, "ambiguous_base_candidate"
+    )
+    characters = _characters_by_text(spatial_map)
+    script_observation = characters["2"]
+    alternative_base = characters["x"]
+    predecessor_edges = [
+        edge for edge in graph.candidates
+        if edge.relationship_kind == "provider_sequence"
+        and edge.target_observation_id == script_observation.observation_id
+    ]
+    assert len(predecessor_edges) == 1
+    duplicate = predecessor_edges[0].model_copy(update={
+        "candidate_id": "a" * 64,
+        "source_observation_id": alternative_base.observation_id,
+    })
+    payload = graph.model_dump(mode="json")
+    payload.pop("graph_id")
+    payload["candidates"] = [
+        *payload["candidates"],
+        duplicate.model_dump(mode="json"),
+    ]
+    ambiguous_graph = NotationRelationshipGraph.model_validate({
+        **payload,
+        "graph_id": _relationship_graph_identity_digest(payload),
+    })
+    candidate_set = build_notation_candidate_set(spatial_map, ambiguous_graph)
+    result = resolve_notation_candidates(
+        spatial_map, ambiguous_graph, candidate_set
+    )
+    decisions = [
+        item for item in result.decisions
+        if item.structure_kind == "script_attachment"
+    ]
+    assert decisions
+    assert any(
+        item.disposition == "ambiguous"
+        and "multiple immediately preceding source characters" in item.reason
+        for item in decisions
+    )
+    assert not result.structures
+
+
+def test_sd06_owner_boundary_prevents_cross_owner_script_attachment(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map, _document, graph = _capture_m1b_generated_case(
+        tmp_path, "ambiguous_base_candidate", one_owner=False
+    )
+    characters = _characters_by_text(spatial_map)
+    characters_of_interest = (characters["y"], characters["2"])
+    attributions = {
+        item.observation_id: item for item in graph.owner_attributions
+    }
+    owner_paths = {
+        attributions[item.observation_id].owner_path
+        for item in characters_of_interest
+    }
+    assert len(owner_paths) == 2
+    assert not any(
+        edge.relationship_kind == "provider_sequence"
+        and edge.source_observation_id == characters["y"].observation_id
+        and edge.target_observation_id == characters["2"].observation_id
+        for edge in graph.candidates
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    result = resolve_notation_candidates(spatial_map, graph, candidate_set)
+    assert not result.structures
+    assert not any(
+        item.disposition == "accepted"
+        and item.structure_kind == "script_attachment"
+        for item in result.decisions
+    )
+
+
+def test_sd06_rotated_text_projects_origins_and_bounds_in_both_directions(
+    tmp_path: Path,
+) -> None:
+    repository_root = Path(__file__).resolve().parents[5]
+    suite = (
+        repository_root
+        / "tests"
+        / "fixtures"
+        / "notation_pdf_generator"
+        / "m1b_sd06_controlled_suite.json"
+    )
+    generated = tmp_path / "generated"
+    subprocess.run(
+        [
+            sys.executable,
+            str(repository_root / "scripts" / "generate_notation_test_pdfs.py"),
+            "--input", str(suite),
+            "--output-dir", str(generated),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    for case_id in ("rotated_latin_90", "rotated_latin_270"):
+        limits = _limits()
+        admitted = admit_source(
+            generated / f"{case_id}.pdf",
+            staging_directory=tmp_path / f"{case_id}-admitted",
+            limits=limits,
+        )
+        capture_run = capture_pdf_to_archive(
+            admitted,
+            profile=create_pymupdf_capture_profile(limits),
+            archive_directory=tmp_path / f"{case_id}-archive",
+        )
+        archive = load_capture_archive(capture_run.archive_path)
+        source_index = build_source_observation_index(archive)
+        spatial_map = build_page_spatial_map(archive, source_index, 1)
+        document = _document_with_owners(archive, one_owner=True)
+        layout_map = build_page_layout_map(spatial_map)
+        graph = build_notation_relationship_graph(
+            spatial_map, document, layout_map=layout_map
+        )
+        characters = [
+            item for item in spatial_map.observations
+            if item.kind == "text_character"
+        ]
+        assert characters
+        assert len({item.source_order[:2] for item in characters}) == 1
+        positions = {
+            item.observation_id: item for item in graph.script_positions
+        }
+        assert set(item.observation_id for item in characters) <= positions.keys()
+        direction = next(iter(positions.values())).writing_direction
+        assert direction[0] == pytest.approx(0.0, abs=1e-6)
+        assert abs(direction[1]) == pytest.approx(1.0, abs=1e-6)
+        expected_reference = median(
+            _normal_origin(item.origin, direction)
+            for item in characters if item.origin is not None
+        )
+        for observation in characters:
+            position = positions[observation.observation_id]
+            assert observation.origin is not None and observation.bounds is not None
+            assert position.along_origin == pytest.approx(
+                observation.origin[0] * direction[0]
+                + observation.origin[1] * direction[1]
+            )
+            assert position.normal_origin == pytest.approx(
+                _normal_origin(observation.origin, direction)
+            )
+            assert position.line_origin_reference_normal == pytest.approx(
+                expected_reference
+            )
+            assert position.normal_offset_from_line_reference == pytest.approx(
+                _normal_origin(observation.origin, direction) - expected_reference
+            )
+            x0, y0, x1, y1 = observation.bounds
+            projected = [
+                (
+                    x * direction[0] + y * direction[1],
+                    x * -direction[1] + y * direction[0],
+                )
+                for x, y in ((x0, y0), (x0, y1), (x1, y0), (x1, y1))
+            ]
+            assert position.along_bounds == pytest.approx((
+                min(point[0] for point in projected),
+                max(point[0] for point in projected),
+            ))
+            assert position.normal_bounds == pytest.approx((
+                min(point[1] for point in projected),
+                max(point[1] for point in projected),
+            ))
