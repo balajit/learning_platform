@@ -4,7 +4,7 @@
 **Kickoff date:** 2026-12-15  
 **Baseline commit before kickoff:** `2e669a4812d472eb3e610e1544f988142615cf22`  
 **Kickoff documentation commit:** `72a0edc8daaee391054337a734de6e7848bf0440`  
-**Status:** M.1 remains open. M1-A's seven-fixture capture/archive-reload/P2-ledger and positional-join negative-control milestone passed. The independent seven-fixture visual review is now recorded; M1-A's remaining work is to define and qualify outcome-first, source-atom expectations rather than treating region rectangles as the deliverable. M1-B has partial neutral script-position and bounded SD-05 unit-guard implementation; its complete measurement/support-scope qualification remains open. M1-C's capture/archive and downstream specialist regressions are owner-reported passing; the focused C4 context-association suite is owner-reported passing, while combined C4/downstream validation and independent visual/corpus review remain open. **M1-D has started with an initial P1 profile-gap review; its no-further-extension recommendation is provisional, and final replay/CI remains pending.** No M.1 closure is claimed.
+**Status:** M.1 remains open. M1-A's seven-fixture capture/archive-reload/P2-ledger and positional-join negative-control milestone passed. The independent seven-fixture visual review is recorded; M1-A's remaining work is outcome-first, source-atom qualification. M1-B's nested neutral script hierarchy and SD-05 raised-unit false-positive correction are implemented and included in the owner's reported final regression. The `0.5` neutral measurement/baseline-reference qualification is explicitly deferred by agreement and is not an active implementation task in the current scope. M1-B is English-only: no Chinese or other-language support, native vertical-writing support, or bidi/multilingual qualification is required or claimed; rotated English remains in scope. M1-C's capture/archive and downstream specialist regressions are owner-reported passing; its independent visual/corpus review remains open. **M1-D's initial P1 profile-gap review recommends no further extension; final replay/CI remains pending.** No M.1 closure is claimed.
 
 ## 1. Executive disposition
 
@@ -48,7 +48,7 @@ This work must reuse the sealed P1 archive, P2 source index/resolver, existing n
 | ID | Workstream | Status | Evidence still required |
 |---|---|---|---|
 | M1-A | P1/P2 source-facet qualification | **Capture/archive-reload/P2 ledger, positional-join negative control, and seven-fixture visual review recorded; source-atom-to-outcome qualification remains open** | Define fixture-specific downstream outcomes, map their required content to exact P2 source atoms, and qualify source accounting/provenance; do not optimize rectangle boundaries as an end in themselves |
-| M1-B | SD-06 neutral script-position qualification | **Partial implementation; full notation-relationships module passed at commit `0aa808c`, then nested-script hierarchy and bounded SD-05 unit false-positive changes were committed; those follow-up changes await validation** | Source-supported baseline/uncertainty contract, native vertical and bidi support-scope disposition, nested-script positive/negative/ambiguous cases, unit grammar regression, full evidence matrix and owner-run validation on the latest commit |
+| M1-B | SD-06 neutral script-position and nested-script candidate qualification | **Nested neutral script hierarchy and SD-05 raised-unit false-positive correction implemented; owner reports the final regression was run. The `0.5` measurement/baseline-reference qualification is deferred by agreement, not active work. Current support scope is English-only; no Chinese/other-language, native vertical-writing, or bidi support is claimed. Rotated English remains in scope.** | Preserve the deferred measurement decision as an explicit follow-up outside the current scope; retain the current regression record without inventing an exact command, count, or tested SHA not supplied by the owner |
 | M1-C | SD-07 Phase 1 neutral geometry qualification | **C1/C2 specialist validation passed; C3 capture/archive (34 passed) and downstream notation-evidence/page-layout/notation-relationship regression (110 passed) owner-reported passing; focused C4 context-association suite owner-reported passing (4 passed)** | Combined C4/downstream regression, existing source-order/LOS/drawing/SD-18 qualification, and independent visual/corpus review |
 | M1-D | P1 profile gap decision and final replay | **IN PROGRESS — initial source review recommends no further P1 extension beyond profile v6; decision remains provisional pending M1-A/B/C closure/exclusions** | Record the explicit no-change decision and rationale; then perform archive/reload, P2 resolution, downstream replay and full CI on the final head |
 
@@ -705,7 +705,7 @@ This item is a P4 math closure dependency, not a request to expand the corpus un
 
 ### 22. M1-B remaining work and closure plan — updated 2026-12-15
 
-**Current disposition:** M1-B is still open. The owner-reported focused run in §20 is recorded as evidence, but it is not sufficient for closure. No further tests or CI runs have been initiated in this update.
+**Current disposition (superseded by §35):** nested neutral script hierarchy and the SD-05 raised-unit false-positive correction are implemented, and the owner reports that the final regression was run. The `0.5` measurement/baseline-reference qualification is deferred by agreement. The current M1-B support claim is English-only; Chinese and other languages, native vertical writing, and bidi/multilingual behavior are out of scope. Rotated English remains in scope. See §35 for the current decision and evidence boundary.
 
 #### 22.1 Current implementation facts and verified progress
 
@@ -716,7 +716,7 @@ This item is a P4 math closure dependency, not a request to expand the corpus un
 - Grammar-independent neutral base/group candidate generation is implemented. It preserves competing contiguous same-owner predecessor groups, validates source/edge lineage and refuses cross-owner attachment.
 - The latest owner-reported focused run remains `24 passed, 26 deselected, 1 xfailed, 6 warnings in 130.96s (0:02:10)`. It predates the latest code/test edits. The raised-unit-numeral xfail marker has since been removed in test code because the new resolver measurement gate should abstain; this has not yet been executed. The six warning details and exact tested commit remain unknown.
 
-#### 22.2 Remaining M1-B engineering activities
+#### 22.2 Historical M1-B activities (status superseded by §35)
 
 1. **Replace the unqualified baseline-band measurement contract.** Trace and document the meaning/units of every input to `normal_offset_from_line_reference`. The current values are projected coordinates in the captured PyMuPDF text coordinate frame; the code does not normalize them by font size or character height. The line reference is an inferred largest-span-size cohort median, not a provider-declared baseline. The capture contract currently supplies no explicit coordinate error/precision bound. Do not tune `0.5` against any finite PDF set. Define a source-supported reference/uncertainty contract; if no defensible error bound or baseline reference exists, preserve the raw measurement and abstain from baseline/raised/lowered classification. The SD-06 solution design was amended in commit `bd4b21d28b6c4d0176f2144a9ab1bc2285c57b3f` to make this constraint explicit.
 
@@ -736,7 +736,7 @@ This item is a P4 math closure dependency, not a request to expand the corpus un
 
 9. **Reconcile scope and versions.** Any changed reference method, disposition schema, resolver behavior or candidate identity must advance the appropriate producer/rule version and be represented in deterministic graph/resolver identities. Preserve existing P2 source locators, nested paths, canonical owner boundaries and backward-readable historical evidence. No P1 profile extension is justified unless the new measurement contract demonstrates a specific archived-evidence gap that cannot be handled by abstention.
 
-#### 22.3 Testing and closure gates — intentionally not run
+#### 22.3 Historical testing and closure gates (status superseded by §35)
 
 Testing is held pending the owner's explicit approval. Once approved, the validation sequence should be:
 
@@ -788,7 +788,7 @@ No test command, test suite, or CI workflow is to be run until the owner explici
 
 ### A.4 Closure criteria
 
-M1-B may close only when the measurement/reference/uncertainty contract is explicit and no universal fixed threshold is used; insufficient or contradictory evidence has reason-specific abstention; native vertical and bidi behavior is either source-backed and qualified or explicitly excluded from the claimed support contract; nested alternatives preserve source lineage and ambiguity; the SD-05 unit false positive is separately resolved or formally dispositioned; deterministic identity and archive/source accounting pass; and owner-approved validation is recorded against the exact final commit.
+For the current English-only scope, M1-B acceptance covers the implemented neutral nested-script candidate hierarchy, source-lineage/owner-boundary and ambiguity controls, the SD-05 raised-unit false-positive correction, and owner-reported final regression. The `0.5` measurement/baseline-reference qualification is explicitly deferred by agreement and is not represented as solved. Chinese and other languages, native vertical writing, and bidi/multilingual behavior are excluded from the current support claim; rotated English remains in scope. Any future expansion of scope must reopen the corresponding evidence and qualification work.
 
 **Important:** the current source does not provide a coordinate measurement-error bound or a bidi-level contract. If those remain unavailable, correct implementation is explicit abstention and a documented qualification boundary—not invented evidence. Such an abstention-safe implementation may still leave M1-B open; this addendum is not itself a closure declaration.
 
@@ -1496,3 +1496,60 @@ The existing source for the table-specific facts above is `docs/chatgpt/testdata
 - No tests were run and no implementation pass is claimed by this documentation update.
 
 **M1-A disposition:** visual review is recorded for all seven fixtures; source-atom-to-outcome qualification remains open. The next engineering increment is the outcome/source-atom contract, not rectangle tuning.
+
+
+### 35. M1-B scope and status correction — owner decisions recorded (2026-12-15)
+
+**This addendum supersedes conflicting M1-B pending-work statements in §§20–27 and the original M1-B row/summary above.** Earlier entries remain as a chronological record of what was planned and what was unvalidated at the time; they are not the current execution plan.
+
+#### 35.1 Neutral measurement and baseline-reference qualification — deferred
+
+By explicit agreement, the work to establish a source-supported measurement-uncertainty and baseline-reference contract is **deferred**. The current `0.5` grouping heuristic remains provisional and unqualified. This is a conscious scope decision, not an assertion that the heuristic is correct, calibrated, or safe as a semantic threshold.
+
+- Do not tune or promote `0.5` as a qualified baseline/raised/lowered threshold.
+- Preserve the existing distinction between unqualified neutral candidate hypotheses and accepted semantic structures.
+- Do not schedule additional measurement-model implementation or corpus calibration as an M1-B blocker in the current scope.
+- Reopen this item only through an explicit future scope decision.
+
+#### 35.2 Language and writing-mode support boundary
+
+The current M1-B support scope is **English only**.
+
+- Chinese and all other non-English language support are out of scope; no language-specific capture, parsing, script-position, or qualification work is required.
+- Native vertical-writing support and bidi/multilingual logical-run support are not claimed or required for this scope.
+- Rotated English text remains in scope and is distinct from native vertical writing.
+- Unsupported language/writing-mode inputs must not be used to imply broader support.
+
+This records a product/scope boundary. It is not a claim that the implementation has been qualified for those excluded cases.
+
+#### 35.3 Nested neutral script hierarchy — completed for the current scope
+
+The nested-script candidate hierarchy work recorded in §24, together with the fixture and test-oracle corrections in §§26–27, is considered complete for the current English-only scope. The qualification target is the **neutral candidate hierarchy and its evidence constraints**, including:
+
+- positive nested-parent/child alternatives at distinct displacement levels;
+- same-side and opposite-side displacement cases;
+- same-level adjacent script tokens remaining one group rather than a false nested hierarchy;
+- preservation of competing predecessor alternatives without selecting a parent;
+- same-owner and source-order constraints, including rejection of cross-owner parent attachment;
+- exact token/source-observation/edge lineage and deterministic candidate identity.
+
+This does not qualify the deferred `0.5` measurement model, nor does it assign exponent/subscript semantics or claim accepted mathematical structures from unqualified geometry.
+
+#### 35.4 SD-05 raised-unit false-positive correction and final regression
+
+The targeted SD-05 raised-unit false-positive correction recorded in §25 is considered implemented for the bounded V1 unit vocabulary described there. It preserves lexical alternatives and prevents the generic juxtaposition/script-attachment productions from promoting recognized unit forms solely by adjacency; it is not a complete SI registry or general dimensional-analysis grammar.
+
+The owner confirms that the **final regression was run** after the nested-script and unit-guard work. This addendum records that execution as owner-reported. The exact command, tested commit SHA, test counts, and pass/fail summary were not included in the decision supplied for this update, so none are fabricated here. The historical “validation pending” statements in §§24–27 are superseded as current status by this owner confirmation. This is not a claim that the assistant ran tests.
+
+#### 35.5 Current M1-B disposition
+
+For the agreed current scope:
+
+- Nested neutral script hierarchy: **complete**.
+- Bounded SD-05 raised-unit false-positive correction: **implemented; included in the owner-reported final regression**.
+- Final regression execution: **owner-confirmed run**; exact run metadata not supplied in this record.
+- `0.5` measurement/baseline-reference qualification: **deferred by agreement; still unqualified**.
+- Chinese/other-language, native vertical-writing, and bidi/multilingual support: **out of scope**.
+- Rotated English: **in scope**.
+
+M1-B must not be described as having open nested-script implementation or pending final regression execution. The deferred measurement item must remain visible as a consciously deferred limitation, not silently presented as completed. M.1 as a whole remains open for its independent M1-A, M1-C and M1-D gates.
