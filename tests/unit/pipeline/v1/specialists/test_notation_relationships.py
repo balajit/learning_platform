@@ -2376,9 +2376,15 @@ def test_sd06_explicit_vertical_wmode_uses_local_axis_but_remains_unqualified(
         changed_map, document, layout_map=layout_map
     )
     assert graph.script_positions
+    observations_by_id = {
+        item.observation_id: item for item in changed_map.observations
+    }
     for position in graph.script_positions:
+        source = observations_by_id[position.observation_id]
+        assert source.origin is not None
         assert position.writing_mode == 1
         assert position.writing_direction == pytest.approx((0.0, 1.0))
-        assert position.along_origin == pytest.approx(position.normal_origin * -1.0)
+        assert position.along_origin == pytest.approx(source.origin[1])
+        assert position.normal_origin == pytest.approx(-source.origin[0])
         assert position.position_classification_status == "unqualified"
         assert position.measurement_uncertainty_status == "unavailable"
