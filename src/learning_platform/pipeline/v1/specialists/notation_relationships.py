@@ -1106,6 +1106,84 @@ def _nearest_projection_pairs(
     return pairs, comparisons
 
 
+def _nearest_diagonal_pairs(
+    observations: Sequence[SpatialObservation],
+    *,
+    comparison_budget: int,
+) -> tuple[set[tuple[str, str]], int]:
+    """Find local corner-separated neighbors with positive gaps on both axes."""
+    def interval(item: SpatialObservation, axis: int) -> tuple[float, float]:
+        assert item.bounds is not None
+        return (item.bounds[axis], item.bounds[axis + 2])
+
+    def center(item: SpatialObservation, axis: int) -> float:
+        lower, upper = interval(item, axis)
+        return (lower + upper) / 2
+
+    groups: dict[float, list[SpatialObservation]] = defaultdict(list)
+    ordered_observations = sorted(observations, key=lambda item: item.observation_id)
+    for item in ordered_observations:
+        groups[center(item, 1)].append(item)
+    ordered_centers = sorted(groups)
+    center_index = {value: index for index, value in enumerate(ordered_centers)}
+    x_groups: dict[float, tuple[list[SpatialObservation], list[float]]] = {}
+    for primary_center in ordered_centers:
+        members = sorted(
+            groups[primary_center],
+            key=lambda item: (center(item, 0), item.observation_id),
+        )
+        x_groups[primary_center] = (members, [center(item, 0) for item in members])
+
+    pairs: set[tuple[str, str]] = set()
+    comparisons = 0
+    for current in ordered_observations:
+        current_index = center_index[center(current, 1)]
+        current_x_center = center(current, 0)
+        current_x_interval = interval(current, 0)
+        current_y_interval = interval(current, 1)
+        for step in (-1, 1):
+            group_cursor = current_index + step
+            while 0 <= group_cursor < len(ordered_centers):
+                group_center = ordered_centers[group_cursor]
+                group_members, group_x_centers = x_groups[group_center]
+                insertion = bisect_left(group_x_centers, current_x_center)
+                left, right = insertion - 1, insertion
+                found = False
+                while left >= 0 or right < len(group_members):
+                    if left < 0:
+                        selected = right
+                        right += 1
+                    elif right >= len(group_members):
+                        selected = left
+                        left -= 1
+                    else:
+                        left_key = (abs(group_x_centers[left] - current_x_center), group_members[left].observation_id)
+                        right_key = (abs(group_x_centers[right] - current_x_center), group_members[right].observation_id)
+                        if left_key <= right_key:
+                            selected = left
+                            left -= 1
+                        else:
+                            selected = right
+                            right += 1
+                    other = group_members[selected]
+                    comparisons += 1
+                    if comparisons > comparison_budget:
+                        raise ValueError(
+                            "notation geometry comparison limit exceeded; no partial graph was returned"
+                        )
+                    if (
+                        _interval_overlap(current_x_interval, interval(other, 0)) < 0
+                        and _interval_overlap(current_y_interval, interval(other, 1)) < 0
+                    ):
+                        pairs.add(tuple(sorted((current.observation_id, other.observation_id))))
+                        found = True
+                        break
+                if found:
+                    break
+                group_cursor += step
+    return pairs, comparisons
+
+
 def _geometry_pair_measurements(
     source: SpatialObservation, target: SpatialObservation
 ) -> tuple[dict[str, float], dict[str, str]]:
@@ -1980,8 +2058,13 @@ def build_notation_relationship_graph(
             comparison_budget=max_geometry_comparisons - geometry_comparisons,
         )
         geometry_comparisons += used
+        diagonal_pairs, used = _nearest_diagonal_pairs(
+            members,
+            comparison_budget=max_geometry_comparisons - geometry_comparisons,
+        )
+        geometry_comparisons += used
 
-        for first_id, second_id in sorted(horizontal_pairs | vertical_pairs):
+        for first_id, second_id in sorted(horizontal_pairs | vertical_pairs | diagonal_pairs):
             source, target = by_id[first_id], by_id[second_id]
             measurements, labels = _geometry_pair_measurements(source, target)
             search_axes = []
@@ -1990,6 +2073,8 @@ def build_notation_relationship_graph(
                 search_axes.append("horizontal")
             if pair in vertical_pairs:
                 search_axes.append("vertical")
+            if pair in diagonal_pairs:
+                search_axes.append("diagonal")
             labels["neighbor_search_axes"] = "+".join(search_axes)
             _append_page_geometry_candidate(
                 page_geometry_candidates,
