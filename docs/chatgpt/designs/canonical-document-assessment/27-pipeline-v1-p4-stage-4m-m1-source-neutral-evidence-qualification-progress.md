@@ -238,6 +238,8 @@ The observed failure mechanism is in `src/learning_platform/pipeline/v1/capture/
 
 No successful seven-fixture P1 archive or P2 index was produced by this work. The failed CI run is M.0 workflow evidence and must not be represented as an M1-A test run or as evidence that any candidate facet was absent.
 
+A retry of the failed job in Run #773 was requested after inspecting the failure logs. At the time of this update, the rerun is queued/pending and has no result yet. Its outcome must be recorded separately; even a passing M.0 retry will not replace the missing seven-fixture M1-A ledger.
+
 ### 10.7 M1-A completion matrix
 
 | M1-A requirement | Current result | Qualification status |
