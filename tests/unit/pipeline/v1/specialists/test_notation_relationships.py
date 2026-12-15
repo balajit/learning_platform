@@ -101,6 +101,7 @@ def _document_with_owners(
     *,
     one_owner: bool,
     bind_drawings: bool = False,
+    separate_span_owners: bool = False,
 ) -> CanonicalDocument:
     capture = ArchiveToMapperAdapter().to_mapper_input(archive)
     page = capture.pages[0]
@@ -118,7 +119,10 @@ def _document_with_owners(
         # provider blocks and lines as distinct paragraph owners.
         native_position = span.source_address.native_position
         line_position = native_position[:-1] if len(native_position) > 1 else native_position
-        grouped[line_position].append(span)
+        owner_position = (
+            native_position if separate_span_owners else line_position
+        )
+        grouped[owner_position].append(span)
 
     owner_groups = [spans] if one_owner else list(grouped.values())
     nodes: list[DocumentElement] = []
@@ -1519,6 +1523,7 @@ def _capture_m1b_generated_case(
     case_id: str,
     *,
     one_owner: bool = True,
+    separate_span_owners: bool = False,
 ) -> tuple[CaptureArchive, PageSpatialMap, CanonicalDocument, NotationRelationshipGraph]:
     repository_root = Path(__file__).resolve().parents[5]
     suite = (
@@ -1555,7 +1560,9 @@ def _capture_m1b_generated_case(
     source_index = build_source_observation_index(archive)
     spatial_map = build_page_spatial_map(archive, source_index, 1)
     document = _document_with_owners(
-        archive, one_owner=one_owner
+        archive,
+        one_owner=one_owner,
+        separate_span_owners=separate_span_owners,
     )
     layout_map = build_page_layout_map(spatial_map)
     graph = build_notation_relationship_graph(
@@ -2042,9 +2049,13 @@ def test_sd06_ambiguous_base_predecessors_abstain_instead_of_selecting_one(
         if item.structure_kind == "script_attachment"
     ]
     assert decisions
-    assert any(
-        item.disposition == "ambiguous"
-        and "multiple immediately preceding source characters" in item.reason
+    # Semantic attachment remains unresolved while geometric measurement is
+    # unqualified. Ambiguity among possible bases is retained in the neutral
+    # candidate layer and must not bypass the resolver's measurement gate.
+    assert all(
+        item.disposition == "unresolved"
+        and "no source-supported baseline reference and measurement-uncertainty bound"
+        in item.reason
         for item in decisions
     )
     neutral_candidates = [
@@ -2069,7 +2080,10 @@ def test_sd06_owner_boundary_prevents_cross_owner_script_attachment(
     tmp_path: Path,
 ) -> None:
     _archive, spatial_map, _document, graph = _capture_m1b_generated_case(
-        tmp_path, "ambiguous_base_candidate", one_owner=False
+        tmp_path,
+        "ambiguous_base_candidate",
+        one_owner=False,
+        separate_span_owners=True,
     )
     characters = _characters_by_text(spatial_map)
     characters_of_interest = (characters["y"], characters["2"])
@@ -2080,6 +2094,11 @@ def test_sd06_owner_boundary_prevents_cross_owner_script_attachment(
         attributions[item.observation_id].owner_path
         for item in characters_of_interest
     }
+    source_address_ids = {
+        attributions[item.observation_id].source_address_id
+        for item in characters_of_interest
+    }
+    assert len(source_address_ids) == 2
     assert len(owner_paths) == 2
     assert not any(
         edge.relationship_kind == "provider_sequence"
