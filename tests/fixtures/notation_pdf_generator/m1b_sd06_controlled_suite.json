@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0",
+  "suite_id": "m1b-sd06-rotated-latin-v1",
+  "cases": [
+    {
+      "case_id": "rotated_latin_90",
+      "description": "Latin text run rotated 90 degrees for SD-06 local-axis qualification.",
+      "pages": [
+        {
+          "width": 240,
+          "height": 180,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "rotated-latin-run",
+              "text": "x + y = 23",
+              "x": 60,
+              "y": 90,
+              "fontsize": 18,
+              "rotate": 90
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "rotated_latin_270",
+      "description": "Latin text run rotated 270 degrees for SD-06 local-axis qualification.",
+      "pages": [
+        {
+          "width": 240,
+          "height": 180,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "rotated-latin-run",
+              "text": "x + y = 23",
+              "x": 60,
+              "y": 90,
+              "fontsize": 18,
+              "rotate": 270
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
