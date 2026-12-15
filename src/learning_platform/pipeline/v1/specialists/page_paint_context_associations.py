@@ -412,15 +412,6 @@ def build_page_paint_context_association_map(
         event_type = event.attributes.get("event_type")
         if event_type not in {"fill-path", "stroke-path"}:
             continue
-        if hierarchy_incomplete_from is not None:
-            # A malformed earlier context or drawing level can change the active
-            # scope stack, so do not associate any later path based on a partial stack.
-            matching = records_by_sequence.get(sequence, [])
-            if not matching or matching[0].source_order[0] >= hierarchy_incomplete_from:
-                unresolved_items.append(
-                    unresolved(event, "context_hierarchy_incomplete", sequence, event_type)
-                )
-                continue
         matching = records_by_sequence.get(sequence, [])
         if not matching:
             unresolved_items.append(
@@ -454,6 +445,16 @@ def build_page_paint_context_association_map(
         if level is None:
             unresolved_items.append(
                 unresolved(event, "drawing_hierarchy_level_unavailable", sequence, event_type)
+            )
+            continue
+        if (
+            hierarchy_incomplete_from is not None
+            and drawing.source_order[0] >= hierarchy_incomplete_from
+        ):
+            # An earlier malformed context or drawing level makes this path's
+            # active context stack incomplete, even when its seqno match is exact.
+            unresolved_items.append(
+                unresolved(event, "context_hierarchy_incomplete", sequence, event_type)
             )
             continue
         contexts = contexts_by_drawing_id.get(drawing.observation_id, ())
