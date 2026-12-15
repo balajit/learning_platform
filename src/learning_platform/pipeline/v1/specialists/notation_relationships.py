@@ -24,7 +24,7 @@ from learning_platform.pipeline.v1.specialists.page_layout import PageLayoutMap
 
 
 RELATIONSHIP_PRODUCER = "notation_relationships"
-RELATIONSHIP_RULE_VERSION = "2.3"
+RELATIONSHIP_RULE_VERSION = "2.4"
 
 OwnerElementType = Literal["paragraph", "list_item", "table_cell", "equation"]
 RelationshipKind = Literal[
@@ -154,6 +154,14 @@ class ScriptPositionEvidence(BaseModel):
     normal_offset_from_line_reference: float
     native_span_flags: int | None = None
 
+    baseline_reference_method: Literal[
+        "largest_span_font_size_cohort_median",
+        "all_character_median_unqualified",
+    ] = "all_character_median_unqualified"
+    baseline_reference_observation_ids: tuple[str, ...] = ()
+    measurement_uncertainty_status: Literal["unavailable"] = "unavailable"
+    position_classification_status: Literal["unqualified"] = "unqualified"
+
     @model_validator(mode="after")
     def validate_measurements(self) -> ScriptPositionEvidence:
         numeric_values = (
@@ -176,6 +184,24 @@ class ScriptPositionEvidence(BaseModel):
         ):
             raise ValueError("writing direction must be a normalized vector")
         return self
+
+
+class ScriptPositionMeasurementDisposition(BaseModel):
+    """Reason-specific, source-addressed abstention for one RAWDICT character."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    observation_id: str = Field(min_length=64, max_length=64)
+    reason: Literal[
+        "missing_source_order",
+        "missing_coordinate_space",
+        "missing_origin",
+        "missing_bounds",
+        "invalid_character_geometry",
+        "missing_or_conflicting_line_basis",
+        "baseline_reference_unavailable",
+    ]
+    detail: str = Field(min_length=1)
 
 
 class NotationPageRegionReference(BaseModel):
@@ -263,6 +289,7 @@ class NotationRelationshipGraph(BaseModel):
     candidates: tuple[NotationRelationshipCandidate, ...] = ()
     unowned_observation_ids: tuple[str, ...] = ()
     unmeasured_character_ids: tuple[str, ...] = ()
+    measurement_dispositions: tuple[ScriptPositionMeasurementDisposition, ...] = ()
 
     def verify_identity(self) -> bool:
         payload = {
@@ -286,6 +313,10 @@ class NotationRelationshipGraph(BaseModel):
             ],
             "unowned_observation_ids": sorted(self.unowned_observation_ids),
             "unmeasured_character_ids": sorted(self.unmeasured_character_ids),
+            "measurement_dispositions": [
+                item.model_dump(mode="json")
+                for item in sorted(self.measurement_dispositions, key=lambda value: value.observation_id)
+            ],
             "producer": self.producer,
             "rule_version": self.rule_version,
         }
@@ -308,6 +339,11 @@ class NotationRelationshipGraph(BaseModel):
         candidate_ids = [item.candidate_id for item in self.candidates]
         if len(candidate_ids) != len(set(candidate_ids)):
             raise ValueError("relationship graph contains duplicate candidate identities")
+        disposition_ids = [item.observation_id for item in self.measurement_dispositions]
+        if len(disposition_ids) != len(set(disposition_ids)):
+            raise ValueError("relationship graph contains duplicate measurement dispositions")
+        if tuple(sorted(disposition_ids)) != tuple(sorted(self.unmeasured_character_ids)):
+            raise ValueError("unmeasured character inventory differs from reason-specific dispositions")
         if any(item.page_number != self.page_number for item in self.candidates):
             raise ValueError("relationship graph contains a candidate from another page")
         for candidate in self.candidates:
@@ -790,7 +826,14 @@ def build_notation_relationship_graph(
     characters_by_line: dict[LineKey, list[tuple[SpatialObservation, tuple[NotationOwnerReference, ...]]]] = defaultdict(list)
     bounded_by_owner_space: dict[tuple[OwnerKey, str], list[SpatialObservation]] = defaultdict(list)
     page_blockers_by_space: dict[str, list[SpatialObservation]] = defaultdict(list)
-    unmeasured_ids: list[str] = []
+    unmeasured_reasons: dict[str, ScriptPositionMeasurementDisposition] = {}
+
+    def mark_unmeasured(observation: SpatialObservation, reason: str, detail: str) -> None:
+        unmeasured_reasons[observation.observation_id] = ScriptPositionMeasurementDisposition(
+            observation_id=observation.observation_id,
+            reason=reason,  # type: ignore[arg-type]
+            detail=detail,
+        )
     for observation in spatial_map.observations:
         if (
             observation.bounds is not None
@@ -819,14 +862,34 @@ def build_notation_relationship_graph(
         if observation.kind != "text_character":
             continue
         if len(observation.source_order) < 4:
-            unmeasured_ids.append(observation.observation_id)
+            mark_unmeasured(
+                observation, "missing_source_order",
+                "RAWDICT character source order does not identify block, line and character position",
+            )
             continue
-        if (
-            observation.bounds is None
-            or observation.coordinate_space is None
-            or not _valid_character_geometry(observation)
-        ):
-            unmeasured_ids.append(observation.observation_id)
+        if observation.coordinate_space is None:
+            mark_unmeasured(
+                observation, "missing_coordinate_space",
+                "character has no declared coordinate space",
+            )
+            continue
+        if observation.origin is None:
+            mark_unmeasured(
+                observation, "missing_origin",
+                "character origin is unavailable",
+            )
+            continue
+        if observation.bounds is None:
+            mark_unmeasured(
+                observation, "missing_bounds",
+                "character bounds are unavailable",
+            )
+            continue
+        if not _valid_character_geometry(observation):
+            mark_unmeasured(
+                observation, "invalid_character_geometry",
+                "character origin is non-finite, outside its bounds, or bounds are invalid",
+            )
             continue
         block_index, line_index = observation.source_order[0], observation.source_order[1]
         line_key: LineKey = (
@@ -843,17 +906,27 @@ def build_notation_relationship_graph(
         _, block_index, line_index, coordinate_space = line_key
         line_info = line_metadata.get((block_index, line_index))
         if line_info is None:
-            unmeasured_ids.extend(item.observation_id for item, _ in members)
+            for item, _owner_path in members:
+                mark_unmeasured(
+                    item, "missing_or_conflicting_line_basis",
+                    "provider line direction or writing-mode metadata is missing, invalid, or contradictory",
+                )
             continue
         direction, writing_mode = line_info
         raw_positions: list[tuple[SpatialObservation, tuple[NotationOwnerReference, ...], float, float, tuple[float, float], tuple[float, float]]] = []
         for observation, owner_path in members:
             if observation.origin is None:
-                unmeasured_ids.append(observation.observation_id)
+                mark_unmeasured(
+                    observation, "missing_origin",
+                    "character origin is unavailable during local-axis projection",
+                )
                 continue
             along_origin, normal_origin = _project_point(observation.origin, direction)
             if observation.bounds is None:
-                unmeasured_ids.append(observation.observation_id)
+                mark_unmeasured(
+                    observation, "missing_bounds",
+                    "character bounds are unavailable during local-axis projection",
+                )
                 continue
             along_bounds, normal_bounds = _project_bounds(observation.bounds, direction)
             raw_positions.append((
@@ -879,9 +952,14 @@ def build_notation_relationship_graph(
                 item for item, size in zip(raw_positions, measured_sizes)
                 if size == reference_size
             ]
+            reference_method = "largest_span_font_size_cohort_median"
         else:
             reference_positions = raw_positions
+            reference_method = "all_character_median_unqualified"
         line_reference_normal = median(item[3] for item in reference_positions)
+        reference_observation_ids = tuple(sorted(
+            item[0].observation_id for item in reference_positions
+        ))
         for observation, owner_path, along_origin, normal_origin, along_bounds, normal_bounds in raw_positions:
             source_id = observation.source_address_id
             if source_id is None:
@@ -900,6 +978,10 @@ def build_notation_relationship_graph(
                 line_origin_reference_normal=line_reference_normal,
                 normal_offset_from_line_reference=normal_origin - line_reference_normal,
                 native_span_flags=span_flags.get(source_id),
+                baseline_reference_method=reference_method,
+                baseline_reference_observation_ids=reference_observation_ids,
+                measurement_uncertainty_status="unavailable",
+                position_classification_status="unqualified",
             )
             script_positions.append(position)
             position_by_id[observation.observation_id] = position
@@ -1256,7 +1338,11 @@ def build_notation_relationship_graph(
             for item in sorted(candidates, key=lambda value: value.candidate_id)
         ],
         "unowned_observation_ids": sorted(unowned_ids),
-        "unmeasured_character_ids": sorted(set(unmeasured_ids)),
+        "unmeasured_character_ids": sorted(unmeasured_reasons),
+        "measurement_dispositions": [
+            item.model_dump(mode="json")
+            for item in sorted(unmeasured_reasons.values(), key=lambda value: value.observation_id)
+        ],
         "producer": RELATIONSHIP_PRODUCER,
         "rule_version": RELATIONSHIP_RULE_VERSION,
     }
@@ -1279,5 +1365,8 @@ def build_notation_relationship_graph(
             candidates, key=lambda item: item.candidate_id
         )),
         unowned_observation_ids=tuple(sorted(unowned_ids)),
-        unmeasured_character_ids=tuple(sorted(set(unmeasured_ids))),
+        unmeasured_character_ids=tuple(sorted(unmeasured_reasons)),
+        measurement_dispositions=tuple(sorted(
+            unmeasured_reasons.values(), key=lambda item: item.observation_id
+        )),
     )
