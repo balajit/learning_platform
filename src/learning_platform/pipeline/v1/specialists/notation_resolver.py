@@ -185,6 +185,8 @@ class NeutralScriptAttachmentCandidate(BaseModel):
             raise ValueError("neutral script token references must be unique")
         if len(set(self.script_observation_ids)) != len(self.script_observation_ids):
             raise ValueError("neutral script observation references must be unique")
+        if self.position is None and self.disposition != "unresolved":
+            raise ValueError("neutral script candidates without measured position must remain unresolved")
         if self.position is not None and (
             self.coordinate_space is None or self.writing_direction is None
         ):
@@ -210,7 +212,7 @@ class NeutralScriptAttachmentCandidate(BaseModel):
 
 
 class NotationResolutionResult(BaseModel):
-    """Deterministic selected structures plus all rejected and unresolved decisions."""
+    """Selected structures, resolver decisions and neutral attachment alternatives."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -692,8 +694,8 @@ def _validate_neutral_script_candidates(
                 if (
                     edge is None
                     or edge.relationship_kind != "provider_sequence"
-                    or edge.target_observation_id not in candidate.script_observation_ids
-                    or edge.source_observation_id not in base.source_observation_ids
+                    or edge.target_observation_id != candidate.script_observation_ids[0]
+                    or edge.source_observation_id != base.source_observation_ids[-1]
                     or edge.owner_path != candidate.owner_path
                 ):
                     raise ValueError("neutral script base candidate references an unrelated graph edge")
@@ -1400,11 +1402,13 @@ def resolve_notation_candidates(
     relationship_graph: NotationRelationshipGraph,
     candidate_set: NotationCandidateSet,
 ) -> NotationResolutionResult:
-    """Resolve only exact fraction and immediate script-attachment rules.
+    """Emit neutral script attachment alternatives and resolve bounded structures.
 
-    Candidate graph edges remain untouched. Accepted structures, rejected strokes,
-    and unresolved alternatives are returned as separate records. The function
-    never crosses an existing owner boundary or assigns exponent/subscript meaning.
+    Neutral base/group candidates use measured positions and provider-sequence
+    evidence only; they do not inspect SD-05 grammar candidates. The separate
+    accepted-structure path remains grammar-backed. Candidate graph edges remain
+    untouched, owner boundaries are hard gates, and no exponent/subscript meaning
+    is assigned here.
     """
     if not relationship_graph.verify_identity():
         raise ValueError("notation relationship graph identity does not match its contents")
