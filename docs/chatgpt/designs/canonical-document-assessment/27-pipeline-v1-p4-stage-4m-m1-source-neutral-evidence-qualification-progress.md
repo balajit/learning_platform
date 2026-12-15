@@ -600,6 +600,7 @@ pytest -q tests/unit/pipeline/v1/specialists/test_notation_relationships.py -k s
 ```
 
 The focused owner-run validation is recorded in §19. It validates the selected SD-06 tests for this increment only; broader M1-B qualification remains open.
+
 ### 19. M1-B implementation increment 2 — owner validation result
 
 The owner ran the focused SD-06 suite after the grammar-independent neutral base/group candidate implementation:
@@ -621,6 +622,7 @@ uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_relationships.
 The 19 passing tests include the selected SD-06 coverage for neutral candidate generation without SD-05 grammar candidates, multi-character base-group provenance and deterministic output, ambiguous base alternatives, and canonical-owner boundary protection. The one strict expected failure remains the unit-style negative control: a raised unit numeral can still be admitted by the current SD-05 juxtaposition grammar without unit semantics. The six warnings were reported in the run summary; their details were not supplied.
 
 **Disposition:** this run validates the selected focused tests for implementation increment 2. The 26 deselected tests were not exercised. It does not close M1-B or qualify native vertical writing, bidi ordering, nested scripts, corpus-calibrated baseline bands, or the remaining evidence-quality matrix. The `0.5` baseline band remains a controlled-suite parameter, not a validated universal threshold.
+
 ### 20. M1-B evidence-quality follow-up — incomplete token geometry and baseline-band boundary
 
 After the focused run in §19, code inspection identified an evidence-quality gap in neutral base/group classification: when a token had missing position measurements, the resolver could classify it as `baseline` if its remaining measured offsets were within the baseline band. A token with no measured offsets could also fall through to `baseline`. That allowed incomplete geometry to be used as evidence for a base candidate.
@@ -632,4 +634,6 @@ Two focused regression/qualification tests were added:
 1. Remove one character position from a multi-character ordinary base token and assert that the missing source observation cannot appear in any neutral base candidate for the raised `123` group.
 2. Exercise offsets at `-0.5`, `+0.5`, and just outside both boundaries (`-0.500001`, `+0.500001`) to make the current inclusive baseline-band boundary explicit.
 
-**Validation status:** implementation and tests are committed; the new tests have not yet been run. The owner must rerun the focused SD-06 command and inspect any failures before this follow-up is considered validated. This work does not calibrate the `0.5` band against the real-PDF corpus, and it does not qualify native vertical writing or bidi.
+**Implementation commits:** `134ba63b10f5b23193fb3520bce6cec0aa563b00` (incomplete-evidence abstention), `cbb529a5ef316cb840557a39ff9272cf5084a594` (resolver rule version 1.3).  
+**Acceptance-test commit:** `00f5299b98099c47df9cb24063e3497ee10ebebd`.  
+**Validation status:** implementation and tests are committed; the new tests have not yet been run. The earlier push workflow runs 836–838 were cancelled, and no successful CI result is currently available for this follow-up. Rerun the focused SD-06 command and inspect any failures before considering this follow-up validated. This work does not calibrate the `0.5` band against the real-PDF corpus, and it does not qualify native vertical writing or bidi.
