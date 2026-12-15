@@ -30,6 +30,7 @@ SpatialObservationKind = Literal[
     "text_character",
     "text_trace_character",
     "drawing",
+    "drawing_context",
     "drawing_component",
     "image_occurrence",
     "image_resource",
@@ -148,7 +149,7 @@ class SpatialObservation(BaseModel):
             raise ValueError("source-address observation must retain its exact P2 identity")
         if self.kind == "text_character" and self.source_address_id is None:
             raise ValueError("RAWDICT character locator must retain its parent SourceAddress")
-        if self.kind in {"text_character", "text_trace_character", "drawing_component", "bboxlog_event"}:
+        if self.kind in {"text_character", "text_trace_character", "drawing_context", "drawing_component", "bboxlog_event"}:
             if not self.locator.nested_path:
                 raise ValueError("nested observation must retain its exact collection position")
         if self.kind in {"text_trace_character", "bboxlog_event"}:
@@ -565,12 +566,20 @@ def build_page_spatial_map(
                     kind = "image_resource"
                 payload = record.get("payload")
                 payload_mapping = payload if isinstance(payload, Mapping) else {}
+                record_type = payload_mapping.get("type")
+                is_drawing_context = (
+                    address.element_type == "drawing"
+                    and record_type in {"clip", "group"}
+                )
                 if address.element_type == "drawing":
                     attributes = {
                         key: payload_mapping[key]
                         for key in (
-                            "type", "seqno", "level", "closePath", "fill",
-                            "color", "width", "lineCap", "lineJoin", "dashes",
+                            "type", "seqno", "level", "layer", "closePath",
+                            "fill", "fill_opacity", "color", "width",
+                            "stroke_opacity", "lineCap", "lineJoin", "dashes",
+                            "even_odd", "scissor", "isolated", "knockout",
+                            "blendmode", "opacity",
                         )
                         if key in payload_mapping
                     }
@@ -598,7 +607,38 @@ def build_page_spatial_map(
                     coordinate_space=drawing_coordinate_space,
                     attributes=attributes,
                 ))
-                if address.element_type == "drawing" and isinstance(payload_mapping.get("items"), list):
+                if is_drawing_context:
+                    context_bounds = drawing_bounds or _bounds(
+                        payload_mapping.get("scissor", payload_mapping.get("rect"))
+                    )
+                    observations.append(_observation(
+                        archive_id=archive.archive_id,
+                        page_number=page_number,
+                        entry=entry,
+                        location=identity_location,
+                        nested_path=("payload",),
+                        kind="drawing_context",
+                        source_address_id=source_id,
+                        source_order=position,
+                        bounds=context_bounds,
+                        coordinate_space=(
+                            drawing_coordinate_space if context_bounds is not None else None
+                        ),
+                        attributes={
+                            key: payload_mapping[key]
+                            for key in (
+                                "type", "level", "layer", "scissor", "rect",
+                                "isolated", "knockout", "blendmode", "opacity",
+                                "even_odd", "closePath",
+                            )
+                            if key in payload_mapping
+                        },
+                    ))
+                if (
+                    address.element_type == "drawing"
+                    and not is_drawing_context
+                    and isinstance(payload_mapping.get("items"), list)
+                ):
                     for component_index, component in enumerate(payload_mapping["items"]):
                         component_kind = (
                             component[0]
@@ -695,11 +735,15 @@ def build_page_spatial_map(
             for event_index, event in enumerate(collection):
                 event_type: str | None = None
                 event_bounds: tuple[float, float, float, float] | None = None
+                event_attributes: dict[str, Any] = {"paint_sequence": event_index}
                 if isinstance(event, (list, tuple)):
                     if event and isinstance(event[0], str):
                         event_type = event[0]
                     if len(event) > 1:
                         event_bounds = _bounds(event[1])
+                    if len(event) > 2:
+                        event_attributes["layer"] = event[2]
+                event_attributes["event_type"] = event_type
                 observations.append(_observation(
                     archive_id=archive.archive_id,
                     page_number=page_number,
@@ -709,7 +753,7 @@ def build_page_spatial_map(
                     kind="bboxlog_event",
                     source_order=(event_index,),
                     bounds=event_bounds,
-                    attributes={"event_type": event_type},
+                    attributes=event_attributes,
                 ))
 
     return PageSpatialMap(
