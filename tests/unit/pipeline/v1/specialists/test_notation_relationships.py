@@ -1673,10 +1673,10 @@ def test_sd06_multi_character_raised_and_lowered_groups_keep_signed_offsets(
     )
 
 
-def test_sd06_skewed_script_population_exposes_median_reference_bias(
+def test_sd06_dominant_span_size_reference_resists_script_population_skew(
     tmp_path: Path,
 ) -> None:
-    """Keep a regression oracle for the current all-character median failure mode."""
+    """A large displaced script run must not pull the ordinary baseline reference."""
     _archive, spatial_map, _document, graph = _capture_m1b_generated_case(
         tmp_path, "median_reference_skew_challenge"
     )
@@ -1706,11 +1706,11 @@ def test_sd06_skewed_script_population_exposes_median_reference_bias(
     )
     graph_reference = next(iter(measured.values())).line_origin_reference_normal
 
-    # This is intentionally a passing characterization test: it proves that
-    # the current median includes script-group members and can move away from
-    # the ordinary baseline when one displaced population dominates.
-    assert graph_reference == pytest.approx(all_character_reference)
-    assert abs(graph_reference - ordinary_reference) > 1.0
+    # The ordinary source run uses the largest captured span size. Its
+    # baseline remains stable even when the displaced script population has
+    # more characters than the ordinary population.
+    assert graph_reference == pytest.approx(ordinary_reference)
+    assert abs(graph_reference - all_character_reference) > 1.0
 
 
 @pytest.mark.parametrize("missing_evidence", ["origin", "bounds", "direction", "zero_direction"])
@@ -1771,10 +1771,6 @@ def test_sd06_missing_or_invalid_geometry_is_left_unmeasured(
         assert not (character_ids & measured_ids)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="SD-06 currently overwrites conflicting direction records instead of abstaining",
-)
 def test_sd06_conflicting_direction_records_are_not_silently_selected(
     tmp_path: Path,
 ) -> None:
@@ -2026,10 +2022,6 @@ def test_sd06_rotated_text_projects_origins_and_bounds_in_both_directions(
 
 
 @pytest.mark.parametrize("contradiction", ["origin_outside_bbox", "reversed_bbox"])
-@pytest.mark.xfail(
-    strict=True,
-    reason="SD-06 currently measures finite but internally contradictory origin/bbox evidence",
-)
 def test_sd06_contradictory_origin_or_bbox_evidence_is_not_measured(
     tmp_path: Path,
     contradiction: str,
