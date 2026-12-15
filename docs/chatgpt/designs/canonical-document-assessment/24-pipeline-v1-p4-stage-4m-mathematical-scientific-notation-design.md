@@ -1,6 +1,6 @@
 # 24 — Pipeline V1 P4 Stage 4_M: Mathematical and Scientific Notation Design
 
-**Status:** M.0 contract decisions recorded; M0_1–M0_5 qualification workstream in progress; Stage 4_M implementation and certification remain gated  
+**Status:** M.0 closed; Stage 4_M.1 source and neutral evidence qualification started; later Stage 4_M implementation and certification remain gated  
 **Decision date:** 2026-12-14  
 **Repository baseline:** `feat/dev_canonical_model_impl_p4`  
 **Scope:** P4 Stage 4_M mathematical/scientific notation capability, including standalone expressions, paragraph interleaving, list-item/worked-step content and table-cell content  
@@ -1578,7 +1578,7 @@ The JSON-driven generator is a planned test-data capability, not an existing imp
 
 The contract decisions summarized in Part 25 supersede the earlier open checklist where they record an explicit accepted or deferred policy. In particular, the JSON-driven generator is now implemented on this branch; earlier statements that it is merely planned are stale.
 
-**Important boundary:** the contract-decision sub-scope is recorded, but that does not close the five-item M.0 qualification workstream. M.0 remains open until M0_1–M0_5 have passing execution evidence and the generated P1/P2 source-evidence ledger has been reviewed. See [Part 26 — M.0 qualification progress](26-pipeline-v1-p4-stage-4m-m0-qualification-progress.md).
+**Historical note:** this section records the M.0 baseline before qualification completed. M.0 was subsequently closed after M0_1–M0_5 passed and the generated P1/P2 evidence ledger was reviewed. See [Part 26 — M.0 qualification progress](26-pipeline-v1-p4-stage-4m-m0-qualification-progress.md) for the closure record.
 
 The branch currently contains:
 - a 16-case JSON-driven PDF suite and separate expected-results oracle;
@@ -1589,3 +1589,92 @@ The branch currently contains:
 - four-owner canonical composition tests, including actual P2 SourceAddress lineage and source-inventory consumption.
 
 No current test result is implied by the presence of these files. The current branch-head Actions run and the actual evidence-ledger artifact are the execution authorities. Do not declare a notation family recognized, an owner context certified or Stage 4_M complete from the capture-only assertions.
+
+
+---
+
+## 22. Stage 4_M.1 kickoff — source and neutral evidence qualification
+
+**Kickoff date:** 2026-12-15  
+**Baseline branch:** `feat/dev_canonical_model_impl_p4`  
+**Baseline commit:** `2e669a4812d472eb3e610e1544f988142615cf22`  
+**Status:** Started; repository baseline inspected. M.1 execution and qualification are not yet claimed.
+
+M.0 is closed under Part 26. M.1 now begins the first evidence qualification slice in the delivery plan in §7. This is not a parser-selection, notation-recognition or canonical-composition milestone.
+
+The M.1 exit remains exactly the §7 contract: **position and geometry are reproducible neutral facts; no exponent, fraction, radical or other semantic role is asserted in this slice.**
+
+### 22.1 Verified implementation baseline
+
+The following V1 components already exist and are the implementation starting point:
+
+- `capture/pymupdf/profile.py` defines the versioned `pymupdf-native` capture profile (currently profile version 4), exact Python/PyMuPDF/MuPDF runtime identity, required geometry/text facets, optional drawings/texttrace/bboxlog facets and unsupported OCR.
+- `capture/pymupdf/page_capture.py` captures unsorted RAWDICT text, span/line metadata, drawing records, images, text trace and bbox-log evidence when available. It records page rectangle, MediaBox, CropBox, page rotation and the declared text coordinate space.
+- `specialists/notation_evidence.py` builds a deterministic, page-scoped `PageSpatialMap` from a sealed archive and reconciled P2 source index. It retains archive/index identity, capture-profile identity, facet coverage, P2 identity, evidence location and nested collection path. RAWDICT characters and drawing components remain nested members of their parent source observations.
+- `specialists/notation_relationships.py` records canonical owner attribution, source-scope qualification, local writing-direction projections, script-position measurements, native span flags and bounded geometric relationship candidates.
+- `specialists/page_layout.py` builds a deterministic SD-18 page-layout view with spatial elements, region/column hypotheses, traversal, spatial relationships and observation accounting.
+
+These components are foundations, not proof that the M.1 requirements are qualified. In particular, the current relationship vocabulary is not the complete SD-07 neutral graph.
+
+### 22.2 Known evidence and qualification gaps
+
+1. **Page transforms:** the capture stores page boxes, rotation and coordinate-space labels, but not the complete PDF/MuPDF/page-rotation/derotation transform chain. `PageFrameEvidence.transform_chain_status` is explicitly `not_captured`. Cross-frame comparisons must abstain; no transform may be reconstructed from assumptions.
+2. **Drawing context:** current capture calls `Page.get_drawings()` without the extended clipping/group hierarchy. The default drawing facet must be qualified as such; do not claim complete clip/group/visibility evidence.
+3. **Optional paint evidence:** text trace and bbox-log are optional facets. Their status and cardinality must be recorded per page. Text trace is not one-to-one with RAWDICT and must not be joined by array index.
+4. **Script flags:** TextPage superscript flags are span-level evidence. Text-trace flags are a different field and must not be treated as the TextPage superscript bit. There is no general native subscript flag.
+5. **Direction and baseline:** current script-position code uses captured line direction and writing mode when available. Missing or inconsistent direction/baseline evidence must remain unresolved rather than being replaced with a horizontal default.
+6. **Page layout:** the current SD-18 implementation is an initial coordinate-map/traversal baseline. Broader region discovery, upstream figure/table region integration and non-zero page-rotation/CropBox qualification remain open.
+7. **Corpus adjudication:** the selected real PDFs in §9.2 are candidate qualification sources, not golden oracles. Their exact pages/regions and source atoms must be visually adjudicated before strict expected-geometry assertions are added.
+
+### 22.3 M.1 qualification workstreams
+
+| Workstream | Scope | Required evidence |
+|---|---|---|
+| **M1-A — P1/P2 source-facet qualification** | RAWDICT characters and span/line metadata; font/style; direction/wmode; drawings; images; texttrace; bboxlog; page frame and capture profile | Per-fixture/page facet ledger with observed/absent/partial/failed/unavailable status, profile/runtime versions, exact P2 identity and nested locators |
+| **M1-B — SD-06 neutral script-position qualification** | Local writing-direction basis; character origin/bounds; baseline reference; native span flags; raised/lowered position and candidate base attachment | Horizontal, rotated-text, vertical-writing, mixed-font, bidirectional, multi-character-base, footnote/ordinal negative and missing-evidence cases; no semantic role labels |
+| **M1-C — SD-07 Phase 1 neutral geometry qualification** | Page-wide inventory; same-frame geometry; neutral relations; LOS and non-LOS candidate generation; occlusion/intervening observations; SD-18 context | Deterministic map/graph replay, complete observation accounting, owner/page scope enforcement, region/column crossing where valid, and adversarial negative cases |
+| **M1-D — Capture-profile gap decision and final replay** | Determine whether existing archived evidence is sufficient; request a narrow P1 extension only for a demonstrated missing capability | Explicit gap analysis, versioned profile decision if needed, archive/reload verification, exact producer versions and passing CI evidence |
+
+### 22.4 Candidate source corpus
+
+Use the Part 24 §9.2 corpus as discovery input:
+
+- `e_equations.pdf` — equation/prose boundaries and display-layout controls.
+- `chem_p12.pdf` — chemistry notation, after visual selection of the relevant regions.
+- `t_quantities.pdf` — quantity/unit notation and superscripted-unit negative controls.
+- `bigler_p314.pdf` — framed-panel and table-rule/underline/fraction-bar negative controls.
+- `t_periodic.pdf` — locally rotated/discontiguous chart content and graphic ownership controls.
+- `a2_p09.pdf` and `a2_p19.pdf` — table-bearing pages for later cell-owner evidence, without treating native table candidates as cell truth.
+
+The PDFs and their original bytes remain authoritative. Source descriptions and previous table adjudications are discovery aids, not automatic M.1 geometry oracles. The qualification harness must compute and record source SHA-256 from the actual fixture bytes; a Git object/blob identifier is not a source-file SHA-256.
+
+Use controlled/generated PDFs for exact rotation, vertical writing, bidirectional and missing-facet cases where a source fixture does not provide a deterministic, independently understood example. Generated expected results must remain separate from the generator input and must not be derived from the observed spatial map.
+
+### 22.5 M.1 invariants and exit criteria
+
+M.1 may close only when all of the following are demonstrated:
+
+- All evidence is consumed from the sealed P1 archive through P2; no PDF reopening or second extraction pass occurs in P4.
+- Capture profile, provider API calls, Python/PyMuPDF/MuPDF versions and per-facet outcomes are retained with the evidence record.
+- Every derived observation resolves to an existing P2 identity and exact archive evidence location; nested members retain their parent identity plus exact nested path.
+- RAWDICT, text trace, bbox-log and drawing streams retain their own identity/cardinality. No undocumented index-based joins are introduced.
+- Geometry retains original coordinate values and frame labels. Comparisons occur only in a declared compatible frame; unavailable transformations produce explicit unresolved/unavailable results.
+- SD-06 outputs neutral position/attachment facts only. Native superscript flags remain span-level; position, attachment and semantic role remain distinct.
+- SD-07 Phase 1 outputs neutral geometry/relationship evidence only. It does not label fractions, radicals, vectors, delimiters, matrices, equations or chemical structures.
+- LOS is one candidate signal, not proof or a mandatory relationship. Non-LOS candidates and intervening/occlusion evidence are retained where applicable.
+- Page identity and established canonical owner boundaries remain hard scope. Region/column membership is spatial context, not a hard semantic partition.
+- The same archived inputs and producer/profile versions reproduce stable identities and measurements; limits or missing inputs produce explicit outcomes rather than silent truncation or guessed values.
+- The selected horizontal, rotated, vertical, mixed-font, multi-column, bidirectional and missing-evidence cases have independent expected observations and passing tests.
+
+No mathematical parser is selected or expanded by M.1. No semantic notation-family recognition, display classification, rendering guarantee, owner composition or Stage 4_T certification is implied by its completion.
+
+### 22.6 Implementation order
+
+1. Build the fixture/page/facet inventory and identify which candidate real-PDF regions require visual adjudication.
+2. Add focused tests for P1/P2 evidence preservation, capture-profile identity, coordinate-frame compatibility and exact nested locators.
+3. Qualify SD-06 position evidence independently from SD-05 recognition, adding rotated/vertical/bidirectional/mixed-font and missing-evidence adversarial cases.
+4. Complete the SD-07 Phase 1 neutral map/relationship inventory and exact SD-18 integration; retain LOS and non-LOS alternatives without semantic labels.
+5. Evaluate the demonstrated gaps before changing P1. If extended drawings or transform matrices are required, specify the smallest versioned capture-profile extension and archive/replay compatibility tests.
+6. Run the focused tests, then the full branch CI; inspect the generated source/facet/geometry evidence artifacts before recording M.1 closure.
+
+See [Part 27 — M.1 source and neutral evidence qualification progress](27-pipeline-v1-p4-stage-4m-m1-source-neutral-evidence-qualification-progress.md) for the execution log and current exit status.
