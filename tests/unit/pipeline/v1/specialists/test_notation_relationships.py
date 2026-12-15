@@ -2458,6 +2458,12 @@ def test_sd06_semantic_negative_controls_do_not_resolve_geometry_alone(
             and "sd05.expression.script_attachment.v1" not in item.grammar_production_ids
             for item in candidate_set.candidates
         )
+        assert any(
+            "unit lexical alternative preserved"
+            in diagnostic
+            for item in candidate_set.candidates
+            for diagnostic in item.diagnostics
+        )
 
 
 @pytest.mark.parametrize(
