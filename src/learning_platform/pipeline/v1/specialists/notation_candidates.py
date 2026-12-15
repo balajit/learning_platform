@@ -13,6 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from learning_platform.pipeline.document.math_helper import symbol_spec
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
     PageSpatialMap,
     SpatialObservation,
@@ -25,13 +26,14 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
 
 
 CANDIDATE_PRODUCER = "notation_candidates"
-CANDIDATE_RULE_VERSION = "1.1"
-TOKEN_RULE_VERSION = "1.0"
+CANDIDATE_RULE_VERSION = "1.2"
+TOKEN_RULE_VERSION = "1.1"
 
 LexicalKind = Literal[
     "identifier_candidate",
     "prose_candidate",
     "single_symbol_candidate",
+    "unit_candidate",
     "number_candidate",
     "operator_candidate",
     "delimiter_candidate",
@@ -188,10 +190,16 @@ def _lexical_alternatives(text: str) -> tuple[NotationLexicalAlternative, ...]:
     elif all(_is_script_character(char) for char in text):
         kinds = ("script_character_candidate",)
     elif all(unicodedata.category(char).startswith("L") for char in text):
+        unit_spec = symbol_spec(text)
+        unit_alternative = (
+            ("unit_candidate",)
+            if unit_spec is not None and unit_spec.category == "unit"
+            else ()
+        )
         kinds = (
-            ("single_symbol_candidate", "identifier_candidate", "prose_candidate")
+            (*unit_alternative, "single_symbol_candidate", "identifier_candidate", "prose_candidate")
             if len(text) == 1
-            else ("identifier_candidate", "prose_candidate")
+            else (*unit_alternative, "identifier_candidate", "prose_candidate")
         )
     elif all(
         char in _OPERATOR_CHARS or unicodedata.category(char) == "Sm"
@@ -302,8 +310,10 @@ def _consume_atom_forward(
             end = index + 2
             evidence = [token.token_id, operand.token_id]
             productions = [_GRAMMAR_RADICAL]
-            if end < len(tokens) and _has_kind(
-                tokens[end], "script_character_candidate"
+            if (
+                end < len(tokens)
+                and _has_kind(tokens[end], "script_character_candidate")
+                and not _has_kind(operand, "unit_candidate")
             ):
                 evidence.append(tokens[end].token_id)
                 productions.append(_GRAMMAR_SCRIPT)
@@ -314,8 +324,10 @@ def _consume_atom_forward(
     end = index + 1
     evidence = [token.token_id]
     productions: list[str] = []
-    if end < len(tokens) and _has_kind(
-        tokens[end], "script_character_candidate"
+    if (
+        end < len(tokens)
+        and _has_kind(tokens[end], "script_character_candidate")
+        and not _has_kind(token, "unit_candidate")
     ):
         evidence.append(tokens[end].token_id)
         productions.append(_GRAMMAR_SCRIPT)
@@ -332,6 +344,8 @@ def _consume_atom_backward(
     evidence: list[str] = []
     productions: list[str] = []
     if _has_kind(tokens[end], "script_character_candidate"):
+        if end == 0 or _has_kind(tokens[end - 1], "unit_candidate"):
+            return None
         evidence.append(tokens[end].token_id)
         productions.append(_GRAMMAR_SCRIPT)
         end -= 1
@@ -429,6 +443,8 @@ def _grammar_evidence(
         if (
             right_index == left_index + 1
             and _has_kind(left, "single_symbol_candidate")
+            and not _has_kind(left, "unit_candidate")
+            and not _has_kind(right, "unit_candidate")
             and _has_kind(right, "number_candidate")
         ):
             productions.add(_GRAMMAR_JUXTAPOSITION)
