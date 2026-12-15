@@ -1825,19 +1825,20 @@ def test_sd06_nested_script_candidates_support_opposite_global_position(
 def test_sd06_nested_script_hierarchy_does_not_cross_owner_boundaries(
     tmp_path: Path,
 ) -> None:
-    # The base and the multi-character script are separate provider spans.
-    # With span-level ownership, the script characters still share one owner,
-    # while the base is deliberately outside that owner.
+    # The external base is in a separate provider block/owner. The script
+    # owner also contains ordinary baseline text ("yz") so its local line
+    # reference is established; whitespace separates that text from "ab".
     _archive, spatial_map, _document, graph = _capture_m1b_generated_case(
         tmp_path,
         "nested_script_owner_boundary_negative",
         one_owner=False,
-        separate_span_owners=True,
+        separate_span_owners=False,
     )
     candidate_set = build_notation_candidate_set(spatial_map, graph)
     tokens_by_text = {item.text: item for item in candidate_set.tokens}
-    assert {"xyz", "ab"} <= tokens_by_text.keys()
-    assert tokens_by_text["xyz"].owner_path != tokens_by_text["ab"].owner_path
+    assert {"x", "yz", " ", "ab"} <= tokens_by_text.keys()
+    assert tokens_by_text["x"].owner_path != tokens_by_text["ab"].owner_path
+    assert tokens_by_text["yz"].owner_path == tokens_by_text["ab"].owner_path
 
     result = resolve_notation_candidates(spatial_map, graph, candidate_set)
     tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
