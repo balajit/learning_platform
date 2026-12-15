@@ -1,8 +1,9 @@
 """Conservative page-wide paint-order overlap candidates from archived evidence.
 
 This module does not evaluate clipping, transparency, optional-content visibility,
-or final pixels. A positive-area bbox overlap between ordered paint-log events is
-only a candidate for visual interaction, never proof of occlusion.
+or final pixels, and it does not associate paint events with clip/group contexts. A
+positive-area bbox overlap between ordered paint-log events is only a candidate for
+visual interaction, never proof of occlusion.
 """
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
     SpatialObservation,
 )
 
-PAINT_RELATIONSHIP_RULE_VERSION = "1.0"
+PAINT_RELATIONSHIP_RULE_VERSION = "1.1"
 
 
 class PagePaintOverlapCandidate(BaseModel):
@@ -46,6 +47,7 @@ class PagePaintOverlapCandidate(BaseModel):
     earlier_layer: int | str | None = None
     later_layer: int | str | None = None
     layer_relation: Literal["same", "different", "unavailable"]
+    clip_group_association_status: Literal["not_attempted"] = "not_attempted"
     render_adjudication_status: Literal["not_performed"] = "not_performed"
 
     @model_validator(mode="after")
