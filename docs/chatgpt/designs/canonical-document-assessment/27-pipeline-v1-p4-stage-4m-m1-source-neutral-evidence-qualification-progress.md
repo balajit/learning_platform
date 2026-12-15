@@ -1265,7 +1265,7 @@ remaining failure was a stale assertion in the synthetic test that still expecte
 now use the canonical page-scoped identity. The assertion was corrected to expect
 `("facet", "page", "1", "bboxlog")`; no production behavior or P2 contract was changed.
 
-**Follow-up test correction commit:** pending commit creation.
+**Follow-up test correction commit:** `2abdabfb4a2e9cfbe7759af3d9c759c229f0cab0`.
 
 The focused C4 suite must be rerun after this assertion correction. C4 qualification
 therefore remains pending.
