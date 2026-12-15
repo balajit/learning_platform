@@ -1835,6 +1835,10 @@ def test_sd06_nested_script_hierarchy_does_not_cross_owner_boundaries(
         separate_span_owners=True,
     )
     candidate_set = build_notation_candidate_set(spatial_map, graph)
+    tokens_by_text = {item.text: item for item in candidate_set.tokens}
+    assert {"xyz", "ab"} <= tokens_by_text.keys()
+    assert tokens_by_text["xyz"].owner_path != tokens_by_text["ab"].owner_path
+
     result = resolve_notation_candidates(spatial_map, graph, candidate_set)
     tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
     script_groups = [
@@ -1842,8 +1846,8 @@ def test_sd06_nested_script_hierarchy_does_not_cross_owner_boundaries(
         for item in result.script_attachment_candidates
     ]
 
-    # The raised "ab" span can be grouped internally, but it cannot acquire
-    # the ordinary "x" base from a different canonical owner.
+    # Three ordinary characters establish the line-reference median; the
+    # raised "ab" span is a distinct owner and cannot acquire "xyz" as a base.
     assert ("ab",) in script_groups
     assert all(
         not item.base_candidates for item in result.script_attachment_candidates
