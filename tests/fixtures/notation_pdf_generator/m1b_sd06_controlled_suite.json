@@ -293,7 +293,7 @@
     },
     {
       "case_id": "nested_script_owner_boundary_negative",
-      "description": "A baseline symbol and a multi-character raised script occupy separate provider spans; the script characters share one canonical owner while the base is owned separately.",
+      "description": "An external baseline symbol is in a separate provider block; within the script-owning block, ordinary baseline text establishes the local reference and a raised multi-character token follows a whitespace separator.",
       "pages": [
         {
           "width": 420,
@@ -301,9 +301,25 @@
           "elements": [
             {
               "kind": "inline_text",
-              "element_id": "nested-script-owner-boundary",
+              "element_id": "nested-script-external-base",
               "rect": [
                 24,
+                32,
+                90,
+                100
+              ],
+              "fontsize": 18,
+              "runs": [
+                {
+                  "text": "x"
+                }
+              ]
+            },
+            {
+              "kind": "inline_text",
+              "element_id": "nested-script-local-reference",
+              "rect": [
+                100,
                 32,
                 390,
                 100
@@ -311,7 +327,8 @@
               "fontsize": 18,
               "runs": [
                 {
-                  "text": "xyz"
+                  "text": "yz ",
+                  "fontsize": 18
                 },
                 {
                   "text": "ab",
