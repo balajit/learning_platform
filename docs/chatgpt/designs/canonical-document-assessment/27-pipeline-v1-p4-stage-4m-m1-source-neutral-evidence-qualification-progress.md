@@ -831,11 +831,11 @@ The SD-05 candidate builder now preserves a V1-owned, explicitly versioned, boun
 
 For tokens with a unit alternative, the generic single-symbol-plus-number juxtaposition rule and generic script-attachment production are withheld. This prevents recognized unit forms such as `m2`, `m²` and `kg2` from being promoted to generic variable multiplication or generic script attachment solely by adjacency. Other lexical alternatives remain preserved, so a unit symbol is not declared semantically to be a unit in every context.
 
-The existing positive `y23` juxtaposition control remains recognized. The candidate/token rule versions advanced to `1.2` and `1.1`, respectively; the unit vocabulary version is included in the lexical alternative rule ID and therefore in deterministic candidate identity.
+The existing positive `y23` juxtaposition control remains recognized. When a unit alternative blocks generic productions and no configured quantity/unit production matches, the candidate remains `insufficient_evidence` with an explicit diagnostic that the unit lexical alternative was preserved. The candidate/token rule versions advanced to `1.2` and `1.1`, respectively; the unit vocabulary version is included in the lexical alternative rule ID and therefore in deterministic candidate identity.
 
 **Scope limit:** this is a targeted false-positive guard for the bounded V1 unit vocabulary, not a complete quantity/unit grammar or dimensional interpretation. Unit symbols outside the declared vocabulary remain an open lexical-profile gap and must not be assumed covered.
 
-**Implementation commits:** `b53171dd8a26835357a9b2e58e9460c2366a2f90`, `6fb861f000dc08d8846784b0b4163e546a21689a`.  
-**Test commits:** `2a9036cd2decaae2dc6f5e860e60b56306bc8264`, `9488fd5a97112e77d94d8532d7bd2b8123e13204`.
+**Implementation commits:** `b53171dd8a26835357a9b2e58e9460c2366a2f90`, `6fb861f000dc08d8846784b0b4163e546a21689a`, `d0b1e79c5301ed3348293ca2188f80d2dd90c136`.  
+**Test commits:** `2a9036cd2decaae2dc6f5e860e60b56306bc8264`, `9488fd5a97112e77d94d8532d7bd2b8123e13204`, `4b51292c99d0a3ee8a970d18f94fb1aef61edf36`.
 
 **Validation still required:** run the targeted nested-script, SD-05 grammar and unit-negative-control tests, then the full notation-relationships module and affected notation candidate/resolver suites. Review the six warnings from the prior §23 run when their details are available. No tests were executed for §§24–25 during this implementation.
