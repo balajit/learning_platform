@@ -1825,25 +1825,27 @@ def test_sd06_nested_script_candidates_support_opposite_global_position(
 def test_sd06_nested_script_hierarchy_does_not_cross_owner_boundaries(
     tmp_path: Path,
 ) -> None:
+    # The base and the multi-character script are separate provider spans.
+    # With span-level ownership, the script characters still share one owner,
+    # while the base is deliberately outside that owner.
     _archive, spatial_map, _document, graph = _capture_m1b_generated_case(
         tmp_path,
-        "nested_script_candidate",
+        "nested_script_owner_boundary_negative",
         one_owner=False,
         separate_span_owners=True,
     )
     candidate_set = build_notation_candidate_set(spatial_map, graph)
     result = resolve_notation_candidates(spatial_map, graph, candidate_set)
+    tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
+    script_groups = [
+        tuple(tokens_by_id[token_id].text for token_id in item.script_token_ids)
+        for item in result.script_attachment_candidates
+    ]
 
-    assert result.script_attachment_candidates
-    assert all(
-        not candidate.base_candidates
-        for candidate in result.script_attachment_candidates
-    )
-    assert all(
-        not base.parent_attachment_candidate_ids
-        for candidate in result.script_attachment_candidates
-        for base in candidate.base_candidates
-    )
+    # The raised "ab" span can be grouped internally, but it cannot acquire
+    # the ordinary "x" base from a different canonical owner.
+    assert ("ab",) in script_groups
+    assert all(not item.base_candidates for item in result.script_attachment_candidates)
     assert not result.structures
 
 
@@ -1861,7 +1863,10 @@ def test_sd06_same_level_adjacent_scripts_remain_one_group_not_nested(
         for item in result.script_attachment_candidates
     ]
 
-    assert ("a", "b") in script_groups
+    # Adjacent alphabetic characters are intentionally tokenized as one
+    # whole token, so this checks grouping semantics without prescribing a
+    # character-level token segmentation.
+    assert ("ab",) in script_groups
     assert ("a",) not in script_groups
     assert ("b",) not in script_groups
     assert all(
