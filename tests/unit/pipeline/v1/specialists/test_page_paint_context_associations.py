@@ -182,6 +182,7 @@ def test_context_association_keeps_ambiguous_or_unmatched_path_events_unresolved
         events=[
             {"event_type": "fill-path", "bounds": (0, 0, 10, 10)},
             {"event_type": "stroke-path", "bounds": (0, 0, 10, 10)},
+            {"event_type": "fill-path", "bounds": (0, 0, 10, 10)},
         ],
         records=[
             {"type": "f", "level": 0, "seqno": 0},
@@ -196,6 +197,7 @@ def test_context_association_keeps_ambiguous_or_unmatched_path_events_unresolved
     assert {item.paint_sequence: item.reason for item in result.unresolved_events} == {
         0: "ambiguous_drawing_record",
         1: "unsupported_drawing_record_type",
+        2: "no_matching_drawing_record",
     }
 
 
