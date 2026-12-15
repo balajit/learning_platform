@@ -236,7 +236,7 @@ class NotationRelationshipCandidate(BaseModel):
         return self
 
 
-def _relationship_graph_identity_digest(payload: Mapping[str, Any]) -> str:
+def _relationship_graph_identity_digest(payload: Mapping[str, object]) -> str:
     """Hash the complete immutable graph payload, excluding its graph_id field."""
     encoded = json.dumps(
         payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
