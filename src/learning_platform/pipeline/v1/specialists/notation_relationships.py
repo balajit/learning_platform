@@ -293,7 +293,7 @@ class RowPairMeasurement(BaseModel):
 
     first_interval_group_id: str = Field(min_length=64, max_length=64)
     second_interval_group_id: str = Field(min_length=64, max_length=64)
-    vertical_overlap: float = Field(ge=0)
+    vertical_overlap: float = Field(gt=0)
     vertical_gap: float = Field(ge=0)
 
     @model_validator(mode="after")
@@ -301,7 +301,7 @@ class RowPairMeasurement(BaseModel):
         if self.first_interval_group_id >= self.second_interval_group_id:
             raise ValueError("row interval group IDs must be distinct and sorted")
         if self.vertical_gap != 0:
-            raise ValueError("members of one row clique must overlap or touch")
+            raise ValueError("members of one row clique must have zero vertical gap")
         return self
 
 
@@ -351,7 +351,7 @@ class RowHypothesis(BaseModel):
             first = group_by_id[pair.first_interval_group_id]
             second = group_by_id[pair.second_interval_group_id]
             overlap = min(first.bottom, second.bottom) - max(first.top, second.top)
-            if overlap < 0 or not math.isclose(pair.vertical_overlap, overlap):
+            if overlap <= 0 or not math.isclose(pair.vertical_overlap, overlap):
                 raise ValueError("row pair measurement differs from captured interval groups")
         return self
 
@@ -1323,7 +1323,7 @@ def _row_hypotheses_for_group(
     while index < len(ordered):
         assert ordered[index].bounds is not None
         start = ordered[index].bounds[1]
-        while end_heap and end_heap[0][0] < start:
+        while end_heap and end_heap[0][0] <= start:
             _end, expired_id = heapq.heappop(end_heap)
             active.pop(expired_id, None)
         same_start: list[SpatialObservation] = []
@@ -1336,15 +1336,16 @@ def _row_hypotheses_for_group(
             index += 1
         for item in same_start:
             assert item.bounds is not None
-            active[item.observation_id] = item
-            heapq.heappush(end_heap, (item.bounds[3], item.observation_id))
+            if item.bounds[3] > item.bounds[1]:
+                active[item.observation_id] = item
+                heapq.heappush(end_heap, (item.bounds[3], item.observation_id))
         next_start = (
             ordered[index].bounds[1]
             if index < len(ordered) and ordered[index].bounds is not None
             else None
         )
         minimum_end = end_heap[0][0]
-        if next_start is None or next_start > minimum_end:
+        if next_start is None or next_start >= minimum_end:
             clique = tuple(sorted(active))
             if len(clique) >= 2:
                 cliques.append(clique)
@@ -1393,9 +1394,9 @@ def _row_hypotheses_for_group(
                     "notation row measurement limit exceeded; no partial graph was returned"
                 )
             overlap = min(first.bottom, second.bottom) - max(first.top, second.top)
-            if overlap < 0:
+            if overlap <= 0:
                 raise ValueError(
-                    "internal row-hypothesis interval clique is not pairwise overlapping"
+                    "internal row-hypothesis interval clique requires positive pairwise overlap"
                 )
             pair_measurements.append(RowPairMeasurement(
                 first_interval_group_id=first.group_id,
