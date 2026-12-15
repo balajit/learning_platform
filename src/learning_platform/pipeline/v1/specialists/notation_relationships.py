@@ -824,6 +824,10 @@ def build_notation_relationship_graph(
             owned_observations.append((observation, owner_path))
 
     characters_by_line: dict[LineKey, list[tuple[SpatialObservation, tuple[NotationOwnerReference, ...]]]] = defaultdict(list)
+    source_characters_by_line: dict[
+        tuple[OwnerKey, int, int],
+        list[tuple[SpatialObservation, tuple[NotationOwnerReference, ...]]],
+    ] = defaultdict(list)
     bounded_by_owner_space: dict[tuple[OwnerKey, str], list[SpatialObservation]] = defaultdict(list)
     page_blockers_by_space: dict[str, list[SpatialObservation]] = defaultdict(list)
     unmeasured_reasons: dict[str, ScriptPositionMeasurementDisposition] = {}
@@ -861,6 +865,13 @@ def build_notation_relationship_graph(
             bounded_by_owner_space[(owner_key, observation.coordinate_space)].append(observation)
         if observation.kind != "text_character":
             continue
+        if len(observation.source_order) >= 4:
+            source_line_key = (
+                owner_key, observation.source_order[0], observation.source_order[1]
+            )
+            source_characters_by_line[source_line_key].append(
+                (observation, owner_path)
+            )
         if len(observation.source_order) < 4:
             mark_unmeasured(
                 observation, "missing_source_order",
@@ -990,7 +1001,12 @@ def build_notation_relationship_graph(
             )].append(observation)
 
     candidates: list[NotationRelationshipCandidate] = []
-    for line_key, members in sorted(characters_by_line.items(), key=lambda item: item[0]):
+    # Provider sequence is a source-order relation, not a geometric one. Keep
+    # it independent of coordinate-frame and glyph-geometry qualification so
+    # an unmeasured character cannot silently disappear between two neighbors.
+    for _source_line_key, members in sorted(
+        source_characters_by_line.items(), key=lambda item: item[0]
+    ):
         members.sort(key=lambda item: (item[0].source_order, item[0].observation_id))
         for (left, owner_path), (right, _) in zip(members, members[1:]):
             _append_candidate(
@@ -1003,11 +1019,13 @@ def build_notation_relationship_graph(
                 relationship_kind="provider_sequence",
                 candidate_basis="provider_sequence",
                 visibility="not_evaluated",
-                coordinate_space=left.coordinate_space,
+                coordinate_space=None,
                 measurements={},
                 max_candidate_edges=max_candidate_edges,
             )
 
+    for line_key, members in sorted(characters_by_line.items(), key=lambda item: item[0]):
+        members.sort(key=lambda item: (item[0].source_order, item[0].observation_id))
         geometric_members = [
             (observation, owner_path, position_by_id[observation.observation_id])
             for observation, owner_path in members
