@@ -41,10 +41,10 @@ def _page_map(
                 page_number=1,
                 kind="bboxlog_event",
                 locator=NotationObservationLocator(
-                    p2_identity_key=("facet", "bboxlog"),
+                    p2_identity_key=("facet", "page", "1", "bboxlog"),
                     evidence_location=EvidenceLocation(
                         section="page_observations",
-                        path="/bboxlog",
+                        path="/0/bboxlog",
                         role="identity",
                     ),
                     nested_path=(index,),
