@@ -71,6 +71,18 @@ jobs:
             ${{ runner.temp }}/m1a-source-facet-ledger.json
             ${{ runner.temp }}/m1a-capture-archives
           if-no-files-found: warn
+      - name: Render hash-pinned M1-A fixture previews for independent visual adjudication
+        if: always()
+        run: |
+          uv run python scripts/render_m1a_fixture_previews.py \
+            --output-dir "$RUNNER_TEMP/m1a-visual-previews"
+      - name: Publish M1-A visual-review previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: notation-m1a-visual-review-previews
+          path: ${{ runner.temp }}/m1a-visual-previews
+          if-no-files-found: error
       - name: Run slow real-PDF capture smoke
         run: uv run pytest tests/integration/test_notation_pdf_generator_e2e.py -m slow -q
       - name: Run P1 worker, layout-list and notation evidence unit tests
