@@ -2053,3 +2053,32 @@ def test_sd06_contradictory_origin_or_bbox_evidence_is_not_measured(
     assert target.observation_id not in {
         item.observation_id for item in graph.script_positions
     }
+
+
+@pytest.mark.parametrize(
+    "case_id",
+    [
+        "footnote_negative_control",
+        "ordinal_negative_control",
+        pytest.param(
+            "unit_negative_control",
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="SD-05 currently interprets a raised unit numeral as script attachment without unit semantics",
+            ),
+        ),
+    ],
+)
+def test_sd06_semantic_negative_controls_do_not_resolve_geometry_alone(
+    tmp_path: Path,
+    case_id: str,
+) -> None:
+    _archive, spatial_map, _document, graph = _capture_m1b_generated_case(
+        tmp_path, case_id
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    result = resolve_notation_candidates(spatial_map, graph, candidate_set)
+    assert not any(
+        item.structure_kind == "script_attachment"
+        for item in result.structures
+    )
