@@ -885,8 +885,9 @@ def _append_page_geometry_candidate(
     measurements: dict[str, float],
     measurement_labels: dict[str, str],
     max_candidate_edges: int,
+    existing_candidate_count: int = 0,
 ) -> None:
-    if len(candidates) >= max_candidate_edges:
+    if len(candidates) + existing_candidate_count >= max_candidate_edges:
         raise ValueError(
             "page geometry candidate limit exceeded; no partial graph was returned"
         )
@@ -1791,7 +1792,7 @@ def build_notation_relationship_graph(
 
     # C1/C2 geometry uses only source-addressed atoms in a shared declared frame.
     # Page-relative y ordering and row hypotheses additionally require the
-    # observation frame to match the captured displayed-page rectangle frame.
+    # observation frame to match the captured page text coordinate frame.
     page_frame = spatial_map.page_frame
     page_coordinate_space = (
         page_frame.text_coordinate_space
@@ -1838,11 +1839,12 @@ def build_notation_relationship_graph(
                 measurements=measurements,
                 measurement_labels=labels,
                 max_candidate_edges=max_candidate_edges,
+                existing_candidate_count=len(candidates),
             )
 
         # Above/below is page-relative, never derived from the text writing axis.
-        # It is emitted only when the source frame is explicitly the displayed
-        # page rectangle frame; otherwise the graph abstains for this family.
+        # It is emitted only when the source frame is explicitly the captured
+        # page text coordinate frame; otherwise the graph abstains for this family.
         if coordinate_space == page_coordinate_space:
             page_vertical_pairs, used = _nearest_projection_pairs(
                 members,
@@ -1889,6 +1891,7 @@ def build_notation_relationship_graph(
                     measurements=measurements,
                     measurement_labels=labels,
                     max_candidate_edges=max_candidate_edges,
+                    existing_candidate_count=len(candidates),
                 )
 
         if coordinate_space == page_coordinate_space:
