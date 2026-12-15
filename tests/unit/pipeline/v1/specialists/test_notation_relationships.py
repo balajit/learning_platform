@@ -430,6 +430,18 @@ def _cross_owner_row_pdf(path: Path) -> None:
     document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
 
 
+
+def _edge_contact_and_corner_geometry_pdf(path: Path) -> None:
+    document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = document.new_page(width=180, height=150)
+    page.draw_rect(pymupdf.Rect(30, 30, 40, 40), color=None, fill=(0, 0, 0))
+    page.draw_rect(pymupdf.Rect(40, 30, 50, 40), color=None, fill=(0, 0, 0))
+    page.draw_rect(pymupdf.Rect(65, 60, 75, 70), color=None, fill=(0, 0, 0))
+    page.insert_text((20, 125), "ANCHOR", fontname="cour", fontsize=10)
+    document.save(path)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+
 def _assert_candidate_p2_locators(
     candidate: NotationRelationshipCandidate, spatial_map: PageSpatialMap
 ) -> None:
@@ -3080,11 +3092,6 @@ def test_c1_emits_page_relative_and_continuous_alignment_candidates_with_p2_prov
         for item in alignment
     )
     assert any(item.measurements["rectangle_separation"] > 0 for item in alignment)
-    assert any(
-        "diagonal" in item.measurement_labels["neighbor_search_axes"].split("+")
-        and "+" in item.measurement_labels["nearest_edge_pair"]
-        for item in alignment
-    )
     assert all(
         item.measurements["rectangle_separation"] >= 0
         and "left_edge_delta" in item.measurements
@@ -3310,3 +3317,51 @@ def test_c1_page_relative_relations_use_page_axes_for_rotated_english_text(
         and item.measurement_labels["page_vertical_order"] == "source_above_target"
         for item in graph.page_geometry_candidates
     )
+
+
+
+def test_c1_edge_contact_and_diagonal_corner_proximity_keep_exact_measurements(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "edge-contact-corner.pdf"
+    _edge_contact_and_corner_geometry_pdf(source)
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(
+        archive, one_owner=True, bind_drawings=True
+    )
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    components = sorted(
+        (
+            item for item in spatial_map.observations
+            if item.kind == "drawing_component" and item.bounds is not None
+        ),
+        key=lambda item: item.bounds[0] if item.bounds else 0,
+    )
+    assert len(components) >= 3
+    left, touching, corner = components[:3]
+    contact = next(
+        item for item in graph.page_geometry_candidates
+        if item.relationship_kind == "alignment_edge_proximity"
+        and {item.source_observation_id, item.target_observation_id}
+        == {left.observation_id, touching.observation_id}
+    )
+    assert contact.measurements["horizontal_interval_overlap"] == 0
+    assert contact.measurements["vertical_interval_overlap"] > 0
+    assert contact.measurement_labels["nearest_edge_pair"] in {
+        "source_right_to_target_left", "target_right_to_source_left",
+    }
+    diagonal = next(
+        item for item in graph.page_geometry_candidates
+        if item.relationship_kind == "alignment_edge_proximity"
+        and corner.observation_id in {
+            item.source_observation_id, item.target_observation_id,
+        }
+        and item.measurement_labels["neighbor_search_axes"] == "diagonal"
+    )
+    assert diagonal.measurements["horizontal_interval_overlap"] < 0
+    assert diagonal.measurements["vertical_interval_overlap"] < 0
+    assert diagonal.measurements["rectangle_separation"] > 0
+    assert "+" in diagonal.measurement_labels["nearest_edge_pair"]
