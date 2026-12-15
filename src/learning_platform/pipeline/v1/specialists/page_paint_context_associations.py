@@ -107,6 +107,7 @@ class UnresolvedPaintContextEvent(BaseModel):
     reason: Literal[
         "non_vector_paint_event",
         "missing_paint_sequence",
+        "ambiguous_paint_sequence",
         "bboxlog_locator_mismatch",
         "no_matching_drawing_record",
         "ambiguous_drawing_record",
@@ -322,7 +323,19 @@ def build_page_paint_context_association_map(
             unresolved_items.append(unresolved(event, "missing_paint_sequence", None, event_type))
             continue
         if sequence in sequence_events:
-            raise ValueError("bboxlog paint sequence positions must be unique")
+            previous = sequence_events.pop(sequence)
+            unresolved_items.append(
+                unresolved(
+                    previous,
+                    "ambiguous_paint_sequence",
+                    sequence,
+                    previous.attributes.get("event_type"),
+                )
+            )
+            unresolved_items.append(
+                unresolved(event, "ambiguous_paint_sequence", sequence, event_type)
+            )
+            continue
         sequence_events[sequence] = event
         if not _valid_event_locator(event, page_map.page_number, sequence):
             unresolved_items.append(unresolved(event, "bboxlog_locator_mismatch", sequence, event_type))
