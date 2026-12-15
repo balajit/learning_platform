@@ -394,6 +394,39 @@ class PageGeometryCandidate(BaseModel):
             raise ValueError("page geometry measurement labels must be non-empty")
         if not all(math.isfinite(value) for value in self.measurements.values()):
             raise ValueError("page geometry measurements must be finite")
+        if self.relationship_kind == "page_above_below":
+            required = {
+                "vertical_interval_gap",
+                "horizontal_interval_overlap",
+                "page_y_center_delta",
+            }
+            if not required.issubset(self.measurements):
+                raise ValueError("page above/below candidate is missing required page-axis measurements")
+            if self.measurements["page_y_center_delta"] <= 0:
+                raise ValueError("page above/below candidate must be directed from smaller to larger page-y")
+            if self.measurements["horizontal_interval_overlap"] < 0:
+                raise ValueError("page above/below candidate requires horizontal projection overlap/contact")
+            if self.measurement_labels.get("page_vertical_order") != "source_above_target":
+                raise ValueError("page above/below candidate must preserve its directed page-y label")
+        else:
+            required = {
+                "left_edge_delta", "right_edge_delta", "top_edge_delta",
+                "bottom_edge_delta", "center_delta_x", "center_delta_y",
+                "horizontal_interval_overlap", "vertical_interval_overlap",
+                "horizontal_interval_gap", "vertical_interval_gap",
+                "rectangle_separation",
+            }
+            if not required.issubset(self.measurements):
+                raise ValueError("alignment/proximity candidate is missing required rectangle measurements")
+            if max(
+                self.measurements["horizontal_interval_overlap"],
+                self.measurements["vertical_interval_overlap"],
+            ) < 0:
+                raise ValueError("alignment/proximity candidate requires projection overlap/contact on one axis")
+            if not self.measurement_labels.get("neighbor_search_axes"):
+                raise ValueError("alignment/proximity candidate must retain its neighbor-search axis")
+            if not self.measurement_labels.get("nearest_edge_pair"):
+                raise ValueError("alignment/proximity candidate must retain its nearest-edge descriptor")
         return self
 
 
