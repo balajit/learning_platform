@@ -34,8 +34,6 @@ RelationshipKind = Literal[
     "writing_direction_adjacency",
     "cross_line_projection_overlap",
     "bounds_overlap_candidate",
-    "page_above_below",
-    "alignment_edge_proximity",
 ]
 CandidateBasis = Literal[
     "provider_sequence",
@@ -294,8 +292,8 @@ class RowHypothesis(BaseModel):
     hypothesis_id: str = Field(min_length=64, max_length=64)
     page_number: int = Field(ge=1)
     coordinate_space: str = Field(min_length=1)
-    owner_path: tuple[NotationOwnerReference, ...] = Field(min_length=1)
     member_observation_ids: tuple[str, ...] = Field(min_length=2)
+    owner_scope: Literal["single_owner", "cross_owner", "contains_unattributed"] = "single_owner"
     pairwise_measurements: tuple[RowPairMeasurement, ...] = ()
     ambiguity_status: Literal["unambiguous", "competing_memberships"] = "unambiguous"
     producer: str = RELATIONSHIP_PRODUCER
@@ -315,6 +313,44 @@ class RowHypothesis(BaseModel):
         }
         if len(actual) != len(self.pairwise_measurements) or actual != expected:
             raise ValueError("row hypothesis must retain exactly one measurement for every member pair")
+        return self
+
+
+
+class PageGeometryCandidate(BaseModel):
+    """Page-wide neutral geometry relation, independent of canonical ownership."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    candidate_id: str = Field(min_length=64, max_length=64)
+    page_number: int = Field(ge=1)
+    source_observation_id: str = Field(min_length=64, max_length=64)
+    target_observation_id: str = Field(min_length=64, max_length=64)
+    source_page_regions: tuple[NotationPageRegionReference, ...] = ()
+    target_page_regions: tuple[NotationPageRegionReference, ...] = ()
+    source_owner_attribution_status: OwnerAttributionStatus
+    source_owner_path: tuple[NotationOwnerReference, ...] = ()
+    target_owner_attribution_status: OwnerAttributionStatus
+    target_owner_path: tuple[NotationOwnerReference, ...] = ()
+    relationship_kind: Literal["page_above_below", "alignment_edge_proximity"]
+    coordinate_space: str = Field(min_length=1)
+    measurements: dict[str, float] = Field(default_factory=dict)
+    measurement_labels: dict[str, str] = Field(default_factory=dict)
+    producer: str = RELATIONSHIP_PRODUCER
+    rule_version: str = RELATIONSHIP_RULE_VERSION
+
+    @model_validator(mode="after")
+    def validate_geometry_candidate(self) -> PageGeometryCandidate:
+        if self.source_observation_id == self.target_observation_id:
+            raise ValueError("page geometry candidate endpoints must be distinct")
+        for status, owner_path in (
+            (self.source_owner_attribution_status, self.source_owner_path),
+            (self.target_owner_attribution_status, self.target_owner_path),
+        ):
+            if (status == "attributed") != bool(owner_path):
+                raise ValueError("page geometry owner path must match attribution status")
+        if not all(math.isfinite(value) for value in self.measurements.values()):
+            raise ValueError("page geometry measurements must be finite")
         return self
 
 
@@ -343,6 +379,7 @@ class NotationRelationshipGraph(BaseModel):
     owner_attributions: tuple[NotationObservationOwnerAttribution, ...] = ()
     script_positions: tuple[ScriptPositionEvidence, ...] = ()
     candidates: tuple[NotationRelationshipCandidate, ...] = ()
+    page_geometry_candidates: tuple[PageGeometryCandidate, ...] = ()
     row_hypotheses: tuple[RowHypothesis, ...] = ()
     unowned_observation_ids: tuple[str, ...] = ()
     unmeasured_character_ids: tuple[str, ...] = ()
@@ -367,6 +404,10 @@ class NotationRelationshipGraph(BaseModel):
             "candidates": [
                 item.model_dump(mode="json")
                 for item in sorted(self.candidates, key=lambda value: value.candidate_id)
+            ],
+            "page_geometry_candidates": [
+                item.model_dump(mode="json")
+                for item in sorted(self.page_geometry_candidates, key=lambda value: value.candidate_id)
             ],
             "row_hypotheses": [
                 item.model_dump(mode="json")
@@ -400,6 +441,22 @@ class NotationRelationshipGraph(BaseModel):
         candidate_ids = [item.candidate_id for item in self.candidates]
         if len(candidate_ids) != len(set(candidate_ids)):
             raise ValueError("relationship graph contains duplicate candidate identities")
+        page_geometry_ids = [item.candidate_id for item in self.page_geometry_candidates]
+        if len(page_geometry_ids) != len(set(page_geometry_ids)):
+            raise ValueError("relationship graph contains duplicate page geometry candidates")
+        for candidate in self.page_geometry_candidates:
+            if candidate.page_number != self.page_number:
+                raise ValueError("page geometry candidate belongs to another page")
+            source = attribution_by_id.get(candidate.source_observation_id)
+            target = attribution_by_id.get(candidate.target_observation_id)
+            if (
+                source is None or target is None
+                or source.status != candidate.source_owner_attribution_status
+                or source.owner_path != candidate.source_owner_path
+                or target.status != candidate.target_owner_attribution_status
+                or target.owner_path != candidate.target_owner_path
+            ):
+                raise ValueError("page geometry candidate owner provenance differs from graph attribution")
         row_ids = [item.hypothesis_id for item in self.row_hypotheses]
         if len(row_ids) != len(set(row_ids)):
             raise ValueError("relationship graph contains duplicate row hypotheses")
@@ -417,14 +474,18 @@ class NotationRelationshipGraph(BaseModel):
                 raise ValueError("row hypothesis ambiguity status differs from competing memberships")
             if row.page_number != self.page_number:
                 raise ValueError("row hypothesis belongs to another page")
-            for observation_id in row.member_observation_ids:
-                attribution = attribution_by_id.get(observation_id)
-                if (
-                    attribution is None
-                    or attribution.status != "attributed"
-                    or attribution.owner_path != row.owner_path
-                ):
-                    raise ValueError("row hypothesis members must share their attributed canonical owner")
+            member_attributions = [attribution_by_id.get(item) for item in row.member_observation_ids]
+            if any(item is None for item in member_attributions):
+                raise ValueError("row hypothesis references an unknown page observation")
+            concrete_attributions = [item for item in member_attributions if item is not None]
+            if any(item.status == "unattributed" for item in concrete_attributions):
+                expected_owner_scope = "contains_unattributed"
+            elif len({item.owner_path for item in concrete_attributions}) > 1:
+                expected_owner_scope = "cross_owner"
+            else:
+                expected_owner_scope = "single_owner"
+            if row.owner_scope != expected_owner_scope:
+                raise ValueError("row hypothesis owner scope differs from member attributions")
         disposition_ids = [item.observation_id for item in self.measurement_dispositions]
         if len(disposition_ids) != len(set(disposition_ids)):
             raise ValueError("relationship graph contains duplicate measurement dispositions")
@@ -790,6 +851,66 @@ def _append_candidate(
 
 
 
+
+def _page_geometry_candidate_id(
+    page_map: PageSpatialMap,
+    source_id: str,
+    target_id: str,
+    relationship_kind: Literal["page_above_below", "alignment_edge_proximity"],
+) -> str:
+    payload = {
+        "archive_id": page_map.archive_id,
+        "source_index_sha256": page_map.source_index_sha256,
+        "page_number": page_map.page_number,
+        "source": source_id,
+        "target": target_id,
+        "relationship_kind": relationship_kind,
+        "rule_version": RELATIONSHIP_RULE_VERSION,
+    }
+    return hashlib.sha256(json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")).hexdigest()
+
+
+def _append_page_geometry_candidate(
+    candidates: list[PageGeometryCandidate],
+    *,
+    page_map: PageSpatialMap,
+    layout_region_references: Mapping[str, tuple[NotationPageRegionReference, ...]],
+    attribution_by_id: Mapping[str, NotationObservationOwnerAttribution],
+    source: SpatialObservation,
+    target: SpatialObservation,
+    relationship_kind: Literal["page_above_below", "alignment_edge_proximity"],
+    coordinate_space: str,
+    measurements: dict[str, float],
+    measurement_labels: dict[str, str],
+    max_candidate_edges: int,
+) -> None:
+    if len(candidates) >= max_candidate_edges:
+        raise ValueError(
+            "page geometry candidate limit exceeded; no partial graph was returned"
+        )
+    source_owner = attribution_by_id[source.observation_id]
+    target_owner = attribution_by_id[target.observation_id]
+    candidates.append(PageGeometryCandidate(
+        candidate_id=_page_geometry_candidate_id(
+            page_map, source.observation_id, target.observation_id, relationship_kind
+        ),
+        page_number=page_map.page_number,
+        source_observation_id=source.observation_id,
+        target_observation_id=target.observation_id,
+        source_page_regions=layout_region_references.get(source.observation_id, ()),
+        target_page_regions=layout_region_references.get(target.observation_id, ()),
+        source_owner_attribution_status=source_owner.status,
+        source_owner_path=source_owner.owner_path,
+        target_owner_attribution_status=target_owner.status,
+        target_owner_path=target_owner.owner_path,
+        relationship_kind=relationship_kind,
+        coordinate_space=coordinate_space,
+        measurements=measurements,
+        measurement_labels=measurement_labels,
+    ))
+
 def _interval_overlap(
     first: tuple[float, float], second: tuple[float, float]
 ) -> float:
@@ -911,7 +1032,6 @@ def _geometry_pair_measurements(
 
 def _row_hypothesis_id(
     spatial_map: PageSpatialMap,
-    owner_path: tuple[NotationOwnerReference, ...],
     coordinate_space: str,
     member_ids: tuple[str, ...],
 ) -> str:
@@ -919,7 +1039,6 @@ def _row_hypothesis_id(
         "archive_id": spatial_map.archive_id,
         "source_index_sha256": spatial_map.source_index_sha256,
         "page_number": spatial_map.page_number,
-        "owner_path": [item.model_dump(mode="json") for item in owner_path],
         "coordinate_space": coordinate_space,
         "member_observation_ids": member_ids,
         "rule_version": RELATIONSHIP_RULE_VERSION,
@@ -931,7 +1050,6 @@ def _row_hypothesis_id(
 
 def _row_hypotheses_for_group(
     spatial_map: PageSpatialMap,
-    owner_path: tuple[NotationOwnerReference, ...],
     coordinate_space: str,
     observations: Sequence[SpatialObservation],
     *,
@@ -1008,11 +1126,10 @@ def _row_hypotheses_for_group(
             ))
         hypotheses.append(RowHypothesis(
             hypothesis_id=_row_hypothesis_id(
-                spatial_map, owner_path, coordinate_space, members
+                spatial_map, coordinate_space, members
             ),
             page_number=spatial_map.page_number,
             coordinate_space=coordinate_space,
-            owner_path=owner_path,
             member_observation_ids=members,
             pairwise_measurements=tuple(pair_measurements),
         ))
@@ -1329,8 +1446,10 @@ def build_notation_relationship_graph(
             )].append(observation)
 
     candidates: list[NotationRelationshipCandidate] = []
+    page_geometry_candidates: list[PageGeometryCandidate] = []
     row_hypotheses: list[RowHypothesis] = []
     geometry_comparisons = 0
+    attribution_by_id = {item.observation_id: item for item in owner_attributions}
     # Provider sequence is a source-order relation, not a geometric one. Keep
     # it independent of coordinate-frame and glyph-geometry qualification so
     # an unmeasured character cannot silently disappear between two neighbors.
@@ -1681,26 +1800,17 @@ def build_notation_relationship_graph(
         and page_frame.text_coordinate_space is not None
         else None
     )
-    geometry_groups: dict[
-        tuple[OwnerKey, str],
-        list[tuple[SpatialObservation, tuple[NotationOwnerReference, ...]]],
-    ] = defaultdict(list)
+    geometry_groups: dict[str, list[SpatialObservation]] = defaultdict(list)
     eligible_geometry_kinds = {"text_character", "drawing_component", "image_occurrence"}
-    for observation, owner_path in owned_observations:
+    for observation in spatial_map.observations:
         if (
             observation.kind in eligible_geometry_kinds
             and observation.bounds is not None
             and observation.coordinate_space is not None
         ):
-            geometry_groups[(notation_owner_key(owner_path), observation.coordinate_space)].append(
-                (observation, owner_path)
-            )
+            geometry_groups[observation.coordinate_space].append(observation)
 
-    for (_owner_key, coordinate_space), owned_group in sorted(
-        geometry_groups.items(), key=lambda item: item[0]
-    ):
-        members = [item[0] for item in owned_group]
-        owner_path = owned_group[0][1]
+    for coordinate_space, members in sorted(geometry_groups.items()):
         by_id = {item.observation_id: item for item in members}
         horizontal_pairs, used = _nearest_projection_pairs(
             members, primary_axis=0,
@@ -1716,16 +1826,14 @@ def build_notation_relationship_graph(
         for first_id, second_id in sorted(horizontal_pairs | vertical_pairs):
             source, target = by_id[first_id], by_id[second_id]
             measurements, labels = _geometry_pair_measurements(source, target)
-            _append_candidate(
-                candidates,
+            _append_page_geometry_candidate(
+                page_geometry_candidates,
                 page_map=spatial_map,
                 layout_region_references=layout_region_references,
+                attribution_by_id=attribution_by_id,
                 source=source,
                 target=target,
-                owner_path=owner_path,
                 relationship_kind="alignment_edge_proximity",
-                candidate_basis="non_line_of_sight_geometry",
-                visibility="not_evaluated",
                 coordinate_space=coordinate_space,
                 measurements=measurements,
                 measurement_labels=labels,
@@ -1769,16 +1877,14 @@ def build_notation_relationship_graph(
                     - (source.bounds[1] + source.bounds[3])
                 ) / 2
                 labels["page_vertical_order"] = "source_above_target"
-                _append_candidate(
-                    candidates,
+                _append_page_geometry_candidate(
+                    page_geometry_candidates,
                     page_map=spatial_map,
                     layout_region_references=layout_region_references,
+                    attribution_by_id=attribution_by_id,
                     source=source,
                     target=target,
-                    owner_path=owner_path,
                     relationship_kind="page_above_below",
-                    candidate_basis="non_line_of_sight_geometry",
-                    visibility="not_evaluated",
                     coordinate_space=coordinate_space,
                     measurements=measurements,
                     measurement_labels=labels,
@@ -1788,13 +1894,24 @@ def build_notation_relationship_graph(
         if coordinate_space == page_coordinate_space:
             hypotheses, used = _row_hypotheses_for_group(
                 spatial_map,
-                owner_path,
                 coordinate_space,
                 members,
                 comparison_budget=max_geometry_comparisons - geometry_comparisons,
             )
             geometry_comparisons += used
             row_hypotheses.extend(hypotheses)
+
+    row_owner_scopes: list[RowHypothesis] = []
+    for hypothesis in row_hypotheses:
+        member_attributions = [attribution_by_id[item] for item in hypothesis.member_observation_ids]
+        if any(item.status == "unattributed" for item in member_attributions):
+            owner_scope = "contains_unattributed"
+        elif len({item.owner_path for item in member_attributions}) > 1:
+            owner_scope = "cross_owner"
+        else:
+            owner_scope = "single_owner"
+        row_owner_scopes.append(hypothesis.model_copy(update={"owner_scope": owner_scope}))
+    row_hypotheses = row_owner_scopes
 
     row_membership_counts: dict[str, int] = defaultdict(int)
     for hypothesis in row_hypotheses:
@@ -1838,6 +1955,10 @@ def build_notation_relationship_graph(
             item.model_dump(mode="json")
             for item in sorted(candidates, key=lambda value: value.candidate_id)
         ],
+        "page_geometry_candidates": [
+            item.model_dump(mode="json")
+            for item in sorted(page_geometry_candidates, key=lambda value: value.candidate_id)
+        ],
         "row_hypotheses": [
             item.model_dump(mode="json")
             for item in sorted(row_hypotheses, key=lambda value: value.hypothesis_id)
@@ -1868,6 +1989,9 @@ def build_notation_relationship_graph(
         )),
         candidates=tuple(sorted(
             candidates, key=lambda item: item.candidate_id
+        )),
+        page_geometry_candidates=tuple(sorted(
+            page_geometry_candidates, key=lambda item: item.candidate_id
         )),
         row_hypotheses=tuple(sorted(
             row_hypotheses, key=lambda item: item.hypothesis_id
