@@ -125,6 +125,8 @@ class PagePaintRelationshipMap(BaseModel):
             raise ValueError("candidate status requires at least one candidate")
         if self.status == "no_overlap_candidates" and self.candidates:
             raise ValueError("no-overlap status cannot contain candidates")
+        if self.status == "abstained" and self.candidates:
+            raise ValueError("abstained map cannot contain candidates")
         if self.status == "abstained" and not self.abstention_reasons:
             raise ValueError("abstained map requires explicit reasons")
         if self.status != "abstained" and self.abstention_reasons:
