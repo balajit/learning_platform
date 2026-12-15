@@ -2348,3 +2348,37 @@ def test_sd06_position_measurements_retain_unqualified_reference_provenance(
         for item in changed_graph.script_positions
     )
     assert changed_graph.verify_identity()
+
+
+def test_sd06_explicit_vertical_wmode_uses_local_axis_but_remains_unqualified(
+    tmp_path: Path,
+) -> None:
+    """Synthetic line metadata checks basis math; it is not native-vertical qualification."""
+    _archive, spatial_map, document, _graph = _capture_m1b_generated_case(
+        tmp_path, "horizontal_baseline_raised_lowered"
+    )
+    observations = []
+    for item in spatial_map.observations:
+        if item.kind == "text_block":
+            attributes = dict(item.attributes)
+            line_geometry = [
+                dict(line) for line in attributes.get("line_geometry", [])
+            ]
+            for line in line_geometry:
+                line["direction"] = [0.0, 1.0]
+                line["writing_mode"] = 1
+            attributes["line_geometry"] = line_geometry
+            item = item.model_copy(update={"attributes": attributes})
+        observations.append(item)
+    changed_map = spatial_map.model_copy(update={"observations": tuple(observations)})
+    layout_map = build_page_layout_map(changed_map)
+    graph = build_notation_relationship_graph(
+        changed_map, document, layout_map=layout_map
+    )
+    assert graph.script_positions
+    for position in graph.script_positions:
+        assert position.writing_mode == 1
+        assert position.writing_direction == pytest.approx((0.0, 1.0))
+        assert position.along_origin == pytest.approx(position.normal_origin * -1.0)
+        assert position.position_classification_status == "unqualified"
+        assert position.measurement_uncertainty_status == "unavailable"
