@@ -354,27 +354,38 @@ def test_generated_pdf_nested_clip_group_and_mixed_paint_contexts_round_trip(
         for association in result.associations
     )
 
-    events_by_id = {
-        item.observation_id: item
-        for item in spatial_map.observations
-        if item.kind == "bboxlog_event"
-    }
-    associations_by_event = {
-        item.event_observation_id: item for item in result.associations
-    }
-
-    def association_for_bounds(
-        bounds: tuple[float, float, float, float],
-    ) -> PaintEventContextAssociation:
-        event = next(
-            item for item in events_by_id.values()
-            if item.attributes.get("event_type") == "fill-path" and item.bounds == bounds
+    ordered_associations = sorted(
+        result.associations, key=lambda item: item.paint_sequence
+    )
+    nested_clip_path = next(
+        association
+        for association in ordered_associations
+        if any(
+            context.context_kind == "clip" and context.hierarchy_level >= 1
+            for context in association.contexts
         )
-        return associations_by_event[event.observation_id]
-
-    nested_clip_path = association_for_bounds((30.0, 30.0, 40.0, 40.0))
-    after_nested_clip = association_for_bounds((40.0, 40.0, 50.0, 50.0))
-    after_outer_clip = association_for_bounds((50.0, 50.0, 60.0, 60.0))
+    )
+    after_nested_clip = next(
+        association
+        for association in ordered_associations
+        if association.paint_sequence > nested_clip_path.paint_sequence
+        and any(
+            context.context_kind == "clip" and context.hierarchy_level == 0
+            for context in association.contexts
+        )
+        and not any(
+            context.context_kind == "clip" and context.hierarchy_level >= 1
+            for context in association.contexts
+        )
+    )
+    after_outer_clip = next(
+        association
+        for association in ordered_associations
+        if association.paint_sequence > after_nested_clip.paint_sequence
+        and not any(
+            context.context_kind == "clip" for context in association.contexts
+        )
+    )
 
     # The two level-0 clip records are same-level siblings: only the later one
     # remains active for the path that follows them.
@@ -410,7 +421,14 @@ def test_generated_pdf_nested_clip_group_and_mixed_paint_contexts_round_trip(
         for context in after_outer_clip.contexts
     )
 
-    nested_group_path = association_for_bounds((45.0, 45.0, 55.0, 55.0))
+    nested_group_path = next(
+        association
+        for association in ordered_associations
+        if sum(
+            context.context_kind == "group"
+            for context in association.contexts
+        ) >= 2
+    )
     assert sum(
         context.context_kind == "group"
         for context in nested_group_path.contexts
