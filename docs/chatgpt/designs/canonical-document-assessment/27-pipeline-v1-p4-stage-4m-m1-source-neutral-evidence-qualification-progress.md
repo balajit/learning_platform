@@ -128,15 +128,14 @@ Neutral phase output must not label fraction bars, radicals, vector accents, del
 
 ## 7. Next execution steps
 
-1. **M1-A inventory (partially complete):** preserve the seven candidate fixture byte hashes, byte lengths and physical page numbers; exact visual regions remain to be independently adjudicated.
-2. **Unblock P1 execution:** diagnose and fix the observed page-worker exit failure without weakening the process-lifecycle/resource guarantees; rerun the existing generated-corpus integration and focused specialist tests.
-3. Add/run the seven-fixture archive-backed M1-A harness: capture through P1, reload the sealed archives, build P2 indexes, record profile/runtime/archive/index identities and every page-facet outcome.
-4. Resolve representative top-level observations and nested RAWDICT character/drawing path-component locators through P2; prove stable identities/evidence locations after archive reload.
-5. Record independent per-page facet counts/statuses and texttrace/bboxlog cardinalities; explicitly prohibit index-based joins to RAWDICT.
+1. **M1-A visual/source-atom adjudication:** independently render all seven candidate PDFs and identify exact target regions/source atoms; retain whole-page capture results as provenance evidence, not as geometry oracles.
+2. Add a targeted negative test proving texttrace records and RAWDICT characters are not correlated by collection index; preserve their independent identity/cardinality.
+3. Reconcile the generated-corpus archive/evidence identity expectation after the profile-v5 change through a reviewed deterministic regeneration, preserving strict identity checks.
+4. Fix the stale layout-list test double to accept and assert `use_ocr=False`; rerun the focused P1 worker/layout-list/specialist suite.
+5. Rerun the slow real-PDF smoke and full CI after the focused failures are resolved.
 6. Extend SD-06 tests for rotated/vertical/bidirectional/mixed-font and missing-evidence behavior, keeping all outputs neutral.
 7. Qualify SD-07 Phase 1 map/relationship completeness and exact SD-18 integration, including LOS/non-LOS and occlusion controls.
-8. Decide on P1 capture changes only from measured evidence gaps.
-9. Run focused and full CI, inspect the evidence artifacts, then update this progress record with actual results.
+8. Decide on further P1 capture changes only from measured evidence gaps.
 
 ## 8. Exit status
 
@@ -300,12 +299,12 @@ This is contextual research for the neutral spatial model, not proof that M1-A c
 
 ### 10.9 Immediate next actions
 
-1. Diagnose why the isolated P1 page worker remains alive after atomically publishing its result. Preserve the current terminate/kill/reap and resource-limit guarantees; add a focused process-lifecycle regression test before changing timeout policy.
-2. Re-run the failing generated-corpus P1/P2 integration and the two focused specialist test files. Only proceed when page capture is reliably reported as captured and the dependent tests fail, if at all, for independent reasons.
-3. Independently render and adjudicate the exact target regions in all seven candidate PDFs. Record the visual selection method and expected source atoms; do not infer a region from a filename.
-4. Add/run the seven-fixture M1-A archive-backed suite using the existing capture/archive/P2 path. Produce one deterministic ledger with fixture SHA, physical page, exact region reference, profile/runtime, page outcome, every facet status/count/reason, archive ID, P2 index digest, exact P2 identity/evidence location and nested locator.
-5. Verify archive reload and repeated replay produce the same identities, evidence locations and facet dispositions. Add a negative test that forbids positional texttrace/RAWDICT joins.
-6. Classify every remaining evidence gap for M1-D. Prefer no P1 profile change unless a named M1-A requirement cannot be satisfied from a successfully captured profile-v4 archive.
+1. Render and independently adjudicate the exact target regions/source atoms in all seven PDFs; keep visual region selection separate from provider capture counts and table-finder results.
+2. Add an explicit negative test that texttrace records and RAWDICT characters are never correlated by list index.
+3. Reconcile the generated-corpus expected archive/evidence identity baseline for profile v5 through reviewed deterministic regeneration; do not weaken identity assertions.
+4. Fix the stale layout-list test double and rerun the focused worker/layout-list/specialist batch.
+5. Rerun the slow real-PDF smoke and full CI after the focused failures are resolved.
+6. After M1-A closes, proceed to SD-06 position evidence qualification (M1-B), then SD-07/SD-18 neutral geometry qualification (M1-C). Avoid further P1 profile expansion unless new evidence demonstrates a concrete capture gap.
 
 
 
