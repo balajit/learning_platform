@@ -1,0 +1,71 @@
+{
+  "schema_version": "1.0",
+  "suite_id": "m1c-text-flow-incremental-v1",
+  "cases": [
+    {
+      "case_id": "two-column-paragraphs",
+      "description": "Four independently positioned paragraphs in two columns.",
+      "pages": [
+        {
+          "width": 600,
+          "height": 320,
+          "rotation": 0,
+          "elements": [
+            {
+              "kind": "textbox",
+              "element_id": "left-paragraph-1",
+              "text": "A net force changes the motion of an object. The acceleration is proportional to the net force.",
+              "rect": [
+                40,
+                40,
+                265,
+                112
+              ],
+              "fontsize": 11,
+              "lineheight": 1.25
+            },
+            {
+              "kind": "textbox",
+              "element_id": "left-paragraph-2",
+              "text": "For a constant mass, doubling the net force doubles acceleration.",
+              "rect": [
+                40,
+                145,
+                265,
+                210
+              ],
+              "fontsize": 11,
+              "lineheight": 1.25
+            },
+            {
+              "kind": "textbox",
+              "element_id": "right-paragraph-1",
+              "text": "Momentum is the product of mass and velocity. It is a vector quantity.",
+              "rect": [
+                335,
+                40,
+                560,
+                112
+              ],
+              "fontsize": 11,
+              "lineheight": 1.25
+            },
+            {
+              "kind": "textbox",
+              "element_id": "right-paragraph-2",
+              "text": "An isolated system conserves total momentum during an interaction.",
+              "rect": [
+                335,
+                145,
+                560,
+                210
+              ],
+              "fontsize": 11,
+              "lineheight": 1.25
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
