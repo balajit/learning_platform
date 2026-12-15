@@ -982,7 +982,7 @@ Each candidate records:
 - exact left/right/top/bottom edge-coincidence flags;
 - a nearest-edge-pair descriptor, including directional edge pairs and corner cases.
 
-The sweep groups observations by primary-axis center, then uses a binary search over orthogonal-axis centers to find the nearest interval-overlapping neighbor in each direction. Exact coincident-center pairs are retained as a bounded adjacent chain. It emits a bounded local-neighbor graph, not every pair of observations. This is deliberate: a full all-pairs proximity graph on a long text line grows quadratically and would turn a neutral evidence stage into an unbounded workload. The graph builder now accepts `max_geometry_comparisons` (default 1,000,000); exceeding the comparison or existing candidate-edge limit raises and returns no partial graph.
+The sweep groups observations by primary-axis center, then uses a binary search over orthogonal-axis centers to find the nearest interval-overlapping neighbor in each direction. Exact coincident-center pairs are retained as a bounded adjacent chain. It emits a bounded local-neighbor graph, not every pair of observations. This is deliberate: a full all-pairs proximity graph on a long text line grows quadratically and would turn a neutral evidence stage into an unbounded workload. The graph builder now accepts `max_geometry_comparisons` (default 1,000,000), bounding nearest-neighbor checks, row membership expansion and distinct interval-group pair measurements; exceeding this budget or the shared candidate-edge limit raises and returns no partial graph.
 
 #### 29.3 C2 — overlap-based row hypotheses
 
