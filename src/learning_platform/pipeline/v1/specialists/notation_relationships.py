@@ -265,22 +265,41 @@ class NotationRelationshipCandidate(BaseModel):
         return self
 
 
-class RowPairMeasurement(BaseModel):
-    """Pairwise vertical-interval evidence inside one overlap-based row hypothesis."""
+class RowIntervalGroup(BaseModel):
+    """Observations sharing an identical captured page-y interval."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    first_observation_id: str = Field(min_length=64, max_length=64)
-    second_observation_id: str = Field(min_length=64, max_length=64)
+    group_id: str = Field(min_length=64, max_length=64)
+    top: float
+    bottom: float
+    member_observation_ids: tuple[str, ...] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_interval_group(self) -> RowIntervalGroup:
+        if not math.isfinite(self.top) or not math.isfinite(self.bottom) or self.bottom < self.top:
+            raise ValueError("row interval group bounds must be finite and ordered")
+        if tuple(sorted(set(self.member_observation_ids))) != self.member_observation_ids:
+            raise ValueError("row interval group members must be unique and sorted")
+        return self
+
+
+class RowPairMeasurement(BaseModel):
+    """Exact vertical overlap/gap between two distinct interval groups."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    first_interval_group_id: str = Field(min_length=64, max_length=64)
+    second_interval_group_id: str = Field(min_length=64, max_length=64)
     vertical_overlap: float = Field(ge=0)
     vertical_gap: float = Field(ge=0)
 
     @model_validator(mode="after")
     def validate_pair(self) -> RowPairMeasurement:
-        if self.first_observation_id >= self.second_observation_id:
-            raise ValueError("row pair observation IDs must be distinct and sorted")
+        if self.first_interval_group_id >= self.second_interval_group_id:
+            raise ValueError("row interval group IDs must be distinct and sorted")
         if self.vertical_gap != 0:
-            raise ValueError("row-clique members must overlap or touch and therefore have zero gap")
+            raise ValueError("members of one row clique must overlap or touch")
         return self
 
 
@@ -293,6 +312,7 @@ class RowHypothesis(BaseModel):
     page_number: int = Field(ge=1)
     coordinate_space: str = Field(min_length=1)
     member_observation_ids: tuple[str, ...] = Field(min_length=2)
+    interval_groups: tuple[RowIntervalGroup, ...] = Field(min_length=1)
     owner_scope: Literal["single_owner", "cross_owner", "contains_unattributed"] = "single_owner"
     pairwise_measurements: tuple[RowPairMeasurement, ...] = ()
     ambiguity_status: Literal["unambiguous", "competing_memberships"] = "unambiguous"
@@ -303,16 +323,32 @@ class RowHypothesis(BaseModel):
     def validate_hypothesis(self) -> RowHypothesis:
         if tuple(sorted(set(self.member_observation_ids))) != self.member_observation_ids:
             raise ValueError("row hypothesis members must be unique and sorted")
+        grouped_members = [
+            observation_id
+            for group in self.interval_groups
+            for observation_id in group.member_observation_ids
+        ]
+        if tuple(sorted(grouped_members)) != self.member_observation_ids:
+            raise ValueError("row interval groups must partition the hypothesis members exactly")
+        group_by_id = {item.group_id: item for item in self.interval_groups}
+        if len(group_by_id) != len(self.interval_groups):
+            raise ValueError("row hypothesis interval group IDs must be unique")
         expected = {
             (left, right)
-            for left, right in combinations(self.member_observation_ids, 2)
+            for left, right in combinations(sorted(group_by_id), 2)
         }
         actual = {
-            (item.first_observation_id, item.second_observation_id)
+            (item.first_interval_group_id, item.second_interval_group_id)
             for item in self.pairwise_measurements
         }
         if len(actual) != len(self.pairwise_measurements) or actual != expected:
-            raise ValueError("row hypothesis must retain exactly one measurement for every member pair")
+            raise ValueError("row hypothesis must retain one exact measurement for every interval-group pair")
+        for pair in self.pairwise_measurements:
+            first = group_by_id[pair.first_interval_group_id]
+            second = group_by_id[pair.second_interval_group_id]
+            overlap = min(first.bottom, second.bottom) - max(first.top, second.top)
+            if overlap < 0 or not math.isclose(pair.vertical_overlap, overlap):
+                raise ValueError("row pair measurement differs from captured interval groups")
         return self
 
 
@@ -1068,11 +1104,6 @@ def _row_hypotheses_for_group(
         key=lambda item: (item.bounds[1], item.bounds[3], item.observation_id)
         if item.bounds is not None else (0.0, 0.0, item.observation_id),
     )
-    ordered = sorted(
-        observations,
-        key=lambda item: (item.bounds[1], item.bounds[3], item.observation_id)
-        if item.bounds is not None else (0.0, 0.0, item.observation_id),
-    )
     active: dict[str, SpatialObservation] = {}
     end_heap: list[tuple[float, str]] = []
     cliques: list[tuple[str, ...]] = []
@@ -1109,25 +1140,46 @@ def _row_hypotheses_for_group(
     by_id = {item.observation_id: item for item in ordered}
     hypotheses: list[RowHypothesis] = []
     for members in cliques:
+        interval_members: dict[tuple[float, float], list[str]] = defaultdict(list)
+        for observation_id in members:
+            observation = by_id[observation_id]
+            assert observation.bounds is not None
+            interval_members[(observation.bounds[1], observation.bounds[3])].append(observation_id)
+        interval_groups: list[RowIntervalGroup] = []
+        for (top, bottom), observation_ids in sorted(interval_members.items()):
+            sorted_ids = tuple(sorted(observation_ids))
+            group_payload = {
+                "archive_id": spatial_map.archive_id,
+                "source_index_sha256": spatial_map.source_index_sha256,
+                "page_number": spatial_map.page_number,
+                "coordinate_space": coordinate_space,
+                "top": top,
+                "bottom": bottom,
+                "member_observation_ids": sorted_ids,
+                "rule_version": RELATIONSHIP_RULE_VERSION,
+            }
+            group_id = hashlib.sha256(json.dumps(
+                group_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+            ).encode("utf-8")).hexdigest()
+            interval_groups.append(RowIntervalGroup(
+                group_id=group_id,
+                top=top,
+                bottom=bottom,
+                member_observation_ids=sorted_ids,
+            ))
         pair_measurements: list[RowPairMeasurement] = []
-        for first_id, second_id in combinations(members, 2):
+        for first, second in combinations(sorted(interval_groups, key=lambda item: item.group_id), 2):
             comparisons += 1
             if comparisons > comparison_budget:
                 raise ValueError(
                     "notation row measurement limit exceeded; no partial graph was returned"
                 )
-            first = by_id[first_id]
-            second = by_id[second_id]
-            assert first.bounds is not None and second.bounds is not None
-            overlap = _interval_overlap(
-                (first.bounds[1], first.bounds[3]),
-                (second.bounds[1], second.bounds[3]),
-            )
+            overlap = min(first.bottom, second.bottom) - max(first.top, second.top)
             if overlap < 0:
                 raise ValueError("internal row-hypothesis interval clique is not pairwise overlapping")
             pair_measurements.append(RowPairMeasurement(
-                first_observation_id=first_id,
-                second_observation_id=second_id,
+                first_interval_group_id=first.group_id,
+                second_interval_group_id=second.group_id,
                 vertical_overlap=overlap,
                 vertical_gap=0.0,
             ))
@@ -1138,6 +1190,7 @@ def _row_hypotheses_for_group(
             page_number=spatial_map.page_number,
             coordinate_space=coordinate_space,
             member_observation_ids=members,
+            interval_groups=tuple(sorted(interval_groups, key=lambda item: item.group_id)),
             pairwise_measurements=tuple(pair_measurements),
         ))
     return hypotheses, comparisons
