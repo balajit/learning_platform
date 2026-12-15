@@ -32,7 +32,7 @@ This work must reuse the sealed P1 archive, P2 source index/resolver, existing n
 
 ### 2.2 Verified current limitations
 
-- Capture profile v4 records page rectangle, MediaBox, CropBox, rotation and text coordinate-space labels, but does not capture the complete PDF/MuPDF/page-rotation/derotation transformation chain.
+- Capture profile v5 records page rectangle, MediaBox, CropBox, rotation and text coordinate-space labels, but does not capture the complete PDF/MuPDF/page-rotation/derotation transformation chain.
 - `PageFrameEvidence.transform_chain_status` is explicitly `not_captured`.
 - Drawing capture currently calls `Page.get_drawings()` without the extended clip/group hierarchy. Do not claim that full clipping/group visibility context is present.
 - Text trace and bbox-log are optional facets. Their availability and status vary by page.
@@ -223,7 +223,7 @@ The P2 implementation builds a canonical source-index digest, profile-relative f
 
 The existing `tests/integration/test_notation_pdf_generator_e2e.py` exercises this normal path for the generated adversarial corpus and has a separate slow real-PDF smoke using `tests/unit/fixtures/pdfs/AP_Physics_1_Review2.pdf`. Its evidence ledger records archive identity, source-index SHA-256, P2 identity key, evidence location and nested path. It does **not** currently run the seven M1-A candidate PDFs as a per-fixture archive/reload/facet qualification suite. Existing unit coverage in `test_notation_evidence.py` and `test_notation_relationships.py` is not a substitute for that corpus ledger.
 
-### 10.6 CI result and current execution blocker
+### 10.6 Historical CI failure and subsequent worker-lifecycle correction
 
 The CI run associated with commit `28096330630b34d8d1a56a511950f63be2d9a1a3` is Run **#773**, run ID `49432715417`, on `feat/dev_canonical_model_impl_p4`. The job `Stage 4_M M.0 generator and evidence qualification` completed with **failure**:
 
@@ -245,7 +245,7 @@ Run #779 is the first CI run with the seven-fixture qualification step. Its M1-A
 |---|---|---|
 | Fixture byte SHA-256, byte length and physical page | Recorded for all seven candidates | Complete |
 | Candidate purpose and exact region | Purpose recorded from Part 24; exact visual regions not yet adjudicated | Partial |
-| Capture profile and declared facet contract | Profile v4 and facet declarations inspected | Complete as code inspection; not per-page qualification |
+| Capture profile and declared facet contract | Profile v5 and facet declarations recorded in all 14 capture manifests | Complete for this corpus/profile |
 | Exact Python/PyMuPDF/MuPDF runtime identity | Python 3.13.18, PyMuPDF 2.2, MuPDF 1.28.6 recorded in each capture runtime | Complete |
 | P1 page outcome and per-facet status/counts | Captured outcomes and page-facet status/counts recorded for both deterministic runs of all seven candidates | Complete for this corpus/profile |
 | Sealed archive identity and reload stability | 14 sealed archives (two captures per fixture) reloaded and verified; archive identities stable across each pair | Complete |
@@ -254,9 +254,9 @@ Run #779 is the first CI run with the seven-fixture qualification step. Its M1-A
 | Nested RAWDICT character and drawing-component resolution | Nested paths resolved and value-checked; corpus contains 15,918 text-character and 7,239 drawing-component locators across the seven fixtures (per first capture) | Complete for captured nested evidence |
 | Texttrace/bboxlog independent identity/cardinality | Independent record/character/event counts recorded for all fixtures; explicit negative positional-join regression still outstanding | Partial |
 | Deterministic capture/reload replay | Both captures per fixture produced identical archive/manifest/evidence/P2/facet/replay identities | Complete |
-| Evidence-gap list for M1-D | Initial known gaps recorded in §§2.2, 6 and this update; final gap classification depends on successful capture | Partial |
+| Evidence-gap list for M1-D | Remaining transform-chain, drawing clip/group hierarchy and any region-specific missing evidence are identified; final classification follows visual adjudication | Partial |
 
-**M1-A exit decision:** do not mark M1-A passed. The deterministic fixture inventory is complete, but the archive-backed qualification is blocked by the existing P1 worker-exit failure and by pending visual-region adjudication. Do not change the P1 profile based on this failure: it is currently a process-lifecycle/capture-execution failure, not demonstrated evidence that profile v4 lacks a required facet.
+**M1-A exit decision:** the seven-fixture capture/archive-reload/P2-ledger sub-milestone has passed. Do not mark overall M1-A closed yet: exact visual-region/source-atom adjudication and the explicit negative positional-join regression remain outstanding. Profile v5 is now the recorded capture contract. No additional P1 profile extension is justified by the successful ledger alone; any further extension must answer a named evidence gap.
 
 ### 10.8 Related 18-page AP Physics exploration — discovery context, not M1-A fixture evidence
 
