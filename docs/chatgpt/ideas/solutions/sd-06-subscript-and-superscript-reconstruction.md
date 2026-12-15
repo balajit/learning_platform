@@ -11,7 +11,7 @@
 | Parent Problem Definition | PD-06 — Subscript and Superscript Reconstruction |
 | Group | Mathematical and Scientific Notation Reconstruction (PD-05–PD-09) |
 | Status | Proposed; algorithm specified; source-supported baseline reference and measurement-uncertainty contract remain open |
-| Implementation | No production changes authorized |
+| Implementation | Partial M1-B implementation exists in Pipeline V1; full SD-06 measurement and qualification closure remains open |
 
 ## 1. PyMuPDF evidence and limits
 
