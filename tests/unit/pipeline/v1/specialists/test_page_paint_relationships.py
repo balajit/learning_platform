@@ -2,6 +2,19 @@ from __future__ import annotations
 
 import pytest
 
+from pathlib import Path
+
+import pymupdf
+
+from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
+from learning_platform.pipeline.v1.capture.archive import load_capture_archive
+from learning_platform.pipeline.v1.capture.coordinator import capture_pdf_to_archive
+from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
+from learning_platform.pipeline.v1.inventory.source_observation_index import (
+    build_source_observation_index,
+)
+from learning_platform.pipeline.v1.specialists.notation_evidence import build_page_spatial_map
+
 from learning_platform.models.v1.document import PageGeometry
 from learning_platform.pipeline.v1.inventory.source_observation_index import EvidenceLocation
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
@@ -212,3 +225,77 @@ def test_paint_overlap_comparison_budget_fails_without_partial_map() -> None:
 
     with pytest.raises(ValueError, match="comparison budget exceeded"):
         build_page_paint_relationship_map(page, max_geometry_comparisons=1)
+
+
+
+def test_paint_overlap_candidates_use_captured_archive_and_exact_p2_event_locators(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "paint-overlap.pdf"
+    document = pymupdf.open()
+    page = document.new_page(width=300, height=180)
+    page.draw_rect(
+        pymupdf.Rect(30, 30, 130, 100),
+        color=(0.0, 0.0, 0.0),
+        fill=(0.8, 0.2, 0.2),
+    )
+    page.insert_text((45, 65), "overlapping text", fontsize=14, color=(0.0, 0.0, 0.0))
+    page.draw_rect(
+        pymupdf.Rect(80, 60, 170, 125),
+        color=None,
+        fill=(0.2, 0.2, 0.8),
+    )
+    document.save(source)
+    document.close()
+
+    limits = ProcessingLimits(
+        max_source_bytes=5_000_000,
+        max_pages=2,
+        max_text_bytes=100_000,
+        max_drawings_per_page=500,
+        max_image_bytes=2_000_000,
+        max_image_width=4000,
+        max_image_height=4000,
+        max_image_pixels=8_000_000,
+        max_page_seconds=60.0,
+        max_worker_rss_bytes=512_000_000,
+        max_document_seconds=120.0,
+        max_document_worker_rss_bytes=1_000_000_000,
+        max_total_rss_bytes=4_000_000_000,
+        max_workers=1,
+        max_queue_depth=1,
+        max_temp_storage_bytes=10_000_000,
+        max_retries=0,
+        page_chunk_size=1,
+    )
+    admitted = admit_source(
+        source,
+        staging_directory=tmp_path / "admitted",
+        limits=limits,
+    )
+    capture = capture_pdf_to_archive(
+        admitted,
+        profile=create_pymupdf_capture_profile(limits),
+        archive_directory=tmp_path / "archive",
+    )
+    archive = load_capture_archive(capture.archive_path)
+    source_index = build_source_observation_index(archive)
+    spatial_map = build_page_spatial_map(archive, source_index, 1)
+
+    result = build_page_paint_relationship_map(spatial_map)
+
+    assert spatial_map.capture_profile_version == "6"
+    assert result.status == "candidates_emitted"
+    assert result.candidates
+    indexed_keys = {entry.identity_key for entry in source_index.entries}
+    assert all(
+        candidate.earlier_locator.p2_identity_key in indexed_keys
+        and candidate.later_locator.p2_identity_key in indexed_keys
+        for candidate in result.candidates
+    )
+    assert all(
+        candidate.later_paint_sequence > candidate.earlier_paint_sequence
+        and candidate.intersection_area > 0
+        and candidate.render_adjudication_status == "not_performed"
+        for candidate in result.candidates
+    )
