@@ -22,7 +22,6 @@ from learning_platform.pipeline.v1.capture.pymupdf.profile import (
     create_pymupdf_capture_profile,
     pymupdf_runtime,
 )
-from learning_platform.pipeline.v1.specialists.notation_evidence import build_page_spatial_map
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
     SourceObservationResolver,
     build_source_observation_index,
@@ -30,6 +29,7 @@ from learning_platform.pipeline.v1.inventory.source_observation_index import (
 )
 from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
 from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import PdfMapperPmpToCdMapper
+from learning_platform.pipeline.v1.specialists.notation_evidence import build_page_spatial_map
 
 
 def _limits(**overrides: object) -> ProcessingLimits:
@@ -146,7 +146,6 @@ def test_pdf_capture_archives_native_text_geometry_and_drawing_evidence(tmp_path
     )
 
 
-
 @pytest.mark.integration
 def test_extended_drawing_context_and_layered_paint_log_survive_archive_reload(tmp_path) -> None:
     source = (
@@ -222,6 +221,7 @@ def test_extended_drawing_context_and_layered_paint_log_survive_archive_reload(t
         assert observation.attributes["event_type"] == event[0]
         assert observation.attributes["layer"] == event[2]
         assert observation.locator.nested_path == (sequence,)
+
 
 def test_real_pdf_link_rectangles_survive_capture_and_archive_reload(tmp_path) -> None:
     source = (
