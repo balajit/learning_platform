@@ -79,11 +79,20 @@ class PagePaintOverlapCandidate(BaseModel):
         )
         if self.layer_relation != expected_layer_relation:
             raise ValueError("layer relation must match the captured layer values")
-        if (
-            self.earlier_locator.p2_identity_key != ("facet", "bboxlog")
-            or self.later_locator.p2_identity_key != ("facet", "bboxlog")
-        ):
-            raise ValueError("paint event locators must retain the exact P2 bboxlog identity")
+        expected_p2_identity = (
+            "facet", "page", str(self.page_number), "bboxlog"
+        )
+        expected_evidence_path = f"/{self.page_number - 1}/bboxlog"
+        for locator in (self.earlier_locator, self.later_locator):
+            if (
+                locator.p2_identity_key != expected_p2_identity
+                or locator.evidence_location.section != "page_observations"
+                or locator.evidence_location.path != expected_evidence_path
+                or locator.evidence_location.role != "identity"
+            ):
+                raise ValueError(
+                    "paint event locators must retain the exact page-scoped P2 bboxlog identity"
+                )
         if (
             self.earlier_locator.nested_path != (self.earlier_paint_sequence,)
             or self.later_locator.nested_path != (self.later_paint_sequence,)
