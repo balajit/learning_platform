@@ -3079,6 +3079,11 @@ def test_c1_emits_page_relative_and_continuous_alignment_candidates_with_p2_prov
         for item in alignment
     )
     assert any(item.measurements["rectangle_separation"] > 0 for item in alignment)
+    assert any(
+        "diagonal" in item.measurement_labels["neighbor_search_axes"].split("+")
+        and "+" in item.measurement_labels["nearest_edge_pair"]
+        for item in alignment
+    )
     assert all(
         item.measurements["rectangle_separation"] >= 0
         and "left_edge_delta" in item.measurements
