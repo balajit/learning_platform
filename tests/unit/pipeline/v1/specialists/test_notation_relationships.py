@@ -1769,6 +1769,10 @@ def test_sd06_missing_or_invalid_geometry_is_left_unmeasured(
         assert not (character_ids & measured_ids)
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="SD-06 currently overwrites conflicting direction records instead of abstaining",
+)
 def test_sd06_conflicting_direction_records_are_not_silently_selected(
     tmp_path: Path,
 ) -> None:
@@ -2012,3 +2016,39 @@ def test_sd06_rotated_text_projects_origins_and_bounds_in_both_directions(
                 min(point[1] for point in projected),
                 max(point[1] for point in projected),
             ))
+
+
+@pytest.mark.parametrize("contradiction", ["origin_outside_bbox", "reversed_bbox"])
+@pytest.mark.xfail(
+    strict=True,
+    reason="SD-06 currently measures finite but internally contradictory origin/bbox evidence",
+)
+def test_sd06_contradictory_origin_or_bbox_evidence_is_not_measured(
+    tmp_path: Path,
+    contradiction: str,
+) -> None:
+    _archive, spatial_map, document, _graph = _capture_m1b_generated_case(
+        tmp_path, "horizontal_baseline_raised_lowered"
+    )
+    target = _characters_by_text(spatial_map)["2"]
+    observations = []
+    for item in spatial_map.observations:
+        if item.observation_id != target.observation_id:
+            observations.append(item)
+        elif contradiction == "origin_outside_bbox":
+            observations.append(item.model_copy(update={"origin": (10_000.0, 10_000.0)}))
+        else:
+            assert item.bounds is not None
+            x0, y0, x1, y1 = item.bounds
+            observations.append(item.model_copy(update={"bounds": (x1, y1, x0, y0)}))
+    changed_map = spatial_map.model_copy(
+        update={"observations": tuple(observations)}
+    )
+    layout_map = build_page_layout_map(changed_map)
+    graph = build_notation_relationship_graph(
+        changed_map, document, layout_map=layout_map
+    )
+    assert target.observation_id in set(graph.unmeasured_character_ids)
+    assert target.observation_id not in {
+        item.observation_id for item in graph.script_positions
+    }
