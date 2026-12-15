@@ -1006,6 +1006,21 @@ def _nearest_projection_pairs(
 
     pairs: set[tuple[str, str]] = set()
     comparisons = 0
+    # Preserve exact coincident-center evidence without expanding a duplicate
+    # geometry group into a quadratic all-pairs clique.
+    for members in groups.values():
+        coincident: dict[float, list[SpatialObservation]] = defaultdict(list)
+        for item in members:
+            coincident[center(item, orthogonal_axis)].append(item)
+        for same_center in coincident.values():
+            ordered_same_center = sorted(same_center, key=lambda item: item.observation_id)
+            for left_item, right_item in zip(ordered_same_center, ordered_same_center[1:]):
+                comparisons += 1
+                if comparisons > comparison_budget:
+                    raise ValueError(
+                        "notation geometry comparison limit exceeded; no partial graph was returned"
+                    )
+                pairs.add(tuple(sorted((left_item.observation_id, right_item.observation_id))))
     for current in observations:
         current_primary = center(current, primary_axis)
         current_index = center_index[current_primary]
