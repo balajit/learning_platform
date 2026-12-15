@@ -418,3 +418,34 @@ The positional-join negative-control test introduced earlier in §12 passed as p
 **M1-A status must remain precisely scoped:** the seven-fixture P1/P2 capture/archive-reload/source-facet qualification and positional-join negative control are complete and CI-qualified. Preview generation is complete, but generation is not visual adjudication. The exact visual-region/source-atom adjudication for the seven fixtures has not been recorded as complete in this run. Therefore do not describe the entire M1-A workstream as closed unless and until that independent visual review is performed and documented. Do not repeat the completed capture, archive, P2-locator or positional-negative-control work as if it were still pending.
 
 **Next workstream:** M1-B, SD-06 neutral script-position qualification. Start from the existing implementation baseline in §12.1; first build/inspect controlled cases with the existing M0 PDF generator, then qualify supported horizontal/rotated and other in-scope cases plus negative/missing-evidence controls before changing mapper behavior. Keep evidence neutral and do not add semantic role classification. Do not add Japanese language/font/script coverage; it is outside platform scope.
+
+### 14. M1-B / SD-06 qualification kickoff — 2026-12-15
+
+#### 14.1 Verified implementation baseline
+
+Inspection of `specialists/notation_relationships.py` at the M1-B kickoff found:
+
+- `_line_metadata` reads each captured RAWDICT line's direction and writing mode, normalizes the direction vector, and retains an integer writing mode when present.
+- `_project_point` and `_project_bounds` project original character origins and all four bbox corners onto the line-local along/normal axes.
+- `build_notation_relationship_graph` measures source-backed RAWDICT `text_character` observations only. It records original coordinate-space labels and span-level TextPage flags; texttrace characters are not substituted for RAWDICT characters.
+- The current reference normal is the median of all measured character-origin normal coordinates grouped by canonical owner, provider block, provider line and coordinate space. Every character in that group receives a numeric offset from this single reference.
+- Provider-sequence edges are built from provider source order. Geometric writing-direction adjacency is separately ordered by projected along-origin. The current script resolver additionally requires an SD-05 script/juxtaposition grammar candidate and a unique same-owner predecessor; this is not an independent SD-06 attachment qualification.
+- Missing line metadata, origin, bbox or source order is represented through `unmeasured_character_ids`; there is not yet a distinct baseline-reference disposition for ambiguous or unavailable baselines.
+
+#### 14.2 Principal assessment and hypotheses to test
+
+The local-axis projection is a sound starting point: it uses the captured line direction rather than assuming horizontal text, and it preserves the provider writing mode. It is not yet qualified for rotated/vertical runs or mixed typography.
+
+The median-origin reference is an unproven heuristic, not a source-declared baseline. It can be pulled toward a raised/lowered group when that group contributes a sufficiently large share of the characters; it can also hide multiple baseline populations in a mixed-font or mixed-run line. A single numeric reference may therefore imply more certainty than the source evidence supports. Do not replace it with another threshold, size-ratio or nearest-neighbour heuristic before controlled observations establish what the provider actually supplies.
+
+SD-06's design contract requires independent neutral position evidence and neutral base/group candidates without depending on SD-05. Position, candidate attachment and semantic role remain separate. In particular, no exponent/subscript/charge/isotope meaning may be emitted here.
+
+#### 14.3 First controlled qualification increment
+
+Commit `2f158f3a6e415a0767dba2f799bbcd3a4bd64159` adds a focused source-capture test, `test_sd06_preserves_rotated_latin_writing_direction_and_local_axes`, using the existing test PDF helper with a rotated Latin run. The test checks that the captured line-local basis is vertical rather than silently defaulting to horizontal, that writing mode and coordinate-space evidence are retained, and that projected bounds remain ordered. It does not assert script attachment or semantic role.
+
+This is an initial qualification test, not a pass. CI execution is required before recording a result. The next controlled cases must independently investigate: (1) ordinary horizontal baseline and raised/lowered offsets; (2) mixed font sizes on a common baseline; (3) a multi-character raised/lowered run whose character count challenges the median reference; (4) rotated Latin text in more than one orientation; (5) missing/contradictory direction, origin and bbox evidence; and (6) footnote/ordinal and unit-style negative controls. Bidirectional and vertical-writing coverage must be limited to writing systems and modes actually supported by the platform; no Japanese text/font/script support is in scope.
+
+#### 14.4 Current M1-B disposition
+
+**M1-B remains in progress; no SD-06 behavior is qualified yet.** The rotated-run test has been authored but not yet confirmed by CI. No production algorithm change, P1 profile extension, or semantic classification is made in this increment. Continue with controlled evidence collection and test the baseline-reference hypothesis before changing the measurement contract.
