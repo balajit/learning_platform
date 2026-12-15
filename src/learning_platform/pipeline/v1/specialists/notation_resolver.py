@@ -385,7 +385,6 @@ def _neutral_script_attachment_candidates(
     tokens_by_line: dict[
         tuple[tuple[tuple[str, str], ...], tuple[int, ...]], list[NotationToken]
     ] = defaultdict(list)
-    token_position_values: dict[str, list[float | None]] = {}
     token_state: dict[str, Literal["baseline", "raised", "lowered", "unresolved"]] = {}
 
     for token in candidate_set.tokens:
@@ -398,7 +397,6 @@ def _neutral_script_attachment_candidates(
             if source_id in positions else None
             for source_id in token.source_observation_ids
         ]
-        token_position_values[token.token_id] = offsets
         known = [value for value in offsets if value is not None]
         if len(known) != len(offsets) or not known:
             token_state[token.token_id] = (
@@ -421,14 +419,22 @@ def _neutral_script_attachment_candidates(
         ))
 
     provider_predecessors: dict[str, list[NotationRelationshipCandidate]] = defaultdict(list)
+    provider_sequence_pairs: set[tuple[str, str]] = set()
     for edge in graph.candidates:
         if edge.relationship_kind == "provider_sequence":
             provider_predecessors[edge.target_observation_id].append(edge)
+            provider_sequence_pairs.add((
+                edge.source_observation_id, edge.target_observation_id
+            ))
 
     def contiguous(left: NotationToken, right: NotationToken) -> bool:
         return (
-            left.source_order_end[:-1] == right.source_order_start[:-1]
-            and left.source_order_end[-1] + 1 == right.source_order_start[-1]
+            bool(left.source_observation_ids)
+            and bool(right.source_observation_ids)
+            and (
+                left.source_observation_ids[-1],
+                right.source_observation_ids[0],
+            ) in provider_sequence_pairs
         )
 
     def base_measurements(
