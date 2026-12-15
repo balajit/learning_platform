@@ -1788,6 +1788,40 @@ def test_sd06_nested_script_candidates_preserve_parent_child_lineage(
     ).script_attachment_candidates == result.script_attachment_candidates
 
 
+def test_sd06_nested_script_candidates_support_opposite_global_position(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map, _document, graph = _capture_m1b_generated_case(
+        tmp_path, "nested_script_opposite_side_candidate"
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    result = resolve_notation_candidates(spatial_map, graph, candidate_set)
+    tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
+    parent = next(
+        item for item in result.script_attachment_candidates
+        if tuple(tokens_by_id[token_id].text for token_id in item.script_token_ids)
+        == ("a",)
+    )
+    child = next(
+        item for item in result.script_attachment_candidates
+        if tuple(tokens_by_id[token_id].text for token_id in item.script_token_ids)
+        == ("b",)
+    )
+
+    assert parent.position == "raised"
+    assert child.position == "lowered"
+    assert child.disposition == "candidate"
+    assert len(child.base_candidates) == 1
+    assert tuple(
+        tokens_by_id[token_id].text
+        for token_id in child.base_candidates[0].token_ids
+    ) == ("a",)
+    assert child.base_candidates[0].relative_position == "lowered"
+    assert child.base_candidates[0].parent_attachment_candidate_ids == (
+        parent.candidate_id,
+    )
+
+
 def test_sd06_same_level_adjacent_scripts_remain_one_group_not_nested(
     tmp_path: Path,
 ) -> None:
