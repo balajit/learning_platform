@@ -3104,7 +3104,10 @@ def test_c1_emits_page_relative_and_continuous_alignment_candidates_with_p2_prov
         "measurements": changed_measurements,
     })
     tampered_graph = graph.model_copy(update={
-        "page_geometry_candidates": (tampered_geometry, *graph.page_geometry_candidates[1:]),
+        "page_geometry_candidates": tuple(
+            tampered_geometry if item.candidate_id == alignment[0].candidate_id else item
+            for item in graph.page_geometry_candidates
+        ),
     })
     assert not tampered_graph.verify_identity()
 
