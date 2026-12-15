@@ -1711,6 +1711,7 @@ def test_sd06_neutral_base_group_candidates_do_not_require_sd05_grammar(
     assert len(base_group.source_observation_ids) == 6
     assert raised_group.coordinate_space is not None
     assert raised_group.writing_direction == pytest.approx((1.0, 0.0))
+    assert raised_group.measurement_status == "unqualified"
     assert resolve_notation_candidates(
         spatial_map, graph, grammar_free_candidate_set
     ).script_attachment_candidates == result.script_attachment_candidates
@@ -1740,6 +1741,17 @@ def test_sd06_incompletely_measured_token_cannot_become_a_base_candidate(
     payload["unmeasured_character_ids"] = sorted({
         *payload["unmeasured_character_ids"], missing_base_observation_id
     })
+    payload["measurement_dispositions"] = sorted(
+        [
+            *payload["measurement_dispositions"],
+            {
+                "observation_id": missing_base_observation_id,
+                "reason": "missing_origin",
+                "detail": "test removes this character from the measured position inventory",
+            },
+        ],
+        key=lambda item: item["observation_id"],
+    )
     incomplete_graph = NotationRelationshipGraph.model_validate({
         **payload,
         "graph_id": _relationship_graph_identity_digest(payload),
