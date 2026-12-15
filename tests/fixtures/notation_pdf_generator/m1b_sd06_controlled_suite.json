@@ -285,6 +285,105 @@
           ]
         }
       ]
+    },
+    {
+      "case_id": "footnote_negative_control",
+      "description": "Raised footnote marker follows prose and must not be treated as a script attachment.",
+      "pages": [
+        {
+          "width": 360,
+          "height": 150,
+          "elements": [
+            {
+              "kind": "inline_text",
+              "element_id": "footnote-control",
+              "rect": [
+                24,
+                32,
+                330,
+                100
+              ],
+              "fontsize": 18,
+              "runs": [
+                {
+                  "text": "The value is "
+                },
+                {
+                  "text": "1",
+                  "baseline_shift": 5,
+                  "fontsize": 12
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "ordinal_negative_control",
+      "description": "Raised ordinal suffix is not mathematical script notation.",
+      "pages": [
+        {
+          "width": 360,
+          "height": 150,
+          "elements": [
+            {
+              "kind": "inline_text",
+              "element_id": "ordinal-control",
+              "rect": [
+                24,
+                32,
+                330,
+                100
+              ],
+              "fontsize": 18,
+              "runs": [
+                {
+                  "text": "1"
+                },
+                {
+                  "text": "st",
+                  "baseline_shift": 5,
+                  "fontsize": 12
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "unit_negative_control",
+      "description": "Raised unit exponent is geometry only without semantic unit interpretation.",
+      "pages": [
+        {
+          "width": 360,
+          "height": 150,
+          "elements": [
+            {
+              "kind": "inline_text",
+              "element_id": "unit-control",
+              "rect": [
+                24,
+                32,
+                330,
+                100
+              ],
+              "fontsize": 18,
+              "runs": [
+                {
+                  "text": "m"
+                },
+                {
+                  "text": "2",
+                  "baseline_shift": 5,
+                  "fontsize": 12
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }
