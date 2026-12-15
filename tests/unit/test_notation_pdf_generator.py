@@ -155,6 +155,7 @@ def test_suite_json_schema_exposes_discriminated_element_kinds() -> None:
     assert element_schema["discriminator"]["propertyName"] == "kind"
     assert set(element_schema["discriminator"]["mapping"]) == {
         "text", "textbox", "glyphs", "inline_text", "line", "rect", "circle", "polyline", "image",
+        "clip", "transparency_group",
     }
 
 
