@@ -3063,6 +3063,7 @@ def test_c1_emits_page_relative_and_continuous_alignment_candidates_with_p2_prov
     assert alignment
     assert spatial_map.page_frame is not None
     assert spatial_map.page_frame.page_rect_coordinate_space is not None
+    assert spatial_map.page_frame.text_coordinate_space is not None
     assert all(
         item.coordinate_space == spatial_map.page_frame.text_coordinate_space
         and item.measurement_labels["page_vertical_order"] == "source_above_target"
@@ -3070,6 +3071,12 @@ def test_c1_emits_page_relative_and_continuous_alignment_candidates_with_p2_prov
         and "horizontal_interval_overlap" in item.measurements
         for item in above_below
     )
+    assert any(
+        item.measurement_labels["exact_left_edge_alignment"] == "true"
+        or item.measurement_labels["exact_right_edge_alignment"] == "true"
+        for item in alignment
+    )
+    assert any(item.measurements["rectangle_separation"] > 0 for item in alignment)
     assert all(
         item.measurements["rectangle_separation"] >= 0
         and "left_edge_delta" in item.measurements
@@ -3221,6 +3228,16 @@ def test_page_geometry_and_row_hypotheses_preserve_page_context_across_owners(
         spatial_map, document, layout_map=layout_map
     )
 
+    text_owner_paths = {
+        item.owner_path
+        for item in graph.owner_attributions
+        if item.status == "attributed"
+        and item.observation_id in {
+            observation.observation_id for observation in spatial_map.observations
+            if observation.kind == "text_character"
+        }
+    }
+    assert len(text_owner_paths) >= 2
     cross_owner_geometry = [
         item for item in graph.page_geometry_candidates
         if item.source_owner_path != item.target_owner_path
@@ -3240,4 +3257,29 @@ def test_page_geometry_and_row_hypotheses_preserve_page_context_across_owners(
         attribution_by_id[item.source_observation_id].owner_path
         == attribution_by_id[item.target_observation_id].owner_path
         for item in graph.candidates
+    )
+
+
+
+def test_c1_page_relative_relations_use_page_axes_for_rotated_english_text(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "c1-rotated-english.pdf"
+    _non_line_of_sight_control_pdf(source)
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    rotated_ids = {
+        item.observation_id for item in spatial_map.observations
+        if item.kind == "text_character" and item.text == "Z"
+    }
+    assert rotated_ids
+    assert any(
+        item.relationship_kind == "page_above_below"
+        and (item.source_observation_id in rotated_ids or item.target_observation_id in rotated_ids)
+        and item.measurement_labels["page_vertical_order"] == "source_above_target"
+        for item in graph.page_geometry_candidates
     )
