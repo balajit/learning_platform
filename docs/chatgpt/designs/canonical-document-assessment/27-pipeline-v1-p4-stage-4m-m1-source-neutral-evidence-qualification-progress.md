@@ -469,6 +469,19 @@ Run #796 was fully successful. It is evidence for the listed CI workflow steps, 
 
 The following is the proposed qualification order. It is a test dependency/order, not a production implementation sequence. Each case must be generated through the existing M0 PDF generator where its schema supports the required controls, and expected measurements must be independently derived from the controlled source geometry rather than inferred from fixture labels.
 
+#### M1-B first increment: horizontal baseline measurement contract
+
+Implemented on `feat/dev_canonical_model_impl_p4` as an initial controlled increment (CI status pending at the time of this note):
+
+- Added the M0 generator's constrained `inline_text` element. The generated case `horizontal_baseline_raised_lowered` contains ordinary Latin characters, a raised character and a lowered character in one inline paragraph.
+- Added a generator unit test that inspects the generated PDF's RAWDICT and requires the fixture's characters to be emitted in one line.
+- Added an SD-06 capture-to-graph test that independently requires the selected ordinary/raised/lowered character observations to share the same provider block and line identifiers. A split across provider lines fails the test before any measurement assertion.
+- The test also requires one canonical owner path and one coordinate space, and requires every selected captured character to retain an origin and bounding box.
+- The expected baseline is independently computed as the median projected normal origin of the ordinary source characters only. Raised/lowered characters are excluded from that reference calculation.
+- For every selected character, the test checks projected origin and bbox bounds against the captured source geometry, checks the graph's line reference against the ordinary-only baseline, and checks the signed normal offset against the independently calculated reference. Raised characters must have a negative normal offset; lowered characters must have a positive normal offset in the horizontal local frame.
+
+This qualifies the first horizontal measurement contract only. It does not qualify mixed font-size baseline behavior, multi-character script groups, semantic attachment, or a replacement for the current median reference. The implementation and tests have been committed, but the increment must not be marked passing until the relevant CI jobs complete.
+
 1. **Horizontal baseline and raised/lowered position measurements.** Establish the simplest local-axis measurement contract and expected signed normal offsets before adding typography or rotation complexity.
 2. **Mixed font sizes sharing a baseline.** Determine whether font-size variation is kept distinct from baseline position and whether the same baseline is recoverable across different glyph sizes.
 3. **Multi-character raised/lowered groups that challenge the median reference.** Test whether the current median-origin reference moves when raised/lowered groups contribute multiple characters, and whether multiple baseline populations must be represented as unresolved rather than collapsed to one number.
@@ -481,7 +494,7 @@ The current unmeasured_character_ids disposition does not distinguish all causes
 
 The existing script resolver depends on an SD-05 script/juxtaposition candidate and a unique same-owner provider-sequence predecessor. That implementation is not independent SD-06 base/group qualification. Position measurement, neutral candidate attachment and semantic role must remain separate. M.1 emits no exponent, subscript, charge, isotope or other semantic role. No Japanese text, font, script or language coverage is in scope.
 
-The M0 generator's current glyph-run controls support independently positioned glyphs and per-glyph font sizes, making the horizontal, mixed-size and multi-character cases suitable candidates for generated fixtures. Its current text/glyph schema does not expose an explicit native writing-mode or bidi-level control. Do not claim native vertical-writing or bidi qualification from the rotated-Latin suite; inspect and extend the generator only if a required controlled case cannot be represented by its existing schema.
+The M0 generator now has a constrained `inline_text` element for controlled same-line runs. Each run carries escaped text, an optional font size and an explicit baseline shift in points; the generator emits the runs inside one HTML paragraph rather than inserting each glyph independently. This enables same-provider-line geometry fixtures without making arbitrary HTML part of the suite schema. The existing `glyphs` element remains for independently positioned glyphs. The generator still does not expose native writing-mode or bidi-level controls. Do not claim native vertical-writing or bidi qualification from rotated Latin.
 
 #### 15.3 M1-C / SD-07 Phase 1 neutral-geometry qualification
 
