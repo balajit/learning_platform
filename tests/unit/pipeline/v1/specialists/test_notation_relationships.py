@@ -546,9 +546,9 @@ def test_sd05_text_grammar_recognizes_equations_and_basic_expressions(
         assert expected_production in production_ids
         assert len(evidence_ids) == len(parts)
 
-    # The shared symbol registry marks m/kg as unit alternatives. They must
-    # not be promoted to generic variable juxtaposition or script productions
-    # merely because a numeral is adjacent or raised.
+    # The versioned V1 unit vocabulary marks m/kg as unit alternatives. They
+    # must not be promoted to generic variable juxtaposition or script
+    # productions merely because a numeral is adjacent or raised.
     assert "unit_candidate" in {
         item.kind for item in _lexical_alternatives("m")
     }
