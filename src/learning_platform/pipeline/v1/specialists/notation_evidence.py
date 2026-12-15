@@ -569,7 +569,7 @@ def build_page_spatial_map(
                 record_type = payload_mapping.get("type")
                 is_drawing_context = (
                     address.element_type == "drawing"
-                    and record_type in {"clip", "group"}
+                    and record_type in ("clip", "group")
                 )
                 if address.element_type == "drawing":
                     attributes = {
