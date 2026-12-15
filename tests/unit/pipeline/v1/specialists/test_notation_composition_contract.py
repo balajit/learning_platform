@@ -448,6 +448,7 @@ def test_actual_p2_source_address_survives_equation_composition_in_every_owner(
             equation_plain_text="x = y + 2",
             include_surrounding_text=False,
         )
+        assert source_ids == (source_address.stable_id,)
         equation = next(
             item for item in document.nodes if item.type is ElementType.EQUATION
         )
