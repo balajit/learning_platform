@@ -80,6 +80,26 @@ def _evidence_matches(
         observation.attributes.get("provider_component_kind") != expected_component
     ):
         return False
+    expected_bounds = descriptor.get("expected_bounds")
+    expected_bounds_any_of = descriptor.get("expected_bounds_any_of")
+    if expected_bounds is not None or expected_bounds_any_of is not None:
+        if observation.bounds is None:
+            return False
+        candidates = (
+            [expected_bounds]
+            if expected_bounds is not None
+            else expected_bounds_any_of
+        )
+        tolerance = float(descriptor.get("bounds_tolerance", 0.25))
+        if not any(
+            len(candidate) == 4
+            and all(
+                abs(observation.bounds[index] - float(candidate[index])) <= tolerance
+                for index in range(4)
+            )
+            for candidate in candidates
+        ):
+            return False
     return True
 
 
@@ -103,7 +123,20 @@ def _qualify_source_evidence(
             f"expected at least {minimum} source observations for {descriptor}; "
             f"found {len(matches)}"
         )
+        expected_bounds_any_of = descriptor.get("expected_bounds_any_of")
+        if expected_bounds_any_of is not None:
+            assert len(matches) == len(expected_bounds_any_of), (
+                f"expected exactly {len(expected_bounds_any_of)} geometry-qualified "
+                f"observations for {descriptor}; found {len(matches)}"
+            )
         for observation in matches:
+            if observation.kind == "drawing_component":
+                assert observation.bounds is not None, (
+                    f"drawing component has no measurable geometry: {descriptor}"
+                )
+                assert observation.coordinate_space == (
+                    "mupdf-top-left-y-down-unrotated"
+                )
             entry = entries_by_key[observation.locator.p2_identity_key]
             assert entry.reference_kind == "source_address"
             assert entry.source_address is not None
