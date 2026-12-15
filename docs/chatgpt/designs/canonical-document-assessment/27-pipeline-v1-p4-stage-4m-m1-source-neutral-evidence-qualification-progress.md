@@ -117,7 +117,8 @@ Neutral phase output must not label fraction bars, radicals, vector accents, del
 ## 6. Principal engineering risks and decisions
 
 | Risk | Decision |
-|---|---|| Treating geometry as mathematical meaning | Keep neutral measurement and semantic interpretation in separate producers/contracts |
+|---|---|
+| Treating geometry as mathematical meaning | Keep neutral measurement and semantic interpretation in separate producers/contracts |
 | Mixing coordinate frames | Compare only declared compatible frames; preserve original coordinates and abstain when transform evidence is missing |
 | Joining RAWDICT/texttrace by index | Prohibited; retain independent source identities and only use documented correspondence |
 | Overstating drawing visibility | Current non-extended drawing capture does not qualify full clip/group visibility |
@@ -497,24 +498,3 @@ The current line-of-sight check tests whether a segment between character center
 The horizontal drawing-component classification currently uses a fixed 0.25 page-unit tolerance. Qualify that tolerance against captured coordinate precision and generated controls before treating it as a structural precondition; otherwise preserve the raw geometry without the classification. Do not introduce arbitrary geometric tolerances as semantic boundaries.
 
 SD-18 integration should include multi-column pages, regions spanning columns, mixed horizontal directions, rotated content, incompatible coordinate frames and pages where traversal must remain unresolved. Geometry comparisons must be restricted to declared compatible frames. The current absence of a complete transform chain and extended drawing clip/group hierarchy limits claims across incompatible transforms and about full visual occlusion; it does not automatically require a P1 extension if the M.1 contract can safely abstain in those cases.
-
-#### 15.4 M1-D / P1 capture-profile decision
-
-M1-D should be a formal evidence-backed no-change/change gate, not an automatic capture expansion. The current branch uses pymupdf-native profile v5; earlier references to v4 in kickoff-era design text are historical baseline descriptions, not the current qualification profile.
-
-For every proposed capture gap, classify it as: evidence captured but not resolvable in P2; evidence captured but not preserved in P1; required evidence not captured; evidence unavailable from the source/runtime; or evidence not required for the M.1 acceptance scope. Fix indexing or serialization where appropriate. Extend P1 only when a named required capability is demonstrably impossible with existing archived evidence. If a profile change is justified, version it and test old sealed archives and downstream replay without reinterpreting old archives as containing new fields.
-
-A missing transform chain does not necessarily block same-frame neutral geometry qualification. Compare only observations in compatible declared coordinate frames and abstain across incompatible frames. Likewise, do not claim full drawing visibility/occlusion from the current non-extended drawing capture.
-
-#### 15.5 Recommended execution order and exit discipline
-
-1. Preserve CI #796 as the green baseline; do not rerun or regenerate completed M1-A evidence absent new evidence.
-2. Complete M1-A exact visual-region/source-atom adjudication as a separate activity, with explicit region rectangles/source-atom expectations and independent review.
-3. Complete M1-B controlled position measurements in the exact order in §15.2.
-4. Qualify SD-06 neutral base/group candidates independently of SD-05, including ambiguous-candidate and owner-boundary abstention.
-5. Build and execute the M1-C relation-family coverage matrix, including geometric obstruction controls and SD-18 integration.
-6. Make the M1-D profile-v5 no-change/change decision from the concrete gaps found in M1-B/C.
-7. Run final archive/replay and CI against the accepted evidence and profile contract.
-
-Do not expand P1, introduce production heuristics, or claim M.1 closure merely because maps/graphs are deterministic. M.1 exit requires reproducible neutral measurements, complete in-scope relation evidence, exact P2 provenance/accounting, explicit uncertainty/abstention, archive compatibility and successful validation. Semantic notation roles remain outside this milestone.
-
