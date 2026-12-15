@@ -1232,6 +1232,11 @@ def _row_hypotheses_for_group(
     by_id = {item.observation_id: item for item in ordered}
     hypotheses: list[RowHypothesis] = []
     for members in cliques:
+        comparisons += len(members)
+        if comparisons > comparison_budget:
+            raise ValueError(
+                "notation row hypothesis membership limit exceeded; no partial graph was returned"
+            )
         interval_members: dict[tuple[float, float], list[str]] = defaultdict(list)
         for observation_id in members:
             observation = by_id[observation_id]
