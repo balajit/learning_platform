@@ -279,8 +279,8 @@ class RowPairMeasurement(BaseModel):
     def validate_pair(self) -> RowPairMeasurement:
         if self.first_observation_id >= self.second_observation_id:
             raise ValueError("row pair observation IDs must be distinct and sorted")
-        if self.vertical_overlap > 0 and self.vertical_gap != 0:
-            raise ValueError("overlapping row intervals cannot have a positive gap")
+        if self.vertical_gap != 0:
+            raise ValueError("row-clique members must overlap or touch and therefore have zero gap")
         return self
 
 
@@ -349,6 +349,12 @@ class PageGeometryCandidate(BaseModel):
         ):
             if (status == "attributed") != bool(owner_path):
                 raise ValueError("page geometry owner path must match attribution status")
+        for references in (self.source_page_regions, self.target_page_regions):
+            region_ids = [item.region_candidate_id for item in references]
+            if len(region_ids) != len(set(region_ids)):
+                raise ValueError("page geometry region references must be unique")
+        if any(not value for value in self.measurement_labels.values()):
+            raise ValueError("page geometry measurement labels must be non-empty")
         if not all(math.isfinite(value) for value in self.measurements.values()):
             raise ValueError("page geometry measurements must be finite")
         return self
@@ -1790,7 +1796,7 @@ def build_notation_relationship_graph(
             active.append(current)
 
 
-    # C1/C2 geometry uses only source-addressed atoms in a shared declared frame.
+    # C1/C2 geometry uses existing P2-backed atoms in a shared declared frame.
     # Page-relative y ordering and row hypotheses additionally require the
     # observation frame to match the captured page text coordinate frame.
     page_frame = spatial_map.page_frame
