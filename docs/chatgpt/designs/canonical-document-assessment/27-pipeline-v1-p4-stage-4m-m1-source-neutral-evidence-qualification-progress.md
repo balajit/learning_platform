@@ -520,7 +520,7 @@ SD-18 integration should include multi-column pages, regions spanning columns, m
 ### 16. M1-B implementation increment 1 — local baseline and evidence abstention
 
 **Branch:** `feat/dev_canonical_model_impl_p4`  
-**Implementation commit:** `2c73d0e368d49b82d8d1775d099f60905796f26a`  
+**Production implementation commits:** `2c73d0e368d49b82d8d1775d099f60905796f26a`, `67b97e56d8c87c5f07a02dde0d983de58d568e01`, `0cde4857ea2563f5d16974375377f79fc8b57bab`  
 **Acceptance-test commit:** `3b48f22206163cc51f2964c4c0a82442b7cfa220`  
 **Status:** implemented; awaiting owner-run test validation.
 
@@ -537,6 +537,8 @@ The corresponding strict expected-failure markers were removed from the conflict
 **Important qualification boundary:** this is evidence from the current controlled generated cases, not a corpus-calibrated universal baseline detector. Largest span size is a deliberately limited first estimator. Mixed-size same-baseline, rotated, and multi-character cases must pass together before it is accepted for this increment. Cases without usable span-size evidence still use the legacy fallback and remain a known limitation. Native vertical writing and bidi remain unqualified.
 
 **Not yet implemented in this increment:** candidate-agnostic neutral base/group attachment generation. The existing resolver's script-attachment path still depends on SD-05 grammar candidates; that dependency must be removed or isolated in a later M1-B increment. No exponent, subscript, charge, isotope or other semantic role is added.
+
+A follow-up tightened the fail-closed boundary: malformed/missing line-direction records for a known line index now invalidate that line even if another duplicate record is valid; invalid character bounds are excluded from geometric blocker/overlap calculations, while valid bounds remain usable independently of origin availability. The origin-within-bounds requirement applies specifically to script-position measurement.
 
 Owner validation command:
 
