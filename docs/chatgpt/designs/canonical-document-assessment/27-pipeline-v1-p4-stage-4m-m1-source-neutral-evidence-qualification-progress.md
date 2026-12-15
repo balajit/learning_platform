@@ -4,7 +4,7 @@
 **Kickoff date:** 2026-12-15  
 **Baseline commit before kickoff:** `2e669a4812d472eb3e610e1544f988142615cf22`  
 **Kickoff documentation commit:** `72a0edc8daaee391054337a734de6e7848bf0440`  
-**Status:** M.1 started; the seven-fixture M1-A capture/archive-reload/P2-ledger milestone passed in CI on 2026-12-15 using `pymupdf-native` profile v5. M1-A remains partially complete because exact visual-region adjudication and the remaining provenance/negative-control checks are still open. M1-B/C remain baseline-inspected; M1-D is not started. No M.1 closure is claimed.
+**Status:** M.1 started; the seven-fixture M1-A capture/archive-reload/P2-ledger milestone passed in CI on 2026-12-15 using `pymupdf-native` profile v5. M1-A remains partially complete because exact visual-region adjudication and the remaining provenance/negative-control checks are still open. M1-B has partial implementation for nested neutral script hierarchy and the bounded SD-05 unit false-positive guard; the post-change validation is pending. M1-C remains baseline-inspected; M1-D is not started. No M.1 closure is claimed.
 
 ## 1. Executive disposition
 
@@ -48,7 +48,7 @@ This work must reuse the sealed P1 archive, P2 source index/resolver, existing n
 | ID | Workstream | Status | Evidence still required |
 |---|---|---|---|
 | M1-A | P1/P2 source-facet qualification | **Capture/archive-reload/P2 ledger and positional-join negative control passed; visual adjudication remains open** | Exact visual-region/source-atom adjudication and final M1-A review |
-| M1-B | SD-06 neutral script-position qualification | **Controlled rotated-Latin geometry-basis test passed in CI #796; broader SD-06 qualification remains in progress** | Horizontal/raised/lowered measurements, mixed-font baseline, median-reference stress, richer rotated measurements, missing/contradictory evidence, typographic negatives and owner-run validation of the new independent neutral base/group candidates |
+| M1-B | SD-06 neutral script-position qualification | **Partial implementation; full notation-relationships module passed at commit `0aa808c`, then nested-script hierarchy and bounded SD-05 unit false-positive changes were committed; those follow-up changes await validation** | Source-supported baseline/uncertainty contract, native vertical and bidi support-scope disposition, nested-script positive/negative/ambiguous cases, unit grammar regression, full evidence matrix and owner-run validation on the latest commit |
 | M1-C | SD-07 Phase 1 neutral geometry qualification | **Baseline inspected; qualification scope gaps identified** | Relation-family coverage matrix and controlled tests for alignment, above/below, enclosure/containment, overlap, LOS/obstruction, owner/page scope, SD-18 integration and deterministic replay |
 | M1-D | P1 profile gap decision and final replay | **Not started** | Evidence-backed decision on whether any narrowly scoped P1 extension is necessary; archive/replay and full CI |
 
@@ -139,7 +139,7 @@ Neutral phase output must not label fraction bars, radicals, vector accents, del
 
 ## 8. Exit status
 
-**M.1 remains open.** The seven-fixture M1-A capture/archive-reload/P2-ledger milestone has passed (see §11), including deterministic double captures, complete P2 entry resolution and nested locator replay. M1-A is not fully closed: exact visual-region/source-atom adjudication and a dedicated negative positional-join control remain outstanding. M1-B/C remain baseline-inspected only; M1-D remains not started. No parser, notation-family recognition, display-layout inference, renderer parity, owner composition, or Stage 4_T certification is qualified here.
+**M.1 remains open.** The seven-fixture M1-A capture/archive-reload/P2-ledger milestone has passed (see §11), including deterministic double captures, complete P2 entry resolution and nested locator replay. M1-A is not fully closed: exact visual-region/source-atom adjudication and a dedicated negative positional-join control remain outstanding. M1-B now has partial neutral nested-script and SD-05 unit-grammar implementation (see §§23–25), but its follow-up tests and the broader measurement/writing-mode evidence gates remain open. M1-C remains baseline-inspected; M1-D remains not started. No parser, notation-family recognition, display-layout inference, renderer parity, owner composition, or Stage 4_T certification is qualified here.
 
 
 ## 9. Appendix update — detailed M.1 execution playbook
