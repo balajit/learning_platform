@@ -1308,7 +1308,7 @@ A separate specialist now associates only qualified vector-path bbox-log events 
 - Production module: `src/learning_platform/pipeline/v1/specialists/page_paint_context_associations.py`.
 - Test module: `tests/unit/pipeline/v1/specialists/test_page_paint_context_associations.py`.
 - Entry point: `build_page_paint_context_association_map(PageSpatialMap)`.
-- The existing `build_page_paint_relationship_map` overlap generator is unchanged. Context association is a separate result and does not alter overlap candidate semantics.
+- The existing `build_page_paint_relationship_map` overlap generator is unchanged. Its candidate-level `clip_group_association_status` remains `not_attempted` because that producer does not execute this step. Context association is a separate result; consumers can correlate it to overlap candidates by the shared bbox-log event observation IDs without changing overlap candidate semantics.
 
 **Exact event-to-path match**
 
