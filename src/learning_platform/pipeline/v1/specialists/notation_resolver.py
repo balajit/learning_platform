@@ -767,13 +767,18 @@ def _validate_neutral_script_candidates(
                 raise ValueError("neutral script base observations differ from their token group")
             for parent_id in base.parent_attachment_candidate_ids:
                 parent = candidates_by_id.get(parent_id)
+                parent_last_token = (
+                    tokens_by_id.get(parent.script_token_ids[-1])
+                    if parent is not None else None
+                )
                 if (
                     parent is None
+                    or parent_last_token is None
                     or parent.owner_path != candidate.owner_path
                     or parent.script_token_ids != base.token_ids
                     or parent.script_observation_ids != base.source_observation_ids
                     or parent.candidate_id == candidate.candidate_id
-                    or tokens_by_id[parent.script_token_ids[-1]].source_order_end
+                    or parent_last_token.source_order_end
                     >= script_tokens[0].source_order_start
                 ):
                     raise ValueError("nested script base references an unrelated or non-preceding parent candidate")
