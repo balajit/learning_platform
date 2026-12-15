@@ -767,3 +767,31 @@ The following changes have been committed on `feat/dev_canonical_model_impl_p4` 
 **Validation status:** none of these implementation/test changes has been executed. The owner's approval to run tests remains outstanding. No CI workflow has been triggered.
 
 **Remaining hard blockers:** the repository's current capture contract still has no declared coordinate measurement-error bound; no native vertical PDF fixture/capture control has been added; no validated bidi-level/logical-run contract is present; and nested script hierarchy is not yet implemented. The new synthetic `wmode=1` test validates projection arithmetic only. The current state is safer because it abstains from accepted script structures, but it is not M1-B closure and does not establish a universal replacement for `0.5`.
+
+### 23. M1-B full notation-relationships module validation — owner-reported result
+
+**Date:** 2026-12-15  
+**Tested implementation commit:** `0aa808cb621eaccc2eb376b7266fdc6375f4441d`  
+**Exact command:**
+
+```bash
+uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_relationships.py
+```
+
+**Owner-reported result:**
+
+```text
+59 passed, 6 warnings in 719.71 seconds (11:59); exit code 0
+```
+
+The owner reported that no files were changed by this test run. This is a successful full-module validation of the committed notation-relationships test file, including the corrected SD-06 ambiguous-base and owner-boundary specifications. It supersedes the earlier statement that the latest test changes were unexecuted.
+
+**Evidence boundary:** this run validates the module at the stated commit. It does not establish M1-B closure, qualify the provisional `0.5` grouping band, prove a source-supported baseline/measurement-uncertainty contract, qualify native vertical or bidi writing, or implement nested script hierarchy. The six warning details were not provided and remain unreviewed.
+
+**Next implementation priorities, retaining the existing M1-B scope:**
+
+1. Implement neutral nested-script candidate hierarchy with source-order adjacency, geometry-backed parent/child alternatives, exact token/observation/edge lineage, same-owner constraints, deterministic identities, and positive/negative/ambiguous cases. Do not assign exponent/subscript semantics or convert unqualified geometry into accepted structures.
+2. Correct the SD-05 raised-unit-numeral false positive at the grammar/production boundary. Preserve legitimate juxtaposition controls; do not treat the resolver's fail-closed measurement gate as the grammar correction.
+3. Keep the `0.5` measurement question open for P4 math closure. Native vertical and bidi remain explicitly unqualified until their provider evidence contracts and controlled captures are established.
+
+No tests or CI were initiated by this documentation update.
