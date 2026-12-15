@@ -1845,7 +1845,9 @@ def test_sd06_nested_script_hierarchy_does_not_cross_owner_boundaries(
     # The raised "ab" span can be grouped internally, but it cannot acquire
     # the ordinary "x" base from a different canonical owner.
     assert ("ab",) in script_groups
-    assert all(not item.base_candidates for item in result.script_attachment_candidates)
+    assert all(
+        not item.base_candidates for item in result.script_attachment_candidates
+    )
     assert not result.structures
 
 
