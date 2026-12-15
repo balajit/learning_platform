@@ -138,6 +138,32 @@ class GlyphRunSpec(SpecModel):
     morph: MorphSpec | None = None
 
 
+class InlineTextRun(SpecModel):
+    """One inline run in a single HTML text line; shift is in PDF points."""
+
+    text: str = Field(min_length=1)
+    baseline_shift: float = 0
+    fontsize: float | None = Field(default=None, gt=0, le=512)
+
+
+class InlineTextSpec(SpecModel):
+    """Constrained inline text for controlled same-provider-line geometry tests."""
+
+    kind: Literal["inline_text"]
+    element_id: str = Field(min_length=1)
+    rect: tuple[float, float, float, float]
+    runs: list[InlineTextRun] = Field(min_length=1)
+    fontsize: float = Field(default=11, gt=0, le=512)
+    overlay: bool = True
+
+    @model_validator(mode="after")
+    def validate_rect(self) -> InlineTextSpec:
+        x0, y0, x1, y1 = self.rect
+        if x1 <= x0 or y1 <= y0:
+            raise ValueError("inline text rect must have positive width and height")
+        return self
+
+
 class LineSpec(SpecModel):
     kind: Literal["line"]
     element_id: str = Field(min_length=1)
@@ -220,7 +246,7 @@ class ImageSpec(SpecModel):
 
 
 ElementSpec: TypeAlias = Annotated[
-    TextSpec | TextBoxSpec | GlyphRunSpec | LineSpec | RectSpec | CircleSpec | PolylineSpec | ImageSpec,
+    TextSpec | TextBoxSpec | GlyphRunSpec | InlineTextSpec | LineSpec | RectSpec | CircleSpec | PolylineSpec | ImageSpec,
     Field(discriminator="kind"),
 ]
 
@@ -405,6 +431,30 @@ def _draw_element(
                 **_font_kwargs(glyph.font or element.font, element.fontfile, base_directory),
             )
         return RenderedElement(element_id=element.element_id, kind=element.kind, status="rendered")
+
+    if isinstance(element, InlineTextSpec):
+        import html
+
+        runs = []
+        for run in element.runs:
+            styles = []
+            if run.fontsize is not None:
+                styles.append(f"font-size:{run.fontsize:g}pt")
+            if run.baseline_shift:
+                styles.append(f"vertical-align:{run.baseline_shift:g}pt")
+            style = f' style="{";".join(styles)}"' if styles else ""
+            runs.append(f"<span{style}>{html.escape(run.text)}</span>")
+        markup = (
+            f'<p style="font-size:{element.fontsize:g}pt; margin:0; padding:0">'
+            + "".join(runs)
+            + "</p>"
+        )
+        page.insert_htmlbox(
+            pymupdf.Rect(element.rect), markup, overlay=element.overlay
+        )
+        return RenderedElement(
+            element_id=element.element_id, kind=element.kind, status="rendered"
+        )
 
     if isinstance(element, LineSpec):
         page.draw_line(
