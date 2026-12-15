@@ -406,6 +406,19 @@ def _sd18_multi_column_control_pdf(path: Path) -> None:
     document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
 
 
+
+def _mixed_size_row_bridge_pdf(path: Path) -> None:
+    document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = document.new_page(width=260, height=150)
+    page.insert_text((40, 48), "AB", fontname="cour", fontsize=8)
+    page.insert_text((40, 92), "CD", fontname="cour", fontsize=18)
+    # This captured rectangle intersects both text bands. It is geometric
+    # evidence only; the row producer must preserve both maximal memberships.
+    page.draw_rect(pymupdf.Rect(35, 35, 62, 82), color=(0, 0, 0), width=0.8)
+    document.save(path)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+
 def _assert_candidate_p2_locators(
     candidate: NotationRelationshipCandidate, spatial_map: PageSpatialMap
 ) -> None:
@@ -3015,3 +3028,149 @@ def test_sd06_explicit_vertical_wmode_uses_local_axis_but_remains_unqualified(
         assert position.normal_origin == pytest.approx(-source.origin[0])
         assert position.position_classification_status == "unqualified"
         assert position.measurement_uncertainty_status == "unavailable"
+
+
+
+def test_c1_emits_page_relative_and_continuous_alignment_candidates_with_p2_provenance(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+
+    above_below = [
+        item for item in graph.candidates
+        if item.relationship_kind == "page_above_below"
+    ]
+    alignment = [
+        item for item in graph.candidates
+        if item.relationship_kind == "alignment_edge_proximity"
+    ]
+    assert above_below
+    assert alignment
+    assert spatial_map.page_frame is not None
+    assert spatial_map.page_frame.page_rect_coordinate_space is not None
+    assert all(
+        item.coordinate_space == spatial_map.page_frame.page_rect_coordinate_space
+        and item.measurement_labels["page_vertical_order"] == "source_above_target"
+        and "vertical_interval_gap" in item.measurements
+        and "horizontal_interval_overlap" in item.measurements
+        for item in above_below
+    )
+    assert all(
+        item.measurements["rectangle_separation"] >= 0
+        and "left_edge_delta" in item.measurements
+        and "right_edge_delta" in item.measurements
+        and "top_edge_delta" in item.measurements
+        and "bottom_edge_delta" in item.measurements
+        and "nearest_edge_pair" in item.measurement_labels
+        for item in alignment
+    )
+    for candidate in (*above_below, *alignment):
+        _assert_candidate_p2_locators(candidate, spatial_map)
+
+
+def test_c1_abstains_page_relative_relations_when_page_frame_is_incompatible(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    assert spatial_map.page_frame is not None
+    incompatible_frame = spatial_map.page_frame.model_copy(update={
+        "page_rect_coordinate_space": "deliberately-incompatible-page-frame",
+    })
+    incompatible_map = type(spatial_map).model_validate({
+        **spatial_map.model_dump(mode="python"),
+        "page_frame": incompatible_frame,
+    })
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(incompatible_map)
+    graph = build_notation_relationship_graph(
+        incompatible_map, document, layout_map=layout_map
+    )
+    assert not any(
+        item.relationship_kind == "page_above_below"
+        for item in graph.candidates
+    )
+    assert any(
+        item.relationship_kind == "alignment_edge_proximity"
+        for item in graph.candidates
+    )
+
+
+def test_c2_row_hypotheses_preserve_mixed_size_bridge_membership_and_pairwise_geometry(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "mixed-size-row-bridge.pdf"
+    _mixed_size_row_bridge_pdf(source)
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(
+        archive, one_owner=True, bind_drawings=True
+    )
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+
+    characters = {
+        item.text: item for item in spatial_map.observations
+        if item.kind == "text_character" and item.text in {"A", "B", "C", "D"}
+    }
+    assert set(characters) == {"A", "B", "C", "D"}
+    drawing_components = [
+        item for item in spatial_map.observations
+        if item.kind == "drawing_component" and item.bounds is not None
+    ]
+    assert drawing_components
+    bridge = max(
+        drawing_components,
+        key=lambda item: item.bounds[3] - item.bounds[1] if item.bounds else 0,
+    )
+    bridge_memberships = [
+        item for item in graph.row_hypotheses
+        if bridge.observation_id in item.member_observation_ids
+    ]
+    assert len(bridge_memberships) >= 2
+    assert any(
+        characters["A"].observation_id in item.member_observation_ids
+        and characters["B"].observation_id in item.member_observation_ids
+        for item in bridge_memberships
+    )
+    assert any(
+        characters["C"].observation_id in item.member_observation_ids
+        and characters["D"].observation_id in item.member_observation_ids
+        for item in bridge_memberships
+    )
+    for hypothesis in bridge_memberships:
+        expected_pair_count = len(hypothesis.member_observation_ids) * (
+            len(hypothesis.member_observation_ids) - 1
+        ) // 2
+        assert len(hypothesis.pairwise_measurements) == expected_pair_count
+        assert all(
+            pair.vertical_overlap >= 0 and pair.vertical_gap == 0
+            for pair in hypothesis.pairwise_measurements
+        )
+        assert all(
+            item.locator.nested_path
+            and item.locator.p2_identity_key
+            for observation_id in hypothesis.member_observation_ids
+            for item in spatial_map.observations
+            if item.observation_id == observation_id
+        )
+
+
+def test_c1_c2_geometry_comparison_budget_fails_without_partial_graph(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    with pytest.raises(ValueError, match="geometry comparison limit exceeded"):
+        build_notation_relationship_graph(
+            spatial_map,
+            document,
+            layout_map=layout_map,
+            max_geometry_comparisons=1,
+        )
