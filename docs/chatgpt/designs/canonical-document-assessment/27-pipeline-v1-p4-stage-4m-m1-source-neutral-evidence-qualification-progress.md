@@ -704,3 +704,45 @@ Testing is held pending the owner's explicit approval. Once approved, the valida
 M1-B closure requires all of the following: (a) the baseline/reference and uncertainty contract is explicit and does not depend on a universal fixed tolerance; (b) unsupported/missing/contradictory evidence produces reasoned abstention; (c) horizontal, rotated, native vertical and bidi progression are qualified only within their demonstrated scope; (d) multi-character, ambiguous and nested base/group alternatives preserve exact source lineage and owner boundaries; (e) semantic negative controls remain neutral at SD-06 and the SD-05 unit false positive is tracked separately; (f) deterministic identities/versioning and source accounting pass; and (g) the approved test/CI evidence is recorded against the exact tested commit.
 
 **No test command or CI run was executed for this update.** M1-B remains open pending implementation of the above items and the owner's approval to test.
+
+
+## Addendum A — M1-B remaining activities, implementation scope and closure gates
+
+**Added:** 2026-12-15  
+**Status:** implementation work in progress; test execution remains subject to the owner's explicit approval. This addendum supersedes any implication in earlier increment notes that the existing `0.5` band or largest-span-size reference is an accepted measurement contract.
+
+### A.1 Remaining activities and required outcomes
+
+1. **Baseline displacement measurement contract (`0.5`).** Remove the fixed `0.5` value as a classification boundary. Preserve raw local-axis offsets, but classify baseline/raised/lowered only when a source/provider contract supplies a defensible measurement-uncertainty bound and a baseline reference with traceable provenance. The current P1/P2 capture path supplies floating-point origins/bounds and span style, but no declared coordinate precision/error bound. Do not infer such a bound from float decimal places, font size, observed character spread, or a finite PDF corpus. If the contract remains unavailable, the resolver must abstain.
+
+2. **Baseline-reference provenance.** The current largest-span-font-size cohort median is a hypothesis, not a provider-declared baseline. The previous all-character-median fallback is not admissible as a substitute when span sizes are missing. Retain the method and exact source members for any reference hypothesis; if no defensible reference exists, report it unavailable rather than manufacture one.
+
+3. **Reason-specific abstention.** Replace the opaque-only `unmeasured_character_ids` interpretation with an identity-bound per-character disposition distinguishing at least: missing source order, missing coordinate space, missing origin, missing/invalid bounds, missing line metadata, missing/invalid direction, conflicting line metadata, unsupported writing mode, unavailable baseline reference and unavailable measurement uncertainty. Preserve the legacy ID inventory only as a derived compatibility view, and include dispositions in graph identity/versioning.
+
+4. **Native vertical writing.** Retain the source `wmode` and direction and use their declared local basis only when the evidence establishes it. Add an actual captured native-vertical source case before claiming qualification. The current generator has no native vertical-writing control and rotated Latin is not equivalent. Where source evidence cannot establish the writing progression, abstain.
+
+5. **Bidirectional and mixed-direction text.** Do not infer logical base order from visual x/y proximity. The current capture-to-spatial evidence path does not expose a validated bidi-level/logical-run contract for SD-06. Add source-backed bidi evidence/capture only after establishing the provider's exact fields and ordering semantics. Until then, preserve source order and abstain from attachment when visual and logical order may differ. Never positional-join RAWDICT and text-trace arrays.
+
+6. **Nested scripts.** Extend neutral candidate generation so a script group may be a possible base for another script only when a source-supported position hierarchy and adjacency lineage establish that relation. Preserve alternatives and source lineage; do not infer nesting from sequence alone. Add positive, negative and ambiguous cases once the position classification contract can distinguish the levels.
+
+7. **SD-05 unit false positive.** Keep the raised-unit-numeral xfail visible as a cross-stage semantic/grammar integration defect. SD-06 must remain neutral and must not assign exponent/unit roles. Fix or explicitly disposition the SD-05 grammar acceptance at its own boundary; do not weaken the negative control or count the xfail as passing.
+
+8. **Evidence-quality and deterministic replay matrix.** Retain existing horizontal, mixed-font, multi-character, rotated, missing/contradictory geometry, semantic negative, ambiguous predecessor and owner-boundary cases. Add reason-specific disposition, missing reference/uncertainty, native vertical, bidi and nested-script cases where the source contract can support them. Verify graph/resolver identity changes, exact P2 lineage, archive reload and deterministic replay.
+
+### A.2 Implementation order
+
+- First implement typed measurement/reference provenance and reason-specific abstention. Remove the fixed threshold from positional classification. Until an explicit uncertainty bound exists, raw projections remain measurements only and cannot become baseline/raised/lowered evidence.
+- Next inspect the installed PyMuPDF version/API and archived capture contracts for native vertical and bidi fields. Add source-backed capture/model support only for fields actually available and semantically defined. Do not invent synthetic provider metadata and then call it qualification.
+- Then extend nested neutral attachment alternatives against the resulting explicit position hierarchy.
+- Separately resolve the SD-05 unit false positive at the grammar/production boundary.
+- Advance producer/rule versions and deterministic identities whenever the measurement, disposition, capture or resolver contract changes. Preserve historical source locators and avoid destructive archive rewrites.
+
+### A.3 Approval-gated validation
+
+No test command, test suite, or CI workflow is to be run until the owner explicitly approves test execution. Test code may be authored and reviewed in the meantime. When approved, run the focused SD-06 selection, the full notation-relationship module, affected notation evidence/resolver tests, controlled capture/archive/reload tests, and final CI against the exact commit. Record command, commit, result, warning details and all expected failures.
+
+### A.4 Closure criteria
+
+M1-B may close only when the measurement/reference/uncertainty contract is explicit and no universal fixed threshold is used; insufficient or contradictory evidence has reason-specific abstention; native vertical and bidi behavior is either source-backed and qualified or explicitly excluded from the claimed support contract; nested alternatives preserve source lineage and ambiguity; the SD-05 unit false positive is separately resolved or formally dispositioned; deterministic identity and archive/source accounting pass; and owner-approved validation is recorded against the exact final commit.
+
+**Important:** the current source does not provide a coordinate measurement-error bound or a bidi-level contract. If those remain unavailable, correct implementation is explicit abstention and a documented qualification boundary—not invented evidence. Such an abstention-safe implementation may still leave M1-B open; this addendum is not itself a closure declaration.
