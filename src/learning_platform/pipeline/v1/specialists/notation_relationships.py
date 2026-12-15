@@ -828,6 +828,8 @@ def build_notation_relationship_graph(
         tuple[OwnerKey, int, int],
         list[tuple[SpatialObservation, tuple[NotationOwnerReference, ...]]],
     ] = defaultdict(list)
+    source_sequence_unresolved_lines: set[tuple[OwnerKey, int, int]] = set()
+    source_sequence_unresolved_owners: set[OwnerKey] = set()
     bounded_by_owner_space: dict[tuple[OwnerKey, str], list[SpatialObservation]] = defaultdict(list)
     page_blockers_by_space: dict[str, list[SpatialObservation]] = defaultdict(list)
     unmeasured_reasons: dict[str, ScriptPositionMeasurementDisposition] = {}
@@ -872,6 +874,12 @@ def build_notation_relationship_graph(
             source_characters_by_line[source_line_key].append(
                 (observation, owner_path)
             )
+        elif len(observation.source_order) >= 2:
+            source_sequence_unresolved_lines.add((
+                owner_key, observation.source_order[0], observation.source_order[1]
+            ))
+        else:
+            source_sequence_unresolved_owners.add(owner_key)
         if len(observation.source_order) < 4:
             mark_unmeasured(
                 observation, "missing_source_order",
@@ -1004,9 +1012,15 @@ def build_notation_relationship_graph(
     # Provider sequence is a source-order relation, not a geometric one. Keep
     # it independent of coordinate-frame and glyph-geometry qualification so
     # an unmeasured character cannot silently disappear between two neighbors.
-    for _source_line_key, members in sorted(
+    for source_line_key, members in sorted(
         source_characters_by_line.items(), key=lambda item: item[0]
     ):
+        owner_key, _block_index, _line_index = source_line_key
+        if (
+            owner_key in source_sequence_unresolved_owners
+            or source_line_key in source_sequence_unresolved_lines
+        ):
+            continue
         members.sort(key=lambda item: (item[0].source_order, item[0].observation_id))
         for (left, owner_path), (right, _) in zip(members, members[1:]):
             _append_candidate(
