@@ -27,7 +27,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
 
 
 RESOLVER_PRODUCER = "notation_resolver"
-RESOLVER_RULE_VERSION = "1.2"
+RESOLVER_RULE_VERSION = "1.3"
 
 StructureKind = Literal["fraction", "script_attachment"]
 DecisionKind = Literal["fraction", "script_attachment", "unsupported_pattern"]
