@@ -495,12 +495,11 @@ def _neutral_script_attachment_candidates(
         script_offset = sum(
             item for item in script_offsets if item is not None
         ) / len(script_offsets)
-        # A nested child remains on the same side of the line reference but
-        # lies closer to that reference than its proposed script-group base.
+        # A nested child must occupy a distinct local normal level from its
+        # proposed script-group base. It may lie either closer to or farther
+        # from the line reference; relative_position records that direction.
         return (
-            base_state == token_state.get(script_tokens[0].token_id)
-            and base_offset * script_offset > 0
-            and abs(base_offset) - abs(script_offset)
+            abs(base_offset - script_offset)
             > _PROVISIONAL_POSITION_GROUPING_TOLERANCE
         )
 
@@ -691,7 +690,7 @@ def _neutral_script_attachment_candidates(
                 reason = "multiple contiguous same-owner base groups remain plausible; alternatives are preserved provisionally because position measurement is unqualified"
             else:
                 disposition = "unresolved"
-                reason = "no measured same-owner baseline predecessor is available"
+                reason = "no measured same-owner baseline or nested-script predecessor is available"
 
             payload = {
                 "owner_path": [item.model_dump(mode="json") for item in first_token.owner_path],
