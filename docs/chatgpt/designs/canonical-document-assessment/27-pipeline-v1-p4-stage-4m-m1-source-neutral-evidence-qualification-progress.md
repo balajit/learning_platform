@@ -1262,4 +1262,4 @@ weakened. The focused C4 suite has **not yet been rerun** after this correction.
 C4 qualification therefore remains pending.
 
 
-C3's owner-run capture/archive regression commands in §31 remain independently required. Do not interpret a passing C4 unit suite as visual-occlusion qualification. M1-C remains open pending C3 regression results, C4 owner-run validation, independently adjudicated visual controls, and corpus review.
+C3's owner-run capture/archive and downstream specialist regression commands in §31 have passed. Do not interpret a passing C4 unit suite as visual-occlusion qualification. M1-C remains open pending C4 owner-run validation, independently adjudicated visual controls, and corpus review.
