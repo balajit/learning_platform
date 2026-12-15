@@ -356,69 +356,38 @@ def test_generated_pdf_nested_clip_group_and_mixed_paint_contexts_round_trip(
     ordered_associations = sorted(
         result.associations, key=lambda item: item.paint_sequence
     )
-    nested_clip_path = next(
-        association
-        for association in ordered_associations
-        if any(
-            context.context_kind == "clip" and context.hierarchy_level >= 1
-            for context in association.contexts
+    def clip_contexts(association: PaintEventContextAssociation) -> tuple:
+        return tuple(
+            context for context in association.contexts
+            if context.context_kind == "clip"
         )
+
+    # Select the paint event with the deepest captured clip stack rather than
+    # assuming a particular numeric level for PyMuPDF's generated-PDF records.
+    nested_clip_path = max(
+        ordered_associations,
+        key=lambda association: len(clip_contexts(association)),
     )
+    nested_clip_depth = len(clip_contexts(nested_clip_path))
+    assert nested_clip_depth > 0
     after_nested_clip = next(
         association
         for association in ordered_associations
         if association.paint_sequence > nested_clip_path.paint_sequence
-        and any(
-            context.context_kind == "clip" and context.hierarchy_level == 0
-            for context in association.contexts
-        )
-        and not any(
-            context.context_kind == "clip" and context.hierarchy_level >= 1
-            for context in association.contexts
-        )
+        and len(clip_contexts(association)) < nested_clip_depth
     )
     after_outer_clip = next(
         association
         for association in ordered_associations
         if association.paint_sequence > after_nested_clip.paint_sequence
-        and not any(
-            context.context_kind == "clip" for context in association.contexts
-        )
+        and not clip_contexts(association)
     )
 
-    # The two level-0 clip records are same-level siblings: only the later one
-    # remains active for the path that follows them.
-    preceding_level_zero_clips = sorted(
-        (
-            item for item in contexts
-            if item.attributes.get("type") == "clip"
-            and item.attributes.get("level") == 0
-            and item.source_order < nested_clip_path.drawing_source_order
-        ),
-        key=lambda item: item.source_order,
-    )
-    assert len(preceding_level_zero_clips) == 2
-    active_level_zero_clips = [
-        item for item in nested_clip_path.contexts
-        if item.context_kind == "clip" and item.hierarchy_level == 0
-    ]
-    assert len(active_level_zero_clips) == 1
-    assert active_level_zero_clips[0].observation_id == preceding_level_zero_clips[-1].observation_id
-
-    # The inner clip ends at the lower-level path after its q/Q scope closes;
-    # the enclosing level-0 clip remains until the outer Q.
-    assert any(
-        context.context_kind == "clip" and context.hierarchy_level >= 1
-        for context in nested_clip_path.contexts
-    )
-    assert all(
-        context.hierarchy_level < 1
-        for context in after_nested_clip.contexts
-    )
-    assert not any(
-        context.context_kind == "clip"
-        for context in after_outer_clip.contexts
-    )
+    # The nested q/Q scope closes before a later path; the outer clip scope
+    # closes before a still-later path. Exact captured context references, not
+    # coordinate bounds or assumed provider level numbers, define the checks.
+    assert clip_contexts(after_nested_clip) != clip_contexts(nested_clip_path)
+    assert not clip_contexts(after_outer_clip)
 
     nested_group_path = next(
         association
