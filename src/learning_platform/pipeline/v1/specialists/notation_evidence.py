@@ -586,6 +586,8 @@ def build_page_spatial_map(
                     raw_items = payload_mapping.get("items")
                     if isinstance(raw_items, list):
                         attributes["component_count"] = len(raw_items)
+                    if is_drawing_context:
+                        kind = "drawing_context"
                 else:
                     attributes = {
                         key: payload_mapping[key]
@@ -600,6 +602,7 @@ def build_page_spatial_map(
                     page_number=page_number,
                     entry=entry,
                     location=identity_location,
+                    nested_path=("payload",) if is_drawing_context else (),
                     kind=kind,
                     source_address_id=source_id,
                     source_order=position,
@@ -607,33 +610,6 @@ def build_page_spatial_map(
                     coordinate_space=drawing_coordinate_space,
                     attributes=attributes,
                 ))
-                if is_drawing_context:
-                    context_bounds = drawing_bounds or _bounds(
-                        payload_mapping.get("scissor", payload_mapping.get("rect"))
-                    )
-                    observations.append(_observation(
-                        archive_id=archive.archive_id,
-                        page_number=page_number,
-                        entry=entry,
-                        location=identity_location,
-                        nested_path=("payload",),
-                        kind="drawing_context",
-                        source_address_id=source_id,
-                        source_order=position,
-                        bounds=context_bounds,
-                        coordinate_space=(
-                            drawing_coordinate_space if context_bounds is not None else None
-                        ),
-                        attributes={
-                            key: payload_mapping[key]
-                            for key in (
-                                "type", "level", "layer", "scissor", "rect",
-                                "isolated", "knockout", "blendmode", "opacity",
-                                "even_odd", "closePath",
-                            )
-                            if key in payload_mapping
-                        },
-                    ))
                 if (
                     address.element_type == "drawing"
                     and not is_drawing_context
