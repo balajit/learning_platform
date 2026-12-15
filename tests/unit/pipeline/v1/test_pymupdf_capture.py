@@ -209,6 +209,18 @@ def test_extended_drawing_context_and_layered_paint_log_survive_archive_reload(t
         and item.locator.nested_path == ("payload",)
         for item in drawing_contexts
     )
+    drawing_payloads = {
+        item["source_address"]["stable_id"]: item["payload"]
+        for item in drawing_records
+    }
+    for context in drawing_contexts:
+        source_payload = drawing_payloads[context.source_address_id]
+        for field in (
+            "type", "level", "layer", "scissor", "rect", "isolated",
+            "knockout", "blendmode", "opacity", "even_odd", "closePath",
+        ):
+            if field in source_payload:
+                assert context.attributes[field] == source_payload[field]
     assert not any(
         item.kind == "drawing" and item.attributes.get("type") in {"clip", "group"}
         for item in spatial_map.observations
