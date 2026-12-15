@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: notation-m0-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   notation-m0:
     name: Stage 4_M M.0 generator and evidence qualification
