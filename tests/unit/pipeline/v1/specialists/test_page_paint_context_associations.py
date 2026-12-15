@@ -19,6 +19,7 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
     build_page_spatial_map,
 )
 from learning_platform.pipeline.v1.specialists.page_paint_context_associations import (
+    PaintEventContextAssociation,
     build_page_paint_context_association_map,
 )
 
