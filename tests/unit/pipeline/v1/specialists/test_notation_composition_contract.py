@@ -167,7 +167,12 @@ def _compose(
 
     if context == "standalone":
         equation = _equation(
-            None, 0, addresses["equation-source"], display=True
+            None,
+            0,
+            addresses["equation-source"],
+            display=True,
+            latex=equation_latex,
+            plain_text=equation_plain_text,
         )
         builder.add_root(equation)
     else:
