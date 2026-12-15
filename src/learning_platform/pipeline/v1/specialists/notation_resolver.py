@@ -416,11 +416,9 @@ def _neutral_script_attachment_candidates(
         ]
         known = [value for value in offsets if value is not None]
         if len(known) != len(offsets) or not known:
-            token_state[token.token_id] = (
-                "unresolved" if any(
-                    abs(value) > _NEUTRAL_BASELINE_TOLERANCE for value in known
-                ) else "baseline"
-            )
+            # A partially measured (or wholly unmeasured) token cannot establish
+            # baseline membership. Missing offsets must not become base evidence.
+            token_state[token.token_id] = "unresolved"
         elif all(value < -_NEUTRAL_BASELINE_TOLERANCE for value in known):
             token_state[token.token_id] = "raised"
         elif all(value > _NEUTRAL_BASELINE_TOLERANCE for value in known):
