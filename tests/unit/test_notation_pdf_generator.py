@@ -53,6 +53,35 @@ def test_generator_builds_controlled_mixed_content_pdf_and_manifest(tmp_path: Pa
     assert "required_span_text" not in manifest_text
 
 
+def test_inline_text_generator_keeps_raised_and_lowered_runs_in_one_line(
+    tmp_path: Path,
+) -> None:
+    suite = _FIXTURE_ROOT / "m1b_sd06_controlled_suite.json"
+    manifest = generate_suite(suite, tmp_path)
+    record = next(
+        item for item in manifest.cases
+        if item.case_id == "horizontal_baseline_raised_lowered"
+    )
+    with pymupdf.open(tmp_path / record.pdf_path) as document:
+        raw = document[0].get_text("rawdict")
+        text_blocks = [
+            block for block in raw["blocks"]
+            if block.get("type") == 0
+        ]
+        lines = [
+            line for block in text_blocks for line in block.get("lines", [])
+        ]
+        chars = [
+            char
+            for line in lines
+            for span in line.get("spans", [])
+            for char in span.get("chars", [])
+        ]
+        assert "".join(char["c"] for char in chars) == "abcdef2i"
+        assert len(lines) == 1
+        assert {char["c"] for char in chars} >= {"a", "2", "i"}
+
+
 def test_generator_is_byte_reproducible_for_same_input_and_runtime(tmp_path: Path) -> None:
     first = generate_suite(_SUITE, tmp_path / "first")
     second = generate_suite(_SUITE, tmp_path / "second")
@@ -125,7 +154,7 @@ def test_suite_json_schema_exposes_discriminated_element_kinds() -> None:
 
     assert element_schema["discriminator"]["propertyName"] == "kind"
     assert set(element_schema["discriminator"]["mapping"]) == {
-        "text", "textbox", "glyphs", "line", "rect", "circle", "polyline", "image",
+        "text", "textbox", "glyphs", "inline_text", "line", "rect", "circle", "polyline", "image",
     }
 
 
