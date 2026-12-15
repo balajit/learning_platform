@@ -1003,14 +1003,15 @@ The interval sweep preserves mixed-size observations because it uses captured bo
 
 #### 29.5 Controlled acceptance tests authored
 
-Six new tests were added to `tests/unit/pipeline/v1/specialists/test_notation_relationships.py`:
+Seven new tests were added to `tests/unit/pipeline/v1/specialists/test_notation_relationships.py`:
 
 1. `test_c1_emits_page_relative_and_continuous_alignment_candidates_with_p2_provenance` — verifies relation families, measured offsets/separation, frame labels and exact P2 locator crosswalks.
 2. `test_c1_abstains_page_relative_relations_when_page_frame_is_incompatible` — verifies frame mismatch suppresses page-relative relations while same-space neutral alignment candidates remain available.
-3. `test_c1_page_relative_relations_use_page_axes_for_rotated_english_text` — verifies the page-y relation uses the captured page frame rather than the rotated text writing direction.
-4. `test_c2_row_hypotheses_preserve_mixed_size_bridge_membership_and_pairwise_geometry` — generated PDF with small and large text plus a tall captured drawing component; verifies the bridge appears in competing row hypotheses and exact interval-group measurements are retained.
-5. `test_c1_c2_geometry_comparison_budget_fails_without_partial_graph` — verifies the new geometry work budget fails closed.
-6. `test_c1_c2_page_geometry_and_row_hypotheses_preserve_page_context_across_owners` — verifies page-wide candidates and row hypotheses can span owners while the existing equation candidate edges remain owner-bounded.
+3. `test_c1_edge_contact_and_diagonal_corner_proximity_keep_exact_measurements` — verifies exact shared-edge contact and positive-gap corner separation without a distance threshold.
+4. `test_c1_page_relative_relations_use_page_axes_for_rotated_english_text` — verifies the page-y relation uses the captured page frame rather than the rotated text writing direction.
+5. `test_c2_row_hypotheses_preserve_mixed_size_bridge_membership_and_pairwise_geometry` — generated PDF with small and large text plus a tall captured drawing component; verifies the bridge appears in competing row hypotheses and exact interval-group measurements are retained.
+6. `test_c1_c2_geometry_comparison_budget_fails_without_partial_graph` — verifies the new geometry work budget fails closed.
+7. `test_c1_c2_page_geometry_and_row_hypotheses_preserve_page_context_across_owners` — verifies page-wide candidates and row hypotheses can span owners while the existing equation candidate edges remain owner-bounded.
 
 These tests are authored controls, not passing results. The owner must verify actual PyMuPDF capture of the generated rectangle and text geometry. The existing relationship and page-layout tests remain part of the regression surface.
 
