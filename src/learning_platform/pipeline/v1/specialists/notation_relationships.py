@@ -1675,8 +1675,10 @@ def build_notation_relationship_graph(
     # observation frame to match the captured displayed-page rectangle frame.
     page_frame = spatial_map.page_frame
     page_coordinate_space = (
-        page_frame.page_rect_coordinate_space
-        if page_frame is not None and page_frame.page_rect_displayed is not None
+        page_frame.text_coordinate_space
+        if page_frame is not None
+        and page_frame.page_rect_displayed is not None
+        and page_frame.text_coordinate_space is not None
         else None
     )
     geometry_groups: dict[
