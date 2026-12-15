@@ -118,7 +118,7 @@ def test_paint_overlap_candidates_preserve_sequence_layers_and_p2_locators() -> 
     assert path_text.intersection_bounds == (5.0, 5.0, 10.0, 10.0)
     assert path_text.intersection_area == 25.0
     assert path_text.layer_relation == "same"
-    assert path_text.earlier_locator.p2_identity_key == ("facet", "bboxlog")
+    assert path_text.earlier_locator.p2_identity_key == ("facet", "page", "1", "bboxlog")
     assert path_text.earlier_locator.nested_path == (0,)
     assert path_text.later_locator.nested_path == (1,)
     assert path_text.render_adjudication_status == "not_performed"
