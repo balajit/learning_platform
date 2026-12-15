@@ -188,7 +188,7 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
     generated = generate_suite(_SUITE_PATH, tmp_path / "generated")
     oracle = json.loads(_ORACLE_PATH.read_text(encoding="utf-8"))
     assert oracle["suite_id"] == generated.suite_id
-    assert oracle["oracle_version"] == "1.1"
+    assert oracle["oracle_version"] == "1.2"
 
     expected_by_id = {item["case_id"]: item for item in oracle["cases"]}
     assert set(expected_by_id) == {item.case_id for item in generated.cases}
