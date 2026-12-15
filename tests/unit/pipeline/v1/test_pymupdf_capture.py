@@ -150,7 +150,7 @@ def test_pdf_capture_archives_native_text_geometry_and_drawing_evidence(tmp_path
 @pytest.mark.integration
 def test_extended_drawing_context_and_layered_paint_log_survive_archive_reload(tmp_path) -> None:
     source = (
-        Path(__file__).resolve().parents[3]
+        Path(__file__).resolve().parents[4]
         / "docs"
         / "chatgpt"
         / "testdata"
