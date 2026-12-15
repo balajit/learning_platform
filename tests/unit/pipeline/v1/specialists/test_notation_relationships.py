@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from statistics import median
 import subprocess
 import sys
 from pathlib import Path
@@ -942,6 +943,157 @@ def test_script_resolver_uses_same_owner_provider_sequence_across_spans(
         if token.token_id == script.script_token_id
     ).source_observation_ids
 
+
+
+def test_sd06_horizontal_baseline_raised_lowered_measurement_contract(
+    tmp_path: Path,
+) -> None:
+    """Qualify signed offsets only after proving one captured provider line."""
+    repository_root = Path(__file__).resolve().parents[5]
+    suite = (
+        repository_root
+        / "tests"
+        / "fixtures"
+        / "notation_pdf_generator"
+        / "m1b_sd06_controlled_suite.json"
+    )
+    generated = tmp_path / "generated"
+    subprocess.run(
+        [
+            sys.executable,
+            str(repository_root / "scripts" / "generate_notation_test_pdfs.py"),
+            "--input",
+            str(suite),
+            "--output-dir",
+            str(generated),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    source = generated / "horizontal_baseline_raised_lowered.pdf"
+    limits = _limits()
+    admitted = admit_source(
+        source, staging_directory=tmp_path / "admitted", limits=limits
+    )
+    capture_run = capture_pdf_to_archive(
+        admitted,
+        profile=create_pymupdf_capture_profile(limits),
+        archive_directory=tmp_path / "archive",
+    )
+    archive = load_capture_archive(capture_run.archive_path)
+    source_index = build_source_observation_index(archive)
+    spatial_map = build_page_spatial_map(archive, source_index, 1)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+
+    observations = {
+        item.text: item
+        for item in spatial_map.observations
+        if item.kind == "text_character" and item.text is not None
+    }
+    required = set("abcdef2i")
+    assert required <= observations.keys()
+    selected = {character: observations[character] for character in required}
+
+    # This is the crucial fixture validity gate: separate provider lines must
+    # fail the test rather than silently produce a plausible measurement set.
+    provider_lines = {
+        item.source_order[:2] for item in selected.values()
+    }
+    assert len(provider_lines) == 1, (
+        "ordinary, raised and lowered characters must share one provider "
+        f"block/line; captured provider identifiers were {sorted(provider_lines)}"
+    )
+    assert all(len(item.source_order) >= 4 for item in selected.values())
+
+    positions = {
+        item.observation_id: item for item in graph.script_positions
+    }
+    selected_positions = {
+        character: positions[observation.observation_id]
+        for character, observation in selected.items()
+    }
+    owner_paths = {
+        position.owner_path for position in selected_positions.values()
+    }
+    coordinate_spaces = {
+        position.coordinate_space for position in selected_positions.values()
+    }
+    assert len(owner_paths) == 1
+    assert len(coordinate_spaces) == 1
+    assert all(observation.origin is not None for observation in selected.values())
+    assert all(observation.bounds is not None for observation in selected.values())
+
+    # Independently establish the expected baseline from only the ordinary
+    # source glyphs. Raised/lowered glyphs do not participate in this oracle.
+    direction = next(iter(selected_positions.values())).writing_direction
+    ordinary_normals = [
+        observation.origin[0] * -direction[1]
+        + observation.origin[1] * direction[0]
+        for character, observation in selected.items()
+        if character in set("abcdef") and observation.origin is not None
+    ]
+    expected_baseline = float(median(ordinary_normals))
+
+    for character, observation in selected.items():
+        position = selected_positions[character]
+        assert observation.origin is not None
+        assert observation.bounds is not None
+
+        expected_along = (
+            observation.origin[0] * direction[0]
+            + observation.origin[1] * direction[1]
+        )
+        expected_normal = (
+            observation.origin[0] * -direction[1]
+            + observation.origin[1] * direction[0]
+        )
+        assert position.along_origin == pytest.approx(expected_along)
+        assert position.normal_origin == pytest.approx(expected_normal)
+
+        x0, y0, x1, y1 = observation.bounds
+        projected = [
+            (
+                x * direction[0] + y * direction[1],
+                x * -direction[1] + y * direction[0],
+            )
+            for x, y in ((x0, y0), (x0, y1), (x1, y0), (x1, y1))
+        ]
+        assert position.along_bounds == pytest.approx((
+            min(point[0] for point in projected),
+            max(point[0] for point in projected),
+        ))
+        assert position.normal_bounds == pytest.approx((
+            min(point[1] for point in projected),
+            max(point[1] for point in projected),
+        ))
+        assert position.line_origin_reference_normal == pytest.approx(
+            expected_baseline
+        )
+        assert position.normal_offset_from_line_reference == pytest.approx(
+            expected_normal - expected_baseline
+        )
+
+    raised_offsets = [
+        selected_positions[character].normal_offset_from_line_reference
+        for character in "2"
+    ]
+    lowered_offsets = [
+        selected_positions[character].normal_offset_from_line_reference
+        for character in "i"
+    ]
+    assert all(offset < 0 for offset in raised_offsets)
+    assert all(offset > 0 for offset in lowered_offsets)
+    assert all(
+        selected_positions[character].normal_offset_from_line_reference
+        == pytest.approx(0, abs=0.25)
+        for character in "abcdef"
+    )
 
 
 def test_sd06_preserves_rotated_latin_writing_direction_and_local_axes(
