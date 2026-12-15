@@ -171,6 +171,7 @@ def test_published_result_is_accepted_after_slow_worker_exit(
         lambda _method: DelayedExitContext(),
     )
     monkeypatch.setattr(page_process, "_capture_page_child", delayed_child)
+    monkeypatch.setattr(page_process.os, "_exit", lambda _status: None)
     monkeypatch.setattr(
         page_process,
         "_memory_snapshot",

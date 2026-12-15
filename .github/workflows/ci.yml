@@ -73,10 +73,12 @@ jobs:
           if-no-files-found: warn
       - name: Run slow real-PDF capture smoke
         run: uv run pytest tests/integration/test_notation_pdf_generator_e2e.py -m slow -q
-      - name: Run notation evidence and relationship unit tests
+      - name: Run P1 worker, layout-list and notation evidence unit tests
         if: ${{ !cancelled() }}
         run: |
           uv run pytest \
+            tests/unit/pipeline/v1/test_page_process.py \
+            tests/unit/pipeline/v1/test_layout_list_capture.py \
             tests/unit/pipeline/v1/capture/test_page_capture_geometry.py \
             tests/unit/pipeline/v1/specialists/test_page_layout.py \
             tests/unit/pipeline/v1/specialists/test_notation_evidence.py \

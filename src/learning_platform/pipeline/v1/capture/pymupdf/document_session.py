@@ -32,7 +32,7 @@ def _capture_layout_lists(
         )
 
     try:
-        chunked_document = to_chunks()
+        chunked_document = to_chunks(use_ocr=False)
         to_dicts = getattr(chunked_document, "to_dicts", None)
         if not callable(to_dicts):
             raise TypeError("Document.to_chunks result does not expose to_dicts")

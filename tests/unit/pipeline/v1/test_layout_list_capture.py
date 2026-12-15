@@ -55,6 +55,11 @@ def _make_pdf(path: Path) -> None:
     document.close()
 
 
+def _fake_to_chunks(_document: Any, **kwargs: Any) -> "_FakeChunkedDocument":
+    assert kwargs == {"use_ocr": False}
+    return _FakeChunkedDocument()
+
+
 class _FakeChunkedDocument:
     diagnostics = {"chunk_count": 1, "page_count": 1}
 
@@ -98,7 +103,7 @@ def test_document_session_captures_only_layout_list_metadata(monkeypatch, tmp_pa
     monkeypatch.setattr(
         pymupdf.Document,
         "to_chunks",
-        lambda _document: _FakeChunkedDocument(),
+        _fake_to_chunks,
         raising=False,
     )
     profile = create_pymupdf_capture_profile(_limits())
@@ -191,8 +196,8 @@ def test_layout_list_metadata_is_sealed_and_reverse_resolvable(monkeypatch, tmp_
     )
     resolved = SourceObservationResolver().resolve_entry(loaded, index, entry)
     assert resolved[0] == loaded.evidence.document_observations[0]["layout_lists"]
-    assert profile.profile_version == "2"
-    assert "Document.to_chunks() -> Chunk.metadata.lists/types" in profile.api_calls
+    assert profile.profile_version == "5"
+    assert "Document.to_chunks(use_ocr=False) -> Chunk.metadata.lists/types" in profile.api_calls
 
 
 class _NoListChunkedDocument:
@@ -224,7 +229,8 @@ def test_layout_list_capture_distinguishes_successful_absence_and_unsupported() 
     assert outcome.status == "unsupported"
 
     class DocumentWithNoLists:
-        def to_chunks(self) -> _NoListChunkedDocument:
+        def to_chunks(self, **kwargs: Any) -> _NoListChunkedDocument:
+            assert kwargs == {"use_ocr": False}
             return _NoListChunkedDocument()
 
     records, _diagnostics, outcome = _capture_layout_lists(DocumentWithNoLists())
@@ -234,7 +240,8 @@ def test_layout_list_capture_distinguishes_successful_absence_and_unsupported() 
 
 def test_layout_list_capture_preserves_partial_and_failed_outcomes() -> None:
     class DocumentWithIncompleteLists:
-        def to_chunks(self) -> _IncompleteListChunkedDocument:
+        def to_chunks(self, **kwargs: Any) -> _IncompleteListChunkedDocument:
+            assert kwargs == {"use_ocr": False}
             return _IncompleteListChunkedDocument()
 
     records, _diagnostics, outcome = _capture_layout_lists(DocumentWithIncompleteLists())
@@ -252,7 +259,8 @@ def test_layout_list_capture_preserves_partial_and_failed_outcomes() -> None:
     assert outcome.status == "partial"
 
     class DocumentWithBrokenLists:
-        def to_chunks(self) -> _BrokenChunkedDocument:
+        def to_chunks(self, **kwargs: Any) -> _BrokenChunkedDocument:
+            assert kwargs == {"use_ocr": False}
             return _BrokenChunkedDocument()
 
     records, diagnostics, outcome = _capture_layout_lists(DocumentWithBrokenLists())

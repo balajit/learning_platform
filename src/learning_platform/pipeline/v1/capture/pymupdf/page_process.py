@@ -206,6 +206,9 @@ def _capture_page_child(
         stream.flush()
         os.fsync(stream.fileno())
     os.replace(completion_tmp, complete)
+    # The worker is disposable. Its result and completion marker are durable;
+    # bypass interpreter finalization, which may wait on native/OCR thread pools.
+    os._exit(0)
 
 
 def _memory_snapshot(
