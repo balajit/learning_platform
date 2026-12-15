@@ -10,7 +10,7 @@
 |---|---|
 | Parent Problem Definition | PD-06 — Subscript and Superscript Reconstruction |
 | Group | Mathematical and Scientific Notation Reconstruction (PD-05–PD-09) |
-| Status | Proposed; algorithm specified, thresholds and corpus validation remain |
+| Status | Proposed; algorithm specified; source-supported baseline reference and measurement-uncertainty contract remain open |
 | Implementation | No production changes authorized |
 
 ## 1. PyMuPDF evidence and limits
@@ -33,8 +33,8 @@ For each candidate line:
 
 1. Read its `dir` unit vector. Define baseline axis (u) along the writing direction and normal axis (v) perpendicular to it.
 2. Project each character origin and bbox onto (u) and (v). This makes the algorithm independent of horizontal/rotated text.
-3. Partition characters by original line/span context, then identify local baseline groups. Use character origins and the dominant baseline of ordinary-sized neighboring characters; do not use bbox bottoms as a universal baseline proxy.
-4. Estimate local normal displacement and character height from the dominant baseline group. Normalize displacement and size by local median character height and font size.
+3. Partition characters by original line/span context, then identify candidate local baseline groups from source-backed span origins, span typography/metrics and neighboring character geometry. A largest-font or dominant-origin group is a hypothesis, not a source-declared baseline. Do not use bbox bottoms as a universal baseline proxy.
+4. Preserve raw local normal displacement, character height and any normalized ratios as separate derived measurements. Record the exact source observations and method used for each baseline-reference hypothesis; do not collapse a hypothesis into a proven baseline.
 5. Keep original coordinates unchanged; projected values are derived features only.
 
 For mixed baselines within one TextPage line, split into local baseline clusters before classifying scripts. Text trace may help where TextPage grouping is inconsistent, but it must be correlated to rawdict and not assumed to share its order/cardinality.
@@ -51,15 +51,14 @@ For each character/run, collect:
 - source order and span boundaries;
 - established source boundaries and framework grouping evidence; SD-06 must not depend on SD-05 candidate-region classification.
 
-Classify a run as:
+Classify a run only when the source-supported reference and its uncertainty make the distinction defensible:
 
-- `native_superscript_typography` when the TextPage span flag is set;
-- `raised_candidate` when geometry shows a consistent upward displacement and relative size reduction;
-- `lowered_candidate` when geometry shows a consistent downward displacement and relative size reduction;
-- `baseline` when displacement is consistent with local baseline text;
-- `unresolved_position` when geometry or neighboring evidence conflicts.
+- `native_superscript_typography` when the TextPage span flag is set; preserve the exact span-level provenance and do not infer a semantic role;
+- `raised_candidate` or `lowered_candidate` only when the measured displacement is outside a defensible, source-supported uncertainty bound for the applicable local baseline reference;
+- `baseline` only when the measured position is within that same defensible bound;
+- `unresolved_position` when the baseline reference, coordinate compatibility, progression or uncertainty is unavailable, ambiguous or contradictory.
 
-Do not encode universal point or percentage thresholds. Calibrate normalized displacement/size thresholds against representative true scripts and negative cases, then retain the measured values and detector version.
+Do not introduce a universal point/percentage threshold or tune one against a finite PDF corpus. A finite set of real, generated or held-out documents can expose counterexamples and qualify specific mechanics; it cannot establish a threshold for arbitrary documents. If the capture/provider contract supplies no defensible measurement-error bound, preserve the raw displacement and abstain from baseline/raised/lowered classification.
 
 ### 2.3 Attach candidate script to a base
 
@@ -123,7 +122,7 @@ These are four different claims and may have different evidence states. SD-06 em
 | Rotated text | Direction-normalized geometry gives equivalent result |
 | Ambiguous base | No forced attachment |
 
-Use labelled positive and negative examples; report precision/recall by class and false attachment rate. Thresholds must be calibrated on training examples and evaluated on held-out examples.
+Use controlled positive, negative, ambiguous and incomplete cases to falsify assumptions and verify provenance, coordinate projection, abstention and deterministic replay. Report exactly which source conditions were exercised. Do not present corpus precision/recall or held-out performance as proof of a universal threshold; any finite corpus is bounded evidence, not an arbitrary-document measurement guarantee.
 
 ## 6. Dependencies and ownership
 
@@ -171,6 +170,8 @@ When a script is attached to a multi-character base, preserve the exact base-gro
 
 Add explicit validation for:
 
+- A source-supported baseline reference with an explicit measurement-uncertainty bound; verify that classification follows that bound without a universal fixed tolerance.
+- Missing or unquantified measurement uncertainty: preserve raw geometry and abstain from baseline/raised/lowered classification.
 - Native superscript flag present on a span containing a footnote/reference marker: preserve the native span flag, but do not label it an exponent.
 - Superscript-looking text in a heading, ordinal, citation, table header or ordinary prose.
 - Vertical writing and rotated writing with non-horizontal progression.
@@ -210,3 +211,18 @@ SD-06 owns the **neutral typographic position and base-attachment observations**
 | Text trace and sequence numbers | Use as targeted diagnostics for glyph identity, visibility and paint sequence. Correlate by documented source/sequence evidence, never by array index; seqno is not logical text order. |
 
 The processing dependency is page frame → character bbox/origin → span typography/metrics → line direction and writing mode → local baseline and script-position candidates → uniquely supported base attachment. The resulting relation remains neutral (raised/lowered and attached-to); SD-05 alone assigns exponent, index, atom-count, charge, isotope or other notation roles through a matching configured production. When the local frame, baseline, progression or base is not established, preserve the measured observation and leave the position/attachment unresolved.
+
+
+## 9. Measurement validity and arbitrary-document boundary
+
+The baseline reference is itself an inference unless the source/provider explicitly supplies a baseline fact. Span size, span origin, native superscript flags, neighboring glyph geometry and local writing direction are evidence inputs; none alone is a universal baseline oracle. Preserve the reference hypothesis, its source members, method, coordinate frame and observed spread separately from character offsets.
+
+The current P1/P2 capture contract records floating-point geometry but does not declare a coordinate measurement-error bound or precision guarantee. Do not reinterpret the number of decimal places in a captured float as a physical error bound. Do not treat the spread of a selected reference population as measurement uncertainty; it is observed population variation, not instrument error.
+
+Before a geometric position classification is emitted, the implementation must either:
+1. consume an explicit, source-supported uncertainty/precision contract and show that the candidate displacement is distinguishable under that contract; or
+2. abstain from baseline/raised/lowered classification while retaining the raw coordinates, projections, reference hypotheses and neutral alternatives.
+
+A fixed `0.5` coordinate-unit band is not a valid substitute for this contract. Nor can adding real-PDF fixtures or holding out part of a finite corpus make that value universal. Controlled documents remain valuable for counterexamples, regression coverage and verifying specific transform/writing-mode behaviors, not for proving a threshold over arbitrary documents.
+
+This constraint is not permission to silently discard useful geometry. Position measurement, positional classification, base attachment and semantic interpretation remain separate outputs with separate evidence states. An unresolved classification can still retain measured geometry and source-backed attachment alternatives, provided those alternatives are not represented as accepted semantic structure.
