@@ -49,7 +49,7 @@ This work must reuse the sealed P1 archive, P2 source index/resolver, existing n
 |---|---|---|---|
 | M1-A | P1/P2 source-facet qualification | **Capture/archive-reload/P2 ledger and positional-join negative control passed; visual adjudication remains open** | Exact visual-region/source-atom adjudication and final M1-A review |
 | M1-B | SD-06 neutral script-position qualification | **Partial implementation; full notation-relationships module passed at commit `0aa808c`, then nested-script hierarchy and bounded SD-05 unit false-positive changes were committed; those follow-up changes await validation** | Source-supported baseline/uncertainty contract, native vertical and bidi support-scope disposition, nested-script positive/negative/ambiguous cases, unit grammar regression, full evidence matrix and owner-run validation on the latest commit |
-| M1-C | SD-07 Phase 1 neutral geometry qualification | **C1/C2 specialist validation passed (101 passed); C3 focused test passed, broader validation pending; C4 bounded paint-overlap producer authored, validation pending** | Existing source-order/LOS/drawing/SD-18 qualification; C3 capture/archive/P2 regression; C4 owner-run candidate tests and independent visual adjudication |
+| M1-C | SD-07 Phase 1 neutral geometry qualification | **C1/C2 specialist validation passed (101 passed); C3 focused and broader capture/archive plus downstream specialist regressions passed (144 passed across the two broader runs); C4 bounded paint-overlap producer authored, validation pending** | Existing source-order/LOS/drawing/SD-18 qualification; C4 owner-run candidate tests and independent visual adjudication |
 | M1-D | P1 profile gap decision and final replay | **Not started** | Evidence-backed decision on whether any narrowly scoped P1 extension is necessary; archive/replay and full CI |
 
 “Baseline inspected” is not a passing qualification status.
@@ -139,7 +139,7 @@ Neutral phase output must not label fraction bars, radicals, vector accents, del
 
 ## 8. Exit status
 
-**M.1 remains open.** The seven-fixture M1-A capture/archive-reload/P2-ledger milestone has passed (see §11), including deterministic double captures, complete P2 entry resolution and nested locator replay. M1-A is not fully closed: exact visual-region/source-atom adjudication and a dedicated negative positional-join control remain outstanding. M1-B now has partial neutral nested-script and SD-05 unit-grammar implementation (see §§23–25), but its follow-up tests and the broader measurement/writing-mode evidence gates remain open. M1-C now has the earlier source-backed audit and C1/C2 geometry-only implementation/test increments (see §§15.3, 28 and 29); the owner-run combined specialist suite passed with 101 tests and 6 warnings on 2026-12-15. C3 extended drawing/paint capture is authored under profile v6; its focused owner-run test passed, while broader capture/downstream validation remains pending (see §§30–31). C4's bounded paint-order overlap candidate producer is authored with owner-run validation pending (see §32); visual-occlusion adjudication remains open. M1-D remains not started. No parser, notation-family recognition, display-layout inference, renderer parity, owner composition, or Stage 4_T certification is qualified here.
+**M.1 remains open.** The seven-fixture M1-A capture/archive-reload/P2-ledger milestone has passed (see §11), including deterministic double captures, complete P2 entry resolution and nested locator replay. M1-A is not fully closed: exact visual-region/source-atom adjudication and a dedicated negative positional-join control remain outstanding. M1-B now has partial neutral nested-script and SD-05 unit-grammar implementation (see §§23–25), but its follow-up tests and the broader measurement/writing-mode evidence gates remain open. M1-C now has the earlier source-backed audit and C1/C2 geometry-only implementation/test increments (see §§15.3, 28 and 29); the owner-run combined specialist suite passed with 101 tests and 6 warnings on 2026-12-15. C3 extended drawing/paint capture is authored under profile v6; its focused test and broader owner-run capture/archive plus downstream specialist regressions have passed (see §§30–31; 1 focused test, then 34 capture/archive tests and 110 downstream specialist tests). C4's bounded paint-order overlap candidate producer is authored with owner-run validation pending (see §32); visual-occlusion adjudication remains open. M1-D remains not started. No parser, notation-family recognition, display-layout inference, renderer parity, owner composition, or Stage 4_T certification is qualified here.
 
 
 ## 9. Appendix update — detailed M.1 execution playbook
@@ -1137,6 +1137,41 @@ uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_evidence.py te
 ```
 
 No C4 visibility/occlusion qualification is implied. No warnings are attributed to this implementation by this entry.
+
+
+#### 31.1 C3 broader owner-run regression — 2026-12-15
+
+**Branch:** `feat/dev_canonical_model_impl_p4`
+
+The owner reported both broader C3 regression commands passing:
+
+**Capture/archive contracts and PyMuPDF capture**
+
+```bash
+uv run pytest -q tests/unit/pipeline/v1/test_capture_contracts.py tests/unit/pipeline/v1/test_pymupdf_capture.py
+```
+
+**Owner-reported result:**
+
+```text
+34 passed, 8 warnings in 242.78s (0:04:02)
+```
+
+**Downstream notation-evidence and geometry specialists**
+
+```bash
+uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_evidence.py tests/unit/pipeline/v1/specialists/test_page_layout.py tests/unit/pipeline/v1/specialists/test_notation_relationships.py
+```
+
+**Owner-reported result:**
+
+```text
+110 passed, 6 warnings in 725.70s (0:12:05)
+```
+
+Together with the focused C3 test in §31 (1 passed, 24 deselected), these results establish the reported C3 capture/archive regression and downstream specialist regression coverage on this branch. The two broader runs account for 144 passing tests. The warnings are recorded only as part of the owner's raw test summaries; they are not treated as implementation regressions or attributed to this work.
+
+**Qualification boundary:** this closes the specified C3 code-level regression gate. It does not establish full visual occlusion, clip/group-to-paint-event scope resolution, compositing correctness, arbitrary-PDF paint completeness, or M1-C completion. C4's dedicated test module and downstream suite remain pending owner-run validation, as do independent visual adjudication and corpus review.
 
 
 ### 32. M1-C C4 — bounded paint-order overlap candidates — 2026-12-15
