@@ -49,7 +49,7 @@ This work must reuse the sealed P1 archive, P2 source index/resolver, existing n
 |---|---|---|---|
 | M1-A | P1/P2 source-facet qualification | **Capture/archive-reload/P2 ledger and positional-join negative control passed; visual adjudication remains open** | Exact visual-region/source-atom adjudication and final M1-A review |
 | M1-B | SD-06 neutral script-position qualification | **Partial implementation; full notation-relationships module passed at commit `0aa808c`, then nested-script hierarchy and bounded SD-05 unit false-positive changes were committed; those follow-up changes await validation** | Source-supported baseline/uncertainty contract, native vertical and bidi support-scope disposition, nested-script positive/negative/ambiguous cases, unit grammar regression, full evidence matrix and owner-run validation on the latest commit |
-| M1-C | SD-07 Phase 1 neutral geometry qualification | **C1/C2 geometry-only implementation and controlled tests authored; owner-run validation pending** | Existing source-order/LOS/drawing/SD-18 qualification; C1 page-relative and nearest-neighbor alignment/proximity measurements; C2 overlap-clique row hypotheses and ambiguity controls; owner-run specialist validation; C3/C4 paint/compositing evidence remains open |
+| M1-C | SD-07 Phase 1 neutral geometry qualification | **C1/C2 owner-run specialist validation passed (101 passed, 6 warnings); C3 extended drawing/paint capture authored, validation pending** | Existing source-order/LOS/drawing/SD-18 qualification; C3 archive/P2 replay and clip/group/layer preservation validation; C4 visual-occlusion candidate qualification remains open |
 | M1-D | P1 profile gap decision and final replay | **Not started** | Evidence-backed decision on whether any narrowly scoped P1 extension is necessary; archive/replay and full CI |
 
 “Baseline inspected” is not a passing qualification status.
@@ -139,7 +139,7 @@ Neutral phase output must not label fraction bars, radicals, vector accents, del
 
 ## 8. Exit status
 
-**M.1 remains open.** The seven-fixture M1-A capture/archive-reload/P2-ledger milestone has passed (see §11), including deterministic double captures, complete P2 entry resolution and nested locator replay. M1-A is not fully closed: exact visual-region/source-atom adjudication and a dedicated negative positional-join control remain outstanding. M1-B now has partial neutral nested-script and SD-05 unit-grammar implementation (see §§23–25), but its follow-up tests and the broader measurement/writing-mode evidence gates remain open. M1-C now has the earlier source-backed audit and C1/C2 geometry-only implementation/test increments (see §§15.3, 28 and 29); owner-run validation remains pending, and C3/C4 paint/compositing evidence is not implemented. M1-D remains not started. No parser, notation-family recognition, display-layout inference, renderer parity, owner composition, or Stage 4_T certification is qualified here.
+**M.1 remains open.** The seven-fixture M1-A capture/archive-reload/P2-ledger milestone has passed (see §11), including deterministic double captures, complete P2 entry resolution and nested locator replay. M1-A is not fully closed: exact visual-region/source-atom adjudication and a dedicated negative positional-join control remain outstanding. M1-B now has partial neutral nested-script and SD-05 unit-grammar implementation (see §§23–25), but its follow-up tests and the broader measurement/writing-mode evidence gates remain open. M1-C now has the earlier source-backed audit and C1/C2 geometry-only implementation/test increments (see §§15.3, 28 and 29); the owner-run combined specialist suite passed with 101 tests and 6 warnings on 2026-12-15. C3 extended drawing/paint capture is authored under profile v6 with owner-run validation pending (see §30); C4 visual-occlusion qualification remains open. M1-D remains not started. No parser, notation-family recognition, display-layout inference, renderer parity, owner composition, or Stage 4_T certification is qualified here.
 
 
 ## 9. Appendix update — detailed M.1 execution playbook
@@ -1033,5 +1033,79 @@ Review warnings and failures. In particular, confirm that the generated mixed-si
 
 #### 29.7 Explicit non-claims and next gates
 
-C1/C2 do not implement C3/C4. They do not capture extended drawing clip/group hierarchy, paint events, transparency, blend modes, masks, optional-content state or a complete compositing model. The existing LOS/blocker result remains geometric segment intersection, not visual occlusion. No full visual-occlusion or arbitrary-PDF completeness claim is made. M1-C remains open pending owner-run validation, further evidence/corpus qualification and the separately designed C3/C4 capture and compositing work.
+C1/C2 do not implement C4. They do not infer paint visibility or occlusion. The existing LOS/blocker result remains geometric segment intersection, not visual occlusion. No full visual-occlusion or arbitrary-PDF completeness claim is made. C3 capture is now authored in §30; it preserves extended drawing and layered paint observations but does not evaluate compositing. M1-C remains open pending C3 owner-run validation, C4 qualification and further evidence/corpus review.
 
+
+
+### 30. M1-C C3 — extended drawing context and layered paint evidence — 2026-12-15
+
+**Status:** production changes and a controlled archive/P2 test are authored; owner-run validation is pending. C4 is not implemented.
+
+#### 30.1 Current-state finding and rationale
+
+The profile-v5 capture path called `Page.get_drawings()` and `Page.get_bboxlog()` without extended context/layer options. The archive already retained the bbox log and text trace as independent raw-facet collections, and retained each basic drawing record as a P1 native object/P2 source observation. The PageSpatialMap exposed bbox-log event type and bounds but discarded the optional-content layer value. It did not expose clip/group records as a distinct neutral observation kind.
+
+This is a demonstrated evidence gap for later paint-order/occlusion qualification, not a reason to infer visibility from existing geometry. C3 therefore extends capture and neutral projection only; it does not classify visible or occluded content.
+
+#### 30.2 Production changes
+
+- `capture/pymupdf/profile.py`
+  - Advanced the capture profile from v5 to v6.
+  - Declares the exact calls `Page.get_drawings(extended=True)` and `Page.get_bboxlog(layers=True)`.
+  - Drawing and bbox-log facets remain optional. A failed or unsupported facet remains explicitly unavailable/failed; no silent fallback to the old call is represented as a v6 success.
+- `capture/pymupdf/page_capture.py`
+  - Captures the complete extended drawing-record sequence within the existing per-page drawing-record budget.
+  - Retains clip records' scissor bounds when no ordinary path rectangle exists.
+  - Captures bbox-log event type, bounds and layer tuple using the layered API.
+  - Does not flatten clip/group records into ordinary painted path primitives.
+- `specialists/notation_evidence.py`
+  - Adds neutral `drawing_context` observations for extended `clip` and `group` records.
+  - Each context observation retains the exact parent drawing P2 identity and a nested `("payload",)` locator. It preserves the exposed context type, hierarchy level, layer, scissor/rect, isolation, knockout, blend mode and opacity fields.
+  - Painted path items continue to produce `drawing_component` observations; clip/group path items are not reclassified as painted components.
+  - Bbox-log events retain their independent event-index locator and source order, and now preserve the optional layer value plus an explicit `paint_sequence` index. Older two-field bbox-log records remain parseable with no layer attribute.
+- No canonical ownership, SD-18 production contract, notation candidate semantics or C1/C2 geometry algorithm changed. No PDF is reopened by P4.
+
+#### 30.3 Evidence and interpretation boundaries
+
+- Extended drawing records are not all painted primitives: `clip` and `group` are context records. Their counts must not be reported as visible vector-object counts.
+- A clip's scissor rectangle is context, not proof that every path inside it is visible. The raw clipping path items remain in the archived parent payload.
+- Group opacity, blend mode, isolation and knockout are preserved as provider facts; this increment does not evaluate their effect on final pixels.
+- Bbox-log index is retained as the paint-event sequence coordinate. Drawing `seqno` and text-trace `seqno` may be compared with that index only under the provider's documented correspondence and the same captured page/profile. Paint order is not reading order.
+- The bbox log is not a complete semantic object inventory. Fill-shade and other paint operations can exist without a matching `get_drawings()` path. Image resource/occurrence identities remain separate from `fill-image` events.
+- C3 does not emit an occlusion result, visibility status, semantic grouping or attachment. C4 must define those as bounded candidates with explicit abstention and visual-adjudication controls.
+
+#### 30.4 Controlled acceptance test authored
+
+`tests/unit/pipeline/v1/test_pymupdf_capture.py` adds `test_extended_drawing_context_and_layered_paint_log_survive_archive_reload` over the existing `docs/chatgpt/testdata/a2_p09.pdf` fixture. The test checks:
+
+1. Extended capture retains clip, group, fill and stroke record types.
+2. Layered bbox-log records survive archive reload with the three-field event shape.
+3. For this independently explored fixture, fill/stroke drawing `seqno` values resolve to the matching bbox-log event indexes and event types.
+4. P2 index construction and PageSpatialMap projection retain clip/group context observations with exact parent P2 identity and nested payload locators.
+5. Every projected bbox-log event retains event type, layer, paint sequence and exact nested event index.
+
+The fixture's expected extended record and paint-event families are documented in SD-17. These assertions are fixture-specific controls, not universal claims about every PDF's drawing/paint-log correspondence.
+
+#### 30.5 Compatibility and migration
+
+- Profile v6 produces a new capture identity, as required when provider API options change.
+- Existing profile-v5 archives remain immutable and readable. The PageSpatialMap parser accepts legacy two-field bbox-log events; those events simply have no captured layer value.
+- P2 continues to index the existing `drawings` source-address family and the existing `bboxlog` facet collection. No new P2 identity family or archive schema migration is introduced.
+- The existing `max_drawings_per_page` budget now applies to the extended record count, including clip/group records. Exceeding it remains an explicit partial drawings facet; it must not be treated as a complete drawing inventory.
+
+#### 30.6 Owner-run validation
+
+Run the focused capture/archive/P2 test first:
+
+```bash
+uv run pytest -q tests/unit/pipeline/v1/test_pymupdf_capture.py -k 'extended_drawing_context_and_layered_paint_log_survive_archive_reload'
+```
+
+Then run the complete capture and notation-evidence regression surfaces:
+
+```bash
+uv run pytest -q tests/unit/pipeline/v1/test_capture_contracts.py tests/unit/pipeline/v1/test_pymupdf_capture.py
+uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_evidence.py tests/unit/pipeline/v1/specialists/test_notation_relationships.py tests/unit/pipeline/v1/specialists/test_page_layout.py
+```
+
+Review resource-limit outcomes on the extended record count, archive/P2 identity parity, fixture paint-sequence correspondence and warnings. Do not mark C3 qualified until the owner-run tests pass and the preserved clip/group/layer evidence is reviewed. C4 remains open.
