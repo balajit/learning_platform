@@ -36,3 +36,25 @@ uv run python scripts/generate_notation_test_pdfs.py \
 The generator uses the already-declared PyMuPDF dependency. It records runtime versions, input digest, font-file digests, generated PDF digests and per-element rendering outcomes in `generation_manifest.json`. It refuses to overwrite outputs unless `--overwrite` is supplied. Byte reproducibility is scoped to identical input and runtime versions.
 
 The slow integration smoke test also sends the committed AP Physics review PDF through V1 admission, capture, indexing and mapper projection. It is a real-source robustness check, not an independently annotated notation-accuracy oracle.
+
+
+## Incremental canonical specialization fixtures
+
+`m1c_text_flow_suite.json` is the first specialization-specific input suite.
+It describes four independent paragraph text boxes arranged in two columns.
+`tests/unit/pipeline/v1/specialists/test_text_flow_e2e.py` generates the PDF
+from that input, sends it through admission, P1 capture, archive reload, P2
+indexing and the text-flow specialist, then compares the intended paragraph
+text and column geometry with the resulting `CanonicalDocument`.
+
+This is intentionally limited to paragraph/text-flow behavior that already
+exists. It checks paragraph count, source text preservation, source inventory
+consumption, and the spatial separation of the two columns. The generated PDF
+is created in the test's temporary directory from the committed suite input;
+the generator itself does not run inside the quality assertions.
+
+Lists, tables, equations inside table cells, and mixed-content tables are
+separate future specialization increments. They should receive controlled
+suite cases and canonical assertions when their corresponding composition
+paths are ready, rather than being represented now by assertions that merely
+expect unsupported output.
