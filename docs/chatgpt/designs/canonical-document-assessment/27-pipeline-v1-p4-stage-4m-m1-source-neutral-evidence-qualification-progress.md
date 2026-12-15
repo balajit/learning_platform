@@ -636,7 +636,7 @@ Two focused regression/qualification tests were added:
 
 **Implementation commits:** `134ba63b10f5b23193fb3520bce6cec0aa563b00` (incomplete-evidence abstention), `cbb529a5ef316cb840557a39ff9272cf5084a594` (resolver rule version 1.3).  
 **Acceptance-test commits:** `00f5299b98099c47df9cb24063e3497ee10ebebd`, `bb4194d78548e21f7dfe1baa62a1570b5213db7a` (formatting only).  
-**Validation status:** implementation and tests are committed; the new tests have not yet been run. The earlier push workflow runs 836–838 were cancelled, and no successful CI result is currently available for this follow-up. Rerun the focused SD-06 command and inspect any failures before considering this follow-up validated. This work does not calibrate the `0.5` band against the real-PDF corpus, and it does not qualify native vertical writing or bidi.
+**Validation status at the time of implementation:** the new tests had not yet been run; the earlier push workflow runs 836–838 were cancelled. The owner has since reported a focused SD-06 run of `24 passed, 26 deselected, 1 xfailed, 6 warnings in 130.96s (0:02:10)` on 2026-12-15. The exact command and tested commit were not included with that result, so this record treats it as owner-reported focused-suite evidence, not commit-pinned CI evidence. The incomplete-token and boundary follow-up is therefore no longer marked as wholly unrun, but its precise commit association and warning details remain unverified. This result does not calibrate the `0.5` band, qualify native vertical writing or bidi, or close M1-B.
 
 
 ### 21. P4 math closure carry-forward — investigate the `0.5` baseline band
@@ -656,3 +656,51 @@ The `0.5` baseline band used by M1-B neutral script-position/base-group candidat
 **Evidence principle:** no finite collection of PDFs, however carefully selected or held out, can prove a universal threshold for arbitrary documents. Real and generated documents may be useful to expose counterexamples, exercise known coordinate/typography conditions, and falsify assumptions; they must not be presented as establishing universal validity. The objective is a defensible measurement model with explicit limits and abstention—not tuning `0.5` to make a sample corpus pass.
 
 This item is a P4 math closure dependency, not a request to expand the corpus until the fixed value appears stable. It does not itself qualify the current implementation or close M1-B.
+
+
+### 22. M1-B remaining work and closure plan — updated 2026-12-15
+
+**Current disposition:** M1-B is still open. The owner-reported focused run in §20 is recorded as evidence, but it is not sufficient for closure. No further tests or CI runs have been initiated in this update.
+
+#### 22.1 Current implementation facts and verified progress
+
+- The graph builder projects character origins and bounding boxes into a local along/normal frame using the captured line direction. It retains the declared coordinate-space string, writing direction and optional writing mode.
+- The current line reference is the median normal origin of characters belonging to the largest captured TextPage span-font-size cohort. If no valid span sizes are available, it falls back to the median of all measured characters.
+- The resolver still classifies tokens with a fixed `0.5` coordinate-unit band. The inclusive boundary test documents that implementation behavior; it does not establish measurement validity.
+- Missing/partial token positions now abstain from baseline membership. The resolver rule version is `1.3`.
+- Grammar-independent neutral base/group candidate generation is implemented. It preserves competing contiguous same-owner predecessor groups, validates source/edge lineage and refuses cross-owner attachment.
+- The latest owner-reported focused run is `24 passed, 26 deselected, 1 xfailed, 6 warnings in 130.96s (0:02:10)`. The six warning details and exact tested commit were not supplied. The single xfail is the raised-unit-numeral false attachment in the SD-05 grammar-backed structure path; it is a cross-stage semantic integration defect, not evidence that neutral SD-06 geometry itself has failed.
+
+#### 22.2 Remaining M1-B engineering activities
+
+1. **Replace the unqualified baseline-band measurement contract.** Trace and document the meaning/units of every input to `normal_offset_from_line_reference`. The current values are projected coordinates in the captured PyMuPDF text coordinate frame; the code does not normalize them by font size or character height. The line reference is an inferred largest-span-size cohort median, not a provider-declared baseline. The capture contract currently supplies no explicit coordinate error/precision bound. Do not tune `0.5` against any finite PDF set. Define a source-supported reference/uncertainty contract; if no defensible error bound or baseline reference exists, preserve the raw measurement and abstain from baseline/raised/lowered classification. The SD-06 solution design was amended in commit `bd4b21d28b6c4d0176f2144a9ab1bc2285c57b3f` to make this constraint explicit.
+
+2. **Remove unsupported fallback certainty.** Reassess the all-character-median fallback when span font-size evidence is unavailable. It can mix baseline and displaced populations and produce a plausible-looking reference without supporting evidence. The replacement must expose reference provenance and an explicit unavailable/ambiguous outcome rather than silently synthesizing a baseline.
+
+3. **Make baseline/reference provenance and measurement disposition auditable.** The current graph exposes a flat `unmeasured_character_ids` collection, which does not explain whether a character was unmeasured because of missing source order, missing/conflicting line direction, missing origin, missing/invalid bounds, missing coordinate space, unavailable baseline reference or unsupported writing progression. Add reason-specific dispositions (or an equivalently explicit typed contract), preserve exact observation IDs and include the new evidence in graph identity/versioning.
+
+4. **Qualify native vertical writing.** The current implementation retains `writing_mode`, but the current controlled generator does not expose a native vertical-writing control. Rotated Latin is not a substitute. Add a real captured vertical-writing case with independently inspected source geometry, verify the local progression/normal basis for the captured `wmode`, and abstain if the transform or progression is not established. This is a specific behavior qualification, not a claim of universal document coverage.
+
+5. **Qualify bidirectional text and logical attachment order.** The current SD-06 fixtures do not control bidi levels or mixed-direction runs. Add a source-backed bidi case and verify that base search follows the established logical/source sequence rather than visual left/right proximity. Do not join RAWDICT and text-trace collections by array index; any text-trace correlation must use documented source/sequence evidence and retain independent identities.
+
+6. **Qualify nested script groups.** The SD-06 design explicitly permits a script to become the base of another script only when source geometry supports nesting. The current M1-B tests cover multi-character groups and ambiguous predecessor groups, but not nested scripts. Add positive, negative and ambiguous nested-script cases; preserve alternatives and abstain when the hierarchy is not uniquely supported.
+
+7. **Separate neutral SD-06 success from the SD-05 unit false positive.** Keep the unit-style negative control. The current xfail occurs when SD-05 admits a raised unit numeral as a script structure without unit semantics. M1-B must prove that neutral geometry/attachment output carries no semantic role; the SD-05 false-positive must remain separately tracked and fixed/qualified at the SD-05 integration boundary before any end-to-end mathematical notation closure that depends on it. Do not mask or relabel the xfail as an SD-06 pass.
+
+8. **Complete the evidence-quality matrix.** Retain the already implemented cases for horizontal and both rotated directions, mixed font sizes, multi-character raised/lowered groups, skewed displaced populations, incomplete token geometry, invalid/missing origin and bounds, conflicting direction records, footnote/ordinal/unit negatives, ambiguous base alternatives, deterministic output and owner-boundary abstention. Add explicit coverage for reference unavailability/ambiguity, reason-specific abstention, vertical writing, bidi and nested scripts. Ensure native span superscript flags remain distinct from measured position and semantic role.
+
+9. **Reconcile scope and versions.** Any changed reference method, disposition schema, resolver behavior or candidate identity must advance the appropriate producer/rule version and be represented in deterministic graph/resolver identities. Preserve existing P2 source locators, nested paths, canonical owner boundaries and backward-readable historical evidence. No P1 profile extension is justified unless the new measurement contract demonstrates a specific archived-evidence gap that cannot be handled by abstention.
+
+#### 22.3 Testing and closure gates — intentionally not run
+
+Testing is held pending the owner's explicit approval. Once approved, the validation sequence should be:
+
+1. Run the focused SD-06 selection in `tests/unit/pipeline/v1/specialists/test_notation_relationships.py` and inspect all six warning details and the unit-style xfail.
+2. Run the complete `test_notation_relationships.py` module, not only the `-k sd06` subset, to detect interactions with SD-05 candidate and structure behavior.
+3. Run the relevant notation evidence/resolver specialist tests affected by any changed graph or resolver contract.
+4. Run the targeted controlled-PDF capture/archive/reload tests for each newly added vertical, bidi and nested-script fixture.
+5. Run the repository CI workflow for the final implementation commit and inspect the exact commit, job results and artifacts.
+
+M1-B closure requires all of the following: (a) the baseline/reference and uncertainty contract is explicit and does not depend on a universal fixed tolerance; (b) unsupported/missing/contradictory evidence produces reasoned abstention; (c) horizontal, rotated, native vertical and bidi progression are qualified only within their demonstrated scope; (d) multi-character, ambiguous and nested base/group alternatives preserve exact source lineage and owner boundaries; (e) semantic negative controls remain neutral at SD-06 and the SD-05 unit false positive is tracked separately; (f) deterministic identities/versioning and source accounting pass; and (g) the approved test/CI evidence is recorded against the exact tested commit.
+
+**No test command or CI run was executed for this update.** M1-B remains open pending implementation of the above items and the owner's approval to test.
