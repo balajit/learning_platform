@@ -863,7 +863,7 @@ def test_fraction_resolver_requires_sd05_grammar_candidate_before_using_geometry
     assert projection_edges
 
 
-def test_script_resolver_uses_same_owner_provider_sequence_across_spans(
+def test_script_resolver_abstains_without_source_supported_measurement_uncertainty(
     tmp_path: Path,
 ) -> None:
     source = tmp_path / "script-owner.pdf"
@@ -904,48 +904,26 @@ def test_script_resolver_uses_same_owner_provider_sequence_across_spans(
 
     result = resolve_notation_candidates(spatial_map, graph, candidate_set)
 
-    scripts = [
-        item for item in result.structures
+    assert not any(
+        item.structure_kind == "script_attachment"
+        for item in result.structures
+    )
+    script_decisions = [
+        item for item in result.decisions
         if item.structure_kind == "script_attachment"
     ]
-    assert scripts
-    script = next(
-        item for item in scripts
-        if next(
-            token.text for token in candidate_set.tokens
-            if token.token_id == item.script_token_id
-        ) == "23"
+    assert script_decisions
+    assert all(item.disposition == "unresolved" for item in script_decisions)
+    assert all(
+        "no source-supported baseline reference and measurement-uncertainty bound"
+        in item.reason
+        for item in script_decisions
     )
-    base = next(
-        token for token in candidate_set.tokens
-        if token.token_id == script.base_token_id
+    assert all(
+        item.measurement_uncertainty_status == "unavailable"
+        and item.position_classification_status == "unqualified"
+        for item in graph.script_positions
     )
-    assert base.text == "y"
-    assert script.notation_candidate_id is not None
-    assert (
-        "sd05.expression.script_attachment.v1" in script.grammar_production_ids
-        or "sd05.expression.juxtaposition.v1" in script.grammar_production_ids
-    )
-    decision = next(
-        item for item in result.decisions
-        if item.disposition == "accepted"
-        and item.structure_kind == "script_attachment"
-        and item.source_token_ids == (script.base_token_id, script.script_token_id)
-    )
-    assert len(decision.candidate_edge_ids) == 1
-    assert decision.notation_candidate_ids == (script.notation_candidate_id,)
-    assert decision.grammar_production_ids == script.grammar_production_ids
-    edge = next(
-        item for item in graph.candidates
-        if item.candidate_id == decision.candidate_edge_ids[0]
-    )
-    assert edge.relationship_kind == "provider_sequence"
-    assert edge.source_observation_id in base.source_observation_ids
-    assert edge.target_observation_id in next(
-        token for token in candidate_set.tokens
-        if token.token_id == script.script_token_id
-    ).source_observation_ids
-
 
 
 def test_sd06_horizontal_baseline_raised_lowered_measurement_contract(
@@ -1164,7 +1142,7 @@ def test_sd06_preserves_rotated_latin_writing_direction_and_local_axes(
     assert sum(a * b for a, b in zip(*directions, strict=True)) < -0.99
 
 
-def test_equation_corpus_pdf_produces_source_backed_script_attachments(
+def test_equation_corpus_pdf_retains_scripts_without_unqualified_attachment(
     tmp_path: Path,
 ) -> None:
     source = (
@@ -1200,21 +1178,28 @@ def test_equation_corpus_pdf_produces_source_backed_script_attachments(
     result = resolve_notation_candidates(spatial_map, graph, candidate_set)
 
     token_by_id = {item.token_id: item for item in candidate_set.tokens}
-    scripts = [
-        item for item in result.structures
+    script_decisions = [
+        item for item in result.decisions
         if item.structure_kind == "script_attachment"
     ]
-    assert any(
-        token_by_id[item.script_token_id].text in {"2", "3"}
-        and token_by_id[item.base_token_id].text == "x"
-        for item in scripts
-        if item.script_token_id is not None and item.base_token_id is not None
+    assert not any(
+        item.structure_kind == "script_attachment"
+        for item in result.structures
     )
+    assert script_decisions
+    assert all(item.disposition == "unresolved" for item in script_decisions)
     assert all(
-        item.owner_path
-        and len(item.component_observation_ids) == len(set(item.component_observation_ids))
-        for item in scripts
+        "no source-supported baseline reference and measurement-uncertainty bound"
+        in item.reason
+        for item in script_decisions
     )
+    assert graph.script_positions
+    assert all(
+        item.measurement_uncertainty_status == "unavailable"
+        and item.position_classification_status == "unqualified"
+        for item in graph.script_positions
+    )
+    assert token_by_id
 
 
 
@@ -2237,13 +2222,7 @@ def test_sd06_contradictory_origin_or_bbox_evidence_is_not_measured(
     [
         "footnote_negative_control",
         "ordinal_negative_control",
-        pytest.param(
-            "unit_negative_control",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="SD-05 currently interprets a raised unit numeral as script attachment without unit semantics",
-            ),
-        ),
+        "unit_negative_control",
     ],
 )
 def test_sd06_semantic_negative_controls_do_not_resolve_geometry_alone(
