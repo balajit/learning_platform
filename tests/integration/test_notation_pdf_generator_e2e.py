@@ -101,9 +101,9 @@ def _evidence_matches(
         ):
             return False
     expected_coordinate_space = descriptor.get("expected_coordinate_space")
-    if (
-        expected_coordinate_space is not None
-        and observation.coordinate_space != expected_coordinate_space
+    if expected_coordinate_space is not None and (
+        observation.coordinate_space != expected_coordinate_space
+        or observation.bounds is None
     ):
         return False
     return True
