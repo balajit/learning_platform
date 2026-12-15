@@ -334,6 +334,99 @@ def _captured_map(tmp_path: Path) -> tuple[CaptureArchive, PageSpatialMap]:
     return archive, spatial_map
 
 
+
+def _capture_spatial_map(
+    source: Path, tmp_path: Path
+) -> tuple[CaptureArchive, PageSpatialMap]:
+    limits = _limits()
+    admitted = admit_source(
+        source, staging_directory=tmp_path / "admitted", limits=limits
+    )
+    capture_run = capture_pdf_to_archive(
+        admitted,
+        profile=create_pymupdf_capture_profile(limits),
+        archive_directory=tmp_path / "archive",
+    )
+    archive = load_capture_archive(capture_run.archive_path)
+    source_index = build_source_observation_index(archive)
+    return archive, build_page_spatial_map(archive, source_index, 1)
+
+
+def _line_of_sight_control_pdf(path: Path, *, blocker_count: int) -> None:
+    document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = document.new_page(width=240, height=180)
+    page.insert_text((40, 80), "AB", fontname="cour", fontsize=12)
+    # A vertical English glyph is a separate provider block/owner. Its captured
+    # bounds cross the center-to-center segment between A and B.
+    for index, character in enumerate("XY"[:blocker_count]):
+        page.insert_text(
+            (47 + index, 80), character, fontname="cour", fontsize=12, rotate=90
+        )
+    document.save(path)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+
+def _non_line_of_sight_control_pdf(path: Path) -> None:
+    document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = document.new_page(width=240, height=180)
+    page.insert_text((40, 80), "AB", fontname="cour", fontsize=12)
+    page.insert_text((40, 110), "CD", fontname="cour", fontsize=12)
+    # This rotated English glyph lies between the A/C centers. Cross-line
+    # projection overlap must remain a non-LOS candidate, not be suppressed.
+    page.insert_text((43.6, 95), "Z", fontname="cour", fontsize=12, rotate=90)
+    document.save(path)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+
+def _vertical_drawing_control_pdf(path: Path) -> None:
+    document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = document.new_page(width=240, height=180)
+    page.insert_text((40, 80), "AB", fontname="cour", fontsize=12)
+    page.draw_line((43.6, 60), (43.6, 90), color=(0, 0, 0), width=1)
+    document.save(path)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+
+def _sd18_multi_column_control_pdf(path: Path) -> None:
+    document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = document.new_page(width=420, height=230)
+    for position, text in (
+        ((30, 40), "LEFT TOP"),
+        ((30, 90), "LEFT BOTTOM"),
+        ((250, 40), "RIGHT TOP"),
+        ((250, 90), "RIGHT BOTTOM"),
+        (
+            (30, 160),
+            "SPANNING BAND CONTENT ACROSS BOTH COLUMNS WITH A LONG TITLE",
+        ),
+    ):
+        page.insert_text(position, text, fontname="cour", fontsize=10)
+    document.save(path)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+
+def _assert_candidate_p2_locators(
+    candidate: object, spatial_map: PageSpatialMap
+) -> None:
+    observations = {
+        item.observation_id: item for item in spatial_map.observations
+    }
+    observation_ids = (
+        candidate.source_observation_id,
+        candidate.target_observation_id,
+        *candidate.intervening_observation_ids,
+    )
+    for observation_id in observation_ids:
+        observation = observations[observation_id]
+        assert observation.source_address_id is not None
+        assert observation.locator.p2_identity_key == (
+            "source", observation.source_address_id,
+        )
+        assert observation.locator.evidence_location is not None
+        assert observation.locator.nested_path
+
+
+
 def test_texttrace_and_rawdict_character_locators_are_not_positionally_joined(
     tmp_path: Path,
 ) -> None:
@@ -675,6 +768,208 @@ def test_relationship_graph_is_deterministic_and_keeps_neutral_measurements(
                 columns_by_region.get(reference.region_candidate_id, ())
             ))
     assert type(result).model_validate_json(result.model_dump_json()) == result
+
+
+
+@pytest.mark.parametrize(
+    ("blocker_count", "expected_visibility"),
+    [(0, "clear"), (1, "blocked"), (2, "blocked")],
+)
+def test_writing_direction_adjacency_records_clear_and_intervening_p2_observations(
+    tmp_path: Path,
+    blocker_count: int,
+    expected_visibility: str,
+) -> None:
+    source = tmp_path / f"los-control-{blocker_count}.pdf"
+    _line_of_sight_control_pdf(source, blocker_count=blocker_count)
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=False)
+    layout_map = build_page_layout_map(spatial_map)
+
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    observations = {
+        item.observation_id: item for item in spatial_map.observations
+    }
+    endpoints = {
+        item.observation_id
+        for item in spatial_map.observations
+        if item.kind == "text_character" and item.text in {"A", "B"}
+    }
+    assert len(endpoints) == 2
+    candidate = next(
+        item for item in graph.candidates
+        if item.relationship_kind == "writing_direction_adjacency"
+        and {item.source_observation_id, item.target_observation_id} == endpoints
+    )
+    blocker_ids = {
+        item.observation_id
+        for item in spatial_map.observations
+        if item.kind == "text_character" and item.text in {"X", "Y"}
+    }
+
+    assert len(blocker_ids) == blocker_count
+    assert candidate.candidate_basis == "line_of_sight"
+    assert candidate.visibility == expected_visibility
+    assert set(candidate.intervening_observation_ids) == blocker_ids
+    _assert_candidate_p2_locators(candidate, spatial_map)
+
+    attributions = {
+        item.observation_id: item for item in graph.owner_attributions
+    }
+    assert attributions[candidate.source_observation_id].owner_path == candidate.owner_path
+    assert attributions[candidate.target_observation_id].owner_path == candidate.owner_path
+    for blocker_id in blocker_ids:
+        assert attributions[blocker_id].owner_path
+        assert attributions[blocker_id].owner_path != candidate.owner_path
+
+
+def test_cross_line_projection_candidate_survives_a_blocked_direct_segment(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "non-los-control.pdf"
+    _non_line_of_sight_control_pdf(source)
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    characters = {
+        item.text: item
+        for item in spatial_map.observations
+        if item.kind == "text_character" and item.text in {"A", "C", "Z"}
+    }
+    a, c, blocker = characters["A"], characters["C"], characters["Z"]
+    assert a.bounds is not None and c.bounds is not None and blocker.bounds is not None
+    a_center = (
+        (a.bounds[0] + a.bounds[2]) / 2,
+        (a.bounds[1] + a.bounds[3]) / 2,
+    )
+    c_center = (
+        (c.bounds[0] + c.bounds[2]) / 2,
+        (c.bounds[1] + c.bounds[3]) / 2,
+    )
+    midpoint = (
+        (a_center[0] + c_center[0]) / 2,
+        (a_center[1] + c_center[1]) / 2,
+    )
+    assert blocker.bounds[0] <= midpoint[0] <= blocker.bounds[2]
+    assert blocker.bounds[1] <= midpoint[1] <= blocker.bounds[3]
+
+    candidate = next(
+        item for item in graph.candidates
+        if item.relationship_kind == "cross_line_projection_overlap"
+        and {item.source_observation_id, item.target_observation_id}
+        == {a.observation_id, c.observation_id}
+    )
+    assert candidate.candidate_basis == "non_line_of_sight_geometry"
+    assert candidate.visibility == "not_evaluated"
+    assert not candidate.intervening_observation_ids
+    _assert_candidate_p2_locators(candidate, spatial_map)
+
+
+def test_vertical_drawing_primitive_is_not_filtered_by_page_axis_extent(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "vertical-drawing-control.pdf"
+    _vertical_drawing_control_pdf(source)
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(
+        archive, one_owner=True, bind_drawings=True
+    )
+    layout_map = build_page_layout_map(spatial_map)
+
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    drawing = next(
+        item for item in spatial_map.observations
+        if item.kind == "drawing_component"
+        and item.attributes.get("provider_component_kind") == "l"
+    )
+    character = next(
+        item for item in spatial_map.observations
+        if item.kind == "text_character" and item.text == "A"
+    )
+    candidate = next(
+        item for item in graph.candidates
+        if item.relationship_kind == "cross_line_projection_overlap"
+        and item.source_observation_id == drawing.observation_id
+        and item.target_observation_id == character.observation_id
+    )
+
+    assert candidate.measurements["along_axis_overlap"] == pytest.approx(0.0)
+    assert candidate.measurements["drawing_along_extent"] == pytest.approx(0.0)
+    assert candidate.measurements["drawing_normal_extent"] == pytest.approx(30.0)
+    _assert_candidate_p2_locators(candidate, spatial_map)
+
+
+def test_sd18_multi_column_and_spanning_region_context_is_reused_by_graph(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "sd18-multi-column-control.pdf"
+    _sd18_multi_column_control_pdf(source)
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+
+    assert len(layout_map.column_candidates) == 2
+    assert layout_map.traversal.disposition == "ordered"
+    spanning_entry = next(
+        item for item in layout_map.traversal.entries
+        if item.ordering_basis == "spanning_band"
+    )
+    region_by_id = {
+        item.candidate_id: item for item in layout_map.region_candidates
+    }
+    spanning_region = region_by_id[spanning_entry.region_candidate_id]
+    spanning_members = set(spanning_region.component_observation_ids)
+
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    assert graph.layout_map_id == layout_map.page_layout_id
+    assert (
+        graph.scope_qualification.page_layout_traversal_disposition
+        == layout_map.traversal.disposition
+    )
+    assert len(layout_map.observation_accounting) == len(spatial_map.observations)
+
+    spanning_candidates = [
+        item for item in graph.candidates
+        if item.source_observation_id in spanning_members
+        and item.target_observation_id in spanning_members
+    ]
+    assert spanning_candidates
+    for candidate in spanning_candidates:
+        assert candidate.source_page_regions
+        assert candidate.target_page_regions
+        assert all(
+            reference.region_candidate_id == spanning_entry.region_candidate_id
+            and reference.traversal_index == spanning_entry.sequence_index
+            and not reference.column_candidate_ids
+            for reference in (
+                *candidate.source_page_regions,
+                *candidate.target_page_regions,
+            )
+        )
+
+    column_ids = {item.column_candidate_id for item in layout_map.column_candidates}
+    graph_column_ids = {
+        column_id
+        for candidate in graph.candidates
+        for reference in (
+            *candidate.source_page_regions,
+            *candidate.target_page_regions,
+        )
+        for column_id in reference.column_candidate_ids
+    }
+    assert graph_column_ids == column_ids
+    _assert_candidate_p2_locators(spanning_candidates[0], spatial_map)
+
 
 
 def test_notation_candidates_keep_cross_region_edges_within_the_same_owner(
