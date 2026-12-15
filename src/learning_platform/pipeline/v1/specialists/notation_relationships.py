@@ -1819,8 +1819,10 @@ def build_notation_relationship_graph(
         )
         geometry_comparisons += used
         vertical_pairs, used = _nearest_projection_pairs(
-            members, primary_axis=1,
+            members,
+            primary_axis=1,
             comparison_budget=max_geometry_comparisons - geometry_comparisons,
+            strict_primary_order=True,
         )
         geometry_comparisons += used
 
@@ -1846,14 +1848,7 @@ def build_notation_relationship_graph(
         # It is emitted only when the source frame is explicitly the captured
         # page text coordinate frame; otherwise the graph abstains for this family.
         if coordinate_space == page_coordinate_space:
-            page_vertical_pairs, used = _nearest_projection_pairs(
-                members,
-                primary_axis=1,
-                comparison_budget=max_geometry_comparisons - geometry_comparisons,
-                strict_primary_order=True,
-            )
-            geometry_comparisons += used
-            for first_id, second_id in sorted(page_vertical_pairs):
+            for first_id, second_id in sorted(vertical_pairs):
                 first, second = by_id[first_id], by_id[second_id]
                 assert first.bounds is not None and second.bounds is not None
                 first_center_y = (first.bounds[1] + first.bounds[3]) / 2
