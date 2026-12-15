@@ -982,28 +982,28 @@ Each candidate records:
 - exact left/right/top/bottom edge-coincidence flags;
 - a nearest-edge-pair descriptor, including directional edge pairs and corner cases.
 
-The sweep emits a bounded local-neighbor graph, not every pair of observations. This is deliberate: a full all-pairs proximity graph on a long text line grows quadratically and would turn a neutral evidence stage into an unbounded workload. The graph builder now accepts `max_geometry_comparisons` (default 1,000,000); exceeding the comparison or existing candidate-edge limit raises and returns no partial graph.
+The sweep groups observations by primary-axis center, then uses a binary search over orthogonal-axis centers to find the nearest interval-overlapping neighbor in each direction. Exact coincident-center pairs are retained as a bounded adjacent chain. It emits a bounded local-neighbor graph, not every pair of observations. This is deliberate: a full all-pairs proximity graph on a long text line grows quadratically and would turn a neutral evidence stage into an unbounded workload. The graph builder now accepts `max_geometry_comparisons` (default 1,000,000); exceeding the comparison or existing candidate-edge limit raises and returns no partial graph.
 
 #### 29.3 C2 — overlap-based row hypotheses
 
-The new `RowHypothesis` output is separate from `PageLayoutMap` regions/columns and from notation semantic structures. It is generated only from bounded text-character, drawing-component and image-occurrence observations with a shared declared page coordinate frame and the same canonical owner.
+The new `RowHypothesis` output is separate from `PageLayoutMap` regions/columns and from notation semantic structures. It is generated from bounded text-character, drawing-component and image-occurrence observations that share the declared page text coordinate frame. It is page-wide and does not require one canonical owner.
 
 The producer sweeps page-y intervals across all eligible page observations in the same declared page text frame and emits maximal cliques: each hypothesis contains members whose vertical intervals pairwise overlap or touch. Hypotheses may include observations from different canonical owners or observations without canonical owner attribution; `owner_scope` records `single_owner`, `cross_owner` or `contains_unattributed`. Exact observations sharing an identical vertical interval are compressed into `RowIntervalGroup` records. Pairwise overlap/gap measurements are retained between distinct interval groups; within-group pair measurements are exactly derivable from the group’s shared top/bottom interval. This avoids materializing a quadratic number of identical per-character pairs for a long text row while preserving exact member IDs and exact geometry. A tall observation may occur in multiple maximal cliques. The producer counts these memberships and marks affected hypotheses `competing_memberships`; it does not choose one row or force a single membership. A row hypothesis is not a numerator, denominator, matrix row, baseline, equation line or reading-order assertion.
 
-The interval sweep preserves mixed-size observations because it uses captured bounds rather than center-distance or font-size thresholds. It does not require font-size equality. Pairwise measurement work is included in the geometry-comparison budget; exceeding the budget fails closed.
+The interval sweep preserves mixed-size observations because it uses captured bounds rather than center-distance or font-size thresholds. It does not require font-size equality. Distinct interval-group pair measurements, rather than redundant per-character pair expansion, are included in the geometry-comparison budget; exceeding the budget fails closed.
 
 #### 29.4 Identity, ownership and compatibility
 
 - `RELATIONSHIP_RULE_VERSION` advanced from 2.5 to 2.6.
 - Candidate identity includes the new relation kind; candidate payload identity includes all numeric measurements and string measurement labels.
-- Row hypothesis IDs are deterministic from archive ID, P2 index digest, page, canonical owner path, coordinate space, member observation IDs and rule version.
+- Row hypothesis IDs are deterministic from archive ID, P2 index digest, page, coordinate space, member observation IDs and rule version.
 - The graph identity includes the complete sorted page-geometry-candidate and row-hypothesis payloads. Page geometry candidate endpoints must resolve to the graph’s exact owner-attribution records; unlike equation candidate edges, they may have different owners or be unattributed. Row membership and `owner_scope` must agree with those same attribution records, and ambiguity status must agree with cross-hypothesis membership counts.
 - Existing page/layout identity checks, observation-inventory parity, canonical-owner boundaries, P2 nested locators and source accounting remain in force.
 - Existing archives remain readable. No capture profile bump or archive migration is required for C1/C2 because these outputs are derived solely from already archived geometry.
 
 #### 29.5 Controlled acceptance tests authored
 
-Four new tests were added to `tests/unit/pipeline/v1/specialists/test_notation_relationships.py`:
+Six new tests were added to `tests/unit/pipeline/v1/specialists/test_notation_relationships.py`:
 
 1. `test_c1_emits_page_relative_and_continuous_alignment_candidates_with_p2_provenance` — verifies relation families, measured offsets/separation, frame labels and exact P2 locator crosswalks.
 2. `test_c1_abstains_page_relative_relations_when_page_frame_is_incompatible` — verifies frame mismatch suppresses page-relative relations while same-space neutral alignment candidates remain available.
