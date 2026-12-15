@@ -24,7 +24,7 @@ from learning_platform.pipeline.v1.specialists.page_layout import PageLayoutMap
 
 
 RELATIONSHIP_PRODUCER = "notation_relationships"
-RELATIONSHIP_RULE_VERSION = "2.2"
+RELATIONSHIP_RULE_VERSION = "2.3"
 
 OwnerElementType = Literal["paragraph", "list_item", "table_cell", "equation"]
 RelationshipKind = Literal[
@@ -427,8 +427,19 @@ def _finite_pair(value: object) -> tuple[float, float] | None:
 
 def _line_metadata(
     spatial_map: PageSpatialMap,
-) -> dict[tuple[int, int], tuple[tuple[float, float], int | None]]:
-    result: dict[tuple[int, int], tuple[tuple[float, float], int | None]] = {}
+) -> dict[
+    tuple[int, int],
+    tuple[tuple[float, float], int | None] | None,
+]:
+    """Return one unambiguous local writing basis per provider line.
+
+    A repeated identical record is harmless. Conflicting direction or writing-mode
+    records make that line unavailable rather than allowing last-record-wins.
+    """
+    result: dict[
+        tuple[int, int],
+        tuple[tuple[float, float], int | None] | None,
+    ] = {}
     for observation in spatial_map.observations:
         if observation.kind != "text_block" or not observation.source_order:
             continue
@@ -449,8 +460,53 @@ def _line_metadata(
                 continue
             normalized = direction[0] / magnitude, direction[1] / magnitude
             mode = writing_mode if type(writing_mode) is int else None
-            result[(block_index, line_index)] = normalized, mode
+            key = (block_index, line_index)
+            candidate = (normalized, mode)
+            if key not in result:
+                result[key] = candidate
+            elif result[key] != candidate:
+                result[key] = None
     return result
+
+
+def _span_font_sizes_by_source(
+    spatial_map: PageSpatialMap,
+) -> dict[str, float]:
+    """Return valid TextPage span font sizes keyed by their exact source address."""
+    result: dict[str, float] = {}
+    for observation in spatial_map.observations:
+        if observation.kind != "text_span" or observation.source_address_id is None:
+            continue
+        style = observation.attributes.get("style")
+        if not isinstance(style, Mapping):
+            continue
+        size = style.get("size")
+        if (
+            isinstance(size, bool)
+            or not isinstance(size, (int, float))
+            or not math.isfinite(float(size))
+            or float(size) <= 0
+        ):
+            continue
+        result[observation.source_address_id] = float(size)
+    return result
+
+
+def _valid_character_geometry(
+    observation: SpatialObservation,
+) -> bool:
+    """Require a finite origin that lies within its finite, ordered glyph bounds."""
+    if observation.origin is None or observation.bounds is None:
+        return False
+    x, y = observation.origin
+    x0, y0, x1, y1 = observation.bounds
+    return (
+        all(math.isfinite(value) for value in (*observation.origin, *observation.bounds))
+        and x1 >= x0
+        and y1 >= y0
+        and x0 <= x <= x1
+        and y0 <= y <= y1
+    )
 
 
 def _span_flags_by_source(
@@ -682,6 +738,7 @@ def build_notation_relationship_graph(
     owner_paths = _owner_paths(working_document, spatial_map.page_number)
     line_metadata = _line_metadata(spatial_map)
     span_flags = _span_flags_by_source(spatial_map)
+    span_font_sizes = _span_font_sizes_by_source(spatial_map)
 
     owner_attributions: list[NotationObservationOwnerAttribution] = []
     owned_observations: list[tuple[SpatialObservation, tuple[NotationOwnerReference, ...]]] = []
@@ -729,6 +786,10 @@ def build_notation_relationship_graph(
             observation.bounds is not None
             and observation.coordinate_space is not None
             and observation.kind not in _AGGREGATE_OBSERVATION_KINDS
+            and (
+                observation.kind != "text_character"
+                or _valid_character_geometry(observation)
+            )
         ):
             bounded_by_owner_space[(owner_key, observation.coordinate_space)].append(observation)
         if observation.kind != "text_character":
@@ -736,7 +797,11 @@ def build_notation_relationship_graph(
         if len(observation.source_order) < 4:
             unmeasured_ids.append(observation.observation_id)
             continue
-        if observation.bounds is None or observation.coordinate_space is None:
+        if (
+            observation.bounds is None
+            or observation.coordinate_space is None
+            or not _valid_character_geometry(observation)
+        ):
             unmeasured_ids.append(observation.observation_id)
             continue
         block_index, line_index = observation.source_order[0], observation.source_order[1]
@@ -773,7 +838,26 @@ def build_notation_relationship_graph(
             ))
         if not raw_positions:
             continue
-        line_reference_normal = median(item[3] for item in raw_positions)
+        # The controlled M1-B cases show that a median over every character is
+        # pulled toward a sufficiently large raised/lowered population. Use the
+        # largest captured TextPage span size as the ordinary-text reference
+        # population; this is source typography evidence, not a semantic role.
+        # If no usable span sizes were captured, retain the legacy all-character
+        # median rather than inventing a font-size value.
+        measured_sizes = [
+            span_font_sizes.get(item[0].source_address_id or "")
+            for item in raw_positions
+        ]
+        available_sizes = [value for value in measured_sizes if value is not None]
+        if available_sizes:
+            reference_size = max(available_sizes)
+            reference_positions = [
+                item for item, size in zip(raw_positions, measured_sizes)
+                if size == reference_size
+            ]
+        else:
+            reference_positions = raw_positions
+        line_reference_normal = median(item[3] for item in reference_positions)
         for observation, owner_path, along_origin, normal_origin, along_bounds, normal_bounds in raw_positions:
             source_id = observation.source_address_id
             if source_id is None:
