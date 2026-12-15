@@ -24,7 +24,7 @@ from learning_platform.pipeline.v1.specialists.page_layout import PageLayoutMap
 
 
 RELATIONSHIP_PRODUCER = "notation_relationships"
-RELATIONSHIP_RULE_VERSION = "2.4"
+RELATIONSHIP_RULE_VERSION = "2.5"
 
 OwnerElementType = Literal["paragraph", "list_item", "table_cell", "equation"]
 RelationshipKind = Literal[
@@ -1134,9 +1134,12 @@ def build_notation_relationship_graph(
             and observation.attributes.get("provider_component_kind") == "l"
             and observation.bounds is not None
             and observation.coordinate_space is not None
-            and observation.bounds[2] > observation.bounds[0]
-            and abs(observation.bounds[3] - observation.bounds[1]) <= 0.25
         ):
+            # Keep provider line primitives as raw geometry regardless of their
+            # page-axis orientation or extent. The former fixed 0.25 page-unit
+            # height cutoff was not a capture-precision bound and excluded vertical
+            # or rotated line components. Projection overlap remains a neutral
+            # candidate; it does not classify a primitive's semantic role.
             drawing_components_by_owner_space[
                 (notation_owner_key(owner_path), observation.coordinate_space)
             ].append((observation, owner_path))
@@ -1219,6 +1222,7 @@ def build_notation_relationship_graph(
                                 position.normal_origin
                                 - (normal_bounds[0] + normal_bounds[1]) / 2
                             ),
+                            "drawing_along_extent": along_bounds[1] - along_bounds[0],
                             "drawing_normal_extent": normal_bounds[1] - normal_bounds[0],
                         },
                         max_candidate_edges=max_candidate_edges,
@@ -1249,6 +1253,7 @@ def build_notation_relationship_graph(
                                 position.normal_origin
                                 - (normal_bounds[0] + normal_bounds[1]) / 2
                             ),
+                            "drawing_along_extent": along_bounds[1] - along_bounds[0],
                             "drawing_normal_extent": normal_bounds[1] - normal_bounds[0],
                         },
                         max_candidate_edges=max_candidate_edges,
