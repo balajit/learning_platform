@@ -2242,19 +2242,20 @@ def test_sd06_ambiguous_base_predecessors_abstain_instead_of_selecting_one(
     result = resolve_notation_candidates(
         spatial_map, ambiguous_graph, candidate_set
     )
-    decisions = [
+    script_decisions = [
         item for item in result.decisions
         if item.structure_kind == "script_attachment"
+        and script_observation.observation_id in item.source_observation_ids
     ]
-    assert decisions
-    # Semantic attachment remains unresolved while geometric measurement is
-    # unqualified. Ambiguity among possible bases is retained in the neutral
-    # candidate layer and must not bypass the resolver's measurement gate.
-    assert all(
-        item.disposition == "unresolved"
-        and "no source-supported baseline reference and measurement-uncertainty bound"
-        in item.reason
-        for item in decisions
+    # The target script is stopped at the measurement-qualification gate.
+    # Predecessor ambiguity belongs to the neutral candidate layer below; it
+    # must not be emitted as an ambiguous semantic relation decision.
+    assert len(script_decisions) == 1
+    script_decision = script_decisions[0]
+    assert script_decision.disposition == "unresolved"
+    assert (
+        "no source-supported baseline reference and measurement-uncertainty bound"
+        in script_decision.reason
     )
     neutral_candidates = [
         item for item in result.script_attachment_candidates
@@ -2279,9 +2280,8 @@ def test_sd06_owner_boundary_prevents_cross_owner_script_attachment(
 ) -> None:
     _archive, spatial_map, _document, graph = _capture_m1b_generated_case(
         tmp_path,
-        "ambiguous_base_candidate",
+        "owner_boundary_script_candidate",
         one_owner=False,
-        separate_span_owners=True,
     )
     characters = _characters_by_text(spatial_map)
     characters_of_interest = (characters["y"], characters["2"])
