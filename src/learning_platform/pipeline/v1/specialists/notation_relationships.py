@@ -451,16 +451,20 @@ def _line_metadata(
             if not isinstance(raw_line, Mapping):
                 continue
             line_index = raw_line.get("line_index")
+            if type(line_index) is not int:
+                continue
+            key = (block_index, line_index)
             direction = _finite_pair(raw_line.get("direction"))
             writing_mode = raw_line.get("writing_mode")
-            if type(line_index) is not int or direction is None:
+            if direction is None:
+                result[key] = None
                 continue
             magnitude = math.hypot(*direction)
             if magnitude == 0:
+                result[key] = None
                 continue
             normalized = direction[0] / magnitude, direction[1] / magnitude
             mode = writing_mode if type(writing_mode) is int else None
-            key = (block_index, line_index)
             candidate = (normalized, mode)
             if key not in result:
                 result[key] = candidate
@@ -492,18 +496,28 @@ def _span_font_sizes_by_source(
     return result
 
 
+def _valid_observation_bounds(observation: SpatialObservation) -> bool:
+    """Check finite, ordered bounds without requiring an origin."""
+    if observation.bounds is None:
+        return False
+    x0, y0, x1, y1 = observation.bounds
+    return (
+        all(math.isfinite(value) for value in observation.bounds)
+        and x1 >= x0
+        and y1 >= y0
+    )
+
+
 def _valid_character_geometry(
     observation: SpatialObservation,
 ) -> bool:
     """Require a finite origin that lies within its finite, ordered glyph bounds."""
-    if observation.origin is None or observation.bounds is None:
+    if observation.origin is None or not _valid_observation_bounds(observation):
         return False
     x, y = observation.origin
     x0, y0, x1, y1 = observation.bounds
     return (
-        all(math.isfinite(value) for value in (*observation.origin, *observation.bounds))
-        and x1 >= x0
-        and y1 >= y0
+        all(math.isfinite(value) for value in observation.origin)
         and x0 <= x <= x1
         and y0 <= y <= y1
     )
@@ -777,6 +791,10 @@ def build_notation_relationship_graph(
             and observation.coordinate_space is not None
             and observation.kind not in _AGGREGATE_OBSERVATION_KINDS
             and observation.kind not in {"text_trace_character", "bboxlog_event"}
+            and (
+                observation.kind != "text_character"
+                or _valid_observation_bounds(observation)
+            )
         ):
             page_blockers_by_space[observation.coordinate_space].append(observation)
 
@@ -788,7 +806,7 @@ def build_notation_relationship_graph(
             and observation.kind not in _AGGREGATE_OBSERVATION_KINDS
             and (
                 observation.kind != "text_character"
-                or _valid_character_geometry(observation)
+                or _valid_observation_bounds(observation)
             )
         ):
             bounded_by_owner_space[(owner_key, observation.coordinate_space)].append(observation)
