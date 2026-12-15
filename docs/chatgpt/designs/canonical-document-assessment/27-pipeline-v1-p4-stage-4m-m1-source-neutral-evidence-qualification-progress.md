@@ -4,7 +4,7 @@
 **Kickoff date:** 2026-12-15  
 **Baseline commit before kickoff:** `2e669a4812d472eb3e610e1544f988142615cf22`  
 **Kickoff documentation commit:** `72a0edc8daaee391054337a734de6e7848bf0440`  
-**Status:** M.1 started; the seven-fixture M1-A capture/archive-reload/P2-ledger milestone passed in CI on 2026-12-15 using `pymupdf-native` profile v5. M1-A remains partially complete because exact visual-region adjudication and the remaining provenance/negative-control checks are still open. M1-B has partial implementation for nested neutral script hierarchy and the bounded SD-05 unit false-positive guard; the post-change validation is pending. M1-C source audit and targeted implementation/test increment are authored; owner-run validation is pending. M1-D is not started. No M.1 closure is claimed.
+**Status:** M.1 remains open. M1-A's seven-fixture capture/archive-reload/P2-ledger and positional-join negative-control milestone passed, but exact visual-region/source-atom adjudication remains open. M1-B has partial neutral script-position and bounded SD-05 unit-guard implementation; its complete measurement/support-scope qualification remains open. M1-C's capture/archive and downstream specialist regressions are owner-reported passing; the focused C4 context-association suite is owner-reported passing, while combined C4/downstream validation and independent visual/corpus review remain open. **M1-D has started with an initial P1 profile-gap review; its no-further-extension recommendation is provisional, and final replay/CI remains pending.** No M.1 closure is claimed.
 
 ## 1. Executive disposition
 
@@ -49,8 +49,8 @@ This work must reuse the sealed P1 archive, P2 source index/resolver, existing n
 |---|---|---|---|
 | M1-A | P1/P2 source-facet qualification | **Capture/archive-reload/P2 ledger and positional-join negative control passed; visual adjudication remains open** | Exact visual-region/source-atom adjudication and final M1-A review |
 | M1-B | SD-06 neutral script-position qualification | **Partial implementation; full notation-relationships module passed at commit `0aa808c`, then nested-script hierarchy and bounded SD-05 unit false-positive changes were committed; those follow-up changes await validation** | Source-supported baseline/uncertainty contract, native vertical and bidi support-scope disposition, nested-script positive/negative/ambiguous cases, unit grammar regression, full evidence matrix and owner-run validation on the latest commit |
-| M1-C | SD-07 Phase 1 neutral geometry qualification | **C1/C2 specialist validation passed (101 passed); C3 focused and broader capture/archive plus downstream specialist regressions passed (144 passed across the two broader runs); C4 bounded paint-overlap producer authored, validation pending** | Existing source-order/LOS/drawing/SD-18 qualification; C4 owner-run candidate tests and independent visual adjudication |
-| M1-D | P1 profile gap decision and final replay | **Not started** | Evidence-backed decision on whether any narrowly scoped P1 extension is necessary; archive/replay and full CI |
+| M1-C | SD-07 Phase 1 neutral geometry qualification | **C1/C2 specialist validation passed; C3 capture/archive (34 passed) and downstream notation-evidence/page-layout/notation-relationship regression (110 passed) owner-reported passing; focused C4 context-association suite owner-reported passing (4 passed)** | Combined C4/downstream regression, existing source-order/LOS/drawing/SD-18 qualification, and independent visual/corpus review |
+| M1-D | P1 profile gap decision and final replay | **IN PROGRESS — initial source review recommends no further P1 extension beyond profile v6; decision remains provisional pending M1-A/B/C closure/exclusions** | Record the explicit no-change decision and rationale; then perform archive/reload, P2 resolution, downstream replay and full CI on the final head |
 
 “Baseline inspected” is not a passing qualification status.
 
@@ -1362,3 +1362,71 @@ uv run pytest -q tests/unit/pipeline/v1/specialists/test_page_paint_relationship
 ```
 
 These tests are authored controls, not passing results. The generated-PDF assertions must be reviewed against the repository's pinned PyMuPDF 2.2 runtime. No tests were run as part of this change. C4 and M1-C remain unqualified pending owner-run validation and independent visual/corpus review.
+
+
+### 33. M1-D — P1 capture-profile gap decision and final replay — kickoff review (2026-12-15)
+
+**Status:** Initial profile-gap review completed; no additional P1 change is currently justified. Final M1-D acceptance and replay remain open.
+
+#### 33.1 Current profile verified at branch head
+
+The branch head reviewed for this decision is `a02784145e526428e916c261b850f50f1288a224`.
+
+The current implementation is already on **`pymupdf-native` profile version `6`**, not the profile-v4 baseline described in the original M1-D planning text. The profile declares these relevant capture operations:
+
+- `Page.get_text("rawdict", sort=False)` with the configured preserve-whitespace, preserve-ligatures and preserve-images flags;
+- `Document.to_chunks(use_ocr=False)` for provider layout-list metadata;
+- `Page.get_drawings(extended=True)` for drawing records, including provider clip/group hierarchy;
+- `Page.get_texttrace()`;
+- `Page.get_bboxlog(layers=True)`;
+- page rectangle, MediaBox, CropBox and rotation;
+- image resources/occurrences and the existing optional navigation, annotation, widget, link and table facets.
+
+The profile requires geometry and text, declares the other listed facets optional, and declares OCR unsupported. The page worker records per-facet outcomes rather than treating an empty result as equivalent to an unavailable or failed capture. Texttrace and bbox-log remain independent evidence families; no positional join between their collections and RAWDICT is permitted.
+
+#### 33.2 Evidence-gap classification
+
+| Evidence area | Current archived evidence | M1-D classification |
+|---|---|---|
+| Text atoms and local writing direction | RAWDICT blocks/lines/spans/characters, character geometry, line direction and writing mode, span style/flags, exact parent/nested P2 locators | Available for the current neutral SD-06 work. A downstream indexing or consumer defect is not grounds for a P1 extension. |
+| Extended drawing hierarchy | Profile v6 captures `get_drawings(extended=True)`; drawing records preserve provider fields such as type, sequence and hierarchy level under archive-backed source identities | Available for the bounded C3/C4 vector-path work. This is already the narrowly scoped P1 extension made in profile v6. It does not imply visibility or pixel-compositing evidence. |
+| Ordered paint observations | Profile v6 captures `get_bboxlog(layers=True)`; the facet is independently indexed and has explicit per-page status | Available when the provider facet is observed. Missing/unsupported/failed outcomes must remain explicit; no global availability guarantee is made. |
+| Text trace | Captured as its own optional raw facet with an independent P2 identity/cardinality | Available when observed. No collection-index correlation with RAWDICT is authorized. |
+| Page coordinate metadata | Page rectangle, MediaBox, CropBox, rotation and declared coordinate-space labels are captured. Text/drawing geometry is retained in the declared unrotated MuPDF top-left/y-down frame. | Sufficient for comparisons restricted to compatible captured frames. |
+| Complete transform chain | The PDF/MuPDF/display/rotation/derotation transformation chain is not captured as a complete typed record. | Genuine known limitation, but no current accepted M1-A/B/C requirement has been shown to need cross-frame transformation. Consumers must preserve raw coordinates and abstain from cross-frame comparisons. No P1 extension is justified yet. |
+| Page raster/source crop fallback | No archived page raster/crop fallback is established by this profile. | Unavailable and outside this M1-D change decision. Do not reopen the PDF in P4 or claim renderer/source-image parity. |
+| OCR | Explicitly unsupported by the profile | Out of scope; no OCR capture extension is proposed. |
+
+#### 33.3 Initial P1 decision
+
+**Decision: no additional P1 profile change for M1-D at this point.**
+
+Rationale:
+
+1. The profile is already version 6 and includes the concrete capture additions needed by the current M1-C paint-context increment: extended drawing hierarchy and layered bbox-log observations.
+2. The current SD-06 and SD-07 consumers can preserve and compare geometry within the declared common coordinate frame. A complete PDF/display transform chain would be useful only for a separately named cross-frame requirement; none has been demonstrated as a failing M1-A/B/C acceptance case in the evidence reviewed.
+3. Optional texttrace/bbox-log facets already distinguish observed, checked-absent, unsupported, unavailable and failed outcomes. A page where an optional provider facet is absent is not evidence that the profile declaration should make it required.
+4. The page-raster/crop fallback and OCR are not current M1 acceptance requirements. Adding them would broaden P1 capture without a demonstrated consumer requirement.
+5. Where a required fact is already in the sealed archive but a P2 locator or downstream consumer cannot use it, the correction belongs in the index/resolver/consumer, not in P1.
+
+This is a **provisional no-change decision**, not M1-D closure. Reopen it only if an M1-A/B/C acceptance criterion produces a concrete gap record naming the fixture/page, missing fact, facet outcome, downstream consumer, and why the existing v6 archive cannot support the required behavior. Any proposed extension must identify the exact PyMuPDF API/option and payload, resource cost, limits, failure semantics, profile version, and backward-compatibility tests before implementation.
+
+#### 33.4 Backward compatibility and replay requirements
+
+- Preserve each archive's original `profile_id` and `profile_version`; do not reinterpret a v5 or earlier archive as though it contained v6 extended-drawing or layered bbox-log evidence.
+- Keep capture identity profile-versioned. A future profile change must create a new version and new capture identity rather than mutating prior archive meaning.
+- Existing legacy-profile identity handling in `CaptureProfile.capture_identity_configuration()` must remain unchanged unless a separately justified compatibility defect is found.
+- If a future extension is approved, add tests for capture, archive serialization/reload, exact P2 indexing/resolution, and downstream replay for both the new profile and supported historical archives. Do not rewrite historical archives.
+- Final replay must use the sealed archive path and P2 resolver; no PDF reopening or second extraction pass is permitted in P4.
+
+#### 33.5 Remaining M1-D execution and acceptance
+
+M1-D cannot close merely because the profile decision is documented. The remaining gate is:
+
+1. Complete the still-open M1-A visual/source-atom adjudication and any remaining evidence review.
+2. Complete M1-B's accepted support-scope and neutral-measurement qualification, or explicitly exclude unsupported writing modes/cases from the M1 capability claim.
+3. Complete M1-C's combined C4/downstream regression and independent visual/corpus review, or explicitly qualify only the bounded evidence behavior actually demonstrated.
+4. Re-run the applicable capture/archive/reload and P2-resolution suites against the final profile decision; compare exact identities, nested locators, facet statuses and deterministic replay.
+5. Run the repository's required full CI workflow on the exact final commit and inspect the produced artifacts. Record commands, exact commit, results and known limitations. Owner-run test results are recorded as owner-reported; no test execution is claimed by this kickoff entry.
+
+**Current disposition:** profile-gap review recommends **no further P1 extension**. M1-D final replay, full CI and M.1 closure remain pending the upstream evidence gates above.
