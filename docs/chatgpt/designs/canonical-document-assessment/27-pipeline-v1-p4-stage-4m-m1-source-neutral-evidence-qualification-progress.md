@@ -713,7 +713,7 @@ M1-B closure requires all of the following: (a) the baseline/reference and uncer
 
 ### A.1 Remaining activities and required outcomes
 
-1. **Baseline displacement measurement contract (`0.5`).** Remove the fixed `0.5` value as a classification boundary. Preserve raw local-axis offsets, but classify baseline/raised/lowered only when a source/provider contract supplies a defensible measurement-uncertainty bound and a baseline reference with traceable provenance. The current P1/P2 capture path supplies floating-point origins/bounds and span style, but no declared coordinate precision/error bound. Do not infer such a bound from float decimal places, font size, observed character spread, or a finite PDF corpus. If the contract remains unavailable, the resolver must abstain.
+1. **Baseline displacement measurement contract (`0.5`).** Do not use the fixed `0.5` value to emit a qualified baseline/raised/lowered classification. It may remain temporarily as a provisional candidate-grouping heuristic only if every resulting candidate is explicitly marked unqualified and blocked from accepted semantic structures. Preserve raw local-axis offsets; qualify a position only when a source/provider contract supplies a defensible measurement-uncertainty bound and a baseline reference with traceable provenance. The current P1/P2 capture path supplies floating-point origins/bounds and span style, but no declared coordinate precision/error bound. Do not infer such a bound from float decimal places, font size, observed character spread, or a finite PDF corpus. If the contract remains unavailable, the resolver must abstain.
 
 2. **Baseline-reference provenance.** The current largest-span-font-size cohort median is a hypothesis, not a provider-declared baseline. The previous all-character-median fallback is not admissible as a substitute when span sizes are missing. Retain the method and exact source members for any reference hypothesis; if no defensible reference exists, report it unavailable rather than manufacture one.
 
@@ -731,7 +731,7 @@ M1-B closure requires all of the following: (a) the baseline/reference and uncer
 
 ### A.2 Implementation order
 
-- First implement typed measurement/reference provenance and reason-specific abstention. Remove the fixed threshold from positional classification. Until an explicit uncertainty bound exists, raw projections remain measurements only and cannot become baseline/raised/lowered evidence.
+- First implement typed measurement/reference provenance and reason-specific abstention. Remove the fixed threshold from qualified positional classification; any temporary heuristic may generate only explicitly unqualified candidates. Until an explicit uncertainty bound exists, raw projections remain measurements only and cannot become accepted baseline/raised/lowered evidence.
 - Next inspect the installed PyMuPDF version/API and archived capture contracts for native vertical and bidi fields. Add source-backed capture/model support only for fields actually available and semantically defined. Do not invent synthetic provider metadata and then call it qualification.
 - Then extend nested neutral attachment alternatives against the resulting explicit position hierarchy.
 - Separately resolve the SD-05 unit false positive at the grammar/production boundary.
