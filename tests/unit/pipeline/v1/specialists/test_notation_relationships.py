@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from collections import defaultdict
+import subprocess
+import sys
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -203,13 +205,12 @@ def _ambiguous_fraction_pdf(path: Path) -> None:
     document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
 
 
-def _script_pdf(path: Path, *, rotate: int = 0, script_text: str = "23") -> None:
+def _script_pdf(path: Path) -> None:
     document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
     page = document.new_page(width=240, height=120)
     page.insert_htmlbox(
         pymupdf.Rect(24, 24, 210, 90),
-        f"<p style='font-size:18pt; margin:0'>x + y<sup>{script_text}</sup></p>",
-        rotate=rotate,
+        "<p style='font-size:18pt; margin:0'>x + y<sup>23</sup></p>",
     )
     document.save(path)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
     document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
@@ -946,39 +947,65 @@ def test_script_resolver_uses_same_owner_provider_sequence_across_spans(
 def test_sd06_preserves_rotated_latin_writing_direction_and_local_axes(
     tmp_path: Path,
 ) -> None:
-    """A rotated Latin run must be measured in its captured line-local basis."""
-    source = tmp_path / "rotated-script.pdf"
-    _script_pdf(source, rotate=90)
-    limits = _limits()
-    admitted = admit_source(
-        source, staging_directory=tmp_path / "admitted", limits=limits
+    """M0-generated rotated runs must retain distinct captured line-local bases."""
+    repository_root = Path(__file__).resolve().parents[5]
+    suite = (
+        repository_root
+        / "tests"
+        / "fixtures"
+        / "notation_pdf_generator"
+        / "m1b_sd06_controlled_suite.json"
     )
-    capture_run = capture_pdf_to_archive(
-        admitted,
-        profile=create_pymupdf_capture_profile(limits),
-        archive_directory=tmp_path / "archive",
+    generated = tmp_path / "generated"
+    subprocess.run(
+        [
+            sys.executable,
+            str(repository_root / "scripts" / "generate_notation_test_pdfs.py"),
+            "--input",
+            str(suite),
+            "--output-dir",
+            str(generated),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
     )
-    archive = load_capture_archive(capture_run.archive_path)
-    source_index = build_source_observation_index(archive)
-    spatial_map = build_page_spatial_map(archive, source_index, 1)
-    document = _document_with_owners(archive, one_owner=True)
-    layout_map = build_page_layout_map(spatial_map)
 
-    graph = build_notation_relationship_graph(
-        spatial_map, document, layout_map=layout_map
-    )
+    directions: list[tuple[float, float]] = []
+    for case_id in ("rotated_latin_90", "rotated_latin_270"):
+        source = generated / f"{case_id}.pdf"
+        limits = _limits()
+        admitted = admit_source(
+            source, staging_directory=tmp_path / f"{case_id}-admitted", limits=limits
+        )
+        capture_run = capture_pdf_to_archive(
+            admitted,
+            profile=create_pymupdf_capture_profile(limits),
+            archive_directory=tmp_path / f"{case_id}-archive",
+        )
+        archive = load_capture_archive(capture_run.archive_path)
+        source_index = build_source_observation_index(archive)
+        spatial_map = build_page_spatial_map(archive, source_index, 1)
+        document = _document_with_owners(archive, one_owner=True)
+        layout_map = build_page_layout_map(spatial_map)
+        graph = build_notation_relationship_graph(
+            spatial_map, document, layout_map=layout_map
+        )
 
-    assert graph.script_positions
-    assert not graph.unmeasured_character_ids
-    for position in graph.script_positions:
-        # The run is rotated, so a horizontal default/fallback is not acceptable.
-        assert abs(position.writing_direction[0]) < 1e-6
-        assert abs(abs(position.writing_direction[1]) - 1.0) < 1e-6
-        assert position.writing_mode is not None
-        assert position.coordinate_space
-        assert position.along_bounds[0] <= position.along_bounds[1]
-        assert position.normal_bounds[0] <= position.normal_bounds[1]
-        assert position.native_span_flags is None or type(position.native_span_flags) is int
+        assert graph.script_positions
+        assert not graph.unmeasured_character_ids
+        for position in graph.script_positions:
+            assert abs(position.writing_direction[0]) < 1e-6
+            assert abs(abs(position.writing_direction[1]) - 1.0) < 1e-6
+            assert position.writing_mode is not None
+            assert position.coordinate_space
+            assert position.along_bounds[0] <= position.along_bounds[1]
+            assert position.normal_bounds[0] <= position.normal_bounds[1]
+            assert position.native_span_flags is None or type(position.native_span_flags) is int
+        directions.append(graph.script_positions[0].writing_direction)
+
+    # Opposite text rotations must not collapse to the same hard-coded basis.
+    assert sum(a * b for a, b in zip(*directions, strict=True)) < -0.99
 
 
 def test_equation_corpus_pdf_produces_source_backed_script_attachments(
