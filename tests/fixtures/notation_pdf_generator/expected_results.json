@@ -42,7 +42,70 @@
             {
               "kind": "drawing_component",
               "provider_component_kind": "l",
-              "minimum_matches": 1
+              "minimum_matches": 10,
+              "expected_bounds_any_of": [
+                [
+                  30,
+                  105,
+                  88,
+                  105
+                ],
+                [
+                  160,
+                  52,
+                  390,
+                  52
+                ],
+                [
+                  203,
+                  205,
+                  230,
+                  205
+                ],
+                [
+                  230,
+                  190,
+                  245,
+                  205
+                ],
+                [
+                  160,
+                  82,
+                  390,
+                  82
+                ],
+                [
+                  160,
+                  116,
+                  390,
+                  116
+                ],
+                [
+                  160,
+                  150,
+                  390,
+                  150
+                ],
+                [
+                  160,
+                  52,
+                  160,
+                  150
+                ],
+                [
+                  270,
+                  52,
+                  270,
+                  150
+                ],
+                [
+                  390,
+                  52,
+                  390,
+                  150
+                ]
+              ],
+              "bounds_tolerance": 0.25
             }
           ]
         },
@@ -104,7 +167,16 @@
             {
               "kind": "drawing_component",
               "provider_component_kind": "l",
-              "minimum_matches": 1
+              "minimum_matches": 1,
+              "expected_bounds_any_of": [
+                [
+                  104,
+                  65,
+                  122,
+                  65
+                ]
+              ],
+              "bounds_tolerance": 0.25
             }
           ]
         }
@@ -150,7 +222,22 @@
             {
               "kind": "drawing_component",
               "provider_component_kind": "l",
-              "minimum_matches": 2
+              "minimum_matches": 2,
+              "expected_bounds_any_of": [
+                [
+                  101,
+                  62,
+                  131,
+                  62
+                ],
+                [
+                  101,
+                  68,
+                  131,
+                  68
+                ]
+              ],
+              "bounds_tolerance": 0.25
             }
           ]
         }
@@ -185,7 +272,16 @@
             {
               "kind": "drawing_component",
               "provider_component_kind": "l",
-              "minimum_matches": 1
+              "minimum_matches": 1,
+              "expected_bounds_any_of": [
+                [
+                  29,
+                  59,
+                  92,
+                  59
+                ]
+              ],
+              "bounds_tolerance": 0.25
             }
           ]
         }
@@ -373,7 +469,46 @@
             {
               "kind": "drawing_component",
               "provider_component_kind": "l",
-              "minimum_matches": 1
+              "minimum_matches": 6,
+              "expected_bounds_any_of": [
+                [
+                  25,
+                  35,
+                  235,
+                  35
+                ],
+                [
+                  25,
+                  70,
+                  235,
+                  70
+                ],
+                [
+                  25,
+                  112,
+                  235,
+                  112
+                ],
+                [
+                  25,
+                  35,
+                  25,
+                  112
+                ],
+                [
+                  130,
+                  35,
+                  130,
+                  112
+                ],
+                [
+                  235,
+                  35,
+                  235,
+                  112
+                ]
+              ],
+              "bounds_tolerance": 0.25
             }
           ]
         }
@@ -435,7 +570,28 @@
             },
             {
               "kind": "drawing_component",
-              "minimum_matches": 1
+              "minimum_matches": 3,
+              "expected_bounds_any_of": [
+                [
+                  30,
+                  64,
+                  36,
+                  80
+                ],
+                [
+                  36,
+                  48,
+                  43,
+                  80
+                ],
+                [
+                  43,
+                  48,
+                  90,
+                  48
+                ]
+              ],
+              "bounds_tolerance": 0.25
             }
           ]
         }
@@ -712,7 +868,34 @@
             },
             {
               "kind": "drawing_component",
-              "minimum_matches": 1
+              "minimum_matches": 4,
+              "expected_bounds_any_of": [
+                [
+                  28,
+                  52,
+                  58,
+                  52
+                ],
+                [
+                  52,
+                  46,
+                  58,
+                  52
+                ],
+                [
+                  52,
+                  46,
+                  58,
+                  52
+                ],
+                [
+                  52,
+                  52,
+                  58,
+                  58
+                ]
+              ],
+              "bounds_tolerance": 0.25
             }
           ]
         }
@@ -746,7 +929,22 @@
             },
             {
               "kind": "drawing_component",
-              "minimum_matches": 1
+              "minimum_matches": 2,
+              "expected_bounds_any_of": [
+                [
+                  28,
+                  68,
+                  36,
+                  78
+                ],
+                [
+                  36,
+                  48,
+                  55,
+                  78
+                ]
+              ],
+              "bounds_tolerance": 0.25
             }
           ]
         }
