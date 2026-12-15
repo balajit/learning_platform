@@ -512,12 +512,18 @@ def _valid_character_geometry(
     observation: SpatialObservation,
 ) -> bool:
     """Require a finite origin that lies within its finite, ordered glyph bounds."""
-    if observation.origin is None or not _valid_observation_bounds(observation):
+    origin = observation.origin
+    bounds = observation.bounds
+    if (
+        origin is None
+        or bounds is None
+        or not _valid_observation_bounds(observation)
+    ):
         return False
-    x, y = observation.origin
-    x0, y0, x1, y1 = observation.bounds
+    x, y = origin
+    x0, y0, x1, y1 = bounds
     return (
-        all(math.isfinite(value) for value in observation.origin)
+        all(math.isfinite(value) for value in origin)
         and x0 <= x <= x1
         and y0 <= y <= y1
     )
