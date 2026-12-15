@@ -600,3 +600,24 @@ pytest -q tests/unit/pipeline/v1/specialists/test_notation_relationships.py -k s
 ```
 
 No local test execution is claimed. The preceding `18 passed, 26 deselected, 1 xfailed` result validates increment 1 only; it predates these resolver and test changes. The new increment is awaiting the owner's rerun.
+### 19. M1-B implementation increment 2 — owner validation result
+
+The owner ran the focused SD-06 suite after the grammar-independent neutral base/group candidate implementation:
+
+**Date:** 2026-12-15
+
+**Exact command:**
+
+```bash
+uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_relationships.py -k sd06
+```
+
+**Result:**
+
+```text
+19 passed, 26 deselected, 1 xfailed, 6 warnings in 107.86s (0:01:47)
+```
+
+The 19 passing tests include the selected SD-06 coverage for neutral candidate generation without SD-05 grammar candidates, multi-character base-group provenance and deterministic output, ambiguous base alternatives, and canonical-owner boundary protection. The one strict expected failure remains the unit-style negative control: a raised unit numeral can still be admitted by the current SD-05 juxtaposition grammar without unit semantics. The six warnings were reported in the run summary; their details were not supplied.
+
+**Disposition:** this run validates the selected focused tests for implementation increment 2. The 26 deselected tests were not exercised. It does not close M1-B or qualify native vertical writing, bidi ordering, nested scripts, corpus-calibrated baseline bands, or the remaining evidence-quality matrix. The `0.5` baseline band remains a controlled-suite parameter, not a validated universal threshold.
