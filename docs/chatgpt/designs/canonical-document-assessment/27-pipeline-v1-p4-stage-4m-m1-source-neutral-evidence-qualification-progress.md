@@ -840,3 +840,17 @@ The existing positive `y23` juxtaposition control remains recognized. When a uni
 **Test commits:** `2a9036cd2decaae2dc6f5e860e60b56306bc8264`, `9488fd5a97112e77d94d8532d7bd2b8123e13204`, `4b51292c99d0a3ee8a970d18f94fb1aef61edf36`.
 
 **Validation still required:** run the targeted nested-script, SD-05 grammar and unit-negative-control tests, then the full notation-relationships module and affected notation candidate/resolver suites. Review the six warnings from the prior §23 run when their details are available. No tests were executed for §§24–25 during this implementation.
+
+
+### 26. SD-06 ambiguity and canonical-owner test-oracle correction
+
+**Status:** test and controlled-fixture corrections committed; execution pending owner approval.
+
+Two SD-06 test contracts were tightened without changing resolver production behavior:
+
+1. The ambiguous-predecessor test now scopes its `NotationRelationDecision` assertion to the raised numeral's source observation. The resolver's source-supported measurement gate emits an **unresolved** decision before it evaluates predecessor-edge ambiguity. Competing base alternatives are represented independently by the neutral `script_attachment_candidates` collection, where the test continues to require an ambiguous candidate preserving both `x` and `y`. The test no longer conflates neutral geometric alternatives with semantic relation decisions.
+2. The owner-boundary test now uses a dedicated controlled PDF case containing two separate `inline_text` provider elements: the baseline text `x y` and the raised numeral `2`. This gives the capture path distinct provider block/line positions for canonical owner construction. The test uses the normal block/line owner grouping path rather than forcing separate span owners within one inline text line. It then verifies distinct source-address ownership, absence of a cross-owner provider-sequence edge, and absence of any neutral base candidate attaching `2` to `y`.
+
+No resolver logic, position qualification, candidate semantics, or production rule versions were changed. These are corrections to the test oracle and its source fixture, not evidence that the unqualified measurement contract has been solved.
+
+**Validation:** no pytest command or CI workflow was run for this update. The owner must run the two corrected tests first, then the full notation-relationships module, and report results against the resulting commit. M1-B remains open.
