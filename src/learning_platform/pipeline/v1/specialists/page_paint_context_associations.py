@@ -30,6 +30,7 @@ class PaintContextReference(BaseModel):
     observation_id: str = Field(min_length=64, max_length=64)
     context_kind: Literal["clip", "group"]
     hierarchy_level: int = Field(ge=0)
+    source_order: tuple[int, ...] = Field(min_length=1)
     locator: NotationObservationLocator
 
     @model_validator(mode="after")
@@ -50,6 +51,7 @@ class PaintEventContextAssociation(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     association_id: str = Field(min_length=64, max_length=64)
+    page_number: int = Field(ge=1)
     event_observation_id: str = Field(min_length=64, max_length=64)
     event_locator: NotationObservationLocator
     paint_sequence: int = Field(ge=0)
@@ -63,13 +65,11 @@ class PaintEventContextAssociation(BaseModel):
 
     @model_validator(mode="after")
     def validate_association(self) -> PaintEventContextAssociation:
-        expected_event_identity = (
-            "facet", "page", self.event_locator.p2_identity_key[2]
-            if len(self.event_locator.p2_identity_key) > 2 else "", "bboxlog"
-        )
+        expected_event_identity = ("facet", "page", str(self.page_number), "bboxlog")
         if (
             self.event_locator.p2_identity_key != expected_event_identity
             or self.event_locator.evidence_location.section != "page_observations"
+            or self.event_locator.evidence_location.path != f"/{self.page_number - 1}/bboxlog"
             or self.event_locator.evidence_location.role != "identity"
             or self.event_locator.nested_path != (self.paint_sequence,)
         ):
@@ -88,11 +88,7 @@ class PaintEventContextAssociation(BaseModel):
             raise ValueError("only contexts at strictly lower hierarchy levels may apply")
         ordered = tuple(sorted(
             self.contexts,
-            key=lambda item: (
-                item.hierarchy_level,
-                item.locator.p2_identity_key,
-                item.locator.nested_path,
-            ),
+            key=lambda item: (item.hierarchy_level, item.source_order),
         ))
         if self.contexts != ordered:
             raise ValueError("active contexts must be ordered from outer to inner hierarchy")
@@ -144,6 +140,8 @@ class PagePaintContextAssociationMap(BaseModel):
         ids = [item.association_id for item in self.associations]
         if len(ids) != len(set(ids)):
             raise ValueError("context association map contains duplicate association IDs")
+        if any(item.page_number != self.page_number for item in self.associations):
+            raise ValueError("context association belongs to another page")
         event_ids = [item.event_observation_id for item in self.associations]
         if len(event_ids) != len(set(event_ids)):
             raise ValueError("a paint event cannot have multiple context associations")
@@ -210,6 +208,15 @@ def _valid_drawing_locator(drawing: SpatialObservation) -> bool:
         and drawing.locator.p2_identity_key == ("source", drawing.source_address_id)
         and drawing.locator.evidence_location.role == "identity"
         and not drawing.locator.nested_path
+    )
+
+
+def _valid_context_locator(context: SpatialObservation) -> bool:
+    return (
+        context.source_address_id is not None
+        and context.locator.p2_identity_key == ("source", context.source_address_id)
+        and context.locator.evidence_location.role == "identity"
+        and context.locator.nested_path == ("payload",)
     )
 
 
@@ -360,7 +367,7 @@ def build_page_paint_context_association_map(
     ordered_records.sort(key=lambda item: item[0])
 
     records_by_sequence: dict[int, list[SpatialObservation]] = {}
-    contexts_by_drawing_id: dict[str, tuple[PaintContextReference, ...]] = {}
+    contexts_by_drawing_id: dict[str, tuple[SpatialObservation, ...]] = {}
     active: list[SpatialObservation] = []
     hierarchy_incomplete_from: int | None = None
 
@@ -391,21 +398,13 @@ def build_page_paint_context_association_map(
                 item for item in active
                 if (_int_attribute(item, "level") or 0) < level
             ]
-            contexts_by_drawing_id[drawing.observation_id] = tuple(
-                PaintContextReference(
-                    observation_id=item.observation_id,
-                    context_kind=item.attributes["type"],
-                    hierarchy_level=_int_attribute(item, "level") or 0,
-                    locator=item.locator,
-                )
-                for item in sorted(
-                    active,
-                    key=lambda item: (
-                        _int_attribute(item, "level") or 0,
-                        item.source_order,
-                    ),
-                )
-            )
+            contexts_by_drawing_id[drawing.observation_id] = tuple(sorted(
+                active,
+                key=lambda item: (
+                    _int_attribute(item, "level") or 0,
+                    item.source_order,
+                ),
+            ))
         sequence = _int_attribute(drawing, "seqno")
         if sequence is not None:
             records_by_sequence.setdefault(sequence, []).append(drawing)
@@ -462,26 +461,24 @@ def build_page_paint_context_association_map(
             )
             continue
         contexts = contexts_by_drawing_id.get(drawing.observation_id, ())
-        if any(
-            not _valid_drawing_locator(context)
-            for context in (
-                next(
-                    item for item in drawing_records
-                    if item.observation_id == reference.observation_id
-                )
-                for reference in contexts
-            )
-        ):
+        if any(not _valid_context_locator(context) for context in contexts):
             unresolved_items.append(
                 unresolved(event, "drawing_locator_mismatch", sequence, event_type)
             )
             continue
-        refs = tuple(sorted(
-            contexts,
-            key=lambda item: (item.hierarchy_level, item.locator.p2_identity_key),
-        ))
+        refs = tuple(
+            PaintContextReference(
+                observation_id=context.observation_id,
+                context_kind=context.attributes["type"],
+                hierarchy_level=_int_attribute(context, "level") or 0,
+                source_order=context.source_order,
+                locator=context.locator,
+            )
+            for context in contexts
+        )
         associations.append(PaintEventContextAssociation(
             association_id=_association_id(page_map, event, drawing, refs),
+            page_number=page_map.page_number,
             event_observation_id=event.observation_id,
             event_locator=event.locator,
             paint_sequence=sequence,
