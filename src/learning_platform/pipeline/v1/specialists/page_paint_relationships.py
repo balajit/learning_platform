@@ -155,7 +155,9 @@ def _candidate_id(
 
 def _event_layer(observation: SpatialObservation) -> int | str | None:
     value = observation.attributes.get("layer")
-    if type(value) is int or isinstance(value, str):
+    if type(value) is int:
+        return value
+    if isinstance(value, str) and value.strip():
         return value
     return None
 
