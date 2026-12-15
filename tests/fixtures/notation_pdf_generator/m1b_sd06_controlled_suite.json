@@ -277,6 +277,29 @@
       ]
     },
     {
+      "case_id": "nested_script_opposite_side_candidate",
+      "description": "A raised parent script with a child displaced to the opposite side of the line reference.",
+      "pages": [
+        {
+          "width": 420,
+          "height": 180,
+          "elements": [
+            {
+              "kind": "inline_text",
+              "element_id": "nested-script-opposite-side",
+              "rect": [24, 32, 390, 100],
+              "fontsize": 18,
+              "runs": [
+                {"text": "x"},
+                {"text": "a", "baseline_shift": 5, "fontsize": 12},
+                {"text": "b", "baseline_shift": -2, "fontsize": 10}
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
       "case_id": "nested_script_same_level_negative",
       "description": "Adjacent raised characters at one shared level remain one multi-character script group, not a nested hierarchy.",
       "pages": [
