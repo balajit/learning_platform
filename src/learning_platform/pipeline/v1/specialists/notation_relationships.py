@@ -439,7 +439,7 @@ def _relationship_graph_identity_digest(payload: Mapping[str, object]) -> str:
 
 
 class NotationRelationshipGraph(BaseModel):
-    """Deterministic graph over existing observations and existing canonical owners."""
+    """Deterministic graph of owner-bounded notation edges and page-wide neutral geometry."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
