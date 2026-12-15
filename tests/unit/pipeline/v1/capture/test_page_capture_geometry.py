@@ -21,7 +21,6 @@ def test_json_safe_preserves_pymupdf_points_for_drawing_components() -> None:
     assert _drawing_component_bounds(archived) == (30.0, 70.0, 150.0, 70.0)
 
 
-
 def test_json_safe_preserves_pymupdf_quads_and_rectangles() -> None:
     quad = pymupdf.Quad(
         pymupdf.Point(30.0, 70.0),
@@ -39,7 +38,9 @@ def test_json_safe_preserves_pymupdf_quads_and_rectangles() -> None:
         [[30.0, 70.0], [150.0, 70.0], [30.0, 120.0], [150.0, 120.0]],
     ]
     assert archived_rectangle == ["re", [30.0, 70.0, 150.0, 120.0]]
-    assert _drawing_component_bounds(archived_quad) == (30.0, 70.0, 150.0, 120.0)
+    assert _drawing_component_bounds(archived_quad) == (
+        30.0, 70.0, 150.0, 120.0
+    )
     assert _drawing_component_bounds(archived_rectangle) == (
         30.0, 70.0, 150.0, 120.0
     )
