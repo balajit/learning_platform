@@ -1311,9 +1311,11 @@ def _row_hypotheses_for_group(
 ) -> tuple[list[RowHypothesis], int]:
     """Return maximal cliques of overlapping y intervals; bridges may join several rows."""
     ordered = sorted(
-        observations,
-        key=lambda item: (item.bounds[1], item.bounds[3], item.observation_id)
-        if item.bounds is not None else (0.0, 0.0, item.observation_id),
+        (
+            item for item in observations
+            if item.bounds is not None and item.bounds[3] > item.bounds[1]
+        ),
+        key=lambda item: (item.bounds[1], item.bounds[3], item.observation_id),
     )
     active: dict[str, SpatialObservation] = {}
     end_heap: list[tuple[float, str]] = []
