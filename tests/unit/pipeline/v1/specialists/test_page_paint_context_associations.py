@@ -211,12 +211,14 @@ def _stream(dictionary: bytes, data: bytes) -> bytes:
 def _write_generated_hierarchy_pdf(path: Path) -> None:
     page_stream = b"""q
 10 10 120 120 re W n
+15 15 100 100 re W n
 q
 20 20 80 80 re W n
 30 30 10 10 re f
 Q
 40 40 10 10 re f
 Q
+50 50 10 10 re f
 q
 100 10 60 60 re W n
 110 20 10 10 re f
@@ -364,13 +366,12 @@ def test_generated_pdf_nested_clip_group_and_mixed_paint_contexts_round_trip(
         for item in result.unresolved_events
     )
 
-    # No path can retain two same-kind scopes at the same hierarchy level.
+    # A path cannot retain two same-kind scopes at the same hierarchy level.
     assert all(
         len({
-            context.hierarchy_level
+            (context.context_kind, context.hierarchy_level)
             for context in association.contexts
-            if context.context_kind == "clip"
-        }) == sum(context.context_kind == "clip" for context in association.contexts)
+        }) == len(association.contexts)
         for association in result.associations
     )
     assert type(result).model_validate_json(result.model_dump_json()) == result
