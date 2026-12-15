@@ -1946,6 +1946,13 @@ def build_notation_relationship_graph(
         for first_id, second_id in sorted(horizontal_pairs | vertical_pairs):
             source, target = by_id[first_id], by_id[second_id]
             measurements, labels = _geometry_pair_measurements(source, target)
+            search_axes = []
+            pair = (first_id, second_id)
+            if pair in horizontal_pairs:
+                search_axes.append("horizontal")
+            if pair in vertical_pairs:
+                search_axes.append("vertical")
+            labels["neighbor_search_axes"] = "+".join(search_axes)
             _append_page_geometry_candidate(
                 page_geometry_candidates,
                 page_map=spatial_map,
