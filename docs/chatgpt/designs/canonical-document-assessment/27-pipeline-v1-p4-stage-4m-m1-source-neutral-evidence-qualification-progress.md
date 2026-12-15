@@ -966,7 +966,7 @@ This increment closes the design-to-code gap for C1 and C2 without introducing s
 
 #### 29.1 C1 — page-relative above/below
 
-The new `page_above_below` relation is stored in the separate page-wide `page_geometry_candidates` collection, not in the owner-bounded notation/equation candidate edges. It is based on the captured page text coordinate frame, never on the text writing-direction vector. It is emitted only when the observation coordinate-space label exactly matches `PageFrameEvidence.text_coordinate_space` and a displayed page rectangle is present. The captured text frame is `mupdf-top-left-y-down-unrotated`; page-y therefore means the y axis of that declared unrotated page text frame, not the rotated/displayed page rectangle frame. A missing frame or mismatched coordinate-space label produces abstention for this relation family; no transform is inferred from page rotation, CropBox, MediaBox or text direction. Each endpoint retains its owner-attribution status and owner path, but the page geometry relation may cross canonical owners.
+The new `page_above_below` relation is stored in the separate page-wide `page_geometry_candidates` collection, not in the owner-bounded notation/equation candidate edges. It is based on the explicitly qualified captured y-down page text coordinate frame, never on the text writing-direction vector. It is emitted only when `PageFrameEvidence.text_coordinate_space` is exactly `mupdf-top-left-y-down-unrotated`, the observation coordinate-space label matches it, and a displayed page rectangle is present. Other or unknown axis conventions abstain. Page-y therefore means the y axis of that declared unrotated page text frame, not the rotated/displayed page rectangle frame. A missing frame or mismatched coordinate-space label produces abstention for this relation family; no transform is inferred from page rotation, CropBox, MediaBox or text direction. Each endpoint retains its owner-attribution status and owner path, but the page geometry relation may cross canonical owners.
 
 The producer uses a nearest vertical-neighbor sweep. Candidate endpoints must have horizontal interval overlap or exact horizontal contact, and their page-y centers must differ. The upper observation is the source and the lower observation is the target. Measurements preserve page-y center displacement, vertical interval gap/overlap and horizontal interval overlap. Overlapping bounds and exact contact are measurements, not forced into a positive-gap classification. This is a local candidate relation, not an exhaustive all-pairs ordering of every observation on the page.
 
@@ -976,10 +976,10 @@ The new `alignment_edge_proximity` relation is stored in the separate page-wide 
 
 Each candidate records:
 
-- signed left/right/top/bottom edge offsets and horizontal/vertical center displacement;
+- signed x-min/x-max/y-min/y-max edge offsets and x/y center displacement, without assigning screen-left/screen-right or visual-top/visual-bottom semantics;
 - horizontal and vertical interval overlap, including negative overlap values for disjoint intervals;
 - non-negative horizontal/vertical gaps and minimum rectangle separation;
-- exact left/right/top/bottom edge-coincidence flags;
+- exact x-min/x-max/y-min/y-max edge-coincidence flags;
 - a nearest-edge-pair descriptor, including directional edge pairs and corner cases.
 
 The projection sweeps group observations by primary-axis center, then use a binary search over orthogonal-axis centers to find the nearest interval-overlapping neighbor in each direction. A separate diagonal sweep finds local corner-separated neighbors whose x and y intervals are both disjoint. Exact coincident-center pairs are retained as a bounded adjacent chain. It emits a bounded local-neighbor graph, not every pair of observations. This is deliberate: a full all-pairs proximity graph on a long text line grows quadratically and would turn a neutral evidence stage into an unbounded workload. The graph builder now accepts `max_geometry_comparisons` (default 1,000,000), bounding nearest-neighbor checks, row membership expansion and distinct interval-group pair measurements; exceeding this budget or the shared candidate-edge limit raises and returns no partial graph.
