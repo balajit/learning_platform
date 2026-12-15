@@ -264,12 +264,27 @@
             {
               "kind": "inline_text",
               "element_id": "nested-script",
-              "rect": [24, 32, 390, 100],
+              "rect": [
+                24,
+                32,
+                390,
+                100
+              ],
               "fontsize": 18,
               "runs": [
-                {"text": "x"},
-                {"text": "a", "baseline_shift": 5, "fontsize": 12},
-                {"text": "b", "baseline_shift": 2, "fontsize": 10}
+                {
+                  "text": "x"
+                },
+                {
+                  "text": "a",
+                  "baseline_shift": 5,
+                  "fontsize": 12
+                },
+                {
+                  "text": "b",
+                  "baseline_shift": 2,
+                  "fontsize": 10
+                }
               ]
             }
           ]
@@ -287,12 +302,27 @@
             {
               "kind": "inline_text",
               "element_id": "nested-script-opposite-side",
-              "rect": [24, 32, 390, 100],
+              "rect": [
+                24,
+                32,
+                390,
+                100
+              ],
               "fontsize": 18,
               "runs": [
-                {"text": "x"},
-                {"text": "a", "baseline_shift": 5, "fontsize": 12},
-                {"text": "b", "baseline_shift": -2, "fontsize": 10}
+                {
+                  "text": "x"
+                },
+                {
+                  "text": "a",
+                  "baseline_shift": 5,
+                  "fontsize": 12
+                },
+                {
+                  "text": "b",
+                  "baseline_shift": -2,
+                  "fontsize": 10
+                }
               ]
             }
           ]
@@ -310,12 +340,27 @@
             {
               "kind": "inline_text",
               "element_id": "same-level-script",
-              "rect": [24, 32, 390, 100],
+              "rect": [
+                24,
+                32,
+                390,
+                100
+              ],
               "fontsize": 18,
               "runs": [
-                {"text": "x"},
-                {"text": "a", "baseline_shift": 5, "fontsize": 12},
-                {"text": "b", "baseline_shift": 5, "fontsize": 12}
+                {
+                  "text": "x"
+                },
+                {
+                  "text": "a",
+                  "baseline_shift": 5,
+                  "fontsize": 12
+                },
+                {
+                  "text": "b",
+                  "baseline_shift": 5,
+                  "fontsize": 12
+                }
               ]
             }
           ]
@@ -443,6 +488,52 @@
                 {
                   "text": "m"
                 },
+                {
+                  "text": "2",
+                  "baseline_shift": 5,
+                  "fontsize": 12
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "owner_boundary_script_candidate",
+      "description": "A baseline sequence and raised numeral are emitted by distinct provider text blocks so canonical paragraph ownership can be tested independently of span splitting.",
+      "pages": [
+        {
+          "width": 420,
+          "height": 180,
+          "elements": [
+            {
+              "kind": "inline_text",
+              "element_id": "owner-boundary-base",
+              "rect": [
+                24,
+                32,
+                110,
+                100
+              ],
+              "fontsize": 18,
+              "runs": [
+                {
+                  "text": "x y"
+                }
+              ]
+            },
+            {
+              "kind": "inline_text",
+              "element_id": "owner-boundary-script",
+              "rect": [
+                80,
+                32,
+                390,
+                100
+              ],
+              "fontsize": 18,
+              "runs": [
                 {
                   "text": "2",
                   "baseline_shift": 5,
