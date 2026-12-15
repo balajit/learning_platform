@@ -3216,7 +3216,7 @@ def test_c1_c2_geometry_comparison_budget_fails_without_partial_graph(
 
 
 
-def test_page_geometry_and_row_hypotheses_preserve_page_context_across_owners(
+def test_c1_c2_page_geometry_and_row_hypotheses_preserve_page_context_across_owners(
     tmp_path: Path,
 ) -> None:
     source = tmp_path / "cross-owner-row.pdf"
