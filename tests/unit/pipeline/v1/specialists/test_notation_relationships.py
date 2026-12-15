@@ -40,6 +40,7 @@ from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapper
 from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import CapturedTextSpan
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
     PageSpatialMap,
+    SpatialObservation,
     build_page_spatial_map,
 )
 from learning_platform.pipeline.v1.specialists.page_layout import build_page_layout_map
@@ -1571,7 +1572,7 @@ def _capture_m1b_generated_case(
     return archive, spatial_map, document, graph
 
 
-def _characters_by_text(spatial_map: PageSpatialMap) -> dict[str, object]:
+def _characters_by_text(spatial_map: PageSpatialMap) -> dict[str, SpatialObservation]:
     return {
         item.text: item
         for item in spatial_map.observations
