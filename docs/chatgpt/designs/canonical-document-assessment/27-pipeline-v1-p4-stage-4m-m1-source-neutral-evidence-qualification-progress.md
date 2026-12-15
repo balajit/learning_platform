@@ -514,3 +514,34 @@ The current line-of-sight check tests whether a segment between character center
 The horizontal drawing-component classification currently uses a fixed 0.25 page-unit tolerance. Qualify that tolerance against captured coordinate precision and generated controls before treating it as a structural precondition; otherwise preserve the raw geometry without the classification. Do not introduce arbitrary geometric tolerances as semantic boundaries.
 
 SD-18 integration should include multi-column pages, regions spanning columns, mixed horizontal directions, rotated content, incompatible coordinate frames and pages where traversal must remain unresolved. Geometry comparisons must be restricted to declared compatible frames. The current absence of a complete transform chain and extended drawing clip/group hierarchy limits claims across incompatible transforms and about full visual occlusion; it does not automatically require a P1 extension if the M.1 contract can safely abstain in those cases.
+
+
+
+### 16. M1-B implementation increment 1 — local baseline and evidence abstention
+
+**Branch:** `feat/dev_canonical_model_impl_p4`  
+**Implementation commit:** `2c73d0e368d49b82d8d1775d099f60905796f26a`  
+**Acceptance-test commit:** `3b48f22206163cc51f2964c4c0a82442b7cfa220`  
+**Status:** implemented; awaiting owner-run test validation.
+
+This increment makes three narrowly scoped production changes in `specialists/notation_relationships.py`:
+
+1. **Conflicting line metadata abstains.** Repeated identical direction/writing-mode records remain harmless. Conflicting records for the same provider block/line now make that line's writing basis unavailable; the affected characters remain in `unmeasured_character_ids`. The previous last-record-wins behavior is removed.
+2. **Contradictory character geometry abstains.** A character is not measured when its origin is absent, non-finite, outside its captured bounds, or paired with reversed bounds. Invalid character bounds are also excluded from owner-local overlap candidates. No coordinate is repaired or synthesized.
+3. **The controlled baseline-skew case now uses captured span typography.** The controlled M1-B suite demonstrates that an all-character median moves when a raised group outnumbers the ordinary run. When valid TextPage span sizes exist, the reference is now calculated from the characters in the largest captured span-size group. This is source typography evidence only; it emits no semantic role. If span sizes are unavailable, the existing all-character median remains the explicit fallback.
+
+The relationship rule version was advanced from `2.2` to `2.3` because the graph's derived position values can change under the revised reference population.
+
+The corresponding strict expected-failure markers were removed from the conflicting-direction and contradictory-geometry tests. The former median-skew characterization was converted into an acceptance assertion that the ordinary-size reference remains stable when the displaced group dominates by character count.
+
+**Important qualification boundary:** this is evidence from the current controlled generated cases, not a corpus-calibrated universal baseline detector. Largest span size is a deliberately limited first estimator. Mixed-size same-baseline, rotated, and multi-character cases must pass together before it is accepted for this increment. Cases without usable span-size evidence still use the legacy fallback and remain a known limitation. Native vertical writing and bidi remain unqualified.
+
+**Not yet implemented in this increment:** candidate-agnostic neutral base/group attachment generation. The existing resolver's script-attachment path still depends on SD-05 grammar candidates; that dependency must be removed or isolated in a later M1-B increment. No exponent, subscript, charge, isotope or other semantic role is added.
+
+Owner validation command:
+
+```bash
+pytest -q tests/unit/pipeline/v1/specialists/test_notation_relationships.py -k sd06
+```
+
+No local test execution is claimed. The two previously failing test nodes passed in the owner's run on commit `5c0d44a59146b347e90237b546ebd2fbb7a1a0f7`; that result predates this production increment and does not validate the changes above.
