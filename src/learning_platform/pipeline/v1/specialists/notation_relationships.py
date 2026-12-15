@@ -989,12 +989,14 @@ def _nearest_projection_pairs(
         return (lower + upper) / 2
 
     groups: dict[float, list[SpatialObservation]] = defaultdict(list)
-    for item in observations:
+    ordered_observations = sorted(observations, key=lambda item: item.observation_id)
+    for item in ordered_observations:
         groups[center(item, primary_axis)].append(item)
     ordered_centers = sorted(groups)
     center_index = {value: index for index, value in enumerate(ordered_centers)}
     orthogonal_groups: dict[float, tuple[list[SpatialObservation], list[float]]] = {}
-    for primary_center, members in groups.items():
+    for primary_center in ordered_centers:
+        members = groups[primary_center]
         ordered_members = sorted(
             members,
             key=lambda item: (center(item, orthogonal_axis), item.observation_id),
@@ -1008,7 +1010,8 @@ def _nearest_projection_pairs(
     comparisons = 0
     # Preserve exact coincident-center evidence without expanding a duplicate
     # geometry group into a quadratic all-pairs clique.
-    for members in groups.values():
+    for primary_center in ordered_centers:
+        members = groups[primary_center]
         coincident: dict[float, list[SpatialObservation]] = defaultdict(list)
         for item in members:
             coincident[center(item, orthogonal_axis)].append(item)
@@ -1021,7 +1024,7 @@ def _nearest_projection_pairs(
                         "notation geometry comparison limit exceeded; no partial graph was returned"
                     )
                 pairs.add(tuple(sorted((left_item.observation_id, right_item.observation_id))))
-    for current in observations:
+    for current in ordered_observations:
         current_primary = center(current, primary_axis)
         current_index = center_index[current_primary]
         current_orthogonal = center(current, orthogonal_axis)
