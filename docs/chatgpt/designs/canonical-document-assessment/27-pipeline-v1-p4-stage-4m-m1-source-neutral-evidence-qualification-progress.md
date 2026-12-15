@@ -666,10 +666,10 @@ This item is a P4 math closure dependency, not a request to expand the corpus un
 
 - The graph builder projects character origins and bounding boxes into a local along/normal frame using the captured line direction. It retains the declared coordinate-space string, writing direction and optional writing mode.
 - The current line reference is the median normal origin of characters belonging to the largest captured TextPage span-font-size cohort. If no valid span sizes are available, it falls back to the median of all measured characters.
-- The resolver still classifies tokens with a fixed `0.5` coordinate-unit band. The inclusive boundary test documents that implementation behavior; it does not establish measurement validity.
+- The neutral base-candidate generator retains `0.5` only as a provisional grouping heuristic and labels its output `measurement_status="unqualified"`. The accepted SD-05-backed script-structure path now abstains unless the position classification and measurement uncertainty are qualified. The inclusive-boundary test documents provisional grouping only.
 - Missing/partial token positions now abstain from baseline membership. The resolver rule version is `1.3`.
 - Grammar-independent neutral base/group candidate generation is implemented. It preserves competing contiguous same-owner predecessor groups, validates source/edge lineage and refuses cross-owner attachment.
-- The latest owner-reported focused run is `24 passed, 26 deselected, 1 xfailed, 6 warnings in 130.96s (0:02:10)`. The six warning details and exact tested commit were not supplied. The single xfail is the raised-unit-numeral false attachment in the SD-05 grammar-backed structure path; it is a cross-stage semantic integration defect, not evidence that neutral SD-06 geometry itself has failed.
+- The latest owner-reported focused run remains `24 passed, 26 deselected, 1 xfailed, 6 warnings in 130.96s (0:02:10)`. It predates the latest code/test edits. The raised-unit-numeral xfail marker has since been removed in test code because the new resolver measurement gate should abstain; this has not yet been executed. The six warning details and exact tested commit remain unknown.
 
 #### 22.2 Remaining M1-B engineering activities
 
@@ -685,7 +685,7 @@ This item is a P4 math closure dependency, not a request to expand the corpus un
 
 6. **Qualify nested script groups.** The SD-06 design explicitly permits a script to become the base of another script only when source geometry supports nesting. The current M1-B tests cover multi-character groups and ambiguous predecessor groups, but not nested scripts. Add positive, negative and ambiguous nested-script cases; preserve alternatives and abstain when the hierarchy is not uniquely supported.
 
-7. **Separate neutral SD-06 success from the SD-05 unit false positive.** Keep the unit-style negative control. The current xfail occurs when SD-05 admits a raised unit numeral as a script structure without unit semantics. M1-B must prove that neutral geometry/attachment output carries no semantic role; the SD-05 false-positive must remain separately tracked and fixed/qualified at the SD-05 integration boundary before any end-to-end mathematical notation closure that depends on it. Do not mask or relabel the xfail as an SD-06 pass.
+7. **Separate neutral SD-06 success from the SD-05 unit false positive.** Keep the unit-style negative control. The prior owner run recorded an xfail because SD-05 admitted a raised unit numeral as a script structure without unit semantics. The new resolver gate blocks acceptance while measurement uncertainty is unavailable, and the test marker has been changed to an ordinary assertion; this is not yet validated. The underlying SD-05 grammar acceptance remains separately tracked and must be resolved or explicitly dispositioned before end-to-end mathematical notation closure.
 
 8. **Complete the evidence-quality matrix.** Retain the already implemented cases for horizontal and both rotated directions, mixed font sizes, multi-character raised/lowered groups, skewed displaced populations, incomplete token geometry, invalid/missing origin and bounds, conflicting direction records, footnote/ordinal/unit negatives, ambiguous base alternatives, deterministic output and owner-boundary abstention. Add explicit coverage for reference unavailability/ambiguity, reason-specific abstention, vertical writing, bidi and nested scripts. Ensure native span superscript flags remain distinct from measured position and semantic role.
 
@@ -695,7 +695,7 @@ This item is a P4 math closure dependency, not a request to expand the corpus un
 
 Testing is held pending the owner's explicit approval. Once approved, the validation sequence should be:
 
-1. Run the focused SD-06 selection in `tests/unit/pipeline/v1/specialists/test_notation_relationships.py` and inspect all six warning details and the unit-style xfail.
+1. Run the focused SD-06 selection in `tests/unit/pipeline/v1/specialists/test_notation_relationships.py`; inspect all six warning details and verify the unit-style negative control now passes without an xfail marker.
 2. Run the complete `test_notation_relationships.py` module, not only the `-k sd06` subset, to detect interactions with SD-05 candidate and structure behavior.
 3. Run the relevant notation evidence/resolver specialist tests affected by any changed graph or resolver contract.
 4. Run the targeted controlled-PDF capture/archive/reload tests for each newly added vertical, bidi and nested-script fixture.
@@ -725,7 +725,7 @@ M1-B closure requires all of the following: (a) the baseline/reference and uncer
 
 6. **Nested scripts.** Extend neutral candidate generation so a script group may be a possible base for another script only when a source-supported position hierarchy and adjacency lineage establish that relation. Preserve alternatives and source lineage; do not infer nesting from sequence alone. Add positive, negative and ambiguous cases once the position classification contract can distinguish the levels.
 
-7. **SD-05 unit false positive.** Keep the raised-unit-numeral xfail visible as a cross-stage semantic/grammar integration defect. SD-06 must remain neutral and must not assign exponent/unit roles. Fix or explicitly disposition the SD-05 grammar acceptance at its own boundary; do not weaken the negative control or count the xfail as passing.
+7. **SD-05 unit false positive.** Keep the raised-unit-numeral negative control. The previous xfail marker is removed in the current test changes because the resolver now abstains before accepting script structures when measurement uncertainty is unavailable. This fail-closed guard is not a grammar fix: the SD-05 grammar acceptance remains separately tracked and must be fixed or explicitly dispositioned.
 
 8. **Evidence-quality and deterministic replay matrix.** Retain existing horizontal, mixed-font, multi-character, rotated, missing/contradictory geometry, semantic negative, ambiguous predecessor and owner-boundary cases. Add reason-specific disposition, missing reference/uncertainty, native vertical, bidi and nested-script cases where the source contract can support them. Verify graph/resolver identity changes, exact P2 lineage, archive reload and deterministic replay.
 
