@@ -30,7 +30,6 @@ from learning_platform.pipeline.v1.inventory.source_observation_index import (
 from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
 from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import PdfMapperPmpToCdMapper
 from learning_platform.pipeline.v1.specialists.notation_evidence import build_page_spatial_map
-from learning_platform.pipeline.v1.specialists.page_layout import build_page_layout_map
 
 
 def _limits(**overrides: object) -> ProcessingLimits:
@@ -210,11 +209,9 @@ def test_extended_drawing_context_and_layered_paint_log_survive_archive_reload(t
         and item.locator.nested_path == ("payload",)
         for item in drawing_contexts
     )
-    context_ids = {item.observation_id for item in drawing_contexts}
-    layout_map = build_page_layout_map(spatial_map)
     assert not any(
-        candidate.anchor_observation_id in context_ids
-        for candidate in layout_map.region_candidates
+        item.kind == "drawing" and item.attributes.get("type") in {"clip", "group"}
+        for item in spatial_map.observations
     )
 
     bboxlog_observations = [
