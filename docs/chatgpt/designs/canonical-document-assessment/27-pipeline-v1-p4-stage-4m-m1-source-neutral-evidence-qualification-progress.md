@@ -4,7 +4,7 @@
 **Kickoff date:** 2026-12-15  
 **Baseline commit before kickoff:** `2e669a4812d472eb3e610e1544f988142615cf22`  
 **Kickoff documentation commit:** `72a0edc8daaee391054337a734de6e7848bf0440`  
-**Status:** M.1 remains open. M1-A's seven-fixture capture/archive-reload/P2-ledger and positional-join negative-control milestone passed, but exact visual-region/source-atom adjudication remains open. M1-B has partial neutral script-position and bounded SD-05 unit-guard implementation; its complete measurement/support-scope qualification remains open. M1-C's capture/archive and downstream specialist regressions are owner-reported passing; the focused C4 context-association suite is owner-reported passing, while combined C4/downstream validation and independent visual/corpus review remain open. **M1-D has started with an initial P1 profile-gap review; its no-further-extension recommendation is provisional, and final replay/CI remains pending.** No M.1 closure is claimed.
+**Status:** M.1 remains open. M1-A's seven-fixture capture/archive-reload/P2-ledger and positional-join negative-control milestone passed. The independent seven-fixture visual review is now recorded; M1-A's remaining work is to define and qualify outcome-first, source-atom expectations rather than treating region rectangles as the deliverable. M1-B has partial neutral script-position and bounded SD-05 unit-guard implementation; its complete measurement/support-scope qualification remains open. M1-C's capture/archive and downstream specialist regressions are owner-reported passing; the focused C4 context-association suite is owner-reported passing, while combined C4/downstream validation and independent visual/corpus review remain open. **M1-D has started with an initial P1 profile-gap review; its no-further-extension recommendation is provisional, and final replay/CI remains pending.** No M.1 closure is claimed.
 
 ## 1. Executive disposition
 
@@ -47,7 +47,7 @@ This work must reuse the sealed P1 archive, P2 source index/resolver, existing n
 
 | ID | Workstream | Status | Evidence still required |
 |---|---|---|---|
-| M1-A | P1/P2 source-facet qualification | **Capture/archive-reload/P2 ledger and positional-join negative control passed; visual adjudication remains open** | Exact visual-region/source-atom adjudication and final M1-A review |
+| M1-A | P1/P2 source-facet qualification | **Capture/archive-reload/P2 ledger, positional-join negative control, and seven-fixture visual review recorded; source-atom-to-outcome qualification remains open** | Define fixture-specific downstream outcomes, map their required content to exact P2 source atoms, and qualify source accounting/provenance; do not optimize rectangle boundaries as an end in themselves |
 | M1-B | SD-06 neutral script-position qualification | **Partial implementation; full notation-relationships module passed at commit `0aa808c`, then nested-script hierarchy and bounded SD-05 unit false-positive changes were committed; those follow-up changes await validation** | Source-supported baseline/uncertainty contract, native vertical and bidi support-scope disposition, nested-script positive/negative/ambiguous cases, unit grammar regression, full evidence matrix and owner-run validation on the latest commit |
 | M1-C | SD-07 Phase 1 neutral geometry qualification | **C1/C2 specialist validation passed; C3 capture/archive (34 passed) and downstream notation-evidence/page-layout/notation-relationship regression (110 passed) owner-reported passing; focused C4 context-association suite owner-reported passing (4 passed)** | Combined C4/downstream regression, existing source-order/LOS/drawing/SD-18 qualification, and independent visual/corpus review |
 | M1-D | P1 profile gap decision and final replay | **IN PROGRESS — initial source review recommends no further P1 extension beyond profile v6; decision remains provisional pending M1-A/B/C closure/exclusions** | Record the explicit no-change decision and rationale; then perform archive/reload, P2 resolution, downstream replay and full CI on the final head |
@@ -139,7 +139,7 @@ Neutral phase output must not label fraction bars, radicals, vector accents, del
 
 ## 8. Exit status
 
-**M.1 remains open.** The seven-fixture M1-A capture/archive-reload/P2-ledger milestone has passed (see §11), including deterministic double captures, complete P2 entry resolution and nested locator replay. M1-A is not fully closed: exact visual-region/source-atom adjudication and a dedicated negative positional-join control remain outstanding. M1-B now has partial neutral nested-script and SD-05 unit-grammar implementation (see §§23–25), but its follow-up tests and the broader measurement/writing-mode evidence gates remain open. M1-C now has the earlier source-backed audit and C1/C2 geometry-only implementation/test increments (see §§15.3, 28 and 29); the owner-run combined specialist suite passed with 101 tests and 6 warnings on 2026-12-15. C3 extended drawing/paint capture is authored under profile v6; its focused test and broader owner-run capture/archive plus downstream specialist regressions have passed (see §§30–31; 1 focused test, then 34 capture/archive tests and 110 downstream specialist tests). C4's bounded paint-order overlap candidate producer is authored with owner-run validation pending (see §32); visual-occlusion adjudication remains open. M1-D remains not started. No parser, notation-family recognition, display-layout inference, renderer parity, owner composition, or Stage 4_T certification is qualified here.
+**M.1 remains open.** The seven-fixture M1-A capture/archive-reload/P2-ledger milestone has passed (see §11), including deterministic double captures, complete P2 entry resolution and nested locator replay. M1-A is not fully closed: the visual review is now recorded, but fixture-specific outcome contracts and exact source-atom-to-output mappings remain to be qualified; the dedicated negative positional-join control is complete. M1-B now has partial neutral nested-script and SD-05 unit-grammar implementation (see §§23–25), but its follow-up tests and the broader measurement/writing-mode evidence gates remain open. M1-C now has the earlier source-backed audit and C1/C2 geometry-only implementation/test increments (see §§15.3, 28 and 29); the owner-run combined specialist suite passed with 101 tests and 6 warnings on 2026-12-15. C3 extended drawing/paint capture is authored under profile v6; its focused test and broader owner-run capture/archive plus downstream specialist regressions have passed (see §§30–31; 1 focused test, then 34 capture/archive tests and 110 downstream specialist tests). C4's bounded paint-order overlap candidate producer is authored with owner-run validation pending (see §32); visual-occlusion adjudication remains open. M1-D remains not started. No parser, notation-family recognition, display-layout inference, renderer parity, owner composition, or Stage 4_T certification is qualified here.
 
 
 ## 9. Appendix update — detailed M.1 execution playbook
@@ -413,7 +413,7 @@ The detailed expected source-evidence gzip baseline was rebuilt from the observe
 
 The positional-join negative-control test introduced earlier in §12 passed as part of the final unit-test step. It verifies that RAWDICT character locators resolve through parent P2 source identities and nested paths, while texttrace characters resolve through the independent page texttrace facet identity and trace-index paths. Positional pairing by collection index is explicitly rejected.
 
-**M1-A status must remain precisely scoped:** the seven-fixture P1/P2 capture/archive-reload/source-facet qualification and positional-join negative control are complete and CI-qualified. Preview generation is complete, but generation is not visual adjudication. The exact visual-region/source-atom adjudication for the seven fixtures has not been recorded as complete in this run. Therefore do not describe the entire M1-A workstream as closed unless and until that independent visual review is performed and documented. Do not repeat the completed capture, archive, P2-locator or positional-negative-control work as if it were still pending.
+**M1-A status must remain precisely scoped:** the seven-fixture P1/P2 capture/archive-reload/source-facet qualification and positional-join negative control are complete and CI-qualified. Preview generation alone was not visual adjudication; the user's independent visual review is now recorded in §34. The remaining gate is not to perfect page-sized rectangles. It is to define the intended structured outcome for each fixture, then establish exact source-atom membership, provenance and accounting for that outcome. Do not repeat the completed capture, archive, P2-locator or positional-negative-control work as if it were still pending.
 
 **Next workstream:** M1-B, SD-06 neutral script-position qualification. Start from the existing implementation baseline in §12.1; first build/inspect controlled cases with the existing M0 PDF generator, then qualify supported horizontal/rotated and other in-scope cases plus negative/missing-evidence controls before changing mapper behavior. Keep evidence neutral and do not add semantic role classification. Do not add Japanese language/font/script coverage; it is outside platform scope.
 
@@ -1430,3 +1430,69 @@ M1-D cannot close merely because the profile decision is documented. The remaini
 5. Run the repository's required full CI workflow on the exact final commit and inspect the produced artifacts. Record commands, exact commit, results and known limitations. Owner-run test results are recorded as owner-reported; no test execution is claimed by this kickoff entry.
 
 **Current disposition:** profile-gap review recommends **no further P1 extension**. M1-D final replay, full CI and M.1 closure remain pending the upstream evidence gates above.
+
+
+### 34. M1-A visual review recorded; outcome-first fixture qualification — 2026-12-15
+
+**Status:** The user's independent visual review of all seven fixtures is recorded. Four fixture selections were approved as reviewed; three have specific boundary corrections. This closes the *review-input collection* gap, not the M1-A source-atom qualification gate.
+
+#### 34.1 Recorded visual-review decisions
+
+| Fixture | User's review decision | Recorded observation |
+|---|---|---|
+| `chem_p12.pdf` | Approved | All five reviewed regions are acceptable; region 3 includes an image. |
+| `t_quantities.pdf` | Approved | The selected region covers the whole table. |
+| `e_equations.pdf` | Approved | The reviewed content is text, one figure and equations; the selected region is acceptable. |
+| `bigler_p314.pdf` | Approved | The reviewed region selection is acceptable. |
+| `t_periodic.pdf` | Correction | The selected area omits a small portion toward the left / lower part of the chart. The omitted portion is around the left side when viewed in the chart's vertical orientation, or the bottom row in that orientation. |
+| `a2_p09.pdf` | Correction | The right column of Table N is being selected by the region for Table O. These table contents must not be conflated. |
+| `a2_p19.pdf` | Correction | Region 3 extends left into region 1 / Table JJ even though there is visible separation; the reviewed selection should not merge those tables. |
+
+The three corrections are preserved as visual-review findings. They are **not** an instruction to make rectangle-boundary adjustment the next implementation objective.
+
+#### 34.2 Outcome-first decision
+
+The review changes the M1-A acceptance approach:
+
+- Keep the seven original PDFs as pinned regression fixtures.
+- Do not use the size, count or apparent accuracy of large page rectangles as a proxy for document understanding.
+- Define the intended downstream content/result for each fixture first. Then determine which source observations and geometric relationships are actually necessary to produce that result.
+- Treat any region as a revisable spatial hypothesis or navigation aid, never as a semantic owner or a hard partition. This follows Part 24 §§3–4.
+- Assert useful structured output, exact source provenance and source-atom accounting. Geometry is asserted only where it is a necessary, independently supported input to that output.
+- Reuse the sealed P1 archive and P2 source index. Do not reopen PDFs or create a second extraction stream to build the expected output.
+
+This distinction is important for stage ownership. M1-A qualifies neutral source evidence and its provenance; it does not implement chemistry interpretation, equation parsing, periodic-table semantics or table certification. The fixture outcome contracts below are downstream acceptance targets that M1-A must be able to trace back to source evidence. The owning notation, figure/chart or table specialist remains responsible for producing its structured result.
+
+#### 34.3 Fixture outcome contracts and evidence obligations
+
+| Fixture | Intended downstream outcome (not a rectangle oracle) | Evidence and qualification boundary |
+|---|---|---|
+| `t_periodic.pdf` | A structured periodic-chart result with element records, their page/chart positions and traceable source evidence. Preserve the main grid and the two detached series as distinct source-backed components until their logical membership is established. | The existing table-adjudication ledger describes an 18-group × 7-period main grid and detached 14-element lanthanide and actinide series, but records their topology/orientation and grouping as only partial or unresolved. The user's visual correction identifies omitted left/lower content. Each emitted field and position must resolve to exact P2 source observations; do not invent fields or infer missing element values. Decide table versus structured chart versus figure-owned grid from the downstream contract, not from a bounding rectangle. |
+| `a2_p09.pdf` | Four distinct table results (Tables M, N, O and P), with formula, color-code and vector-circuit-symbol content retained by the correct table/cell owner. | Existing adjudication records M as 3×3, N as 14×3, O as four logical columns with row grouping still requiring transcription, and P as 4×3. Prevent Table O from acquiring Table N's right-column atoms. Exact cell content, vector-symbol ownership and remaining topology must be adjudicated; native table candidates are not truth. |
+| `a2_p19.pdf` | Three distinct table results (Tables JJ, KK and LL), not one merged table candidate. | Existing adjudication says exact cell topology is pending. The user's review confirms that the reviewed region 3 must not extend into region 1 / Table JJ. Establish each table's source atoms and cell ownership independently; do not promote the native over-merged candidate. |
+| `t_quantities.pdf` | A structured Table C with quantity/unit content, five logical columns, and explicit shared-unit / merged-cell relationships. | The user's review approves whole-table selection. Existing adjudication records five logical columns but leaves native placement reconciliation, row-level spans, exact text ownership and empty-slot dispositions partial. A full-table rectangle is not a substitute for those table/cell results. |
+| `e_equations.pdf` | Preserve the page's text, equations and one figure as distinct but composable source-backed content. Equation reconstruction and prose/equation composition belong to the notation pipeline. | The user's review approves the selected content. Existing table adjudication identifies the framed two-column worksheet panel as ambiguous between a worksheet layout and a one-row table; do not promote it to a table from geometry alone. Exact equation count/transcription and source-atom membership have not yet been supplied by this review. |
+| `chem_p12.pdf` | Preserve the five reviewed content regions as source-backed content; retain the image in region 3 as image evidence while chemistry notation is processed only from supported source observations. | The user's review approves all five regions and explicitly identifies the image in region 3. Existing table adjudication treats the page as a negative table control. The review does not yet provide a chemistry-expression transcription or exact source-atom list; do not infer image contents or notation semantics from region membership. |
+| `bigler_p314.pdf` | Preserve the reviewed instructional content and graphic evidence while retaining this fixture as a negative control against false table promotion. | The user's review approves the selection. Existing table adjudication classifies the framed panel as a non-table and rejects the native 1×2 false-positive candidate. Preserve that negative expectation; do not convert the frame into a table merely because it encloses aligned content. |
+
+The existing source for the table-specific facts above is `docs/chatgpt/testdata/p4_stage4_table_adjudication.json`. Its own qualification boundary remains in force: it does not certify every cell's source ownership or every mixed-content child relationship.
+
+#### 34.4 M1-A acceptance gates after this review
+
+1. **Outcome contract:** record the intended downstream result and its owning specialist for each fixture. Where exact cell transcription, notation transcription or chart field inventory is not yet available, leave it explicitly pending rather than inventing a golden result.
+2. **Source-atom map:** for each adjudicated output component/field/cell, identify the exact P2 source observation and nested locator. Text characters and drawing components remain members of their parent observations; image occurrences/resources retain their own existing source identities.
+3. **Ownership and non-crossing controls:** prove that atoms assigned to one table/chart/figure/equation owner are not silently assigned to a neighboring owner. In particular, preserve the N/O and JJ/KK/LL separations.
+4. **Complete accounting:** every in-scope source atom is represented exactly once or has an explicit unresolved, ambiguous, unsupported, unavailable, excluded or failed disposition. Do not treat a region envelope as atom accounting.
+5. **Geometry only when required:** retain original component bounds and coordinate-space labels where position is part of the target output. For the periodic chart, chart-local group/period or detached-series placement must be tied to source-backed evidence; a corrected outer rectangle alone does not qualify this.
+6. **Deterministic replay:** the same pinned archive, P2 index and producer/rule versions must reproduce the same output identities, source references and dispositions.
+7. **No scope leakage:** M1-A remains neutral evidence qualification. Table topology/cell composition, notation grammar/structure and chart/figure semantic interpretation remain with their owning downstream stages. If a required source fact is absent from the sealed profile, record a concrete gap for M1-D rather than reopening the PDF.
+
+#### 34.5 Immediate implementation direction
+
+- Do **not** add strict regression assertions for the three rectangle-boundary corrections as the M1-A success criterion.
+- First add/complete the fixture outcome and source-atom expectation artifacts. Reuse the existing table-adjudication ledger where it already has independent topology facts; do not overwrite its pending/partial statuses with assumptions.
+- Then extend the M1-A integration evidence so each target outcome can be traced to the archived P1/P2 source atoms and accounted for. Keep geometry checks limited to the relationships needed by that outcome.
+- Add fixture-specific structured-output assertions only after exact expected fields/cells/atoms are independently transcribed. For unresolved fields, assert explicit abstention/accounting rather than a guessed value.
+- No tests were run and no implementation pass is claimed by this documentation update.
+
+**M1-A disposition:** visual review is recorded for all seven fixtures; source-atom-to-outcome qualification remains open. The next engineering increment is the outcome/source-atom contract, not rectangle tuning.
