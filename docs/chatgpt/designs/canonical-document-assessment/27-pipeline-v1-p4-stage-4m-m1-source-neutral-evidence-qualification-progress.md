@@ -47,9 +47,9 @@ This work must reuse the sealed P1 archive, P2 source index/resolver, existing n
 
 | ID | Workstream | Status | Evidence still required |
 |---|---|---|---|
-| M1-A | P1/P2 source-facet qualification | **Capture/archive-reload/P2 ledger passed; overall M1-A remains partial** | Exact visual-region adjudication; explicit per-fixture source-atom/region oracle; targeted negative control for prohibited positional texttrace/RAWDICT joins; final M1-A review |
-| M1-B | SD-06 neutral script-position qualification | **Baseline inspected** | Passing horizontal, rotated-text, vertical, mixed-font, bidirectional, multi-character-base, footnote/ordinal and missing-evidence cases |
-| M1-C | SD-07 Phase 1 neutral geometry qualification | **Baseline inspected** | Complete neutral inventory, compatible-frame comparisons, LOS/non-LOS and occlusion cases, owner/page scope, SD-18 integration, deterministic replay |
+| M1-A | P1/P2 source-facet qualification | **Capture/archive-reload/P2 ledger and positional-join negative control passed; visual adjudication remains open** | Exact visual-region/source-atom adjudication and final M1-A review |
+| M1-B | SD-06 neutral script-position qualification | **Controlled rotated-Latin geometry-basis test passed in CI #796; broader SD-06 qualification remains in progress** | Horizontal/raised/lowered measurements, mixed-font baseline, median-reference stress, richer rotated measurements, missing/contradictory evidence, typographic negatives and independent base/group candidate qualification |
+| M1-C | SD-07 Phase 1 neutral geometry qualification | **Baseline inspected; qualification scope gaps identified** | Relation-family coverage matrix and controlled tests for alignment, above/below, enclosure/containment, overlap, LOS/obstruction, owner/page scope, SD-18 integration and deterministic replay |
 | M1-D | P1 profile gap decision and final replay | **Not started** | Evidence-backed decision on whether any narrowly scoped P1 extension is necessary; archive/replay and full CI |
 
 “Baseline inspected” is not a passing qualification status.
@@ -117,8 +117,7 @@ Neutral phase output must not label fraction bars, radicals, vector accents, del
 ## 6. Principal engineering risks and decisions
 
 | Risk | Decision |
-|---|---|
-| Treating geometry as mathematical meaning | Keep neutral measurement and semantic interpretation in separate producers/contracts |
+|---|---|| Treating geometry as mathematical meaning | Keep neutral measurement and semantic interpretation in separate producers/contracts |
 | Mixing coordinate frames | Compare only declared compatible frames; preserve original coordinates and abstain when transform evidence is missing |
 | Joining RAWDICT/texttrace by index | Prohibited; retain independent source identities and only use documented correspondence |
 | Overstating drawing visibility | Current non-extended drawing capture does not qualify full clip/group visibility |
@@ -238,7 +237,6 @@ The worker-exit failure was subsequently addressed in commit `8f7e07215f0d92b757
 The original Run #773 did not produce a successful seven-fixture ledger. The subsequent Run #779 includes the explicit M1-A integration step and did produce the qualified ledger/artifact described in §11. The failed M.0 generated-corpus and unit-test steps in Run #779 are separate failures and do not negate the independently passing M1-A test.
 
 Run #779 is the first CI run with the seven-fixture qualification step. Its M1-A step passed and published the artifact `notation-m1a-seven-fixture-source-facet-ledger` (artifact ID `16831987689`).
-
 ### 10.7 M1-A completion matrix
 
 | M1-A requirement | Current result | Qualification status |
@@ -358,7 +356,6 @@ The table reports first-capture counts; the second capture reproduced the same c
 Across the first capture of each fixture, the ledger records 15,918 nested RAWDICT character locators, 7,239 nested drawing-component locators, 15,823 independent texttrace character records and 6,476 bbox-log events. These are provider/capture counts, not counts of canonical semantic elements. The source index resolved all P2 entries for all fixtures, including nested character and drawing-component values checked against their archived parent evidence.
 
 Per-page facets explicitly recorded `observed` or `checked_absent` dispositions and counts. For example, image facets are `checked_absent` for `t_periodic.pdf` and `a2_p19.pdf`; this means the profile's native image-resource capture found no image resources, not that the pages contain no visual graphical content. Table-finder results include zero candidates on several fixtures and are not visual table truth. No OCR evidence was produced or inferred.
-
 #### 11.4 Qualification boundary and outstanding CI failures
 
 This result closes the requested **seven-fixture capture/reload/P2-ledger milestone**. It does not adjudicate exact visual regions or prove that the named candidate purpose exists in a particular region. The ledger explicitly records `visual_region_adjudication=not performed` and each fixture as `visual_region_status=not_adjudicated`. A full-page capture/provenance ledger must not be misrepresented as a visual geometry oracle.
@@ -440,12 +437,84 @@ The median-origin reference is an unproven heuristic, not a source-declared base
 
 SD-06's design contract requires independent neutral position evidence and neutral base/group candidates without depending on SD-05. Position, candidate attachment and semantic role remain separate. In particular, no exponent/subscript/charge/isotope meaning may be emitted here.
 
-#### 14.3 First controlled qualification increment
+#### 14.3 First controlled qualification increment — M0-generated rotated Latin fixtures
 
-Commit `2f158f3a6e415a0767dba2f799bbcd3a4bd64159` adds a focused source-capture test, `test_sd06_preserves_rotated_latin_writing_direction_and_local_axes`, using the existing test PDF helper with a rotated Latin run. The test checks that the captured line-local basis is vertical rather than silently defaulting to horizontal, that writing mode and coordinate-space evidence are retained, and that projected bounds remain ordered. It does not assert script attachment or semantic role.
+Commit c717c8528c5cfbae1b305dfd27bb4c6ee626ec60 adds tests/fixtures/notation_pdf_generator/m1b_sd06_controlled_suite.json, suite m1b-sd06-rotated-latin-v1, with 90° and 270° Latin cases. Commit 568324842c8d5abe33a4c1e4ffcb1315ccec1f69 adds test_sd06_preserves_rotated_latin_writing_direction_and_local_axes, which invokes the existing M0 PDF generator and then exercises normal admission, P1 capture, archive reload, P2 source observation indexing, spatial/layout maps and notation graph construction.
 
-This is an initial qualification test, not a pass. CI execution is required before recording a result. The next controlled cases must independently investigate: (1) ordinary horizontal baseline and raised/lowered offsets; (2) mixed font sizes on a common baseline; (3) a multi-character raised/lowered run whose character count challenges the median reference; (4) rotated Latin text in more than one orientation; (5) missing/contradictory direction, origin and bbox evidence; and (6) footnote/ordinal and unit-style negative controls. Bidirectional and vertical-writing coverage must be limited to writing systems and modes actually supported by the platform; no Japanese text/font/script support is in scope.
+The test asserts that the two rotations preserve opposite writing-direction vectors, that script-position observations are measured, that writing direction/mode and coordinate-space evidence are retained, that projected along/normal bounds are ordered, and that native span flags retain their captured optional disposition. It does not assert script attachment or semantic role. This is a geometry-basis qualification only: rotated Latin text is not native vertical-writing qualification, and the test does not qualify bidi ordering or independent SD-06 base/group attachment.
+
+CI Run #796 passed on commit 568324842c8d5abe33a4c1e4ffcb1315ccec1f69: https://github.com/balajit/learning_platform/actions/runs/49457151417. The Stage 4_M M.0 generator and evidence qualification job completed successfully with no failed steps. The run included generator tests, JSON generation CLI/schema, generated-PDF publication, generated-corpus P1/P2 integration and evidence-ledger publication, M1-A seven-fixture capture/archive reload/P2 qualification, M1-A ledger/archive publication, visual-preview rendering/publication, slow real-PDF capture smoke, and P1 worker/layout-list/notation evidence unit tests.
 
 #### 14.4 Current M1-B disposition
 
-**M1-B remains in progress; no SD-06 behavior is qualified yet.** The rotated-run test has been authored but not yet confirmed by CI. No production algorithm change, P1 profile extension, or semantic classification is made in this increment. Continue with controlled evidence collection and test the baseline-reference hypothesis before changing the measurement contract.
+**M1-B remains in progress.** CI #796 qualifies the rotated-Latin local geometry basis described above, but it does not qualify the full SD-06 measurement and candidate-attachment contract. No production algorithm change, P1 profile extension, or semantic classification is made. The median-origin baseline remains an unproven hypothesis pending controlled cases. The next qualification sequence is recorded in §15.2.
+
+### 15. Consolidated M.1 review and next qualification plan — 2026-12-15
+
+This section records the review of the remaining M.1 workstreams after CI Run #796. It is the current execution guidance and supersedes conflicting kickoff-era status and next-step statements in §§3, 7, 8 and 14. Earlier entries remain as historical records of what was known at their respective points in time.
+
+#### 15.1 Current disposition after CI #796
+
+| Workstream | Current assessment | Remaining qualification |
+|---|---|---|
+| M1-A — P1/P2 provenance | The seven-fixture capture/archive-reload/P2 ledger and positional-join negative control are complete and CI-qualified. Preview generation/publication is complete. Overall M1-A remains partial until exact visual-region/source-atom adjudication is independently performed and recorded. | Adjudicate the selected visual regions/source atoms; do not repeat the completed provenance, archive, P2-locator or positional-join work. |
+| M1-B — SD-06 position | The M0-generated 90°/270° rotated-Latin test passed in CI #796. This qualifies preservation of opposite local writing-direction bases and the tested projection/evidence path only. | Complete the controlled measurement cases in §15.2, then independently qualify neutral base/group candidates and ambiguity/owner-boundary abstention. |
+| M1-C — SD-07 Phase 1 geometry | Existing page-spatial/layout maps, source accounting, owner scope and relationship candidates are a useful deterministic foundation. The current region hypotheses and relation vocabulary do not yet demonstrate the complete design inventory. | Define and qualify the relation-family matrix in §15.3; test SD-18 integration and explicit unresolved behavior. |
+| M1-D — capture-profile decision | Not started. The current branch and M1-A qualification use pymupdf-native profile v5. | Make an evidence-backed no-change/change decision after M1-B/C identify concrete capture gaps. |
+
+Run #796 was fully successful. It is evidence for the listed CI workflow steps, not proof that all M.1 workstreams are complete. M1-A's visual adjudication remains distinct from automated preview generation.
+
+#### 15.2 M1-B / SD-06 proposed controlled qualification order
+
+The following is the proposed qualification order. It is a test dependency/order, not a production implementation sequence. Each case must be generated through the existing M0 PDF generator where its schema supports the required controls, and expected measurements must be independently derived from the controlled source geometry rather than inferred from fixture labels.
+
+1. **Horizontal baseline and raised/lowered position measurements.** Establish the simplest local-axis measurement contract and expected signed normal offsets before adding typography or rotation complexity.
+2. **Mixed font sizes sharing a baseline.** Determine whether font-size variation is kept distinct from baseline position and whether the same baseline is recoverable across different glyph sizes.
+3. **Multi-character raised/lowered groups that challenge the median reference.** Test whether the current median-origin reference moves when raised/lowered groups contribute multiple characters, and whether multiple baseline populations must be represented as unresolved rather than collapsed to one number.
+4. **Rotated text in both directions.** Extend beyond the current 90°/270° direction-basis check to assert independently expected local positions and projections in both directions. Do not equate rotated Latin with native vertical writing.
+5. **Missing or contradictory direction, origin and bbox evidence.** Verify distinct, explicit dispositions for unavailable, malformed or contradictory inputs. Do not silently synthesize a direction, origin, bbox or baseline.
+6. **Footnote, ordinal and unit-style negative controls.** Demonstrate that raised geometry and native span flags are neutral evidence, not proof of exponent/subscript meaning or attachment. In particular, a superscripted unit must not be promoted to a mathematical script role.
+7. **Ambiguous base candidates and owner-boundary controls.** Qualify neutral base/group candidate generation independently of SD-05 recognition; preserve multiple plausible candidates or abstain, and never create an attachment across canonical owner boundaries.
+
+The current unmeasured_character_ids disposition does not distinguish all causes such as missing direction, missing origin, missing bbox and unavailable/ambiguous baseline reference. The controlled tests should establish whether the measurement contract needs reason-specific dispositions. Do not replace the median with size ratios, thresholds or nearest-neighbour rules before the controlled evidence demonstrates the failure mode and a defensible alternative.
+
+The existing script resolver depends on an SD-05 script/juxtaposition candidate and a unique same-owner provider-sequence predecessor. That implementation is not independent SD-06 base/group qualification. Position measurement, neutral candidate attachment and semantic role must remain separate. M.1 emits no exponent, subscript, charge, isotope or other semantic role. No Japanese text, font, script or language coverage is in scope.
+
+The M0 generator's current glyph-run controls support independently positioned glyphs and per-glyph font sizes, making the horizontal, mixed-size and multi-character cases suitable candidates for generated fixtures. Its current text/glyph schema does not expose an explicit native writing-mode or bidi-level control. Do not claim native vertical-writing or bidi qualification from the rotated-Latin suite; inspect and extend the generator only if a required controlled case cannot be represented by its existing schema.
+
+#### 15.3 M1-C / SD-07 Phase 1 neutral-geometry qualification
+
+The current PageSpatialMap and PageLayoutMap are useful foundations: they retain source-backed observations and P2 locators, validate page/archive/index identity, derive owner attribution from canonical source addresses, and preserve page and canonical-owner boundaries. SD-18 traversal and region/column hypotheses are contextual layout evidence, not semantic ownership gates. Unresolved traversal must remain a valid explicit outcome where the evidence does not establish a reliable order.
+
+The current layout region candidates are primarily provider-hierarchy groupings (text under provider text-block hierarchy, drawing components under provider drawing hierarchy, and image occurrences individually). This is not yet equivalent to the broader set of alternative spatial region hypotheses described by the design. Keep source-hierarchy regions distinct from geometry-derived spatial hypotheses; do not treat provider grouping as proof of a semantic region.
+
+The current notation relationship graph emits provider_sequence, writing_direction_adjacency, cross_line_projection_overlap and bounds_overlap_candidate. The SD-18 layout map separately records region-level bounds_intersection, bounds_contains and bounds_touch. This is a useful initial vocabulary, but completeness against the design's above/below, alignment, overlap/intersection, enclosure/containment, shared-edge and candidate LOS/non-LOS relations has not been demonstrated.
+
+Before adding relation implementations, create a relation-family coverage matrix. For each family, record: source evidence required; coordinate-frame compatibility preconditions; the neutral measurement; whether the result is a source observation, relation or candidate hypothesis; positive, negative and ambiguous controlled cases; and required abstention behavior. Ensure each graph endpoint and each intervening observation can be cross-walked to its exact P2 locator.
+
+The current line-of-sight check tests whether a segment between character centers intersects bounds of intervening observations. Treat this only as a geometric obstruction candidate, not proof of visual occlusion or attachment: the current evidence does not establish complete clipping/group visibility or complete paint order. Add controlled clear-path, one-intervening-observation, multiple-intervening-observation, cross-owner and plausible-non-LOS cases. A candidate's lack of direct LOS must not by itself prove or disprove attachment.
+
+The horizontal drawing-component classification currently uses a fixed 0.25 page-unit tolerance. Qualify that tolerance against captured coordinate precision and generated controls before treating it as a structural precondition; otherwise preserve the raw geometry without the classification. Do not introduce arbitrary geometric tolerances as semantic boundaries.
+
+SD-18 integration should include multi-column pages, regions spanning columns, mixed horizontal directions, rotated content, incompatible coordinate frames and pages where traversal must remain unresolved. Geometry comparisons must be restricted to declared compatible frames. The current absence of a complete transform chain and extended drawing clip/group hierarchy limits claims across incompatible transforms and about full visual occlusion; it does not automatically require a P1 extension if the M.1 contract can safely abstain in those cases.
+
+#### 15.4 M1-D / P1 capture-profile decision
+
+M1-D should be a formal evidence-backed no-change/change gate, not an automatic capture expansion. The current branch uses pymupdf-native profile v5; earlier references to v4 in kickoff-era design text are historical baseline descriptions, not the current qualification profile.
+
+For every proposed capture gap, classify it as: evidence captured but not resolvable in P2; evidence captured but not preserved in P1; required evidence not captured; evidence unavailable from the source/runtime; or evidence not required for the M.1 acceptance scope. Fix indexing or serialization where appropriate. Extend P1 only when a named required capability is demonstrably impossible with existing archived evidence. If a profile change is justified, version it and test old sealed archives and downstream replay without reinterpreting old archives as containing new fields.
+
+A missing transform chain does not necessarily block same-frame neutral geometry qualification. Compare only observations in compatible declared coordinate frames and abstain across incompatible frames. Likewise, do not claim full drawing visibility/occlusion from the current non-extended drawing capture.
+
+#### 15.5 Recommended execution order and exit discipline
+
+1. Preserve CI #796 as the green baseline; do not rerun or regenerate completed M1-A evidence absent new evidence.
+2. Complete M1-A exact visual-region/source-atom adjudication as a separate activity, with explicit region rectangles/source-atom expectations and independent review.
+3. Complete M1-B controlled position measurements in the exact order in §15.2.
+4. Qualify SD-06 neutral base/group candidates independently of SD-05, including ambiguous-candidate and owner-boundary abstention.
+5. Build and execute the M1-C relation-family coverage matrix, including geometric obstruction controls and SD-18 integration.
+6. Make the M1-D profile-v5 no-change/change decision from the concrete gaps found in M1-B/C.
+7. Run final archive/replay and CI against the accepted evidence and profile contract.
+
+Do not expand P1, introduce production heuristics, or claim M.1 closure merely because maps/graphs are deterministic. M.1 exit requires reproducible neutral measurements, complete in-scope relation evidence, exact P2 provenance/accounting, explicit uncertainty/abstention, archive compatibility and successful validation. Semantic notation roles remain outside this milestone.
+
