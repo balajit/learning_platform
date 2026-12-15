@@ -1526,7 +1526,7 @@ def _capture_m1b_generated_case(
     case_id: str,
     *,
     one_owner: bool = True,
-) -> tuple[CaptureArchive, PageSpatialMap, CanonicalDocument, object]:
+) -> tuple[CaptureArchive, PageSpatialMap, CanonicalDocument, NotationRelationshipGraph]:
     repository_root = Path(__file__).resolve().parents[5]
     suite = (
         repository_root
