@@ -1315,7 +1315,7 @@ A separate specialist now associates only qualified vector-path bbox-log events 
 - A bbox-log event is eligible only for `fill-path` or `stroke-path`.
 - Its non-negative `paint_sequence` must exactly equal one and only one archived drawing record's `seqno`.
 - The drawing record's provider `type` must agree: `f` for `fill-path`, `s` for `stroke-path`.
-- Combined fill/stroke records (`fs`), duplicate sequence matches, missing records, mismatched event types, malformed sequence locators, or incomplete drawing hierarchy remain unresolved. There is no nearest-sequence, source-order-proximity, layer, or bounds-based fallback.
+- Combined fill/stroke records (`fs`), duplicate bbox-log sequence positions, duplicate drawing sequence matches, missing records, mismatched event types, malformed sequence locators, or incomplete drawing hierarchy remain unresolved. There is no nearest-sequence, source-order-proximity, layer, or bounds-based fallback.
 - The event retains its exact page-scoped bboxlog P2 facet locator and event-index nested path. The matched drawing retains its source-address P2 locator. Every active clip/group reference retains the context drawing's source-address P2 locator and exact `("payload",)` nested path.
 
 **Provider hierarchy**
