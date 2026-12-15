@@ -11,6 +11,7 @@ import math
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from itertools import combinations
+import heapq
 from statistics import median
 from typing import Literal
 
@@ -788,6 +789,7 @@ def _nearest_projection_pairs(
     *,
     primary_axis: int,
     comparison_budget: int,
+    strict_primary_order: bool = False,
 ) -> tuple[set[tuple[str, str]], int]:
     """Find nearest neighbors in both directions with orthogonal projection contact.
 
@@ -820,6 +822,12 @@ def _nearest_projection_pairs(
                         "notation geometry comparison limit exceeded; no partial graph was returned"
                     )
                 other = ordered[cursor]
+                if strict_primary_order:
+                    current_center = sum(interval(current, primary_axis)) / 2
+                    other_center = sum(interval(other, primary_axis)) / 2
+                    if current_center == other_center:
+                        cursor += step
+                        continue
                 if _interval_overlap(
                     interval(current, orthogonal_axis),
                     interval(other, orthogonal_axis),
@@ -853,15 +861,34 @@ def _geometry_pair_measurements(
         "vertical_interval_gap": gap_y,
         "rectangle_separation": math.hypot(gap_x, gap_y),
     }
+    if gap_x > 0 and gap_y > 0:
+        horizontal_pair = (
+            "source_right_to_target_left" if sx1 < tx0
+            else "target_right_to_source_left"
+        )
+        vertical_pair = (
+            "source_bottom_to_target_top" if sy1 < ty0
+            else "target_bottom_to_source_top"
+        )
+        nearest_edge_pair = f"{horizontal_pair}+{vertical_pair}"
+    elif gap_x > 0 or (overlap_x == 0 and overlap_y > 0):
+        nearest_edge_pair = (
+            "source_right_to_target_left" if sx1 <= tx0
+            else "target_right_to_source_left"
+        )
+    elif gap_y > 0 or (overlap_y == 0 and overlap_x > 0):
+        nearest_edge_pair = (
+            "source_bottom_to_target_top" if sy1 <= ty0
+            else "target_bottom_to_source_top"
+        )
+    elif overlap_x == 0 and overlap_y == 0:
+        nearest_edge_pair = "corner_contact"
+    else:
+        nearest_edge_pair = "intersecting_or_overlapping"
     labels = {
         "horizontal_projection": "overlap" if overlap_x > 0 else "contact" if overlap_x == 0 else "disjoint",
         "vertical_projection": "overlap" if overlap_y > 0 else "contact" if overlap_y == 0 else "disjoint",
-        "nearest_edge_pair": (
-            "corner" if gap_x > 0 and gap_y > 0
-            else "horizontal_edges" if gap_x > 0
-            else "vertical_edges" if gap_y > 0
-            else "overlapping_or_touching"
-        ),
+        "nearest_edge_pair": nearest_edge_pair,
         "exact_left_edge_alignment": str(sx0 == tx0).lower(),
         "exact_right_edge_alignment": str(sx1 == tx1).lower(),
         "exact_top_edge_alignment": str(sy0 == ty0).lower(),
@@ -904,29 +931,47 @@ def _row_hypotheses_for_group(
         key=lambda item: (item.bounds[1], item.bounds[3], item.observation_id)
         if item.bounds is not None else (0.0, 0.0, item.observation_id),
     )
-    active: list[SpatialObservation] = []
-    cliques: set[tuple[str, ...]] = set()
+    ordered = sorted(
+        observations,
+        key=lambda item: (item.bounds[1], item.bounds[3], item.observation_id)
+        if item.bounds is not None else (0.0, 0.0, item.observation_id),
+    )
+    active: dict[str, SpatialObservation] = {}
+    end_heap: list[tuple[float, str]] = []
+    cliques: list[tuple[str, ...]] = []
     comparisons = 0
     index = 0
     while index < len(ordered):
         assert ordered[index].bounds is not None
         start = ordered[index].bounds[1]
+        while end_heap and end_heap[0][0] < start:
+            _end, expired_id = heapq.heappop(end_heap)
+            active.pop(expired_id, None)
         same_start: list[SpatialObservation] = []
-        while index < len(ordered) and ordered[index].bounds is not None and ordered[index].bounds[1] == start:
+        while (
+            index < len(ordered)
+            and ordered[index].bounds is not None
+            and ordered[index].bounds[1] == start
+        ):
             same_start.append(ordered[index])
             index += 1
-        active = [item for item in active if item.bounds is not None and item.bounds[3] >= start]
-        clique = tuple(sorted({item.observation_id for item in (*active, *same_start)}))
-        if len(clique) >= 2:
-            cliques.add(clique)
-        active.extend(same_start)
-    maximal = [
-        members for members in cliques
-        if not any(set(members) < set(other) for other in cliques)
-    ]
+        for item in same_start:
+            assert item.bounds is not None
+            active[item.observation_id] = item
+            heapq.heappush(end_heap, (item.bounds[3], item.observation_id))
+        next_start = (
+            ordered[index].bounds[1]
+            if index < len(ordered) and ordered[index].bounds is not None
+            else None
+        )
+        minimum_end = end_heap[0][0]
+        if next_start is None or next_start > minimum_end:
+            clique = tuple(sorted(active))
+            if len(clique) >= 2:
+                cliques.append(clique)
     by_id = {item.observation_id: item for item in ordered}
     hypotheses: list[RowHypothesis] = []
-    for members in sorted(maximal):
+    for members in cliques:
         pair_measurements: list[RowPairMeasurement] = []
         for first_id, second_id in combinations(members, 2):
             comparisons += 1
@@ -1677,7 +1722,14 @@ def build_notation_relationship_graph(
         # It is emitted only when the source frame is explicitly the displayed
         # page rectangle frame; otherwise the graph abstains for this family.
         if coordinate_space == page_coordinate_space:
-            for first_id, second_id in sorted(vertical_pairs):
+            page_vertical_pairs, used = _nearest_projection_pairs(
+                members,
+                primary_axis=1,
+                comparison_budget=max_geometry_comparisons - geometry_comparisons,
+                strict_primary_order=True,
+            )
+            geometry_comparisons += used
+            for first_id, second_id in sorted(page_vertical_pairs):
                 first, second = by_id[first_id], by_id[second_id]
                 assert first.bounds is not None and second.bounds is not None
                 first_center_y = (first.bounds[1] + first.bounds[3]) / 2
