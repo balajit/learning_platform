@@ -1189,7 +1189,7 @@ Accordingly, C4 does not attempt to reconstruct clip/group scope or infer visibl
 
 New specialist module: `src/learning_platform/pipeline/v1/specialists/page_paint_relationships.py`.
 
-- Adds immutable `PagePaintOverlapCandidate` and `PagePaintRelationshipMap` contracts with rule version `1.0`.
+- Adds immutable `PagePaintOverlapCandidate` and `PagePaintRelationshipMap` contracts. The initial rule version was `1.0`; the follow-up contract hardening in §32.7 advances it to `1.1`.
 - Consumes the existing `PageSpatialMap`; it does not reopen a PDF, call PyMuPDF, create P1 source observations, or change P2 indexing.
 - Requires a captured page and capture profile version `6`. Missing/older capture profile, failed page, absent bbox-log events, or no usable events produces an explicit abstention rather than a guessed result.
 - Considers bbox-log events with a non-empty event type, exact non-negative `paint_sequence`, and finite positive-area bounds. Events without those facts remain listed by observation ID in `unresolved_event_ids`.
@@ -1272,3 +1272,15 @@ therefore remains pending.
 
 
 C3's owner-run capture/archive and downstream specialist regression commands in §31 have passed. Do not interpret a passing C4 unit suite as visual-occlusion qualification. M1-C remains open pending C4 owner-run validation, independently adjudicated visual controls, and corpus review.
+
+
+#### 32.7 Explicit clip/group association boundary — 2026-12-15
+
+A follow-up contract hardening makes the unresolved context boundary machine-readable on every emitted candidate:
+
+- `PagePaintOverlapCandidate.clip_group_association_status` is fixed to `not_attempted`. This is intentionally distinct from a successful or failed association: C4 has no qualified algorithm that maps a bbox-log event to the applicable extended-drawing clip/group records.
+- `render_adjudication_status` remains `not_performed`; geometric overlap is not pixel-level visibility evidence.
+- The paint-relationship rule version advances from `1.0` to `1.1`, so deterministic candidate identities reflect the changed rule contract.
+- Focused assertions require the explicit status for both synthetic and captured-archive candidates.
+
+This is a contract clarification, not clip/group scope resolution. No association is inferred from drawing sequence proximity, hierarchy level, layer equality, or bounding boxes. The generated-PDF regression that was already in progress exercises the prior `1.0` revision; rerun the focused C4 module against `1.1` after that run completes.
