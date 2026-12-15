@@ -49,7 +49,7 @@ This work must reuse the sealed P1 archive, P2 source index/resolver, existing n
 |---|---|---|---|
 | M1-A | P1/P2 source-facet qualification | **Capture/archive-reload/P2 ledger and positional-join negative control passed; visual adjudication remains open** | Exact visual-region/source-atom adjudication and final M1-A review |
 | M1-B | SD-06 neutral script-position qualification | **Partial implementation; full notation-relationships module passed at commit `0aa808c`, then nested-script hierarchy and bounded SD-05 unit false-positive changes were committed; those follow-up changes await validation** | Source-supported baseline/uncertainty contract, native vertical and bidi support-scope disposition, nested-script positive/negative/ambiguous cases, unit grammar regression, full evidence matrix and owner-run validation on the latest commit |
-| M1-C | SD-07 Phase 1 neutral geometry qualification | **Source audit and targeted implementation/test increment authored; owner validation pending** | Relation-family matrix; source-order independence; LOS clear/blocked and non-LOS controls; drawing-primitive geometry without an unqualified tolerance; overlap/containment/contact controls; multi-column/spanning SD-18 graph integration; focused owner-run validation; remaining unsupported above/below/generic alignment/row relations explicitly dispositioned |
+| M1-C | SD-07 Phase 1 neutral geometry qualification | **C1/C2 geometry-only implementation and controlled tests authored; owner-run validation pending** | Existing source-order/LOS/drawing/SD-18 qualification; C1 page-relative and nearest-neighbor alignment/proximity measurements; C2 overlap-clique row hypotheses and ambiguity controls; owner-run specialist validation; C3/C4 paint/compositing evidence remains open |
 | M1-D | P1 profile gap decision and final replay | **Not started** | Evidence-backed decision on whether any narrowly scoped P1 extension is necessary; archive/replay and full CI |
 
 “Baseline inspected” is not a passing qualification status.
@@ -134,12 +134,12 @@ Neutral phase output must not label fraction bars, radicals, vector accents, del
 4. Fix the stale layout-list test double to accept and assert `use_ocr=False`; rerun the focused P1 worker/layout-list/specialist suite.
 5. Rerun the slow real-PDF smoke and full CI after the focused failures are resolved.
 6. Extend SD-06 tests for rotated/vertical/bidirectional/mixed-font and missing-evidence behavior, keeping all outputs neutral.
-7. Run the authored M1-C focused specialist tests on the selected branch head; inspect failures/warnings and retain the explicit open disposition for page-relative above/below, generic alignment/edge-proximity and row hypotheses until source/frame evidence and independent controls justify them.
+7. Run the focused `test_notation_relationships.py` and `test_page_layout.py` specialist suites on the selected branch head; inspect warnings and generated-PDF evidence. C1/C2 implementation is now present, but remains unqualified until owner-run validation. C3/C4 paint/compositing capture and occlusion qualification remain open.
 8. Decide on further P1 capture changes only from measured evidence gaps.
 
 ## 8. Exit status
 
-**M.1 remains open.** The seven-fixture M1-A capture/archive-reload/P2-ledger milestone has passed (see §11), including deterministic double captures, complete P2 entry resolution and nested locator replay. M1-A is not fully closed: exact visual-region/source-atom adjudication and a dedicated negative positional-join control remain outstanding. M1-B now has partial neutral nested-script and SD-05 unit-grammar implementation (see §§23–25), but its follow-up tests and the broader measurement/writing-mode evidence gates remain open. M1-C now has a source-backed relation-family audit and a targeted code/test increment (see §§15.3 and 28); owner-run validation and the explicitly unsupported relation families remain open. M1-D remains not started. No parser, notation-family recognition, display-layout inference, renderer parity, owner composition, or Stage 4_T certification is qualified here.
+**M.1 remains open.** The seven-fixture M1-A capture/archive-reload/P2-ledger milestone has passed (see §11), including deterministic double captures, complete P2 entry resolution and nested locator replay. M1-A is not fully closed: exact visual-region/source-atom adjudication and a dedicated negative positional-join control remain outstanding. M1-B now has partial neutral nested-script and SD-05 unit-grammar implementation (see §§23–25), but its follow-up tests and the broader measurement/writing-mode evidence gates remain open. M1-C now has the earlier source-backed audit and C1/C2 geometry-only implementation/test increments (see §§15.3, 28 and 29); owner-run validation remains pending, and C3/C4 paint/compositing evidence is not implemented. M1-D remains not started. No parser, notation-family recognition, display-layout inference, renderer parity, owner composition, or Stage 4_T certification is qualified here.
 
 
 ## 9. Appendix update — detailed M.1 execution playbook
@@ -559,7 +559,7 @@ The condition and positive-x-extent gate have therefore been removed. Rule versi
 3. Drawing-component tolerance: the unqualified 0.25 page-unit filter is removed and the rule version is advanced; vertical primitive geometry is covered by a generated control. No replacement threshold is introduced.
 4. SD-18 integration: multi-column/spanning-band graph integration is covered, with existing unresolved-traversal, incompatible-frame and rotated-English tests retained.
 
-**Remaining M1-C qualification gates.** The above/below, generic alignment/edge-proximity and row families are not silently treated as complete. They require a defensible frame/measurement contract and independent controlled cases before implementation or acceptance. Full visual occlusion is also not claimed without captured clipping/group/paint evidence. The owner must run the focused specialist suites, inspect warnings and failures, and confirm the generated controls against the actual PyMuPDF runtime before M1-C can advance from “authored, validation pending.” No M1-C closure or full SD-07 Phase 1 completeness is claimed here.
+**Remaining M1-C qualification gates.** C1 and C2 are now implemented as neutral geometry-only evidence in relationship rule version 2.6 (see §29), but remain authored pending owner-run validation. The page-relative family abstains unless observation coordinates match the captured displayed-page rectangle frame. Alignment/proximity emits bounded nearest-neighbor candidates, not an exhaustive all-pairs graph. Row output is a set of overlap-clique hypotheses with explicit competing-membership status, not a semantic row assignment. C3/C4 remain open: no extended paint-event, clipping/group, transparency/mask or full visual-occlusion evidence is claimed. No M1-C closure or full SD-07 Phase 1 completeness is claimed.
 
 
 ### 16. M1-B implementation increment 1 — local baseline and evidence abstention
@@ -955,172 +955,80 @@ Then inspect all warnings and failures, especially the generated LOS blocker geo
 | tests/unit/pipeline/v1/specialists/test_notation_relationships.py | 432842ff50da6272596b281ea8604fbb1591b59e |
 | tests/unit/pipeline/v1/specialists/test_page_layout.py | c685cadfa93c2913eb25c2628538690d0f278dab |
 
-M1-C :
+### 29. M1-C C1/C2 — geometry-only relations and row hypotheses — 2026-12-15
 
+**Branch:** `feat/dev_canonical_model_impl_p4`  
+**Implementation status:** authored; owner-run validation pending.  
+**Relationship producer:** `notation_relationships`, rule version `2.6`.  
+**Capture compatibility:** no P1 profile, archive, P2 source-index/resolver, canonical owner or SD-18 production contract change.
 
-## **What the current branch establishes**
+This increment closes the design-to-code gap for C1 and C2 without introducing semantic equation interpretation or paint/visibility inference. It consumes the existing `PageSpatialMap` and exact `PageLayoutMap` passed by the caller. Every emitted candidate endpoint and row member is an existing spatial observation; P2 identity and nested locator remain on that observation and are not regenerated.
 
-The branch is at `47eba75b3bdda399fb7e33a6ea366d84869f917e`. The governing document confirms two important constraints:
+#### 29.1 C1 — page-relative above/below
 
-- `PageSpatialMap` and `PageLayoutMap` are the existing page-wide evidence and layout representations; the work should extend them rather than create a parallel extraction or mapping pipeline.
-- The current capture profile does **not** preserve the complete transform chain or extended drawing clip/group hierarchy. Therefore, the existing evidence cannot support a defensible claim of complete visual occlusion.
+The new `page_above_below` candidate is based on the displayed page coordinate frame, never on the text writing-direction vector. It is emitted only when the observation coordinate-space label exactly matches the captured `PageFrameEvidence.page_rect_coordinate_space` and a displayed page rectangle is present. A missing frame or mismatched coordinate-space label produces abstention for this relation family; no transform is inferred from page rotation, CropBox, MediaBox or text direction.
 
-The existing relationship graph is also deliberately narrow: it currently emits provider sequence, writing-direction adjacency, cross-line projection overlap, and general bounds-overlap candidates. It already enforces page and canonical-owner boundaries, exact source observation identities, and explicit abstention in several incomplete-evidence cases.
+The producer uses a nearest vertical-neighbor sweep. Candidate endpoints must have horizontal interval overlap or exact horizontal contact, and their page-y centers must differ. The upper observation is the source and the lower observation is the target. Measurements preserve page-y center displacement, vertical interval gap/overlap and horizontal interval overlap. Overlapping bounds and exact contact are measurements, not forced into a positive-gap classification. This is a local candidate relation, not an exhaustive all-pairs ordering of every observation on the page.
 
-That is a sound foundation. I would not replace it with a universal page-coordinate sort, a single distance threshold, or a classifier that guesses structural meaning. Those approaches would be especially dangerous around fractions, superscripts, multi-column layouts, diagrams, and overlapping equation components.
+#### 29.2 C1 — generic alignment and edge proximity
 
-## **Design decision: four gaps need two evidence layers**
+The new `alignment_edge_proximity` candidate is emitted between local nearest neighbors found by horizontal and vertical projection sweeps. Comparisons require a shared declared coordinate-space label and the same existing canonical owner. No font-size, page-size, fixed-point, ratio or learned distance threshold is introduced. The nearest neighbor may be distant; its separation remains a measured value rather than a pass/fail decision.
 
-I recommend separating the solution into:
+Each candidate records:
 
-1. **Neutral geometric relations**, computed from the existing `PageSpatialMap` observations and their declared coordinate frames.
-2. **Paint/compositing evidence**, captured from the PDF rendering pipeline and linked to source observations only where identity can be established.
+- signed left/right/top/bottom edge offsets and horizontal/vertical center displacement;
+- horizontal and vertical interval overlap, including negative overlap values for disjoint intervals;
+- non-negative horizontal/vertical gaps and minimum rectangle separation;
+- exact left/right/top/bottom edge-coincidence flags;
+- a nearest-edge-pair descriptor, including directional edge pairs and corner cases.
 
-This avoids a common architectural mistake: putting every relation into one graph and treating all edges as equally trustworthy.
+The sweep emits a bounded local-neighbor graph, not every pair of observations. This is deliberate: a full all-pairs proximity graph on a long text line grows quadratically and would turn a neutral evidence stage into an unbounded workload. The graph builder now accepts `max_geometry_comparisons` (default 1,000,000); exceeding the comparison or existing candidate-edge limit raises and returns no partial graph.
 
-### **1. Page-relative above/below**
+#### 29.3 C2 — overlap-based row hypotheses
 
-Use the page coordinate frame, not the text writing direction, for this family. For two observations in the same declared page coordinate space, record:
+The new `RowHypothesis` output is separate from `PageLayoutMap` regions/columns and from notation semantic structures. It is generated only from bounded text-character, drawing-component and image-occurrence observations with a shared declared page coordinate frame and the same canonical owner.
 
-- Vertical interval separation and overlap.
-- Horizontal interval overlap.
-- Center-to-center displacement.
-- Which observation is geometrically above the other.
+The producer sweeps page-y intervals and emits maximal cliques: each hypothesis contains members whose vertical intervals pairwise overlap or touch. Pairwise measurements preserve the vertical overlap and zero interval gap for every member pair. A tall observation may occur in multiple maximal cliques. The producer counts these memberships and marks affected hypotheses `competing_memberships`; it does not choose one row or force a single membership. A row hypothesis is not a numerator, denominator, matrix row, baseline, equation line or reading-order assertion.
 
-The relation should be emitted as a *measured candidate*, including zero-gap contact and overlapping cases. It must not require a magic point threshold. Comparisons across incompatible or unqualified coordinate spaces abstain.
+The interval sweep preserves mixed-size observations because it uses captured bounds rather than center-distance or font-size thresholds. It does not require font-size equality. Pairwise measurement work is included in the geometry-comparison budget; exceeding the budget fails closed.
 
-This is intentionally distinct from the existing line-local projection relation. A rotated line can have a meaningful local normal while its page-relative above/below relationship remains a separate geometric fact.
+#### 29.4 Identity, ownership and compatibility
 
-### **2. Generic alignment and edge proximity**
+- `RELATIONSHIP_RULE_VERSION` advanced from 2.5 to 2.6.
+- Candidate identity includes the new relation kind; candidate payload identity includes all numeric measurements and string measurement labels.
+- Row hypothesis IDs are deterministic from archive ID, P2 index digest, page, canonical owner path, coordinate space, member observation IDs and rule version.
+- The graph identity includes the complete sorted row-hypothesis payload. Graph validation verifies every row member is attributed to the exact row owner and verifies that ambiguity status agrees with cross-hypothesis membership counts.
+- Existing page/layout identity checks, observation-inventory parity, canonical-owner boundaries, P2 nested locators and source accounting remain in force.
+- Existing archives remain readable. No capture profile bump or archive migration is required for C1/C2 because these outputs are derived solely from already archived geometry.
 
-Do not define alignment as “within 2 points” or “within 5% of font size.” Such thresholds are document-scale dependent and can collapse distinct structures.
+#### 29.5 Controlled acceptance tests authored
 
-Instead, record continuous measurements for the relevant pairs:
+Four new tests were added to `tests/unit/pipeline/v1/specialists/test_notation_relationships.py`:
 
-- Left-edge, right-edge, top-edge and bottom-edge offsets.
-- Horizontal and vertical center offsets.
-- Interval overlap on the orthogonal axis.
-- Minimum rectangle-to-rectangle separation and the nearest edge pair.
+1. `test_c1_emits_page_relative_and_continuous_alignment_candidates_with_p2_provenance` — verifies relation families, measured offsets/separation, frame labels and exact P2 locator crosswalks.
+2. `test_c1_abstains_page_relative_relations_when_page_frame_is_incompatible` — verifies frame mismatch suppresses page-relative relations while same-space neutral alignment candidates remain available.
+3. `test_c2_row_hypotheses_preserve_mixed_size_bridge_membership_and_pairwise_geometry` — generated PDF with small and large text plus a tall captured drawing component; verifies the bridge appears in competing row hypotheses and every pair retains interval measurements.
+4. `test_c1_c2_geometry_comparison_budget_fails_without_partial_graph` — verifies the new geometry work budget fails closed.
 
-Exact coincidence can be identified exactly. Near alignment and proximity remain measured candidates, with their distances retained. A later consumer can apply a calibrated tolerance if it has a defensible scale and uncertainty model.
+These tests are authored controls, not passing results. The owner must verify actual PyMuPDF capture of the generated rectangle and text geometry. The existing relationship and page-layout tests remain part of the regression surface.
 
-### **3. Row hypotheses**
+#### 29.6 Owner-run validation commands
 
-A row is not simply a set of boxes whose vertical centers are close. That fails for mixed font sizes, fractions, raised/lowered characters, and tall symbols.
+Run the new C1/C2 tests first:
 
-I recommend generating **overlap-based row hypotheses** from vertical intervals in one compatible page frame:
+```bash
+uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_relationships.py -k 'c1 or c2'
+```
 
-- Build an interval-overlap graph over eligible observations.
-- Preserve the exact member observation IDs and pairwise overlap/gap measurements.
-- Keep competing memberships when one tall observation overlaps multiple plausible rows.
-- Abstain from a single row assignment when the evidence creates an ambiguous bridge.
-- Keep row hypotheses separate from `PageLayoutMap`'s existing source-hierarchy regions and column traversal.
+Then run both complete focused specialist modules:
 
-This produces useful geometric group candidates without deciding that a row is a mathematical numerator, denominator, matrix row, or equation line.
+```bash
+uv run pytest -q tests/unit/pipeline/v1/specialists/test_page_layout.py tests/unit/pipeline/v1/specialists/test_notation_relationships.py
+```
 
-### **4. Full visual occlusion: the important correction**
+Review warnings and failures. In particular, confirm that the generated mixed-size bridge PDF captures the rectangle as a bounded drawing component, that the page-frame coordinate labels match in the positive C1 fixture, and that the comparison-budget control raises before graph construction returns. No test command was run by the assistant.
 
-I would not equate capturing clipping, groups, and paint order with having complete visual-occlusion evidence. Those are necessary, but they are not sufficient for arbitrary PDFs.
+#### 29.7 Explicit non-claims and next gates
 
-A later-painted object does not necessarily obscure an earlier object. Its visible contribution also depends on:
-
-- Effective clipping paths and nested graphics-state scopes.
-- Transparency and fill/stroke opacity.
-- Blend modes and transparency groups.
-- Soft masks and image masks.
-- Text rendering modes.
-- Transformations and the actual painted path, rather than only its bounding rectangle.
-- Optional-content visibility and other rendering conditions.
-
-For example, a later translucent image can overlap an earlier equation without fully obscuring it. A bounding-box intersection and later paint sequence cannot establish that the equation is invisible.
-
-**The correct target is a paint/compositing evidence model with explicit qualification states**, not a Boolean `occluded` flag.
-
-I would distinguish:
-
-| State           | Meaning                                                                                                      |
-| --------------- | ------------------------------------------------------------------------------------------------------------ |
-| `not_captured`  | Required paint evidence was not collected.                                                                   |
-| `partial`       | Some paint evidence exists, but relevant scopes or properties are missing.                                   |
-| `candidate`     | Paint order and geometry suggest possible occlusion.                                                         |
-| `qualified`     | The captured rendering evidence supports a specific visibility conclusion within a declared rendering scope. |
-| `indeterminate` | Evidence conflicts or cannot establish the conclusion.                                                       |
-
-Even `qualified` must identify the rendering scope and supported conditions. We should not promise universal pixel-accurate occlusion for every PDF based only on PyMuPDF's high-level extraction APIs.
-
-## **Target architecture**
-
-**P1 capture and immutable P2 evidence**
-
-Text · drawings · images · page frames · paint events · clip/group scopes
-
-**Neutral geometry**
-
-Above/below · alignment · proximity · overlap · row hypotheses
-
-**Paint evidence**
-
-Paint order · clipping · groups · transparency · masks
-
-**Source-addressed relationship graph**
-
-Measurements, evidence references, ambiguity and qualification status
-
-**Later equation reconstruction**
-
-Consumes qualified candidates; does not rewrite neutral observations
-
-The key boundary is that geometry and paint evidence remain independent. A paint-order event must not be invented from source order, and a geometric relationship must not be upgraded because two observations happen to share a region.
-
-## **Implementation plan I would approve**
-
-| Increment | Implementation                                                          | Acceptance condition                                                              |
-| --------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| C1        | Page-relative relations and continuous alignment/proximity measurements | Controlled geometric cases, frame compatibility, exact P2 provenance              |
-| C2        | Row-hypothesis generation and ambiguity preservation                    | Mixed-size, overlapping, bridged and competing-row controls                       |
-| C3        | Extended paint-event capture and nested clip/group evidence             | Runtime/API qualification, archive reload and exact source crosswalk              |
-| C4        | Occlusion qualification                                                 | Transparency, clipping, groups, masks, paint-order and negative controls          |
-| C5        | Integration and regression                                              | Existing specialist tests, real-PDF corpus, resource-limit and determinism checks |
-
-A few important implementation choices:
-
-- Use spatial sweeps and interval algorithms rather than comparing every object against every other object. Keep explicit comparison and candidate limits; fail without returning a silently truncated graph.
-- Preserve original measurements and source observations. New relationships get their own versioned identities.
-- Do not merge rows into canonical document elements at this stage.
-- Keep page-wide spatial context distinct from canonical owner attribution. The existing owner boundary remains a hard constraint for equation candidate edges.
-- Do not infer coordinate transforms when the captured transform chain is unavailable.
-- Preserve unresolved candidates rather than selecting whichever geometric match happens to have the smallest distance.
-
-## **Migration and compatibility**
-
-The current `pymupdf-native` profile is version 5. The current drawing capture calls `Page.get_drawings()` without extended capture. Text trace and bbox log are already captured as optional evidence, but the current spatial observation model does not expose a complete paint-event and clipping/group model.
-
-I would therefore:
-
-1. Preserve profile-v5 archive interpretation.
-2. Introduce a new, explicitly versioned capture profile for additional paint evidence.
-3. Add new P2 evidence records and nested locators without changing existing source identities.
-4. Make new facets explicitly optional or unavailable when the runtime cannot capture them.
-5. Version the geometry and relationship producers independently.
-6. Rebuild maps from the same archive and index contract, never by reopening the PDF inside the relationship builder.
-
-No existing archive should be silently reinterpreted as containing paint evidence it never captured.
-
-## **Testing and qualification**
-
-The existing 94-passing focused specialist tests are a useful starting baseline, not evidence for these four remaining families.
-
-The new tests should include:
-
-- Above/below with exact edge contact, overlapping bounds, rotated English text and incompatible frames.
-- Exact alignment, near alignment, unequal dimensions and orthogonal projection overlap.
-- Rows with mixed font sizes, tall glyphs, overlapping intervals, ambiguous bridges and independent canonical owners.
-- Paint sequences with opaque and translucent overlaps, nested clips, nested groups, masks, clipping boundaries and missing paint records.
-- Repeated capture and archive reload to establish deterministic identities and exact P2 locators.
-- Resource-limit controls proving no partial graph is returned.
-
-The real-PDF corpus should supplement these controlled fixtures, not replace them. Expected outcomes must be independently established from the source documents.
-
-
-One architectural principle I want to emphasize: the goal should not be to make every PDF produce a definite answer. It should be to make every supported PDF produce the strongest defensible evidence available—and to make uncertainty explicit everywhere else. That is what will make the equation-handling foundation generalize across documents rather than overfit to the current fixtures.
+C1/C2 do not implement C3/C4. They do not capture extended drawing clip/group hierarchy, paint events, transparency, blend modes, masks, optional-content state or a complete compositing model. The existing LOS/blocker result remains geometric segment intersection, not visual occlusion. No full visual-occlusion or arbitrary-PDF completeness claim is made. M1-C remains open pending owner-run validation, further evidence/corpus qualification and the separately designed C3/C4 capture and compositing work.
 
