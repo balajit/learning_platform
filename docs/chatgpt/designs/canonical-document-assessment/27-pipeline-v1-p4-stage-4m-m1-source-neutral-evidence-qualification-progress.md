@@ -48,7 +48,7 @@ This work must reuse the sealed P1 archive, P2 source index/resolver, existing n
 | ID | Workstream | Status | Evidence still required |
 |---|---|---|---|
 | M1-A | P1/P2 source-facet qualification | **Capture/archive-reload/P2 ledger and positional-join negative control passed; visual adjudication remains open** | Exact visual-region/source-atom adjudication and final M1-A review |
-| M1-B | SD-06 neutral script-position qualification | **Controlled rotated-Latin geometry-basis test passed in CI #796; broader SD-06 qualification remains in progress** | Horizontal/raised/lowered measurements, mixed-font baseline, median-reference stress, richer rotated measurements, missing/contradictory evidence, typographic negatives and independent base/group candidate qualification |
+| M1-B | SD-06 neutral script-position qualification | **Controlled rotated-Latin geometry-basis test passed in CI #796; broader SD-06 qualification remains in progress** | Horizontal/raised/lowered measurements, mixed-font baseline, median-reference stress, richer rotated measurements, missing/contradictory evidence, typographic negatives and owner-run validation of the new independent neutral base/group candidates |
 | M1-C | SD-07 Phase 1 neutral geometry qualification | **Baseline inspected; qualification scope gaps identified** | Relation-family coverage matrix and controlled tests for alignment, above/below, enclosure/containment, overlap, LOS/obstruction, owner/page scope, SD-18 integration and deterministic replay |
 | M1-D | P1 profile gap decision and final replay | **Not started** | Evidence-backed decision on whether any narrowly scoped P1 extension is necessary; archive/replay and full CI |
 
@@ -561,4 +561,42 @@ The run validates the selected SD-06 tests for this increment, including the mal
 
 The single expected failure remains the known unit-style negative control: SD-05's current juxtaposition grammar can still admit a raised unit numeral without unit semantics. It is not counted as a pass and remains open. The 26 deselected tests were not exercised by this command. Six warnings were reported; their contents were not included in the supplied result.
 
-**Disposition:** implementation increment 1 is validated against the selected SD-06 suite. This does not qualify all M1-B cases, native vertical writing, bidi behavior, or independent candidate-agnostic base/group attachment. The next implementation increment must address neutral base/group candidate generation without making it depend on SD-05 grammar candidates, while preserving ambiguity and canonical-owner boundaries.
+**Disposition:** implementation increment 1 is validated against the selected SD-06 suite. This does not qualify all M1-B cases, native vertical writing, bidi behavior, or independent candidate-agnostic base/group attachment. Independent neutral base/group candidate generation is now implemented in §18 and awaits owner-run validation; it preserves ambiguity and canonical-owner boundaries.
+
+
+### 18. M1-B implementation increment 2 — grammar-independent neutral base/group candidates
+
+**Branch:** `feat/dev_canonical_model_impl_p4`  
+**Implementation commits:** `43abe996196badbc840706e0dd1d04bbb5e7ce8d`, `89dfa3ba48cb3f752be13f003a521e891d28ad7a`, `33d6f2997ce45e813ebb06ada3e4a28469328b1c`, `a5920175262b0d3a502c06cdb57dd15df8bf5b2c`  
+**Acceptance-test commits:** `d3aae6e8bef557fb15997bc127ee0160be93e8aa`, `4880687b2fd1f53ab4abbf1f74d801d71c1d8723`, `de895e235cba35e82d31b8c6e83626ae2c37e1a3`, `18bdf9deff5974e36927b54cf23575ab034c942f`  
+**Status:** implemented; owner-run validation pending.
+
+This increment adds a distinct neutral evidence output to `specialists/notation_resolver.py`:
+
+- `NeutralScriptAttachmentCandidate` records the script token group, measured raised/lowered position, canonical owner, coordinate space, local writing direction/mode, disposition and reason.
+- `NeutralScriptBaseCandidate` records each possible base token group, exact source-observation references, the provider-sequence edge that supports adjacency, and local-axis measurements (along-axis gap, base/script widths and normal-origin delta).
+- `NotationResolutionResult.script_attachment_candidates` carries these candidates separately from `structures` and `decisions`. A disposition of `candidate` means exactly one geometric/source candidate remains; it is not an accepted structure or semantic interpretation.
+
+**Candidate generation is independent of SD-05 grammar.** The generator consumes the source-addressed tokens, measured script positions and existing provider-sequence graph edges. It does not inspect `NotationCandidateSet.candidates`, grammar production IDs, or recognized/pattern-only outcomes. The new acceptance test removes all SD-05 grammar candidates, recomputes the candidate-set identity, and verifies that a multi-character raised group still receives a neutral base-group candidate.
+
+Adjacent script tokens with a consistent signed displacement are grouped using provider-sequence edges, including across provider spans. For a measured script group, the resolver considers same-owner baseline tokens ending at its immediate provider predecessor. Contiguous baseline suffix groups are retained as alternatives rather than forcing a character-level or expression-level base. More than one alternative produces `ambiguous`; no supported predecessor, inconsistent/incomplete script geometry, or an exceeded alternative bound produces `unresolved`. The generator does not cross whitespace to find a more distant base.
+
+The baseline band is currently `0.5` coordinate units, matching the ordinary-run tolerance already exercised by the controlled M1-B fixtures. This is a limited controlled-suite parameter, not a corpus-calibrated universal threshold. The resolver caps alternatives at 256 per script group and emits an unresolved result rather than silently truncating an over-limit set. Candidate IDs and the resolution identity include the neutral output and resolver rule version (advanced to `1.2`).
+
+The new output is validated against the input token inventory and graph: token groups must retain their exact source observations and owner; each base edge must be an existing provider-sequence edge whose source is the base group's final observation and whose target is the script group's first observation. The existing SD-05-backed structure path remains separate and unchanged: accepted script structures still require grammar evidence. No exponent, subscript, charge, isotope or other semantic role is added.
+
+Acceptance coverage added or strengthened:
+
+1. Grammar-free resolution still emits a neutral multi-character base/group candidate, with source IDs and coordinate basis retained, and deterministic candidate output.
+2. The ambiguous-predecessor fixture retains both plausible base alternatives in the neutral candidate output.
+3. The owner-boundary fixture does not create a neutral candidate joining observations attributed to different canonical owners.
+
+**Qualification limits:** this increment does not select among multiple base groups, infer semantic roles, qualify nested-script attachment, or establish universal gap/size thresholds. Native vertical writing and bidi remain unqualified; rotated Latin evidence does not substitute for those cases. The 0.5 baseline band and suffix-group alternatives require broader corpus/held-out evaluation before stronger precision claims.
+
+Owner validation command:
+
+```bash
+pytest -q tests/unit/pipeline/v1/specialists/test_notation_relationships.py -k sd06
+```
+
+No local test execution is claimed. The preceding `18 passed, 26 deselected, 1 xfailed` result validates increment 1 only; it predates these resolver and test changes. The new increment is awaiting the owner's rerun.
