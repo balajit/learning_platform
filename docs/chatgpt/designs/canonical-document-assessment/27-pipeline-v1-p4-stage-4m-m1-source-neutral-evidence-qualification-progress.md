@@ -138,3 +138,15 @@ Neutral phase output must not label fraction bars, radicals, vector accents, del
 ## 8. Exit status
 
 **M.1 remains open.** No M.1 tests have been run or claimed by this kickoff record. No parser, notation-family recognition, display-layout inference, renderer parity, owner composition, or Stage 4_T certification is qualified here.
+
+
+## 9. Appendix update — detailed M.1 execution playbook
+
+Part 24 now contains **§23, Appendix A — M.1 source and neutral evidence qualification playbook**. It expands the kickoff assessment into the detailed execution contract for M1-A through M1-D:
+
+- M1-A: per-fixture/page/facet capture ledger, archive reload, P2 top-level and nested locator verification, and explicit facet dispositions.
+- M1-B: independent SD-06 position evidence for horizontal, rotated, vertical, mixed-font, bidirectional and multi-character-base cases, with semantic-role abstention.
+- M1-C: SD-07 Phase 1 neutral inventory/relationship completeness, compatible-frame geometry, LOS/non-LOS, occlusion, SD-18 integration, accounting and deterministic replay.
+- M1-D: evidence-based P1 profile decision, profile versioning/backward compatibility if needed, archive/P2/downstream replay and final CI.
+
+The appendix also defines the dependency-aware execution order, expected artifacts, acceptance criteria, cross-cutting test discipline and M.1 closure checklist. This is a documentation refinement only: **M.1 implementation and qualification remain unclaimed and open.**
