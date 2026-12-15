@@ -550,7 +550,7 @@ def test_page_layout_derives_two_column_traversal_from_aligned_text_regions() ->
     assert layout_map.disposition == "constructed"
 
 
-def test_page_layout_orders_right_aligned_rtl_columns_right_to_left() -> None:
+def test_page_layout_orders_negative_x_aligned_columns_from_line_direction() -> None:
     spatial_map = _two_column_map()
     observations = tuple(
         item.model_copy(update={
@@ -560,9 +560,9 @@ def test_page_layout_orders_right_aligned_rtl_columns_right_to_left() -> None:
         else item
         for item in spatial_map.observations
     )
-    rtl_map = spatial_map.model_copy(update={"observations": observations})
+    negative_x_map = spatial_map.model_copy(update={"observations": observations})
 
-    layout_map = build_page_layout_map(rtl_map)
+    layout_map = build_page_layout_map(negative_x_map)
 
     assert len(layout_map.column_candidates) == 2
     assert all(
