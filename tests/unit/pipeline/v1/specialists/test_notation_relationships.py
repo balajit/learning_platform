@@ -111,9 +111,14 @@ def _document_with_owners(
     ]
     grouped: dict[tuple[int, ...], list[CapturedTextSpan]] = defaultdict(list)
     for span in spans:
-        # Keep provider spans distinct within a line. This lets the owner-boundary
-        # fixture place the ordinary run and raised run under separate owners.
-        grouped[span.source_address.native_position].append(span)
+        # Native positions include the provider span index. Paragraph ownership
+        # must not split separate spans that belong to the same provider line:
+        # a base and its raised script can be emitted as distinct spans there.
+        # Group by the enclosing block/line position, preserving separate
+        # provider blocks and lines as distinct paragraph owners.
+        native_position = span.source_address.native_position
+        line_position = native_position[:-1] if len(native_position) > 1 else native_position
+        grouped[line_position].append(span)
 
     owner_groups = [spans] if one_owner else list(grouped.values())
     nodes: list[DocumentElement] = []
