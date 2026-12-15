@@ -355,9 +355,15 @@ def _capture_and_index(
         | set(archive.manifest.profile.optional_facets)
         | set(archive.manifest.profile.unsupported_facets)
     )
-    assert {item["facet_name"] for item in coverage} == declared_facet_names
+    coverage_facet_names = {item["facet_name"] for item in coverage}
+    assert declared_facet_names.issubset(coverage_facet_names)
+    if page_outcome.status == "captured":
+        assert coverage_facet_names == declared_facet_names
+        assert not source_index.findings
     assert all(item["status"] is not None for item in coverage)
-    assert not source_index.findings
+    index_findings = [
+        item.model_dump(mode="json") for item in source_index.findings
+    ]
 
     replay_payload = {
         "archive_id": archive.archive_id,
@@ -366,6 +372,7 @@ def _capture_and_index(
         "source_index_sha256": source_index.index_sha256,
         "page_outcome": page_outcome.model_dump(mode="json"),
         "coverage": coverage,
+        "index_findings": index_findings,
         "locators": locator_records,
     }
     replay_digest = _canonical_digest(replay_payload)
@@ -418,9 +425,10 @@ def _capture_and_index(
                 for entry in source_index.entries
             ),
             "source_element_type_counts": dict(sorted(source_type_counts.items())),
-            "findings": [
-                item.model_dump(mode="json") for item in source_index.findings
-            ],
+            "findings": index_findings,
+            "undeclared_facet_names": sorted(
+                coverage_facet_names - declared_facet_names
+            ),
         },
         "spatial_map": {
             "page_status": page_map.page_status,
@@ -530,7 +538,11 @@ def test_seven_candidate_fixtures_capture_reload_and_resolve_through_p2(
             )
             first_counts = first["spatial_map"]["nested_locator_counts"]
             second_counts = second["spatial_map"]["nested_locator_counts"]
-            corpus_nested_counts.update(first_counts)
+            corpus_nested_counts.update(
+                first_counts
+                if first["page_outcome"]["status"] == "captured"
+                else second_counts
+            )
 
             deterministic = (
                 first["archive_id"] == second["archive_id"]

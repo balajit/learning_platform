@@ -10,7 +10,7 @@ import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Event, current_thread, main_thread
+from threading import Event, Thread, current_thread, main_thread
 from typing import Any
 
 import pymupdf
@@ -107,6 +107,84 @@ def test_successful_page_capture_reaps_worker(tmp_path) -> None:
         child for child in multiprocessing.active_children()
         if child.name.startswith("pymupdf-page-")
     ]
+
+
+def test_published_result_is_accepted_after_slow_worker_exit(
+    tmp_path, monkeypatch
+) -> None:
+    admitted, profile, work_item = _prepare_page(tmp_path)
+    release_worker = Event()
+    created_processes: list[Any] = []
+    real_child = page_process._capture_page_child
+
+    def delayed_child(*args: Any) -> None:
+        real_child(*args)
+        release_worker.wait(timeout=30.0)
+
+    class DelayedExitProcess:
+        def __init__(self, *, target, args, name) -> None:
+            self._target = target
+            self._args = args
+            self.name = name
+            self.pid = os.getpid() + 1
+            self.exitcode: int | None = None
+            self._thread: Thread | None = None
+            self.terminated = False
+
+        def start(self) -> None:
+            def run() -> None:
+                try:
+                    self._target(*self._args)
+                    self.exitcode = 0
+                except BaseException:
+                    self.exitcode = 1
+
+            self._thread = Thread(target=run, name=self.name, daemon=True)
+            self._thread.start()
+
+        def is_alive(self) -> bool:
+            return self._thread is not None and self._thread.is_alive()
+
+        def join(self, timeout: float | None = None) -> None:
+            if self._thread is not None:
+                self._thread.join(timeout)
+
+        def terminate(self) -> None:
+            self.terminated = True
+            release_worker.set()
+
+        def kill(self) -> None:
+            self.terminate()
+
+        def close(self) -> None:
+            assert not self.is_alive()
+
+    class DelayedExitContext:
+        def Process(self, *, target, args, name):
+            process = DelayedExitProcess(target=target, args=args, name=name)
+            created_processes.append(process)
+            return process
+
+    monkeypatch.setattr(
+        page_process.multiprocessing,
+        "get_context",
+        lambda _method: DelayedExitContext(),
+    )
+    monkeypatch.setattr(page_process, "_capture_page_child", delayed_child)
+    monkeypatch.setattr(
+        page_process,
+        "_memory_snapshot",
+        lambda _parent, _worker_pid=None: (1, 0, 0),
+    )
+
+    result = capture_page_isolated(admitted.path, work_item, profile)
+
+    assert result.outcome.status == "captured"
+    assert result.mapper_page is not None
+    assert len(created_processes) == 1
+    assert created_processes[0].terminated
+    assert not created_processes[0].is_alive()
+    assert created_processes[0].exitcode is not None
 
 
 def test_stop_process_terminates_and_reaps_worker() -> None:

@@ -11,6 +11,7 @@ required where an absolute OS-enforced memory ceiling is mandatory.
 from __future__ import annotations
 
 import json
+import logging
 import multiprocessing
 import os
 import tempfile
@@ -31,6 +32,9 @@ from learning_platform.pipeline.v1.capture.contracts import (
     PageCaptureResult,
     PageWorkItem,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 def _failure_result(
@@ -472,10 +476,17 @@ def capture_page_isolated(
             if complete_path.exists() and result_path.is_file():
                 process.join(timeout=0.5)
                 if process.is_alive():
-                    failure_code = "worker_exit_timeout"
-                    failure_reason = "page worker published its result but did not exit"
-                    break
-                if process.exitcode != 0:
+                    # The child has atomically published and fsynced its complete
+                    # result. No more evidence writes occur after the completion
+                    # marker, so force-reap a worker stuck in interpreter/native
+                    # cleanup instead of discarding an already complete result.
+                    logger.warning(
+                        "page worker %s remained alive after publishing its complete result; "
+                        "terminating and reaping it",
+                        process.pid,
+                    )
+                    _stop_process(process)
+                elif process.exitcode != 0:
                     failure_code = "page_worker_crashed"
                     failure_reason = (
                         f"isolated page worker exited abnormally (exit={process.exitcode})"
