@@ -370,12 +370,34 @@ def test_generated_pdf_nested_clip_group_and_mixed_paint_contexts_round_trip(
     nested_clip_path = association_for_bounds((30.0, 30.0, 40.0, 40.0))
     after_nested_clip = association_for_bounds((40.0, 40.0, 50.0, 50.0))
     after_outer_clip = association_for_bounds((50.0, 50.0, 60.0, 60.0))
+
+    # The two level-0 clip records are same-level siblings: only the later one
+    # remains active for the path that follows them.
+    preceding_level_zero_clips = sorted(
+        (
+            item for item in contexts
+            if item.attributes.get("type") == "clip"
+            and item.attributes.get("level") == 0
+            and item.source_order < nested_clip_path.drawing_source_order
+        ),
+        key=lambda item: item.source_order,
+    )
+    assert len(preceding_level_zero_clips) == 2
+    active_level_zero_clips = [
+        item for item in nested_clip_path.contexts
+        if item.context_kind == "clip" and item.hierarchy_level == 0
+    ]
+    assert len(active_level_zero_clips) == 1
+    assert active_level_zero_clips[0].observation_id == preceding_level_zero_clips[-1].observation_id
+
+    # The inner clip ends at the lower-level path after its q/Q scope closes;
+    # the enclosing level-0 clip remains until the outer Q.
     assert any(
         context.context_kind == "clip" and context.hierarchy_level >= 1
         for context in nested_clip_path.contexts
     )
     assert all(
-        context.hierarchy_level < 2
+        context.hierarchy_level < 1
         for context in after_nested_clip.contexts
     )
     assert not any(
