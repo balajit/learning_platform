@@ -254,6 +254,52 @@
       ]
     },
     {
+      "case_id": "nested_script_candidate",
+      "description": "A raised parent script followed by a less-raised child script, preserving a nested neutral base relation.",
+      "pages": [
+        {
+          "width": 420,
+          "height": 180,
+          "elements": [
+            {
+              "kind": "inline_text",
+              "element_id": "nested-script",
+              "rect": [24, 32, 390, 100],
+              "fontsize": 18,
+              "runs": [
+                {"text": "x"},
+                {"text": "a", "baseline_shift": 5, "fontsize": 12},
+                {"text": "b", "baseline_shift": 2, "fontsize": 10}
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "nested_script_same_level_negative",
+      "description": "Adjacent raised characters at one shared level remain one multi-character script group, not a nested hierarchy.",
+      "pages": [
+        {
+          "width": 420,
+          "height": 180,
+          "elements": [
+            {
+              "kind": "inline_text",
+              "element_id": "same-level-script",
+              "rect": [24, 32, 390, 100],
+              "fontsize": 18,
+              "runs": [
+                {"text": "x"},
+                {"text": "a", "baseline_shift": 5, "fontsize": 12},
+                {"text": "b", "baseline_shift": 5, "fontsize": 12}
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
       "case_id": "ambiguous_base_candidate",
       "description": "Two plausible same-owner baseline symbols precede one raised numeral.",
       "pages": [
