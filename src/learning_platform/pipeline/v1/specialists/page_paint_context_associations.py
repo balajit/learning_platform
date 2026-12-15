@@ -378,15 +378,11 @@ def build_page_paint_context_association_map(
             if record_type not in {"clip", "group"} or level is None:
                 hierarchy_incomplete_from = position
                 continue
+            # A new context at level L supersedes active scopes at L or
+            # deeper. Only contexts at strictly lower levels remain enclosing.
             active = [
                 item for item in active
-                if (
-                    (_int_attribute(item, "level") or 0) < level
-                    or (
-                        _int_attribute(item, "level") == level
-                        and item.attributes.get("type") != record_type
-                    )
-                )
+                if (_int_attribute(item, "level") or 0) < level
             ]
             active.append(drawing)
             continue
