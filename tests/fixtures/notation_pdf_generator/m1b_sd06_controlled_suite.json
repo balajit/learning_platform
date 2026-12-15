@@ -292,6 +292,39 @@
       ]
     },
     {
+      "case_id": "nested_script_owner_boundary_negative",
+      "description": "A baseline symbol and a multi-character raised script occupy separate provider spans; the script characters share one canonical owner while the base is owned separately.",
+      "pages": [
+        {
+          "width": 420,
+          "height": 180,
+          "elements": [
+            {
+              "kind": "inline_text",
+              "element_id": "nested-script-owner-boundary",
+              "rect": [
+                24,
+                32,
+                390,
+                100
+              ],
+              "fontsize": 18,
+              "runs": [
+                {
+                  "text": "x"
+                },
+                {
+                  "text": "ab",
+                  "baseline_shift": 5,
+                  "fontsize": 12
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
       "case_id": "nested_script_opposite_side_candidate",
       "description": "A raised parent script with a child displaced to the opposite side of the line reference.",
       "pages": [
