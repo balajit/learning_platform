@@ -764,9 +764,9 @@ The following changes have been committed on `feat/dev_canonical_model_impl_p4` 
 
 **Test commits:** `c0a680e82cb1285d5ebc5946115c5b41b53f8dd0`, `e5a8eacefed2436c9185a25c871ea8dc463e608d`, `b51f88c9ecd482f3214a8ec9c89cafc83a594439`, `2756c3608ec9f746e2f209026d63dbd016abef42`, `cb660484471a4ce02f8299ed47bae19ca0dd3802`, `0604328c8f962bfb7bbbb91f925094e39de28397`, `9c9b494a6bd2228d11625f68ffa6e3d2a2d52116`.
 
-**Validation status:** none of these implementation/test changes has been executed. The owner's approval to run tests remains outstanding. No CI workflow has been triggered.
+**Validation status:** the earlier implementation/test state was validated by the owner in §23. The subsequent nested-script and SD-05 unit-grammar changes recorded in §§24–25 have not yet been executed; the §23 run does not cover them.
 
-**Remaining hard blockers:** the repository's current capture contract still has no declared coordinate measurement-error bound; no native vertical PDF fixture/capture control has been added; no validated bidi-level/logical-run contract is present; and nested script hierarchy is not yet implemented. The new synthetic `wmode=1` test validates projection arithmetic only. The current state is safer because it abstains from accepted script structures, but it is not M1-B closure and does not establish a universal replacement for `0.5`.
+**Remaining hard blockers:** the repository's current capture contract still has no declared coordinate measurement-error bound; no native vertical PDF fixture/capture control has been added; and no validated bidi-level/logical-run contract is present. Nested neutral candidate hierarchy is now implemented but awaits owner validation. The new synthetic `wmode=1` test validates projection arithmetic only. The current state is safer because it abstains from accepted script structures, but it is not M1-B closure and does not establish a universal replacement for `0.5`.
 
 ### 23. M1-B full notation-relationships module validation — owner-reported result
 
@@ -795,3 +795,47 @@ The owner reported that no files were changed by this test run. This is a succes
 3. Keep the `0.5` measurement question open for P4 math closure. Native vertical and bidi remain explicitly unqualified until their provider evidence contracts and controlled captures are established.
 
 No tests or CI were initiated by this documentation update.
+
+### 24. M1-B nested neutral script hierarchy — implementation authored, validation pending
+
+**Status:** implementation and controlled tests committed; no post-change test execution is recorded.
+
+The neutral resolver now represents nested script attachments as an explicit candidate hierarchy rather than flattening all adjacent raised/lowered tokens into one group or restricting every base to the ordinary baseline.
+
+**Implementation behavior:**
+
+- Adjacent script tokens remain one provisional group only when their measured normal offsets remain within the existing provisional grouping band and a provider-sequence edge establishes adjacency.
+- A distinct normal displacement level may form a separate nested script candidate. Its immediate predecessor may itself be a raised/lowered script group when same-owner, same-line provider sequence and distinct local normal displacement support that alternative.
+- Each base alternative records its relative raised/lowered position and, when the base is itself a prior script candidate, the exact parent attachment candidate identity.
+- Parent references are checked against the candidate set for exact token-group/source-observation identity, same canonical owner, and strict source-order precedence. Candidate identity includes the hierarchy and the resolver rule version advanced to `1.5`.
+- The geometry remains explicitly unqualified. These are neutral alternatives only; no exponent/subscript semantic role or accepted structure is emitted. The provisional `0.5` grouping band remains unqualified and is not promoted to a measurement standard.
+
+**Controlled cases authored:**
+
+1. Parent and child scripts on the same side of the line reference, with the child at a distinct normal level.
+2. Parent and child scripts on opposite sides of the line reference.
+3. Adjacent raised tokens at the same level remain one multi-character script group, not a nested hierarchy.
+4. A competing predecessor is retained as an alternative alongside the nested parent candidate; no parent is selected.
+5. Existing canonical-owner boundary and deterministic replay coverage remains in force.
+
+**Implementation commits:** `3eee73fb4035104674fd737504493cb520eb6a14`, `d498a116a890cdc7954a6f8b90ef3e77d0fa3a2d`, `ebbb47b54143ff29f0ad1a1250dd5eae167a18d8`, `8ed3bbcc0018e37f547d8fb3de3d4bba383eb79d`.  
+**Fixture/test commits:** `03d475d2c145a20684120874f1b00029da42e1b1`, `facfefc74b6fc9d73da8e721c9072e4589f113c2`, `90b06c835546e74f22136e7189e0b575ec0da243`, `3531205299e1f7ffdfb11354a34c0ea9b01042d4`.
+
+**Qualification limit:** a difference between two measured offsets is still interpreted through an unqualified provisional grouping rule. The new hierarchy preserves possible structure and lineage; it does not qualify that hierarchy as a true mathematical nesting decision. Native vertical and bidi remain outside the demonstrated support.
+
+### 25. M1-B SD-05 raised-unit false-positive correction — implementation authored, validation pending
+
+**Status:** targeted grammar correction and positive/negative tests committed; no post-change test execution is recorded.
+
+The SD-05 candidate builder now preserves a V1-owned, explicitly versioned, bounded unit vocabulary (`UNIT_VOCABULARY_VERSION="1.0"`) as a non-exclusive `unit_candidate` lexical alternative. It does not import the legacy `pipeline/document` implementation or treat the bounded list as a complete SI registry.
+
+For tokens with a unit alternative, the generic single-symbol-plus-number juxtaposition rule and generic script-attachment production are withheld. This prevents recognized unit forms such as `m2`, `m²` and `kg2` from being promoted to generic variable multiplication or generic script attachment solely by adjacency. Other lexical alternatives remain preserved, so a unit symbol is not declared semantically to be a unit in every context.
+
+The existing positive `y23` juxtaposition control remains recognized. The candidate/token rule versions advanced to `1.2` and `1.1`, respectively; the unit vocabulary version is included in the lexical alternative rule ID and therefore in deterministic candidate identity.
+
+**Scope limit:** this is a targeted false-positive guard for the bounded V1 unit vocabulary, not a complete quantity/unit grammar or dimensional interpretation. Unit symbols outside the declared vocabulary remain an open lexical-profile gap and must not be assumed covered.
+
+**Implementation commits:** `b53171dd8a26835357a9b2e58e9460c2366a2f90`, `6fb861f000dc08d8846784b0b4163e546a21689a`.  
+**Test commits:** `2a9036cd2decaae2dc6f5e860e60b56306bc8264`, `9488fd5a97112e77d94d8532d7bd2b8123e13204`.
+
+**Validation still required:** run the targeted nested-script, SD-05 grammar and unit-negative-control tests, then the full notation-relationships module and affected notation candidate/resolver suites. Review the six warnings from the prior §23 run when their details are available. No tests were executed for §§24–25 during this implementation.
