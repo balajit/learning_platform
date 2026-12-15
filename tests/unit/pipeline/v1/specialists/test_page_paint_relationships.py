@@ -300,3 +300,23 @@ def test_paint_overlap_candidates_use_captured_archive_and_exact_p2_event_locato
         and candidate.render_adjudication_status == "not_performed"
         for candidate in result.candidates
     )
+
+
+def test_paint_overlap_excludes_exact_edge_contact() -> None:
+    page = _page_map([
+        {
+            "event_type": "fill-path",
+            "paint_sequence": 0,
+            "bounds": (0.0, 0.0, 10.0, 10.0),
+        },
+        {
+            "event_type": "fill-path",
+            "paint_sequence": 1,
+            "bounds": (10.0, 0.0, 20.0, 10.0),
+        },
+    ])
+
+    result = build_page_paint_relationship_map(page)
+
+    assert result.status == "no_overlap_candidates"
+    assert result.candidates == ()
