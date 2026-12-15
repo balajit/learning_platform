@@ -162,7 +162,7 @@ class NeutralScriptBaseCandidate(BaseModel):
 
 
 class NeutralScriptAttachmentCandidate(BaseModel):
-    """Geometry-only attachment alternatives; never a selected or semantic relation."""
+    """Provisional geometry hypotheses; never qualified, selected or semantic relations."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -379,7 +379,7 @@ def _token_geometry(
     )
 
 
-_NEUTRAL_BASELINE_TOLERANCE = 0.5
+_PROVISIONAL_POSITION_GROUPING_TOLERANCE = 0.5
 _MAX_NEUTRAL_BASE_ALTERNATIVES = 256
 
 
@@ -389,8 +389,9 @@ def _neutral_script_attachment_candidates(
 ) -> tuple[NeutralScriptAttachmentCandidate, ...]:
     """Generate source-neutral base/group alternatives without consulting SD-05.
 
-    The 0.5 coordinate-unit baseline band is the tolerance already exercised by
-    the controlled M1-B ordinary-run fixtures. It is not corpus-calibrated.
+    The legacy 0.5 coordinate-unit band is retained only as a provisional
+    grouping heuristic for exploring neutral base alternatives. It is explicitly
+    marked unqualified and must never authorize an accepted script structure.
     Candidate generation is intentionally permissive: multiple contiguous base
     groups remain alternatives rather than being reduced to a semantic choice.
     """
@@ -420,11 +421,11 @@ def _neutral_script_attachment_candidates(
             # A partially measured (or wholly unmeasured) token cannot establish
             # baseline membership. Missing offsets must not become base evidence.
             token_state[token.token_id] = "unresolved"
-        elif all(value < -_NEUTRAL_BASELINE_TOLERANCE for value in known):
+        elif all(value < -_PROVISIONAL_POSITION_GROUPING_TOLERANCE for value in known):
             token_state[token.token_id] = "raised"
-        elif all(value > _NEUTRAL_BASELINE_TOLERANCE for value in known):
+        elif all(value > _PROVISIONAL_POSITION_GROUPING_TOLERANCE for value in known):
             token_state[token.token_id] = "lowered"
-        elif all(abs(value) <= _NEUTRAL_BASELINE_TOLERANCE for value in known):
+        elif all(abs(value) <= _PROVISIONAL_POSITION_GROUPING_TOLERANCE for value in known):
             token_state[token.token_id] = "baseline"
         else:
             token_state[token.token_id] = "unresolved"
@@ -611,10 +612,10 @@ def _neutral_script_attachment_candidates(
                 )
             elif len(base_candidates) == 1:
                 disposition = "candidate"
-                reason = "one same-owner provider-sequence predecessor supports a neutral base/group candidate"
+                reason = "one same-owner provider-sequence predecessor supports a provisional neutral base/group hypothesis; position measurement is unqualified"
             elif len(base_candidates) > 1:
                 disposition = "ambiguous"
-                reason = "multiple contiguous same-owner base groups remain plausible; alternatives are preserved"
+                reason = "multiple contiguous same-owner base groups remain plausible; alternatives are preserved provisionally because position measurement is unqualified"
             else:
                 disposition = "unresolved"
                 reason = "no measured same-owner baseline predecessor is available"
