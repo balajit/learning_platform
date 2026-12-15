@@ -2,9 +2,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pymupdf
-import pytest
-
 from learning_platform.models.v1.document import PageGeometry
 from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
 from learning_platform.pipeline.v1.capture.archive import load_capture_archive
@@ -353,6 +350,44 @@ def test_generated_pdf_nested_clip_group_and_mixed_paint_contexts_round_trip(
         sum(context.context_kind == "group" for context in association.contexts) >= 2
         for association in result.associations
     )
+
+    events_by_id = {
+        item.observation_id: item
+        for item in spatial_map.observations
+        if item.kind == "bboxlog_event"
+    }
+    associations_by_event = {
+        item.event_observation_id: item for item in result.associations
+    }
+
+    def association_for_bounds(bounds: tuple[float, float, float, float]):
+        event = next(
+            item for item in events_by_id.values()
+            if item.attributes.get("event_type") == "fill-path" and item.bounds == bounds
+        )
+        return associations_by_event[event.observation_id]
+
+    nested_clip_path = association_for_bounds((30.0, 30.0, 40.0, 40.0))
+    after_nested_clip = association_for_bounds((40.0, 40.0, 50.0, 50.0))
+    after_outer_clip = association_for_bounds((50.0, 50.0, 60.0, 60.0))
+    assert any(
+        context.context_kind == "clip" and context.hierarchy_level >= 2
+        for context in nested_clip_path.contexts
+    )
+    assert all(
+        context.hierarchy_level < 2
+        for context in after_nested_clip.contexts
+    )
+    assert not any(
+        context.context_kind == "clip"
+        for context in after_outer_clip.contexts
+    )
+
+    nested_group_path = association_for_bounds((45.0, 45.0, 55.0, 55.0))
+    assert sum(
+        context.context_kind == "group"
+        for context in nested_group_path.contexts
+    ) >= 2
     assert any(
         item.event_type == "fill-text" and item.reason == "non_vector_paint_event"
         for item in result.unresolved_events
