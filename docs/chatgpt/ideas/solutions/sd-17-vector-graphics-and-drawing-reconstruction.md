@@ -10,9 +10,9 @@
 |---|---|
 | Parent Problem Definition | PD-17 — Vector Graphics and Drawing Reconstruction |
 | Group | Image and Figure Reconstruction (PD-13–PD-17) |
-| Status | Solution design complete for path/primitive preservation, paint attributes, clipping/group context, paint-order corroboration, and explicit coverage gaps; source-specific visual adjudication and implementation qualification remain |
+| Status | Solution design complete for path/primitive preservation, paint attributes, clipping/group context, paint-order corroboration, and explicit coverage gaps; M1-C C3 capture-only preservation is authored, while source-specific visual adjudication and full SD-17 implementation qualification remain open |
 | Evidence baseline | PyMuPDF 2.2; MuPDF 1.28.6; seven independent test pages |
-| Implementation | No production changes authorized by this solution design |
+| Implementation | M1-C C3 now authors profile-v6 capture of extended drawings and layered bbox-log events, plus neutral P2-backed clip/group observations; owner validation is pending. Vector reconstruction, compositing evaluation and semantic classification are not implemented |
 
 ## 1. Problem context and evidence boundary
 
