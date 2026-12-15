@@ -29,6 +29,7 @@ from learning_platform.pipeline.v1.inventory.source_observation_index import (
 )
 from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapperAdapter
 from learning_platform.pipeline.v1.mapper.canonical_document_mould import CanonicalDocumentMould
+from scripts.generate_notation_test_pdfs import generate_suite
 from learning_platform.pipeline.v1.specialists.text_flow import (
     TextFlowInput,
     TextFlowSpecialist,
@@ -430,3 +431,100 @@ def test_provider_list_metadata_prevents_intermediate_paragraph_creation(
     ]
     assert deferred_inventory
     assert all(item.status != "consumed" for item in deferred_inventory)
+
+def test_generator_two_column_paragraphs_project_to_canonical_paragraphs(tmp_path) -> None:
+    """Compare controlled PDF input with text-flow CanonicalDocument output."""
+    suite_path = (
+        Path(__file__).resolve().parents[5]
+        / "tests" / "fixtures" / "notation_pdf_generator"
+        / "m1c_text_flow_suite.json"
+    )
+    manifest = generate_suite(suite_path, tmp_path / "generated")
+    case = next(item for item in manifest.cases if item.case_id == "two-column-paragraphs")
+    source_path = tmp_path / "generated" / case.pdf_path
+
+    limits = _limits()
+    admitted = admit_source(
+        source_path,
+        staging_directory=tmp_path / "admitted-source",
+        limits=limits,
+    )
+    capture_run = capture_pdf_to_archive(
+        admitted,
+        profile=create_pymupdf_capture_profile(limits),
+        archive_directory=tmp_path / "capture-archive",
+    )
+    archive = load_capture_archive(capture_run.archive_path)
+    archive.verify()
+    capture = ArchiveToMapperAdapter().to_mapper_input(archive)
+    source_index = build_source_observation_index(archive)
+    baseline = CanonicalDocumentMould().create_sealed_baseline(capture)
+    mapping = CanonicalDocumentMould().create_pipeline_document(capture)
+
+    result = TextFlowSpecialist().run(TextFlowInput(
+        archive=archive,
+        source_index=source_index,
+        baseline=baseline,
+        mapping_report=mapping.mapping_report,
+        capture=capture,
+        working_document=mapping.document,
+        page_number=1,
+    ))
+    assert result.page_result.status == "completed"
+
+    expected_paragraphs = [
+        item for item in PdfSuite.model_validate_json(
+            suite_path.read_text(encoding="utf-8")
+        ).cases[0].pages[0].elements
+    ]
+    paragraphs = [
+        item for item in result.working_document.nodes
+        if item.type is ElementType.PARAGRAPH
+    ]
+    segments = [
+        item for item in result.working_document.nodes
+        if item.type is ElementType.TEXT_SEGMENT
+    ]
+    assert len(paragraphs) == len(expected_paragraphs) == 4
+
+    # The two source columns must remain spatially distinguishable in B.
+    left = [item for item in paragraphs if item.bounds is not None and item.bounds.x0 < 300]
+    right = [item for item in paragraphs if item.bounds is not None and item.bounds.x0 >= 300]
+    assert len(left) == 2
+    assert len(right) == 2
+
+    source_spans = [
+        span
+        for block in capture.pages[0].text_blocks
+        for span in block.spans
+        if span.text
+    ]
+    assert [item.payload.text for item in segments] == [
+        span.text for span in source_spans
+    ]
+    assert all(item.parent_id in {paragraph.id for paragraph in paragraphs} for item in segments)
+
+    expected_text = [item.text for item in expected_paragraphs]
+    actual_paragraph_text = []
+    for paragraph in paragraphs:
+        actual_paragraph_text.append("".join(
+            item.payload.text
+            for item in segments
+            if item.parent_id == paragraph.id
+        ))
+    assert sorted(actual_paragraph_text) == sorted(expected_text)
+
+    inventory = next(
+        item for item in result.working_document.page_element_inventory
+        if item.page_number == 1
+    )
+    span_ids = {span.source_address.stable_id for span in source_spans}
+    assert {
+        item.source_id for item in inventory.elements
+        if item.source_id in span_ids and item.status == "consumed"
+    } == span_ids
+    reloaded = CanonicalDocument.model_validate_json(
+        result.working_document.model_dump_json()
+    )
+    assert reloaded == result.working_document
+
