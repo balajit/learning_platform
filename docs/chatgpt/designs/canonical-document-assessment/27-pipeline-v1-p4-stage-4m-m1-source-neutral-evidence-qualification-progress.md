@@ -378,3 +378,23 @@ These failures do not invalidate the independent M1-A test result, but the branc
 3. Repair the generated-corpus expected evidence/archive identity baseline for profile v5 through a reviewed deterministic regeneration, preserving strict identity checks.
 4. Fix the stale layout-list test double and rerun the focused test batch, then rerun the slow real-PDF smoke and full CI.
 5. After M1-A closes, proceed to the SD-06 position evidence qualification (M1-B), then SD-07/SD-18 neutral geometry qualification (M1-C). Do not start M1-D profile expansion unless the new evidence names a concrete missing capture capability.
+
+
+### 12. M1-A visual-review preparation and positional-join negative control — 2026-12-15
+
+The next M1-A increment adds two independent checks without changing the capture profile:
+
+1. `scripts/render_m1a_fixture_previews.py` renders the seven SHA-256-pinned, one-page fixture PDFs to PNG at 2x scale for human visual review. It verifies source byte length, SHA-256 and physical page count before rendering. The script labels its output as a review aid only; it does not feed images back into P1/P2, create OCR evidence, or claim that a region has been adjudicated.
+2. `test_texttrace_and_rawdict_character_locators_are_not_positionally_joined` constructs the invalid positional pairing as a negative control and verifies that RAWDICT character members resolve through parent `source` P2 identities and `("chars", index)` nested paths, while texttrace characters resolve through the independent page `texttrace` facet identity and `(trace_index, "chars", index)` paths. The paired observations have different P2 identities and archive evidence locations; reversing RAWDICT observation order leaves both locator sets unchanged.
+
+The CI workflow now publishes a separate `notation-m1a-visual-review-previews` artifact. The new test and preview-rendering workflow have been committed but their CI execution and artifact inspection are pending. **No visual region is yet marked adjudicated.** The preview renderer must pass and the actual rendered pages must be inspected before adding region rectangles/source-atom expectations.
+
+#### 12.1 M1-B implementation baseline inspected (not yet qualified)
+
+The existing implementation in `specialists/notation_relationships.py` emits `ScriptPositionEvidence` for source-backed RAWDICT characters. It projects character origins and bounds onto a normalized line direction, records the line writing mode, retains the TextPage span flags at span scope, and computes a per-line normal reference from the median of the character-origin normal coordinates. Missing line direction, origin or bounds causes affected characters to be recorded as unmeasured.
+
+The resolver's current script-attachment rule is narrower than the full SD-06 design: it requires a recognized SD-05 script/juxtaposition candidate, consistent non-baseline displacement for all characters in a script token, and exactly one same-owner provider-sequence predecessor for the first script character. It then attaches the script token to the predecessor's token. This does not establish that every SD-06 case family is supported. In particular, the current implementation has not yet been independently qualified for rotated/vertical writing, mixed-font baselines, bidi ordering, multi-character base groups, typographic footnote/ordinal/unit negatives, ambiguous candidates or missing/contradictory direction and baseline evidence.
+
+The median-origin baseline is a measurable implementation choice, not an SD-06 design oracle. It must be challenged with independent controlled cases, especially mixed-font/multiple-script lines, before being accepted as a stable baseline estimator. The current `ScriptPositionEvidence` model is neutral: it records direction, mode, projections, baseline reference, displacement and span flags; semantic exponent/subscript/charge/isotope roles remain outside M.1.
+
+No M1-B implementation change or pass is claimed in this update.
