@@ -363,23 +363,31 @@ def test_generated_pdf_nested_clip_group_and_mixed_paint_contexts_round_trip(
             if context.context_kind == "clip"
         )
 
-    # Select the paint event with the deepest captured clip stack rather than
-    # assuming a particular numeric level for PyMuPDF's generated-PDF records.
+    page_clip_associations = [
+        association
+        for association in ordered_associations
+        if not any(
+            context.context_kind == "group"
+            for context in association.contexts
+        )
+    ]
+    # Select the page-stream path with the deepest captured clip stack rather
+    # than assuming a particular numeric level for provider-generated records.
     nested_clip_path = max(
-        ordered_associations,
+        page_clip_associations,
         key=lambda association: len(clip_contexts(association)),
     )
     nested_clip_depth = len(clip_contexts(nested_clip_path))
     assert nested_clip_depth > 0
     after_nested_clip = next(
         association
-        for association in ordered_associations
+        for association in page_clip_associations
         if association.paint_sequence > nested_clip_path.paint_sequence
         and len(clip_contexts(association)) < nested_clip_depth
     )
     after_outer_clip = next(
         association
-        for association in ordered_associations
+        for association in page_clip_associations
         if association.paint_sequence > after_nested_clip.paint_sequence
         and not clip_contexts(association)
     )
