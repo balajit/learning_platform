@@ -1441,6 +1441,12 @@ def test_sd06_preserves_rotated_latin_writing_direction_and_local_axes(
             spatial_map, document, layout_map=layout_map
         )
 
+        assert graph.layout_map_id == layout_map.page_layout_id
+        assert (
+            graph.scope_qualification.page_layout_traversal_disposition
+            == layout_map.traversal.disposition
+        )
+        assert graph.candidates
         assert graph.script_positions
         assert not graph.unmeasured_character_ids
         for position in graph.script_positions:
