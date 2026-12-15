@@ -1032,6 +1032,7 @@ def test_sd06_horizontal_baseline_raised_lowered_measurement_contract(
     # Independently establish the expected baseline from only the ordinary
     # source glyphs. Raised/lowered glyphs do not participate in this oracle.
     direction = next(iter(selected_positions.values())).writing_direction
+    assert direction == pytest.approx((1.0, 0.0), abs=1e-6)
     ordinary_normals = [
         observation.origin[0] * -direction[1]
         + observation.origin[1] * direction[0]
