@@ -439,9 +439,9 @@ def _grammar_evidence(
     evidence: set[str] = set()
 
     # Adjacent source tokens can form an implicit-product candidate. Keep this
-    # deliberately narrow: a single-symbol operand followed immediately by a
-    # number. A later structural pass may distinguish inline juxtaposition from
-    # a raised/lowered attachment; this production does not assign that role.
+    # deliberately narrow: a non-unit single-symbol operand followed immediately
+    # by a number. A later structural pass may distinguish inline juxtaposition
+    # from a raised/lowered attachment; this production does not assign that role.
     significant_positions = [
         (index, token)
         for index, token in enumerate(line_tokens)
@@ -616,6 +616,10 @@ def build_notation_candidate_set(
             alternative.kind == "operator_candidate"
             for token in line_tokens for alternative in token.alternatives
         )
+        has_unit_alternative = any(
+            alternative.kind == "unit_candidate"
+            for token in line_tokens for alternative in token.alternatives
+        )
         grammar_production_ids, grammar_evidence_token_ids = _grammar_evidence(
             line_tokens
         )
@@ -651,6 +655,8 @@ def build_notation_candidate_set(
             ) if grammar_production_ids else (
                 "lexical pattern found; no configured grammar production matched",
             ) if has_operator else (
+                "unit lexical alternative preserved; no configured quantity/unit production matched",
+            ) if has_unit_alternative else (
                 "no configured notation pattern established",
             ),
         ))
