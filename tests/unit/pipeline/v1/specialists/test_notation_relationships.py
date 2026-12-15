@@ -1847,8 +1847,8 @@ def test_sd06_nested_script_hierarchy_does_not_cross_owner_boundaries(
         for item in result.script_attachment_candidates
     ]
 
-    # Three ordinary characters establish the line-reference median; the
-    # raised "ab" span is a distinct owner and cannot acquire "xyz" as a base.
+    # The local "yz" text establishes the reference; the external "x"
+    # remains in another owner and cannot become the base of raised "ab".
     assert ("ab",) in script_groups
     assert all(
         not item.base_candidates for item in result.script_attachment_candidates
