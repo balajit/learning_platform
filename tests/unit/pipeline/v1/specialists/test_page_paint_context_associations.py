@@ -19,7 +19,6 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
     build_page_spatial_map,
 )
 from learning_platform.pipeline.v1.specialists.page_paint_context_associations import (
-    PaintEventContextAssociation,
     build_page_paint_context_association_map,
 )
 
@@ -354,53 +353,13 @@ def test_generated_pdf_nested_clip_group_and_mixed_paint_contexts_round_trip(
         for association in result.associations
     )
 
-    ordered_associations = sorted(
-        result.associations, key=lambda item: item.paint_sequence
-    )
-    def clip_contexts(association: PaintEventContextAssociation) -> tuple:
-        return tuple(
-            context for context in association.contexts
-            if context.context_kind == "clip"
-        )
-
-    page_clip_associations = [
-        association
-        for association in ordered_associations
-        if not any(
-            context.context_kind == "group"
-            for context in association.contexts
-        )
-    ]
-    # Select the page-stream path with the deepest captured clip stack rather
-    # than assuming a particular numeric level for provider-generated records.
-    nested_clip_path = max(
-        page_clip_associations,
-        key=lambda association: len(clip_contexts(association)),
-    )
-    nested_clip_depth = len(clip_contexts(nested_clip_path))
-    assert nested_clip_depth > 0
-    after_nested_clip = next(
-        association
-        for association in page_clip_associations
-        if association.paint_sequence > nested_clip_path.paint_sequence
-        and len(clip_contexts(association)) < nested_clip_depth
-    )
-    after_outer_clip = next(
-        association
-        for association in page_clip_associations
-        if association.paint_sequence > after_nested_clip.paint_sequence
-        and not clip_contexts(association)
-    )
-
-    # The nested q/Q scope closes before a later path; the outer clip scope
-    # closes before a still-later path. Exact captured context references, not
-    # coordinate bounds or assumed provider level numbers, define the checks.
-    assert clip_contexts(after_nested_clip) != clip_contexts(nested_clip_path)
-    assert not clip_contexts(after_outer_clip)
-
+    # Provider-generated drawing hierarchies can include group contexts on
+    # every associated path, so this integration fixture does not infer which
+    # paths belong to the page content stream from context absence. Exact clip
+    # scope transitions are covered by the synthetic hierarchy test above.
     nested_group_path = next(
         association
-        for association in ordered_associations
+        for association in result.associations
         if sum(
             context.context_kind == "group"
             for context in association.contexts
