@@ -951,7 +951,6 @@ def test_notation_resolver_fails_closed_when_global_scope_is_blocked(
     graph = build_notation_relationship_graph(
         spatial_map, document, layout_map=layout_map
     )
-    candidate_set = build_notation_candidate_set(spatial_map, graph)
     blocked_scope = NotationScopeQualification(
         layout_map_id=graph.layout_map_id,
         reading_order_status=graph.scope_qualification.reading_order_status,
@@ -970,9 +969,14 @@ def test_notation_resolver_fails_closed_when_global_scope_is_blocked(
         **blocked_payload,
         "graph_id": _relationship_graph_identity_digest(blocked_payload),
     })
+    blocked_candidate_set = build_notation_candidate_set(
+        spatial_map, blocked_graph
+    )
 
     with pytest.raises(ValueError, match="global notation resolution is blocked"):
-        resolve_notation_candidates(spatial_map, blocked_graph, candidate_set)
+        resolve_notation_candidates(
+            spatial_map, blocked_graph, blocked_candidate_set
+        )
 
 
 
