@@ -26,6 +26,7 @@ from learning_platform.pipeline.v1.specialists.page_paint_relationships import (
     build_page_paint_relationship_map,
 )
 
+
 def _page_map(
     events: list[dict[str, object]],
     *,
