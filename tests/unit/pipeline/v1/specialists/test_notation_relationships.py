@@ -1736,6 +1736,132 @@ def test_sd06_neutral_base_group_candidates_do_not_require_sd05_grammar(
     )
 
 
+def test_sd06_nested_script_candidates_preserve_parent_child_lineage(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map, _document, graph = _capture_m1b_generated_case(
+        tmp_path, "nested_script_candidate"
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    result = resolve_notation_candidates(spatial_map, graph, candidate_set)
+    tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
+
+    def texts(token_ids: tuple[str, ...]) -> tuple[str, ...]:
+        return tuple(tokens_by_id[item].text for item in token_ids)
+
+    parent = next(
+        item for item in result.script_attachment_candidates
+        if texts(item.script_token_ids) == ("a",)
+    )
+    child = next(
+        item for item in result.script_attachment_candidates
+        if texts(item.script_token_ids) == ("b",)
+    )
+    assert parent.position == "raised"
+    assert parent.disposition == "candidate"
+    assert len(parent.base_candidates) == 1
+    assert texts(parent.base_candidates[0].token_ids) == ("x",)
+
+    assert child.position == "raised"
+    assert child.disposition == "candidate"
+    assert len(child.base_candidates) == 1
+    child_base = child.base_candidates[0]
+    assert texts(child_base.token_ids) == ("a",)
+    assert child_base.relative_position == "lowered"
+    assert child_base.parent_attachment_candidate_ids == (parent.candidate_id,)
+    assert not result.structures
+    assert resolve_notation_candidates(
+        spatial_map, graph, candidate_set
+    ).script_attachment_candidates == result.script_attachment_candidates
+
+
+def test_sd06_same_level_adjacent_scripts_remain_one_group_not_nested(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map, _document, graph = _capture_m1b_generated_case(
+        tmp_path, "nested_script_same_level_negative"
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    result = resolve_notation_candidates(spatial_map, graph, candidate_set)
+    tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
+    script_groups = [
+        tuple(tokens_by_id[token_id].text for token_id in item.script_token_ids)
+        for item in result.script_attachment_candidates
+    ]
+
+    assert ("a", "b") in script_groups
+    assert ("a",) not in script_groups
+    assert ("b",) not in script_groups
+    assert all(
+        not base.parent_attachment_candidate_ids
+        for item in result.script_attachment_candidates
+        for base in item.base_candidates
+    )
+
+
+def test_sd06_nested_script_with_competing_parent_preserves_ambiguity(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map, _document, graph = _capture_m1b_generated_case(
+        tmp_path, "nested_script_candidate"
+    )
+    characters = _characters_by_text(spatial_map)
+    child_observation = characters["b"]
+    alternative_base = characters["x"]
+    predecessor_edges = [
+        edge for edge in graph.candidates
+        if edge.relationship_kind == "provider_sequence"
+        and edge.target_observation_id == child_observation.observation_id
+    ]
+    assert len(predecessor_edges) == 1
+    duplicate = predecessor_edges[0].model_copy(update={
+        "candidate_id": "b" * 64,
+        "source_observation_id": alternative_base.observation_id,
+    })
+    payload = graph.model_dump(mode="json")
+    payload.pop("graph_id")
+    payload["candidates"] = sorted(
+        [
+            *payload["candidates"],
+            duplicate.model_dump(mode="json"),
+        ],
+        key=lambda item: item["candidate_id"],
+    )
+    ambiguous_graph = NotationRelationshipGraph.model_validate({
+        **payload,
+        "graph_id": _relationship_graph_identity_digest(payload),
+    })
+    candidate_set = build_notation_candidate_set(spatial_map, ambiguous_graph)
+    result = resolve_notation_candidates(
+        spatial_map, ambiguous_graph, candidate_set
+    )
+    tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
+
+    def texts(token_ids: tuple[str, ...]) -> tuple[str, ...]:
+        return tuple(tokens_by_id[item].text for item in token_ids)
+
+    parent = next(
+        item for item in result.script_attachment_candidates
+        if texts(item.script_token_ids) == ("a",)
+    )
+    child = next(
+        item for item in result.script_attachment_candidates
+        if texts(item.script_token_ids) == ("b",)
+    )
+    assert child.disposition == "ambiguous"
+    assert {
+        texts(item.token_ids) for item in child.base_candidates
+    } == {("a",), ("x",)}
+    nested_alternative = next(
+        item for item in child.base_candidates
+        if texts(item.token_ids) == ("a",)
+    )
+    assert nested_alternative.parent_attachment_candidate_ids == (
+        parent.candidate_id,
+    )
+    assert not result.structures
+
+
 def test_sd06_incompletely_measured_token_cannot_become_a_base_candidate(
     tmp_path: Path,
 ) -> None:
