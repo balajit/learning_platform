@@ -578,7 +578,7 @@ def build_page_spatial_map(
                             "type", "seqno", "level", "layer", "closePath",
                             "fill", "fill_opacity", "color", "width",
                             "stroke_opacity", "lineCap", "lineJoin", "dashes",
-                            "even_odd", "scissor", "isolated", "knockout",
+                            "even_odd", "scissor", "rect", "isolated", "knockout",
                             "blendmode", "opacity",
                         )
                         if key in payload_mapping
