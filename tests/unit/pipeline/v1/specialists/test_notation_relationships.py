@@ -3095,6 +3095,18 @@ def test_c1_emits_page_relative_and_continuous_alignment_candidates_with_p2_prov
             assert observation.locator.p2_identity_key
             assert observation.locator.evidence_location is not None
             assert observation.locator.nested_path
+    assert graph.verify_identity()
+    changed_measurements = {
+        **alignment[0].measurements,
+        "rectangle_separation": alignment[0].measurements["rectangle_separation"] + 1.0,
+    }
+    tampered_geometry = alignment[0].model_copy(update={
+        "measurements": changed_measurements,
+    })
+    tampered_graph = graph.model_copy(update={
+        "page_geometry_candidates": (tampered_geometry, *graph.page_geometry_candidates[1:]),
+    })
+    assert not tampered_graph.verify_identity()
 
 
 def test_c1_abstains_page_relative_relations_when_page_frame_is_incompatible(
