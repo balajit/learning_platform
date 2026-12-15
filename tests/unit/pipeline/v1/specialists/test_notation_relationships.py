@@ -2259,3 +2259,101 @@ def test_sd06_semantic_negative_controls_do_not_resolve_geometry_alone(
         item.structure_kind == "script_attachment"
         for item in result.structures
     )
+
+
+@pytest.mark.parametrize(
+    ("missing_evidence", "expected_reason"),
+    [
+        ("source_order", "missing_source_order"),
+        ("coordinate_space", "missing_coordinate_space"),
+        ("origin", "missing_origin"),
+        ("bounds", "missing_bounds"),
+        ("direction", "missing_or_conflicting_line_basis"),
+    ],
+)
+def test_sd06_measurement_abstentions_have_reason_specific_identity_bound_dispositions(
+    tmp_path: Path,
+    missing_evidence: str,
+    expected_reason: str,
+) -> None:
+    _archive, spatial_map, document, _graph = _capture_m1b_generated_case(
+        tmp_path, "horizontal_baseline_raised_lowered"
+    )
+    target = _characters_by_text(spatial_map)["2"]
+    observations = []
+    for item in spatial_map.observations:
+        if item.observation_id == target.observation_id:
+            if missing_evidence == "source_order":
+                item = item.model_copy(update={"source_order": ()})
+            elif missing_evidence == "coordinate_space":
+                item = item.model_copy(update={"coordinate_space": None})
+            elif missing_evidence == "origin":
+                item = item.model_copy(update={"origin": None})
+            elif missing_evidence == "bounds":
+                item = item.model_copy(update={"bounds": None})
+        if missing_evidence == "direction" and item.kind == "text_block":
+            attributes = dict(item.attributes)
+            line_geometry = [
+                dict(line) for line in attributes.get("line_geometry", [])
+            ]
+            for line in line_geometry:
+                line.pop("direction", None)
+            attributes["line_geometry"] = line_geometry
+            item = item.model_copy(update={"attributes": attributes})
+        observations.append(item)
+
+    changed_map = spatial_map.model_copy(update={"observations": tuple(observations)})
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        changed_map, document, layout_map=layout_map
+    )
+    dispositions = {
+        item.observation_id: item for item in graph.measurement_dispositions
+    }
+    assert target.observation_id in dispositions
+    assert dispositions[target.observation_id].reason == expected_reason
+    assert target.observation_id in graph.unmeasured_character_ids
+    assert graph.verify_identity()
+
+
+def test_sd06_position_measurements_retain_unqualified_reference_provenance(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map, _document, graph = _capture_m1b_generated_case(
+        tmp_path, "mixed_font_sizes_same_baseline"
+    )
+    assert graph.script_positions
+    assert all(
+        item.measurement_uncertainty_status == "unavailable"
+        and item.position_classification_status == "unqualified"
+        and item.baseline_reference_method == "largest_span_font_size_cohort_median"
+        and item.baseline_reference_observation_ids
+        for item in graph.script_positions
+    )
+
+    observations = []
+    for item in spatial_map.observations:
+        if item.kind == "text_span":
+            attributes = dict(item.attributes)
+            style = dict(attributes.get("style", {}))
+            style.pop("size", None)
+            attributes["style"] = style
+            item = item.model_copy(update={"attributes": attributes})
+        observations.append(item)
+    changed_map = spatial_map.model_copy(update={"observations": tuple(observations)})
+    layout_map = build_page_layout_map(changed_map)
+    changed_graph = build_notation_relationship_graph(
+        changed_map, _document, layout_map=layout_map
+    )
+    assert changed_graph.script_positions
+    assert all(
+        item.baseline_reference_method == "all_character_median_unqualified"
+        and item.measurement_uncertainty_status == "unavailable"
+        and item.position_classification_status == "unqualified"
+        for item in changed_graph.script_positions
+    )
+    assert all(
+        item.baseline_reference_observation_ids
+        for item in changed_graph.script_positions
+    )
+    assert changed_graph.verify_identity()
