@@ -76,6 +76,7 @@ def _profile_document_worker(
         stages.append(_worker_snapshot("after_capture_stack_imports"))
 
         with PyMuPDFDocumentSession(source, profile) as session:
+            page_count = session.page_count
             stages.append(_worker_snapshot("after_pymupdf_open"))
             observations, native_objects, facets = session.capture_document_facts()
             # G: after document facts, including Document.to_chunks(use_ocr=False)
@@ -85,7 +86,7 @@ def _profile_document_worker(
         connection.send({
             "status": "ok",
             "stages": stages,
-            "document_page_count": session.page_count,
+            "document_page_count": page_count,
             "native_object_count": len(native_objects),
             "facet_statuses": [
                 {"facet": item.facet, "status": item.status} for item in facets
