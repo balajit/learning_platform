@@ -4,7 +4,7 @@
 **Kickoff date:** 2026-12-15  
 **Baseline commit before kickoff:** `2e669a4812d472eb3e610e1544f988142615cf22`  
 **Kickoff documentation commit:** `72a0edc8daaee391054337a734de6e7848bf0440`  
-**Status:** M.1 remains open. **M1-A primary source-atom ownership/disposition is adjudicated for all seven fixtures** in §40: 23,328 atoms, 22,631 assigned to declared outcomes, 97 ambiguous, 600 excluded, and zero unresolved; the original diagnostic and capture archives remain immutable and the compact mapping is a SHA-256-pinned overlay. This closes primary ownership accounting, not downstream transcription, cell topology, chart inventory, or semantic interpretation. M1-B's nested neutral script hierarchy and SD-05 raised-unit false-positive correction are implemented and included in the owner's reported final regression. The `0.5` neutral measurement/baseline-reference qualification is explicitly deferred by agreement and is not an active implementation task in the current scope. M1-B is English-only: no Chinese or other-language support, native vertical-writing support, or bidi/multilingual qualification is required or claimed; rotated English remains in scope. **M1-C is closed for its bounded Phase 1 source-neutral evidence contract in §36.** M1-D's final P1 profile decision is no change (retain `pymupdf-native` v6) in §39; focused compatibility tests passed on `bf97c2664fabe8eca4a4db7535fa79f853acdf6c` (58 passed, 6 warnings) as recorded in §40. Final M1-A/B/C replay, full CI and M.1 closure remain pending.
+**Status:** M.1 remains open. **M1-A primary source-atom ownership/disposition is adjudicated for all seven fixtures** in §40: 23,328 atoms, 22,631 assigned to declared outcomes, 97 ambiguous, 600 excluded, and zero unresolved; the original diagnostic and capture archives remain immutable and the compact mapping is a SHA-256-pinned overlay. This closes primary ownership accounting, not downstream transcription, cell topology, chart inventory, or semantic interpretation. M1-B's nested neutral script hierarchy and SD-05 raised-unit false-positive correction are implemented and included in the owner's reported final regression. The `0.5` neutral measurement/baseline-reference qualification is explicitly deferred by agreement and is not an active implementation task in the current scope. M1-B is English-only: no Chinese or other-language support, native vertical-writing support, or bidi/multilingual qualification is required or claimed; rotated English remains in scope. **M1-C is closed for its bounded Phase 1 source-neutral evidence contract in §36.** M1-D's final P1 profile decision is no change (retain `pymupdf-native` v6) in §39; focused compatibility tests passed on `bf97c2664fabe8eca4a4db7535fa79f853acdf6c` (58 passed, 6 warnings) as recorded in §40. The final M1-A/B/C replay and push-enabled CI passed at `a0121f53aa82dd765b096f2d1fbd825223e29959` (Run #1085; §41). M1-D is closed for the v6 no-change decision, compatibility behavior and final replay. M.1 closure review remains the next step; the deferred M1-B `0.5` qualification and all other scope limits remain explicit.
 
 ## 1. Executive disposition
 
@@ -22,8 +22,8 @@ This work must reuse the sealed P1 archive, P2 source index/resolver, existing n
 
 | Component | Verified current responsibility | M.1 treatment |
 |---|---|---|
-| `capture/pymupdf/profile.py` | Versioned `pymupdf-native` profile (v5), runtime versions, declared API calls and required/optional/unsupported facets | Qualify actual profile/facet behavior per selected page |
-| `capture/pymupdf/page_capture.py` | RAWDICT text, span/line metadata, page boxes/rotation, drawings, images, optional text trace and bbox log | Audit preservation, exact facet status and missing evidence |
+| `capture/pymupdf/profile.py` | Versioned `pymupdf-native` profile v6, runtime versions, declared API calls and required/optional/unsupported facets | Final M1-D decision retains v6; qualify actual per-page facet outcomes |
+| `capture/pymupdf/page_capture.py` | RAWDICT text, span/line metadata, page boxes/rotation, extended drawings, layered bbox log, images and optional text trace | Preserve provider evidence, exact facet status and missing-evidence distinctions |
 | `capture/contracts.py` | Immutable profile/runtime/page/facet result contracts | Reuse; avoid a second capability schema unless a demonstrated gap requires it |
 | `inventory/source_observation_index.py` | Archive-backed source identities, evidence locations, reverse resolution and facet coverage | Preserve exact P2 parent identities and nested paths |
 | `specialists/notation_evidence.py` | Deterministic page-scoped `PageSpatialMap` over reconciled P1/P2 observations | Extend only to close demonstrated neutral-evidence gaps |
@@ -32,16 +32,16 @@ This work must reuse the sealed P1 archive, P2 source index/resolver, existing n
 
 ### 2.2 Verified current limitations
 
-- Capture profile v5 records page rectangle, MediaBox, CropBox, rotation and text coordinate-space labels, but does not capture the complete PDF/MuPDF/page-rotation/derotation transformation chain.
+- Capture profile v6 records page rectangle, MediaBox, CropBox, rotation and text coordinate-space labels, but does not capture the complete PDF/MuPDF/page-rotation/derotation transformation chain.
 - `PageFrameEvidence.transform_chain_status` is explicitly `not_captured`.
-- Drawing capture currently calls `Page.get_drawings()` without the extended clip/group hierarchy. Do not claim that full clipping/group visibility context is present.
+- Drawing capture uses `Page.get_drawings(extended=True)` and preserves clip/group context records. The separate C4 association is limited to exact vector-path paint-sequence matches; it does not establish clipping effects, visibility or pixel compositing.
 - Text trace and bbox-log are optional facets. Their availability and status vary by page.
 - RAWDICT characters and drawing path components are nested within parent P2 source observations. They are not independent P1 SourceAddresses.
 - Text trace and RAWDICT have different grouping/cardinality. Correlation by list index is invalid.
 - TextPage superscript flags are span-level evidence. Text-trace flags are not the same flag set. No general native subscript classifier exists.
-- Current SD-18 layout is an initial coordinate-map/traversal baseline. Its own design records broader region discovery, table/figure region integration and non-zero rotation/CropBox qualification as open.
+- SD-18/page-layout and C1/C2 geometry are qualified only for the bounded Phase 1 contracts in §36; row hypotheses and local geometry candidates are not semantic table/equation structures.
 - Existing notation relationship types and tests are a foundation, not the complete SD-07 Phase 1 neutral relationship graph.
-- The real-PDF fixtures in Part 24 §9.2 are candidates, not strict visual/geometry oracles until the exact regions and source atoms are independently adjudicated.
+- The seven real-PDF fixtures have the visual-review and primary source-atom disposition record in §§34 and 40. Downstream transcription, exact cell topology and semantic interpretation remain outside M1-A.
 
 ## 3. Workstream tracking
 
@@ -50,7 +50,7 @@ This work must reuse the sealed P1 archive, P2 source index/resolver, existing n
 | M1-A | P1/P2 source-facet qualification | **Primary source-atom ownership/disposition adjudicated for all seven fixtures in §40: 23,328 atoms accounted for, zero unresolved, with exact P2 provenance retained through the diagnostic-pinned compact overlay.** | Downstream transcription, exact cell topology/atom-to-cell mapping, periodic-chart inventory/topology, chemistry/equation interpretation and other semantic outputs remain with their owning specialists; do not reopen primary ownership or optimize rectangle boundaries absent a concrete defect |
 | M1-B | SD-06 neutral script-position and nested-script candidate qualification | **Nested neutral script hierarchy and SD-05 raised-unit false-positive correction implemented; owner reports the final regression was run. The `0.5` measurement/baseline-reference qualification is deferred by agreement, not active work. Current support scope is English-only; no Chinese/other-language, native vertical-writing, or bidi support is claimed. Rotated English remains in scope.** | Preserve the deferred measurement decision as an explicit follow-up outside the current scope; retain the current regression record without inventing an exact command, count, or tested SHA not supplied by the owner |
 | M1-C | SD-07 Phase 1 neutral geometry qualification | **Closed for the bounded Phase 1 contract by §36; no pixel-level visibility/occlusion or arbitrary-PDF completeness claim** | Reopen only for a concrete defect against the qualified contract or an explicit scope expansion |
-| M1-D | P1 profile gap decision and final replay | **Final profile decision recorded in §39: no extension; retain `pymupdf-native` v6. Focused v4/v5 compatibility and pre-v6 abstention tests passed on `bf97c266` (58 passed, 6 warnings), recorded in §40.** | Replay the agreed M1-A/B/C scope against the final branch head; run and inspect full CI; preserve M1-B's deferred `0.5` qualification and M1-C's bounded non-claims |
+| M1-D | P1 profile gap decision and final replay | **Closed at §41:** no extension; retain `pymupdf-native` v6. Focused compatibility and final M1-A/B/C replay passed at `a0121f53`; all push-enabled CI jobs passed. | Reopen only for a concrete v6 evidence gap under §39.3 or a regression against the qualified M1-A/B/C contracts; preserve M1-B's deferred `0.5` qualification and M1-C's bounded non-claims |
 
 “Baseline inspected” is not a passing qualification status.
 
@@ -139,7 +139,7 @@ Neutral phase output must not label fraction bars, radicals, vector accents, del
 
 ## 8. Exit status
 
-**M.1 remains open.** The seven-fixture M1-A capture/archive-reload/P2-ledger milestone has passed (see §11), including deterministic double captures, complete P2 entry resolution and nested locator replay. M1-A is not fully closed: the visual review is recorded, but fixture-specific outcome contracts and exact source-atom-to-output mappings remain to be qualified; the dedicated negative positional-join control is complete. M1-B's nested neutral script hierarchy and bounded SD-05 raised-unit false-positive correction are complete for the current English-only scope and included in the owner-reported final regression (see §35). The `0.5` measurement/baseline-reference qualification is explicitly deferred by agreement and remains unqualified; Chinese/other-language, native vertical-writing and bidi/multilingual support are out of scope, while rotated English remains in scope. M1-C's earlier source-backed audit and C1/C2 geometry-only increments are recorded (see §§15.3, 28 and 29); owner-reported C3 capture/archive and downstream specialist regressions passed (see §§30–31). C4 and independent visual/corpus review remain separate M1-C gates. M1-D's profile-gap review recommends no further P1 extension; final replay/CI remains pending. No parser, notation-family recognition, display-layout inference, renderer parity, owner composition, or Stage 4_T certification is qualified here.
+**M.1 is ready for its separate closure review; this document does not declare it closed.** M1-A primary source-atom ownership/disposition is complete for the seven pinned fixtures (see §40), with downstream transcription, exact cell topology, periodic-chart inventory/topology and semantic interpretation explicitly left to their owning specialists. M1-B's nested neutral script hierarchy and bounded SD-05 raised-unit false-positive correction are complete for the current English-only scope (see §35); the `0.5` measurement/baseline-reference qualification is explicitly deferred by agreement and remains unqualified. Chinese/other-language, native vertical-writing and bidi/multilingual support remain out of scope, while rotated English remains in scope. M1-C is closed for its bounded Phase 1 source-neutral geometry/paint-evidence contract (see §36), without pixel-level visibility/occlusion, compositing or arbitrary-PDF completeness claims. M1-D's v6 no-change decision, compatibility tests, final M1-A/B/C replay and push-enabled CI are complete at §41. No parser, notation-family recognition, display-layout inference, renderer parity, owner composition, or Stage 4_T certification is qualified here.
 
 
 ## 9. Appendix update — detailed M.1 execution playbook
@@ -1671,7 +1671,7 @@ No production capture, archive or P2 behavior changed in this increment. **The a
 3. Once M1-A's source requirements are stable, replay the agreed M1-A/B/C scope against the final profile decision and exact final branch head. Preserve M1-B's deferred measurement limitation and M1-C's bounded non-claims.
 4. Run the required full CI workflow at the final head, inspect artifacts and relevant failures, and record exact commit, commands, counts and limitations. A green CI result does not replace the source/corpus evidence already required by each workstream.
 
-**M1-D status at kickoff:** initial profile/backward-compatibility audit started; no profile extension was then justified; compatibility tests were added but not run. The final profile decision is now recorded in §39. Compatibility-test execution, final replay and CI remain open. M.1 remains open.
+**M1-D status at kickoff:** initial profile/backward-compatibility audit started; no profile extension was then justified; compatibility tests were added but not run. The final profile decision is now recorded in §39. Compatibility-test execution, final replay and push-enabled CI are closed by §41. M1-D is complete; M.1 closure review remains open.
 
 ### 38. M1-A implementation increment — fixture outcomes and P2-backed source-atom inventory (2026-12-16)
 
@@ -1927,4 +1927,68 @@ The owner confirmed that git rev-parse HEAD at test completion was bf97c2664fabe
 4. Run the repository's required full CI workflow at the final branch head and inspect all relevant jobs and artifacts.
 5. Keep M1-B's deferred 0.5 qualification and English-only scope, and M1-C's bounded Phase 1 non-claims, unchanged.
 
-**Current disposition:** M1-A primary source-atom ownership/disposition is complete; M1-D profile decision and focused compatibility tests are complete; final replay, full CI and M.1 closure remain open.
+**Superseding execution record:** the compatibility, final replay and push-enabled CI gates above were completed at §41 on `a0121f53aa82dd765b096f2d1fbd825223e29959`. M1-D is closed; M.1 closure review remains the next step.
+
+
+### 41. M1-D final replay and CI closeout — 2026-12-16
+
+**Branch:** `feat/dev_canonical_model_impl_p4`  
+**Exact tested commit:** `a0121f53aa82dd765b096f2d1fbd825223e29959`  
+**Workflow:** [GitHub Actions Run #1085](https://github.com/balajit/learning_platform/actions/runs/49847505640)  
+**Disposition:** **M1-D closed** for the profile-v6 no-change decision, compatibility behavior, final agreed M1-A/B/C replay, and all push-enabled CI jobs.
+
+#### 41.1 Final profile decision and compatibility
+
+The final decision remains the one recorded in §39: retain `pymupdf-native` v6; do not add profile v7, transform-chain capture, OCR, or broader optional-facet requirements. The compatibility lane ran:
+
+```bash
+uv run pytest \
+  tests/unit/test_m1a_source_atom_adjudication_validator.py \
+  tests/unit/pipeline/v1/test_source_observation_index.py \
+  tests/unit/pipeline/v1/specialists/test_page_paint_context_associations.py \
+  tests/unit/pipeline/v1/specialists/test_page_paint_relationships.py \
+  -q --durations=15
+```
+
+**CI result:** `59 passed, 1 warning in 7.39s`.
+
+This covers the adjudication-validator regression, synthetic v4/v5 archive reload and P2 resolution, and pre-v6 abstention in both paint-context association and paint-overlap producers. These are synthetic compatibility fixtures; no historical production v4/v5 archive corpus is claimed. The warning is the existing FastMCP import compatibility fallback to `MCPServer`; it did not fail the suite.
+
+#### 41.2 Agreed M1-A/B/C replay
+
+The final branch-head workflow exercised the accepted workstream contracts as follows:
+
+| Scope | CI evidence | Result |
+|---|---|---|
+| M1-A seven-fixture capture/provenance | `test_seven_candidate_fixtures_capture_reload_and_resolve_through_p2`; normal capture, double capture, archive reload, P2 indexing and nested locator replay; ledger and sealed archives uploaded as workflow artifacts | **1 passed in 116.67s** |
+| M1-A primary disposition | Diagnostic-pinned compact adjudication and validator regression in the compatibility lane; the adjudication summary and immutable diagnostic pins remain governed by §40 | **Validator tests passed within the 59-test compatibility lane** |
+| M1-B SD-06 / SD-05 | Worker/evidence lane included `test_notation_relationships.py`, `test_notation_recognition_alternatives.py` and `test_notation_composition_contract.py` | **139 passed, 1 warning in 541.93s** across the complete worker/evidence lane |
+| M1-C C1/C2/C3/C4 bounded contracts | Worker/evidence lane covered page layout, notation evidence and notation relationships; compatibility lane covered paint-overlap and exact clip/group context association | **Covered by the passing 139-test worker lane and 59-test compatibility lane** |
+| Capture/archive regression | `test_pymupdf_capture.py -m "capture and not slow"` | **23 passed, 3 deselected, 1 warning in 70.40s** |
+| M.0 generated-corpus qualification | Generator unit tests, generated-corpus integration, seven-fixture M1-A integration and slow real-PDF smoke | **11 generator tests passed; each of the three integration/smoke steps passed (1 test each)** |
+
+The worker/evidence lane's one pytest warning and the compatibility/capture warnings include the FastMCP import fallback described above. GitHub Actions also emitted its Node.js 20 deprecation notice during cleanup; it is an action-runtime warning, not a Python test failure.
+
+#### 41.3 Workflow disposition
+
+All push-enabled jobs in Run #1085 completed successfully:
+
+- Stage 4_M M.0 generator and evidence qualification — **success**.
+- PyMuPDF capture and archive regression — **success**.
+- Spawn worker lifecycle and resource-boundary tests — **success**.
+- M1-A adjudication validator and M1-D archive compatibility — **success**.
+
+The separate slow capture-corpus job was **skipped by its configured condition on a branch push**. The M.0 job's slow real-PDF smoke did run and pass. The workflow published the seven-fixture source-facet ledger, sealed archives and visual-review previews. No failed or cancelled push-enabled job remains.
+
+#### 41.4 M1-D closeout and remaining M.1 boundary
+
+M1-D is **closed**. The evidence supports retaining profile v6 and the existing archive compatibility boundary; no production capture-profile change was necessary. The agreed M1-A/B/C implementation and regression scope replayed successfully at the exact branch head above.
+
+This does not erase the accepted limitations:
+
+- M1-B's `0.5` measurement/baseline-reference qualification remains explicitly deferred and unqualified by agreement.
+- M1-B remains English-only; rotated English is in scope, while other languages, native vertical writing and bidi/multilingual support are not claimed.
+- M1-C remains the bounded Phase 1 neutral geometry/paint-evidence contract; it does not claim pixel-level visibility/occlusion, compositing correctness or arbitrary-PDF completeness.
+- M1-A's primary source-atom dispositions are complete, but downstream transcription, exact cell topology, periodic-chart inventory/topology and semantic interpretation remain with their owning specialists.
+
+**Next decision:** proceed to the separate M.1 closure review. Do not expand M1-D or reopen profile v6 absent a concrete missing-P1-fact case meeting §39.3.
