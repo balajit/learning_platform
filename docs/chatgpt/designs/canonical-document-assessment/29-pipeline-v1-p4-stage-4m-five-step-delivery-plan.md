@@ -1,0 +1,461 @@
+# 29 — Pipeline V1 P4 Stage 4_M: Five-Step Delivery Plan
+
+**Status:** Delivery roadmap; detailed requirements and implementation contracts remain governed by Parts 24–28 and SD-05–SD-09  
+**Decision date:** 2026-12-16  
+**Repository baseline:** feat/dev_canonical_model_impl_p4  
+**Scope:** End-to-end delivery and qualification of the complete Stage 4_M mathematical/scientific notation handling capability  
+**Governing design:** [Part 24 — Stage 4_M mathematical/scientific notation design](24-pipeline-v1-p4-stage-4m-mathematical-scientific-notation-design.md)  
+**Detailed M.2 plan:** [Part 28 — Stage 4_M.2 bounded notation recognition plan](28-pipeline-v1-p4-stage-4m-2-bounded-notation-recognition-plan.md)  
+**Primary solution contracts:** SD-05 notation recognition; SD-06 subscript/superscript reconstruction; SD-07 mathematical expression structure; SD-08 inline mathematics and prose interleaving; SD-09 display mathematics and equation layout
+
+---
+
+## 1. Purpose and decision
+
+This document establishes a five-step delivery structure for completing Stage 4_M. It is the roadmap to use when planning, sequencing, reviewing and reporting the work. It does not replace the detailed contracts, work packages, acceptance criteria or decisions in Part 24, Part 28 and SD-05 through SD-09.
+
+The five steps separate responsibilities so that notation recognition, geometric reconstruction, canonical-owner composition and display-layout reconstruction can be developed and qualified against explicit hand-off contracts.
+
+**This is an organizational decomposition, not a scope reduction.** Stage 4_M remains the complete mathematical/scientific notation handling capability required by Part 24 and SD-05–SD-09. M2–M6 remain delivery work-package boundaries; they do not remove notation families from the overall capability.
+
+The intended result is faithful, source-backed representation and handling of mathematical/scientific notation. It is not symbolic algebra, equation solving, correctness validation, OCR/vision, chemical balancing or scientific interpretation.
+
+## 2. Complete capability remains in scope
+
+The five-step plan must preserve the full governing notation remit, including:
+
+- Arithmetic, algebra, relations, identifiers, Greek symbols and named functions.
+- Fractions, nested fractions, radicals, grouping and delimiter scope.
+- Subscripts, superscripts, multi-character bases, accents and primes.
+- Derivatives, integrals, limits, sums/products and multi-line operators.
+- Vectors and vector calculus.
+- Matrices, determinants, arrays and systems.
+- Quantities, units, powers and uncertainty.
+- Physics-style notation.
+- Chemical formulae and reactions, including counts, charges, isotopes, phases, coefficients, arrows and conditions.
+- Sets, logic and configured geometry, engineering and statistics notation.
+- Malformed, incomplete, ambiguous, unsupported, unknown-glyph and image-backed cases.
+
+The precise supported productions, evidence prerequisites, conventions and qualification status are controlled by the versioned family/evidence matrix produced under M2. They must not be inferred from the examples in this roadmap or from the capabilities of the current implementation.
+
+All four owner contexts remain in scope:
+
+1. Standalone/equation.
+2. Paragraph.
+3. List item.
+4. Table cell.
+
+The same notation grammar and structural representation are reused across these contexts. Owner-specific composition preserves canonical boundaries; it must not create separate notation languages or parser forks.
+
+## 3. Five-step delivery sequence
+
+| Step | Delivery responsibility | Work-package ownership | Governing contract |
+|---|---|---|---|
+| 1 | Define and qualify the complete capability | M2-02, M2-03 | Part 24, SD-05–SD-09 |
+| 2 | Recognize mathematical and scientific notation | M2 | SD-05 |
+| 3 | Reconstruct expression geometry and structure | M3 | SD-06, SD-07 Phase 2 |
+| 4 | Compose notation into canonical content owners | M4, M5 | SD-08 and Stage 4_T cell-owner contract |
+| 5 | Reconstruct display layout, render and certify | M6 | SD-09 and Part 24 qualification contracts |
+
+The sequence is dependency ordered. Detailed sub-work packages and internal gates remain necessary within each step.
+
+---
+
+## 4. Step 1 — Define and qualify the complete capability
+
+**Responsibility:** Establish what Stage 4_M must handle, what source evidence each construct requires, and how recognition and reconstruction will be independently evaluated.
+
+This step completes the reopened M2-02 scope alignment and establishes M2-03's independent recognition oracles. It must precede production parser selection and implementation commitments.
+
+### Activities
+
+1. Build the complete notation-family and construct inventory from Part 24 and SD-05–SD-09.
+2. Map each construct to lexical alternatives, grammar productions, convention profiles, structural dependencies and evidence prerequisites.
+3. Map each construct across standalone/equation, paragraph, list-item and table-cell owners.
+4. Define positive, negative, ambiguous, malformed/incomplete and adversarial cases.
+5. Establish independent expected outcomes using controlled PDFs and visually adjudicated real-PDF regions.
+6. Identify dependencies on M1-qualified source/neutral evidence, SD-06 script facts, SD-07 geometry evidence and Stage 4_T cell ownership.
+7. Define abstention and unsupported behavior wherever evidence is unqualified or unavailable.
+8. Define acceptance measures and held-out evaluation cases for each admitted family/construct.
+
+The oracle must test notation recognition and structural handling, not merely successful capture of text or geometry. Expected results must be authored and adjudicated independently of recognizer output.
+
+### Illustrative example
+
+For:
+
+\[
+F = ma + \frac{d}{dt}(mv)
+\]
+
+the capability matrix must specify more than the presence of letters and operators:
+
+| Component | Required contract |
+|---|---|
+| \(F\), \(m\), \(a\), \(v\) | Identifier candidates and retained lexical alternatives |
+| \(=\), \(+\) | Relation and additive productions |
+| \(d/dt\) | Derivative-related production and operand/scope requirements |
+| \(mv\) | Configured implicit-multiplication alternatives |
+| Fraction bar | Geometric evidence required to establish numerator/denominator membership |
+| Parentheses | Delimiter pairing and expression scope |
+| Whole expression | Recursive composition, source coverage and terminal disposition |
+
+The oracle also needs counterexamples: prose containing similar character sequences, a drawing rule mistaken for a fraction bar, a footnote mistaken for a script, and incomplete derivative operands.
+
+For a chemical reaction such as:
+
+\[
+2H_2 + O_2 \rightarrow 2H_2O
+\]
+
+the matrix must address case-sensitive element-symbol alternatives, coefficients, atom-count scripts, species separators and reaction arrows, together with ordinary prose that resembles element symbols.
+
+### End-of-step information and artifacts
+
+- Complete family/construct inventory.
+- Versioned support, grammar and convention requirements.
+- Evidence prerequisite and dependency matrix.
+- Four-owner-context coverage matrix.
+- Independent adjudication ledger and expected-results oracle.
+- Positive, negative, ambiguous, malformed and adversarial cases.
+- Explicit unsupported, abstention and unqualified-evidence conditions.
+- Acceptance criteria and held-out evaluation plan for subsequent steps.
+
+**Exit gate:** The complete scope and qualification basis are approved. Every admitted production has a named evidence contract and independent oracle plan. Parser selection is not used to define or shrink product scope.
+
+---
+
+## 5. Step 2 — Recognize mathematical and scientific notation
+
+**Responsibility:** Convert source-preserving observations into compositional notation candidates and parse alternatives.
+
+This is M2 and the implementation responsibility governed by SD-05. Tokenization is an input activity; the deliverable is a compositional recognizer that can identify and combine the admitted notation families.
+
+### Activities
+
+**Lexical identity and alternatives**
+
+- Preserve identifiers, Greek symbols, numbers, operators, delimiters, named functions, units and configured chemical-symbol candidates.
+- Define exact source ranges, offset units and indexing conventions.
+- Preserve original text, whitespace, punctuation, source order, observation identity and split/merge lineage.
+- Retain uncertain lexical identities instead of forcing a token interpretation.
+- Version vocabularies, aliases and identifier/unit/chemical-symbol conventions.
+
+For example, xy must not automatically become x multiplied by y. It may be one identifier or a product depending on the declared convention profile and available evidence.
+
+**Compositional grammar**
+
+Implement a shared, versioned grammar covering the complete admitted family set: arithmetic/algebra and relations; functions; calculus; vectors; matrices and arrays; quantities and units; physics-style notation; chemical formulae/reactions; sets and logic; and configured specialist notation.
+
+Grammar productions must compose recursively. Family support is not established by a standalone pattern detector that cannot participate in larger expressions.
+
+**Parser strategy and ambiguity**
+
+Prototype and compare suitable parser strategies, including bounded generalized parsing (for example, Earley-style or GLR-style approaches) or another justified alternative. Evaluate compositional coverage, ambiguity preservation, packed-forest behavior, deterministic replay, resource bounds and operational complexity.
+
+A Pratt parser may be useful inside settled productions, but it must not be selected as the sole parser if it cannot preserve the required competing lexical and syntactic interpretations.
+
+**Recognition dispositions**
+
+Keep syntactic recognition separate from geometric acceptance and semantic interpretation. Results must distinguish explicitly identified, structurally recognized, pattern-only, partially recognized, ambiguous, unsupported and insufficient-evidence outcomes. Resource exhaustion must produce a durable limit outcome and account for unprocessed units; it must not silently truncate the result.
+
+### Illustrative example
+
+For:
+
+\[
+\sin^2(x) + \frac{a}{b+c}
+\]
+
+the parser should produce a compositional candidate resembling:
+
+    Expression
+    └── Addition
+        ├── FunctionPower
+        │   ├── Function: sin
+        │   ├── Exponent candidate: 2
+        │   └── Argument
+        │       └── Group
+        │           └── Identifier: x
+        └── FractionCandidate
+            ├── Numerator: Identifier a
+            └── Denominator
+                └── Group
+                    └── Addition
+                        ├── Identifier b
+                        └── Identifier c
+
+The fraction remains a candidate until the required source geometry establishes bar and component membership in Step 3. For \(a/bc\), competing parses must be retained when the configured convention does not settle grouping.
+
+### End-of-step information and artifacts
+
+- Versioned lexical vocabulary and convention profiles.
+- Source-preserving tokens, exact source ranges and lineage.
+- Compositional grammar and production definitions.
+- Selected parser strategy and recorded decision/trade-offs.
+- Parse trees or packed parse forests with alternatives.
+- Typed recognition dispositions and reason codes.
+- Evidence/source references for every derived candidate.
+- Deterministic resource-limit outcomes and complete terminal accounting.
+
+**Exit gate:** The admitted grammar produces deterministic, bounded recognition results, preserves required alternatives and has independent conformance evidence. A parse candidate alone does not establish geometric structure.
+
+---
+
+## 6. Step 3 — Reconstruct expression geometry and structure
+
+**Responsibility:** Determine which source components actually belong together in an expression, using qualified neutral evidence and candidate-bound structural reasoning.
+
+This is M3, governed by SD-06 and SD-07 Phase 2. It consumes Step 2 candidates; it must not infer structure solely from syntactic plausibility or nearest-neighbor geometry.
+
+### Activities
+
+**Script reconstruction**
+
+Use the qualified neutral facts and preserve uncertainty, including local writing direction, baseline hypotheses and provenance, signed displacement, character-size measurements, native typography flags, adjacency and overlap. Resolve candidate attachments for subscripts, superscripts, multi-character bases, accents, primes, charges, isotopes and atom counts only where the evidence contract permits it.
+
+The M1-B 0.5 measurement remains unqualified. It must not be promoted into a script-attachment rule. Where no independently qualified evidence supports attachment, retain an unresolved or ambiguous outcome.
+
+**Geometric component reconstruction**
+
+Handle fractions and nested fractions, radicals and radicand scope, delimiters and enclosure, matrices and aligned arrays, large operators and their limits, vector accents, and compound/multi-line structures.
+
+**Candidate graph and global resolution**
+
+Construct a source-addressed graph of text atoms, graphic primitives, candidate relationships and structural alternatives. Resolve against the complete candidate graph, considering source-component exclusivity, source order/writing direction, grammar compatibility, nesting/containment, structural preconditions, owner boundaries and conflicts.
+
+Geometry/proximity may generate candidates; it cannot independently accept a notation relationship. Avoid independent nearest-neighbor attachment decisions.
+
+### Illustrative example
+
+For:
+
+\[
+\frac{x^2 + 1}{\sqrt{y_1+y_2}}
+\]
+
+Step 2 may supply exponent, fraction, radical and subscript candidates. Step 3 must establish whether source evidence supports the complete membership:
+
+    Fraction
+    ├── Numerator
+    │   └── Addition
+    │       ├── ScriptAttachment: x with raised candidate 2
+    │       └── Number: 1
+    └── Denominator
+        └── Radical
+            └── Radicand
+                └── Addition
+                    ├── ScriptAttachment: y with lowered candidate 1
+                    └── ScriptAttachment: y with lowered candidate 2
+
+If the apparent fraction bar is a table rule, or the raised character is a footnote, the resolver must reject or leave the relationship unresolved and retain the evidence and reason. It must not force the displayed tree.
+
+### End-of-step information and artifacts
+
+- Source-addressed expression/relationship graph.
+- Symbol Layout Tree (SLT) or bounded structural alternatives.
+- Accepted, rejected and unresolved relationships with reasons.
+- Exact component membership and geometry provenance.
+- Script, fraction, radical, delimiter, matrix and operator structures.
+- Conflict/exclusivity and global-resolution records.
+- Complete source-component accounting.
+
+**Exit gate:** Every accepted structural relationship has source-supported membership, satisfies its structural preconditions and is globally consistent. Unsupported or conflicting cases remain explicit alternatives or abstentions.
+
+---
+
+## 7. Step 4 — Compose notation into canonical content owners
+
+**Responsibility:** Integrate reconstructed notation into existing canonical owners without losing prose, punctuation, whitespace, source order, graphic references or owner boundaries.
+
+This step combines the shared SD-08 interleaving model for M4 and M5. The work remains separately qualified: paragraph/list composition (M4) and table-cell composition (M5). This is not a second parser or a second canonical document tree.
+
+### Activities
+
+**M4 — Paragraph and list-item composition**
+
+- Establish stable source sequence inside each existing owner.
+- Identify exact notation source intervals and replace only those intervals in the mixed-content sequence.
+- Preserve surrounding prose, punctuation, whitespace, source order and graphic references.
+- Handle wrapped expressions and multi-line paragraph/list content.
+- Preserve worked-problem sequence: prompt, explanation, expression, calculation and result.
+- Preserve list markers, nesting and list-item ownership.
+
+**M5 — Table-cell composition**
+
+After Stage 4_T supplies independently accepted cell-owner boundaries:
+
+- Reuse the same grammar and notation structures within each cell.
+- Preserve mixed prose, formulae, quantities, units and multi-line expressions.
+- Handle merged/discontiguous cell components only within the accepted cell contract.
+- Prevent cross-cell, cross-row and cross-table leakage.
+
+M5 does not certify all table topology. It consumes the Stage 4_T cell-owner contract and qualifies notation composition within those owners.
+
+### Illustrative example: paragraph
+
+Source:
+
+> The velocity is given by \(v = \frac{dx}{dt}\), where x represents displacement.
+
+The composed paragraph should preserve the ordered sequence:
+
+    Paragraph
+    ├── Text: "The velocity is given by "
+    ├── MathematicalNotation
+    │   └── Relation
+    │       ├── Identifier: v
+    │       └── Fraction
+    │           ├── Numerator: dx
+    │           └── Denominator: dt
+    └── Text: ", where x represents displacement."
+
+The entire paragraph must not become an equation, and punctuation/prose must not be dropped or moved into another owner.
+
+### Illustrative example: table cell
+
+A cell containing:
+
+    Average velocity
+    v = Δx / Δt
+    m/s
+
+must preserve explanatory text, notation and unit content as an ordered mixed-content sequence with the original line and source references. Nearby content from another cell must not be consumed because it is spatially close.
+
+### End-of-step information and artifacts
+
+- Mixed-content sequences for paragraph owners.
+- Mixed-content sequences for list-item owners.
+- Mixed-content sequences for table-cell owners.
+- Exact interval replacement and source lineage.
+- Preserved prose, punctuation, whitespace, graphics and units.
+- Owner-isolation and source-accounting results.
+- Serialization/reload evidence for composed canonical structures.
+
+**Exit gate:** Each applicable owner preserves exact mixed-content order, provenance and boundaries. M4 and M5 are reported separately; table-cell certification is blocked until the Stage 4_T owner contract is accepted.
+
+---
+
+## 8. Step 5 — Reconstruct display layout, render and certify
+
+**Responsibility:** Preserve mathematical/scientific presentation across display regions and lines, derive approved renderings, and qualify the complete Stage 4_M capability against the declared corpus/profile.
+
+This is M6, governed by SD-09 and Part 24's rendering and certification contracts.
+
+### Activities
+
+**Display placement and grouping**
+
+- Distinguish inline notation from display notation.
+- Identify display regions without requiring an equals sign.
+- Group lines belonging to one expression.
+- Distinguish expression continuation, derivation, equation system and independent neighboring expressions.
+- Preserve alignment anchors and source line identities.
+- Associate labels and equation numbers only when source evidence supports the association.
+- Retain unresolved display candidates when evidence is insufficient.
+
+Alignment and proximity may corroborate a relationship but cannot alone establish derivation or system membership.
+
+**Rendering and source fallback**
+
+- Derive the approved student-facing representation (for example, LaTeX/MathML where specified).
+- Compare derived rendering with source rendering/evidence.
+- Preserve unsupported glyphs and image-backed notation.
+- Use source-render fallback only where the approved archive profile contains the required source raster/crop.
+- Do not let successful rendering upgrade an ambiguous or unsupported recognition/geometry result.
+
+**Full qualification**
+
+Run the declared controlled and adjudicated real-PDF corpus, including positive, negative, ambiguous, malformed and adversarial cases across all applicable owner contexts. Validate archive/reload, canonical B graph, P3 evidence and source reconciliation, deterministic replay, resource bounds, rendering comparison and fallback behavior.
+
+Report by family/construct and owner context. An aggregate score alone is insufficient.
+
+### Illustrative example
+
+For the display:
+
+\[
+\begin{aligned}
+v &= \frac{dx}{dt} \\
+a &= \frac{dv}{dt} \\
+  &= \frac{d^2x}{dt^2}
+\end{aligned}
+\]
+
+the output must retain display-region identity, ordered source line identities, each equation/expression candidate, alignment anchors, the evidence-backed continuation/derivation relationship and any equation-label association. Alignment must not cause all lines to be merged into one expression. A right-margin equation number remains a separate source element unless the association is supported.
+
+### End-of-step information and artifacts
+
+- Display-region and line-grouping artifacts.
+- Alignment and label-association evidence.
+- Continuation, derivation, system, independent-expression and unresolved relationship records.
+- Derived renderings and source comparisons.
+- Source-render fallback decisions and limitations.
+- Full archive/reload and source-reconciliation results.
+- Deterministic replay and resource-bound evidence.
+- Versioned Stage 4_M capability profile and corpus certification report.
+
+**Exit gate:** Display layout and rendering are qualified within the declared profile; all required accounting, reconciliation and corpus gates pass. The final claim is explicitly limited to the named profile, evidence and corpus.
+
+---
+
+## 9. Cross-cutting invariants across all five steps
+
+These are not a final hardening phase. They apply continuously:
+
+1. **Source identity and provenance:** Every derived token, candidate, structure, composition and rendering remains traceable to the existing P1/P2 evidence and exact nested locator.
+2. **Single evidence authority:** Reuse the existing capture archive and P2 source-observation index; do not reopen the PDF or create a second capture stream.
+3. **Versioning:** Version lexical vocabularies, conventions, grammar productions, parser behavior, resolver rules and output contracts as applicable.
+4. **Ambiguity and abstention:** Preserve alternatives and explicit unsupported, partial, ambiguous and insufficient-evidence outcomes.
+5. **Complete accounting:** Account for every declared source atom and terminal analysis unit, including unprocessed units after resource limits.
+6. **Determinism and bounded work:** Identical source/profile/rule inputs produce replayable results within explicit resource limits.
+7. **Owner boundaries:** Do not invent or change paragraph, list, equation or table-cell ownership as a side effect of notation recognition.
+8. **No semantic overclaim:** Do not claim mathematical correctness, equation solving, dimensional validity, chemical balancing or physical interpretation.
+9. **One canonical hierarchy:** Intermediate tokens, parse nodes and SLT structures do not leak as separate canonical equations or create a parallel document tree.
+10. **Rendering is downstream evidence:** Rendering success does not upgrade recognition, structural confidence or source completeness.
+
+## 10. Dependency and hand-off model
+
+- **M1 foundation → Steps 2 and 3:** Existing qualified source and neutral evidence are consumed as-is. Unqualified M1-B 0.5 script measurement cannot authorize attachment.
+- **Step 1 → Step 2:** The full support/evidence/oracle matrix constrains grammar and parser evaluation.
+- **Step 2 → Step 3:** Compositional candidates and alternatives are inputs to geometry/structure resolution, not proof of accepted structure.
+- **Step 3 → Step 4:** Accepted or explicitly unresolved expression structures are composed within existing owners.
+- **Stage 4_T → M5 within Step 4:** Accepted table-cell owner boundaries are a prerequisite for table-cell composition qualification.
+- **Step 4 → Step 5:** Owner-composed notation is available for display/layout handling and final canonical qualification.
+- **Step 5 → Stage 4_M completion:** Certification records the exact capability profile, corpus, known limitations and evidence.
+
+The five steps are sequential at their major acceptance boundaries. Work may be parallelized inside a step only where contracts and evidence dependencies are stable; parallelism must not bypass an unresolved gate.
+
+## 11. Completion gates at a glance
+
+| Step | Required demonstration |
+|---|---|
+| 1 — Capability and oracles | Every required family/construct is inventoried, evidence-contracted and covered by an independent oracle plan. |
+| 2 — Recognition | The admitted compositional grammar produces deterministic, bounded parse candidates and preserves alternatives. |
+| 3 — Geometry and structure | Accepted structures have source-supported component membership and globally consistent resolution. |
+| 4 — Owner composition | Paragraph, list and cell owners preserve exact mixed-content order, provenance and boundaries. |
+| 5 — Display, rendering and certification | Display layout/rendering are qualified and the named capability profile passes corpus and reconciliation gates. |
+
+A step is not complete because code exists or a happy-path example passes. Completion requires its artifacts, validation evidence, explicit limitations and exit gate to be recorded.
+
+## 12. Execution discipline and immediate next action
+
+1. Complete Step 1's full family/evidence/oracle matrix using Part 24 and SD-05–SD-09 as the authorities.
+2. Do not begin M2 production implementation or parser selection until the scope and acceptance basis are approved.
+3. Do not accept Step 3 structures merely because Step 2 produced a parse.
+4. Do not introduce new owner boundaries during Step 4; consume the established canonical hierarchy and Stage 4_T cell-owner contract.
+5. Do not certify Stage 4_M from isolated synthetic examples or aggregate metrics alone.
+
+The existing M1 work remains the evidence foundation; it is not reopened by this roadmap. Any insufficiently qualified prerequisite remains an explicit dependency with abstention behavior.
+
+**Immediate next action:** complete the Step 1 family/construct, evidence and independent-oracle matrix in Part 28, then use its approved contracts to drive M2-03 and subsequent implementation work.
+
+---
+
+## 13. Document authority and change control
+
+This document is a delivery roadmap. If a detailed technical requirement, schema, evidence rule or acceptance criterion is needed, consult the governing Part 24, Part 28 and SD-05–SD-09 documents. This roadmap must not silently override them.
+
+Changes to the five-step responsibility boundaries or Stage 4_M scope require an explicit design decision and corresponding updates to the governing documents. Changes to individual productions, evidence prerequisites, parser/resolver behavior or owner contracts belong in their detailed design/work-package records and must preserve this roadmap's overall responsibility split.
+
+The examples in this document are explanatory illustrations, not independently adjudicated oracle cases or claims of implemented support.
