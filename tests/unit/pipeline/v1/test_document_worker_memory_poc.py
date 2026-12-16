@@ -17,6 +17,7 @@ import multiprocessing
 import os
 import platform
 import sys
+import tracemalloc
 from pathlib import Path
 from typing import Any
 
@@ -50,8 +51,13 @@ def _worker_snapshot(stage: str) -> dict[str, Any]:
                 })
             except (OSError, ValueError):
                 continue
+    traced_current, traced_peak = (
+        tracemalloc.get_traced_memory() if tracemalloc.is_tracing() else (None, None)
+    )
     return {
         "stage": stage,
+        "tracemalloc_current_bytes": traced_current,
+        "tracemalloc_peak_bytes": traced_peak,
         "rss_bytes": memory.rss,
         "uss_bytes": unique_bytes,
         "thread_count": process.num_threads(),
@@ -70,6 +76,7 @@ def _profile_document_worker(
 ) -> None:
     """Run the same document-session operations in an instrumented spawned worker."""
     try:
+        tracemalloc.start(10)
         stages = [_worker_snapshot("F_worker_entry")]
 
         from learning_platform.pipeline.v1.admission.source_admission import (
@@ -215,6 +222,9 @@ def _run_worker(
             else end["uss_bytes"] - start["uss_bytes"]
         ),
         "F_to_G_thread_count": end["thread_count"] - start["thread_count"],
+        "F_to_G_tracemalloc_bytes": (
+            end["tracemalloc_current_bytes"] - start["tracemalloc_current_bytes"]
+        ),
     }
     if "before_layout_list_capture" in by_name:
         before = by_name["before_layout_list_capture"]
@@ -228,6 +238,9 @@ def _run_worker(
         )
         report["deltas"]["layout_capture_thread_count"] = (
             after["thread_count"] - before["thread_count"]
+        )
+        report["deltas"]["layout_capture_tracemalloc_bytes"] = (
+            after["tracemalloc_current_bytes"] - before["tracemalloc_current_bytes"]
         )
     report["parent_after_worker"] = {
         "rss_bytes": psutil.Process(os.getpid()).memory_info().rss,
