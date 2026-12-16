@@ -45,6 +45,17 @@ jobs:
             ${{ runner.temp }}/notation-pdfs
             ${{ runner.temp }}/notation-pdf-suite.schema.json
           if-no-files-found: error
+      - name: Generate the independent notation-recognition equation corpus
+        run: |
+          uv run python scripts/generate_notation_test_pdfs.py \
+            --input tests/fixtures/notation_recognition_oracle/generated_equation_suite.json \
+            --output-dir "$RUNNER_TEMP/notation-recognition-pdfs"
+      - name: Publish generated equation PDFs and source manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: notation-recognition-generated-equation-pdfs
+          path: ${{ runner.temp }}/notation-recognition-pdfs
+          if-no-files-found: error
       - name: Run P1/P2 generated-corpus integration
         env:
           LP_NOTATION_EVIDENCE_LEDGER_PATH: ${{ runner.temp }}/notation-m0-source-evidence-ledger.json
