@@ -115,7 +115,7 @@ def _capture_summary(capture: Any, label: str) -> dict[str, Any]:
     }
 
 
-def _validate_atoms(atoms: Any, label: str) -> tuple[list[dict[str, Any]], dict[str, int]]:
+def _validate_atoms(atoms: Any, label: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     records = _require_list(atoms, label)
     identities: set[str] = set()
     kinds: Counter[str] = Counter()
@@ -292,7 +292,14 @@ def build_diagnostic_extract(ledger: Any, input_path: Path) -> dict[str, Any]:
             item["archive_reload_and_p2_replay_sha256"]
             for item in capture_summaries
         ]
-        atom_inventories_equal = True
+        first_capture_inventory = _require_mapping(
+            captures[0].get("source_atom_inventory"),
+            f"{label}.captures[0].source_atom_inventory",
+        )
+        first_atoms, _ = _validate_atoms(
+            first_capture_inventory.get("atoms"),
+            f"{label}.captures[0].source_atom_inventory.atoms",
+        )
         second_capture_inventory = _require_mapping(
             captures[1].get("source_atom_inventory"),
             f"{label}.captures[1].source_atom_inventory",
@@ -301,7 +308,8 @@ def build_diagnostic_extract(ledger: Any, input_path: Path) -> dict[str, Any]:
             second_capture_inventory.get("atoms"),
             f"{label}.captures[1].source_atom_inventory.atoms",
         )
-        atom_inventories_equal = atoms == second_atoms
+        accounting_matches_first_capture = atoms == first_atoms
+        atom_inventories_equal = first_atoms == second_atoms
 
         contract = _outcome_contract_summary(
             fixture["outcome_contract"],
@@ -361,6 +369,7 @@ def build_diagnostic_extract(ledger: Any, input_path: Path) -> dict[str, Any]:
                     "passed": replay.get("passed"),
                     "first_replay_sha256": replay.get("first_replay_sha256"),
                     "second_replay_sha256": replay.get("second_replay_sha256"),
+                    "accounting_matches_first_capture": accounting_matches_first_capture,
                     "capture_atom_inventories_equal": atom_inventories_equal,
                     "capture_replay_hashes_equal": (
                         len(replay_hashes) == 2 and replay_hashes[0] == replay_hashes[1]
