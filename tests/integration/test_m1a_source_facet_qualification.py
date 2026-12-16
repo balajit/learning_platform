@@ -594,8 +594,8 @@ def test_seven_candidate_fixtures_capture_reload_and_resolve_through_p2(
 
     ledger: dict[str, Any] = {
         "ledger_version": "1.0",
-        "qualification": "M1-A P1/P2 source-facet and provenance",
-        "fixture_scope": "one physical page per candidate PDF; whole-page capture inventory",
+        "qualification": "M1-A P1/P2 capture, provenance and source-atom inventory; outcome ownership mapping is not yet qualified",
+        "fixture_scope": "one physical page per candidate PDF; whole-page capture and leaf-atom inventory",
         "visual_region_adjudication": (
             "Owner review is referenced from the fixture outcome contract; this run "
             "does not assert region geometry or use regions as semantic owners."
@@ -741,7 +741,7 @@ def test_seven_candidate_fixtures_capture_reload_and_resolve_through_p2(
                 "second_replay_sha256": second["archive_reload_and_p2_replay_sha256"],
             }
             fixture_record["status"] = (
-                "qualified" if (
+                "capture_p2_qualified" if (
                     first["page_outcome"]["status"] == "captured"
                     and second["page_outcome"]["status"] == "captured"
                     and first["p2"]["resolved_entry_count"] == first["p2"]["entry_count"]
@@ -749,7 +749,7 @@ def test_seven_candidate_fixtures_capture_reload_and_resolve_through_p2(
                     and deterministic
                 ) else "failed"
             )
-            if fixture_record["status"] != "qualified":
+            if fixture_record["status"] != "capture_p2_qualified":
                 failures.append(
                     f"{filename}: one or both captures failed or replay was nondeterministic"
                 )
@@ -762,7 +762,7 @@ def test_seven_candidate_fixtures_capture_reload_and_resolve_through_p2(
 
     ledger["corpus_nested_locator_counts"] = dict(sorted(corpus_nested_counts.items()))
     ledger["qualified_fixture_count"] = sum(
-        item.get("status") == "qualified" for item in ledger["fixtures"]
+        item.get("status") == "capture_p2_qualified" for item in ledger["fixtures"]
     )
     ledger["source_atom_count"] = sum(
         item.get("source_atom_accounting", {}).get("atom_count", 0)
@@ -782,11 +782,16 @@ def test_seven_candidate_fixtures_capture_reload_and_resolve_through_p2(
         else "mixed_dispositions_require_review"
     )
     ledger["failed_fixture_count"] = len(failures)
-    ledger["status"] = "passed" if (
+    capture_p2_passed = (
         not failures and len(ledger["fixtures"]) == len(_FIXTURES)
         and corpus_nested_counts["text_character"] > 0
         and corpus_nested_counts["drawing_component"] > 0
-    ) else "failed"
+    )
+    ledger["capture_p2_status"] = "passed" if capture_p2_passed else "failed"
+    ledger["status"] = (
+        "capture_p2_passed_outcome_mapping_pending"
+        if capture_p2_passed else "failed"
+    )
     ledger["failures"] = failures
     write_ledger()
 
