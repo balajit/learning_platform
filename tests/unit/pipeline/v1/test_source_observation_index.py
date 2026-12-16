@@ -61,6 +61,7 @@ def _archive(
     reverse_mapping_order: bool = False,
     page_status_overrides: dict[str, str] | None = None,
     image_occurrence_count: int = 1,
+    profile_version: str = "1",
 ) -> CaptureArchive:
     source_sha = "a" * 64
     document_id = f"sha256:{source_sha}"
@@ -244,6 +245,15 @@ def _archive(
             status="checked_absent" if empty_collections else "observed",
         ),
     )
+    legacy_native_profile = profile_version in {"4", "5"}
+    if legacy_native_profile:
+        # Profile-v4/v5 archives predate extended drawing and layered bboxlog capture.
+        page_facets.append({"facet": "tables", "status": "checked_absent"})
+        page_observation["tables"] = {"attempts": []}
+        document_observations = ({**document_observations[0], "layout_lists": []},)
+        document_facets = (*document_facets, CapturedFacetOutcome(
+            facet="layout_lists", status="checked_absent"
+        ))
     evidence = CaptureEvidence(
         mapper_input=mapper_input,
         document_observations=document_observations,
@@ -253,14 +263,40 @@ def _archive(
         ),
         document_facets=document_facets,
     )
+    legacy_api_calls = (
+        "Document.metadata",
+        "Document.get_toc",
+        "Document.get_page_labels",
+        "Page.rect",
+        "Page.mediabox",
+        "Page.cropbox",
+        "Page.rotation",
+        "Page.get_text(rawdict, sort=False)",
+        "Document.to_chunks()" if profile_version == "4" else "Document.to_chunks(use_ocr=False)",
+        "Page.get_images(full=True)",
+        "Document.extract_image(xref)",
+        "Page.get_drawings",
+        "Page.get_links",
+        "Page.annots",
+        "Page.widgets",
+        "Page.get_texttrace",
+        "Page.get_bboxlog",
+        "Page.find_tables() [attempts: baseline_default]",
+    )
     profile = CaptureProfile(
-        profile_id="test-profile",
-        profile_version="1",
-        api_calls=("get_text:rawdict",),
+        profile_id="pymupdf-native" if legacy_native_profile else "test-profile",
+        profile_version=profile_version,
+        api_calls=legacy_api_calls if legacy_native_profile else ("get_text:rawdict",),
+        text_flags=(
+            ("TEXT_PRESERVE_WHITESPACE", "TEXT_PRESERVE_LIGATURES", "TEXT_PRESERVE_IMAGES")
+            if legacy_native_profile else ()
+        ),
+        table_attempts=("baseline_default",) if legacy_native_profile else None,
         required_facets=("geometry", "text"),
         optional_facets=(
             "metadata", "navigation", "page_labels", "images", "drawings",
             "links", "annotations", "widgets", "texttrace", "bboxlog",
+            *(("layout_lists", "tables") if legacy_native_profile else ()),
         ),
         unsupported_facets=("ocr",),
         limits=ProcessingLimits(
@@ -744,6 +780,37 @@ def test_nonempty_raw_facets_have_collection_identity_without_member_identity() 
     for entry in collections.values():
         resolved = SourceObservationResolver().resolve_entry(archive, index, entry)
         assert len(resolved[0]) > 0
+
+
+@pytest.mark.parametrize("profile_version", ("4", "5"))
+def test_profile_v4_v5_archives_reload_and_remain_p2_resolvable(
+    tmp_path, profile_version: str,
+) -> None:
+    archive = _archive(asset_payload=None, profile_version=profile_version)
+    archive_path = archive.write(tmp_path / f"capture-v{profile_version}")
+    reloaded = load_capture_archive(archive_path)
+
+    assert reloaded.manifest.profile.profile_version == profile_version
+    assert "Page.get_drawings" in reloaded.manifest.profile.api_calls
+    assert "Page.get_bboxlog" in reloaded.manifest.profile.api_calls
+    assert not any("extended=True" in item for item in reloaded.manifest.profile.api_calls)
+    assert not any("layers=True" in item for item in reloaded.manifest.profile.api_calls)
+    if profile_version == "4":
+        assert "Document.to_chunks()" in reloaded.manifest.profile.api_calls
+    else:
+        assert "Document.to_chunks(use_ocr=False)" in reloaded.manifest.profile.api_calls
+
+    index = build_source_observation_index(reloaded)
+    reconciliation = reconcile_source_observation_index(reloaded, index)
+    assert reconciliation.findings == ()
+    assert reconciliation.verified_entry_count == len(index.entries)
+
+    bboxlog_entry = next(
+        item for item in index.entries
+        if item.reference_kind == "facet_collection" and item.facet_name == "bboxlog"
+    )
+    resolved = SourceObservationResolver().resolve_entry(reloaded, index, bboxlog_entry)
+    assert resolved[0] == [["fill-text", [0, 0, 20, 10]]]
 
 def test_empty_successful_collections_are_checked_absent_not_indexed() -> None:
     archive = _archive(asset_payload=None, empty_collections=True)
