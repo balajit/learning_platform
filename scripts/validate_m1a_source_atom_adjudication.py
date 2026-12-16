@@ -43,12 +43,16 @@ def atom_value(evidence, atom):
     parts = [p for p in loc["path"].strip("/").split("/") if p]
     return walk(walk(root, parts, atom["observation_id"]), atom["nested_path"], atom["observation_id"])
 
-def expand(mapping_path, diagnostic, diagnostic_raw, summary):
+def expand(mapping_path, diagnostic, diagnostic_raw, diagnostic_payload, summary):
     compact = mapping_path.read_bytes()
     meta = summary["compact_mapping"]
     if sha(compact) != meta["sha256"]: raise ValidationError("compact mapping SHA-256 mismatch")
     if len(compact) != meta["size_bytes"]: raise ValidationError("compact mapping size mismatch")
-    if sha(diagnostic_raw) != meta["diagnostic_sha256"] and sha(diagnostic) != meta["diagnostic_sha256_uncompressed"]:
+    # Hash the original serialized payload, not the parsed diagnostic mapping.
+    if (
+        sha(diagnostic_raw) != meta["diagnostic_sha256"]
+        and sha(diagnostic_payload) != meta["diagnostic_sha256_uncompressed"]
+    ):
         raise ValidationError("compact mapping is pinned to a different diagnostic SHA-256")
     reader = csv.DictReader(io.StringIO(compact.decode("utf-8"), newline=""))
     expected = {"fixture", "atom_start", "atom_end", "disposition", "outcome_id", "reason"}
@@ -164,7 +168,7 @@ def validate(rows, diagnostic, diagnostic_raw, summary, archives_path):
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--mapping",required=True,type=Path);p.add_argument("--summary",required=True,type=Path);p.add_argument("--diagnostic",required=True,type=Path);p.add_argument("--archives",required=True,type=Path);p.add_argument("--output-csv",type=Path);p.add_argument("--output-gzip",type=Path);a=p.parse_args()
     try:
-        diagnostic,raw,_=load_diagnostic(a.diagnostic);summary=json.loads(a.summary.read_text(encoding="utf-8"));rows=expand(a.mapping,diagnostic,raw,summary);out=expanded_csv(rows)
+        diagnostic,raw,payload=load_diagnostic(a.diagnostic);summary=json.loads(a.summary.read_text(encoding="utf-8"));rows=expand(a.mapping,diagnostic,raw,payload,summary);out=expanded_csv(rows)
         if sha(out)!=summary["accounting"]["csv_sha256"] or len(out)!=summary["accounting"]["csv_size_bytes"]:raise ValidationError("expanded CSV hash/size differs from summary")
         result=validate(rows,diagnostic,raw,summary,a.archives)
         if a.output_csv:a.output_csv.write_bytes(out)

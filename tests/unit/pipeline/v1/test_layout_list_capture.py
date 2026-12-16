@@ -196,8 +196,13 @@ def test_layout_list_metadata_is_sealed_and_reverse_resolvable(monkeypatch, tmp_
     )
     resolved = SourceObservationResolver().resolve_entry(loaded, index, entry)
     assert resolved[0] == loaded.evidence.document_observations[0]["layout_lists"]
-    assert profile.profile_version == "5"
-    assert "Document.to_chunks(use_ocr=False) -> Chunk.metadata.lists/types" in profile.api_calls
+    assert profile.profile_version == "6"
+    assert loaded.manifest.profile.profile_version == profile.profile_version
+    assert "Document.to_chunks(use_ocr=False) -> Chunk.metadata.lists/types" in (
+        loaded.manifest.profile.api_calls
+    )
+    assert "Page.get_drawings(extended=True)" in loaded.manifest.profile.api_calls
+    assert "Page.get_bboxlog(layers=True)" in loaded.manifest.profile.api_calls
 
 
 class _NoListChunkedDocument:
