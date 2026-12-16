@@ -116,11 +116,13 @@ def test_page_extraction_runs_in_process_without_worker_startup(tmp_path) -> Non
     assert result.outcome.status == "captured"
     assert result.mapper_page is not None
     assert any(
-        span.text == "direct extraction evidence"
-        for block in result.mapper_page.text_blocks
-        for span in block.spans
+        span["text"] == "direct extraction evidence"
+        for block in result.mapper_page["text_blocks"]
+        for span in block["spans"]
     )
-    native_kinds = {item.kind for item in result.mapper_page.native_objects}
+    native_kinds = {
+        item["kind"] for item in result.mapper_page["native_objects"]
+    }
     assert "drawing" in native_kinds
     assert result.raw_observations["asset_payloads"]
     assert not [
