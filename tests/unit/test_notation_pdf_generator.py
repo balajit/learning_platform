@@ -155,7 +155,7 @@ def test_suite_json_schema_exposes_discriminated_element_kinds() -> None:
     assert element_schema["discriminator"]["propertyName"] == "kind"
     assert set(element_schema["discriminator"]["mapping"]) == {
         "text", "textbox", "glyphs", "inline_text", "line", "rect", "circle", "polyline", "image",
-        "clip", "transparency_group",
+        "clip", "transparency_group", "pdf_page",
     }
 
 
@@ -214,3 +214,74 @@ def test_generator_suite_contains_paired_adversarial_notation_cases() -> None:
     }
     assert required <= case_ids
     assert len(case_ids) == len(suite.cases)
+
+
+
+def test_generator_imports_vector_pdf_page_and_preserves_extractable_text(
+    tmp_path: Path,
+) -> None:
+    source_path = tmp_path / "equation_source.pdf"
+    with pymupdf.open() as source:
+        page = source.new_page(width=300, height=200)
+        page.insert_text((35, 90), "Integral = ∫ f(x) dx", fontsize=18)
+        page.draw_line((35, 110), (265, 110), width=1.5)
+        source.save(source_path)
+
+    suite_path = tmp_path / "suite.json"
+    suite_path.write_text(json.dumps({
+        "schema_version": "1.2",
+        "suite_id": "vector-equation-import",
+        "cases": [{
+            "case_id": "latex-equation-page",
+            "pages": [{
+                "width": 612,
+                "height": 792,
+                "elements": [{
+                    "kind": "pdf_page",
+                    "element_id": "typeset-equation",
+                    "path": "equation_source.pdf",
+                    "page_index": 0,
+                    "rect": [40, 180, 572, 540],
+                }],
+            }],
+        }],
+    }), encoding="utf-8")
+
+    manifest = generate_suite(suite_path, tmp_path / "output")
+    record = manifest.cases[0]
+    with pymupdf.open(tmp_path / "output" / record.pdf_path) as generated:
+        page = generated[0]
+        assert "Integral" in page.get_text("text")
+        assert len(page.get_drawings()) >= 1
+        assert page.rect.width == 612
+        assert page.rect.height == 792
+
+
+def test_generator_rejects_pdf_page_index_outside_source_document(
+    tmp_path: Path,
+) -> None:
+    source_path = tmp_path / "equation_source.pdf"
+    with pymupdf.open() as source:
+        source.new_page(width=300, height=200)
+        source.save(source_path)
+
+    suite_path = tmp_path / "suite.json"
+    suite_path.write_text(json.dumps({
+        "schema_version": "1.2",
+        "suite_id": "invalid-equation-page-index",
+        "cases": [{
+            "case_id": "missing-source-page",
+            "pages": [{
+                "elements": [{
+                    "kind": "pdf_page",
+                    "element_id": "missing-page",
+                    "path": "equation_source.pdf",
+                    "page_index": 1,
+                    "rect": [40, 180, 572, 540],
+                }],
+            }],
+        }],
+    }), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="outside equation_source.pdf"):
+        generate_suite(suite_path, tmp_path / "output")
