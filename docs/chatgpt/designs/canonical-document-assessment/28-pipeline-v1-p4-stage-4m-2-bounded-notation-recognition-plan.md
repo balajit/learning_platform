@@ -1,6 +1,6 @@
 # 28 — Pipeline V1 P4 Stage 4_M.2: Bounded Notation Recognition Plan
 
-**Status:** M2-01 implementation inventory complete; the initial M2-02 narrow scope decision is withdrawn after review; M2-02 must be realigned to the governing SD-05–SD-09 contracts before M2-03  
+**Status:** M2-01 implementation inventory complete; M2-02 full notation-family/evidence/oracle blueprint complete; M2-03 independent oracle authoring not started  
 **Decision date:** 2026-12-16  
 **Repository baseline:** `feat/dev_canonical_model_impl_p4`  
 **Scope:** Bounded, source-backed recognition of mathematical and scientific notation inside already established page and canonical-owner scopes  
@@ -125,9 +125,9 @@ The work packages below are the complete proposed M.2 activity set. They are ord
 - Define how unit and chemical-symbol vocabularies are versioned and reviewed; do not use an unbounded heuristic symbol registry.
 - Explicitly mark unsupported or unqualified families. Preserve future extension points without claiming current support.
 
-**Deliverable:** versioned M.2 support matrix and grammar/vocabulary change policy.
+**Deliverable:** complete versioned family/construct × grammar × evidence × owner-context × oracle-requirement matrix, explicit convention-profile requirements, vocabulary governance and M2-to-M3 responsibility contract (see §§14.8–14.14).
 
-**Exit:** no production can be reported as recognized unless its required evidence and production are named in the matrix.
+**Exit:** every family and construct in Part 24/SD-05 is mapped to grammar responsibilities, required evidence, downstream structural dependencies, owner-context coverage, expected outcomes and independent oracle requirements. No production can be reported as recognized unless its production and evidence prerequisites are named. **M2-02 is complete as a blueprint; M2-03 remains a separate gate.**
 
 ### M2-03 — Author independent recognition oracles and adversarial controls
 
@@ -280,7 +280,8 @@ The work packages below are the complete proposed M.2 activity set. They are ord
 | Gate | Activities | Required decision/evidence before proceeding |
 |---|---|---|
 | **G0 — Baseline freeze** | M2-01 | Exact current code/test inventory and gaps. |
-| **G1 — Scope and oracle freeze** | M2-02, M2-03 | Owner-approved supported-family matrix and independent positive/negative/ambiguous oracle. |
+| **G1a — Scope/evidence blueprint freeze** | M2-02 | Complete family/construct, evidence, convention, owner-context and M2-to-M3 matrix in §§14.8–14.14. |
+| **G1b — Independent oracle freeze** | M2-03 | Owner-approved adjudication ledger and independent positive/negative/ambiguous/malformed/adversarial oracle derived from the frozen matrix. |
 | **G2 — Lexical contract** | M2-04 | Exact source ranges, lexical alternatives, provenance and replay. |
 | **G3 — Grammar/parser** | M2-05, M2-06 | Explicit conventions and evidence-driven parser decision. |
 | **G4 — Structural recognition** | M2-07 | Candidate/decision separation, global constraints, ambiguity and abstention. |
@@ -514,10 +515,221 @@ The global structural resolver follows SD-07/Part 24: deterministic, evidence/co
 | Item | Outcome | Evidence / remaining condition |
 |---|---|---|
 | M2-01 — implementation inventory and gap audit | **Complete** | §13 records the actual V1 implementation, reuse opportunities and gaps. |
-| M2-02 — align scope to SD-05–SD-09 | **Reopened / incomplete** | §14 withdraws the narrow arithmetic-only scope and defines the complete Stage 4_M remit and work-package ownership. A family-by-family evidence/oracle matrix remains to be completed. |
+| M2-02 — complete family/evidence/oracle blueprint | **Complete** | §§14.8–14.14 map all Part 24/SD-05 families, lexical/grammar requirements, evidence prerequisites, four owner contexts, adversarial oracle requirements, metrics and M2-to-M3 hand-off. |
 | M2-03 — independent recognition oracle and adversarial controls | **Not started** | Must be derived from the complete family/construct matrix, including compositional, positive, negative, ambiguous, malformed/incomplete and four-owner-context cases. |
 | Parser strategy selection | **Deferred pending prototype** | Compare bounded generalized parsing approaches against the complete compositional requirements; do not select based on the current flat matcher. |
 | M.2 implementation/qualification | **Not started** | No production implementation change is authorized by this scope correction. |
 
-**Next action:** complete M2-02's full SD-05–SD-09 family/evidence/oracle matrix. Do not proceed to M2-03 with the withdrawn arithmetic-only scope.
+**Next action:** execute M2-03 against the frozen §§14.8–14.14 blueprint: author and independently adjudicate the source-addressed recognition oracle and matched adversarial controls. Do not select the production parser or begin M2 implementation until the M2-03 scope/oracle gate is approved.
+
+
+
+### 14.8 Complete notation-family and construct matrix
+
+This is the M2-02 scope baseline. It translates the complete family inventory in Part 24 §9.3 and SD-05 §§3–4, 8–11 into recognition responsibilities and explicit evidence dependencies. Rows are composable grammar contributions to one grammar, not independent recognizers or execution tiers.
+
+Status vocabulary:
+- **M2 grammar responsibility:** tokenize, retain lexical alternatives, recognize configured syntax/production candidates, preserve source intervals and competing parses.
+- **M3 structural dependency:** grammar may identify a structural candidate, but acceptance of the corresponding two-dimensional relationship requires SD-07 Phase 2 component membership and global resolution.
+- **Evidence-gated:** the family remains in scope, but a source-dependent role cannot be accepted until its named evidence prerequisite is qualified. Until then emit the strongest justified pattern/partial/ambiguous/insufficient-evidence outcome.
+- **Configured extension:** a versioned production is admitted only after its vocabulary, conventions, evidence contract and independent oracle are added. This is not a claim of arbitrary-notation support.
+
+| ID / family | M2 lexical and grammar productions | Evidence and M3 dependency | Required restraint | Oracle examples and controls |
+|---|---|---|---|---|
+| LEX-01 Numeric atoms | Integer, decimal, signed/scientific-notation lexical candidates; decimal separator and exponent-marker conventions; sign may remain a separate operator. | RAWDICT character identity/order/ranges and exact capture configuration; script exponent attachment is separate. | Do not normalize spelling, infer a missing decimal point or fold unary sign into a number outside the configured convention. | 12, 0.25, 3.2×10⁻⁴; controls: 1,000 locale ambiguity, 1. sentence punctuation, incomplete 1e, similar glyphs. |
+| LEX-02 Identifiers and named symbols | Whole identifier runs; configured Latin/Greek identities and aliases; multi-character identifiers; split alternatives only under declared conventions. | Character Unicode/glyph identity, span/source order; typography is context only. | Never split xy merely because multiplication is plausible. Italic, Greek, digits or capitalization alone do not prove mathematical use. | x, θ, v₀; controls: prose in/As, italic prose, xy as identifier versus product. |
+| LEX-03 Operators and relations | Unary/binary/n-ary operators; + − - × * · ÷ /; equality, approximation, inequality, equivalence, implication and configured relation chains. | Exact glyph identity/order; graphical operators require neutral SD-07 Phase 1 facts and M3 membership. | Distinguish hyphen, dash, minus, fraction stroke and table rule. Unknown glyphs remain ambiguous. | a+b, x≤y, a=b=c; controls: prose hyphen, underline, table rule, diagram arrow. |
+| LEX-04 Delimiters and grouping | Parentheses, brackets, braces, bars, absolute-value/norm candidates, separators, punctuation and ellipsis; nested grouping productions. | Text glyphs may be lexical; paired/enclosing relationships may require M3 containment evidence. | Do not pair unmatched delimiters by guess or absorb sentence punctuation automatically. | (a+b), [x,y], |x|; controls: prose punctuation, unmatched delimiters, vertical bar ambiguity, table border. |
+| ALG-01 Arithmetic and algebra | Primary, unary/binary/n-ary expressions; explicit multiplication/division; constrained implicit multiplication; addition/subtraction; powers; groups; relations/chains. | Source tokens and declared precedence profile; non-linear script/graphical structure requires M3. | No solving, simplification, equivalence or correctness validation. Preserve juxtaposition and precedence alternatives. | v²=u²+2as, a/b/c, a/bc, -x², xy, 3 sin x; prose lookalikes and incomplete operands. |
+| FUN-01 Functions and trigonometry | Named function/operator vocabulary; application, composition, argument grouping, function powers and application-versus-product alternatives. | Function token candidates, delimiters and source adjacency; superscript scope needs qualified script evidence. | Preserve sin² x, sin(x²) and (sin x)² distinctions; no natural-language guess. | sin(x²), sin² x, f(x), a(x+1), 3 sin x; controls: function name in prose and application/product ambiguity. |
+| FRAC-01 Fractions and quotients | Linear slash division; structural numerator/denominator productions; nested fractions and fraction expressions as operands. | Slash may be text; stacked fraction requires SD-07 Phase 1 bar/cluster facts and M3 complete bar, numerator, denominator and scope membership. | No acceptance from stroke/proximity alone. Distinguish underlines, table rules, minus signs and diagram strokes. | a/b, a/(b+c), nested fraction; controls: table rule, underline, minus, competing bars and incomplete operands. |
+| RAD-01 Radicals | Radical token, optional index, radicand expression and nested radical productions. | Radical glyph/path identity plus M3-supported radicand scope and index attachment. | Radical glyph alone is not a complete radical; no nearest-text inference. | √x, √(a+b), indexed/nested radical; controls: checkmark/decoration and incomplete radicand. |
+| SCR-01 Scripts, accents and primes | Raised/lowered runs, primes, accents, multi-character bases, nested scripts and candidate base alternatives. | SD-06 neutral position/attachment facts; M3 resolves candidate-bound base and compound structure. M1-B 0.5 is unqualified and not an acceptance threshold. | Position does not identify exponent, index, footnote, ordinal, charge, isotope or atom count. Preserve unattached alternatives. | x², x_i, x_i², f′(x), NH₄⁺, isotope forms; controls: footnotes, ordinal suffixes, raised prose and ambiguous bases. |
+| CAL-01 Derivatives | Ordinary/partial derivative operators, Leibniz forms/ratios, higher/mixed derivatives, differential terms and nested applications. | Linear tokens/grammar; stacked numerator/denominator or scripts require M3. | Syntax only; no calculus evaluation or inferred variable meaning. Preserve d/∂ identity and order. | dy/dx, d²x/dt², ∂f/∂x, d/dt(mv); controls: prose d, missing differential and stacked-fraction ambiguity. |
+| CAL-02 Integrals | Integral operators, integrand, differential term, lower/upper limits, multiple/nested and configured contour/surface/volume variants. | Operator identity and linear scope; vertically placed limits require M3. | Do not attach nearby limits/differentials by proximity; no integration/evaluation. | ∫a dx, ∫₀ᵗa(τ)dτ, nested integral; controls: detached limit, missing integrand/differential. |
+| CAL-03 Limits, sums, products and sequences | Limit operator/approach expression; sum/product operators, bounds, index, body, separators and ellipsis. | Linear grammar plus M3 operator-limit attachment where vertically placed. | Do not infer a sequence from arbitrary values or attach unrelated nearby text as a bound. | lim x→0, Σᵢ₌₁ⁿi², ∏; controls: sigma as identifier and detached bounds. |
+| VEC-01 Vectors/vector calculus | Vector-decorated identifiers; dot/cross products; gradient, divergence, curl, Laplacian and nested operator applications. | Textual operators may parse; accent/arrow attachment requires M3 source-supported component relation. | Arrow path is not automatically a vector accent; no physical vector meaning inferred. | ∇·F, ∇×(∇×A), v×B; controls: diagram arrows and accent/base ambiguity. |
+| MAT-01 Matrices, arrays and determinants | Array/matrix expression, row/column/cell separators, determinant notation, vector/matrix operands, indexed entries and nested cell expressions. | M3 establishes delimiters/enclosure, row/column membership and complete cell set; no invented empty cells. | Preserve malformed/ragged/ambiguous arrays; do not infer dimensions from proximity or aligned prose. | A x=b, det(A−λI)=0, column vector; controls: aligned prose, table cells, missing separator/incomplete row. |
+| SYS-01 Systems and constraints | System/group productions for multiple relations, piecewise/constraint forms and source-declared common grouping. | M2 recognizes explicit markers/grammar candidates; M3/SD-09 establish enclosure and grouping membership. | Do not group neighboring equations from alignment/proximity or infer mathematical dependency. | Explicit brace system, piecewise cases; controls: adjacent independent equations and repeated alignment. |
+| QTY-01 Quantities and units | Quantity = numeric expression plus configured unit expression; unit products, quotients, prefixes, powers, uncertainty and tolerance. | Versioned unit vocabulary and exact source interval; scripts/powers may require M3. Existing finite vocabulary is only a starting point. | No dimensional analysis/conversion. Retain unit-versus-identifier and quantity-versus-prose alternatives. | 9.8 m/s², 5 kg·m/s, 1.2±0.1 m, 20 °C; controls: m as variable/metre and unit-like prose. |
+| PHY-01 Physics-style patterns | Configured compositions of quantities, units, vectors, derivatives, operators, relations and uncertainty; labels may coexist with generic algebra. | Depends on underlying productions and their evidence; vector/script/operator structures retain M3 prerequisites. | Pattern label only, not physical interpretation. F=ma may be generic algebra and physics-style syntax; no physical meaning inferred. | F=ma, v²=u²+2as, vector force expression; controls: same strings in prose and absent vector evidence. |
+| CHEM-01 Chemical formulae | Case-sensitive element-symbol candidates; formula groups; coefficients; atom-count scripts; isotope/charge forms; nested parentheses/brackets. | Versioned element-symbol vocabulary and exact case; script/base relation from SD-06/M3; source-supported grouping. | Never case-fold or split arbitrary words to force element symbols. Vocabulary match is not proof of chemical use; no bond-line interpretation or chemistry validation. | H₂O, NaCl, NH₄⁺, isotope forms, Ca(OH)₂; controls: In, As, He in prose and malformed symbols. |
+| CHEM-02 Chemical reactions | Formula/species sequence, coefficients, separators, reaction/equilibrium arrows, phases and conditions/catalysts linked to arrows where geometry supports attachment. | Text arrow may be lexical; graphical arrow and above/below conditions require neutral SD-07 facts and M3 attachment. | No balancing, mechanism, reaction correctness or molecular connectivity. Diagram arrows are not reaction arrows without evidence. | 2H₂+O₂→2H₂O, phase markers and arrow conditions; controls: diagram arrows, detached conditions, incomplete species. |
+| SET-01 Sets and logic | Membership, subset/superset, set construction, quantifiers, logical connectives, implication/equivalence, predicates and relation chains. | Source glyph identity and recursive grammar; graphical delimiter scope may require M3. | No proof validation; do not infer logical meaning from ambiguous punctuation. | x∈A, {x∈R:x>0}, ∀x∃y; controls: prose braces, colon punctuation and malformed scope. |
+| GEO-01 Geometry notation | Configured angle, segment, ray, parallel, perpendicular, congruence, similarity, measure and labeled-geometry notation. | Configured symbol vocabulary; diagram linkage remains separate and requires an explicit relationship contract. | Do not infer geometric facts from a diagram or treat labels as proven objects. | ∠ABC, AB∥CD, △ABC; controls: letter sequences in prose and unlinked diagram labels. |
+| ENG-01 Engineering/statistics | Configured productions for explicitly admitted engineering/statistics symbols and patterns, estimators, distributions, uncertainty and domain relations. | Each addition requires named vocabulary, grammar, evidence contract, owner cases and independent oracle. | No catch-all or promise to parse every discipline; no statistical inference or engineering validation. | Cases selected/adjudicated in M2-03; controls: symbol reuse in prose and unconfigured domain tokens. |
+| MAL-01 Malformed/unsupported | Open expressions, unmatched delimiters, missing operands, unknown glyphs/operators, malformed formulae, unsupported constructs and partial intervals. | Preserve every known atom and missing/unavailable evidence state; image-only content remains a graphic reference. | Failure to match is not proof of prose. Never repair into a plausible expression or silently discard. | Truncated fraction, unmatched (, unknown glyph, incomplete integral, image-only equation, unsupported array and malformed chemical token. |
+
+This matrix distinguishes lexical/syntactic recognition from structural acceptance. A linear textual fraction can be parsed by grammar; a visually stacked fraction remains a candidate until M3 establishes the bar and operand membership. A script group can be recognized as raised/lowered while its base attachment and semantic role remain unresolved.
+
+### 14.9 Lexical, grammar and convention-profile contract
+
+**A. Lexical alternatives and source fidelity**
+
+1. Preserve original source atoms, Unicode, glyph/source references, extraction order, parent hierarchy, exact capture options, direction/wmode, coordinate frame and relevant typography.
+2. Token ranges are half-open and explicitly declare offset unit/indexing convention. Range-to-P2 mapping must be exact where Unicode code points, UTF-8 bytes, provider indices or ligature handling differ.
+3. Whitespace and punctuation remain source atoms until a declared rule assigns them. Extraction normalization must not rewrite source.
+4. Lexical candidates retain alternatives rather than prematurely deciding identifier, prose, symbol, unit, element symbol, operator or unknown.
+5. Whole alphabetic runs remain intact by default. Splitting requires a named production and independently qualified boundary convention; preserve split/merge ancestry and original unsplit atom.
+6. Unit and element-symbol vocabularies are separate, case-sensitive/versioned registries with explicit aliases, source/version, additions/removals and collision tests. A registry match creates a lexical candidate, not a semantic claim.
+7. Drawing and image observations remain non-text source components and are never synthesized into text tokens.
+
+**B. Recursive grammar contract**
+
+The shared grammar covers the SD-05 model: MathematicalContent includes Expression, Relation, RelationChain, Quantity, Definition, Constraint, System and StructuredNotation. Expression includes Primary, Unary/Binary/N-ary, FunctionApplication, OperatorApplication, GroupedExpression, IndexedExpression and DecoratedExpression. Primary includes Identifier, Number, Symbol, GroupedExpression, ArrayExpression and BoundedOperator. Family productions in §14.8 compose recursively; no family-specific parser fork is permitted.
+
+Each production declares its token/structure pattern, operand positions, required delimiters, permitted omissions, evidence prerequisites, owner/page scope, alternatives, malformed behavior and terminal outcomes. Candidate grammar matches are not accepted graphical structures. SD-07 Phase 2 remains downstream and acyclic.
+
+**C. Convention cases that must be explicit**
+
+| Case | Required decision contract |
+|---|---|
+| -x² | Explicit precedence between unary sign and power; retain alternatives if profile does not settle it. |
+| sin² x | Distinguish function-power notation from squaring the argument and from (sin x)². |
+| a/b/c | Declare associativity for repeated division. |
+| a/bc | Declare whether juxtaposition binds with denominator; preserve alternatives if convention does not settle it. |
+| a=b=c | Declare relation-chain behavior; do not silently nest equality. |
+| xy | Preserve identifier versus product alternatives where configured rules permit both; no arbitrary split. |
+| f(x), a(x+1) | Preserve function-application versus multiplication alternatives where both are licensed. |
+| 3 sin x | Declare function application and implicit multiplication behavior. |
+| 2m | Preserve quantity/unit versus implicit product/identifier alternatives; no dimensional interpretation. |
+| H2O, CO, In, As | Apply case-sensitive lexical candidates and formula productions; preserve prose/chemical ambiguity where evidence does not discriminate. |
+
+The profile also defines precedence/associativity for relations, addition/subtraction, explicit and implicit multiplication/division, unary operators, powers, function application, grouping, postfix scripts/accents and domain operators. Parser defaults are never the project convention.
+
+**D. Independent versioning**
+
+Lexical vocabulary, identifier conventions, grammar productions, precedence/associativity profile, parser implementation, structural resolver rules and output schema each carry independent version identities. Result identities include every version that affects the result.
+
+### 14.10 Evidence dependency and recognition-disposition matrix
+
+| Evidence/input | Permitted M2 use | Prohibited inference / fallback |
+|---|---|---|
+| P1 sealed archive + P2 index | Sole source authority, original observations, exact nested locators and reverse resolution. | No PDF reopen, recapture or second extraction stream. |
+| RAWDICT character hierarchy | Primary lexical sequence, Unicode, origin/bbox and parent block/line/span lineage. | Do not assume all visible content is captured or normalize characters. |
+| Dict/span/line metadata | Grouping, typography, direction/wmode, font/size/flags and source context. | Italic, font, size, color or superscript flag alone does not establish notation or role. |
+| PD-02/03 reading sequence | Logical ordering within established owner. | sort=True, coordinate order or paint order is not authoritative reading order. |
+| Text trace / bbox-log | Targeted glyph, overpaint, visibility and extraction discrepancy diagnostics. | Not one-to-one with RAWDICT; never join by array index; paint order is not reading order. |
+| SD-06 neutral script facts | Raw displacement, native superscript flag, local axes, baseline hypotheses and neutral base candidates. | No exponent/index/charge/isotope/atom-count role from position. M1-B 0.5 remains unqualified. |
+| SD-07 Phase 1 map/graph | Candidate-agnostic primitive and relationship facts; region hypotheses; LOS and non-LOS evidence. | No fraction/radical/vector/matrix labels, proximity-only recognition or role inference from LOS/envelope. |
+| SD-07 Phase 2 | Downstream M3 hand-off only, not an input to the same M2 pass. | No cyclic feedback into SD-05. |
+| Owner/page/layout context | Exact page and hard owner bounds; region/column remain spatial context. | Do not invent owners or make region/column hypotheses hard owners. |
+| Explicit framework marker | May support EXPLICITLY_IDENTIFIED only if producer, semantics and provenance are verified. | Do not imply PyMuPDF supplies a general math AST/recognizer. |
+| Image/unknown glyph | Preserve graphic/glyph identity and emit unresolved/unsupported/insufficient evidence. | No OCR/vision or text synthesis from captions or geometry. |
+
+Outcome semantics:
+- **EXPLICITLY_IDENTIFIED:** traceable source/framework marker explicitly identifies mathematical content.
+- **STRUCTURALLY_RECOGNIZED:** supported grammar parse and all evidence required at the M2 boundary are established; this does not imply M3 graphical membership acceptance.
+- **PATTERN_ONLY:** lexical/grammar pattern exists but required structural evidence or membership is not established.
+- **PARTIALLY_RECOGNIZED:** only part of interval is supported or a limit prevented completion; retain recognized and unresolved intervals.
+- **AMBIGUOUS:** multiple supported lexical identities, parses, region boundaries or structural hypotheses remain.
+- **UNSUPPORTED:** notation is outside configured grammar; source remains represented.
+- **INSUFFICIENT_EVIDENCE:** observations do not justify positive or negative classification.
+- **LIMIT_EXCEEDED:** a declared bound was reached; record bound, affected interval, completed work and every unprocessed unit. It is not success.
+- **UNAVAILABLE:** required observation/facet was not captured or resolved under the declared profile.
+- **EXCLUDED_BY_SCOPE:** explicitly outside M2 (for example image-only OCR); still accounted for.
+- **FAILED:** isolated processing failure; retain diagnostic and unprocessed references without aborting unrelated candidates.
+
+No grammar match is not proof of prose. Lexical alternatives and source atoms remain visible.
+
+### 14.11 Four-owner-context qualification matrix
+
+The same lexical and grammar contracts apply in all four contexts. The owner adapter contributes source bounds and lineage only; it must not fork the grammar or change production meaning.
+
+| Owner context | M2 input/boundary | Required recognition cases | Isolation assertions | Downstream boundary |
+|---|---|---|---|---|
+| Standalone/equation | Complete source-backed notation owner, page identity and P2 locators. | Linear, nested and mixed-family expressions; display candidate may exist but placement is not decided by M2. | No external prose/neighboring equation atoms; full owner accounted. | M3 structures; M6 display layout; later canonical Equation projection. |
+| Paragraph | Existing paragraph owner and PD-02/03 sequence; notation may be inline, wrapped or adjacent to prose. | Text–notation–text, punctuation/whitespace alternatives, inline functions/quantities/chemistry and wrapped expressions. | No swallowing words/punctuation, no cross-paragraph candidate, no partial-span replacement. | M4/SD-08 exact mixed-content replacement. |
+| List item/worked step | Existing list-item identity, nested paragraph ownership and step order. | Same families plus question, explanatory prose, formula, units and answer within a worked step. | No leakage to sibling items/steps; preserve nested owner path and reading order. | M4/SD-08 list composition; no new step hierarchy. |
+| Table cell | Existing Stage 4_T cell identity and cell-local sequence. | Formula/quantity/chemistry mixed with prose; multi-line cell expression; same grammar as other owners. | No cross-cell/row/header leakage; M2 does not reconstruct table topology. | M5/SD-08 only after accepted Stage 4_T cell-owner contract. |
+
+M2-03 must provide context coverage for each family or record why a family/context cell is not represented in the current corpus. Lack of a fixture does not remove a family from product scope. A family not independently qualified in one context is not certified there merely because another context passes.
+
+### 14.12 Independent oracle and adversarial coverage blueprint
+
+This defines M2-03 requirements. It does not claim the oracle has been authored or that M.0 expected results qualify recognition.
+
+**A. Required oracle record**
+
+Each case records stable case ID; source PDF SHA-256 and fixture; capture profile/version; page, coordinate frame and region; exact P2 observation IDs/nested locators; canonical owner path/type; source atom sequence and half-open ranges/offset unit; expected lexical alternatives and token boundaries; grammar production IDs and parse roots/packed alternatives; required SD-06/SD-07 evidence including absent/unqualified facts; expected disposition/reason and unresolved atoms; positive/negative/ambiguous/malformed/adversarial role and matched-pair ID; independent adjudicator/date/schema version/review status; and training/validation/held-out partition. Held-out labels are not used for rule tuning.
+
+Expected results are authored from the original PDF/source evidence independently of recognizer output. A recognizer-generated parse may be inspected only after the oracle is frozen and cannot rewrite expected truth without a separately recorded adjudication.
+
+**B. Required matched controls**
+
+| Control group | Positive target | Negative control | Ambiguous/incomplete control |
+|---|---|---|---|
+| Identifier/symbol | Variable/Greek identifier in expression | Italic/Greek-looking prose | xy identifier versus product |
+| Operators/relations | Explicit arithmetic/relation | Hyphen, underline, table rule, diagram arrow | Glyph/relation identity unresolved |
+| Grouping | Nested balanced delimiters | Prose punctuation/brackets | Unmatched or ambiguous bars |
+| Functions | Configured named function and argument | Same name in prose | f(x), a(x+1) application/product |
+| Precedence | Convention cases with adjudicated parse | Same tokens in prose | -x², sin²x, a/bc, a=b=c |
+| Fractions | Linear slash and supported stacked fraction | Table border/underline/minus | Competing bars/incomplete operand |
+| Radicals | Radical with supported radicand | Checkmark/decoration | Radicand scope unresolved |
+| Scripts | Supported script/base structure | Footnote/ordinal/raised prose | Multi-character base or role unresolved |
+| Calculus | Derivative/integral/limit | Similar marks in prose | Missing differential/detached bounds |
+| Sums/products | Operator with supported bounds/body | Sigma/product as identifier | Bound/body attachment unresolved |
+| Vectors | Supported vector accent and operation | Diagram arrow/annotation | Arrow/accent base ambiguity |
+| Matrices/arrays | Supported row/column/cell structure | Aligned prose/neighboring table cells | Ragged/missing cell or delimiter ambiguity |
+| Quantities/units | Configured number+unit | Unit-like letters in prose | Unit/identifier collision |
+| Physics pattern | Mixed configured vector/quantity/operator expression | Generic prose/unrelated symbols | Generic algebra versus physics pattern |
+| Chemical formula | Case-sensitive formula/group | Element-like ordinary words | In, As, CO and capitalization ambiguity |
+| Chemical reaction | Species, coefficients, arrow, phase | Diagram arrow/prose arrow | Detached condition/incomplete species |
+| Sets/logic/geometry | Configured membership/quantifier/relation | Ordinary braces/angle prose | Delimiter/symbol role ambiguity |
+| Engineering/statistics | Explicitly configured production | Same symbol in prose/another domain | Unconfigured domain token |
+| Malformed/unknown | Explicitly represented unsupported source | Must not silently become prose | Unknown glyph, image-only, truncation, parser failure |
+
+**C. Required compositional benchmark expressions**
+
+At minimum, independently adjudicate examples corresponding to SD-05 §9/§11:
+
+- v² = u² + 2as — powers, implicit multiplication, relation and additive composition.
+- F = mg sin θ — identifiers, implicit multiplication and function application.
+- s = ut + ½at² — coefficients, implicit multiplication and powers.
+- ∫₀ᵗ a(τ) dτ — integral, bounds, function and differential.
+- Vector force relation q(E + v × B) — vector decoration, operations, grouping and relation.
+- ∇ × (∇ × A) and ∇ · (ρv) = 0 — nested vector calculus.
+- d/dt(mv) — derivative, fraction-like structure, grouping and vector notation.
+- A x = b and det(A − λI) = 0 — matrix/vector and determinant productions.
+- ∫₀¹ sin(x²) dx and Σᵢ₌₁ⁿ i² — nested function/calculus and bounded operators.
+- r(t) = (x(t), y(t), z(t))ᵀ — function application and array/column structure.
+- H₂O, NaCl, NH₄⁺, isotope forms and 2H₂ + O₂ → 2H₂O — chemical tokens, counts, charge, coefficients, arrows and phases.
+- F=ma — generic algebra and physics-style pattern alternatives without physical interpretation.
+
+These are oracle targets, not claims that production code currently recognizes them. Exact source rendering and evidence must be adjudicated; LaTeX strings alone are not PDF oracles.
+
+**D. Layout/capture adversaries preserved for downstream hand-off**
+
+Retain rotated/vertical writing, line direction/wmode, multi-column extraction order, sort=False versus sort=True, ligature/whitespace/clip-option differences, RAWDICT/text-trace cardinality mismatch, clipped/overpainted glyphs, image-only notation, display formula without equals sign, centered heading/short variable, inline formula on prose line, and notation in caption, worked step and table cell. M2 does not decide SD-09 display grouping from these facts.
+
+### 14.13 Acceptance measures and evidence sufficiency
+
+M2-02 freezes measurement dimensions; M2-03/M2-11 establish data and approved thresholds. Do not invent numeric pass thresholds before the adjudicated corpus is representative.
+
+Report by family × production × owner context × evidence profile × expected disposition:
+- candidate-region precision/recall where independently annotated;
+- token/lexical identity and boundary accuracy, including split/merge errors;
+- production precision/recall and false-positive/false-negative examples;
+- parse-alternative completeness and ambiguity correctness, including false forced-resolution rate;
+- exact source mapping/provenance and unassigned-atom rates;
+- structural-prerequisite compliance and unsupported-evidence promotion count (must be zero);
+- exactly-one terminal accounting and cross-owner/page violations (must be zero);
+- deterministic replay equality and resource-limit correctness;
+- abstention correctness for ambiguous, unsupported, unavailable and insufficient-evidence cases.
+
+A family is not certified from one positive, a renderer's output, aggregate accuracy or a test in another owner context. A family/context/profile cell is not certified until its independent oracle is sufficient and threshold approved. If evidence is insufficient, report counts/failure taxonomy and leave it unqualified.
+
+### 14.14 M2-to-M3 hand-off and non-circularity
+
+M2 emits recognition candidates, not final geometric expression trees or canonical owner composition. Its typed hand-off to M3 contains: bounded candidate identity and exact owner/page refs; ordered source atoms/tokens/lexical alternatives/ranges; grammar matches and parse roots/packed alternatives/family labels; each production's structural prerequisites and neutral SD-06/SD-07 Phase 1 refs; source-supported component candidates and unresolved membership hypotheses; disposition/reason/contradictory or missing evidence/unassigned atoms; vocabulary, identifier, grammar, precedence, parser and schema versions; resource limits, work consumed, limit state and all unprocessed references.
+
+M3 may use SD-07 Phase 2 to accept/reject/retain fractions, radicals, delimiters, scripts, arrays/matrices, large-operator limits, vector accents and other compound structures. Its decisions do not feed back into the same M2 parse. If downstream structure shows the candidate region was incomplete, request a new explicitly versioned recognition pass; do not mutate the emitted artifact or create a hidden cycle.
+
+M2 does not perform SD-08 partial-span replacement, paragraph/list/cell sequence composition, SD-09 display grouping/alignment/labels, rendering, canonical Equation projection or Stage 4_T table certification. It preserves the exact references and boundaries those stages require.
+
+### 14.15 M2-02 closure decision
+
+The M2-02 scope matrix is now defined by §§14.8–14.14. It covers the complete family inventory in Part 24 and SD-05, SD-06/SD-07 evidence prerequisites, M2/M3/M4/M5/M6 boundaries, four owner contexts, compositional/adversarial oracle requirements, convention cases, outcome semantics, measurement dimensions and M2-to-M3 hand-off.
+
+**M2-02 disposition: complete as a scope/evidence/oracle blueprint.** This does not mean M2-03 oracle artifacts have been authored, any family has passed recognition qualification, the parser has been selected, or production implementation is complete. Those remain separate gates and require independent evidence.
 
