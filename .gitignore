@@ -32,3 +32,5 @@ test_output.json
 .mypy_cache/
 # MCP local
 opencode.json
+
+artifacts/m1a-qualification-run/
