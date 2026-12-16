@@ -125,6 +125,101 @@ def _resolve_locator_value(
     return value
 
 
+def _source_atom_inventory(page_map: Any) -> dict[str, Any]:
+    """Inventory leaf source atoms without inventing semantic ownership.
+
+    Parent text spans/drawing records are structural containers when their
+    nested character/path-item observations are present. Text trace and bboxlog
+    are retained separately as corroborating provider facets, not double-counted
+    as additional content atoms.
+    """
+    text_character_parents = {
+        item.locator.p2_identity_key
+        for item in page_map.observations
+        if item.kind == "text_character"
+    }
+    drawing_component_parents = {
+        item.locator.p2_identity_key
+        for item in page_map.observations
+        if item.kind == "drawing_component"
+    }
+    atoms: list[dict[str, Any]] = []
+    contextual: list[dict[str, Any]] = []
+    corroborating: list[dict[str, Any]] = []
+    structural_counts: Counter[str] = Counter()
+
+    for item in page_map.observations:
+        kind = item.kind
+        is_atom = kind in {
+            "text_character", "drawing_component",
+            "image_occurrence", "image_resource",
+        }
+        if kind == "text_span":
+            if item.locator.p2_identity_key in text_character_parents:
+                structural_counts["text_span"] += 1
+            else:
+                is_atom = True
+        elif kind == "drawing":
+            if item.locator.p2_identity_key in drawing_component_parents:
+                structural_counts["drawing"] += 1
+            else:
+                is_atom = True
+        elif kind == "text_block":
+            structural_counts["text_block"] += 1
+        elif kind == "drawing_context":
+            contextual.append({
+                "observation_id": item.observation_id,
+                "kind": kind,
+                "p2_identity_key": list(item.locator.p2_identity_key),
+                "evidence_location": item.locator.evidence_location.model_dump(mode="json"),
+                "nested_path": list(item.locator.nested_path),
+                "source_address_id": item.source_address_id,
+                "attributes": item.attributes,
+                "disposition": "contextual_evidence_not_content_atom",
+            })
+        elif kind in {"text_trace_character", "bboxlog_event"}:
+            corroborating.append({
+                "observation_id": item.observation_id,
+                "kind": kind,
+                "p2_identity_key": list(item.locator.p2_identity_key),
+                "evidence_location": item.locator.evidence_location.model_dump(mode="json"),
+                "nested_path": list(item.locator.nested_path),
+                "text": item.text,
+                "bounds": item.bounds,
+                "coordinate_space": item.coordinate_space,
+                "disposition": "corroborating_facet_not_independent_content_atom",
+            })
+
+        if is_atom:
+            atoms.append({
+                "observation_id": item.observation_id,
+                "kind": kind,
+                "p2_identity_key": list(item.locator.p2_identity_key),
+                "evidence_location": item.locator.evidence_location.model_dump(mode="json"),
+                "nested_path": list(item.locator.nested_path),
+                "source_address_id": item.source_address_id,
+                "text": item.text,
+                "bounds": item.bounds,
+                "coordinate_space": item.coordinate_space,
+                "disposition": "unresolved",
+                "disposition_reason": (
+                    "Exact source atom is inventoried and P2-resolvable; "
+                    "fixture outcome ownership has not yet been independently adjudicated."
+                ),
+            })
+
+    atom_ids = [item["observation_id"] for item in atoms]
+    if len(atom_ids) != len(set(atom_ids)):
+        raise AssertionError("source atom inventory contains duplicate observation identities")
+    return {
+        "atoms": atoms,
+        "contextual_observations": contextual,
+        "corroborating_observations": corroborating,
+        "structural_observation_counts": dict(sorted(structural_counts.items())),
+        "atom_counts": dict(sorted(Counter(item["kind"] for item in atoms).items())),
+    }
+
+
 def _capture_and_index(
     *,
     source_path: Path,
@@ -160,6 +255,7 @@ def _capture_and_index(
         assert all(value is not None for value in values)
 
     page_map = build_page_spatial_map(archive, source_index, 1)
+    source_atom_inventory = _source_atom_inventory(page_map)
     assert page_map.archive_id == archive.archive_id
     assert page_map.source_index_sha256 == source_index.index_sha256
     assert page_map.page_status == page_outcome.status
@@ -374,6 +470,9 @@ def _capture_and_index(
         "coverage": coverage,
         "index_findings": index_findings,
         "locators": locator_records,
+        "source_atoms": source_atom_inventory["atoms"],
+        "contextual_observations": source_atom_inventory["contextual_observations"],
+        "corroborating_observations": source_atom_inventory["corroborating_observations"],
     }
     replay_digest = _canonical_digest(replay_payload)
 
@@ -430,6 +529,7 @@ def _capture_and_index(
                 coverage_facet_names - declared_facet_names
             ),
         },
+        "source_atom_inventory": source_atom_inventory,
         "spatial_map": {
             "page_status": page_map.page_status,
             "observation_count": len(page_map.observations),
@@ -452,6 +552,16 @@ def test_seven_candidate_fixtures_capture_reload_and_resolve_through_p2(
 ) -> None:
     limits = _limits()
     profile = create_pymupdf_capture_profile(limits)
+    contract_path = (
+        Path(__file__).resolve().parents[2]
+        / "docs" / "chatgpt" / "testdata"
+        / "p4_m1a_fixture_outcome_contract.json"
+    )
+    outcome_contract = json.loads(contract_path.read_text(encoding="utf-8"))
+    contracts_by_fixture = {
+        item["fixture"]: item for item in outcome_contract["fixtures"]
+    }
+    assert set(contracts_by_fixture) == {item[0] for item in _FIXTURES}
     archive_root = Path(os.environ.get(
         "LP_M1A_ARCHIVE_ROOT",
         str(tmp_path / "m1a-archives"),
@@ -468,8 +578,14 @@ def test_seven_candidate_fixtures_capture_reload_and_resolve_through_p2(
         "qualification": "M1-A P1/P2 source-facet and provenance",
         "fixture_scope": "one physical page per candidate PDF; whole-page capture inventory",
         "visual_region_adjudication": (
-            "not performed by this capture/provenance run; candidate purposes are not geometry oracles"
+            "Owner review is referenced from the fixture outcome contract; this run "
+            "does not assert region geometry or use regions as semantic owners."
         ),
+        "outcome_contract_path": str(contract_path.relative_to(
+            Path(__file__).resolve().parents[2]
+        )),
+        "outcome_contract_schema_version": outcome_contract["schema_version"],
+        "outcome_mapping_status": "inventory_only; exact owner mapping remains pending",
         "capture_profile": {
             "profile_id": profile.profile_id,
             "profile_version": profile.profile_version,
@@ -504,7 +620,8 @@ def test_seven_candidate_fixtures_capture_reload_and_resolve_through_p2(
                 "a2_p09.pdf": "table-bearing page and cell-owner evidence",
                 "a2_p19.pdf": "table-bearing page and cell-owner evidence",
             }[filename],
-            "visual_region_status": "not_adjudicated",
+            "visual_region_status": contracts_by_fixture[filename]["visual_review"],
+            "outcome_contract": contracts_by_fixture[filename],
         }
         try:
             source_bytes = source_path.read_bytes()
@@ -553,12 +670,43 @@ def test_seven_candidate_fixtures_capture_reload_and_resolve_through_p2(
                 and first["document_facets"] == second["document_facets"]
                 and first["archive_reload_and_p2_replay_sha256"]
                 == second["archive_reload_and_p2_replay_sha256"]
+                and first["source_atom_inventory"]["atoms"]
+                == second["source_atom_inventory"]["atoms"]
             )
             fixture_record["source"] = {
                 "byte_length": len(source_bytes),
                 "sha256": actual_sha256,
             }
             fixture_record["captures"] = [first, second]
+            atoms = first["source_atom_inventory"]["atoms"]
+            atom_counts = first["source_atom_inventory"]["atom_counts"]
+            fixture_record["source_atom_accounting"] = {
+                "status": "inventory_complete_mapping_pending",
+                "atom_count": len(atoms),
+                "unresolved_atom_count": sum(
+                    item["disposition"] == "unresolved" for item in atoms
+                ),
+                "atom_counts": atom_counts,
+                "structural_observation_counts": (
+                    first["source_atom_inventory"]["structural_observation_counts"]
+                ),
+                "contextual_observation_count": len(
+                    first["source_atom_inventory"]["contextual_observations"]
+                ),
+                "corroborating_observation_count": len(
+                    first["source_atom_inventory"]["corroborating_observations"]
+                ),
+                "atoms": atoms,
+                "contextual_observations": (
+                    first["source_atom_inventory"]["contextual_observations"]
+                ),
+                "corroborating_observations": (
+                    first["source_atom_inventory"]["corroborating_observations"]
+                ),
+            }
+            fixture_record["outcome_mapping_status"] = (
+                contracts_by_fixture[filename]["source_atom_mapping_status"]
+            )
             fixture_record["deterministic_replay"] = {
                 "passed": deterministic,
                 "first_replay_sha256": first["archive_reload_and_p2_replay_sha256"],
@@ -587,6 +735,23 @@ def test_seven_candidate_fixtures_capture_reload_and_resolve_through_p2(
     ledger["corpus_nested_locator_counts"] = dict(sorted(corpus_nested_counts.items()))
     ledger["qualified_fixture_count"] = sum(
         item.get("status") == "qualified" for item in ledger["fixtures"]
+    )
+    ledger["source_atom_count"] = sum(
+        item.get("source_atom_accounting", {}).get("atom_count", 0)
+        for item in ledger["fixtures"]
+    )
+    ledger["unresolved_source_atom_count"] = sum(
+        item.get("source_atom_accounting", {}).get("unresolved_atom_count", 0)
+        for item in ledger["fixtures"]
+    )
+    ledger["outcome_mapped_fixture_count"] = sum(
+        item.get("outcome_mapping_status") == "qualified"
+        for item in ledger["fixtures"]
+    )
+    ledger["source_atom_accounting_status"] = (
+        "complete_inventory_with_unresolved_owner_mapping"
+        if ledger["source_atom_count"] == ledger["unresolved_source_atom_count"]
+        else "mixed_dispositions_require_review"
     )
     ledger["failed_fixture_count"] = len(failures)
     ledger["status"] = "passed" if (
