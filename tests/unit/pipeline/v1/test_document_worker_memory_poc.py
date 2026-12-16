@@ -3,10 +3,10 @@
 The test compares three isolated worker configurations:
 1. Standard profile with PyMuPDF Layout enabled (the current production profile).
 2. Standard profile with PyMuPDF Layout disabled via the documented global switch.
-3. Standard profile with the optional layout_lists facet omitted.
+3. Standard profile with layout_lists retained but explicitly reported as not_checked.
 
 Each scenario gets a fresh spawned process so native allocations and module caches
-cannot contaminate the next measurement. No production module is patched and no
+cannot contaminate the next measurement. Production source is not changed and no
 memory threshold is asserted.
 """
 
@@ -22,7 +22,6 @@ from typing import Any
 
 import psutil
 import pymupdf
-import pytest
 
 
 def _worker_snapshot(stage: str) -> dict[str, Any]:
@@ -246,7 +245,13 @@ def test_document_worker_memory_and_thread_profile(tmp_path: Path) -> None:
 
     source_path = tmp_path / "document-worker-memory-poc.pdf"
     document = pymupdf.open()
-    document.new_page(width=300, height=400).insert_text((30, 40), "first page")
+    first_page = document.new_page(width=300, height=400)
+    first_page.insert_text((30, 40), "Physics review topics", fontsize=12)
+    first_page.insert_text((40, 70), "1. First principle", fontsize=11)
+    first_page.insert_text((40, 90), "2. Second principle", fontsize=11)
+    first_page.insert_text((40, 110), "3. Third principle", fontsize=11)
+    first_page.insert_text((40, 140), "• A bullet item", fontsize=11)
+    first_page.insert_text((40, 160), "• Another bullet item", fontsize=11)
     document.new_page(width=300, height=400).insert_text((30, 40), "second page")
     document.save(source_path)
     document.close()
