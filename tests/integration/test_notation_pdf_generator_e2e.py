@@ -340,12 +340,21 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
         expected_case = expected_source_cases[case_id]
         expected_identity = identity_cases[case_id]
         case_items = [item for item in evidence_ledger if item["case_id"] == case_id]
-        assert {item["archive_id"] for item in case_items} == {
-            expected_identity["archive_id"]
-        }
-        assert {item["source_index_sha256"] for item in case_items} == {
-            expected_identity["source_index_sha256"]
-        }
+        # Check the source-index identity before the enclosing archive identity.
+        # A profile-only archive change must not hide whether indexed source evidence
+        # itself has drifted.
+        actual_index_hashes = {item["source_index_sha256"] for item in case_items}
+        assert actual_index_hashes == {expected_identity["source_index_sha256"]}, (
+            f"{case_id} source-index identity drift: "
+            f"expected={expected_identity['source_index_sha256']}, "
+            f"actual={sorted(actual_index_hashes)}"
+        )
+        actual_archive_ids = {item["archive_id"] for item in case_items}
+        assert actual_archive_ids == {expected_identity["archive_id"]}, (
+            f"{case_id} archive identity drift: "
+            f"expected={expected_identity['archive_id']}, "
+            f"actual={sorted(actual_archive_ids)}"
+        )
         assert len(case_items) == expected_identity["observation_count"]
         actual_items.sort(
             key=lambda item: (
