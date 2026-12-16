@@ -312,7 +312,7 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
     assert expected_source_evidence["baseline_version"] == "1.0"
     assert expected_source_evidence["suite_id"] == generated.suite_id
     identity_baseline = json.loads(_EXPECTED_SOURCE_IDENTITY_PATH.read_text(encoding="utf-8"))
-    assert identity_baseline["baseline_version"] == "1.1"
+    assert identity_baseline["baseline_version"] == "1.2"
     assert identity_baseline["suite_id"] == generated.suite_id
     assert identity_baseline["oracle_version"] == oracle["oracle_version"]
     assert identity_baseline["capture_profile"] == {
