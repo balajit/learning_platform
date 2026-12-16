@@ -65,7 +65,7 @@ The sequence is dependency ordered. Detailed sub-work packages and internal gate
 
 **Responsibility:** Establish what Stage 4_M must handle, what source evidence each construct requires, and how recognition and reconstruction will be independently evaluated.
 
-This step completes the reopened M2-02 scope alignment and establishes M2-03's independent recognition oracles. It must precede production parser selection and implementation commitments.
+**Progress:** Part 28 §§14.8–14.15 now completes M2-02's full family/construct, evidence, convention, owner-context and oracle-requirement blueprint. Step 1 remains open until M2-03 independently authors and adjudicates the source-addressed recognition oracle and matched controls. The completed matrix does not itself qualify recognition or authorize parser selection.
 
 ### Activities
 
@@ -440,7 +440,7 @@ A step is not complete because code exists or a happy-path example passes. Compl
 
 ## 12. Execution discipline and immediate next action
 
-1. Complete Step 1's full family/evidence/oracle matrix using Part 24 and SD-05–SD-09 as the authorities.
+1. Treat the M2-02 scope/evidence blueprint in Part 28 §§14.8–14.15 as complete; execute M2-03 by authoring and independently adjudicating the source-addressed oracle and matched adversarial controls.
 2. Do not begin M2 production implementation or parser selection until the scope and acceptance basis are approved.
 3. Do not accept Step 3 structures merely because Step 2 produced a parse.
 4. Do not introduce new owner boundaries during Step 4; consume the established canonical hierarchy and Stage 4_T cell-owner contract.
@@ -448,7 +448,7 @@ A step is not complete because code exists or a happy-path example passes. Compl
 
 The existing M1 work remains the evidence foundation; it is not reopened by this roadmap. Any insufficiently qualified prerequisite remains an explicit dependency with abstention behavior.
 
-**Immediate next action:** complete the Step 1 family/construct, evidence and independent-oracle matrix in Part 28, then use its approved contracts to drive M2-03 and subsequent implementation work.
+**Immediate next action:** execute M2-03 against the completed Part 28 matrix: build and independently adjudicate the source-addressed recognition oracle, matched positive/negative/ambiguous/malformed controls and held-out cases. Do not select the production parser or begin M2 implementation until the oracle/scope gate is approved.
 
 ---
 
