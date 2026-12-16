@@ -315,6 +315,11 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
     assert identity_baseline["baseline_version"] == "1.1"
     assert identity_baseline["suite_id"] == generated.suite_id
     assert identity_baseline["oracle_version"] == oracle["oracle_version"]
+    assert identity_baseline["capture_profile"] == {
+        "profile_id": archive.manifest.profile.profile_id,
+        "profile_version": archive.manifest.profile.profile_version,
+    }
+    assert identity_baseline["runtime"] == archive.manifest.runtime.model_dump(mode="json")
     identity_cases = identity_baseline["cases"]
     expected_source_cases = expected_source_evidence["cases"]
     assert set(identity_cases) == set(expected_source_cases)
@@ -340,9 +345,17 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
         expected_case = expected_source_cases[case_id]
         expected_identity = identity_cases[case_id]
         case_items = [item for item in evidence_ledger if item["case_id"] == case_id]
-        # Check the source-index identity before the enclosing archive identity.
-        # A profile-only archive change must not hide whether indexed source evidence
-        # itself has drifted.
+        # Qualify observation identities and provenance before comparing archive
+        # and index digests, which also encode the capture profile/runtime.
+        assert len(case_items) == expected_identity["observation_count"]
+        actual_items.sort(
+            key=lambda item: (
+                item["page_number"], item["kind"], item["observation_id"]
+            )
+        )
+        assert actual_items == expected_case["evidence"], (
+            f"{case_id} P2 identities/evidence locations/nested locators drifted"
+        )
         actual_index_hashes = {item["source_index_sha256"] for item in case_items}
         assert actual_index_hashes == {expected_identity["source_index_sha256"]}, (
             f"{case_id} source-index identity drift: "
@@ -354,15 +367,6 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
             f"{case_id} archive identity drift: "
             f"expected={expected_identity['archive_id']}, "
             f"actual={sorted(actual_archive_ids)}"
-        )
-        assert len(case_items) == expected_identity["observation_count"]
-        actual_items.sort(
-            key=lambda item: (
-                item["page_number"], item["kind"], item["observation_id"]
-            )
-        )
-        assert actual_items == expected_case["evidence"], (
-            f"{case_id} P2 identities/evidence locations/nested locators drifted"
         )
     for observations in parent_observations.values():
         if len(observations) > 1:
