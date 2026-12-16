@@ -1,0 +1,924 @@
+{
+  "schema_version": "1.0",
+  "suite_id": "independent-notation-recognition-corpus",
+  "cases": [
+    {
+      "case_id": "algebra_powers_and_precedence",
+      "description": "Powers, implicit multiplication, additive composition and equality.",
+      "pages": [
+        {
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "heading",
+              "text": "Powers, implicit multiplication, additive composition and equality.",
+              "x": 48,
+              "y": 55,
+              "fontsize": 14
+            },
+            {
+              "kind": "text",
+              "element_id": "expression",
+              "text": "v = u + 2as",
+              "x": 190,
+              "y": 330,
+              "fontsize": 28
+            },
+            {
+              "kind": "text",
+              "element_id": "v_power",
+              "text": "2",
+              "x": 208,
+              "y": 304,
+              "fontsize": 15
+            },
+            {
+              "kind": "text",
+              "element_id": "u_power",
+              "text": "2",
+              "x": 267,
+              "y": 304,
+              "fontsize": 15
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "function_application_and_trigonometry",
+      "description": "Named functions, function powers, argument grouping and application/product convention.",
+      "pages": [
+        {
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "heading",
+              "text": "Named functions, function powers, argument grouping and application/product convention.",
+              "x": 48,
+              "y": 55,
+              "fontsize": 14
+            },
+            {
+              "kind": "text",
+              "element_id": "expr1",
+              "text": "F = mg sin(theta)",
+              "x": 115,
+              "y": 260,
+              "fontsize": 25
+            },
+            {
+              "kind": "text",
+              "element_id": "expr2",
+              "text": "sin(x^2)    sin^2(x)    (sin x)^2",
+              "x": 65,
+              "y": 370,
+              "fontsize": 19
+            },
+            {
+              "kind": "text",
+              "element_id": "expr3",
+              "text": "f(x)    a(x+1)    3 sin x",
+              "x": 75,
+              "y": 475,
+              "fontsize": 20
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "stacked_and_nested_fractions",
+      "description": "Stacked fraction bar, nested numerator and denominator scope.",
+      "pages": [
+        {
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "heading",
+              "text": "Stacked fraction bar, nested numerator and denominator scope.",
+              "x": 48,
+              "y": 55,
+              "fontsize": 14
+            },
+            {
+              "kind": "text",
+              "element_id": "numerator",
+              "text": "a + 1",
+              "x": 275,
+              "y": 300,
+              "fontsize": 24
+            },
+            {
+              "kind": "line",
+              "element_id": "fraction_bar",
+              "p1": [
+                245,
+                315
+              ],
+              "p2": [
+                380,
+                315
+              ],
+              "width": 1.8
+            },
+            {
+              "kind": "text",
+              "element_id": "denominator",
+              "text": "b / (c + d)",
+              "x": 245,
+              "y": 355,
+              "fontsize": 22
+            },
+            {
+              "kind": "text",
+              "element_id": "linear_quotients",
+              "text": "a/b    a/(b+c)    a/bc    a/b/c",
+              "x": 80,
+              "y": 485,
+              "fontsize": 19
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "radicals_and_nested_scope",
+      "description": "Radical sign, vinculum and nested radicand scope.",
+      "pages": [
+        {
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "heading",
+              "text": "Radical sign, vinculum and nested radicand scope.",
+              "x": 48,
+              "y": 55,
+              "fontsize": 14
+            },
+            {
+              "kind": "polyline",
+              "element_id": "radical_hook",
+              "points": [
+                [
+                  170,
+                  300
+                ],
+                [
+                  185,
+                  330
+                ],
+                [
+                  202,
+                  275
+                ],
+                [
+                  225,
+                  275
+                ],
+                [
+                  365,
+                  275
+                ]
+              ],
+              "width": 2
+            },
+            {
+              "kind": "text",
+              "element_id": "radicand",
+              "text": "a + sqrt(b)",
+              "x": 235,
+              "y": 315,
+              "fontsize": 23
+            },
+            {
+              "kind": "text",
+              "element_id": "linear_radicals",
+              "text": "sqrt(x)    sqrt(a+b)    root_n(x)",
+              "x": 85,
+              "y": 455,
+              "fontsize": 20
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "scripts_accents_and_primes",
+      "description": "Subscripts, superscripts, multi-character bases, primes and compound scripts.",
+      "pages": [
+        {
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "heading",
+              "text": "Subscripts, superscripts, multi-character bases, primes and compound scripts.",
+              "x": 48,
+              "y": 55,
+              "fontsize": 14
+            },
+            {
+              "kind": "text",
+              "element_id": "x_base",
+              "text": "x",
+              "x": 150,
+              "y": 315,
+              "fontsize": 30
+            },
+            {
+              "kind": "text",
+              "element_id": "x_sub",
+              "text": "i",
+              "x": 169,
+              "y": 326,
+              "fontsize": 15
+            },
+            {
+              "kind": "text",
+              "element_id": "x_super",
+              "text": "2",
+              "x": 170,
+              "y": 290,
+              "fontsize": 15
+            },
+            {
+              "kind": "text",
+              "element_id": "script_examples",
+              "text": "f'(x)    f''(x)    x_i^2    NH4+",
+              "x": 245,
+              "y": 315,
+              "fontsize": 20
+            },
+            {
+              "kind": "text",
+              "element_id": "raised_prose_control",
+              "text": "The value is 2.  See note 1.",
+              "x": 90,
+              "y": 480,
+              "fontsize": 18
+            },
+            {
+              "kind": "text",
+              "element_id": "footnote",
+              "text": "1. A prose footnote marker is not an exponent.",
+              "x": 90,
+              "y": 535,
+              "fontsize": 11
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "derivative_operators",
+      "description": "Ordinary, higher-order and partial derivative syntax.",
+      "pages": [
+        {
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "heading",
+              "text": "Ordinary, higher-order and partial derivative syntax.",
+              "x": 48,
+              "y": 55,
+              "fontsize": 14
+            },
+            {
+              "kind": "text",
+              "element_id": "ordinary",
+              "text": "dy/dx = 2x",
+              "x": 100,
+              "y": 250,
+              "fontsize": 25
+            },
+            {
+              "kind": "text",
+              "element_id": "higher",
+              "text": "d^2 x / dt^2",
+              "x": 100,
+              "y": 340,
+              "fontsize": 25
+            },
+            {
+              "kind": "text",
+              "element_id": "partial",
+              "text": "partial f / partial x",
+              "x": 100,
+              "y": 430,
+              "fontsize": 25
+            },
+            {
+              "kind": "text",
+              "element_id": "operator_application",
+              "text": "d/dt (m v)",
+              "x": 100,
+              "y": 520,
+              "fontsize": 25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "integrals_limits_and_differentials",
+      "description": "Integral operator, bounds, integrand, function application and differential.",
+      "pages": [
+        {
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "heading",
+              "text": "Integral operator, bounds, integrand, function application and differential.",
+              "x": 48,
+              "y": 55,
+              "fontsize": 14
+            },
+            {
+              "kind": "text",
+              "element_id": "integral",
+              "text": "INT_0^t a(tau) d tau",
+              "x": 85,
+              "y": 280,
+              "fontsize": 25
+            },
+            {
+              "kind": "text",
+              "element_id": "nested_integral",
+              "text": "INT_0^1 sin(x^2) dx",
+              "x": 85,
+              "y": 385,
+              "fontsize": 25
+            },
+            {
+              "kind": "text",
+              "element_id": "detached_bound_control",
+              "text": "Detached bound: 0    unrelated text",
+              "x": 85,
+              "y": 510,
+              "fontsize": 17
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "limits_sums_products_and_sequences",
+      "description": "Limit approach, summation/product bounds, body and sequence notation.",
+      "pages": [
+        {
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "heading",
+              "text": "Limit approach, summation/product bounds, body and sequence notation.",
+              "x": 48,
+              "y": 55,
+              "fontsize": 14
+            },
+            {
+              "kind": "text",
+              "element_id": "limit",
+              "text": "lim x->0 sin(x)/x = 1",
+              "x": 75,
+              "y": 260,
+              "fontsize": 24
+            },
+            {
+              "kind": "text",
+              "element_id": "sum",
+              "text": "SUM_{i=1}^{n} i^2",
+              "x": 75,
+              "y": 365,
+              "fontsize": 24
+            },
+            {
+              "kind": "text",
+              "element_id": "product",
+              "text": "PROD_{k=1}^{n} (1 + 1/k)",
+              "x": 75,
+              "y": 470,
+              "fontsize": 24
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "vectors_and_vector_calculus",
+      "description": "Vector products and nested differential operators; arrow accent is separately drawn.",
+      "pages": [
+        {
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "heading",
+              "text": "Vector products and nested differential operators; arrow accent is separately drawn.",
+              "x": 48,
+              "y": 55,
+              "fontsize": 14
+            },
+            {
+              "kind": "text",
+              "element_id": "vector_v",
+              "text": "v",
+              "x": 175,
+              "y": 270,
+              "fontsize": 28
+            },
+            {
+              "kind": "line",
+              "element_id": "vector_arrow",
+              "p1": [
+                169,
+                235
+              ],
+              "p2": [
+                195,
+                235
+              ],
+              "width": 1.5
+            },
+            {
+              "kind": "polyline",
+              "element_id": "arrow_head",
+              "points": [
+                [
+                  189,
+                  229
+                ],
+                [
+                  195,
+                  235
+                ],
+                [
+                  189,
+                  241
+                ]
+              ],
+              "width": 1.5
+            },
+            {
+              "kind": "text",
+              "element_id": "dot_product",
+              "text": "grad dot F",
+              "x": 90,
+              "y": 365,
+              "fontsize": 24
+            },
+            {
+              "kind": "text",
+              "element_id": "curl_product",
+              "text": "curl cross (curl cross A)",
+              "x": 90,
+              "y": 455,
+              "fontsize": 23
+            },
+            {
+              "kind": "text",
+              "element_id": "lorentz",
+              "text": "q(E + v cross B)",
+              "x": 90,
+              "y": 545,
+              "fontsize": 23
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "matrices_arrays_and_determinants",
+      "description": "Two-dimensional array enclosure, row/cell structure and determinant expression.",
+      "pages": [
+        {
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "heading",
+              "text": "Two-dimensional array enclosure, row/cell structure and determinant expression.",
+              "x": 48,
+              "y": 55,
+              "fontsize": 14
+            },
+            {
+              "kind": "line",
+              "element_id": "left_top",
+              "p1": [
+                205,
+                245
+              ],
+              "p2": [
+                190,
+                245
+              ],
+              "width": 2
+            },
+            {
+              "kind": "line",
+              "element_id": "left_side",
+              "p1": [
+                190,
+                245
+              ],
+              "p2": [
+                190,
+                345
+              ],
+              "width": 2
+            },
+            {
+              "kind": "line",
+              "element_id": "left_bottom",
+              "p1": [
+                190,
+                345
+              ],
+              "p2": [
+                205,
+                345
+              ],
+              "width": 2
+            },
+            {
+              "kind": "line",
+              "element_id": "right_top",
+              "p1": [
+                365,
+                245
+              ],
+              "p2": [
+                380,
+                245
+              ],
+              "width": 2
+            },
+            {
+              "kind": "line",
+              "element_id": "right_side",
+              "p1": [
+                380,
+                245
+              ],
+              "p2": [
+                380,
+                345
+              ],
+              "width": 2
+            },
+            {
+              "kind": "line",
+              "element_id": "right_bottom",
+              "p1": [
+                380,
+                345
+              ],
+              "p2": [
+                365,
+                345
+              ],
+              "width": 2
+            },
+            {
+              "kind": "text",
+              "element_id": "row1",
+              "text": "1       0",
+              "x": 235,
+              "y": 285,
+              "fontsize": 24
+            },
+            {
+              "kind": "text",
+              "element_id": "row2",
+              "text": "0       1",
+              "x": 235,
+              "y": 330,
+              "fontsize": 24
+            },
+            {
+              "kind": "text",
+              "element_id": "determinant",
+              "text": "det(A - lambda I) = 0",
+              "x": 105,
+              "y": 470,
+              "fontsize": 23
+            },
+            {
+              "kind": "text",
+              "element_id": "system",
+              "text": "A x = b",
+              "x": 105,
+              "y": 550,
+              "fontsize": 23
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "quantities_units_and_uncertainty",
+      "description": "Compound units, powers, uncertainty and temperature unit.",
+      "pages": [
+        {
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "heading",
+              "text": "Compound units, powers, uncertainty and temperature unit.",
+              "x": 48,
+              "y": 55,
+              "fontsize": 14
+            },
+            {
+              "kind": "text",
+              "element_id": "speed",
+              "text": "v = 9.8 m/s^2",
+              "x": 85,
+              "y": 250,
+              "fontsize": 25
+            },
+            {
+              "kind": "text",
+              "element_id": "momentum",
+              "text": "p = 5 kg m/s",
+              "x": 85,
+              "y": 350,
+              "fontsize": 25
+            },
+            {
+              "kind": "text",
+              "element_id": "uncertainty",
+              "text": "L = 1.2 +/- 0.1 m",
+              "x": 85,
+              "y": 450,
+              "fontsize": 25
+            },
+            {
+              "kind": "text",
+              "element_id": "temperature",
+              "text": "T = 20 deg C",
+              "x": 85,
+              "y": 550,
+              "fontsize": 25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "physics_compositional_expressions",
+      "description": "Compositional physics-style patterns; syntax only, no physical interpretation.",
+      "pages": [
+        {
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "heading",
+              "text": "Compositional physics-style patterns; syntax only, no physical interpretation.",
+              "x": 48,
+              "y": 55,
+              "fontsize": 14
+            },
+            {
+              "kind": "text",
+              "element_id": "kinematics",
+              "text": "v^2 = u^2 + 2as",
+              "x": 75,
+              "y": 235,
+              "fontsize": 25
+            },
+            {
+              "kind": "text",
+              "element_id": "force",
+              "text": "F = m g sin(theta)",
+              "x": 75,
+              "y": 335,
+              "fontsize": 25
+            },
+            {
+              "kind": "text",
+              "element_id": "work",
+              "text": "s = u t + (1/2) a t^2",
+              "x": 75,
+              "y": 435,
+              "fontsize": 25
+            },
+            {
+              "kind": "text",
+              "element_id": "energy",
+              "text": "E = m c^2",
+              "x": 75,
+              "y": 535,
+              "fontsize": 25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "chemical_formulae_and_charges",
+      "description": "Case-sensitive element symbols, grouped formulae, atom counts and ionic charges.",
+      "pages": [
+        {
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "heading",
+              "text": "Case-sensitive element symbols, grouped formulae, atom counts and ionic charges.",
+              "x": 48,
+              "y": 55,
+              "fontsize": 14
+            },
+            {
+              "kind": "text",
+              "element_id": "water",
+              "text": "H2O    NaCl    Ca(OH)2",
+              "x": 75,
+              "y": 250,
+              "fontsize": 25
+            },
+            {
+              "kind": "text",
+              "element_id": "ammonium",
+              "text": "NH4+",
+              "x": 75,
+              "y": 350,
+              "fontsize": 25
+            },
+            {
+              "kind": "text",
+              "element_id": "sulfate",
+              "text": "SO4^2-",
+              "x": 220,
+              "y": 350,
+              "fontsize": 25
+            },
+            {
+              "kind": "text",
+              "element_id": "ambiguous_symbols",
+              "text": "In    As    CO    He",
+              "x": 75,
+              "y": 470,
+              "fontsize": 25
+            },
+            {
+              "kind": "text",
+              "element_id": "prose_control",
+              "text": "The words 'in' and 'as' occur in ordinary prose.",
+              "x": 75,
+              "y": 560,
+              "fontsize": 15
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "chemical_reactions_and_conditions",
+      "description": "Species, coefficients, reaction arrow, phase labels and condition placement.",
+      "pages": [
+        {
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "heading",
+              "text": "Species, coefficients, reaction arrow, phase labels and condition placement.",
+              "x": 48,
+              "y": 55,
+              "fontsize": 14
+            },
+            {
+              "kind": "text",
+              "element_id": "reaction",
+              "text": "2H2 + O2 -> 2H2O",
+              "x": 80,
+              "y": 300,
+              "fontsize": 27
+            },
+            {
+              "kind": "text",
+              "element_id": "phases",
+              "text": "NaCl(s) -> Na+(aq) + Cl-(aq)",
+              "x": 80,
+              "y": 405,
+              "fontsize": 21
+            },
+            {
+              "kind": "text",
+              "element_id": "condition",
+              "text": "heat / catalyst",
+              "x": 255,
+              "y": 250,
+              "fontsize": 13
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "sets_logic_and_geometry",
+      "description": "Set membership, quantifiers, logical relations and configured geometry notation.",
+      "pages": [
+        {
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "heading",
+              "text": "Set membership, quantifiers, logical relations and configured geometry notation.",
+              "x": 48,
+              "y": 55,
+              "fontsize": 14
+            },
+            {
+              "kind": "text",
+              "element_id": "set_membership",
+              "text": "x in A    A subset B",
+              "x": 75,
+              "y": 240,
+              "fontsize": 24
+            },
+            {
+              "kind": "text",
+              "element_id": "quantifiers",
+              "text": "forall x exists y: P(x,y)",
+              "x": 75,
+              "y": 340,
+              "fontsize": 24
+            },
+            {
+              "kind": "text",
+              "element_id": "logic",
+              "text": "P implies Q    P iff Q",
+              "x": 75,
+              "y": 440,
+              "fontsize": 24
+            },
+            {
+              "kind": "text",
+              "element_id": "geometry",
+              "text": "angle ABC    AB parallel CD",
+              "x": 75,
+              "y": 540,
+              "fontsize": 21
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "malformed_incomplete_and_unknown",
+      "description": "Malformed/incomplete constructs and unsupported notation must remain represented.",
+      "pages": [
+        {
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "heading",
+              "text": "Malformed/incomplete constructs and unsupported notation must remain represented.",
+              "x": 48,
+              "y": 55,
+              "fontsize": 14
+            },
+            {
+              "kind": "text",
+              "element_id": "missing_operand",
+              "text": "a +",
+              "x": 75,
+              "y": 220,
+              "fontsize": 26
+            },
+            {
+              "kind": "text",
+              "element_id": "unmatched_group",
+              "text": "(a + b",
+              "x": 75,
+              "y": 310,
+              "fontsize": 26
+            },
+            {
+              "kind": "text",
+              "element_id": "truncated_fraction",
+              "text": "(a + 1) /",
+              "x": 75,
+              "y": 400,
+              "fontsize": 26
+            },
+            {
+              "kind": "text",
+              "element_id": "unknown_operator",
+              "text": "x @ y",
+              "x": 75,
+              "y": 490,
+              "fontsize": 26
+            },
+            {
+              "kind": "text",
+              "element_id": "incomplete_integral",
+              "text": "INT_0^t a(tau",
+              "x": 75,
+              "y": 580,
+              "fontsize": 24
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
