@@ -1,29 +1,126 @@
 {
-  "baseline_version": "1.1",
+  "baseline_version": "1.2",
   "suite_id": "notation-adversarial-baseline-v1",
   "oracle_version": "1.2",
   "cases": {
-    "centered_text_control": {"archive_id":"70a929a5b2469035ea6ddfac171206beb9771454fb1cd52ed52f5568629d7af4","source_index_sha256":"ec7e3c82b736cdf9a32f5f8cf7f7c04651b3e388a02426f0ba36ec15240c2389","observation_count":1},
-    "checkmark_negative_control": {"archive_id":"24cf78e167030d53c2805b769da6631f2bcdce6efb0df8495092e7413de612a0","source_index_sha256":"62605df0ab19d97bef722cce2a890fea3f8883868dd0c33a703e461113e523c1","observation_count":3},
-    "chemistry_charge_script": {"archive_id":"209847fce9784588ff64da6db888cc55e3888c40683e478e9c990cff6ec70c38","source_index_sha256":"347fb4ccf8c5824e401010fcdd599e85a223338552bbf66367e7baa9631d67f0","observation_count":4},
-    "chemistry_formula": {"archive_id":"3ef149d48526d8b8ca8db9b70f833c59cb6c27dbf970d2405e6da44c943be6e0","source_index_sha256":"e0a42659fc9cb33b2dfd8c76cd864499a39dd4f332586bf3cb02171759261455","observation_count":1},
-    "display_equation": {"archive_id":"c824862cc1d4a37e3f60c7adb7b43fefe6bb4889c36463c8357672c68785d7b3","source_index_sha256":"7b4378d6d253ab423a5186b3f844c6afcec4c9e948e25bc91ad59b987f7231f6","observation_count":1},
-    "footnote_ambiguous": {"archive_id":"999244fd0629aa8eb68ac44b16bbfbf1d4998a6a2090324360ed9d097cf5f2ee","source_index_sha256":"2e9b8bcdb07e5d5a34fb3450d637e7c36a5e87d79ce41d143eaf2d3e344ccf14","observation_count":2},
-    "fraction_competing_bars": {"archive_id":"c0279215f38425da4a206c3c0382ca14f8a8ad35f50636b268937b7407abebe7","source_index_sha256":"0dbca966c2080ea426dfdc4b5edac320dd03d243af43d631f7ddf5c1730bb277","observation_count":5},
-    "fraction_positive": {"archive_id":"9ba33a59b3c518fa05f3232954323b9b47999b83347acfd798bfb0cbc1d53f3a","source_index_sha256":"faf130ac9846da6fffd8269c7fa15cb8e09179ce2e26c653acb72703ad4859f8","observation_count":3},
-    "inline_paragraph_equation": {"archive_id":"159eceec1a17550c22f1928ca7d6c9aecedfd3949014fe2f636c49f2796a93d7","source_index_sha256":"a7493b6fc54ddaa7feeb91c2ce4d3f6910a1cf604b41eece99185daa987d59c5","observation_count":3},
-    "limit_expression": {"archive_id":"f2b8796e6406fda68d9d409e2f5d2d31efcda98b6eaaaaccf332d799cf5a467f","source_index_sha256":"0dceff53939e6a1deb50190debd204cb7b1613af1b070beb9b4520eb3ffce036","observation_count":3},
-    "list_item_worked_step": {"archive_id":"954243cd204b88edf465bb6e4f88e0f2719c2ff0f8cfbdb801aa89b679d30673","source_index_sha256":"ddef30290270aac9b8249bccb84a8bccf73d6279b946297e63e71cc758dd29f1","observation_count":3},
-    "matrix_ambiguous": {"archive_id":"6425d701d845ad22bc58718fc096d4207a314029d481f06b87347e23954d60dd","source_index_sha256":"7204bfe5dbb5ec37c934f05569eefa4732bf9eedd1b6462d0bf6a5e32039ff7d","observation_count":2},
-    "minus_sign_negative_control": {"archive_id":"077a503898115c14cb73ae47fa3a0ce00bc6c840179fe4a23a26474110793961","source_index_sha256":"39ae3754c21fe561632eed30d307e3e56a7590900934a24e417b8cb2311c72e2","observation_count":1},
-    "mixed_math_table_layout": {"archive_id":"a898c2a8f22fa7cf770275adbae031b03d179b3aeff8c218e7c1cdd9aa20c202","source_index_sha256":"d1e95fe15586515a6403f58331e3f35e9d74ce14c69da5cad12081bae9d08a07","observation_count":13},
-    "nested_delimiters": {"archive_id":"052f646765bdf33c1f836f612ced943e1db8da00720395c70abd458fb243a510","source_index_sha256":"f2826e16d1f457bf7b3fee634637f163c09635fe3ab19fec27083e1ddb737609","observation_count":1},
-    "operator_precedence": {"archive_id":"53e88da5986a282c72f93b9358df7c5b3ab58f2d4821724d48ce57f1b4dc352c","source_index_sha256":"05c8816e1b6c7dbf92dc44560afc694d34b730153306b892d1fa9db636485c99","observation_count":1},
-    "quantity_unit": {"archive_id":"c04fd96dcca628ffbee2f571f5b8dc5bb087eb70f369dc8e0761d22ea1b16511","source_index_sha256":"91f1f6bab0683df6912488bc1979315791da772e54cb9d3dde37182abc738868","observation_count":1},
-    "radical_positive": {"archive_id":"6288e5887f0a73ec60c19015ff16b92038fb547ab98e6c96c952511df89f4a0d","source_index_sha256":"b65a082ad57cefde12b2c2b9e72ca3de310ba8c1e37b6cd0c46874f07d035643","observation_count":4},
-    "script_positive": {"archive_id":"d048f171c4044e188a6900c1600825c3e0019471eb9916f2a3581b9a860d1b56","source_index_sha256":"159f9f5b10cfce9e1a6ac87a2278042d5786d315b94dc1ba4b6fbb7e2e89b25d","observation_count":2},
-    "table_cell_equation": {"archive_id":"08895a112af832e12bdab0af5c8f175ec4e7e434c0bc60eb3e2bfbfb65ea2e48","source_index_sha256":"b1dcfb83bc4c94ff1b01d722f4998a2dbbafda68a93fa9192f31201f3f07469c","observation_count":8},
-    "underline_negative_control": {"archive_id":"59248f4c0bf7bdab194447201eb4eaec65f920dae1bd443cac44b34772fe133f","source_index_sha256":"0f3f78fabc2ba2ef17679feb2b71ee5c060278c0e5bf5bf5cab11e325f226e92","observation_count":2},
-    "vector_arrow_ambiguous": {"archive_id":"862f18d686387fa87e3b9a890a902de4af9f1f2f63012214f5af4741866601fa","source_index_sha256":"d0a4be3aa0eee996df2e8c84ba07ea9e2662002a58c5e91792fbb92b8c9c81f6","observation_count":5}
+    "centered_text_control": {
+      "archive_id": "ef53e6571c9e3bd4e8d21156546772499c48b75f5bd0ce8cc33899c4ded07eaf",
+      "source_index_sha256": "7fbdc14edec268170268dc60a40453a4e9a75d0711430e0627023b4f822fdc0e",
+      "observation_count": 1
+    },
+    "checkmark_negative_control": {
+      "archive_id": "72958684f5ce3328b955fd1aa43621dafdde39fcc480a14b715ebc5fa77dc175",
+      "source_index_sha256": "f0efa8d503bdbdd0e8ba62d35f73a49e57a2f7fdf88fac846c09ab5a8d58904c",
+      "observation_count": 3
+    },
+    "chemistry_charge_script": {
+      "archive_id": "ead4e4e3972bb08cd7cd7a8d195e23b2c0d60ee9c526eca2035b7515e872a091",
+      "source_index_sha256": "7ef7369ac7f0e54702dde3c09476713800977ff5f3cc7331a44788697670d93a",
+      "observation_count": 4
+    },
+    "chemistry_formula": {
+      "archive_id": "d88cccd5d9906ffcf4627d980624a1e2438590a46adf0169ebd3c3fe7de4e7d0",
+      "source_index_sha256": "3c170b2dc7584f9152e0eb290fec0c89bf661969e83b40d2201ac3febce9cc0b",
+      "observation_count": 1
+    },
+    "display_equation": {
+      "archive_id": "0cdad2fd599d7b325446a520bba7e563ea245bb5a243f50d0dca19cf16e5eb71",
+      "source_index_sha256": "2dae501b0c9fc01f0bf32c7ab284f36d31d4b9a6ebc4edc38fe7344924096078",
+      "observation_count": 1
+    },
+    "footnote_ambiguous": {
+      "archive_id": "02d840481f4b8fa1d272304e84e6ff529401af5b2c49bc2d286de199c8d85052",
+      "source_index_sha256": "654561aaf3162fd2c49e4395e8d9f1b09c0d818379059f5c8880bb9057cdb6e7",
+      "observation_count": 2
+    },
+    "fraction_competing_bars": {
+      "archive_id": "d273c285905c829a95446dd6516bfbe44e725012a6030de2133e48c8184c2bea",
+      "source_index_sha256": "6dac7a6e3f848bcfbaecaa40549561b5e0850f32886c827bc2a6d9b4cadf635b",
+      "observation_count": 5
+    },
+    "fraction_positive": {
+      "archive_id": "33da01c26b97ff26f3e56d6fc16aee0b187f358af2e01c386e8e681c3fa3ea9e",
+      "source_index_sha256": "8c4a4a8c02d2c044a87f17d67c692656a20336700d7ec8e1e188f499af8ea55b",
+      "observation_count": 3
+    },
+    "inline_paragraph_equation": {
+      "archive_id": "1da8170ccd098bf144171d1e82da3614d169084d44999b8a2c4510d7e88b3a08",
+      "source_index_sha256": "c1754197715a18eed6a99a34b9e67cfc01e1bff7f6c9016aec80e7c2cbef58a4",
+      "observation_count": 3
+    },
+    "limit_expression": {
+      "archive_id": "d6b9b351cf11a711a2fb8281c9d0ab19a62565a7b0a2907596a36854043bd27f",
+      "source_index_sha256": "856c3a69c3dde6e73c910fcb9f1560e02fb2f1340bd19ed310a7d2f99fc9116f",
+      "observation_count": 3
+    },
+    "list_item_worked_step": {
+      "archive_id": "38cc73eeb9ac3befd9d41464f5ae7839b9c72f3686a706a6fb37356048f46297",
+      "source_index_sha256": "121c566308606195907c6c933dcfa39821d5bd3577830d90a02c1a9547348a8e",
+      "observation_count": 3
+    },
+    "matrix_ambiguous": {
+      "archive_id": "bc2b6ed2a1804d8b45e33f410000a065d09615186d7c84eb92df3eb39562ee3d",
+      "source_index_sha256": "c5db0a524a6ce3e3816f2f4fdfd2d8c3d5de5f551d3b36ac70a3ae15d0e7b4e4",
+      "observation_count": 2
+    },
+    "minus_sign_negative_control": {
+      "archive_id": "7ebd9b0afa12ddd56073544fe8576b305210d2e6a3fe4a23a26474110793961",
+      "source_index_sha256": "90b01a9f5b675744b14688413c7a98e0b62ad792df8cc1cf4cc5b6673103d7c4",
+      "observation_count": 1
+    },
+    "mixed_math_table_layout": {
+      "archive_id": "5d26fedd89c40319f3202adf4681a8c83760350426387b67e6166ad907d08fda",
+      "source_index_sha256": "0232c5a9ce6012e51c5e19af07d035168f5ece128e721129fc4f306462efdf92",
+      "observation_count": 13
+    },
+    "nested_delimiters": {
+      "archive_id": "a301ae2729e9501bd5dc0317836e28215205b17aa834de53ab4c8e089207a453",
+      "source_index_sha256": "3bf3487a83e462f641ba835d64bdded871789f279cc2ebfb4e85b727817a1c0e",
+      "observation_count": 1
+    },
+    "operator_precedence": {
+      "archive_id": "0d04ed907b51ae7f0d3e08abbcb36b6672f060be79a95ce49a04a98dc0596f30",
+      "source_index_sha256": "6abb558c890aeb0d5e6f637b5a0a11dc2469edd0db9fa0af6d87a282b8f3d89e",
+      "observation_count": 1
+    },
+    "quantity_unit": {
+      "archive_id": "0d065f0affb9f4de188f8f1b8d7b727cce41568305a659a22595d97f39edff05",
+      "source_index_sha256": "4ed654e4292c516b6ad118f2e8f0ebf5df581c354eeffc5565e21ad9dac990cb",
+      "observation_count": 1
+    },
+    "radical_positive": {
+      "archive_id": "2fc49dd250c72a88d9355719f2fd580bf0ecf948e551b2bf5d4cad249ca3b438",
+      "source_index_sha256": "ac2700c7bbabb943b89b1e6a6b32cd30433f233fcb2518e4ff9f0bf91beb6c6b",
+      "observation_count": 4
+    },
+    "script_positive": {
+      "archive_id": "40e15d474ac6e136320f4293a635109142b7fafcd68914e84ed03ec56d0c09fd",
+      "source_index_sha256": "08cff677dbc1b5ea4336f021b256b55b6a942879ffa9c461b83bf871d9f416bc",
+      "observation_count": 2
+    },
+    "table_cell_equation": {
+      "archive_id": "ee83671b5399289e54efeb02e9d532053f56bfa5841929f995645a2ba1b4f738",
+      "source_index_sha256": "cd78eb9925bd30739b96ca747feb310a045db410378f99eacbe85b4606dd6c49",
+      "observation_count": 8
+    },
+    "underline_negative_control": {
+      "archive_id": "149f96a8ccd4f67ba319573da20642b057db7edc3cbfe548bc081b4cea7af96b",
+      "source_index_sha256": "1e865dded09f6693f81f19b709715ad27fb1c4c1c63d3236889e8fe4d82e7af9",
+      "observation_count": 2
+    },
+    "vector_arrow_ambiguous": {
+      "archive_id": "3298db77626766f079e33a4e39a8b7bcb29536a6d1c4d60173e7cc1e4337701e",
+      "source_index_sha256": "487fec9dbf6c35c973d570829cc06ee6384d59cb6e6a4d07379b4d1f65add556",
+      "observation_count": 5
+    }
+  },
+  "capture_profile": {
+    "profile_id": "pymupdf-native",
+    "profile_version": "6"
+  },
+  "runtime": {
+    "python_version": "3.13.18",
+    "pymupdf_version": "2.2",
+    "mupdf_version": "1.28.6"
   }
 }
