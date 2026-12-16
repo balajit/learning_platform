@@ -31,6 +31,8 @@ from learning_platform.pipeline.v1.mapper.archive_adapter import ArchiveToMapper
 from learning_platform.pipeline.v1.mapper.pdfmapperpmp_to_cd_mapper import PdfMapperPmpToCdMapper
 from learning_platform.pipeline.v1.specialists.notation_evidence import build_page_spatial_map
 
+pytestmark = pytest.mark.capture
+
 
 def _limits(**overrides: object) -> ProcessingLimits:
     # Aggregate RSS includes pytest and its descendants; leave CI-runner headroom.
@@ -88,6 +90,44 @@ def _capture(
         profile=profile,
         archive_directory=tmp_path / "capture-archive",
     )
+
+def test_page_extraction_runs_in_process_without_worker_startup(tmp_path) -> None:
+    source = tmp_path / "direct-page-extraction.pdf"
+    _make_pdf(source, text="direct extraction evidence", image=True)
+    admitted = admit_source(
+        source,
+        staging_directory=tmp_path / "private-source",
+        limits=_limits(),
+    )
+    profile = create_pymupdf_capture_profile(_limits())
+    work_item = PageWorkItem(
+        capture_identity="c" * 64,
+        source_sha256=admitted.identity.sha256,
+        page_index=0,
+        profile_id=profile.profile_id,
+        profile_version=profile.profile_version,
+    )
+
+    with PyMuPDFDocumentSession(admitted, profile) as session:
+        result = PyMuPDFPageCaptureWorker().capture_page(
+            session.document, work_item, profile
+        )
+
+    assert result.outcome.status == "captured"
+    assert result.mapper_page is not None
+    assert any(
+        span.text == "direct extraction evidence"
+        for block in result.mapper_page.text_blocks
+        for span in block.spans
+    )
+    native_kinds = {item.kind for item in result.mapper_page.native_objects}
+    assert "drawing" in native_kinds
+    assert result.raw_observations["asset_payloads"]
+    assert not [
+        child for child in multiprocessing.active_children()
+        if child.name.startswith(("pymupdf-page-", "pymupdf-document-capture"))
+    ]
+
 
 @pytest.fixture(scope="module")
 def captured_pdf_bundle(tmp_path_factory):
