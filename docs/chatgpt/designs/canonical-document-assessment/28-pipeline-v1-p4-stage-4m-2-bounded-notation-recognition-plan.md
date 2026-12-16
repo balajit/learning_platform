@@ -1,6 +1,6 @@
 # 28 — Pipeline V1 P4 Stage 4_M.2: Bounded Notation Recognition Plan
 
-**Status:** M2-01 implementation inventory and M2-02 initial support-scope freeze complete; M2-03 independent oracle expansion is next; M.2 implementation and recognition qualification have not started  
+**Status:** M2-01 implementation inventory complete; the initial M2-02 narrow scope decision is withdrawn after review; M2-02 must be realigned to the governing SD-05–SD-09 contracts before M2-03  
 **Decision date:** 2026-12-16  
 **Repository baseline:** `feat/dev_canonical_model_impl_p4`  
 **Scope:** Bounded, source-backed recognition of mathematical and scientific notation inside already established page and canonical-owner scopes  
@@ -12,13 +12,13 @@
 
 ## 1. Executive decision
 
-Stage 4_M.2 is the next implementation slice after M.0 contract/test-infrastructure closure and M.1 source/neutral-evidence closure.
+Stage 4_M is the complete mathematical/scientific notation handling capability for Pipeline V1 P4. It is governed by Part 24 and the coordinated solution contracts SD-05 through SD-09. It must not be reduced to a token scanner or to a small arithmetic-only feature set.
 
-**M.2 owns bounded notation recognition:** converting existing P1/P2-backed observations and M.1-qualified neutral evidence into deterministic, source-addressed lexical alternatives, grammar candidates, supported structural interpretations and explicit unresolved/unsupported outcomes.
+**M.2 owns bounded compositional notation recognition:** converting existing P1/P2-backed observations and M.1-qualified neutral evidence into deterministic, source-addressed notation regions, lexical alternatives, grammar productions, parse alternatives and explicit recognition outcomes. “Bounded” means explicit source/evidence boundaries, grammar/profile versions, ambiguity preservation, deterministic resource limits and complete accounting. It does not mean arbitrarily omitting the notation families already required by the governing design.
 
-M.2 is not a general mathematical parser, symbolic algebra system, OCR system, document-layout engine or canonical owner-composition stage. Its output is an internal typed recognition artifact with complete source lineage and explicit evidence/decision status. A later Stage 4_M slice owns source-range-aware mixed-content composition and canonical Equation projection. Display grouping/labels and inline/display interleaving remain governed by SD-08/SD-09 and their separately gated activities.
+The Stage 4_M delivery sequence then completes candidate-bound geometric structures and global resolution (M.3 / SD-06 and SD-07 Phase 2), inline prose/notation interleaving in paragraph and list owners (M.4 / SD-08), table-cell composition (M.5 / SD-08 plus the accepted Stage 4_T cell-owner contract), and display-equation layout, rendering and corpus certification (M.6 / SD-09). These are distinct work packages with dependency boundaries, not capabilities removed from Stage 4_M.
 
-The objective is not to maximize the number of expressions labelled as recognized. It is to recognize a deliberately bounded set correctly, preserve plausible alternatives, and abstain rather than infer structure that the archived evidence does not establish.
+Stage 4_M is not a symbolic algebra, equation-solving, correctness-validation, OCR/vision or chemical bond-line interpretation system. Those explicit non-goals in Part 24 remain. Within its intended syntax/handling remit, however, the notation families and source contexts in SD-05–SD-09 remain the target. The objective is faithful, evidence-backed handling with explicit ambiguity/unsupported outcomes—not a narrow green check for a few easy patterns.
 
 **M.2 must reuse and qualify the current V1 notation foundation.** It must not create a parallel notation package, source-observation inventory, document tree or parser service merely to make the work appear greenfield.
 
@@ -430,99 +430,94 @@ The existing resolver's fraction and script scaffolding must not be described as
 
 ---
 
-## 14. M2-02 — Frozen initial supported-family and evidence matrix
+## 14. M2-02 — Align recognition scope to SD-05–SD-09 (decision reopened)
 
-### 14.1 Scope decision
+### 14.1 Review correction
 
-The initial M2 implementation scope is deliberately **text-first, owner-line, flat arithmetic grammar recognition**. It is not a general expression parser and does not accept geometric structures in this first slice.
+The initial M2-02 proposal in this document is withdrawn. It incorrectly treated the current flat matcher’s capabilities as the target product scope and declared arithmetic-only lexical/pattern matching to be the frozen Stage 4_M.2 scope. That is not supported by Part 24 or SD-05–SD-09 and is not an acceptable interpretation of “bounded notation recognition”.
 
-A candidate may be called `recognized` only in the narrow existing sense: a named line-local grammar production matched source-addressed tokens. It does **not** mean that a complete mathematical expression tree has been reconstructed, that the expression is semantically valid, or that a canonical Equation can be emitted.
+The M2-01 implementation inventory in §13 remains a useful description of the current code and its gaps. The previous §14.2–§14.6 tables and their “M2-02 complete” conclusion are superseded. They must not be used as implementation acceptance criteria.
 
-### 14.2 Admitted lexical and grammar matrix
+### 14.2 Governing scope — preserve the complete Stage 4_M remit
 
-| Capability | Initial M2 status | Required evidence and conditions | Explicit exclusions |
+The scope authority is:
+
+1. **Part 24** — Stage 4_M goals, architecture, processing order, target contract, delivery sequence, notation-family coverage, owner-context matrix, adversarial cases and certification criteria.
+2. **SD-05** — compositional mathematical/scientific notation recognition.
+3. **SD-06** — neutral subscript/superscript position and attachment evidence, consumed without circular semantic classification.
+4. **SD-07** — page-wide neutral spatial/relationship evidence and candidate-bound structural reconstruction with global constraint resolution.
+5. **SD-08** — exact inline mathematical/prose interleaving within existing logical owners.
+6. **SD-09** — display-equation placement, line grouping, alignment, labels, continuation and derivation relationships.
+
+The full notation-family coverage in Part 24 §9.3 and SD-05 is retained. It includes arithmetic/algebra and relations; identifiers, Greek symbols and named functions; fractions, nested fractions, radicals and delimiter scope; scripts, accents, primes and multi-character bases; derivatives, integrals, limits, sums/products and multi-line operators; vectors and vector calculus; matrices, determinants, arrays and systems; quantities/units, powers and uncertainty; physics-style patterns; chemical formulae/reactions including counts, charges, isotopes, phases, coefficients, arrows and conditions; sets/logic and configured engineering/statistics notation; and explicit unsupported, malformed, image-only and unknown-glyph cases. The exact production/evidence contract for each family is taken from SD-05 and its dependencies, not invented by this plan.
+
+The four canonical owner contexts remain required across Stage 4_M: standalone/equation, paragraph, list item and table cell. The same grammar and notation representation apply in each context; owner adapters preserve existing canonical boundaries. SD-08/SD-09 behavior is not optional merely because it is delivered in later work packages.
+
+### 14.3 What “bounded” means
+
+Boundedness is an engineering and evidence-integrity property, not a reduction of the product's notation remit. It requires:
+
+- one versioned compositional grammar with explicit lexical vocabularies, aliases, identifier/unit conventions, notation-family productions and precedence/associativity profiles;
+- source-backed candidate regions and exact P1/P2 observation, source-range, page and full-owner provenance;
+- SD-06 neutral script facts consumed without assuming unqualified measurement or assigning semantic roles from position alone;
+- SD-07 neutral geometry/relationship evidence followed by candidate-bound structures and deterministic global constraint resolution; no proximity-only acceptance or independent nearest-neighbor decisions;
+- bounded generalized parsing that retains competing valid parses/packed shared substructure rather than forcing one parse;
+- explicit ambiguity, partial, unsupported, insufficient-evidence and resource-limit outcomes;
+- complete source-atom and terminal-unit accounting, including every unprocessed unit after a resource limit;
+- deterministic replay for the same source archive and versioned profiles;
+- no semantic correctness, mathematical evaluation, dimensional validation, chemical balancing or physical interpretation claims.
+
+The deferred M1-B `0.5` measurement remains unqualified. It cannot be used as a shortcut for script attachment. This does not remove scripts from the Stage 4_M target; it means the relevant SD-06/SD-07 rule must use qualified evidence or preserve the relationship as unresolved until its prerequisite is satisfied.
+
+### 14.4 Work-package ownership across Stage 4_M
+
+| Stage 4_M work package | Governing contract | Required capability | Boundary |
 |---|---|---|---|
-| Numeric lexical runs | **In scope — lexical only** | Contiguous captured Unicode decimal-digit characters; exact token text and P2 observation lineage. | Decimal points, numeric separators, signed-number semantics, locale-specific numeric parsing and scientific-notation exponent semantics. |
-| Alphabetic runs | **In scope — lexical alternatives** | Preserve each contiguous alphabetic run intact with identifier/prose alternatives; single-letter runs may also retain a single-symbol alternative. | Splitting words into variables, element symbols, unit prefixes or function names without a separately admitted production. |
-| Operators and relations | **In scope — lexical alternatives** | Preserve exact operator glyph and source order. | A lexical operator is not automatically a recognized relation or domain role. |
-| Delimiters, punctuation and whitespace | **In scope — lexical only** | Preserve exact captured characters and order. | Grouping, nesting, delimiter matching and punctuation normalization. |
-| Script characters | **In scope — neutral lexical alternative** | Preserve superscript/subscript/modifier characters and neutral geometry references. | Accepted exponent, subscript, charge, isotope, atom-count or index attachment. |
-| Unit vocabulary v1.0 | **In scope — lexical alternative only** | Retain the existing finite, versioned vocabulary as a competing lexical interpretation. | Quantity/unit grammar, dimensional analysis, conversion, prefix decomposition or unbounded SI lookup. |
-| Flat additive expression | **In scope — grammar candidate** | One owner/provider line; atom/operator/atom chain using `+`, `-` or `−`; every matched token and source observation retained. | Unary signs, grouped operands, nested expressions, precedence tree or algebraic evaluation. |
-| Flat multiplicative expression | **In scope — grammar candidate** | One owner/provider line; atom/operator/atom chain using `×`, `*`, `·`, `÷` or `/`; every matched token and source observation retained. | Fractions represented by drawing bars, implicit multiplication beyond the separately excluded narrow prototype heuristic, precedence tree or slash-chain semantic grouping. |
-| Equality-like relation | **In scope — grammar candidate** | One owner/provider line; `=`, `≡` or `≈` between non-empty flat left/right expression candidates. | Inequality/ordering, logical implication, equivalence semantics, multi-line relation alignment or equation numbering. |
-| General juxtaposition | **Out of scope** | Preserve adjacent tokens as lexical evidence. | Do not promote the current narrow adjacent single-symbol/number pattern to a general multiplication production. |
-| Radical | **Out of scope for recognition; preserve lexical/pattern evidence** | Preserve `√` and following tokens, with no asserted radicand membership. | No accepted radical structure or inferred radicand scope. |
-| Stacked/geometric fraction | **Out of scope for accepted structure** | Preserve drawing components and neutral projection relationships; report unresolved/unsupported where the pipeline classifies a fraction-like pattern. | No accepted numerator/bar/denominator structure in the initial slice. |
-| Script attachment | **Out of scope for accepted structure** | Preserve script tokens, neutral position evidence and provisional base alternatives. | No semantic attachment; no use of M1-B's deferred `0.5` measurement. |
-| Chemistry | **Out of scope** | Preserve whole words, symbols, operators and scripts as lexical alternatives. | No element-symbol segmentation, formula/count grammar, charge recognition, reaction arrows as chemistry or bond inference. |
-| Matrices, arrays, calculus, limits, vectors, sets/logic and specialist notation | **Out of scope** | Preserve source evidence and return explicit unsupported/insufficient-evidence outcomes. | No family-level support claim based on a prototype parser or a single generated example. |
+| M.2 — notation recognition | SD-05, consuming SD-06 neutral facts and SD-07 Phase 1 neutral evidence | Compositional lexical/syntactic recognition for the complete configured notation-family remit; versioned conventions; bounded parse alternatives; typed recognition outcomes and exact provenance | Does not perform SD-07 Phase 2 geometric structure adjudication, owner-sequence replacement or display grouping. |
+| M.3 — candidate-bound expression geometry | SD-06 and SD-07 Phase 2 | Scripts, fractions, radicals, delimiters, arrays/matrices, large-operator limits, vector accents and other supported compound structures; global consistency resolution over the page-wide candidate graph | Accept only complete, source-supported component membership; retain competing structures and abstain. |
+| M.4 — paragraph/list composition | SD-08 | Inline math/prose/graphic interleaving, exact source interval replacement, punctuation/whitespace ownership, wrapped expressions and worked-example order | Reuse paragraph and list-item owners; no new sentence tree or owner invention. |
+| M.5 — table-cell composition | SD-08 plus accepted Stage 4_T cell-owner contract | Same notation and interleaving model inside cells, including mixed prose, quantities, multi-line expressions and chemical species | No cross-cell/row/table leakage; this does not certify all table topology. |
+| M.6 — display layout, rendering and certification | SD-09 plus Part 24 rendering/corpus contract | Inline/display distinction, display-region grouping, line continuation vs derivation vs independent equations, alignment, labels, rendering/source fallback and full corpus qualification | Display placement does not upgrade recognition; rendering does not upgrade recognition or reconstruction. |
 
-**Atom vocabulary for the admitted flat grammar:** number candidates, whole identifier candidates and single-symbol candidates. If a token has competing prose/unit alternatives, those alternatives remain attached; grammar matching does not erase them or claim a semantic variable/unit decision.
+This is a dependency-aware delivery sequence, not a set of exclusions from the overall Stage 4_M scope. Each work package must be implemented and qualified before the corresponding Stage 4_M capability is reported complete.
 
-**Operator interpretation:** additive/multiplicative labels are syntactic production labels only. M2 does not select a precedence/associativity tree. The project arithmetic convention in Part 24 remains the future parser's governing requirement; it is not implemented by this flat candidate matcher.
+### 14.5 M2-02 deliverable — complete recognition/evidence matrix
 
-### 14.3 Owner-context matrix
+M2-02 is not complete until the recognition matrix maps **every** notation family and construct in Part 24 §9.3 / SD-05 to:
 
-The same lexical rules and flat grammar apply under each already-established owner path. Owner context is an input scope, not a separate grammar.
+- the grammar production(s) and version;
+- lexical alternatives and identifier/unit/symbol conventions;
+- required P1/P2 observations and neutral SD-06/SD-07 evidence;
+- structural dependencies on SD-07 Phase 2, where applicable;
+- precedence/associativity and writing-direction conventions;
+- parse alternatives and ambiguity behavior;
+- positive, negative, ambiguous, malformed/incomplete and adversarial oracle cases;
+- expected recognition outcome and exact source/owner accounting;
+- the responsible M2–M6 work package and its acceptance gate.
 
-| Existing owner context | M2 recognition scope | Boundary |
-|---|---|---|
-| Standalone/equation owner | In scope | Recognize source-addressed owner-line candidates only; no display-layout or canonical Equation projection. |
-| Paragraph | In scope | Recognize within existing owner lines; do not split prose spans or interleave Equation elements. |
-| List item | In scope | Recognize within existing item/paragraph owner lines; preserve item ownership and source order. |
-| Table cell | In scope | Recognize within an already-established cell owner; do not infer cell topology or compose cell content. |
+The matrix must include compositional examples combining multiple notation families; it must not treat each family as an isolated classifier. It must cover all four owner contexts and the Part 24 geometry/layout adversarial dimensions. Where a prerequisite evidence capability is not yet qualified, record the dependency and required abstention behavior; do not silently delete that family from the product scope.
 
-M2 must use one shared candidate/grammar implementation across all four contexts. If an upstream owner is absent or ambiguous, recognition must preserve the unattributed/unresolved evidence rather than inventing an owner.
+M2-03's independent oracle work must therefore be planned against this complete matrix. It must not be limited to the previous flat arithmetic productions. The M.0 generated PDFs and expected-results manifest remain useful starting material, but M.0 qualification was capture/evidence qualification, not recognition accuracy. Add independent recognition truth for all admitted productions and the corresponding false-positive/ambiguous/incomplete controls before claiming family qualification.
 
-### 14.4 Evidence and disposition rules
+### 14.6 Parser and resolver decisions
 
-1. Every grammar match must identify the exact token IDs, P2-backed observation IDs, archive ID, source-index digest, page and complete existing owner path.
-2. A grammar match is limited to the owner/provider line. It cannot bridge lines, pages or owner boundaries.
-3. Lexical alternatives are non-exclusive. A grammar match may narrow a syntactic production but must not delete the original lexical alternatives.
-4. Drawing, image, text-trace and bbox-log evidence remain separate modalities. Geometry may support later structural work but cannot seed an accepted M2 grammar match.
-5. If the admitted grammar does not match, preserve a pattern-only, insufficient-evidence, ambiguous or unsupported disposition; do not coerce it into an expression.
-6. Resource-limit outcomes must eventually retain references to all unprocessed analysis units. Exception-only failure is not sufficient for M2 exit.
-7. A P3 material claim is required only when M2 asserts a material grammar/structural interpretation; raw lexical alternatives are evidence, not individual P3 claims. Such claims must cite archive observations and preserve competing alternatives/qualification. No claim may imply mathematical correctness or semantic domain validation.
-8. The word `recognized` in the current candidate schema means **grammar candidate matched**, not complete expression reconstruction or canonical Equation readiness.
+The parser remains unselected. Follow SD-05 and Part 24: prototype a bounded generalized parsing approach (including Earley-style/GLR-style candidates or another justified alternative) and compare compositional coverage, ambiguity preservation, packed-forest behavior, deterministic replay, resource bounds and implementation complexity. A Pratt parser may be useful within settled productions but is not sufficient as the sole parser if lexical and syntactic alternatives must be retained.
 
-### 14.5 M.0 oracle mapping and evidence sufficiency
+The global structural resolver follows SD-07/Part 24: deterministic, evidence/constraint-driven resolution over the complete candidate graph, with source-component exclusivity, source order/writing direction, grammar compatibility, nesting/containment, owner boundaries and complete structural preconditions. Do not introduce a learned edge-scoring model as a shortcut; any later learned approach must beat a qualified deterministic baseline on independent held-out cases while preserving evidence and alternatives.
 
-The current M.0 oracle provides useful starting examples for the admitted grammar:
+### 14.7 M2-02 decision status
 
-- `inline_paragraph_equation` — `F=ma`
-- `list_item_worked_step` — `v=d/t`
-- `table_cell_equation` — `v=d/t`
-- `minus_sign_negative_control` — `a-b` (negative control for fraction-bar interpretation, but a positive arithmetic expression)
-
-These are not yet a sufficient recognition benchmark. The M.0 run validated capture/evidence selectors, not recognizer output; the current corpus does not provide a fully matched set of false-positive and incomplete controls for every admitted arithmetic production. M2-03 must add independently authored controls for prose lookalikes, isolated operators, incomplete left/right operands, ambiguous identifiers, repeated relation markers, line breaks and owner-boundary conflicts. Existing M.0 fraction, script, radical, quantity, chemistry, matrix, limit and vector cases remain useful negative/ambiguity or future-family material; they do not expand the frozen initial support matrix.
-
-### 14.6 M2-02 decision and change control
-
-**Frozen initial M2 scope:** source-preserving lexical alternatives plus flat, text-only, owner/provider-line additive, multiplicative and equality-like grammar candidates across already-established standalone, paragraph, list-item and table-cell owner paths.
-
-The following are explicitly deferred: complete expression trees and precedence, grouped/nested expressions, unary operators, general juxtaposition, geometric fractions, semantic scripts, radical structure, quantity/unit recognition, chemistry, matrices, calculus, limits, vectors and all downstream composition/display/rendering work.
-
-Any proposed scope expansion must include:
-- a named grammar production and version;
-- exact required P2 observation/component evidence;
-- positive, negative, ambiguous and incomplete oracle cases;
-- an independent held-out case where feasible;
-- explicit owner/context and terminal-disposition behavior; and
-- a compatibility/replay plan.
-
-**M2-02 disposition: complete.** This is the initial implementation and qualification target. It is intentionally narrower than the proposal in §4 and supersedes §4 wherever the two differ.
-
----
+**M2-02 is reopened and incomplete.** The arithmetic-only matrix is withdrawn. M2-01 remains complete as a code inventory; M2-02 must now produce the full SD-05–SD-09-aligned recognition and Stage 4_M responsibility matrix before M2-03 oracle construction is scoped or implementation begins.
 
 ## 15. M2-01/M2-02 gate outcome and next action
 
 | Item | Outcome | Evidence / remaining condition |
 |---|---|---|
-| M2-01 — implementation inventory and gap audit | **Complete** | §13 maps existing behavior, gaps, evidence dependencies and owning work packages. |
-| M2-02 — initial support matrix freeze | **Complete** | §14 freezes lexical alternatives and flat owner-line additive/multiplicative/equality-like candidates only. |
-| M2-03 — independent oracle and adversarial controls | **Not started** | Add matched positive, negative, ambiguous and incomplete cases for each admitted production and owner-context coverage. |
-| Parser strategy selection | **Deferred** | The frozen scope does not yet require a generalized parser; compare only if M2-03 demonstrates the flat matcher cannot meet the bounded contract. |
-| M.2 implementation/qualification | **Not started** | No production code or test changes are included in this M2-01/M2-02 documentation update. |
+| M2-01 — implementation inventory and gap audit | **Complete** | §13 records the actual V1 implementation, reuse opportunities and gaps. |
+| M2-02 — align scope to SD-05–SD-09 | **Reopened / incomplete** | §14 withdraws the narrow arithmetic-only scope and defines the complete Stage 4_M remit and work-package ownership. A family-by-family evidence/oracle matrix remains to be completed. |
+| M2-03 — independent recognition oracle and adversarial controls | **Not started** | Must be derived from the complete family/construct matrix, including compositional, positive, negative, ambiguous, malformed/incomplete and four-owner-context cases. |
+| Parser strategy selection | **Deferred pending prototype** | Compare bounded generalized parsing approaches against the complete compositional requirements; do not select based on the current flat matcher. |
+| M.2 implementation/qualification | **Not started** | No production implementation change is authorized by this scope correction. |
 
-**Next action:** execute M2-03 against the frozen scope. Do not add fractions, scripts, units or chemistry to the admitted matrix as a shortcut to using more of the M.0 corpus.
+**Next action:** complete M2-02's full SD-05–SD-09 family/evidence/oracle matrix. Do not proceed to M2-03 with the withdrawn arithmetic-only scope.
+
