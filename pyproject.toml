@@ -142,6 +142,9 @@ markers = [
     "server: requires a live PostgreSQL instance on port 5433",
     "slow: tests that run the full pipeline and are intentionally slow",
     "e2e: end-to-end tests that exercise multiple production stages",
+    "worker: exercises a real isolated worker process boundary",
+    "capture: exercises PyMuPDF capture and archive behavior",
+    "corpus: representative real-document regression coverage",
 ]
 
 [tool.hatch.metadata]
