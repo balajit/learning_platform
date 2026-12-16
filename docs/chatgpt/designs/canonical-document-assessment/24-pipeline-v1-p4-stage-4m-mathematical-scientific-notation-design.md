@@ -1,6 +1,6 @@
 # 24 — Pipeline V1 P4 Stage 4_M: Mathematical and Scientific Notation Design
 
-**Status:** M.0 closed; Stage 4_M.1 source and neutral evidence qualification started; later Stage 4_M implementation and certification remain gated  
+**Status:** M.0 and M.1 closed within their recorded boundaries; Stage 4_M.2 bounded notation recognition is planned in Part 28; later composition, display layout, rendering and certification remain gated  
 **Decision date:** 2026-12-14  
 **Repository baseline:** `feat/dev_canonical_model_impl_p4`  
 **Scope:** P4 Stage 4_M mathematical/scientific notation capability, including standalone expressions, paragraph interleaving, list-item/worked-step content and table-cell content  
@@ -1953,3 +1953,18 @@ M.1 is ready for closure review only when all boxes below have evidence attached
 - [ ] Part 27 records the final evidence, limitations, unresolved items and closure decision.
 
 Until these criteria are evidenced, M.1 remains open. Passing M.1 qualifies only source and neutral evidence; all later Stage 4_M recognition, reconstruction, owner composition, rendering and Stage 4_T certification gates remain independent.
+
+
+---
+
+## 24. Stage 4_M execution status after M.1 closure
+
+M.0 is closed under Parts 25–26. M.1 is closed for its bounded source and neutral-evidence qualification under Part 27. Those closures do not qualify notation recognition accuracy.
+
+The next planned slice is **Stage 4_M.2 — Bounded Notation Recognition**, whose complete activity plan is Part 28. M.2 reuses the existing V1 notation evidence, relationship, candidate and resolver modules; it must first freeze the supported-family/evidence matrix and independent recognition oracle before selecting or expanding a parser.
+
+M.1's deferred `0.5` baseline-reference measurement remains explicitly unqualified and is not an M.2 acceptance dependency. M.2 must not promote neutral script-position candidates into semantic exponent/subscript/charge/isotope roles on the basis of that deferred measurement.
+
+M.2 is limited to a source-addressed recognition artifact and its qualification. Partial-span owner composition, SD-08 prose interleaving, SD-09 display grouping/alignment/labels, rendering/fallback, complete four-owner certification and Stage 4_T textbook mixed-content certification remain separate gates. Part 28 is the current execution plan where it refines the earlier high-level sequence in this design.
+
+**Current disposition:** M.0 closed; M.1 closed; M.2 planned, not yet implemented or qualified.
