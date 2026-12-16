@@ -38,6 +38,8 @@ from learning_platform.pipeline.v1.capture.pymupdf.page_process import (
 )
 from learning_platform.pipeline.v1.capture.pymupdf.profile import create_pymupdf_capture_profile
 
+pytestmark = pytest.mark.worker
+
 
 def _prepare_page(tmp_path: Path) -> tuple[AdmittedSource, CaptureProfile, PageWorkItem]:
     source = tmp_path / "page-process.pdf"
