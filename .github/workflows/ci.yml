@@ -85,8 +85,37 @@ jobs:
           if-no-files-found: error
       - name: Run slow real-PDF capture smoke
         run: uv run pytest tests/integration/test_notation_pdf_generator_e2e.py -m slow -q
-      - name: Run P1 worker, layout-list and notation evidence unit tests
-        if: ${{ !cancelled() }}
+
+  capture-regression:
+    name: PyMuPDF capture and archive regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - name: Install locked project and development dependencies
+        run: uv sync --locked --group dev
+      - name: Run focused capture and archive tests
+        run: |
+          uv run pytest tests/unit/pipeline/v1/test_pymupdf_capture.py \
+            -m "capture and not slow" -q --durations=15
+
+  worker-boundary:
+    name: Spawn worker lifecycle and resource-boundary tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - name: Install locked project and development dependencies
+        run: uv sync --locked --group dev
+      - name: Run worker isolation and evidence tests
         run: |
           uv run pytest \
             tests/unit/pipeline/v1/test_page_process.py \
@@ -97,4 +126,22 @@ jobs:
             tests/unit/pipeline/v1/specialists/test_notation_relationships.py \
             tests/unit/pipeline/v1/specialists/test_notation_composition_contract.py \
             tests/unit/test_notation_recognition_alternatives.py \
-            -q
+            -q --durations=15
+
+  capture-corpus:
+    name: Real-PDF capture corpus regression
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - name: Install locked project and development dependencies
+        run: uv sync --locked --group dev
+      - name: Run slow real-PDF capture regression tests
+        run: |
+          uv run pytest tests/unit/pipeline/v1/test_pymupdf_capture.py \
+            -m "capture and slow" -q --durations=15
