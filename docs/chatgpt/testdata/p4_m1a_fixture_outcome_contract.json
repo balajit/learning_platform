@@ -10,9 +10,9 @@
   "accounting_contract": {
     "atom_kinds": [
       "text_character",
-      "text_span_without_character_children",
+      "text_span (only when no RAWDICT character children are captured)",
       "drawing_component",
-      "drawing_without_component_children",
+      "drawing (only when no drawing component children are captured)",
       "image_occurrence",
       "image_resource"
     ],
@@ -126,7 +126,8 @@
         "Native 39×8 candidate is not canonical topology.",
         "Exact row-level spans, text ownership and empty-slot dispositions remain partial.",
         "Use expected_a2_p03.json as the existing transcription source only where its entries are independently tied to captured P2 atoms; do not infer atom membership from candidate matrix positions."
-      ]
+      ],
+      "transcription_reference": "tests/unit/fixtures/pdfs/expected_a2_p03.json"
     },
     {
       "fixture": "bigler_p314.pdf",
@@ -225,7 +226,8 @@
         "Table O exact row grouping and vector-symbol ownership remain pending.",
         "Native Table N candidates conflict with the adjudicated 14×3 topology.",
         "Existing expected_a2_p09.json transcription contains explicit human corrections/normalizations in notes; do not treat corrected values as literal captured text."
-      ]
+      ],
+      "transcription_reference": "tests/unit/fixtures/pdfs/expected_a2_p09.json"
     },
     {
       "fixture": "a2_p19.pdf",
@@ -256,7 +258,8 @@
         "The reviewed Table JJ region 3 selection extended left into Table JJ; preserve the three distinct JJ/KK/LL owners.",
         "Exact cell topology and atom-to-cell ownership remain pending.",
         "Do not promote the native over-merged 51×13 candidate."
-      ]
+      ],
+      "transcription_reference": "tests/unit/fixtures/pdfs/expected_a2_p19.json"
     }
   ]
 }
