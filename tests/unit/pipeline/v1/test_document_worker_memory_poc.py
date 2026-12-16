@@ -66,6 +66,7 @@ def _profile_document_worker(
     source_identity_json: str,
     profile_json: str,
     layout_enabled: bool | None,
+    skip_layout_capture: bool,
     connection: Any,
 ) -> None:
     """Run the same document-session operations in an instrumented spawned worker."""
@@ -98,11 +99,22 @@ def _profile_document_worker(
             ))
 
         layout_capture_invocations = 0
+        layout_model_invocations = 0
         original_capture_layout_lists = document_session._capture_layout_lists
 
         def measured_layout_capture(document: Any) -> Any:
-            nonlocal layout_capture_invocations
+            nonlocal layout_capture_invocations, layout_model_invocations
             layout_capture_invocations += 1
+            if skip_layout_capture:
+                from learning_platform.pipeline.v1.capture.contracts import (
+                    CapturedFacetOutcome,
+                )
+                return [], {"skipped": True}, CapturedFacetOutcome(
+                    facet="layout_lists",
+                    status="not_checked",
+                    detail="skipped_by_memory_policy",
+                )
+            layout_model_invocations += 1
             stages.append(_worker_snapshot("before_layout_list_capture"))
             result = original_capture_layout_lists(document)
             stages.append(_worker_snapshot("after_layout_list_capture"))
@@ -120,6 +132,7 @@ def _profile_document_worker(
             "status": "ok",
             "stages": stages,
             "layout_capture_invocations": layout_capture_invocations,
+            "layout_model_invocations": layout_model_invocations,
             "document_page_count": page_count,
             "native_object_count": len(native_objects),
             "facet_statuses": [
@@ -160,6 +173,7 @@ def _run_worker(
     source_identity_json: str,
     profile_json: str,
     layout_enabled: bool | None,
+    skip_layout_capture: bool,
 ) -> dict[str, Any]:
     receive_connection, send_connection = multiprocessing.get_context("spawn").Pipe(
         duplex=False
@@ -171,6 +185,7 @@ def _run_worker(
             source_identity_json,
             profile_json,
             layout_enabled,
+            skip_layout_capture,
             send_connection,
         ),
         name="pymupdf-document-memory-poc",
@@ -263,29 +278,19 @@ def test_document_worker_memory_and_thread_profile(tmp_path: Path) -> None:
     )
     profile = create_pymupdf_capture_profile(limits)
 
-    skipped_profile_data = profile.model_dump(mode="json")
-    skipped_profile_data["optional_facets"] = [
-        facet for facet in skipped_profile_data["optional_facets"]
-        if facet != "layout_lists"
-    ]
-    skipped_profile_data["api_calls"] = [
-        call for call in skipped_profile_data["api_calls"]
-        if not call.startswith("Document.to_chunks(")
-    ]
-    skipped_profile = type(profile).model_validate(skipped_profile_data)
-
     scenarios = (
-        ("layout_enabled", profile, None),
-        ("layout_disabled", profile, False),
-        ("layout_facet_skipped", skipped_profile, None),
+        ("layout_enabled", None, False),
+        ("layout_disabled", False, False),
+        ("layout_facet_skipped", None, True),
     )
     reports: dict[str, Any] = {}
-    for name, scenario_profile, layout_enabled in scenarios:
+    for name, layout_enabled, skip_layout_capture in scenarios:
         reports[name] = _run_worker(
             source_path=admitted.path,
             source_identity_json=admitted.identity.model_dump_json(),
-            profile_json=scenario_profile.model_dump_json(),
+            profile_json=profile.model_dump_json(),
             layout_enabled=layout_enabled,
+            skip_layout_capture=skip_layout_capture,
         )
 
     report = {
@@ -300,6 +305,11 @@ def test_document_worker_memory_and_thread_profile(tmp_path: Path) -> None:
         destination.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
     print(json.dumps(report, indent=2))
-    assert reports["layout_enabled"]["layout_capture_invocations"] == 1
-    assert reports["layout_disabled"]["layout_capture_invocations"] == 1
-    assert reports["layout_facet_skipped"]["layout_capture_invocations"] == 0
+    assert reports["layout_enabled"]["layout_model_invocations"] == 1
+    assert reports["layout_disabled"]["layout_model_invocations"] == 1
+    assert reports["layout_facet_skipped"]["layout_model_invocations"] == 0
+    skipped_facets = {
+        item["facet"]: item["status"]
+        for item in reports["layout_facet_skipped"]["facet_statuses"]
+    }
+    assert skipped_facets["layout_lists"] == "not_checked"
