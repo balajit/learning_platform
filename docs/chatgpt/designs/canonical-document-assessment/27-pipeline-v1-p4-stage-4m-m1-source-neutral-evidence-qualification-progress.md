@@ -4,7 +4,7 @@
 **Kickoff date:** 2026-12-15  
 **Baseline commit before kickoff:** `2e669a4812d472eb3e610e1544f988142615cf22`  
 **Kickoff documentation commit:** `72a0edc8daaee391054337a734de6e7848bf0440`  
-**Status:** M.1 remains open. M1-A's seven-fixture capture/archive-reload/P2-ledger, positional-join negative control and visual review are recorded. §38 adds a fixture outcome contract and deterministic P2-backed leaf-atom inventory to the integration ledger; exact atom-to-outcome ownership and unresolved dispositions remain pending owner-run capture and adjudication. M1-B's nested neutral script hierarchy and SD-05 raised-unit false-positive correction are implemented and included in the owner's reported final regression. The `0.5` neutral measurement/baseline-reference qualification is explicitly deferred by agreement and is not an active implementation task in the current scope. M1-B is English-only: no Chinese or other-language support, native vertical-writing support, or bidi/multilingual qualification is required or claimed; rotated English remains in scope. **M1-C is closed for its bounded Phase 1 source-neutral evidence contract in §36.** M1-D's final P1 profile decision is recorded as no change (retain `pymupdf-native` v6) in §39; compatibility-test execution, final replay/CI and M.1 closure remain pending.
+**Status:** M.1 remains open. **M1-A primary source-atom ownership/disposition is adjudicated for all seven fixtures** in §40: 23,328 atoms, 22,631 assigned to declared outcomes, 97 ambiguous, 600 excluded, and zero unresolved; the original diagnostic and capture archives remain immutable and the compact mapping is a SHA-256-pinned overlay. This closes primary ownership accounting, not downstream transcription, cell topology, chart inventory, or semantic interpretation. M1-B's nested neutral script hierarchy and SD-05 raised-unit false-positive correction are implemented and included in the owner's reported final regression. The `0.5` neutral measurement/baseline-reference qualification is explicitly deferred by agreement and is not an active implementation task in the current scope. M1-B is English-only: no Chinese or other-language support, native vertical-writing support, or bidi/multilingual qualification is required or claimed; rotated English remains in scope. **M1-C is closed for its bounded Phase 1 source-neutral evidence contract in §36.** M1-D's final P1 profile decision is no change (retain `pymupdf-native` v6) in §39; focused compatibility tests passed on `bf97c2664fabe8eca4a4db7535fa79f853acdf6c` (58 passed, 6 warnings) as recorded in §40. Final M1-A/B/C replay, full CI and M.1 closure remain pending.
 
 ## 1. Executive disposition
 
@@ -47,10 +47,10 @@ This work must reuse the sealed P1 archive, P2 source index/resolver, existing n
 
 | ID | Workstream | Status | Evidence still required |
 |---|---|---|---|
-| M1-A | P1/P2 source-facet qualification | **Seven-fixture capture/archive-reload/P2 ledger, positional-join negative control and visual review recorded; §38 adds the fixture outcome contract and leaf-atom inventory instrumentation. Exact atom-to-outcome mapping and disposition adjudication remain open.** | Owner-run the expanded P1/P2 integration ledger; adjudicate exact P2 atoms to each fixture outcome, prove non-crossing ownership and disposition all remaining atoms; do not optimize rectangle boundaries as an end in themselves |
+| M1-A | P1/P2 source-facet qualification | **Primary source-atom ownership/disposition adjudicated for all seven fixtures in §40: 23,328 atoms accounted for, zero unresolved, with exact P2 provenance retained through the diagnostic-pinned compact overlay.** | Downstream transcription, exact cell topology/atom-to-cell mapping, periodic-chart inventory/topology, chemistry/equation interpretation and other semantic outputs remain with their owning specialists; do not reopen primary ownership or optimize rectangle boundaries absent a concrete defect |
 | M1-B | SD-06 neutral script-position and nested-script candidate qualification | **Nested neutral script hierarchy and SD-05 raised-unit false-positive correction implemented; owner reports the final regression was run. The `0.5` measurement/baseline-reference qualification is deferred by agreement, not active work. Current support scope is English-only; no Chinese/other-language, native vertical-writing, or bidi support is claimed. Rotated English remains in scope.** | Preserve the deferred measurement decision as an explicit follow-up outside the current scope; retain the current regression record without inventing an exact command, count, or tested SHA not supplied by the owner |
 | M1-C | SD-07 Phase 1 neutral geometry qualification | **Closed for the bounded Phase 1 contract by §36; no pixel-level visibility/occlusion or arbitrary-PDF completeness claim** | Reopen only for a concrete defect against the qualified contract or an explicit scope expansion |
-| M1-D | P1 profile gap decision and final replay | **Final profile decision recorded in §39: no extension; retain `pymupdf-native` v6.** | Run and record compatibility tests; replay the agreed M1-A/B/C scope against the final branch head; run and inspect full CI; preserve M1-B's deferred `0.5` qualification and M1-C's bounded non-claims |
+| M1-D | P1 profile gap decision and final replay | **Final profile decision recorded in §39: no extension; retain `pymupdf-native` v6. Focused v4/v5 compatibility and pre-v6 abstention tests passed on `bf97c266` (58 passed, 6 warnings), recorded in §40.** | Replay the agreed M1-A/B/C scope against the final branch head; run and inspect full CI; preserve M1-B's deferred `0.5` qualification and M1-C's bounded non-claims |
 
 “Baseline inspected” is not a passing qualification status.
 
@@ -1841,3 +1841,90 @@ This decision closes **the M1-D profile-decision subtask only**. It does not cla
 4. Keep M1-A outcome/source-atom qualification and its artifact reconciliation as a separate acceptance gate; do not infer its completion from this profile decision.
 
 **Final disposition:** `pymupdf-native` v6 retained; no profile v7 for M.1; explicit pre-v6 abstention and profile-relative facet coverage preserved; reopen only on a demonstrated missing P1 fact meeting §39.3.
+
+### 40. M1-A source-atom adjudication reconciliation and M1-D compatibility test record (2026-12-16)
+
+This section reconciles the §38 inventory-only diagnostic with the committed primary-disposition adjudication and records the owner's focused M1-D compatibility test run. It supersedes the pending M1-A ownership/disposition status in §§3 and 38. It does not rewrite the diagnostic, change the P1 profile decision in §39, or close the remaining M1-D replay/CI gate.
+
+#### 40.1 Artifact authority and reconciliation
+
+The authoritative adjudication artifacts are the four files committed at **bf97c2664fabe8eca4a4db7535fa79f853acdf6c**:
+
+- docs/chatgpt/testdata/p4_m1a_source_atom_adjudication_compact.csv — 663 run-length mapping records.
+- docs/chatgpt/testdata/p4_m1a_source_atom_adjudication_summary.json — schema 1.1 summary, diagnostic pins, per-fixture counts and validation report.
+- docs/chatgpt/testdata/p4_m1a_source_atom_adjudication.md — adjudication rules, fixture decisions, validation procedure and downstream limitations.
+- scripts/validate_m1a_source_atom_adjudication.py — standard-library validator/expander.
+
+The mapping is a compact overlay on the immutable §38 diagnostic. It uses zero-based inclusive ranges into each fixture's source_atom_accounting.atoms array. The summary pins both the compressed diagnostic SHA-256 (14eff3c4cc7daeba35f7547c1b2b8328d5cde041617f3852c7777b537797dbff) and uncompressed diagnostic SHA-256 (82cd4bdcc1748c852e1f6bc6b99f707510d56af7fd2a6036701ecb092fc93ed0). The attached diagnostic matches both pins. The original diagnostic continues to report outcome_mapped_fixture_count=0 and complete_inventory_with_unresolved_owner_mapping; those fields describe the pre-adjudication inventory and are intentionally not rewritten. The later compact overlay supplies the reviewed dispositions and outcome IDs. Consumers must apply the pinned overlay to the pinned diagnostic rather than interpret the diagnostic's original unresolved dispositions as the final adjudication.
+
+The adjudication summary reports validator status passed: 23,328 exact nested-locator checks across both captures, 14 capture-evidence hash checks, seven source-PDF hash checks, image-resource reference consistency, and non-crossing owner groups for M/N/O/P, JJ/KK/LL, and the main/lanthanide/actinide periodic components. The validator is an artifact-validation run, not a pytest or CI run. Independent checks in this review confirmed the uploaded diagnostic's compressed/uncompressed hashes and all seven source-PDF plus fourteen capture-evidence hashes against the uploaded archive. The assistant did not independently execute the committed validator or the pytest suite.
+
+#### 40.2 Final primary-disposition accounting
+
+| Fixture | Total atoms | Assigned | Ambiguous | Excluded | Unresolved |
+|---|---:|---:|---:|---:|---:|
+| e_equations.pdf | 1,956 | 1,939 | 16 | 1 | 0 |
+| chem_p12.pdf | 9,011 | 9,005 | 0 | 6 | 0 |
+| t_quantities.pdf | 2,329 | 2,115 | 0 | 214 | 0 |
+| bigler_p314.pdf | 1,898 | 1,890 | 0 | 8 | 0 |
+| t_periodic.pdf | 2,569 | 2,371 | 81 | 117 | 0 |
+| a2_p09.pdf | 2,444 | 2,309 | 0 | 135 | 0 |
+| a2_p19.pdf | 3,121 | 3,002 | 0 | 119 | 0 |
+| **Total** | **23,328** | **22,631** | **97** | **600** | **0** |
+
+Every atom has one primary disposition. Assigned atoms reference one declared fixture outcome; ambiguous and excluded atoms have no primary owner and remain in accounting. The fixture outcome atom counts in the summary reconcile to each fixture's assigned count. The three frame components of the Big Ideas / Details panel remain ambiguous; 13 shared image-resource records remain ambiguous; 81 periodic-series separator components remain ambiguous; 31 captured atomic-number characters at the actinide edge are assigned to the actinide series. The negative table control in the Bigler fixture owns no atoms. The table/chart/figure boundary groups remain non-crossing under the validator's recorded checks.
+
+#### 40.3 Reconciliation of the earlier working ZIP
+
+The separately uploaded m1a_atom_adjudication_revised_working.zip contains intermediate working CSVs, not the committed compact overlay:
+
+- m1a_atom_adjudication_full_working.csv: 22,616 assigned, 84 ambiguous, 628 excluded; SHA-256 9661926a5ad296449a8822735dbafeedf7103c4c2b76682bff3364ea36ec064b.
+- m1a_atom_adjudication_revised_working.csv: 22,619 assigned, zero ambiguous, 709 excluded; SHA-256 8d212b260976ef884d60f6fdf918abcb1cdbca3f06cab0ace45955a74fc7bd81.
+
+Neither CSV matches the final committed summary's disposition counts or expanded-CSV hash. They are therefore superseded working artifacts and must not be used as the acceptance record. The committed compact mapping and its matching summary/validator are authoritative for this branch revision. This resolves the apparent count conflict without merging or averaging the intermediate results.
+
+#### 40.4 M1-A acceptance boundary after adjudication
+
+**M1-A primary source-atom ownership/disposition is complete for the seven pinned fixtures.** The source inventory is fully accounted for, and the mapping preserves exact observation identity and nested P2 provenance through the diagnostic-pinned overlay. This closes the ownership/disposition task described in §38.
+
+It does not claim:
+- equation transcription/count or equation-fragment reconstruction;
+- chemistry-notation transcription;
+- Table C five-column cell topology, row spans, shared-unit relationships or empty slots;
+- exact Table O row grouping or vector-symbol-to-cell membership;
+- exact JJ/KK/LL cell topology or atom-to-cell membership;
+- full periodic-element inventory, component-local orientation/topology or table/chart/figure family classification; or
+- semantic interpretation of image contents.
+
+Those remain downstream qualifications with their existing owners. They do not reopen primary source-atom ownership absent a concrete evidence defect. No profile extension is justified by this adjudication; the no-change v6 decision in §39 remains in force.
+
+#### 40.5 M1-D focused compatibility test execution
+
+**Owner-reported tested revision:** bf97c2664fabe8eca4a4db7535fa79f853acdf6c.
+
+**Exact command:**
+
+~~~bash
+uv run pytest -q \
+  tests/unit/pipeline/v1/test_source_observation_index.py \
+  tests/unit/pipeline/v1/specialists/test_page_paint_context_associations.py \
+  tests/unit/pipeline/v1/specialists/test_page_paint_relationships.py
+~~~
+
+**Owner-reported result:**
+
+~~~text
+58 passed, 6 warnings in 10.76s
+~~~
+
+The owner confirmed that git rev-parse HEAD at test completion was bf97c2664fabe8eca4a4db7535fa79f853acdf6c. This is before the separate documentation-only commit 6f7b48853900fb234b1aa7534e24cc8d4b9f7209; the test result does not claim to cover that documentation revision. The tests exercise synthetic v4/v5 archive reload and P2 resolution plus pre-v6 paint-context and paint-relationship abstention. They do not establish replay of historical production v4/v5 archives. Six warnings were reported; their details have not yet been supplied or classified.
+
+#### 40.6 Remaining M.1 closeout
+
+1. Preserve §40's adjudication as the completed primary ownership/disposition record; do not reopen it for downstream topology or transcription work.
+2. Replay the agreed M1-A/B/C scope against the final branch head and the retained v6 profile decision, recording exact tested SHA, commands, outputs and limitations. M1-A replay must consume the pinned diagnostic plus committed compact overlay.
+3. Inspect and classify the six warnings from the focused compatibility run; rerun only if the warning review or later code changes require it.
+4. Run the repository's required full CI workflow at the final branch head and inspect all relevant jobs and artifacts.
+5. Keep M1-B's deferred 0.5 qualification and English-only scope, and M1-C's bounded Phase 1 non-claims, unchanged.
+
+**Current disposition:** M1-A primary source-atom ownership/disposition is complete; M1-D profile decision and focused compatibility tests are complete; final replay, full CI and M.1 closure remain open.
