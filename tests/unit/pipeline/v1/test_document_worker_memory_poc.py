@@ -1,9 +1,13 @@
 """Diagnostic-only PoC for attributing document-worker RSS and thread growth.
 
-F is sampled at child target entry (after Python/spawn and test-module imports).
-G is sampled after PyMuPDFDocumentSession.capture_document_facts(), including
-layout-list extraction when enabled by the active capture profile.
-No production module is patched and no memory threshold is asserted.
+The test compares three isolated worker configurations:
+1. Standard profile with PyMuPDF Layout enabled (the current production profile).
+2. Standard profile with PyMuPDF Layout disabled via the documented global switch.
+3. Standard profile with the optional layout_lists facet omitted.
+
+Each scenario gets a fresh spawned process so native allocations and module caches
+cannot contaminate the next measurement. No production module is patched and no
+memory threshold is asserted.
 """
 
 from __future__ import annotations
@@ -36,11 +40,23 @@ def _worker_snapshot(stage: str) -> dict[str, Any]:
         name for name in sys.modules
         if name == "fitz" or name.startswith(interesting_prefixes)
     )
+    thread_names: list[dict[str, Any]] = []
+    task_root = Path(f"/proc/{os.getpid()}/task")
+    if task_root.is_dir():
+        for task in task_root.iterdir():
+            try:
+                thread_names.append({
+                    "tid": int(task.name),
+                    "name": (task / "comm").read_text(encoding="utf-8").strip(),
+                })
+            except (OSError, ValueError):
+                continue
     return {
         "stage": stage,
         "rss_bytes": memory.rss,
         "uss_bytes": unique_bytes,
         "thread_count": process.num_threads(),
+        "thread_names": thread_names,
         "loaded_modules": loaded,
     }
 
@@ -49,12 +65,11 @@ def _profile_document_worker(
     source_path: str,
     source_identity_json: str,
     profile_json: str,
+    layout_enabled: bool | None,
     connection: Any,
 ) -> None:
     """Run the same document-session operations in an instrumented spawned worker."""
     try:
-        # F: interpreter + spawned test-module baseline, before importing the
-        # document-session stack or opening the PDF.
         stages = [_worker_snapshot("F_worker_entry")]
 
         from learning_platform.pipeline.v1.admission.source_admission import (
@@ -76,10 +91,18 @@ def _profile_document_worker(
         profile = CaptureProfile.model_validate_json(profile_json)
         stages.append(_worker_snapshot("after_capture_stack_imports"))
 
-        layout_stages: list[dict[str, Any]] = []
+        if layout_enabled is not None:
+            pymupdf.use_layout(layout_enabled)
+            stages.append(_worker_snapshot(
+                "after_layout_enabled" if layout_enabled else "after_layout_disabled"
+            ))
+
+        layout_capture_invocations = 0
         original_capture_layout_lists = document_session._capture_layout_lists
 
         def measured_layout_capture(document: Any) -> Any:
+            nonlocal layout_capture_invocations
+            layout_capture_invocations += 1
             stages.append(_worker_snapshot("before_layout_list_capture"))
             result = original_capture_layout_lists(document)
             stages.append(_worker_snapshot("after_layout_list_capture"))
@@ -91,13 +114,12 @@ def _profile_document_worker(
             page_count = session.page_count
             stages.append(_worker_snapshot("after_pymupdf_open"))
             observations, native_objects, facets = session.capture_document_facts()
-            # G: after document facts, including Document.to_chunks(use_ocr=False)
-            # if layout_lists is enabled in the profile.
             stages.append(_worker_snapshot("G_after_document_facts"))
 
         connection.send({
             "status": "ok",
             "stages": stages,
+            "layout_capture_invocations": layout_capture_invocations,
             "document_page_count": page_count,
             "native_object_count": len(native_objects),
             "facet_statuses": [
@@ -119,8 +141,6 @@ def _profile_document_worker(
             },
         })
         connection.close()
-        # Match the production worker's disposable-process lifecycle: avoid
-        # interpreter teardown waiting on native background threads.
         os._exit(0)
     except BaseException as exc:
         try:
@@ -134,8 +154,76 @@ def _profile_document_worker(
             os._exit(1)
 
 
+def _run_worker(
+    *,
+    source_path: Path,
+    source_identity_json: str,
+    profile_json: str,
+    layout_enabled: bool | None,
+) -> dict[str, Any]:
+    receive_connection, send_connection = multiprocessing.get_context("spawn").Pipe(
+        duplex=False
+    )
+    worker = multiprocessing.get_context("spawn").Process(
+        target=_profile_document_worker,
+        args=(
+            str(source_path),
+            source_identity_json,
+            profile_json,
+            layout_enabled,
+            send_connection,
+        ),
+        name="pymupdf-document-memory-poc",
+    )
+    worker.start()
+    send_connection.close()
+    try:
+        assert receive_connection.poll(120.0), "memory PoC worker did not report within 120s"
+        report = receive_connection.recv()
+    finally:
+        receive_connection.close()
+        worker.join(timeout=5.0)
+        if worker.is_alive():
+            worker.terminate()
+            worker.join(timeout=5.0)
+
+    assert report["status"] == "ok", report
+    assert worker.exitcode == 0
+    stages = report["stages"]
+    by_name = {item["stage"]: item for item in stages}
+    start = by_name["F_worker_entry"]
+    end = by_name["G_after_document_facts"]
+    report["deltas"] = {
+        "F_to_G_rss_bytes": end["rss_bytes"] - start["rss_bytes"],
+        "F_to_G_uss_bytes": (
+            None
+            if end["uss_bytes"] is None or start["uss_bytes"] is None
+            else end["uss_bytes"] - start["uss_bytes"]
+        ),
+        "F_to_G_thread_count": end["thread_count"] - start["thread_count"],
+    }
+    if "before_layout_list_capture" in by_name:
+        before = by_name["before_layout_list_capture"]
+        after = by_name["after_layout_list_capture"]
+        report["deltas"]["layout_capture_rss_bytes"] = (
+            after["rss_bytes"] - before["rss_bytes"]
+        )
+        report["deltas"]["layout_capture_uss_bytes"] = (
+            None if after["uss_bytes"] is None or before["uss_bytes"] is None
+            else after["uss_bytes"] - before["uss_bytes"]
+        )
+        report["deltas"]["layout_capture_thread_count"] = (
+            after["thread_count"] - before["thread_count"]
+        )
+    report["parent_after_worker"] = {
+        "rss_bytes": psutil.Process(os.getpid()).memory_info().rss,
+        "thread_count": psutil.Process(os.getpid()).num_threads(),
+    }
+    return report
+
+
 def test_document_worker_memory_and_thread_profile(tmp_path: Path) -> None:
-    """Measure F-to-G RSS/USS and thread deltas without changing production code."""
+    """Compare layout-enabled, layout-disabled, and facet-skipped worker memory."""
     from learning_platform.pipeline.v1.admission import ProcessingLimits, admit_source
     from learning_platform.pipeline.v1.capture.pymupdf.profile import (
         create_pymupdf_capture_profile,
@@ -175,51 +263,36 @@ def test_document_worker_memory_and_thread_profile(tmp_path: Path) -> None:
     )
     profile = create_pymupdf_capture_profile(limits)
 
-    receive_connection, send_connection = multiprocessing.get_context("spawn").Pipe(
-        duplex=False
-    )
-    worker = multiprocessing.get_context("spawn").Process(
-        target=_profile_document_worker,
-        args=(
-            str(admitted.path),
-            admitted.identity.model_dump_json(),
-            profile.model_dump_json(),
-            send_connection,
-        ),
-        name="pymupdf-document-memory-poc",
-    )
-    worker.start()
-    send_connection.close()
-    try:
-        assert receive_connection.poll(120.0), "memory PoC worker did not report within 120s"
-        report = receive_connection.recv()
-    finally:
-        receive_connection.close()
-        worker.join(timeout=5.0)
-        if worker.is_alive():
-            worker.terminate()
-            worker.join(timeout=5.0)
+    skipped_profile_data = profile.model_dump(mode="json")
+    skipped_profile_data["optional_facets"] = [
+        facet for facet in skipped_profile_data["optional_facets"]
+        if facet != "layout_lists"
+    ]
+    skipped_profile_data["api_calls"] = [
+        call for call in skipped_profile_data["api_calls"]
+        if not call.startswith("Document.to_chunks(")
+    ]
+    skipped_profile = type(profile).model_validate(skipped_profile_data)
 
-    assert report["status"] == "ok", report
-    assert worker.exitcode == 0
-    stages = report["stages"]
-    by_name = {item["stage"]: item for item in stages}
-    start = by_name["F_worker_entry"]
-    end = by_name["G_after_document_facts"]
-    report["deltas"] = {
-        "F_to_G_rss_bytes": end["rss_bytes"] - start["rss_bytes"],
-        "F_to_G_uss_bytes": (
-            None
-            if end["uss_bytes"] is None or start["uss_bytes"] is None
-            else end["uss_bytes"] - start["uss_bytes"]
-        ),
-        "F_to_G_thread_count": end["thread_count"] - start["thread_count"],
-    }
-    report["parent_after_worker"] = {
-        "rss_bytes": psutil.Process(os.getpid()).memory_info().rss,
-        "thread_count": psutil.Process(os.getpid()).num_threads(),
-    }
+    scenarios = (
+        ("layout_enabled", profile, None),
+        ("layout_disabled", profile, False),
+        ("layout_facet_skipped", skipped_profile, None),
+    )
+    reports: dict[str, Any] = {}
+    for name, scenario_profile, layout_enabled in scenarios:
+        reports[name] = _run_worker(
+            source_path=admitted.path,
+            source_identity_json=admitted.identity.model_dump_json(),
+            profile_json=scenario_profile.model_dump_json(),
+            layout_enabled=layout_enabled,
+        )
 
+    report = {
+        "status": "ok",
+        "scenarios": reports,
+        "runtime": reports["layout_enabled"]["runtime"],
+    }
     output = os.environ.get("LP_DOCUMENT_WORKER_MEMORY_REPORT")
     if output:
         destination = Path(output)
@@ -227,4 +300,6 @@ def test_document_worker_memory_and_thread_profile(tmp_path: Path) -> None:
         destination.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
     print(json.dumps(report, indent=2))
-    assert len(stages) >= 4
+    assert reports["layout_enabled"]["layout_capture_invocations"] == 1
+    assert reports["layout_disabled"]["layout_capture_invocations"] == 1
+    assert reports["layout_facet_skipped"]["layout_capture_invocations"] == 0
