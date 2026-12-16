@@ -40,7 +40,15 @@
     ],
     "source_identity_rule": "Every atom retains the exact P2 identity key, evidence location and nested locator; nested RAWDICT characters and drawing components remain members of their parent SourceAddress and do not become new SourceAddresses.",
     "no_duplicate_assignment": "An atom may be assigned once to one output owner; additional relationships must reference the same atom without duplicating its identity.",
-    "initial_mapping_status": "pending_owner_adjudication"
+    "initial_mapping_status": "pending_owner_adjudication",
+    "observation_kinds": [
+      "text_character",
+      "text_span",
+      "drawing_component",
+      "drawing",
+      "image_occurrence",
+      "image_resource"
+    ]
   },
   "fixtures": [
     {
