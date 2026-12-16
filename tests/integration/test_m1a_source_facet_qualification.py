@@ -256,11 +256,6 @@ def _capture_and_index(
 
     page_map = build_page_spatial_map(archive, source_index, 1)
     source_atom_inventory = _source_atom_inventory(page_map)
-    for atom in source_atom_inventory["atoms"]:
-        assert atom["kind"] in allowed_atom_observation_kinds
-        assert atom["disposition"] in allowed_atom_dispositions
-        assert atom["p2_identity_key"]
-        assert atom["evidence_location"]
     assert page_map.archive_id == archive.archive_id
     assert page_map.source_index_sha256 == source_index.index_sha256
     assert page_map.page_status == page_outcome.status
@@ -673,6 +668,12 @@ def test_seven_candidate_fixtures_capture_reload_and_resolve_through_p2(
                 archive_root=archive_root,
                 capture_number=2,
             )
+            for capture in (first, second):
+                for atom in capture["source_atom_inventory"]["atoms"]:
+                    assert atom["kind"] in allowed_atom_observation_kinds
+                    assert atom["disposition"] in allowed_atom_dispositions
+                    assert atom["p2_identity_key"]
+                    assert atom["evidence_location"]
             first_counts = first["spatial_map"]["nested_locator_counts"]
             second_counts = second["spatial_map"]["nested_locator_counts"]
             corpus_nested_counts.update(
