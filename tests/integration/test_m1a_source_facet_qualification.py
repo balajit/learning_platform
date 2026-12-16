@@ -256,6 +256,11 @@ def _capture_and_index(
 
     page_map = build_page_spatial_map(archive, source_index, 1)
     source_atom_inventory = _source_atom_inventory(page_map)
+    for atom in source_atom_inventory["atoms"]:
+        assert atom["kind"] in allowed_atom_observation_kinds
+        assert atom["disposition"] in allowed_atom_dispositions
+        assert atom["p2_identity_key"]
+        assert atom["evidence_location"]
     assert page_map.archive_id == archive.archive_id
     assert page_map.source_index_sha256 == source_index.index_sha256
     assert page_map.page_status == page_outcome.status
@@ -558,10 +563,24 @@ def test_seven_candidate_fixtures_capture_reload_and_resolve_through_p2(
         / "p4_m1a_fixture_outcome_contract.json"
     )
     outcome_contract = json.loads(contract_path.read_text(encoding="utf-8"))
+    accounting_contract = outcome_contract["accounting_contract"]
+    allowed_atom_dispositions = set(accounting_contract["allowed_dispositions"])
+    allowed_atom_observation_kinds = set(accounting_contract["observation_kinds"])
     contracts_by_fixture = {
         item["fixture"]: item for item in outcome_contract["fixtures"]
     }
     assert set(contracts_by_fixture) == {item[0] for item in _FIXTURES}
+    for fixture_contract in contracts_by_fixture.values():
+        outcome_ids = [
+            item["id"] for item in fixture_contract["downstream_outcomes"]
+        ]
+        assert outcome_ids and len(outcome_ids) == len(set(outcome_ids))
+        assert fixture_contract["source_atom_mapping_status"] in {
+            "pending_owner_adjudication", "qualified"
+        }
+        transcription_reference = fixture_contract.get("transcription_reference")
+        if transcription_reference is not None:
+            assert (Path(__file__).resolve().parents[2] / transcription_reference).is_file()
     archive_root = Path(os.environ.get(
         "LP_M1A_ARCHIVE_ROOT",
         str(tmp_path / "m1a-archives"),
@@ -632,6 +651,7 @@ def test_seven_candidate_fixtures_capture_reload_and_resolve_through_p2(
             assert actual_sha256 == expected_sha256, (
                 f"{filename} SHA-256 changed: {actual_sha256} != {expected_sha256}"
             )
+            assert contracts_by_fixture[filename]["source_sha256"] == actual_sha256
             admitted = admit_source(
                 source_path,
                 staging_directory=archive_root / "admitted" / source_path.stem,
@@ -680,12 +700,20 @@ def test_seven_candidate_fixtures_capture_reload_and_resolve_through_p2(
             fixture_record["captures"] = [first, second]
             atoms = first["source_atom_inventory"]["atoms"]
             atom_counts = first["source_atom_inventory"]["atom_counts"]
+            unresolved_atom_count = sum(
+                item["disposition"] == "unresolved" for item in atoms
+            )
+            assert len(atoms) == len({
+                item["observation_id"] for item in atoms
+            })
+            assert all(item["disposition"] in allowed_atom_dispositions for item in atoms)
             fixture_record["source_atom_accounting"] = {
-                "status": "inventory_complete_mapping_pending",
-                "atom_count": len(atoms),
-                "unresolved_atom_count": sum(
-                    item["disposition"] == "unresolved" for item in atoms
+                "status": (
+                    "inventory_complete_mapping_pending"
+                    if unresolved_atom_count else "inventory_complete_all_dispositions_recorded"
                 ),
+                "atom_count": len(atoms),
+                "unresolved_atom_count": unresolved_atom_count,
                 "atom_counts": atom_counts,
                 "structural_observation_counts": (
                     first["source_atom_inventory"]["structural_observation_counts"]
