@@ -1761,3 +1761,38 @@ After that ledger is available, the remaining work is concrete:
 
 **M1-A status:** fixture outcome contract authored; deterministic P2-backed leaf-atom inventory instrumentation committed; owner-run seven-fixture ledger and exact atom-to-outcome mapping still pending. The source/provenance foundation is not repeated, and the three visual boundary corrections are not converted into rectangle-tuning objectives. M1-A remains open.
 
+#### 38.6 Compact diagnostic extract for owner review
+
+The owner-run ledger can be large because each fixture retains two full capture records, including runtime/facet payloads and repeated spatial-map locator lists. The original ledger and its archive directory remain the authoritative evidence and must stay local and unchanged.
+
+Added `scripts/extract_m1a_source_atom_diagnostic.py`, a standard-library-only utility for producing a smaller review artifact from ledger version `2.0`. It:
+
+- validates the expected ledger version, required fixture structure, two-capture shape, atom identities and exact P2 locator fields;
+- retains the fixture source hash, capture/P2/replay summaries, fixture outcome targets and known gaps;
+- retains each source atom's complete record, including observation ID, kind, P2 identity key, evidence location, nested path, available text/bounds, disposition and disposition reason;
+- retains compact contextual and corroborating observation records;
+- compares the two captures' atom inventories and replay hashes and reports those comparisons per fixture; and
+- omits the full duplicate capture payloads, repeated full locator lists, runtime/facet payloads and machine-local archive paths.
+
+The script refuses to overwrite its input and does not modify or delete the source ledger or archives. It does not assign semantic owners or change any atom disposition.
+
+From the repository root, run:
+
+```bash
+python scripts/extract_m1a_source_atom_diagnostic.py \
+  artifacts/m1a-qualification-run/source-atom-ledger.json \
+  --output artifacts/m1a-qualification-run/source-atom-ledger.diagnostic.json
+```
+
+PowerShell equivalent:
+
+```powershell
+python .\scripts\extract_m1a_source_atom_diagnostic.py `
+  .\artifacts\m1a-qualification-run\source-atom-ledger.json `
+  --output .\artifacts\m1a-qualification-run\source-atom-ledger.diagnostic.json
+```
+
+The script prints the output size, fixture count, atom count and unresolved count. Upload `source-atom-ledger.diagnostic.json` here for review. Keep `source-atom-ledger.json` and `archives/` locally; do not commit either the original ledger or the diagnostic extract. If the diagnostic is still too large to upload, report its printed size rather than manually truncating it.
+
+**Validation status:** utility committed; the assistant did not run it against the owner's ledger because that ledger is not available in this session. No pytest suite was run. The first owner execution will validate the real generated ledger against the extractor's expected schema.
+
