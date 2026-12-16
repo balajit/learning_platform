@@ -145,3 +145,25 @@ jobs:
         run: |
           uv run pytest tests/unit/pipeline/v1/test_pymupdf_capture.py \
             -m "capture and slow" -q --durations=15
+
+  
+  m1-compatibility:
+    name: M1-A adjudication validator and M1-D archive compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13.18"
+          enable-cache: true
+      - name: Install locked project and development dependencies
+        run: uv sync --locked --group dev
+      - name: Run adjudication-validator and profile-compatibility tests
+        run: |
+          uv run pytest \
+            tests/unit/test_m1a_source_atom_adjudication_validator.py \
+            tests/unit/pipeline/v1/test_source_observation_index.py \
+            tests/unit/pipeline/v1/specialists/test_page_paint_context_associations.py \
+            tests/unit/pipeline/v1/specialists/test_page_paint_relationships.py \
+            -q --durations=15
