@@ -1740,6 +1740,16 @@ The overall integration-ledger status is explicitly `capture_p2_passed_outcome_m
 
 **No tests were run by the assistant.** The expanded seven-fixture integration test is committed but remains unexecuted. The owner-run ledger is required before its per-fixture atom counts, actual source locators and deterministic inventory can be assessed.
 
+Run the focused integration test from the repository root and preserve both archives and the generated ledger:
+
+```bash
+LP_M1A_ARCHIVE_ROOT=artifacts/m1a-qualification-run/archives \
+LP_M1A_LEDGER_PATH=artifacts/m1a-qualification-run/source-atom-ledger.json \
+pytest -q tests/integration/test_m1a_source_facet_qualification.py::test_seven_candidate_fixtures_capture_reload_and_resolve_through_p2
+```
+
+Do not commit the generated archive directory or ledger as source changes. Share the generated `source-atom-ledger.json` (and retain the archive directory for exact P2 re-resolution) so the next increment can map the actual captured atom identities to the independently reviewed fixture outcomes.
+
 After that ledger is available, the remaining work is concrete:
 
 1. For each outcome component in the contract, assign the exact supporting P2 atoms and nested locators. Use transcription references only where the captured atoms independently match; do not infer ownership from transcription row order or native table matrix positions.
