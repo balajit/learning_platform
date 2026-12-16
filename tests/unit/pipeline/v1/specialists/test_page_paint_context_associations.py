@@ -29,6 +29,7 @@ def _page_map(
     records: list[dict[str, object]],
     drawings_status: str = "observed",
     bboxlog_status: str = "observed",
+    profile_version: str = "6",
 ) -> PageSpatialMap:
     observations: list[SpatialObservation] = []
     for index, event in enumerate(events):
@@ -76,7 +77,7 @@ def _page_map(
         archive_id="a" * 64,
         source_index_sha256="b" * 64,
         capture_profile_id="pymupdf-native",
-        capture_profile_version="6",
+        capture_profile_version=profile_version,
         page_number=1,
         page_status="captured",
         page_geometry=PageGeometry(
@@ -156,6 +157,24 @@ def test_context_association_obeys_nested_and_terminating_scope_levels() -> None
         "fill-image": "non_vector_paint_event",
         "fill-shade": "non_vector_paint_event",
     }
+
+
+def test_context_association_abstains_for_pre_v6_archives() -> None:
+    page = _page_map(
+        events=[{"event_type": "fill-path", "bounds": (0, 0, 10, 10)}],
+        records=[
+            {"type": "clip", "level": 0},
+            {"type": "f", "level": 1, "seqno": 0},
+        ],
+        profile_version="5",
+    )
+
+    result = build_page_paint_context_association_map(page)
+
+    assert result.status == "abstained"
+    assert result.associations == ()
+    assert result.abstention_reasons == ("capture_profile_v6_required",)
+    assert result.unresolved_events[0].reason == "capture_incomplete"
 
 
 def test_context_association_abstains_when_capture_facets_are_incomplete() -> None:
