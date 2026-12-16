@@ -40,7 +40,7 @@ This work must reuse the sealed P1 archive, P2 source index/resolver, existing n
 - Text trace and RAWDICT have different grouping/cardinality. Correlation by list index is invalid.
 - TextPage superscript flags are span-level evidence. Text-trace flags are not the same flag set. No general native subscript classifier exists.
 - SD-18/page-layout and C1/C2 geometry are qualified only for the bounded Phase 1 contracts in §36; row hypotheses and local geometry candidates are not semantic table/equation structures.
-- Existing notation relationship types and tests are a foundation, not the complete SD-07 Phase 1 neutral relationship graph.
+- The qualified C1/C2 relation families are bounded local/page-relative geometry evidence, not an exhaustive SD-07 relation inventory or semantic structure graph.
 - The seven real-PDF fixtures have the visual-review and primary source-atom disposition record in §§34 and 40. Downstream transcription, exact cell topology and semantic interpretation remain outside M1-A.
 
 ## 3. Workstream tracking
@@ -1952,7 +1952,7 @@ uv run pytest \
 
 **CI result:** `59 passed, 1 warning in 7.39s`.
 
-This covers the adjudication-validator regression, synthetic v4/v5 archive reload and P2 resolution, and pre-v6 abstention in both paint-context association and paint-overlap producers. These are synthetic compatibility fixtures; no historical production v4/v5 archive corpus is claimed. The warning is the existing FastMCP import compatibility fallback to `MCPServer`; it did not fail the suite.
+This covers unit regressions for the adjudication-validator implementation, synthetic v4/v5 archive reload and P2 resolution, and pre-v6 abstention in both paint-context association and paint-overlap producers. The unit tests do not reapply the compact CSV overlay to the uploaded diagnostic; the owner-reported artifact-validation result and diagnostic pins remain the authority recorded in §40. These are synthetic compatibility fixtures; no historical production v4/v5 archive corpus is claimed. The warning is the existing FastMCP import compatibility fallback to `MCPServer`; it did not fail the suite.
 
 #### 41.2 Agreed M1-A/B/C replay
 
@@ -1961,7 +1961,7 @@ The final branch-head workflow exercised the accepted workstream contracts as fo
 | Scope | CI evidence | Result |
 |---|---|---|
 | M1-A seven-fixture capture/provenance | `test_seven_candidate_fixtures_capture_reload_and_resolve_through_p2`; normal capture, double capture, archive reload, P2 indexing and nested locator replay; ledger and sealed archives uploaded as workflow artifacts | **1 passed in 116.67s** |
-| M1-A primary disposition | Diagnostic-pinned compact adjudication and validator regression in the compatibility lane; the adjudication summary and immutable diagnostic pins remain governed by §40 | **Validator tests passed within the 59-test compatibility lane** |
+| M1-A primary disposition | Owner-reported artifact-validator result and immutable diagnostic pins in §40; this workflow separately runs unit regressions for the committed validator implementation | **Validator unit tests passed within the 59-test compatibility lane; no new overlay re-expansion is claimed by this run** |
 | M1-B SD-06 / SD-05 | Worker/evidence lane included `test_notation_relationships.py`, `test_notation_recognition_alternatives.py` and `test_notation_composition_contract.py` | **139 passed, 1 warning in 541.93s** across the complete worker/evidence lane |
 | M1-C C1/C2/C3/C4 bounded contracts | Worker/evidence lane covered page layout, notation evidence and notation relationships; compatibility lane covered paint-overlap and exact clip/group context association | **Covered by the passing 139-test worker lane and 59-test compatibility lane** |
 | Capture/archive regression | `test_pymupdf_capture.py -m "capture and not slow"` | **23 passed, 3 deselected, 1 warning in 70.40s** |
