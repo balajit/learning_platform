@@ -80,9 +80,9 @@ def _profile_document_worker(
         original_capture_layout_lists = document_session._capture_layout_lists
 
         def measured_layout_capture(document: Any) -> Any:
-            layout_stages.append(_worker_snapshot("before_layout_list_capture"))
+            stages.append(_worker_snapshot("before_layout_list_capture"))
             result = original_capture_layout_lists(document)
-            layout_stages.append(_worker_snapshot("after_layout_list_capture"))
+            stages.append(_worker_snapshot("after_layout_list_capture"))
             return result
 
         document_session._capture_layout_lists = measured_layout_capture
@@ -97,7 +97,7 @@ def _profile_document_worker(
 
         connection.send({
             "status": "ok",
-            "stages": stages + layout_stages,
+            "stages": stages,
             "document_page_count": page_count,
             "native_object_count": len(native_objects),
             "facet_statuses": [
