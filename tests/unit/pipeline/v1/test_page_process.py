@@ -281,7 +281,7 @@ def test_one_page_failure_does_not_prevent_later_page_capture(tmp_path, monkeypa
         max_drawings_per_page=10_000, max_image_bytes=2_000_000,
         max_image_width=4000, max_image_height=4000, max_image_pixels=8_000_000,
         max_page_seconds=30.0, max_worker_rss_bytes=512_000_000,
-        max_document_seconds=60.0, max_document_worker_rss_bytes=512_000_000,
+        max_document_seconds=60.0, max_document_worker_rss_bytes=768_000_000,
         max_total_rss_bytes=4_000_000_000, max_workers=1, max_queue_depth=1,
         max_temp_storage_bytes=10_000_000, max_retries=0, page_chunk_size=1,
     )
