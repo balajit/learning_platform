@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.2",
   "suite_id": "independent-notation-recognition-corpus",
   "cases": [
     {
@@ -915,6 +915,150 @@
               "x": 75,
               "y": 580,
               "fontsize": 24
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "continued_fraction_nested_depth",
+      "description": "Nested continued fraction with repeated cfrac nodes and a terminal ellipsis.",
+      "pages": [
+        {
+          "width": 612,
+          "height": 792,
+          "elements": [
+            {
+              "kind": "pdf_page",
+              "element_id": "typeset_equation_page",
+              "path": "equation_corpus.pdf",
+              "page_index": 0,
+              "rect": [
+                36,
+                110,
+                576,
+                690
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "nested_fraction_composite_derivatives",
+      "description": "Nested numerator and denominator fractions with partial derivative, Greek symbols and trigonometric function.",
+      "pages": [
+        {
+          "width": 612,
+          "height": 792,
+          "elements": [
+            {
+              "kind": "pdf_page",
+              "element_id": "typeset_equation_page",
+              "path": "equation_corpus.pdf",
+              "page_index": 1,
+              "rect": [
+                36,
+                110,
+                576,
+                690
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "tensor_indices_and_nested_scripts",
+      "description": "Greek tensor indices, multi-level subscripts and superscripts, accents, vector and frequency symbols.",
+      "pages": [
+        {
+          "width": 612,
+          "height": 792,
+          "elements": [
+            {
+              "kind": "pdf_page",
+              "element_id": "typeset_equation_page",
+              "path": "equation_corpus.pdf",
+              "page_index": 2,
+              "rect": [
+                36,
+                110,
+                576,
+                690
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "functional_integral_nested_operators",
+      "description": "Integral, product, sum, factorial, exponential and derivative notation with nested delimiters.",
+      "pages": [
+        {
+          "width": 612,
+          "height": 792,
+          "elements": [
+            {
+              "kind": "pdf_page",
+              "element_id": "typeset_equation_page",
+              "path": "equation_corpus.pdf",
+              "page_index": 3,
+              "rect": [
+                36,
+                110,
+                576,
+                690
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "block_matrix_and_piecewise_function",
+      "description": "Block matrix with fractional entries, diagonal and vertical dots, plus a piecewise function with a displayed sum.",
+      "pages": [
+        {
+          "width": 612,
+          "height": 792,
+          "elements": [
+            {
+              "kind": "pdf_page",
+              "element_id": "typeset_equation_page",
+              "path": "equation_corpus.pdf",
+              "page_index": 4,
+              "rect": [
+                36,
+                110,
+                576,
+                690
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "aligned_multiline_field_theory_derivation",
+      "description": "Aligned multi-line derivation with differential operators, indexed fields, sums and tensor notation.",
+      "pages": [
+        {
+          "width": 612,
+          "height": 792,
+          "elements": [
+            {
+              "kind": "pdf_page",
+              "element_id": "typeset_equation_page",
+              "path": "equation_corpus.pdf",
+              "page_index": 5,
+              "rect": [
+                36,
+                110,
+                576,
+                690
+              ]
             }
           ]
         }
