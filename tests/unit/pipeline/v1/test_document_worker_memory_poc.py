@@ -64,6 +64,7 @@ def _profile_document_worker(
             SourceIdentity,
         )
         from learning_platform.pipeline.v1.capture.contracts import CaptureProfile
+        from learning_platform.pipeline.v1.capture.pymupdf import document_session
         from learning_platform.pipeline.v1.capture.pymupdf.document_session import (
             PyMuPDFDocumentSession,
         )
@@ -75,6 +76,17 @@ def _profile_document_worker(
         profile = CaptureProfile.model_validate_json(profile_json)
         stages.append(_worker_snapshot("after_capture_stack_imports"))
 
+        layout_stages: list[dict[str, Any]] = []
+        original_capture_layout_lists = document_session._capture_layout_lists
+
+        def measured_layout_capture(document: Any) -> Any:
+            layout_stages.append(_worker_snapshot("before_layout_list_capture"))
+            result = original_capture_layout_lists(document)
+            layout_stages.append(_worker_snapshot("after_layout_list_capture"))
+            return result
+
+        document_session._capture_layout_lists = measured_layout_capture
+
         with PyMuPDFDocumentSession(source, profile) as session:
             page_count = session.page_count
             stages.append(_worker_snapshot("after_pymupdf_open"))
@@ -85,7 +97,7 @@ def _profile_document_worker(
 
         connection.send({
             "status": "ok",
-            "stages": stages,
+            "stages": stages + layout_stages,
             "document_page_count": page_count,
             "native_object_count": len(native_objects),
             "facet_statuses": [
@@ -215,4 +227,4 @@ def test_document_worker_memory_and_thread_profile(tmp_path: Path) -> None:
         destination.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
     print(json.dumps(report, indent=2))
-    assert len(stages) == 4
+    assert len(stages) >= 4
