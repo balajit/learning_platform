@@ -4,7 +4,7 @@
 **Kickoff date:** 2026-12-15  
 **Baseline commit before kickoff:** `2e669a4812d472eb3e610e1544f988142615cf22`  
 **Kickoff documentation commit:** `72a0edc8daaee391054337a734de6e7848bf0440`  
-**Status:** M.1 remains open. M1-A's seven-fixture capture/archive-reload/P2-ledger and positional-join negative-control milestone passed. The independent seven-fixture visual review is recorded; M1-A's remaining work is outcome-first, source-atom qualification. M1-B's nested neutral script hierarchy and SD-05 raised-unit false-positive correction are implemented and included in the owner's reported final regression. The `0.5` neutral measurement/baseline-reference qualification is explicitly deferred by agreement and is not an active implementation task in the current scope. M1-B is English-only: no Chinese or other-language support, native vertical-writing support, or bidi/multilingual qualification is required or claimed; rotated English remains in scope. M1-C's capture/archive and downstream specialist regressions are owner-reported passing; its independent visual/corpus review remains open. **M1-D's initial P1 profile-gap review recommends no further extension; final replay/CI remains pending.** No M.1 closure is claimed.
+**Status:** M.1 remains open. M1-A's seven-fixture capture/archive-reload/P2-ledger and positional-join negative-control milestone passed, and the seven-fixture visual review is recorded; fixture-specific source-atom-to-outcome qualification remains open. M1-B's nested neutral script hierarchy and SD-05 raised-unit false-positive correction are implemented and included in the owner's reported final regression. The `0.5` neutral measurement/baseline-reference qualification is explicitly deferred by agreement and is not an active implementation task in the current scope. M1-B is English-only: no Chinese or other-language support, native vertical-writing support, or bidi/multilingual qualification is required or claimed; rotated English remains in scope. **M1-C is closed for its bounded Phase 1 source-neutral evidence contract in §36.** M1-D had not started before 2026-12-16; §37 records its first audit and compatibility increment. M1-D final replay/CI and M.1 closure remain pending.
 
 ## 1. Executive disposition
 
@@ -49,8 +49,8 @@ This work must reuse the sealed P1 archive, P2 source index/resolver, existing n
 |---|---|---|---|
 | M1-A | P1/P2 source-facet qualification | **Capture/archive-reload/P2 ledger, positional-join negative control, and seven-fixture visual review recorded; source-atom-to-outcome qualification remains open** | Define fixture-specific downstream outcomes, map their required content to exact P2 source atoms, and qualify source accounting/provenance; do not optimize rectangle boundaries as an end in themselves |
 | M1-B | SD-06 neutral script-position and nested-script candidate qualification | **Nested neutral script hierarchy and SD-05 raised-unit false-positive correction implemented; owner reports the final regression was run. The `0.5` measurement/baseline-reference qualification is deferred by agreement, not active work. Current support scope is English-only; no Chinese/other-language, native vertical-writing, or bidi support is claimed. Rotated English remains in scope.** | Preserve the deferred measurement decision as an explicit follow-up outside the current scope; retain the current regression record without inventing an exact command, count, or tested SHA not supplied by the owner |
-| M1-C | SD-07 Phase 1 neutral geometry qualification | **C1/C2 specialist validation passed; C3 capture/archive (34 passed) and downstream notation-evidence/page-layout/notation-relationship regression (110 passed) owner-reported passing; focused C4 context-association suite owner-reported passing (4 passed)** | Combined C4/downstream regression, existing source-order/LOS/drawing/SD-18 qualification, and independent visual/corpus review |
-| M1-D | P1 profile gap decision and final replay | **IN PROGRESS — initial source review recommends no further P1 extension beyond profile v6; decision remains provisional pending M1-A/B/C closure/exclusions** | Record the explicit no-change decision and rationale; then perform archive/reload, P2 resolution, downstream replay and full CI on the final head |
+| M1-C | SD-07 Phase 1 neutral geometry qualification | **Closed for the bounded Phase 1 contract by §36; no pixel-level visibility/occlusion or arbitrary-PDF completeness claim** | Reopen only for a concrete defect against the qualified contract or an explicit scope expansion |
+| M1-D | P1 profile gap decision and final replay | **Started 2026-12-16; first profile-history, gap and backward-compatibility audit is recorded in §37** | Complete archive compatibility qualification, make the final no-change/extension decision after M1-A's outcome/source-atom contract is known, then perform final replay and CI |
 
 “Baseline inspected” is not a passing qualification status.
 
@@ -1614,3 +1614,61 @@ Profile-v5 and earlier archives are not reinterpreted as profile-v6 evidence. C4
 - Pixel-level visibility/occlusion/compositing and arbitrary-PDF completeness: **not part of M1-C and remain unqualified**.
 
 No additional M1-C production change, test run or corpus-wide visual sweep is required to close this bounded milestone. Reopen M1-C only for a concrete defect against one of the qualified contracts or an explicit scope expansion. M1-A source-observation-to-downstream-outcome accounting, M1-B's consciously deferred `0.5` measurement qualification, and M1-D final replay/CI remain separate M.1 gates.
+
+### 37. M1-D kickoff — P1 profile decision and archive compatibility (2026-12-16)
+
+**Owner correction and status:** M1-D had not started before this addendum. Earlier status language suggesting an initial M1-D profile-gap review was already completed is not execution evidence and is superseded here. This section records the first M1-D engineering increment; it does not claim M1-D closure.
+
+#### 37.1 Verified profile history and current capture contract
+
+The current branch uses `pymupdf-native` profile **v6**. The profile history establishes these relevant differences:
+
+| Profile | Relevant declared capture behavior | M1-D compatibility consequence |
+|---|---|---|
+| v4 | `Document.to_chunks()`; default `Page.get_drawings` and `Page.get_bboxlog`; table capture attempts declared | Do not assume OCR was explicitly disabled by the chunks call; no extended drawing hierarchy or bboxlog layer field is declared |
+| v5 | `Document.to_chunks(use_ocr=False)`; default `Page.get_drawings` and `Page.get_bboxlog`; table capture attempts declared | OCR is explicitly disabled for this capture; extended drawing hierarchy and bboxlog layer field are still not declared |
+| v6 | `Document.to_chunks(use_ocr=False)`; `Page.get_drawings(extended=True)`; `Page.get_bboxlog(layers=True)` | Adds the extended clip/group drawing records and layered paint-log evidence used by bounded M1-C C3/C4 |
+
+The v5-to-v6 profile declaration change is committed in `eefa1a0c25651608366a50b35204c800d524b004`. The page-capture changes are recorded in `152bbc8f3159391397e999a0c9b152840a7d7562` and `1e202786bf50f40410e07e3611f60e0e87588ed5`. The current `page_capture.py` implementation calls `get_drawings(extended=True)` and `get_bboxlog(layers=True)`; drawing records are retained as native observations and the bboxlog remains a separate raw page facet.
+
+The capture profile version is included in the capture identity configuration. The archive manifest retains the profile/runtime and archive schema identity; `load_capture_archive` validates the manifest, evidence digest and asset digests. The archive loader does not reopen the PDF, regenerate missing v6 fields, or rewrite a v4/v5 archive. P2 derives facet coverage from the archived profile declarations and the actual archived facet outcomes. This is the correct compatibility boundary: an old archive remains an old-profile archive, even when read by newer code.
+
+Both page-paint producers explicitly require capture profile v6. The overlap producer and the separate clip/group context-association producer abstain for profile v5 rather than treating old drawing/bboxlog data as if it contained v6 evidence. This gate is intentional and must remain in place.
+
+#### 37.2 Initial P1 gap disposition
+
+**Current decision: no profile v7 extension is justified by the M1-B and M1-C requirements that are presently in scope and qualified. This is a provisional no-change decision pending M1-A's outcome/source-atom contract.**
+
+- M1-C's bounded contract is now closed under §36 using the existing v6 capture. It explicitly avoids cross-frame geometry when the complete transform chain is unavailable, and it does not claim pixel visibility, occlusion, compositing or arbitrary-PDF optional-facet completeness.
+- The complete PDF/MuPDF/page-rotation/derotation transform chain remains uncaptured. No currently accepted M1-C requirement needs cross-frame geometry; C1/C2 use only the exact captured unrotated text frame and abstain outside it.
+- M1-B's `0.5` measurement/baseline-reference qualification is consciously deferred. It is not an active M1-D capture requirement and must not be used to justify an unbounded transform-capture extension.
+- M1-A remains open for fixture-specific downstream outcomes and exact source-atom accounting. That work has not yet identified a concrete missing P1 field or facet. If its approved outcome contract demonstrates a required source fact absent from the archive, record the exact fixture/page, source fact, facet status, downstream consumer and failed acceptance requirement before reconsidering P1.
+- Optional texttrace, bboxlog, drawing, image and other facets remain page/source dependent. Their explicit absence, partial, unavailable, unsupported and failure outcomes are preserved; v6 does not promise that every optional facet exists on every PDF.
+
+Therefore, do not add transform-chain capture, broaden optional facets, or increment the profile speculatively. The final profile decision remains conditional on the unresolved M1-A contract; a demonstrated gap may reopen it through a narrowly scoped, versioned change.
+
+#### 37.3 Backward-compatibility qualification increment
+
+Two focused regression tests have been added:
+
+- `tests/unit/pipeline/v1/test_source_observation_index.py`: synthetic v4 and v5 archives are written and reloaded, their original profile declarations are retained, the legacy two-field bboxlog collection resolves through P2, and inventory reconciliation is asserted against the archived facet outcomes.
+- `tests/unit/pipeline/v1/specialists/test_page_paint_context_associations.py`: a profile-v5 page map must abstain with `capture_profile_v6_required` rather than emit clip/group associations.
+
+The existing `tests/unit/pipeline/v1/specialists/test_page_paint_relationships.py` already has a pre-v6/profile-v5 abstention control for paint-overlap candidates.
+
+The new compatibility tests use synthetic archive evidence. They prove the current schema/index path can preserve and resolve representative v4/v5-shaped evidence; they are **not** a claim that a corpus of historical production v4/v5 archives has been replayed. No real archived v4/v5 capture archive is currently part of the repository fixture tree.
+
+Test-only commits:
+- `90a9ce29d1871d5bf0dece9803a264fdb4aec706` — v4/v5 archive reload and P2 resolution.
+- `eaef503aa032fb0660645bb2dcbd7b92b76a15f8` — pre-v6 clip/group context abstention.
+
+No production capture, archive or P2 behavior changed in this increment. **The assistant did not run tests.** The added tests remain unexecuted pending the owner's validation sequence.
+
+#### 37.4 Remaining M1-D work
+
+1. Complete M1-A's fixture-specific outcome and source-atom accounting. Convert any genuinely missing source fact into a concrete P1 gap record; otherwise close the no-extension decision.
+2. Have the owner run the focused archive/P2 and pre-v6 abstention tests added above, then address any failures without weakening profile identity or legacy abstention.
+3. Once M1-A's source requirements are stable, replay the agreed M1-A/B/C scope against the final profile decision and exact final branch head. Preserve M1-B's deferred measurement limitation and M1-C's bounded non-claims.
+4. Run the required full CI workflow at the final head, inspect artifacts and relevant failures, and record exact commit, commands, counts and limitations. A green CI result does not replace the source/corpus evidence already required by each workstream.
+
+**M1-D status:** kickoff and initial profile/backward-compatibility audit started; no profile extension currently justified; compatibility tests added but not run; final profile decision and final replay/CI remain open. M.1 remains open.
