@@ -4,7 +4,7 @@
 **Kickoff date:** 2026-12-15  
 **Baseline commit before kickoff:** `2e669a4812d472eb3e610e1544f988142615cf22`  
 **Kickoff documentation commit:** `72a0edc8daaee391054337a734de6e7848bf0440`  
-**Status:** M.1 remains open. M1-A's seven-fixture capture/archive-reload/P2-ledger and positional-join negative-control milestone passed, and the seven-fixture visual review is recorded; fixture-specific source-atom-to-outcome qualification remains open. M1-B's nested neutral script hierarchy and SD-05 raised-unit false-positive correction are implemented and included in the owner's reported final regression. The `0.5` neutral measurement/baseline-reference qualification is explicitly deferred by agreement and is not an active implementation task in the current scope. M1-B is English-only: no Chinese or other-language support, native vertical-writing support, or bidi/multilingual qualification is required or claimed; rotated English remains in scope. **M1-C is closed for its bounded Phase 1 source-neutral evidence contract in §36.** M1-D had not started before 2026-12-16; §37 records its first audit and compatibility increment. M1-D final replay/CI and M.1 closure remain pending.
+**Status:** M.1 remains open. M1-A's seven-fixture capture/archive-reload/P2-ledger, positional-join negative control and visual review are recorded. §38 adds a fixture outcome contract and deterministic P2-backed leaf-atom inventory to the integration ledger; exact atom-to-outcome ownership and unresolved dispositions remain pending owner-run capture and adjudication. M1-B's nested neutral script hierarchy and SD-05 raised-unit false-positive correction are implemented and included in the owner's reported final regression. The `0.5` neutral measurement/baseline-reference qualification is explicitly deferred by agreement and is not an active implementation task in the current scope. M1-B is English-only: no Chinese or other-language support, native vertical-writing support, or bidi/multilingual qualification is required or claimed; rotated English remains in scope. **M1-C is closed for its bounded Phase 1 source-neutral evidence contract in §36.** M1-D had not started before 2026-12-16; §37 records its first audit and compatibility increment. M1-D final replay/CI and M.1 closure remain pending.
 
 ## 1. Executive disposition
 
@@ -47,7 +47,7 @@ This work must reuse the sealed P1 archive, P2 source index/resolver, existing n
 
 | ID | Workstream | Status | Evidence still required |
 |---|---|---|---|
-| M1-A | P1/P2 source-facet qualification | **Capture/archive-reload/P2 ledger, positional-join negative control, and seven-fixture visual review recorded; source-atom-to-outcome qualification remains open** | Define fixture-specific downstream outcomes, map their required content to exact P2 source atoms, and qualify source accounting/provenance; do not optimize rectangle boundaries as an end in themselves |
+| M1-A | P1/P2 source-facet qualification | **Seven-fixture capture/archive-reload/P2 ledger, positional-join negative control and visual review recorded; §38 adds the fixture outcome contract and leaf-atom inventory instrumentation. Exact atom-to-outcome mapping and disposition adjudication remain open.** | Owner-run the expanded P1/P2 integration ledger; adjudicate exact P2 atoms to each fixture outcome, prove non-crossing ownership and disposition all remaining atoms; do not optimize rectangle boundaries as an end in themselves |
 | M1-B | SD-06 neutral script-position and nested-script candidate qualification | **Nested neutral script hierarchy and SD-05 raised-unit false-positive correction implemented; owner reports the final regression was run. The `0.5` measurement/baseline-reference qualification is deferred by agreement, not active work. Current support scope is English-only; no Chinese/other-language, native vertical-writing, or bidi support is claimed. Rotated English remains in scope.** | Preserve the deferred measurement decision as an explicit follow-up outside the current scope; retain the current regression record without inventing an exact command, count, or tested SHA not supplied by the owner |
 | M1-C | SD-07 Phase 1 neutral geometry qualification | **Closed for the bounded Phase 1 contract by §36; no pixel-level visibility/occlusion or arbitrary-PDF completeness claim** | Reopen only for a concrete defect against the qualified contract or an explicit scope expansion |
 | M1-D | P1 profile gap decision and final replay | **Started 2026-12-16; first profile-history, gap and backward-compatibility audit is recorded in §37** | Complete archive compatibility qualification, make the final no-change/extension decision after M1-A's outcome/source-atom contract is known, then perform final replay and CI |
@@ -1672,3 +1672,82 @@ No production capture, archive or P2 behavior changed in this increment. **The a
 4. Run the required full CI workflow at the final head, inspect artifacts and relevant failures, and record exact commit, commands, counts and limitations. A green CI result does not replace the source/corpus evidence already required by each workstream.
 
 **M1-D status:** kickoff and initial profile/backward-compatibility audit started; no profile extension currently justified; compatibility tests added but not run; final profile decision and final replay/CI remain open. M.1 remains open.
+
+### 38. M1-A implementation increment — fixture outcomes and P2-backed source-atom inventory (2026-12-16)
+
+**Disposition:** The first outcome-first implementation increment is committed. It closes the gap between a prose-only fixture target and a reproducible source-atom inventory, but it does **not** yet qualify atom ownership or close M1-A. No PDF is reopened by the new accounting path; the integration test continues to use the sealed P1 capture archive and P2 resolver.
+
+#### 38.1 Current-state assessment
+
+The existing `tests/integration/test_m1a_source_facet_qualification.py` already:
+- hash-pins the seven one-page fixture PDFs;
+- captures each fixture twice through the current P1 profile;
+- reloads and verifies both archives;
+- builds P2 and resolves every indexed entry through its declared archive locations;
+- builds the page-scoped neutral `PageSpatialMap` from that archive/index pair;
+- verifies nested RAWDICT character and drawing-component locators against their archived parent observations; and
+- compares archive, P2, coverage, locator and replay identities for determinism.
+
+That is a strong provenance foundation. The gap was that the ledger primarily recorded aggregate counts and locators. It did not declare each fixture's downstream outcome, distinguish leaf content atoms from structural/corroborating observations, or require an explicit disposition for every in-scope atom. A successful capture/P2 replay therefore did not prove that the observations needed by a downstream result were identified, assigned to the correct owner, or accounted for.
+
+#### 38.2 Fixture outcome contract
+
+Added `docs/chatgpt/testdata/p4_m1a_fixture_outcome_contract.json` as the machine-readable companion to §34. It records all seven hash-pinned fixtures, their reviewed outcome targets, responsible downstream owner, visual-review status, known gaps and current source-atom mapping status.
+
+The contract preserves the evidence boundary:
+- `a2_p09.pdf`: distinct Tables M/N/O/P; Table O must not acquire Table N's right-column atoms; Table N's 14×3 source topology is not replaced by conflicting native candidates; Table O row grouping and vector-symbol ownership remain pending.
+- `a2_p19.pdf`: distinct Tables JJ/KK/LL; the over-merged native candidate is not promoted; exact cell topology and atom-to-cell ownership remain pending.
+- `t_quantities.pdf`: Table C has five logical columns and shared-unit/merged-cell relationships; the native 39×8 matrix is not canonical; row spans, text ownership and empty-slot dispositions remain partial.
+- `t_periodic.pdf`: preserve the main grid and detached lanthanide/actinide series as distinct components; element inventory, exact atoms, orientation/topology and table-versus-chart-versus-figure family remain unresolved.
+- `e_equations.pdf`: preserve prose, equations and one figure as composable source-backed content; exact equation transcription and figure membership remain pending; the worksheet panel remains ambiguous.
+- `chem_p12.pdf`: preserve five reviewed regions and the image evidence in region 3; chemistry transcription and exact image/source-atom membership remain pending.
+- `bigler_p314.pdf`: preserve instructional and graphic evidence; retain the framed-panel false-positive table negative control.
+
+Existing hand transcriptions are linked where present: `expected_a2_p03.json` for Table C, `expected_a2_p09.json` for Tables M/N/O/P, and `expected_a2_p19.json` for Tables JJ/KK/LL. They are transcription references, not P2 source maps. Their notes about print-faithful values, human corrections, extractor omissions and zoom verification remain in force. No missing chemistry, equation or periodic-chart transcription has been invented.
+
+#### 38.3 Source-atom inventory contract
+
+The integration test now derives a deterministic leaf-atom inventory from the existing `PageSpatialMap`:
+
+| Observation | Inventory treatment | Reason |
+|---|---|---|
+| RAWDICT `text_character` | Content atom | Exact nested character locator under its existing text-span SourceAddress |
+| `text_span` with captured character children | Structural container | Avoid counting both parent span and its characters as separate content atoms |
+| `text_span` without captured character children | Content atom, unresolved until adjudicated | Preserve a source-backed span where child-level character observations are unavailable |
+| Drawing `drawing_component` | Content atom | Exact nested path-item locator under its existing drawing SourceAddress |
+| Drawing `drawing` with captured components | Structural container | Avoid double-counting the drawing parent and its path items |
+| Drawing `drawing` without captured components | Content atom, unresolved until adjudicated | Preserve the source record without inventing child geometry |
+| `image_occurrence` and `image_resource` | Separate content atoms | Occurrence and reusable resource identities are not interchangeable |
+| `drawing_context` | Contextual evidence | Clip/group context is retained but is not promoted to a content atom |
+| `text_trace_character` and `bboxlog_event` | Corroborating facet evidence | Independent provider facets must not be double-counted as additional content atoms |
+
+Every atom record carries its stable derived observation ID, exact P2 identity key, evidence location, nested path, parent SourceAddress where applicable, text or bounds when available, and an explicit initial `unresolved` disposition. All observations remain in the broader locator ledger; structural, contextual and corroborating evidence are counted separately.
+
+This is intentionally a conservative inventory, not a semantic assignment. In particular, it does not infer table/cell ownership from native table candidates, infer figure membership from proximity, or infer chemistry/equation content from image pixels. An atom can later be changed to `assigned_to_outcome`, `ambiguous`, `unsupported`, `unavailable`, `excluded` or `failed` only with an evidence-backed reason. A source atom has one primary disposition/owner; additional relationships must reference the same identity rather than duplicate it.
+
+#### 38.4 Integration-ledger behavior
+
+The existing seven-fixture integration test now loads and validates the outcome contract, checks its source hashes against the pinned fixture hashes, validates referenced hand-transcription files, and includes the atom inventory in the archive/P2 replay digest. It records per-fixture atom counts, unresolved counts, structural/container counts, contextual/corroborating counts and exact atom locators in the generated ledger.
+
+The ledger distinguishes:
+- `capture_p2_status`: whether the existing capture/archive/P2/deterministic-replay gate passed;
+- `source_atom_accounting_status`: whether the atom inventory is complete while owner mapping remains unresolved; and
+- `outcome_mapped_fixture_count`: fixtures whose exact atom-to-outcome mapping has actually been qualified.
+
+The overall integration-ledger status is explicitly `capture_p2_passed_outcome_mapping_pending` when capture/P2 succeeds but outcome mapping remains open. A capture/P2 pass can no longer be misread as full M1-A completion.
+
+#### 38.5 Validation and remaining qualification
+
+**No tests were run by the assistant.** The expanded seven-fixture integration test is committed but remains unexecuted. The owner-run ledger is required before its per-fixture atom counts, actual source locators and deterministic inventory can be assessed.
+
+After that ledger is available, the remaining work is concrete:
+
+1. For each outcome component in the contract, assign the exact supporting P2 atoms and nested locators. Use transcription references only where the captured atoms independently match; do not infer ownership from transcription row order or native table matrix positions.
+2. Add explicit non-crossing assertions for Table N/Table O and Tables JJ/KK/LL using those exact atom assignments.
+3. Disposition every remaining in-scope atom exactly once. Keep ambiguous, unsupported, unavailable or failed atoms visible rather than silently dropping them.
+4. Add structured-output assertions only for independently transcribed fields/cells. For chemistry, equations, the periodic chart and graphic membership, retain pending/abstaining expectations until their exact source inventory is independently supplied.
+5. Compare the two deterministic captures' source-atom inventories and downstream mapping identities; retain the exact archive, P2 index and producer/rule versions in the ledger.
+6. Revisit M1-D's provisional no-extension decision only if this source-atom work demonstrates a required fact missing from the sealed P1 archive. Record the fixture/page, missing fact, required consumer and failed acceptance condition before proposing a profile change.
+
+**M1-A status:** fixture outcome contract authored; deterministic P2-backed leaf-atom inventory instrumentation committed; owner-run seven-fixture ledger and exact atom-to-outcome mapping still pending. The source/provenance foundation is not repeated, and the three visual boundary corrections are not converted into rectangle-tuning objectives. M1-A remains open.
+
