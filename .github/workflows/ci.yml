@@ -45,6 +45,15 @@ jobs:
             ${{ runner.temp }}/notation-pdfs
             ${{ runner.temp }}/notation-pdf-suite.schema.json
           if-no-files-found: error
+      - name: Install LaTeX for the equation source corpus
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends texlive-latex-base texlive-latex-recommended
+      - name: Typeset the independent equation source with LaTeX
+        working-directory: tests/fixtures/notation_recognition_oracle
+        run: |
+          pdflatex -interaction=nonstopmode -halt-on-error -file-line-error equation_corpus.tex
+          test -s equation_corpus.pdf
       - name: Generate the independent notation-recognition equation corpus
         run: |
           uv run python scripts/generate_notation_test_pdfs.py \
