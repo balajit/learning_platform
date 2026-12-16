@@ -89,11 +89,20 @@ def _capture(
         archive_directory=tmp_path / "capture-archive",
     )
 
-def test_native_profile_preserves_repeated_whitespace_and_pins_ligature_flag(tmp_path) -> None:
-    source = tmp_path / "whitespace.pdf"
-    _make_pdf(source, text="left  right")
-    result = _capture(source, tmp_path)
-    mapper_input = ArchiveToMapperAdapter().to_mapper_input(result.archive)
+@pytest.fixture(scope="module")
+def captured_pdf_bundle(tmp_path_factory):
+    """Capture one representative text/drawing/image PDF for archive-only tests."""
+    root = tmp_path_factory.mktemp("shared-pymupdf-capture")
+    source = root / "shared-evidence.pdf"
+    _make_pdf(source, text="left  right", image=True)
+    result = _capture(source, root)
+    return load_capture_archive(result.archive_path)
+
+
+def test_native_profile_preserves_repeated_whitespace_and_pins_ligature_flag(
+    captured_pdf_bundle,
+) -> None:
+    mapper_input = ArchiveToMapperAdapter().to_mapper_input(captured_pdf_bundle)
     captured_text = [
         span.text
         for page in mapper_input.pages
@@ -114,11 +123,10 @@ def test_native_profile_preserves_repeated_whitespace_and_pins_ligature_flag(tmp
     assert profile.sort_text is False
     assert profile.normalization_policy == "none"
 
-def test_pdf_capture_archives_native_text_geometry_and_drawing_evidence(tmp_path) -> None:
-    source = tmp_path / "source.pdf"
-    _make_pdf(source)
-    result = _capture(source, tmp_path)
-    loaded = load_capture_archive(result.archive_path)
+def test_pdf_capture_archives_native_text_geometry_and_drawing_evidence(
+    captured_pdf_bundle,
+) -> None:
+    loaded = captured_pdf_bundle
 
     assert loaded.manifest.expected_page_count == 1
     assert loaded.manifest.page_outcomes[0].status == "captured"
@@ -130,7 +138,7 @@ def test_pdf_capture_archives_native_text_geometry_and_drawing_evidence(tmp_path
     captured_page = mapper_input.pages[0]
     assert captured_page.geometry.width == pytest.approx(300)
     assert any(
-        span.text == "Native capture integration"
+        span.text == "left  right"
         for block in captured_page.text_blocks
         for span in block.spans
     )
@@ -145,8 +153,7 @@ def test_pdf_capture_archives_native_text_geometry_and_drawing_evidence(tmp_path
         for item in mapped.mapping_report.observations
     )
 
-
-@pytest.mark.integration
+@pytest.mark.slow
 def test_extended_drawing_context_and_layered_paint_log_survive_archive_reload(tmp_path) -> None:
     source = (
         Path(__file__).resolve().parents[4]
@@ -241,6 +248,7 @@ def test_extended_drawing_context_and_layered_paint_log_survive_archive_reload(t
         assert observation.locator.nested_path == (sequence,)
 
 
+@pytest.mark.slow
 def test_real_pdf_link_rectangles_survive_capture_and_archive_reload(tmp_path) -> None:
     source = (
         Path(__file__).resolve().parents[4]
@@ -288,11 +296,10 @@ def test_real_pdf_link_rectangles_survive_capture_and_archive_reload(tmp_path) -
             if key in original:
                 assert captured.payload[key] == original[key]
 
-def test_pdf_capture_externalizes_image_bytes_and_verifies_asset_digest(tmp_path) -> None:
-    source = tmp_path / "image.pdf"
-    _make_pdf(source, image=True)
-    result = _capture(source, tmp_path, image=True)
-    loaded = load_capture_archive(result.archive_path)
+def test_pdf_capture_externalizes_image_bytes_and_verifies_asset_digest(
+    captured_pdf_bundle,
+) -> None:
+    loaded = captured_pdf_bundle
 
     assert loaded.assets
     assert len({asset.reference.sha256 for asset in loaded.assets}) == len(loaded.assets)
@@ -657,6 +664,7 @@ def test_capture_cancelled_before_page_work_records_unavailable_outcome(tmp_path
     assert cancelled_facets["text"] == "unavailable"
 
 @pytest.mark.integration
+@pytest.mark.slow
 def test_representative_18_page_pdf_preserves_page_and_source_observation_coverage(tmp_path) -> None:
     fixture = (
         Path(__file__).resolve().parents[4]
@@ -858,12 +866,9 @@ def test_archive_storage_limit_rejects_publication_without_partial_archive(tmp_p
     assert not list(tmp_path.glob(f".{archive_path.name}-*"))
 
 def test_real_pdf_capture_archive_builds_reverse_resolvable_source_index(
-    tmp_path, monkeypatch
+    captured_pdf_bundle, monkeypatch
 ) -> None:
-    source = tmp_path / "inventory-source.pdf"
-    _make_pdf(source, text="Indexed native source", image=True)
-    result = _capture(source, tmp_path)
-    loaded = load_capture_archive(result.archive_path)
+    loaded = captured_pdf_bundle
 
     def reject_pdf_reopen(*args, **kwargs):
         raise AssertionError("source index must not reopen the PDF")
