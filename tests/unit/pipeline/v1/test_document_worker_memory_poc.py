@@ -76,7 +76,7 @@ def _profile_document_worker(
 ) -> None:
     """Run the same document-session operations in an instrumented spawned worker."""
     try:
-        tracemalloc.start(10)
+        tracemalloc.start(1)
         stages = [_worker_snapshot("F_worker_entry")]
 
         from learning_platform.pipeline.v1.admission.source_admission import (
