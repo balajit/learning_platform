@@ -1,0 +1,45 @@
+name: Document worker memory PoC
+
+on:
+  push:
+    branches:
+      - investigate/document-worker-memory-poc
+    paths:
+      - ".github/workflows/document-worker-memory-poc.yml"
+      - "tests/unit/pipeline/v1/test_document_worker_memory_poc.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: document-worker-memory-poc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  document-worker-memory-poc:
+    name: Measure document-worker RSS and threads
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - name: Install locked project and development dependencies
+        run: uv sync --locked --group dev
+      - name: Run only the document-worker memory PoC test
+        env:
+          LP_DOCUMENT_WORKER_MEMORY_REPORT: ${{ runner.temp }}/document-worker-memory.json
+        run: >
+          uv run pytest
+          tests/unit/pipeline/v1/test_document_worker_memory_poc.py::test_document_worker_memory_and_thread_profile
+          -q -s
+      - name: Publish memory and thread measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: document-worker-memory-poc
+          path: ${{ runner.temp }}/document-worker-memory.json
+          if-no-files-found: warn
