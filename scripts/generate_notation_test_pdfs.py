@@ -228,6 +228,23 @@ class PolylineSpec(SpecModel):
     morph: MorphSpec | None = None
 
 
+class PdfPageSpec(SpecModel):
+    """Import one vector/text-preserving page from a PDF resource."""
+
+    kind: Literal["pdf_page"]
+    element_id: str = Field(min_length=1)
+    path: str = Field(min_length=1)
+    page_index: int = Field(default=0, ge=0)
+    rect: tuple[float, float, float, float]
+
+    @model_validator(mode="after")
+    def validate_rect(self) -> PdfPageSpec:
+        x0, y0, x1, y1 = self.rect
+        if x1 <= x0 or y1 <= y0:
+            raise ValueError("PDF page destination rect must have positive width and height")
+        return self
+
+
 class ImageSpec(SpecModel):
     kind: Literal["image"]
     element_id: str = Field(min_length=1)
@@ -278,7 +295,7 @@ class TransparencyGroupSpec(SpecModel):
 
 
 ElementSpec: TypeAlias = Annotated[
-    TextSpec | TextBoxSpec | GlyphRunSpec | InlineTextSpec | LineSpec | RectSpec | CircleSpec | PolylineSpec | ImageSpec | ClipSpec | TransparencyGroupSpec,
+    TextSpec | TextBoxSpec | GlyphRunSpec | InlineTextSpec | LineSpec | RectSpec | CircleSpec | PolylineSpec | ImageSpec | PdfPageSpec | ClipSpec | TransparencyGroupSpec,
     Field(discriminator="kind"),
 ]
 
@@ -326,7 +343,7 @@ class CaseSpec(SpecModel):
 
 
 class PdfSuite(SpecModel):
-    schema_version: Literal["1.0", "1.1"]
+    schema_version: Literal["1.0", "1.1", "1.2"]
     suite_id: str = Field(min_length=1, max_length=100)
     cases: list[CaseSpec] = Field(min_length=1)
 
@@ -680,6 +697,25 @@ def _draw_element(
             morph=_morph(element.morph),
         )
         return RenderedElement(element_id=element.element_id, kind=element.kind, status="rendered")
+
+    if isinstance(element, PdfPageSpec):
+        source_path = _resource_path(base_directory, element.path)
+        with pymupdf.open(source_path) as source_document:
+            if element.page_index >= source_document.page_count:
+                raise ValueError(
+                    f"PDF page index {element.page_index} is outside "
+                    f"{element.path} (page_count={source_document.page_count})"
+                )
+            page.show_pdf_page(
+                pymupdf.Rect(element.rect),
+                source_document,
+                element.page_index,
+                keep_proportion=True,
+                overlay=True,
+            )
+        return RenderedElement(
+            element_id=element.element_id, kind=element.kind, status="rendered"
+        )
 
     if isinstance(element, ImageSpec):
         image_path = _resource_path(base_directory, element.path)
