@@ -1,0 +1,347 @@
+{
+  "artifact_schema_version": "1.1",
+  "artifact": "p4_m1a_source_atom_adjudication_compact.csv",
+  "expanded_artifact": "p4_m1a_source_atom_adjudication.csv",
+  "compressed_expanded_artifact": "p4_m1a_source_atom_adjudication.csv.gz",
+  "status": "reviewed_primary_disposition_adjudication",
+  "scope": "Primary source-atom ownership/disposition across the seven M1-A fixtures. This does not claim cell-level topology or semantic transcription.",
+  "repository": {
+    "name": "balajit/learning_platform",
+    "branch": "feat/dev_canonical_model_impl_p4",
+    "base_head": "48cd657cd5ecd50aa61e28be2667e3cad7207e0f"
+  },
+  "compact_mapping": {
+    "file": "p4_m1a_source_atom_adjudication_compact.csv",
+    "sha256": "0b1f3c6ba4ba8382e4a295f3bee68e1b7756204dfd4db7131965931b7fce7ebc",
+    "size_bytes": 91248,
+    "run_count": 663,
+    "diagnostic_sha256": "14eff3c4cc7daeba35f7547c1b2b8328d5cde041617f3852c7777b537797dbff",
+    "diagnostic_sha256_uncompressed": "82cd4bdcc1748c852e1f6bc6b99f707510d56af7fd2a6036701ecb092fc93ed0",
+    "indexing": "Zero-based inclusive ranges in source_atom_accounting.atoms, pinned to the diagnostic SHA-256."
+  },
+  "source": {
+    "diagnostic_file": "source-atom-ledger.diagnostic.json.gz",
+    "diagnostic_sha256_gzip": "14eff3c4cc7daeba35f7547c1b2b8328d5cde041617f3852c7777b537797dbff",
+    "diagnostic_sha256_uncompressed": "82cd4bdcc1748c852e1f6bc6b99f707510d56af7fd2a6036701ecb092fc93ed0",
+    "ledger_version": "2.0",
+    "archive": "archives.zip",
+    "fixture_count": 7,
+    "source_atom_count": 23328
+  },
+  "accounting": {
+    "source_atom_count": 23328,
+    "unique_observation_ids": 23328,
+    "disposition_counts": {
+      "ambiguous": 97,
+      "assigned_to_outcome": 22631,
+      "excluded": 600
+    },
+    "unresolved_count": 0,
+    "csv_sha256": "bcc22739c27b5fd89306384249e3e6eaabf928615212b13776d2d5502608928b",
+    "csv_size_bytes": 15345045,
+    "csv_gzip_sha256": "60cd486a70e96055e0b09f07b2793eb85ba1ed1a081d78bf76d927bd9b2c3578",
+    "csv_gzip_size_bytes": 1572254,
+    "identity_preservation": "Every row retains the diagnostic observation ID, P2 identity key, source address ID, evidence location, nested path, coordinate space, bounds and captured text (null values are represented as empty CSV cells).",
+    "capture_validation": "Each atom locator is resolved against capture-1 and capture-2; both nested values are compared. Evidence and source hashes are verified against the diagnostic and fixture contract."
+  },
+  "fixtures": {
+    "e_equations.pdf": {
+      "total": 1956,
+      "assigned": 1939,
+      "ambiguous": 16,
+      "excluded": 1,
+      "unresolved": 0,
+      "disposition_counts": {
+        "ambiguous": 16,
+        "assigned_to_outcome": 1939,
+        "excluded": 1
+      },
+      "kind_counts": {
+        "drawing_component": 42,
+        "image_occurrence": 17,
+        "image_resource": 15,
+        "text_character": 1882
+      },
+      "outcome_atom_counts": {
+        "equation_content": 124,
+        "figure_content": 159,
+        "page_text": 1656
+      },
+      "source_sha256": "780f457a53fc6fad960002f33cd1cf4742cbfa6ec8ffdbdfcdaaf86ad84409a7",
+      "capture_evidence_sha256": [
+        "f09dbec04b80a4c7eae0fb425def199737e201a88ce9b07d14cdc3134e9a42a8",
+        "f09dbec04b80a4c7eae0fb425def199737e201a88ce9b07d14cdc3134e9a42a8"
+      ],
+      "capture_replay_sha256": [
+        "7dba6a6929c19a6677e3130d6f00bc9380791325f90b561333c5b5f8d18a997c",
+        "7dba6a6929c19a6677e3130d6f00bc9380791325f90b561333c5b5f8d18a997c"
+      ]
+    },
+    "chem_p12.pdf": {
+      "total": 9011,
+      "assigned": 9005,
+      "ambiguous": 0,
+      "excluded": 6,
+      "unresolved": 0,
+      "disposition_counts": {
+        "assigned_to_outcome": 9005,
+        "excluded": 6
+      },
+      "kind_counts": {
+        "drawing_component": 5162,
+        "image_occurrence": 11,
+        "image_resource": 13,
+        "text_character": 3825
+      },
+      "outcome_atom_counts": {
+        "region_3_image": 14,
+        "reviewed_regions": 8991
+      },
+      "source_sha256": "24700179f5a8697015399ca20d06fb38f97ee5395c89abdb64d4b52cf08da0d1",
+      "capture_evidence_sha256": [
+        "e56679961992f2c79b015aaba0a27a8ef2f9ee721b11a6bed24092a557a94b0b",
+        "e56679961992f2c79b015aaba0a27a8ef2f9ee721b11a6bed24092a557a94b0b"
+      ],
+      "capture_replay_sha256": [
+        "680106aa161e22cb8f732b84467d6915174bb7a32bf455a77495321aa29a5af2",
+        "680106aa161e22cb8f732b84467d6915174bb7a32bf455a77495321aa29a5af2"
+      ]
+    },
+    "t_quantities.pdf": {
+      "total": 2329,
+      "assigned": 2115,
+      "ambiguous": 0,
+      "excluded": 214,
+      "unresolved": 0,
+      "disposition_counts": {
+        "assigned_to_outcome": 2115,
+        "excluded": 214
+      },
+      "kind_counts": {
+        "drawing_component": 556,
+        "image_occurrence": 16,
+        "image_resource": 16,
+        "text_character": 1741
+      },
+      "outcome_atom_counts": {
+        "table_c": 2115
+      },
+      "source_sha256": "e42e4a0d4dc8a13a471225c92d148725b666de2a6e81d6bfc6d7b127d56f8767",
+      "capture_evidence_sha256": [
+        "89524b667d1941b8d1249aeef43f8c33c347d5c662fed3392cf0bf4cd7a0293e",
+        "89524b667d1941b8d1249aeef43f8c33c347d5c662fed3392cf0bf4cd7a0293e"
+      ],
+      "capture_replay_sha256": [
+        "b5c3e672482d2473c4d18dedffcf93a794b5365cbf52ed0ed5bfb5473c6e7328",
+        "b5c3e672482d2473c4d18dedffcf93a794b5365cbf52ed0ed5bfb5473c6e7328"
+      ]
+    },
+    "bigler_p314.pdf": {
+      "total": 1898,
+      "assigned": 1890,
+      "ambiguous": 0,
+      "excluded": 8,
+      "unresolved": 0,
+      "disposition_counts": {
+        "assigned_to_outcome": 1890,
+        "excluded": 8
+      },
+      "kind_counts": {
+        "drawing_component": 13,
+        "image_occurrence": 17,
+        "image_resource": 7,
+        "text_character": 1861
+      },
+      "outcome_atom_counts": {
+        "graphic_content": 7,
+        "instructional_content": 1883
+      },
+      "source_sha256": "7ecf2699a73d859799af1feb4e1cfbe43bcfc18227a59d131726367f11f85e43",
+      "capture_evidence_sha256": [
+        "3637bd8be412ba89395d7fda0d2d7437744766c02b29b04ea8ed2217c379938c",
+        "3637bd8be412ba89395d7fda0d2d7437744766c02b29b04ea8ed2217c379938c"
+      ],
+      "capture_replay_sha256": [
+        "7f4e414c217476d155c00fa04910ab74ae22a01e652869b5a124856694d8a8f7",
+        "7f4e414c217476d155c00fa04910ab74ae22a01e652869b5a124856694d8a8f7"
+      ]
+    },
+    "t_periodic.pdf": {
+      "total": 2569,
+      "assigned": 2371,
+      "ambiguous": 81,
+      "excluded": 117,
+      "unresolved": 0,
+      "disposition_counts": {
+        "ambiguous": 81,
+        "assigned_to_outcome": 2371,
+        "excluded": 117
+      },
+      "kind_counts": {
+        "drawing_component": 340,
+        "text_character": 2229
+      },
+      "outcome_atom_counts": {
+        "actinide_series": 242,
+        "lanthanide_series": 276,
+        "main_periodic_grid": 1853
+      },
+      "source_sha256": "dfd48fcd06cf7488669cf64a7c7016834ceb11191e7190b7e9a8b607410b066d",
+      "capture_evidence_sha256": [
+        "bb727be7fa4925148048ab8bc8259a14c4edded3307addf87763f0adff3146d8",
+        "bb727be7fa4925148048ab8bc8259a14c4edded3307addf87763f0adff3146d8"
+      ],
+      "capture_replay_sha256": [
+        "48cbb9215942328a9d2c4ee9e4e8ad424996eaf3e012eadd5450a596badc4148",
+        "48cbb9215942328a9d2c4ee9e4e8ad424996eaf3e012eadd5450a596badc4148"
+      ]
+    },
+    "a2_p09.pdf": {
+      "total": 2444,
+      "assigned": 2309,
+      "ambiguous": 0,
+      "excluded": 135,
+      "unresolved": 0,
+      "disposition_counts": {
+        "assigned_to_outcome": 2309,
+        "excluded": 135
+      },
+      "kind_counts": {
+        "drawing_component": 466,
+        "image_occurrence": 31,
+        "image_resource": 28,
+        "text_character": 1919
+      },
+      "outcome_atom_counts": {
+        "table_m": 804,
+        "table_n": 333,
+        "table_o": 471,
+        "table_p": 701
+      },
+      "source_sha256": "2cf64007efb498af9ffb6d99022a352ff8c0edd9b435d079bbd8d45f95d54a11",
+      "capture_evidence_sha256": [
+        "a3a57f2dd0f95ce982d60984473f58d5353aeac97a6f40f8f12b29a18192fcac",
+        "a3a57f2dd0f95ce982d60984473f58d5353aeac97a6f40f8f12b29a18192fcac"
+      ],
+      "capture_replay_sha256": [
+        "430a7d43c5338890f09e186f21cfda61f8299c6748857716014943bc3eda18bd",
+        "430a7d43c5338890f09e186f21cfda61f8299c6748857716014943bc3eda18bd"
+      ]
+    },
+    "a2_p19.pdf": {
+      "total": 3121,
+      "assigned": 3002,
+      "ambiguous": 0,
+      "excluded": 119,
+      "unresolved": 0,
+      "disposition_counts": {
+        "assigned_to_outcome": 3002,
+        "excluded": 119
+      },
+      "kind_counts": {
+        "drawing_component": 660,
+        "text_character": 2461
+      },
+      "outcome_atom_counts": {
+        "table_jj": 1903,
+        "table_kk": 365,
+        "table_ll": 734
+      },
+      "source_sha256": "c4f232dd0c780a468e431a67594547e3408ef1cc5e8147158d605a6d791dcea4",
+      "capture_evidence_sha256": [
+        "9201c4ba0569de6c09244c2c887d358a637c9ee62bda08a1912f209cd335097b",
+        "9201c4ba0569de6c09244c2c887d358a637c9ee62bda08a1912f209cd335097b"
+      ],
+      "capture_replay_sha256": [
+        "69ad553c592064aa230ef77ec1249de55d51aa3b4064ebb666014eae26dcc922",
+        "69ad553c592064aa230ef77ec1249de55d51aa3b4064ebb666014eae26dcc922"
+      ]
+    }
+  },
+  "reason_catalog": {
+    "0": "Bottom navigation/footer image or its resource is page furniture, not instructional content; retained in atom accounting.",
+    "1": "Captured atomic-number character is part of the visible 89–102 labels adjacent to the detached actinide cells.",
+    "2": "Captured drawing component belongs to the reviewed source component; exact operation identity is retained.",
+    "3": "Captured image occurrence is placed within the reviewed source component; no image-content inference is made.",
+    "4": "Captured text atom is part of the reviewed source component.",
+    "5": "Frame component of the Big Ideas / Details panel; source evidence does not distinguish table from layout semantics.",
+    "6": "Image resource has no captured page occurrence; retained in atom accounting.",
+    "7": "Low-level image resource is reused by occurrences in multiple primary owners; it has no exclusive primary owner.",
+    "8": "Page furniture or separator outside declared content-owner scope; retained in atom accounting.",
+    "9": "Separator drawing spans detached periodic-table components; it remains ambiguous rather than crossing owner boundaries.",
+    "10": "The exact image-resource asset is referenced only by occurrences assigned to this primary owner."
+  },
+  "adjudication_rules": [
+    "Every source atom has exactly one primary disposition.",
+    "assigned_to_outcome rows reference one outcome declared by that fixture contract; outcomes declared ambiguous cannot receive assigned atoms.",
+    "ambiguous and excluded rows have an empty outcome_id; their source identity and evidence locators remain preserved.",
+    "Geometry is supporting evidence only; component membership is checked against the rendered source page, exact P2 atom identity and fixture-specific contract.",
+    "No table cell, row-span, chart element, chemistry formula, or equation transcription is inferred from the primary owner mapping.",
+    "The e_equations Big Ideas / Details frame remains ambiguous; it is not promoted to a table.",
+    "The 81 t_periodic shared separator primitives remain ambiguous rather than crossing the detached-series ownership boundary.",
+    "Shared image resources reused by occurrences in multiple primary owners remain ambiguous; resource identity is not duplicated into either owner.",
+    "The bigler_p314 negative_table_control is a negative expectation, not a content owner."
+  ],
+  "boundary_invariants": {
+    "a2_p09": {
+      "pairwise_disjoint_atom_membership": [
+        "table_m",
+        "table_n",
+        "table_o",
+        "table_p"
+      ],
+      "table_n_vs_table_o": "non-overlapping source geometry and disjoint atom IDs"
+    },
+    "a2_p19": {
+      "pairwise_disjoint_atom_membership": [
+        "table_jj",
+        "table_kk",
+        "table_ll"
+      ],
+      "table_jj_kk_ll": "non-overlapping component bounds and disjoint atom IDs"
+    },
+    "t_periodic": {
+      "pairwise_disjoint_atom_membership": [
+        "main_periodic_grid",
+        "lanthanide_series",
+        "actinide_series"
+      ],
+      "shared_boundary_atoms": 81,
+      "shared_boundary_disposition": "ambiguous"
+    },
+    "bigler_p314": {
+      "negative_table_control": "no primary atoms assigned to negative_table_control"
+    }
+  },
+  "known_limitations": [
+    "e_equations: exact equation transcription/count and equation-to-fragment reconstruction remain downstream work; the worksheet panel remains ambiguous.",
+    "chem_p12: the region-3 image occurrence/resource cluster is assigned by exact captured occurrence/resource identity and reviewed placement; the self-check address image remains page content, while the full-width bottom navigation image and its resources are excluded as page furniture. Chemistry-notation transcription is not claimed, and image contents are not inferred.",
+    "e_equations: 13 shared image-resource records are ambiguous because the same low-level asset is reused by title and equation occurrences; the occurrences themselves retain their page_text/equation_content dispositions.",
+    "t_quantities: Table C primary ownership is adjudicated; five-column cell topology, row spans, shared-unit relationships and empty-slot dispositions remain downstream work.",
+    "bigler_p314: instructional and graphic primary ownership is adjudicated; the negative 1x2 table control remains a table-family guard, not a source owner.",
+    "t_periodic: primary ownership of the main grid and detached series is adjudicated, including the 31 captured atomic-number characters 89–102 at the actinide-series edge; 81 shared separator atoms remain ambiguous. Full element inventory, component-local topology/orientation and table/chart/figure family remain downstream work.",
+    "a2_p09: primary ownership of M/N/O/P is adjudicated; Table O exact row grouping and vector-symbol-to-cell mapping remain downstream work. Table N remains 14x3; no atom crosses N/O.",
+    "a2_p19: primary ownership of JJ/KK/LL is adjudicated; exact cell topology and atom-to-cell mapping remain downstream work."
+  ],
+  "validation": {
+    "validator": "scripts/validate_m1a_source_atom_adjudication.py",
+    "status": "passed",
+    "source_pdf_sha256_checks": 7,
+    "capture_evidence_sha256_checks": 14,
+    "exact_nested_locator_checks": 23328,
+    "unique_observation_ids": 23328,
+    "compact_run_count": 663,
+    "compact_mapping_format": "CSV run-length overlay",
+    "image_resource_reference_consistency": "passed",
+    "non_crossing_owner_groups": [
+      "a2_p09.pdf:M/N/O/P",
+      "a2_p19.pdf:JJ/KK/LL",
+      "t_periodic.pdf:main/lanthanide/actinide"
+    ],
+    "worksheet_panel_ambiguous_frame_components": 3,
+    "shared_image_resource_ambiguous_records": 13,
+    "periodic_shared_boundary_ambiguous_components": 81,
+    "actinide_atomic_number_characters_assigned": 31,
+    "pytest_or_ci_run": false
+  }
+}

@@ -1,0 +1,664 @@
+fixture,atom_start,atom_end,disposition,outcome_id,reason
+e_equations.pdf,0,8,assigned_to_outcome,equation_content,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+e_equations.pdf,9,9,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+e_equations.pdf,10,10,assigned_to_outcome,equation_content,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+e_equations.pdf,11,15,assigned_to_outcome,figure_content,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+e_equations.pdf,16,17,assigned_to_outcome,equation_content,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+e_equations.pdf,18,24,assigned_to_outcome,figure_content,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+e_equations.pdf,25,34,assigned_to_outcome,equation_content,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+e_equations.pdf,35,37,ambiguous,,Frame component of the Big Ideas / Details panel; source evidence does not distinguish table from layout semantics.
+e_equations.pdf,38,38,assigned_to_outcome,figure_content,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+e_equations.pdf,39,41,assigned_to_outcome,equation_content,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+e_equations.pdf,42,43,assigned_to_outcome,page_text,Captured image occurrence is placed within the reviewed source component; no image-content inference is made.
+e_equations.pdf,44,48,assigned_to_outcome,equation_content,Captured image occurrence is placed within the reviewed source component; no image-content inference is made.
+e_equations.pdf,49,49,assigned_to_outcome,figure_content,Captured image occurrence is placed within the reviewed source component; no image-content inference is made.
+e_equations.pdf,50,50,assigned_to_outcome,equation_content,Captured image occurrence is placed within the reviewed source component; no image-content inference is made.
+e_equations.pdf,51,51,assigned_to_outcome,page_text,Captured image occurrence is placed within the reviewed source component; no image-content inference is made.
+e_equations.pdf,52,58,assigned_to_outcome,equation_content,Captured image occurrence is placed within the reviewed source component; no image-content inference is made.
+e_equations.pdf,59,59,assigned_to_outcome,figure_content,The exact image-resource asset is referenced only by occurrences assigned to this primary owner.
+e_equations.pdf,60,60,assigned_to_outcome,equation_content,The exact image-resource asset is referenced only by occurrences assigned to this primary owner.
+e_equations.pdf,61,73,ambiguous,,Low-level image resource is reused by occurrences in multiple primary owners; it has no exclusive primary owner.
+e_equations.pdf,74,318,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,319,326,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,327,493,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,494,494,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,495,504,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,505,509,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,510,606,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,607,607,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,608,624,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,625,627,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,628,706,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,707,707,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,708,841,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,842,842,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,843,874,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,875,880,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,881,998,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,999,1001,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1002,1148,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1149,1153,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1154,1154,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1155,1162,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1163,1359,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1360,1360,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1361,1361,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1362,1371,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1372,1372,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1373,1374,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1375,1416,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1417,1419,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1420,1468,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1469,1470,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1471,1596,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1597,1600,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1601,1641,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1642,1644,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1645,1770,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1771,1772,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1773,1778,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1779,1781,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1782,1785,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1786,1793,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1794,1796,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1797,1801,assigned_to_outcome,equation_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1802,1805,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1806,1949,assigned_to_outcome,figure_content,Captured text atom is part of the reviewed source component.
+e_equations.pdf,1950,1955,assigned_to_outcome,page_text,Captured text atom is part of the reviewed source component.
+chem_p12.pdf,0,5161,assigned_to_outcome,reviewed_regions,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+chem_p12.pdf,5162,5163,assigned_to_outcome,reviewed_regions,Captured image occurrence is placed within the reviewed source component; no image-content inference is made.
+chem_p12.pdf,5164,5164,excluded,,"Bottom navigation/footer image or its resource is page furniture, not instructional content; retained in atom accounting."
+chem_p12.pdf,5165,5171,assigned_to_outcome,region_3_image,Captured image occurrence is placed within the reviewed source component; no image-content inference is made.
+chem_p12.pdf,5172,5172,assigned_to_outcome,reviewed_regions,Captured image occurrence is placed within the reviewed source component; no image-content inference is made.
+chem_p12.pdf,5173,5173,assigned_to_outcome,reviewed_regions,The exact image-resource asset is referenced only by occurrences assigned to this primary owner.
+chem_p12.pdf,5174,5174,assigned_to_outcome,region_3_image,The exact image-resource asset is referenced only by occurrences assigned to this primary owner.
+chem_p12.pdf,5175,5177,excluded,,Image resource has no captured page occurrence; retained in atom accounting.
+chem_p12.pdf,5178,5179,assigned_to_outcome,region_3_image,The exact image-resource asset is referenced only by occurrences assigned to this primary owner.
+chem_p12.pdf,5180,5180,excluded,,"Bottom navigation/footer image or its resource is page furniture, not instructional content; retained in atom accounting."
+chem_p12.pdf,5181,5184,assigned_to_outcome,region_3_image,The exact image-resource asset is referenced only by occurrences assigned to this primary owner.
+chem_p12.pdf,5185,5185,excluded,,"Bottom navigation/footer image or its resource is page furniture, not instructional content; retained in atom accounting."
+chem_p12.pdf,5186,9010,assigned_to_outcome,reviewed_regions,Captured text atom is part of the reviewed source component.
+t_quantities.pdf,0,555,assigned_to_outcome,table_c,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+t_quantities.pdf,556,571,assigned_to_outcome,table_c,Captured image occurrence is placed within the reviewed source component; no image-content inference is made.
+t_quantities.pdf,572,587,assigned_to_outcome,table_c,The exact image-resource asset is referenced only by occurrences assigned to this primary owner.
+t_quantities.pdf,588,699,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+t_quantities.pdf,700,951,assigned_to_outcome,table_c,Captured text atom is part of the reviewed source component.
+t_quantities.pdf,952,1053,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+t_quantities.pdf,1054,2328,assigned_to_outcome,table_c,Captured text atom is part of the reviewed source component.
+bigler_p314.pdf,0,2,assigned_to_outcome,graphic_content,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+bigler_p314.pdf,3,10,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+bigler_p314.pdf,11,12,assigned_to_outcome,instructional_content,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+bigler_p314.pdf,13,19,assigned_to_outcome,instructional_content,Captured image occurrence is placed within the reviewed source component; no image-content inference is made.
+bigler_p314.pdf,20,21,assigned_to_outcome,graphic_content,Captured image occurrence is placed within the reviewed source component; no image-content inference is made.
+bigler_p314.pdf,22,29,assigned_to_outcome,instructional_content,Captured image occurrence is placed within the reviewed source component; no image-content inference is made.
+bigler_p314.pdf,30,31,assigned_to_outcome,graphic_content,The exact image-resource asset is referenced only by occurrences assigned to this primary owner.
+bigler_p314.pdf,32,36,assigned_to_outcome,instructional_content,The exact image-resource asset is referenced only by occurrences assigned to this primary owner.
+bigler_p314.pdf,37,1897,assigned_to_outcome,instructional_content,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,0,208,assigned_to_outcome,main_periodic_grid,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+t_periodic.pdf,209,283,ambiguous,,Separator drawing spans detached periodic-table components; it remains ambiguous rather than crossing owner boundaries.
+t_periodic.pdf,284,324,assigned_to_outcome,main_periodic_grid,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+t_periodic.pdf,325,325,assigned_to_outcome,lanthanide_series,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+t_periodic.pdf,326,326,ambiguous,,Separator drawing spans detached periodic-table components; it remains ambiguous rather than crossing owner boundaries.
+t_periodic.pdf,327,327,assigned_to_outcome,main_periodic_grid,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+t_periodic.pdf,328,328,ambiguous,,Separator drawing spans detached periodic-table components; it remains ambiguous rather than crossing owner boundaries.
+t_periodic.pdf,329,330,assigned_to_outcome,lanthanide_series,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+t_periodic.pdf,331,331,ambiguous,,Separator drawing spans detached periodic-table components; it remains ambiguous rather than crossing owner boundaries.
+t_periodic.pdf,332,332,assigned_to_outcome,lanthanide_series,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+t_periodic.pdf,333,333,ambiguous,,Separator drawing spans detached periodic-table components; it remains ambiguous rather than crossing owner boundaries.
+t_periodic.pdf,334,335,assigned_to_outcome,actinide_series,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+t_periodic.pdf,336,336,ambiguous,,Separator drawing spans detached periodic-table components; it remains ambiguous rather than crossing owner boundaries.
+t_periodic.pdf,337,337,assigned_to_outcome,actinide_series,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+t_periodic.pdf,338,338,ambiguous,,Separator drawing spans detached periodic-table components; it remains ambiguous rather than crossing owner boundaries.
+t_periodic.pdf,339,451,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+t_periodic.pdf,452,644,assigned_to_outcome,main_periodic_grid,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,645,672,assigned_to_outcome,lanthanide_series,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,673,774,assigned_to_outcome,main_periodic_grid,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,775,785,assigned_to_outcome,lanthanide_series,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,786,894,assigned_to_outcome,main_periodic_grid,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,895,913,assigned_to_outcome,lanthanide_series,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,914,1012,assigned_to_outcome,main_periodic_grid,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1013,1043,assigned_to_outcome,actinide_series,Captured atomic-number character is part of the visible 89–102 labels adjacent to the detached actinide cells.
+t_periodic.pdf,1044,1164,assigned_to_outcome,main_periodic_grid,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1165,1173,assigned_to_outcome,actinide_series,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1174,1487,assigned_to_outcome,main_periodic_grid,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1488,1497,assigned_to_outcome,lanthanide_series,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1498,1519,assigned_to_outcome,main_periodic_grid,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1520,1521,assigned_to_outcome,lanthanide_series,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1522,1527,assigned_to_outcome,main_periodic_grid,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1528,1569,assigned_to_outcome,lanthanide_series,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1570,1572,assigned_to_outcome,main_periodic_grid,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1573,1586,assigned_to_outcome,lanthanide_series,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1587,1587,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+t_periodic.pdf,1588,1632,assigned_to_outcome,main_periodic_grid,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1633,1649,assigned_to_outcome,lanthanide_series,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1650,1655,assigned_to_outcome,main_periodic_grid,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1656,1674,assigned_to_outcome,lanthanide_series,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1675,1680,assigned_to_outcome,actinide_series,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1681,1697,assigned_to_outcome,lanthanide_series,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1698,1699,assigned_to_outcome,actinide_series,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1700,1707,assigned_to_outcome,main_periodic_grid,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1708,1716,assigned_to_outcome,lanthanide_series,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1717,1722,assigned_to_outcome,actinide_series,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1723,1768,assigned_to_outcome,lanthanide_series,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1769,1781,assigned_to_outcome,actinide_series,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1782,1809,assigned_to_outcome,lanthanide_series,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1810,1810,assigned_to_outcome,main_periodic_grid,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1811,1940,assigned_to_outcome,actinide_series,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1941,1950,assigned_to_outcome,main_periodic_grid,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1951,1992,assigned_to_outcome,actinide_series,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,1993,2046,assigned_to_outcome,main_periodic_grid,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,2047,2049,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+t_periodic.pdf,2050,2478,assigned_to_outcome,main_periodic_grid,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,2479,2488,assigned_to_outcome,lanthanide_series,Captured text atom is part of the reviewed source component.
+t_periodic.pdf,2489,2568,assigned_to_outcome,main_periodic_grid,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,0,16,assigned_to_outcome,table_p,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,17,38,assigned_to_outcome,table_m,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,39,43,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,44,48,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,49,50,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,51,52,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,53,59,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,60,68,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,69,72,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,73,78,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,79,85,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,86,95,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,96,99,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,100,105,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,106,106,assigned_to_outcome,table_m,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,107,110,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,111,116,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,117,117,assigned_to_outcome,table_m,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,118,121,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,122,127,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,128,130,assigned_to_outcome,table_m,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,131,134,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,135,136,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,137,137,assigned_to_outcome,table_m,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,138,141,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,142,142,assigned_to_outcome,table_m,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,143,146,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,147,152,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,153,156,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,157,162,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,163,166,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,167,172,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,173,176,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,177,182,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,183,186,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,187,192,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,193,196,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,197,202,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,203,206,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,207,212,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,213,216,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,217,222,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,223,226,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,227,232,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,233,236,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,237,242,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,243,246,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,247,252,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,253,261,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,262,267,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,268,269,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,270,273,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,274,274,assigned_to_outcome,table_m,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,275,276,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,277,277,assigned_to_outcome,table_m,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,278,279,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,280,285,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,286,287,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,288,293,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,294,305,assigned_to_outcome,table_n,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,306,324,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,325,325,assigned_to_outcome,table_m,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,326,341,assigned_to_outcome,table_o,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,342,361,assigned_to_outcome,table_p,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,362,362,assigned_to_outcome,table_m,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,363,383,assigned_to_outcome,table_p,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,384,384,assigned_to_outcome,table_m,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,385,385,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p09.pdf,386,386,assigned_to_outcome,table_m,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,387,405,assigned_to_outcome,table_p,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,406,406,assigned_to_outcome,table_m,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,407,408,assigned_to_outcome,table_p,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,409,410,assigned_to_outcome,table_m,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,411,416,assigned_to_outcome,table_p,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,417,419,assigned_to_outcome,table_m,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,420,425,assigned_to_outcome,table_p,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,426,428,assigned_to_outcome,table_m,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,429,434,assigned_to_outcome,table_p,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,435,436,assigned_to_outcome,table_m,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,437,438,assigned_to_outcome,table_p,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,439,439,assigned_to_outcome,table_m,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,440,465,assigned_to_outcome,table_p,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p09.pdf,466,473,assigned_to_outcome,table_m,Captured image occurrence is placed within the reviewed source component; no image-content inference is made.
+a2_p09.pdf,474,477,assigned_to_outcome,table_o,Captured image occurrence is placed within the reviewed source component; no image-content inference is made.
+a2_p09.pdf,478,478,assigned_to_outcome,table_m,Captured image occurrence is placed within the reviewed source component; no image-content inference is made.
+a2_p09.pdf,479,488,assigned_to_outcome,table_o,Captured image occurrence is placed within the reviewed source component; no image-content inference is made.
+a2_p09.pdf,489,489,assigned_to_outcome,table_m,Captured image occurrence is placed within the reviewed source component; no image-content inference is made.
+a2_p09.pdf,490,490,assigned_to_outcome,table_o,Captured image occurrence is placed within the reviewed source component; no image-content inference is made.
+a2_p09.pdf,491,496,assigned_to_outcome,table_m,Captured image occurrence is placed within the reviewed source component; no image-content inference is made.
+a2_p09.pdf,497,503,assigned_to_outcome,table_o,The exact image-resource asset is referenced only by occurrences assigned to this primary owner.
+a2_p09.pdf,504,508,assigned_to_outcome,table_m,The exact image-resource asset is referenced only by occurrences assigned to this primary owner.
+a2_p09.pdf,509,509,assigned_to_outcome,table_o,The exact image-resource asset is referenced only by occurrences assigned to this primary owner.
+a2_p09.pdf,510,517,assigned_to_outcome,table_m,The exact image-resource asset is referenced only by occurrences assigned to this primary owner.
+a2_p09.pdf,518,524,assigned_to_outcome,table_o,The exact image-resource asset is referenced only by occurrences assigned to this primary owner.
+a2_p09.pdf,525,636,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p09.pdf,637,679,assigned_to_outcome,table_m,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,680,680,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p09.pdf,681,710,assigned_to_outcome,table_n,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,711,711,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p09.pdf,712,765,assigned_to_outcome,table_o,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,766,788,assigned_to_outcome,table_n,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,789,789,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p09.pdf,790,823,assigned_to_outcome,table_o,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,824,837,assigned_to_outcome,table_n,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,838,838,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p09.pdf,839,853,assigned_to_outcome,table_o,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,854,867,assigned_to_outcome,table_n,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,868,868,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p09.pdf,869,880,assigned_to_outcome,table_n,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,881,881,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p09.pdf,882,897,assigned_to_outcome,table_o,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,898,912,assigned_to_outcome,table_n,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,913,913,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p09.pdf,914,914,assigned_to_outcome,table_m,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,915,929,assigned_to_outcome,table_n,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,930,930,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p09.pdf,931,946,assigned_to_outcome,table_o,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,947,960,assigned_to_outcome,table_n,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,961,961,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p09.pdf,962,974,assigned_to_outcome,table_n,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,975,975,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p09.pdf,976,1039,assigned_to_outcome,table_o,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,1040,1054,assigned_to_outcome,table_n,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,1055,1055,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p09.pdf,1056,1068,assigned_to_outcome,table_n,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,1069,1069,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p09.pdf,1070,1099,assigned_to_outcome,table_o,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,1100,1101,assigned_to_outcome,table_m,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,1102,1102,assigned_to_outcome,table_o,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,1103,1116,assigned_to_outcome,table_n,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,1117,1117,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p09.pdf,1118,1127,assigned_to_outcome,table_n,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,1128,1128,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p09.pdf,1129,1151,assigned_to_outcome,table_o,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,1152,1164,assigned_to_outcome,table_n,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,1165,1165,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p09.pdf,1166,1168,assigned_to_outcome,table_n,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,1169,1169,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p09.pdf,1170,1176,assigned_to_outcome,table_o,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,1177,1179,assigned_to_outcome,table_n,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,1180,1181,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p09.pdf,1182,1634,assigned_to_outcome,table_p,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,1635,1652,assigned_to_outcome,table_m,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,1653,1775,assigned_to_outcome,table_p,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,1776,1778,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p09.pdf,1779,1789,assigned_to_outcome,table_m,Captured text atom is part of the reviewed source component.
+a2_p09.pdf,1790,1790,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p09.pdf,1791,2443,assigned_to_outcome,table_m,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,0,3,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,4,9,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,10,11,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,12,15,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,16,17,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,18,22,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,23,24,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,25,30,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,31,32,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,33,36,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,37,38,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,39,44,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,45,46,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,47,47,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,48,48,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,49,50,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,51,52,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,53,55,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,56,56,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,57,58,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,59,59,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,60,60,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,61,61,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,62,63,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,64,67,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,68,70,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,71,73,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,74,74,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,75,75,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,76,76,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,77,77,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,78,79,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,80,83,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,84,85,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,86,91,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,92,104,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,105,108,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,109,110,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,111,116,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,117,118,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,119,121,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,122,123,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,124,129,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,130,131,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,132,135,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,136,137,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,138,144,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,145,157,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,158,161,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,162,163,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,164,170,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,171,172,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,173,175,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,176,177,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,178,184,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,185,186,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,187,189,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,190,191,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,192,196,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,197,197,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,198,199,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,200,201,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,202,204,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,205,207,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,208,210,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,211,212,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,213,214,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,215,215,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,216,217,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,218,231,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,232,233,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,234,234,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,235,235,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,236,237,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,238,240,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,241,241,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,242,245,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,246,247,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,248,251,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,252,253,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,254,259,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,260,261,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,262,265,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,266,267,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,268,273,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,274,286,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,287,289,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,290,291,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,292,297,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,298,299,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,300,302,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,303,304,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,305,310,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,311,312,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,313,315,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,316,317,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,318,323,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,324,325,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,326,328,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,329,330,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,331,336,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,337,339,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,340,342,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,343,344,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,345,346,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,347,347,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,348,348,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,349,350,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,351,353,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,354,356,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,357,359,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,360,361,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,362,363,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,364,364,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,365,365,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,366,366,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,367,368,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,369,369,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,370,370,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,371,372,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,373,375,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,376,377,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,378,382,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,383,395,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,396,398,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,399,415,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,416,425,assigned_to_outcome,table_ll,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,426,427,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,428,429,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,430,431,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,432,433,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,434,435,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,436,437,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,438,439,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,440,441,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,442,443,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,444,445,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,446,447,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,448,449,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,450,451,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,452,453,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,454,456,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,457,458,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,459,462,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,463,464,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,465,467,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,468,469,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,470,470,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,471,472,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,473,481,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,482,482,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,483,486,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,487,488,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,489,490,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,491,494,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,495,498,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,499,500,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,501,502,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,503,506,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,507,508,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,509,510,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,511,512,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,513,514,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,515,516,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,517,518,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,519,520,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,521,522,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,523,524,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,525,526,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,527,528,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,529,530,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,531,532,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,533,534,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,535,536,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,537,538,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,539,540,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,541,542,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,543,544,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,545,546,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,547,548,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,549,550,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,551,552,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,553,554,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,555,555,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p19.pdf,556,558,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,559,560,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,561,562,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,563,564,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,565,569,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,570,571,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,572,573,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,574,575,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,576,593,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,594,595,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,596,597,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,598,602,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,603,604,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,605,606,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,607,607,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,608,608,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,609,609,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,610,613,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,614,615,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,616,618,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,619,620,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,621,622,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,623,624,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,625,625,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,626,627,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,628,629,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,630,631,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,632,634,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,635,636,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,637,638,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,639,640,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,641,642,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,643,644,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,645,655,assigned_to_outcome,table_kk,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,656,659,assigned_to_outcome,table_jj,Captured drawing component belongs to the reviewed source component; exact operation identity is retained.
+a2_p19.pdf,660,771,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p19.pdf,772,807,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,808,809,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,810,818,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,819,833,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,834,886,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,887,888,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,889,897,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,898,912,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,913,914,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,915,923,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,924,944,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,945,953,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,954,970,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,971,972,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,973,987,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,988,1004,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1005,1024,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1025,1026,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1027,1036,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1037,1053,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1054,1055,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1056,1065,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1066,1069,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1070,1081,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1082,1094,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1095,1104,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1105,1116,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1117,1128,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1129,1154,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1155,1161,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1162,1172,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1173,1187,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1188,1203,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1204,1213,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1214,1216,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1217,1230,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1231,1232,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1233,1242,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1243,1246,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1247,1258,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1259,1259,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p19.pdf,1260,1270,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1271,1280,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1281,1291,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1292,1304,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1305,1319,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1320,1329,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1330,1332,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1333,1343,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1344,1345,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1346,1346,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1347,1350,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1351,1371,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1372,1422,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1423,1444,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1445,1483,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1484,1505,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1506,1555,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1556,1556,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p19.pdf,1557,1582,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1583,1620,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1621,1642,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1643,1694,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1695,1716,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1717,1752,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1753,1775,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1776,1806,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1807,1829,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1830,1835,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1836,1858,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1859,1872,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1873,1881,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1882,1930,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1931,1932,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1933,1962,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1963,1970,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,1971,2001,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2002,2011,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2012,2040,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2041,2052,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2053,2082,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2083,2093,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2094,2111,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2112,2121,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2122,2156,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2157,2166,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2167,2168,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2169,2174,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2175,2178,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2179,2187,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2188,2256,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2257,2257,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2258,2285,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2286,2297,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2298,2326,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2327,2334,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2335,2360,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2361,2364,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2365,2365,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2366,2369,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2370,2408,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2409,2418,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2419,2462,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2463,2465,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p19.pdf,2466,2497,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2498,2498,excluded,,Page furniture or separator outside declared content-owner scope; retained in atom accounting.
+a2_p19.pdf,2499,2509,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2510,2530,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2531,2537,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2538,2553,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2554,2555,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2556,2556,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2557,2561,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2562,2601,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2602,2608,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2609,2641,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2642,2653,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2654,2678,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2679,2680,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2681,2681,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2682,2688,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2689,2718,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2719,2728,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2729,2757,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2758,2767,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2768,2769,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2770,2775,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2776,2779,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2780,2787,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2788,2854,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2855,2866,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2867,2906,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2907,2914,assigned_to_outcome,table_kk,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2915,2973,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,2974,3004,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,3005,3038,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,3039,3040,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,3041,3050,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,3051,3062,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,3063,3096,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,3097,3098,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,3099,3105,assigned_to_outcome,table_jj,Captured text atom is part of the reviewed source component.
+a2_p19.pdf,3106,3120,assigned_to_outcome,table_ll,Captured text atom is part of the reviewed source component.
