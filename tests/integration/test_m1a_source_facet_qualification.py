@@ -211,7 +211,17 @@ def _source_atom_inventory(page_map: Any) -> dict[str, Any]:
     atom_ids = [item["observation_id"] for item in atoms]
     if len(atom_ids) != len(set(atom_ids)):
         raise AssertionError("source atom inventory contains duplicate observation identities")
+    total_observation_count = len(page_map.observations)
+    classified_observation_count = (
+        len(atoms) + len(contextual) + len(corroborating)
+        + sum(structural_counts.values())
+    )
     return {
+        "total_observation_count": total_observation_count,
+        "classified_observation_count": classified_observation_count,
+        "unclassified_observation_count": (
+            total_observation_count - classified_observation_count
+        ),
         "atoms": atoms,
         "contextual_observations": contextual,
         "corroborating_observations": corroborating,
@@ -256,6 +266,7 @@ def _capture_and_index(
 
     page_map = build_page_spatial_map(archive, source_index, 1)
     source_atom_inventory = _source_atom_inventory(page_map)
+    assert source_atom_inventory["unclassified_observation_count"] == 0
     assert page_map.archive_id == archive.archive_id
     assert page_map.source_index_sha256 == source_index.index_sha256
     assert page_map.page_status == page_outcome.status
@@ -588,7 +599,7 @@ def test_seven_candidate_fixtures_capture_reload_and_resolve_through_p2(
     ledger_path.parent.mkdir(parents=True, exist_ok=True)
 
     ledger: dict[str, Any] = {
-        "ledger_version": "1.0",
+        "ledger_version": "2.0",
         "qualification": "M1-A P1/P2 capture, provenance and source-atom inventory; outcome ownership mapping is not yet qualified",
         "fixture_scope": "one physical page per candidate PDF; whole-page capture and leaf-atom inventory",
         "visual_region_adjudication": (
@@ -715,6 +726,15 @@ def test_seven_candidate_fixtures_capture_reload_and_resolve_through_p2(
                 ),
                 "atom_count": len(atoms),
                 "unresolved_atom_count": unresolved_atom_count,
+                "total_observation_count": (
+                    first["source_atom_inventory"]["total_observation_count"]
+                ),
+                "classified_observation_count": (
+                    first["source_atom_inventory"]["classified_observation_count"]
+                ),
+                "unclassified_observation_count": (
+                    first["source_atom_inventory"]["unclassified_observation_count"]
+                ),
                 "atom_counts": atom_counts,
                 "structural_observation_counts": (
                     first["source_atom_inventory"]["structural_observation_counts"]
