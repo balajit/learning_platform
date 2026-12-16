@@ -1553,3 +1553,64 @@ For the agreed current scope:
 - Rotated English: **in scope**.
 
 M1-B must not be described as having open nested-script implementation or pending final regression execution. The deferred measurement item must remain visible as a consciously deferred limitation, not silently presented as completed. M.1 as a whole remains open for its independent M1-A, M1-C and M1-D gates.
+
+
+### 36. M1-C closure — bounded source-neutral geometry and paint evidence (2026-12-16)
+
+**Disposition: M1-C is closed for the bounded Phase 1 evidence contract described below.** This addendum supersedes earlier M1-C statements that C1/C2 validation, C3 validation, C4 regression, or a generic independent visual/corpus review remain pending. It does not close M1-A, M1-B, M1-D, SD-07 Phase 2, or any visual-occlusion/compositing capability.
+
+#### 36.1 Closure basis and provenance
+
+This closure reconciles the committed implementation with the owner-reported validation and the visual review already recorded in this document. No new production behavior or test result is invented here.
+
+| Area | Evidence accepted for this closure | Result |
+|---|---|---|
+| C1/C2 — page geometry and row hypotheses | The implementation and seven controlled tests are recorded in §29. The owner-reported 110-test downstream run in §31.1 includes the complete `test_notation_relationships.py` and `test_page_layout.py` modules after C1/C2 were added. | Code-level regression gate complete for the recorded contracts. |
+| C3 — extended drawing and layered paint evidence | The owner-reported capture/archive run (34 passed) and downstream specialist run (110 passed) are recorded in §31.1. The focused real-fixture control in §31 exercises `a2_p09.pdf` through capture, archive reload, P2 indexing and PageSpatialMap projection. | Capture, archive, P2 and downstream regression gates complete for the recorded profile-v6 behavior. |
+| C4 — paint overlap and clip/group context association | The overlap producer and separate context-association producer, exact matching rules, generated-PDF controls and scope limits are recorded in §32. The owner explicitly confirmed on 2026-12-16 that **C4 regression is done**. The focused context-association result previously reported by the owner was 4 passed. | Owner-confirmed C4 regression complete. Exact command, commit SHA and full-run counts for the final C4 regression were not supplied; this is a provenance-detail omission, not a request to rerun it. |
+| Real-PDF corpus review | The owner's visual review of all seven pinned one-page PDF fixtures is recorded in §34.1: four approved selections and three specific boundary corrections. The reviewed real corpus includes `a2_p09.pdf`, which is also the C3 capture/archive control. | Existing independent corpus review is accepted as the visual review input for this bounded evidence milestone. The three corrections remain recorded findings; they are not silently converted into rectangle-tuning requirements. |
+
+The C1/C2 generated controls exercise page-frame gating, rotated English, exact edge/corner measurements, mixed-size bridge membership, cross-owner page context, source provenance and fail-closed comparison budgets (§29.5). The C3/C4 controls exercise actual profile-v6 capture/archive/P2 projection and generated nested clip/group, paint-event and overlap cases (§30.4, §32.3, §32.9). The regression evidence is therefore not limited to synthetic in-memory models.
+
+The visual review in §34 is a corpus-level review of the seven real PDF pages and their selected content, not a claim that every emitted candidate edge was separately hand-labelled. C1/C2 are qualified as deterministic measurements and neutral hypotheses over captured source geometry; C3/C4 are qualified as preserved provider evidence and bounded relationships. The combination of the reviewed real-PDF corpus and the controlled generated-PDF cases is sufficient for this Phase 1 contract. No pixel-level rendering adjudication is claimed.
+
+#### 36.2 Qualified C1/C2 contract
+
+- C1 emits page-relative above/below candidates only in the exact captured `mupdf-top-left-y-down-unrotated` text frame. It does not infer transforms from rotation, CropBox, MediaBox or writing direction.
+- C1 alignment/edge-proximity output is a bounded local-neighbor measurement graph. It records offsets, interval overlap/gaps, edge coincidence and separation without a learned, font-size, page-size or arbitrary distance threshold. It is not an exhaustive all-pairs proximity graph and does not establish semantic adjacency or reading order.
+- C2 emits maximal cliques of observations with positive pairwise vertical-interval overlap. Mixed-size observations are retained; a bridge may belong to multiple hypotheses. Exact edge contact does not merge rows. Competing memberships remain explicit.
+- C1/C2 candidates and row hypotheses retain existing source observations, exact P2 identities/nested locators, coordinate-space labels and owner attribution. Page-wide geometry may cross canonical owners; equation/notation candidate edges remain owner-bounded.
+- Geometry-comparison and candidate limits fail closed without returning a partial graph.
+
+A row hypothesis is only a geometric interval-overlap hypothesis. It is not a table row, matrix row, equation line, numerator/denominator grouping, baseline, reading order or semantic structure.
+
+#### 36.3 Qualified C3/C4 contract
+
+- Profile v6 preserves extended drawing records, clip/group context, layered bbox-log events and their independent source identities. Optional facet absence/failure remains explicit; no arbitrary-PDF completeness guarantee is made.
+- C4 overlap candidates require positive-area intersection between usable ordered bbox-log event bounds. Candidate direction is paint sequence, not reading order. Overlap is not proof of occlusion.
+- Clip/group association is a separate result from the overlap producer. It is limited to eligible `fill-path`/`stroke-path` events with an exact, unique paint-sequence-to-drawing-`seqno` match and a complete captured hierarchy. Active context references retain exact source locators and are ordered outer-to-inner.
+- Text, image, shading and other non-vector-path paint events remain unresolved by the context association producer. Ambiguous, missing, mismatched or incomplete evidence abstains; there is no nearest-sequence, bounds or layer fallback.
+- The overlap candidate's `clip_group_association_status="not_attempted"` remains correct: the overlap producer does not run the separate context-association producer. Consumers correlate the two outputs through their shared bbox-log event observation IDs.
+
+#### 36.4 Explicit non-claims retained
+
+M1-C does **not** qualify or emit:
+
+- pixel visibility, occlusion, clipping effect, opacity effect, knockout, blend/compositing result or final rendered appearance;
+- semantic attachment of a path/text/image to a formula, table, chart, row or canonical owner;
+- exhaustive paint inventory or guaranteed availability of optional drawing/bbox-log facets on every PDF;
+- cross-frame geometry where the complete transform chain was not captured;
+- semantic equation, fraction, radical, matrix, chart, table or reading-order interpretation.
+
+Profile-v5 and earlier archives are not reinterpreted as profile-v6 evidence. C4 abstains where its profile-v6 prerequisites are not met. No historical archive is rewritten.
+
+#### 36.5 Final M1-C disposition
+
+- C1 page-relative and local alignment/edge-proximity candidates: **closed for the bounded captured-frame contract**.
+- C2 positive-interval-overlap row hypotheses, including bridge and competing membership: **closed for the bounded geometric contract**.
+- C3 extended drawing, clip/group and layered paint evidence capture/projection: **closed for the profile-v6 capture/archive/P2 contract**.
+- C4 paint-order overlap candidates and separate exact vector-path clip/group context association: **closed; owner confirms final C4 regression complete**.
+- Real-PDF corpus review: **accepted from the seven-fixture visual review in §34**, with its three corrections retained as findings.
+- Pixel-level visibility/occlusion/compositing and arbitrary-PDF completeness: **not part of M1-C and remain unqualified**.
+
+No additional M1-C production change, test run or corpus-wide visual sweep is required to close this bounded milestone. Reopen M1-C only for a concrete defect against one of the qualified contracts or an explicit scope expansion. M1-A source-observation-to-downstream-outcome accounting, M1-B's consciously deferred `0.5` measurement qualification, and M1-D final replay/CI remain separate M.1 gates.
