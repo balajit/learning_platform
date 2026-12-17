@@ -21,8 +21,8 @@ from .notation_earley import (
 )
 
 
-GRAMMAR_VERSION = "sd05-compositional-1.10"
-CONVENTION_PROFILE_VERSION = "sd05-conventions-1.8"
+GRAMMAR_VERSION = "sd05-compositional-1.11"
+CONVENTION_PROFILE_VERSION = "sd05-conventions-1.9"
 PARSER_VERSION = "bounded-earley-sppf-1.0"
 
 MAX_PARSE_ALTERNATIVES = 64
@@ -452,7 +452,6 @@ _EARLEY_TRANSPARENT_PRODUCTIONS = frozenset({
     "sd05.content.expression.v1",
     "sd05.content.chemical_reaction.v1",
     "sd05.content.set_builder.v1",
-    "sd05.content.calculus.v1",
     "sd05.content.differential_term.v1",
     "sd05.content.vector.v1",
     "sd05.content.array.v1",
