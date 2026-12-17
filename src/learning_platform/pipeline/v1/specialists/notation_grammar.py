@@ -320,7 +320,7 @@ class _Parser:
                     self.allow_differential = (
                         operator.text == "/"
                         and (
-                            left.kind == "identifier" and left.attributes_value("value") == "d"
+                            left.kind == "identifier" and dict(left.attributes).get("value") == "d"
                             or "calculus" in _families(left)
                         )
                     )
@@ -768,6 +768,7 @@ def parse_notation_tokens(
                 len(prefix_tokens) >= 3
                 and prefix_tokens[0].text == "d"
                 and prefix_tokens[1].text == "/"
+                and "differential_terms" in profile
                 and "differential_candidate" in prefix_tokens[2].kinds
             ):
                 derivative_ids = tuple(item.token_id for item in prefix_tokens[:3])
