@@ -23,7 +23,7 @@ from .notation_earley import (
 
 GRAMMAR_VERSION = "sd05-compositional-1.6"
 CONVENTION_PROFILE_VERSION = "sd05-conventions-1.4"
-PARSER_VERSION = "bounded-pratt-profiles-packed-dag-2.0"
+PARSER_VERSION = "bounded-earley-sppf-1.0"
 
 MAX_PARSE_ALTERNATIVES = 64
 MAX_NESTING_DEPTH = 64
@@ -217,10 +217,23 @@ def parse_notation_tokens_earley(
     *,
     max_steps: int = MAX_PRODUCTION_STEPS,
     max_alternatives: int = MAX_PARSE_ALTERNATIVES,
+    max_region_tokens: int = MAX_REGION_TOKENS,
+    max_lexical_alternatives: int = MAX_LEXICAL_ALTERNATIVES,
 ) -> EarleyParseResult:
-    """Run the SD-05 generalized grammar over all candidate source starts."""
+    """Run the bounded SD-05 generalized grammar over candidate source starts."""
+    if min(max_steps, max_alternatives, max_region_tokens, max_lexical_alternatives) < 1:
+        raise ValueError("notation grammar resource limits must be positive")
     if not tokens:
         return EarleyParseResult(root_node_id=None, forest_nodes=(), steps=0)
+    if len(tokens) > max_region_tokens:
+        return EarleyParseResult(
+            root_node_id=None,
+            forest_nodes=(),
+            steps=0,
+            limit_exceeded=True,
+            limit_name="max_region_tokens",
+            limit_value=max_region_tokens,
+        )
     try:
         edges = build_sd05_token_lattice(tokens)
     except ValueError:
@@ -230,7 +243,16 @@ def parse_notation_tokens_earley(
             steps=0,
             limit_exceeded=True,
             limit_name="max_lexical_alternatives",
-            limit_value=MAX_LEXICAL_ALTERNATIVES,
+            limit_value=max_lexical_alternatives,
+        )
+    if any(len(edge.kinds) > max_lexical_alternatives for edge in edges):
+        return EarleyParseResult(
+            root_node_id=None,
+            forest_nodes=(),
+            steps=0,
+            limit_exceeded=True,
+            limit_name="max_lexical_alternatives",
+            limit_value=max_lexical_alternatives,
         )
     parser = BoundedEarleyParser(
         SD05_GRAMMAR_PRODUCTIONS,
@@ -239,8 +261,8 @@ def parse_notation_tokens_earley(
         max_alternatives_per_node=max_alternatives,
         max_chart_states=100_000,
         max_forest_nodes=100_000,
-        max_token_edges=MAX_REGION_TOKENS * MAX_LEXICAL_ALTERNATIVES,
-        max_input_size=MAX_REGION_TOKENS,
+        max_token_edges=max_region_tokens * max_lexical_alternatives,
+        max_input_size=max_region_tokens,
     )
     return parser.parse(
         edges,
@@ -248,7 +270,6 @@ def parse_notation_tokens_earley(
         start_symbol="Content",
         start_positions=range(len(tokens)),
     )
-
 
 @dataclass(frozen=True)
 class ParseNode:
@@ -1382,27 +1403,33 @@ def parse_notation_tokens(
     max_region_tokens: int = MAX_REGION_TOKENS,
     max_lexical_alternatives: int = MAX_LEXICAL_ALTERNATIVES,
 ) -> GrammarResult:
-    """Parse bounded, possibly prose-interleaved source tokens.
+    """Parse source-addressed tokens with the authoritative bounded Earley parser.
 
-    Each result is an exact source-token interval. Multiple convention or
-    lexical interpretations are retained; unmatched owner tokens remain
-    explicitly unconsumed for the downstream owner-composition stage.
+    Whitespace remains a source boundary observation, while non-whitespace
+    tokens become edges in the SD-05 lexical lattice. The Earley chart and SPPF
+    retain competing grammar and lexical derivations; AST materialization is a
+    bounded compatibility view over that forest.
     """
-    if min(
-        max_alternatives, max_nesting_depth, max_production_steps,
-        max_region_tokens, max_lexical_alternatives,
-    ) < 1:
-        raise ValueError("notation grammar resource limits must be positive")
-    source_items = tuple(source_tokens)
-    non_whitespace_count = sum(
-        not str(getattr(item, "text")).isspace() for item in source_items
+    limits = (
+        max_alternatives,
+        max_nesting_depth,
+        max_production_steps,
+        max_region_tokens,
+        max_lexical_alternatives,
     )
-    if non_whitespace_count > max_region_tokens:
+    if min(limits) < 1:
+        raise ValueError("notation grammar resource limits must be positive")
+
+    source_items = tuple(source_tokens)
+    non_whitespace_items = tuple(
+        item for item in source_items
+        if not str(getattr(item, "text")).isspace()
+    )
+    if len(non_whitespace_items) > max_region_tokens:
         return GrammarResult(
             alternatives=(),
             unconsumed_token_ids=tuple(
-                str(getattr(item, "token_id")) for item in source_items
-                if not str(getattr(item, "text")).isspace()
+                str(getattr(item, "token_id")) for item in non_whitespace_items
             ),
             limit_exceeded=True,
             steps=0,
@@ -1410,257 +1437,47 @@ def parse_notation_tokens(
             limit_value=max_region_tokens,
         )
 
-    tokens_list: list[GrammarToken] = []
+    tokens: list[GrammarToken] = []
     pending_space = False
     for item in source_items:
         token_text = str(getattr(item, "text"))
         if token_text.isspace():
             pending_space = True
             continue
-        tokens_list.append(GrammarToken(
+        tokens.append(GrammarToken(
             token_id=str(getattr(item, "token_id")),
             text=token_text,
             kinds=tuple(
-                str(getattr(alt, "kind"))
-                for alt in getattr(item, "alternatives")
+                str(getattr(alternative, "kind"))
+                for alternative in getattr(item, "alternatives")
             ),
             source_order=tuple(getattr(item, "source_order_start", ())),
             gap_before=pending_space,
-            script_position_evidence_ids=tuple(getattr(item, "script_position_evidence_ids", ())),
+            script_position_evidence_ids=tuple(
+                getattr(item, "script_position_evidence_ids", ())
+            ),
             script_position_measurement_status=str(
                 getattr(item, "script_position_measurement_status", "unavailable")
             ),
         ))
         pending_space = False
-    tokens = tuple(tokens_list)
-    if any(len(item.kinds) > max_lexical_alternatives for item in tokens):
-        return GrammarResult(
-            alternatives=(),
-            unconsumed_token_ids=tuple(item.token_id for item in tokens),
-            limit_exceeded=True,
-            steps=0,
-            limit_name="max_lexical_alternatives",
-            limit_value=max_lexical_alternatives,
-        )
-    if not tokens:
+
+    token_tuple = tuple(tokens)
+    if not token_tuple:
         return GrammarResult((), (), False, 0)
 
-    alternatives: list[ParseAlternative] = []
-    alternatives_by_span: dict[tuple[str, ...], int] = {}
-    steps = 0
-    limit_exceeded = False
-    limit_name: str | None = None
-    limit_value: int | None = None
-    profiles = (
-        "standard",
-        "function_power_parenthesis",
-        "differential_terms",
-        "large_operator_as_function",
-        "implicit_product_tighter_than_division",
-        "unit_vocabulary",
-        "implicit_product_tighter_than_division+unit_vocabulary",
-        "chemical_symbols",
-        "standard+chemical_symbols",
-        "unit_vocabulary+chemical_symbols",
-        "unit_vocabulary+chemical_symbols+identifier_parenthesis_as_function",
-        "unit_vocabulary+chemical_symbols+function_power_parenthesis",
-        "unit_vocabulary+chemical_symbols+physics_style_patterns",
-        "identifier_parenthesis_as_function",
-        "relation_right_associative",
-        "division_right_associative",
-        "unary_tighter_than_power",
-        "single_letter_product_after_division",
-        "function_power_parenthesis",
-        "differential_terms",
-        "large_operator_as_function",
-        "identifier_function_names",
-        "identifier_parenthesis_as_function+chemical_symbols",
-        "identifier_parenthesis_as_function+unit_vocabulary",
-        "identifier_parenthesis_as_function+unit_vocabulary+chemical_symbols",
-        "identifier_function_names+chemical_symbols",
-        "identifier_function_names+unit_vocabulary",
-        "identifier_function_names+unit_vocabulary+chemical_symbols",
-        "implicit_product_tighter_than_division+chemical_symbols",
-        "single_letter_product_after_division+chemical_symbols",
-        "function_power_parenthesis+chemical_symbols",
-        "function_power_parenthesis+unit_vocabulary",
-        "function_power_parenthesis+identifier_parenthesis_as_function",
-        "physics_style_patterns",
-        "unit_vocabulary+physics_style_patterns",
+    earley_result = parse_notation_tokens_earley(
+        token_tuple,
+        max_steps=max_production_steps,
+        max_alternatives=max_alternatives,
+        max_region_tokens=max_region_tokens,
+        max_lexical_alternatives=max_lexical_alternatives,
     )
-    for profile in profiles:
-        for start_position in range(len(tokens)):
-            remaining_steps = max_production_steps - steps
-            if remaining_steps <= 0:
-                limit_exceeded = True
-                limit_name = "max_production_steps"
-                limit_value = max_production_steps
-                break
-            parser = _Parser(
-                tokens, profile, max_nesting_depth, remaining_steps, start_position
-            )
-            try:
-                root = parser.parse()
-            except _ParseLimit as error:
-                steps += parser.steps
-                limit_exceeded = True
-                limit_name = error.limit_name
-                limit_value = (
-                    max_nesting_depth if error.limit_name == "max_nesting_depth"
-                    else max_production_steps
-                )
-                break
-            except ValueError:
-                steps += parser.steps
-                continue
-            steps += parser.steps
-            consumed_tokens = tokens[start_position:parser.position]
-            if not consumed_tokens or parser.position <= start_position:
-                continue
-
-            # Derivative ratios are recognized from their explicit linear
-            # operator sequence, not from nearby letters or geometric guesses.
-            prefix_tokens = tokens[start_position:]
-            derivative_ids: tuple[str, ...] = ()
-            if (
-                len(prefix_tokens) >= 3
-                and prefix_tokens[0].text == "d"
-                and prefix_tokens[1].text == "/"
-                and "differential_terms" in profile
-                and "differential_candidate" in prefix_tokens[2].kinds
-            ):
-                derivative_ids = tuple(item.token_id for item in prefix_tokens[:3])
-            elif (
-                len(prefix_tokens) >= 4
-                and prefix_tokens[0].text in {"d", "∂"}
-                and prefix_tokens[1].text == "/"
-                and prefix_tokens[2].text == prefix_tokens[0].text
-            ):
-                derivative_ids = tuple(item.token_id for item in prefix_tokens[:4])
-            elif (
-                len(prefix_tokens) >= 5
-                and prefix_tokens[0].text in {"d", "∂"}
-                and prefix_tokens[2].text == "/"
-                and prefix_tokens[3].text == prefix_tokens[0].text
-            ):
-                derivative_ids = tuple(item.token_id for item in prefix_tokens[:4])
-            if derivative_ids:
-                root = ParseNode(
-                    kind="derivative_operator_candidate",
-                    production_id="sd05.calculus.derivative_ratio.v1",
-                    token_ids=derivative_ids,
-                    children=(root,),
-                    attributes=(("family", "calculus"),),
-                )
-
-            if "physics_style_patterns" in profile:
-                root_families = set(_families(root))
-                has_physics_pattern = (
-                    "relation" in root_families
-                    and bool(root_families.intersection({
-                        "quantities_units", "vector_calculus", "calculus",
-                    }))
-                )
-                if has_physics_pattern:
-                    root = parser._node(
-                        "physics_style_pattern_candidate",
-                        "sd05.physics_style.composition.v1",
-                        (), (root,), family="physics_style_pattern",
-                        structural_prerequisite="sd05.physics_style_context",
-                    )
-            lexical_word_alternative = False
-            if root.kind in {"number", "identifier", "unit", "function_operator", "operator"}:
-                lexical_word_alternative = (
-                    len(consumed_tokens) == 1
-                    and root.kind == "identifier"
-                    and (
-                        consumed_tokens[0].text in _ELEMENT_SYMBOLS
-                        or _segment_element_symbols(consumed_tokens[0].text) is not None
-                    )
-                )
-                if not lexical_word_alternative:
-                    continue
-
-            root_token_ids = set(_flatten_tokens(root))
-            token_ids = tuple(
-                item.token_id for item in consumed_tokens
-                if item.token_id in root_token_ids
-            )
-            consumed_ids = {item.token_id for item in consumed_tokens}
-            if not set(token_ids).issubset(consumed_ids):
-                continue
-            has_grammar_production = any(
-                item.production_id not in {
-                    "sd05.primary.number.v1",
-                    "sd05.primary.identifier.v1",
-                    "sd05.quantity.unit_atom.v1",
-                    "sd05.function.operator.v1",
-                    "sd05.expression.grouped.v1",
-                }
-                for item in _walk(root)
-            )
-            if not has_grammar_production:
-                if not lexical_word_alternative:
-                    continue
-                root = ParseNode(
-                    kind="lexical_identity_candidate",
-                    production_id="sd05.lexical.identifier_alternative.v1",
-                    token_ids=(consumed_tokens[0].token_id,),
-                    attributes=(("family", "algebra"),),
-                )
-
-            alternative = ParseAlternative(
-                profile_id=profile,
-                root=root,
-                production_ids=_productions(root),
-                token_ids=token_ids,
-                family_labels=_families(root),
-            )
-            duplicate = any(
-                item.production_ids == alternative.production_ids
-                and item.token_ids == alternative.token_ids
-                and _node_dict(item.root) == _node_dict(alternative.root)
-                for item in alternatives
-            )
-            if duplicate:
-                continue
-            span_key = alternative.token_ids
-            span_alternative_count = alternatives_by_span.get(span_key, 0)
-            if span_alternative_count >= max_alternatives:
-                limit_exceeded = True
-                limit_name = "max_parse_alternatives"
-                limit_value = max_alternatives
-                break
-            alternatives_by_span[span_key] = span_alternative_count + 1
-            alternatives.append(alternative)
-        if limit_exceeded:
-            break
-
-    # A shorter parse wholly contained in a longer parse under the same
-    # convention is not a separate region alternative. Disjoint expressions
-    # in one owner line remain separate candidates.
-    alternatives = [
-        item for item in alternatives
-        if not any(
-            item.profile_id == other.profile_id
-            and set(item.token_ids) < set(other.token_ids)
-            for other in alternatives
-        )
-    ]
-    packed_alternatives, forest_nodes = _pack_parse_forest(tuple(alternatives))
-    recognized_ids = {
-        token_id for item in packed_alternatives for token_id in item.token_ids
-    }
-    return GrammarResult(
-        alternatives=packed_alternatives,
-        unconsumed_token_ids=tuple(
-            item.token_id for item in tokens if item.token_id not in recognized_ids
-        ),
-        limit_exceeded=limit_exceeded,
-        steps=steps,
-        limit_name=limit_name,
-        limit_value=limit_value,
-        forest_nodes=forest_nodes,
+    return materialize_sd05_earley_result(
+        earley_result,
+        token_tuple,
+        max_alternatives=max_alternatives,
+        max_nesting_depth=max_nesting_depth,
     )
 
 def parse_alternative_dict(alternative: ParseAlternative) -> dict[str, object]:
