@@ -678,7 +678,8 @@ def build_notation_candidate_set(
             pattern_labels=(
                 tuple(sorted(grammar_production_ids))
                 if grammar_production_ids
-                else ("operator_bearing_owner_line",) if has_operator else ()
+                else ("operator_bearing_owner_line",) if has_operator
+                else ("lexical_operand_candidate",) if lexical_operand_candidate_token_ids else ()
             ),
             grammar_production_ids=grammar_production_ids,
             grammar_evidence_token_ids=grammar_evidence_token_ids,
