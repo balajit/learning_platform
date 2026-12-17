@@ -15,7 +15,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  m2-parser:
+    name: M2 generalized parser focused tests
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13.18"
+          enable-cache: true
+      - name: Install locked project and development dependencies
+        run: uv sync --locked --group dev
+      - name: Run only M2 parser grammar and composition tests
+        run: |
+          uv run pytest \
+            tests/unit/pipeline/v1/specialists/test_notation_grammar.py \
+            tests/unit/pipeline/v1/specialists/test_notation_composition_contract.py \
+            -q --durations=15
+
   notation-m0:
+    if: ${{ github.event_name != 'push' }}
     name: Stage 4_M M.0 generator and evidence qualification
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -123,6 +144,7 @@ jobs:
         run: uv run pytest tests/integration/test_notation_pdf_generator_e2e.py -m slow -q
 
   capture-regression:
+    if: ${{ github.event_name != 'push' }}
     name: PyMuPDF capture and archive regression
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -140,6 +162,7 @@ jobs:
             -m "capture and not slow" -q --durations=15
 
   worker-boundary:
+    if: ${{ github.event_name != 'push' }}
     name: Spawn worker lifecycle and resource-boundary tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -166,6 +189,7 @@ jobs:
             -q --durations=15
 
   capture-corpus:
+    if: ${{ github.event_name != 'push' }}
     name: Real-PDF capture corpus regression
     if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
@@ -185,6 +209,7 @@ jobs:
 
   
   m1-compatibility:
+    if: ${{ github.event_name != 'push' }}
     name: M1-A adjudication validator and M1-D archive compatibility
     runs-on: ubuntu-latest
     timeout-minutes: 15
