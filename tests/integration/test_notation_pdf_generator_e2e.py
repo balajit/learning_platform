@@ -327,6 +327,19 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
             "corpus": "adversarial",
             "source_pdf": generated_case.pdf_path,
             "source_pdf_sha256": generated_case.pdf_sha256,
+            "generation_source_sha256": source_case["generation_source_sha256"],
+            "generation_source_case": source_case["generation_source_case"],
+            "expected_outcome": source_case["expected_outcome"],
+            "expected_notation_family": source_case["expected_notation_family"],
+            "expected_owner_context": source_case["expected_owner_context"],
+            "adjudication": source_case["adjudication"],
+            "capture_profile": archive.manifest.profile.model_dump(mode="json"),
+            "runtime": archive.manifest.runtime.model_dump(mode="json"),
+            "page_frames": {
+                str(page_number): page_map.page_frame.model_dump(mode="json")
+                for page_number, page_map in spatial_maps.items()
+                if page_map.page_frame is not None
+            },
             "archive_id": archive.archive_id,
             "source_index_sha256": source_index.index_sha256,
             "render_validation": {
@@ -337,6 +350,8 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
                         status in {"observed", "partial"} for status in binding_statuses
                     ) else "unresolved"
                 ),
+                "support_basis": "source-element-to-P1/P2-observation-correspondence",
+                "recognition_accuracy_claimed": False,
                 "source_element_count": len(bound_elements),
                 "binding_status_counts": {
                     status: binding_statuses.count(status)
@@ -597,6 +612,10 @@ def test_latex_equation_corpus_exports_p1_p2_source_locator_inventory(
             "observations": observations,
             "source_elements": source_case["pages"][0]["elements"],
             "element_binding_count": len(element_bindings),
+            "adjudication": source_case["adjudication"],
+            "expected_outcome": source_case["expected_outcome"],
+            "expected_notation_family": source_case["expected_notation_family"],
+            "expected_owner_context": source_case["expected_owner_context"],
         })
 
     ledger_path = Path(os.environ.get(
