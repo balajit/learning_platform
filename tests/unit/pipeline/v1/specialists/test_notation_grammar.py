@@ -320,6 +320,21 @@ def test_resource_limit_is_explicit_and_preserves_unconsumed_tokens() -> None:
     assert result.steps >= 1
 
 
+def test_packed_parse_forest_shares_common_subexpressions() -> None:
+    result = parse_notation_tokens(_tokens(
+        _identifier("x", "x"), _operator("eq1", "="),
+        _identifier("y", "y"), _operator("plus", "+"), _number("one", "1"),
+        _operator("eq2", "="), _identifier("z", "z"),
+    ))
+    assert result.alternatives
+    assert result.forest_nodes
+    node_ids = {item.node_id for item in result.forest_nodes}
+    assert all(item.root_node_id in node_ids for item in result.alternatives)
+    assert any(
+        len(item.alternatives) > 1 for item in result.forest_nodes
+    )
+
+
 def test_parse_alternative_serialization_records_grammar_versions_and_provenance() -> None:
     tokens = _tokens(
         _identifier("x", "x"),
@@ -331,6 +346,7 @@ def test_parse_alternative_serialization_records_grammar_versions_and_provenance
 
     serialized = parse_alternative_dict(result.alternatives[0])
     assert serialized["grammar_version"] == GRAMMAR_VERSION
+    assert serialized["root_node_id"]
     assert set(serialized["token_ids"]) == {"x", "eq", "one"}
     assert serialized["root"]["token_ids"]
 
