@@ -441,6 +441,13 @@ class _Parser:
                         notation="identifier_call",
                     )
                     continue
+                if (
+                    "function_power_parenthesis" in self.profile
+                    and token.text in _OPEN_TO_CLOSE
+                    and min_bp >= 50
+                    and left.kind == "number"
+                ):
+                    break
                 if self._starts_primary(token) and self._can_juxtapose(left, token):
                     lbp = self._implicit_binding_power(left, token)
                     if lbp < min_bp:
