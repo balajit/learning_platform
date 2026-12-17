@@ -351,7 +351,10 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
         encoding="utf-8",
     )
     assert ledger_path.is_file()
-    source_oracle_path = tmp_path / "source_addressed_adversarial_oracle.json"
+    source_oracle_path = Path(os.environ.get(
+        "LP_NOTATION_ADVERSARIAL_SOURCE_ORACLE_PATH",
+        str(tmp_path / "source_addressed_adversarial_oracle.json"),
+    ))
     source_oracle_path.write_text(
         json.dumps({
             "schema_version": source_oracle["schema_version"],
