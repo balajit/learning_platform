@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from collections.abc import Iterable
+import hashlib
+import json
 
 
 GRAMMAR_VERSION = "sd05-compositional-1.3"
@@ -85,6 +87,22 @@ class ParseAlternative:
     production_ids: tuple[str, ...]
     token_ids: tuple[str, ...]
     family_labels: tuple[str, ...]
+    root_node_id: str = ""
+
+
+@dataclass(frozen=True)
+class PackedParseAlternative:
+    production_id: str
+    child_node_ids: tuple[str, ...]
+    attributes: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class PackedParseNode:
+    node_id: str
+    kind: str
+    token_ids: tuple[str, ...]
+    alternatives: tuple[PackedParseAlternative, ...]
 
 
 @dataclass(frozen=True)
@@ -95,6 +113,7 @@ class GrammarResult:
     steps: int
     limit_name: str | None = None
     limit_value: int | None = None
+    forest_nodes: tuple[PackedParseNode, ...] = ()
 
 
 class _ParseLimit(Exception):
@@ -647,6 +666,72 @@ def _families(node: ParseNode) -> tuple[str, ...]:
     }))
 
 
+def _pack_parse_forest(
+    alternatives: tuple[ParseAlternative, ...],
+) -> tuple[tuple[ParseAlternative, ...], tuple[PackedParseNode, ...]]:
+    """Intern same-span parse nodes and pack competing production/child choices."""
+    packed: dict[tuple[str, tuple[str, ...]], set[PackedParseAlternative]] = {}
+    node_ids: dict[tuple[str, tuple[str, ...]], str] = {}
+
+    def intern(node: ParseNode) -> str:
+        key = (node.kind, node.token_ids)
+        node_id = node_ids.get(key)
+        if node_id is None:
+            digest = hashlib.sha256(json.dumps(
+                [node.kind, list(node.token_ids)], separators=(",", ":"),
+            ).encode("utf-8")).hexdigest()
+            node_id = digest
+            node_ids[key] = node_id
+        child_ids = tuple(intern(child) for child in node.children)
+        packed.setdefault(key, set()).add(PackedParseAlternative(
+            production_id=node.production_id,
+            child_node_ids=child_ids,
+            attributes=node.attributes,
+        ))
+        return node_id
+
+    updated: list[ParseAlternative] = []
+    for alternative in alternatives:
+        root_node_id = intern(alternative.root)
+        updated.append(ParseAlternative(
+            profile_id=alternative.profile_id,
+            root=alternative.root,
+            production_ids=alternative.production_ids,
+            token_ids=alternative.token_ids,
+            family_labels=alternative.family_labels,
+            root_node_id=root_node_id,
+        ))
+    nodes = tuple(sorted((
+        PackedParseNode(
+            node_id=node_ids[key],
+            kind=key[0],
+            token_ids=key[1],
+            alternatives=tuple(sorted(
+                packed[key],
+                key=lambda item: (item.production_id, item.child_node_ids, item.attributes),
+            )),
+        )
+        for key in packed
+    ), key=lambda item: item.node_id))
+    return tuple(updated), nodes
+
+
+def packed_parse_node_dict(node: PackedParseNode) -> dict[str, object]:
+    return {
+        "node_id": node.node_id,
+        "kind": node.kind,
+        "token_ids": list(node.token_ids),
+        "alternatives": [
+            {
+                "production_id": item.production_id,
+                "child_node_ids": list(item.child_node_ids),
+                "attributes": dict(item.attributes),
+            }
+            for item in node.alternatives
+        ],
+    }
+
+
 def _node_dict(node: ParseNode) -> dict[str, object]:
     return {
         "kind": node.kind,
@@ -887,11 +972,12 @@ def parse_notation_tokens(
             for other in alternatives
         )
     ]
+    packed_alternatives, forest_nodes = _pack_parse_forest(tuple(alternatives))
     recognized_ids = {
-        token_id for item in alternatives for token_id in item.token_ids
+        token_id for item in packed_alternatives for token_id in item.token_ids
     }
     return GrammarResult(
-        alternatives=tuple(alternatives),
+        alternatives=packed_alternatives,
         unconsumed_token_ids=tuple(
             item.token_id for item in tokens if item.token_id not in recognized_ids
         ),
@@ -899,6 +985,7 @@ def parse_notation_tokens(
         steps=steps,
         limit_name=limit_name,
         limit_value=limit_value,
+        forest_nodes=forest_nodes,
     )
 
 def parse_alternative_dict(alternative: ParseAlternative) -> dict[str, object]:
