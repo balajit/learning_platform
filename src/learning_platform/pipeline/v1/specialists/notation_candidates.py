@@ -36,7 +36,7 @@ from learning_platform.pipeline.v1.specialists.notation_grammar import (
 
 CANDIDATE_PRODUCER = "notation_candidates"
 CANDIDATE_RULE_VERSION = "1.5"
-TOKEN_RULE_VERSION = "1.2"
+TOKEN_RULE_VERSION = "1.3"
 
 LexicalKind = Literal[
     "identifier_candidate",
@@ -59,7 +59,7 @@ LexicalKind = Literal[
 
 _OPERATOR_CHARS = frozenset("=+-−×÷*/·^_<>≤≥≈≠∝→↔⇌∑∫√∏∂∇!:")
 _DELIMITER_CHARS = frozenset("()[]{}")
-UNIT_VOCABULARY_VERSION = "1.1"
+UNIT_VOCABULARY_VERSION = "1.2"
 # Deliberately bounded V1 lexical vocabulary. This is not a complete SI
 # registry; new unit conventions require an explicit versioned extension.
 _V1_DIFFERENTIAL_TOKENS = frozenset({
