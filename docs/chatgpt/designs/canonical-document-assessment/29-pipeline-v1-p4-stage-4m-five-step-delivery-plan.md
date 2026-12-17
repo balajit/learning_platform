@@ -1,6 +1,6 @@
 # 29 — Pipeline V1 P4 Stage 4_M: Five-Step Delivery Plan
 
-**Status:** Delivery roadmap; detailed requirements and implementation contracts remain governed by Parts 24–28 and SD-05–SD-09  
+**Status:** Delivery roadmap; current implementation checkpoint is §17. The public M2 parser path uses the selected Earley/SPPF architecture; focused CI has one integral Content-composition failure. Stage 4_M and M2 qualification remain open. Detailed requirements and implementation contracts remain governed by Part 24, Part 28 and SD-05–SD-09.  
 **Decision date:** 2026-12-16  
 **Repository baseline:** feat/dev_canonical_model_impl_p4  
 **Scope:** End-to-end delivery and qualification of the complete Stage 4_M mathematical/scientific notation handling capability  
@@ -151,9 +151,9 @@ Grammar productions must compose recursively. Family support is not established 
 
 **Parser strategy and ambiguity**
 
-Prototype and compare suitable parser strategies, including bounded generalized parsing (for example, Earley-style or GLR-style approaches) or another justified alternative. Evaluate compositional coverage, ambiguity preservation, packed-forest behavior, deterministic replay, resource bounds and operational complexity.
+The production architecture decision is **bounded Earley over a lexical-token lattice with an SPPF**, selected and specified in [Part 30 — M2 parser design](30-pipeline-v1-p4-stage-4m-m2-generalized-parser-design.md). This decision is complete; GLR remains a measured optimization alternative, not an undecided parser selection. A Pratt helper may be used only inside a production whose lexical identity and precedence are already settled. It is not the grammar engine.
 
-A Pratt parser may be useful inside settled productions, but it must not be selected as the sole parser if it cannot preserve the required competing lexical and syntactic interpretations.
+Selection does not establish implementation qualification. The public parser path is migrated, but the current focused suite retains one integral `Content`-composition failure. The SPPF must preserve competing derivations, and the bounded public materializer must expose or explicitly account for alternatives omitted by a named limit.
 
 **Recognition dispositions**
 
@@ -440,15 +440,17 @@ A step is not complete because code exists or a happy-path example passes. Compl
 
 ## 12. Execution discipline and immediate next action
 
-1. Treat the M2-02 scope/evidence blueprint in Part 28 §§14.8–14.15 as complete; execute M2-03 by authoring and independently adjudicating the source-addressed oracle and matched adversarial controls.
-2. Do not begin M2 production implementation or parser selection until the scope and acceptance basis are approved.
-3. Do not accept Step 3 structures merely because Step 2 produced a parse.
-4. Do not introduce new owner boundaries during Step 4; consume the established canonical hierarchy and Stage 4_T cell-owner contract.
-5. Do not certify Stage 4_M from isolated synthetic examples or aggregate metrics alone.
+1. Treat the M2-02 scope/evidence blueprint in Part 28 §§14.8–14.15 as complete. Continue M2-03 independent-oracle review, held-out cases and matched adversarial controls; the existing 44-case adjudication packet is not equivalent to independent/held-out qualification.
+2. The parser decision is no longer pending: use the selected bounded Earley/SPPF architecture in Part 30. Do not reopen parser selection without new measured evidence that justifies doing so.
+3. Close the current integral regression by restoring the intended `Content -> CalculusExpression` wrapper while retaining the full-span calculus derivation and the existing 20,000-step bound. Part 30 §12.7 defines separate assertions for SPPF grammar reachability, Content composition and public materialization.
+4. After the correction, run all three focused parser modules: `test_notation_grammar.py`, `test_notation_earley.py` and `test_notation_composition_contract.py`. A passing single integral test is not evidence that the generalized parser is stable.
+5. Review bounded SPPF-to-public-result materialization independently. Every supported alternative must be exposed or explicitly reported as omitted due to a named bound; absence from the public result must not be mistaken for absence from the grammar forest.
+6. Reconcile Part 30's issue tracker against exact test, commit and CI evidence before reporting the parser implementation gate.
+7. Do not accept Step 3 structures merely because Step 2 produced a parse. Do not introduce new owner boundaries during Step 4; consume the established canonical hierarchy and Stage 4_T cell-owner contract. Do not certify Stage 4_M from isolated synthetic examples or aggregate metrics alone.
 
-The existing M1 work remains the evidence foundation; it is not reopened by this roadmap. Any insufficiently qualified prerequisite remains an explicit dependency with abstention behavior.
+The existing M1 work remains the evidence foundation; it is not reopened by this roadmap. Any insufficiently qualified prerequisite remains an explicit dependency with abstention behavior. M3 script acceptance remains blocked on the unqualified M1-B measurement.
 
-**Immediate next action:** complete the remaining source-addressed oracle and held-out split. The project owner has separately authorized the bounded corrective implementation recorded in Part 28 §17: repair partial-token promotion and the stacked-fraction hand-off before expanding grammar or structure families. Keep M3 script acceptance blocked on the unqualified M1-B measurement. Do not mark Step 2 or Step 3 complete until their own exit gates and current-HEAD end-to-end evidence pass.
+**Immediate next action:** fix the integral Content-composition regression, run the three focused parser modules, and review forest/public-result materialization. Then continue the separate M2 oracle, held-out, owner-context, P1/P2 provenance, P3/V1 integration and SD-06/SD-07 qualification gates. Do not mark Step 2, Step 3 or Stage 4_M complete until each respective exit gate and current-HEAD evidence passes.
 
 ---
 
@@ -483,6 +485,8 @@ The current patch preserves partial M2 grammar evidence without calling it recog
 
 ## 16. Owner-authorized M2 grammar expansion — 2026-12-17
 
+**Historical implementation snapshot:** the parser and CI status in this section describe the precedence-profile implementation before the generalized Earley migration. They are superseded by §17 and Part 30 §12.7; the recorded scope and remaining non-parser qualification gaps remain relevant.
+
 The owner directed a broader implementation pass against SD-05–SD-09 rather than further isolated defect fixes. The bounded precedence-profile parser and shared packed parse DAG, lexical alternatives, source ranges, partial-region accounting, convention profiles, expanded family productions, exactly-one candidate terminal ledger and P3 claim/evidence builder are recorded in Part 28 §18. The implementation is not yet a full generalized Earley/GLR parser. Tests were authored for the grammar and inline-prose subregion behavior but have not been executed in this session; repository CI validation remains pending.
 
 This advances Step 2 implementation, but does not complete it. The parser is not yet a generalized packed-forest implementation; multiple family productions, P3/terminal accounting, owner-context qualification, oracle/held-out coverage and V1 integration remain open. Step 3 still owns candidate-bound graphical structure; SD-08 and SD-09 remain later owner-composition and display-layout work. No completion claim is made for Step 2 or Step 3.
@@ -492,4 +496,24 @@ The terminal ledger currently covers every emitted owner-line candidate exactly 
 
 ## Parser architecture correction (2026-12-17)
 
-M2's previous Pratt-profile implementation is a prototype, not the generalized parser required by SD-05 §5. The target is now a bounded Earley parser over lexical alternatives with an SPPF; the design and trade-offs are recorded in [Part 30](30-pipeline-v1-p4-stage-4m-m2-generalized-parser-design.md). This is an architectural correction, not a claim that parser implementation or M2 qualification has closed. The bounded Earley engine, lexical-lattice adapter, SPPF and Lark ambiguity comparison are now implemented; focused CI passed 78 parser/contract tests. However, review found that the public `parse_notation_tokens()` still runs the legacy Pratt profile loop while the Earley API is separate. The parser engine prototype is therefore validated, but the production entry-point migration is still open. Do not mark Step 2 or M2 parser implementation complete until normal callers route through Earley and the old path is retired. Lark is retained only as a development-time comparison tool; production must expose enforceable chart-work, ambiguity and source-accounting bounds.
+M2's previous Pratt-profile implementation is a prototype, not the generalized parser required by SD-05 §5. The selected target is bounded Earley over lexical alternatives with an SPPF; the design and trade-offs are recorded in [Part 30](30-pipeline-v1-p4-stage-4m-m2-generalized-parser-design.md). The architecture decision is complete. The public `parse_notation_tokens()` entry point has since been migrated to the Earley path. The current integral regression is not evidence that parser selection or entry-point migration remains pending: the full-span calculus derivation exists in the forest, but the expected `Content` wrapper relationship is missing. See Part 30 §12.7. Lark remains a development-only comparison tool; production must enforce chart-work, ambiguity and source-accounting bounds.
+
+
+## 17. Current delivery and implementation checkpoint — 2026-12-17
+
+**Authority structure**
+
+- **Part 24 and SD-05–SD-09:** governing product scope, domain contracts, evidence requirements and ownership.
+- **Part 29 (this document):** five-step delivery roadmap, responsibility boundaries, sequencing and completion gates.
+- **Part 28:** M2 work packages, evidence matrix, implementation status and qualification gates.
+- **Part 30:** authoritative M2 parser architecture, correctness invariants, implementation and regression tracker.
+
+**Current implementation/CI baseline:** branch `feat/dev_canonical_model_impl_p4`, source/test baseline commit `4bc0d35fff7ceebc7f4d46ecbc1cb13473c997c8`; focused CI [run `50156490687`](https://github.com/balajit/learning_platform/actions/runs/50156490687) reports **82 passed, 1 failed**. The remaining failure is `test_integral_application_composes_bounds_body_and_differential`.
+
+**Step 2 / M2:** bounded Earley over a lexical-token lattice with SPPF is the selected parser architecture, and the public `parse_notation_tokens()` path is migrated. The remaining focused-CI blocker is the missing `Content -> CalculusExpression` wrapper for the integral derivation. The forest contains the full-span calculus derivation, so grammar recognition and entry-point composition must be asserted separately. Public materialization is a third, independent assertion; see Part 30 §12.7. Parser implementation is not closed while this regression remains.
+
+**Remaining Stage 4_M gates:** M2 independent-oracle review, held-out cases, four owner-context coverage, exact P1/P2 provenance reconciliation, page/facet terminal accounting, P3 stage orchestration and V1 integration/reload remain open. Step 3 remains separately responsible for candidate-bound graphical structures and global resolution, subject to SD-06/SD-07 evidence qualification. Step 4 remains owner composition under the established paragraph/list/table-cell contracts. Step 5 remains display layout, rendering and corpus certification under SD-09.
+
+**Next execution sequence:** repair the integral Content wrapper; run all three focused parser modules; test grammar reachability, Content composition and public materialization separately; reconcile the Part 30 issue tracker against the exact CI run; then continue the independent-oracle, held-out, owner-context and V1 integration gates. Do not treat focused parser CI as corpus qualification.
+
+**Disposition: PARTIAL.** Step 2, Step 3 and Stage 4_M remain open. No broader completion claim is made.
