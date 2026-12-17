@@ -492,7 +492,8 @@ def build_oracle(
                     else "not_specified_by_generation_fixture"
                 ),
                 "canonical_owner_path": None,
-                "canonical_owner_path_status": "not_supplied_by_generation_fixture",
+                "canonical_owner_path_status": "not_available_from_p1_baseline_mapper",
+                "owner_context_qualification_status": "not_qualified_without_canonical_owner_path",
                 "expected_disposition_provenance": (
                     "existing_independent_outcome_oracle" if outcome else "generation_source_only"
                 ),
