@@ -728,11 +728,11 @@ def _draw_element(
                 content_bounds = content_rects[0]
                 for content_rect in content_rects[1:]:
                     content_bounds |= content_rect
-                content_bounds += (
-                    -element.crop_margin,
-                    -element.crop_margin,
-                    element.crop_margin,
-                    element.crop_margin,
+                content_bounds = pymupdf.Rect(
+                    content_bounds.x0 - element.crop_margin,
+                    content_bounds.y0 - element.crop_margin,
+                    content_bounds.x1 + element.crop_margin,
+                    content_bounds.y1 + element.crop_margin,
                 )
                 content_bounds &= source_page.rect
                 if content_bounds.is_empty or not content_bounds.is_valid:
