@@ -145,17 +145,33 @@ def test_p2_binding_preserves_unique_ambiguous_and_absent_outcomes() -> None:
             "tokens": [{"token_id": "t0001", "start": 0, "end": 11}],
         },
     ]
-    observations = [
+    span = {
+        "observation_id": "obs-span-1",
+        "kind": "text_span",
+        "text": "F = ma",
+        "p2_identity_key": ["page", "address-1"],
+        "evidence_location": {"role": "identity", "section": "mapper_input", "path": ["a"]},
+        "nested_path": [],
+        "source_address_id": "address-1",
+        "page_number": 1,
+    }
+    span_characters = [
         {
-            "observation_id": "obs-span-1",
-            "kind": "text_span",
-            "text": "F = ma",
+            "observation_id": f"obs-span-char-{index}",
+            "kind": "text_character",
+            "text": character,
             "p2_identity_key": ["page", "address-1"],
-            "evidence_location": {"role": "identity", "section": "mapper_input", "path": ["a"]},
-            "nested_path": [],
+            "evidence_location": {"role": "supporting", "section": "page_observations", "path": ["/text_rawdict/blocks/0/lines/0/spans/0"]},
+            "nested_path": ["chars", index],
             "source_address_id": "address-1",
+            "source_order": [0, 0, 0, index],
             "page_number": 1,
-        },
+        }
+        for index, character in enumerate("F = ma")
+    ]
+    observations = [
+        span,
+        *span_characters,
         {
             "observation_id": "obs-char-1",
             "kind": "text_character",
