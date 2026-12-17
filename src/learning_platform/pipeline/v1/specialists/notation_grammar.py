@@ -92,7 +92,7 @@ def _sd05_terminal_kinds(token: GrammarToken) -> tuple[str, ...]:
     terminals: set[str] = set()
 
     if "number_candidate" in kinds:
-        terminals.add("number")
+        terminals.update({"number", "isotope_prefix", "stoichiometric_coefficient"})
         if not token.gap_before:
             terminals.add("number_adjacent")
     if "identifier_candidate" in kinds or "single_symbol_candidate" in kinds:
@@ -113,9 +113,21 @@ def _sd05_terminal_kinds(token: GrammarToken) -> tuple[str, ...]:
         terminals.add("differential")
     if "script_character_candidate" in kinds:
         terminals.add("script")
+        if text in {"⁺", "⁻", "²⁺", "³⁺", "²⁻", "³⁻"}:
+            terminals.add("charge_script")
 
     if text in _RELATIONS:
         terminals.add("relation")
+    if text in {"=", "≡", "≈"}:
+        terminals.add("equality")
+    if text in {":=", "≔"}:
+        terminals.add("definition")
+    if text in {"<", ">", "≤", "≥", "≠"}:
+        terminals.add("constraint_relation")
+    if text in {"∈", "∉", "⊂", "⊆", "⊃", "⊇", "∋"}:
+        terminals.add("set_relation")
+    if text == "∠":
+        terminals.add("angle_prefix")
     if text in _ADDITIVE:
         terminals.add("additive")
     if text in _MULTIPLICATIVE:
@@ -142,8 +154,10 @@ def _sd05_terminal_kinds(token: GrammarToken) -> tuple[str, ...]:
         }[text])
     if text == ",":
         terminals.add("comma")
-    if text in {"|", "∣"}:
+    if text in {"|", "∣", ":"}:
         terminals.add("bar")
+    if text in {"s", "l", "g", "aq"}:
+        terminals.add("phase_marker")
     if text in {"∫", "∮"}:
         terminals.add("integral")
     if text in _LARGE_OPERATORS:
