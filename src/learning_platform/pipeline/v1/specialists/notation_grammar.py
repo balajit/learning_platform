@@ -19,7 +19,7 @@ MAX_NESTING_DEPTH = 64
 MAX_PRODUCTION_STEPS = 20_000
 MAX_REGION_TOKENS = 256
 
-_RELATIONS = frozenset({"=", "≡", "≈", "≠", "<", ">", "≤", "≥", "∈", "∉", "⊂", "⊆", "→", "↔", "⇌", "⇒", "⇔", "∥", "⊥", "∠", "->", "<->", "=>"})
+_RELATIONS = frozenset({"=", "≡", "≈", "≠", "<", ">", "≤", "≥", "∈", "∉", "⊂", "⊆", "→", "↔", "⇌", "⇒", "⇔", "∥", "⊥", "∠", "->", "<->", "=>", "<=", ">=", "!=", "==", ":=", "<=>"})
 _ADDITIVE = frozenset({"+", "-", "−", "±", "∓", "∨", "∪", "∩"})
 _MULTIPLICATIVE = frozenset({"*", "×", "·", "⋅", "÷", "/", "∧", "⊗", "⊕", "∖"})
 _PREFIX = frozenset({"+", "-", "−", "¬", "±", "∇", "∂", "∆"})
@@ -283,6 +283,13 @@ class _Parser:
 
     def _prefix(self) -> ParseNode:
         token = self._take()
+        if token.text in {"∇·", "∇×"}:
+            operand = self.parse(45)
+            return self._node(
+                "vector_calculus_application", "sd05.vector_calculus.operator_application.v1",
+                (token,), (operand,), operator=token.text,
+                family="vector_calculus",
+            )
         if token.text == "∇" and self._peek() is not None and self._peek().text in {"·", "×"}:
             operation = self._take()
             operand = self.parse(45)
