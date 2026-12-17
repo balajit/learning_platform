@@ -15,8 +15,8 @@ from typing import Any
 
 ORACLE_SCHEMA_VERSION = "1.0"
 _TOKEN_RE = re.compile(
-    r"\\[A-Za-z]+|\\.|[A-Za-z]+|\\d+(?:\\.\\d+)?|"
-    r"->|<->|<=|>=|!=|==|[+*/=^_{}()[\\]<>|&%!-]|[^\\s]",
+    r"\\[A-Za-z]+|\\.|[A-Za-z]+|\d+(?:\.\d+)?|"
+    r"->|<->|<=|>=|!=|==|[+*/=^_{}()[\\]<>|&%!-]|[^\s]",
     re.UNICODE,
 )
 
@@ -164,12 +164,12 @@ def build_oracle(
 
     latex_bytes = latex_source_path.read_bytes()
     latex_text = latex_bytes.decode("utf-8")
-    latex_case_pattern = re.compile(r"^% ([A-Za-z0-9_-]+)\\s*$", re.MULTILINE)
+    latex_case_pattern = re.compile(r"^% ([A-Za-z0-9_-]+)\s*$", re.MULTILINE)
     markers = list(latex_case_pattern.finditer(latex_text))
     latex_cases = []
     for index, marker in enumerate(markers):
         start = marker.end()
-        end = markers[index + 1].start() if index + 1 < len(markers) else latex_text.find(r"\\end{document}", start)
+        end = markers[index + 1].start() if index + 1 < len(markers) else latex_text.find(r"\end{document}", start)
         body = latex_text[start:end].strip()
         tokens = _tokenize(body, source_kind="latex")
         latex_cases.append({
