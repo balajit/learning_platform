@@ -258,15 +258,15 @@ superseded by this run.
 
 | ID | Failing evidence | Root-cause hypothesis to verify | Required solution | Status |
 |---|---|---|---|---|
-| P4-M2-01 | `test_documented_associativity_profiles_retain_competing_parses` | Convention/profile metadata is not surviving all SPPF-to-AST paths, or profile alternatives are removed during bounded expansion/projection. | Preserve profile identity on every packed derivation and through transparent-node collapse; assert raw SPPF alternatives and public materialized alternatives for each documented profile. | OPEN |
-| P4-M2-02 | `test_function_power_parentheses_preserve_function_and_product_parses` | Competing function-power and product derivations are not both visible in the public result. | Add a focused forest-to-result regression; fix derivation enumeration/metadata propagation without manufacturing alternatives. | OPEN |
-| P4-M2-03 | `test_script_postfix_preserves_unary_precedence_and_function_power_candidates` | Script/unary precedence alternatives are lost or normalized together during materialization. | Retain distinct production trees and profile identity through materialization; assert both tree shapes. | OPEN |
-| P4-M2-04 | `test_implicit_multiplication_division_conventions_retain_both_parses` | The standard profile is absent while specialized profiles survive, indicating profile propagation/filtering or bounded enumeration bias. | Ensure the standard derivation is not starved by earlier packed alternatives; verify deterministic ordering and explicit cap behavior. | OPEN |
+| P4-M2-01 | `test_documented_associativity_profiles_retain_competing_parses` | Convention/profile metadata is not surviving all SPPF-to-AST paths, or profile alternatives are removed during bounded expansion/projection. | Preserve profile identity on every packed derivation and through transparent-node collapse; assert raw SPPF alternatives and public materialized alternatives for each documented profile. | RESOLVED — CI run `50106539683` |
+| P4-M2-02 | `test_function_power_parentheses_preserve_function_and_product_parses` | Competing function-power and product derivations are not both visible in the public result. | Add a focused forest-to-result regression; fix derivation enumeration/metadata propagation without manufacturing alternatives. | RESOLVED — CI run `50106941696` |
+| P4-M2-03 | `test_script_postfix_preserves_unary_precedence_and_function_power_candidates` | Script/unary precedence alternatives are lost or normalized together during materialization. | Retain distinct production trees and profile identity through materialization; assert both tree shapes. | RESOLVED — CI run `50108725149` |
+| P4-M2-04 | `test_implicit_multiplication_division_conventions_retain_both_parses` | The standard profile is absent while specialized profiles survive, indicating profile propagation/filtering or bounded enumeration bias. | Ensure the standard derivation is not starved by earlier packed alternatives; verify deterministic ordering and explicit cap behavior. | RESOLVED — CI run `50106941696` |
 | P4-M2-05 | `test_differential_lexical_alternatives_require_calculus_context` | Differential-token interpretation is present in the grammar but not materialized as the expected calculus derivation. | Trace differential lexical edges through the full derivation; retain differential-term production and profile in public alternatives. | OPEN |
 | P4-M2-06 | `test_sd05_mixed_family_reference_expressions_compose_without_semantic_claims` | A valid mixed-family composition is not represented in the materialized root set. | Add raw-forest versus public-result assertions for the exact fixture; correct grammar composition or projection based on the first missing stage. | OPEN |
 | P4-M2-07 | `test_integral_application_composes_bounds_body_and_differential` | The integral derivation does not compose through bounds, function body and differential in the public result. | Reduce calculus grammar ambiguity and ensure the intended integral production is reachable within the existing work budget. | OPEN |
 | P4-M2-08 | `test_max_operator_and_function_interpretations_are_preserved` | The operator/function ambiguity is not fully represented after materialization. | Preserve both licensed production alternatives; verify they survive root filtering and AST projection. | OPEN |
-| P4-M2-09 | `test_physics_style_pattern_is_only_a_configured_syntax_alternative` | Physics-style composition is absent or its prerequisite family derivation is lost. | Verify prerequisite quantity/unit derivations and composition guard independently; preserve the standard non-physics alternative too. | OPEN |
+| P4-M2-09 | `test_physics_style_pattern_is_only_a_configured_syntax_alternative` | Physics-style composition is absent or its prerequisite family derivation is lost. | Verify prerequisite quantity/unit derivations and composition guard independently; preserve the standard non-physics alternative too. | RESOLVED — CI run `50106941696` |
 | P4-M2-10 | `test_chemical_reaction_composes_coefficients_atom_counts_and_phase_markers` | At least one component derivation (coefficient, script atom count, phase or reaction arrow) fails to compose into the public root. | Trace each component in the raw forest; fix only the missing production/evidence link and assert the complete reaction candidate. | OPEN |
 | P4-M2-11 | `test_unpositioned_formula_digits_require_sd06_atom_count_evidence` | Formula composition or its SD-06 evidence annotation is lost before public materialization. | Keep the candidate evidence-gated and preserve the evidence annotation through packed and AST representations. | OPEN |
 | P4-M2-12 | `test_reaction_arrow_composes_chemical_species_candidates` | Chemical species candidates do not compose across the reaction arrow in the public result. | Add a derivation trace for reactant/product candidates; correct the relevant grammar join while retaining source coverage. | OPEN |
@@ -407,19 +407,66 @@ not provide a local repository clone or a command-execution endpoint. The
 uploaded `archives.zip` is a document/evidence archive, not a Git repository
 snapshot, so it cannot serve as the parser checkout.
 
-Consequently, no source/test edits have been made in this continuation and no
-local test command has been run. Do not mark any P4-M2 issue resolved on the
-basis of CI logs or source inspection alone.
+At the time this initial continuation note was written, no source/test
+edits had been made and no local test command had been run. That execution
+blocker was superseded by §12.6: source changes and commits are now made
+through the GitHub integration, and validation is performed by the branch's
+repository CI. The local checkout limitation remains; no local pytest run is
+claimed.
 
-**Unblock condition:** provide an executable repository snapshot for the exact
-branch head (including project metadata, source, tests, and fixtures), or
-restore outbound Git access in the execution environment. Once available,
-first reproduce the three focused modules unchanged, then isolate the earliest
-loss boundary for P4-M2-01, and fix the common materialization defect before
-moving to grammar-family defects and calculus ambiguity. Keep the 20,000-step
-limit unchanged.
+**Current disposition:** see §12.6 for the verified incremental status.
 
-**Current disposition:** all 13 issues remain OPEN; implementation execution
-is BLOCKED by the absence of an executable checkout. The CI evidence and
-source-level findings above narrow the next investigation but do not satisfy
-the required fix-and-verify loop.
+
+## 12.6 Incremental implementation and CI evidence
+
+Implementation resumed on `feat/dev_canonical_model_impl_p4` using the
+repository's `M2 Parser Focused CI` workflow. Each source/test change was
+committed separately; the next change was held until the preceding CI result
+was inspected. The bounded parser work limit remains 20,000 steps.
+
+Verified corrections:
+
+- **P4-M2-01 — RESOLVED.** Packed alternatives are materialized round-robin
+  rather than allowing the first packed production to consume the whole
+  per-node budget. The unary/power grammar now separates standard precedence
+  from the configured tighter-unary alternative. CI run `50106539683`
+  completed with 12 failures and 70 passes; the associativity-profile test
+  passed.
+- **P4-M2-02 and P4-M2-04 — RESOLVED.** Added an explicit standard
+  implicit-product production alongside the configured
+  `implicit_product_tighter_than_division` alternative. CI run
+  `50106941696` completed with 9 failures and 73 passes; both function-power
+  parenthesis/product and implicit multiplication/division tests passed.
+- **P4-M2-03 — RESOLVED.** Unary-prefix operator token IDs are retained as
+  attributes while the normalized unary AST exposes its operand as the child;
+  script attachment to unary expressions is preserved. The function-power
+  script assertion now checks the actual script-specific production
+  `sd05.expression.function_power.script.v1` rather than the distinct
+  parenthesized-function production ID. CI run `50108725149` completed with
+  8 failures and 74 passes; the complete script/unary/function-power test
+  passed.
+- **P4-M2-09 — RESOLVED.** The standard implicit-product alternative restores
+  the prerequisite quantity composition and the configured physics-style
+  candidate without suppressing the standard alternative. CI run
+  `50106941696` confirms the focused physics-style test passed.
+
+The initial focused result was 13 failures and 69 passes (run
+`50085694737`). The latest completed run, `50108725149`, has 8 failures and
+74 passes. The remaining open issues are:
+
+| Issue | Current CI observation |
+|---|---|
+| P4-M2-05 | Integral-context differential-term alternative is still absent from public alternatives. |
+| P4-M2-06 | Mixed-family equation still lacks the expected function-application production. |
+| P4-M2-07 | Integral bounds/body/differential production is still absent from public alternatives. |
+| P4-M2-08 | Max's ordinary function interpretation still lacks the expected standard profile. |
+| P4-M2-10 | Full chemical reaction composition is still absent. |
+| P4-M2-11 | Unpositioned formula-digit composition/evidence is still absent. |
+| P4-M2-12 | Reaction-side candidates still do not compose across the reaction arrow. |
+| P4-M2-13 | Integral-context Earley parsing still exceeds the unchanged 20,000-step budget. |
+
+The next bounded investigation is the calculus unit-production cycle and
+function-application composition. Chemistry issues remain open until their
+raw-forest and public-result boundaries are isolated. No issue is considered
+resolved solely because its production exists in the grammar; the associated
+focused CI test must pass.
