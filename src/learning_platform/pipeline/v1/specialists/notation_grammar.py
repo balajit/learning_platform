@@ -614,9 +614,13 @@ def materialize_sd05_earley_result(
                     merged_attributes = dict(child.attributes)
                     child_profile = merged_attributes.get("profile_id")
                     wrapper_profile = attributes.get("profile_id")
+                    child_family = merged_attributes.get("family")
+                    wrapper_family = attributes.get("family")
                     merged_attributes.update(attributes)
                     if child_profile not in (None, "standard") and wrapper_profile == "standard":
                         merged_attributes["profile_id"] = child_profile
+                    if child_family not in (None, "algebra", "expression") and wrapper_family in {"algebra", "expression"}:
+                        merged_attributes["family"] = child_family
                     candidate = ParseNode(
                         kind=child.kind,
                         production_id=child.production_id,
