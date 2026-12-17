@@ -610,13 +610,30 @@ def materialize_sd05_earley_result(
                     attributes["profile_id"] = packed.profile_id
                 if packed.node_kind:
                     attributes["node_kind"] = packed.node_kind
+                candidate_kind = packed.node_kind or node.symbol.lower()
+                candidate_children = tuple(children)
+                if candidate_kind == "unary_expression":
+                    # Prefix operators are part of the source span, but the
+                    # normalized AST exposes the operand as the unary node's
+                    # child. Preserve the operator's token identity in attrs.
+                    operator_token_ids = ordered_ids(
+                        token_id
+                        for child in children
+                        if child.kind == "operator"
+                        for token_id in child.token_ids
+                    )
+                    if operator_token_ids:
+                        attributes["operator_token_ids"] = ",".join(operator_token_ids)
+                        candidate_children = tuple(
+                            child for child in children if child.kind != "operator"
+                        )
                 candidate = ParseNode(
-                    kind=packed.node_kind or node.symbol.lower(),
+                    kind=candidate_kind,
                     production_id=packed.production_id,
                     token_ids=ordered_ids(
                         token_id for child in children for token_id in child.token_ids
                     ),
-                    children=tuple(children),
+                    children=candidate_children,
                     attributes=tuple(sorted(attributes.items())),
                 )
                 if packed.production_id in _EARLEY_TRANSPARENT_PRODUCTIONS and len(children) == 1:
