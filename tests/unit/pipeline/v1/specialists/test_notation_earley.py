@@ -390,3 +390,26 @@ def test_sd05_grammar_composes_integral_bounds_body_and_differential() -> None:
         for node in result.forest_nodes
         for alternative in node.alternatives
     )
+
+
+
+def test_earley_returns_all_complete_candidate_intervals_in_source_order() -> None:
+    parser = _parser(
+        ("content", "Content", ("@identifier",)),
+    )
+    result = parser.parse(
+        (
+            TokenLatticeEdge("x", 0, 1, ("identifier",)),
+            TokenLatticeEdge("prose", 1, 2, ("prose",)),
+            TokenLatticeEdge("y", 2, 3, ("identifier",)),
+        ),
+        input_size=3,
+        start_symbol="Content",
+        start_positions=(0, 2),
+    )
+
+    assert result.root_node_id is None
+    assert result.root_node_ids == (
+        "symbol:Content:0:1",
+        "symbol:Content:2:3",
+    )
