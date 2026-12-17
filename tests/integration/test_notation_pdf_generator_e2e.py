@@ -338,6 +338,7 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
             "owner_context_provenance": source_case["owner_context_provenance"],
             "canonical_owner_path": source_case["canonical_owner_path"],
             "canonical_owner_path_status": source_case["canonical_owner_path_status"],
+            "owner_context_qualification_status": source_case["owner_context_qualification_status"],
             "adjudication": source_case["adjudication"],
             "capture_profile": archive.manifest.profile.model_dump(mode="json"),
             "runtime": archive.manifest.runtime.model_dump(mode="json"),
