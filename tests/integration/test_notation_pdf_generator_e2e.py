@@ -366,7 +366,8 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
     assert len(source_addressed_cases) == 22
     assert all(case["pages"] for case in source_addressed_cases)
     assert all(
-        element["p1_p2_binding"]["archive_id"] == case["archive_id"]
+        len(element["token_bindings"]) == len(element["tokens"])
+        and element["p1_p2_binding"]["archive_id"] == case["archive_id"]
         and element["p1_p2_binding"]["source_index_sha256"] == case["source_index_sha256"]
         for case in source_addressed_cases
         for page in case["pages"]
@@ -454,10 +455,10 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
 def test_latex_equation_corpus_exports_p1_p2_source_locator_inventory(
     tmp_path: Path,
 ) -> None:
-    """Capture generated LaTeX pages and export locators for offline adjudication.
+    """Capture every generated equation PDF and bind its source oracle to P1/P2.
 
-    This inventory records source evidence only. It is deliberately not an
-    expected recognition result and is never consumed by production code.
+    Token bindings retain the granularity actually supported by the capture;
+    unresolved glyph-level correspondence is represented explicitly.
     """
     equation_suite_path = (
         Path(__file__).resolve().parents[1]
@@ -566,6 +567,11 @@ def test_latex_equation_corpus_exports_p1_p2_source_locator_inventory(
     assert all(case["observations"] for case in ledger_cases)
     assert all(case["source_elements"] for case in ledger_cases)
     assert all(case["element_binding_count"] == len(case["source_elements"]) for case in ledger_cases)
+    assert all(
+        len(element["token_bindings"]) == len(element["tokens"])
+        for case in ledger_cases
+        for element in case["source_elements"]
+    )
     assert all(
         element["p1_p2_binding"]["archive_id"] == case["archive_id"]
         and element["p1_p2_binding"]["source_index_sha256"] == case["source_index_sha256"]
