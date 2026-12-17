@@ -223,6 +223,10 @@ def _tex_constructs(text: str) -> list[dict[str, Any]]:
 
 
 def _plain_constructs(text: str) -> list[dict[str, Any]]:
+    # Deliberately non-exhaustive seed inventory, not a notation classifier.
+    element = r"[A-Z][a-z]?(?:[0-9]+)?"
+    group = rf"(?:{element}|\({element}(?:{element})*\)(?:[0-9]+)?)"
+    formula = rf"(?<![A-Za-z]){group}(?:{group})+(?:\^?\{{?[0-9]*[+-]\}}?)?(?![A-Za-z])"
     patterns = [
         ("fraction_or_quotient", r"/"),
         ("script_attachment_candidate", r"(?<![A-Za-z])(?:[A-Za-z]+|[0-9]+)[_^](?:\{[^{}]*\}|[A-Za-z0-9]+)"),
@@ -233,7 +237,8 @@ def _plain_constructs(text: str) -> list[dict[str, Any]]:
         ("limit", r"\blim\b"),
         ("radical", r"\bsqrt\b|√"),
         ("vector_operation", r"\b(?:grad|curl|div)\b|∇|cross|dot"),
-        ("chemical_formula_or_reaction", r"(?:\b[A-Z][a-z]?\d*){2,}|->|→"),
+        ("chemical_formula_candidate", formula),
+        ("reaction_or_relation_arrow_candidate", r"<->|⇌|->|→"),
         ("quantity_or_unit", r"\b(?:m/s|kg|mol|deg\s*C)\b"),
     ]
     constructs = []
@@ -246,7 +251,7 @@ def _plain_constructs(text: str) -> list[dict[str, Any]]:
                 "source_range": [match.start(), match.end()],
                 "evidence_basis": "exact_generator_text",
                 "expectation_status": "source_derived_candidate",
-                "structure_status": "lexical_pattern_only; grouping_and_domain_role_not_adjudicated",
+                "structure_status": "lexical_pattern_only; candidate_inventory_is_non_exhaustive; grouping_and_domain_role_not_adjudicated",
             })
     return sorted(constructs, key=lambda item: (item["source_range"][0], item["construct_id"]))
 
@@ -378,7 +383,16 @@ def build_oracle(
     adversarial = _load_json(adversarial_suite_path)
     outcomes = _load_json(adversarial_outcomes_path)
     equations = _load_json(equation_suite_path)
+    outcomes_bytes = adversarial_outcomes_path.read_bytes()
+    outcomes_sha256 = _sha256(outcomes_bytes)
+    outcomes_version = outcomes.get("oracle_version") or outcomes.get("schema_version")
     outcome_by_id = {item["case_id"]: item for item in outcomes["cases"]}
+    outcome_record_sha256 = {
+        item["case_id"]: _sha256(json.dumps(
+            item, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8"))
+        for item in outcomes["cases"]
+    }
     adversarial_case_ids = {item["case_id"] for item in adversarial["cases"]}
     missing_outcomes = adversarial_case_ids - set(outcome_by_id)
     if missing_outcomes:
@@ -482,6 +496,13 @@ def build_oracle(
                 "expected_disposition_provenance": (
                     "existing_independent_outcome_oracle" if outcome else "generation_source_only"
                 ),
+                "expected_outcome_provenance": ({
+                    "source_path": str(adversarial_outcomes_path),
+                    "source_sha256": outcomes_sha256,
+                    "source_version": outcomes_version,
+                    "source_suite_id": outcomes.get("suite_id"),
+                    "case_record_sha256": outcome_record_sha256[case["case_id"]],
+                } if suite_kind == "adversarial" and outcome else None),
                 "adjudication": {
                     "status": "pending_independent_review",
                     "reviewer": None,
@@ -565,6 +586,13 @@ def build_oracle(
             "adversarial": {"suite_id": adversarial["suite_id"], "case_count": len(adversarial["cases"])},
             "equation": {"suite_id": equations["suite_id"], "case_count": len(equations["cases"])},
         },
+        "expected_outcomes_source": {
+            "path": str(adversarial_outcomes_path),
+            "sha256": outcomes_sha256,
+            "version": outcomes_version,
+            "suite_id": outcomes.get("suite_id"),
+            "case_count": len(outcomes["cases"]),
+        },
         "latex_source": {
             "path": str(latex_source_path),
             "sha256": _sha256(latex_bytes),
@@ -629,80 +657,141 @@ def bind_source_elements_to_p2(
     archive_id: str,
     source_index_sha256: str,
 ) -> list[dict[str, Any]]:
-    """Attach source elements to real P2 locators without guessing uniqueness."""
+    """Bind exact source positions to archive-backed P2 locators.
+
+    Text is accepted only when the complete source string equals one P2 span.
+    Token ranges address exact code-point intervals inside that span. Glyphs
+    require both character value and generator position. Drawing bounds alone
+    are insufficient: provider primitive type and coordinate frame must agree.
+    """
     bound: list[dict[str, Any]] = []
     for element in elements:
         kind = element["source_element_kind"]
         source_text = element.get("source_text")
         generation_input = element.get("authoritative_generation_input", {})
+        token_bindings: list[dict[str, Any]] = []
         if kind == "pdf_page":
             candidates = observations
             status = "partial" if candidates else "unavailable"
-            reason = "Imported page is linked at page scope; token-to-glyph correspondence is not inferred."
+            reason = "Imported page is linked at page scope; source-to-character correspondence is not inferred."
             granularity = "page"
         elif source_text is not None:
             candidates = [
                 item for item in observations
-                if item.get("kind") == "text_span"
-                and item.get("text") is not None
-                and source_text in item["text"]
+                if item.get("kind") == "text_span" and item.get("text") == source_text
             ]
             status = "observed" if len(candidates) == 1 else ("ambiguous" if candidates else "absent")
             reason = (
-                "Unique source-text span match."
+                "Exactly one P2 text span equals the complete generator source string."
                 if len(candidates) == 1
-                else "Multiple source spans contain the same generated text."
+                else "Multiple P2 spans equal the complete generator source string."
                 if candidates
-                else "No captured text span contains the exact generated text."
+                else "No P2 text span equals the complete generator source string; substring matches are not accepted."
             )
-            granularity = "text_span" if status == "observed" else "unresolved"
-        elif kind in {"line", "rect", "circle", "polyline"}:
+            granularity = "exact_text_span_codepoint_range" if status == "observed" else "unresolved"
+            if status == "observed":
+                span_ref = candidates[0]
+                for token in element.get("tokens", []):
+                    start, end = token["start"], token["end"]
+                    token_bindings.append({
+                        "token_id": token["token_id"],
+                        "status": "observed_at_exact_span_range",
+                        "observation_refs": [{
+                            "observation_id": span_ref["observation_id"],
+                            "kind": span_ref["kind"],
+                            "p2_identity_key": span_ref["p2_identity_key"],
+                            "evidence_location": span_ref["evidence_location"],
+                            "nested_path": span_ref["nested_path"],
+                            "source_address_id": span_ref["source_address_id"],
+                            "page_number": span_ref.get("page_number"),
+                        }],
+                        "source_range": [start, end],
+                        "offset_unit": "unicode_codepoint",
+                        "matched_surface": source_text[start:end],
+                        "locator_granularity": granularity,
+                    })
+        elif kind == "glyphs":
+            glyphs = generation_input.get("glyphs", [])
+            candidates = []
+            for glyph_index, glyph in enumerate(glyphs):
+                expected_text = glyph.get("text")
+                expected_x, expected_y = glyph.get("x"), glyph.get("y")
+                matches = [
+                    item for item in observations
+                    if item.get("kind") == "text_character"
+                    and item.get("text") == expected_text
+                    and item.get("origin") is not None
+                    and expected_x is not None and expected_y is not None
+                    and abs(float(item["origin"][0]) - float(expected_x)) <= 0.25
+                    and abs(float(item["origin"][1]) - float(expected_y)) <= 0.25
+                ]
+                candidates.extend(matches)
+                if len(matches) == 1 and glyph_index < len(element.get("tokens", [])):
+                    item = matches[0]
+                    token = element["tokens"][glyph_index]
+                    token_bindings.append({
+                        "token_id": token["token_id"],
+                        "status": "observed_at_exact_character_position",
+                        "observation_refs": [{
+                            "observation_id": item["observation_id"],
+                            "kind": item["kind"],
+                            "p2_identity_key": item["p2_identity_key"],
+                            "evidence_location": item["evidence_location"],
+                            "nested_path": item["nested_path"],
+                            "source_address_id": item["source_address_id"],
+                            "page_number": item.get("page_number"),
+                        }],
+                        "source_range": [token["start"], token["end"]],
+                        "offset_unit": "unicode_codepoint",
+                        "matched_surface": expected_text,
+                        "locator_granularity": "p2_character_with_nested_path_and_origin",
+                    })
+            expected_count = len(glyphs)
+            exact_count = sum(item["status"] == "observed_at_exact_character_position" for item in token_bindings)
+            status = "observed" if expected_count and exact_count == expected_count else ("ambiguous" if candidates else "absent")
+            reason = (
+                "Every glyph has one character-value and origin-position match."
+                if status == "observed"
+                else "At least one glyph has multiple or incomplete positional matches."
+                if candidates
+                else "No glyph has a character-value and origin-position match."
+            )
+            granularity = "p2_character_with_nested_path_and_origin" if status == "observed" else "unresolved"
+        elif kind in {"line", "rect"}:
             expected_bounds = _expected_element_bounds(generation_input)
+            provider_kind = {"line": "l", "rect": "re"}[kind]
             candidates = [
                 item for item in observations
                 if item.get("kind") == "drawing_component"
+                and item.get("attributes", {}).get("provider_component_kind") == provider_kind
                 and expected_bounds is not None
-                and _bounds_match(expected_bounds, item.get("bounds"))
+                and _bounds_match(expected_bounds, item.get("bounds"), tolerance=0.01)
+                and item.get("coordinate_space") == "mupdf-top-left-y-down-unrotated"
             ]
             status = "observed" if len(candidates) == 1 else ("ambiguous" if candidates else "absent")
             reason = (
-                "Unique P2 drawing-component bounds match the exact generator geometry."
+                "One provider primitive of matching type has the generator bounds in the declared coordinate frame."
                 if len(candidates) == 1
-                else "Multiple drawing components match the generator geometry."
+                else "Multiple provider primitives satisfy type and position constraints."
                 if candidates
-                else "No drawing component matches the exact generator geometry within the declared tolerance."
+                else "No provider primitive satisfies type, bounds and coordinate-frame constraints."
             )
-            granularity = "drawing_component" if status == "observed" else "unresolved"
-        elif kind == "glyphs":
-            glyph_text = "".join(glyph["text"] for glyph in generation_input["glyphs"])
-            candidates = [
-                item for item in observations
-                if item.get("kind") == "text_character" and item.get("text") in glyph_text
-            ]
-            status = "ambiguous" if candidates else "absent"
-            reason = (
-                "Matching character values exist, but this binding has no verified positional discriminator."
-                if candidates else "No matching captured character observation."
-            )
-            granularity = "unresolved"
+            granularity = "typed_drawing_component_position" if status == "observed" else "unresolved"
         else:
             candidates = []
             status = "unsupported"
-            reason = f"No binding rule is defined for source element kind {kind!r}."
+            reason = f"No exact positional binding rule is defined for source element kind {kind!r}."
             granularity = "unresolved"
 
-        refs = []
-        for item in candidates:
-            locator = {
-                "observation_id": item["observation_id"],
-                "kind": item["kind"],
-                "p2_identity_key": item["p2_identity_key"],
-                "evidence_location": item["evidence_location"],
-                "nested_path": item["nested_path"],
-                "source_address_id": item["source_address_id"],
-                "page_number": item.get("page_number"),
-            }
-            refs.append(locator)
+        refs = [{
+            "observation_id": item["observation_id"],
+            "kind": item["kind"],
+            "p2_identity_key": item["p2_identity_key"],
+            "evidence_location": item["evidence_location"],
+            "nested_path": item["nested_path"],
+            "source_address_id": item["source_address_id"],
+            "page_number": item.get("page_number"),
+        } for item in candidates]
         binding = {
             "status": status,
             "archive_id": archive_id,
@@ -712,23 +801,23 @@ def bind_source_elements_to_p2(
             "reason": reason,
         }
         element["p1_p2_binding"] = binding
-        element["token_bindings"] = [
-            {
+        if not token_bindings:
+            token_status = (
+                "page_scope_only" if status == "partial"
+                else "unresolved_character_correspondence" if status == "observed" and source_text is not None
+                else status
+            )
+            token_bindings = [{
                 "token_id": token["token_id"],
-                "status": (
-                    "observed_via_source_span" if status == "observed" and kind != "pdf_page"
-                    else "page_scope_only" if status == "partial"
-                    else status
-                ),
+                "status": token_status,
                 "observation_refs": refs,
                 "source_range": [token["start"], token["end"]],
+                "offset_unit": "unicode_codepoint",
                 "locator_granularity": granularity,
-            }
-            for token in element["tokens"]
-        ]
+            } for token in element.get("tokens", [])]
+        element["token_bindings"] = token_bindings
         bound.append(binding)
     return bound
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
