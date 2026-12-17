@@ -262,15 +262,21 @@ class _Parser:
             )
         if token.text in _OPEN_TO_CLOSE:
             expected = _OPEN_TO_CLOSE[token.text]
-            child = self.parse(0)
+            children = [self.parse(0)]
+            separators: list[GrammarToken] = []
+            while self._peek() is not None and self._peek().text == ",":
+                separators.append(self._take())
+                children.append(self.parse(0))
             close = self._peek()
             if close is None or close.text != expected:
                 raise ValueError("unmatched or crossed grouping delimiter")
             self._take()
             return self._node(
-                "grouped_expression", "sd05.expression.grouped.v1",
-                (token, close), (child,), delimiter=token.text + expected,
-                family="grouping",
+                "grouped_expression" if not separators else "tuple_or_array_candidate",
+                "sd05.expression.grouped.v1" if not separators else "sd05.array.separated_entries.v1",
+                (token, *separators, close), tuple(children),
+                delimiter=token.text + expected, family="grouping",
+                structural_prerequisite="sd07.array_membership" if separators else "",
             )
         if "number_candidate" in token.kinds:
             node = self._node("number", "sd05.primary.number.v1", (token,), value=token.text, family="arithmetic")
@@ -424,6 +430,7 @@ def parse_notation_tokens(
         "unit_vocabulary+chemical_symbols",
         "identifier_function_names",
         "identifier_parenthesis_as_function",
+        "identifier_function_names+identifier_parenthesis_as_function",
     )
     for profile in profiles:
         try:
