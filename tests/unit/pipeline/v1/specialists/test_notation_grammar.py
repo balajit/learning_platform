@@ -18,7 +18,7 @@ def _tokens(*items: tuple[str, str, str]) -> tuple[SimpleNamespace, ...]:
             text=text,
             alternatives=tuple(
                 SimpleNamespace(kind=item)
-                for item in ((kind, "identifier_candidate") if kind in {"unit_candidate", "differential_candidate"} else (kind,))
+                for item in ((kind, "identifier_candidate") if kind in {"unit_candidate", "differential_candidate", "chemical_element_candidate", "chemical_symbol_sequence_candidate"} else (kind,))
             ),
             source_order_start=(0, 0, index),
         )
@@ -499,6 +499,60 @@ def test_differential_lexical_alternatives_require_calculus_context() -> None:
         ("dt", "dt", "differential_candidate"),
     ))
     assert not isolated.alternatives
+
+
+def test_chemical_atom_counts_charges_isotopes_and_phase_markers_are_evidence_gated() -> None:
+    atom_count = parse_notation_tokens(_tokens(
+        ("hydrogen", "H", "chemical_element_candidate"),
+        ("subscript", "₂", "script_character_candidate"),
+        ("oxygen", "O", "chemical_element_candidate"),
+    ))
+    assert any("sd05.chemistry.atom_count_subscript.v1" in item.production_ids for item in atom_count.alternatives)
+    assert any("sd05.chemistry.formula_composition.v1" in item.production_ids for item in atom_count.alternatives)
+    assert any("sd06.script_attachment" in str(parse_alternative_dict(item)) for item in atom_count.alternatives)
+
+    charge = parse_notation_tokens(_tokens(
+        ("hydrogen", "H", "chemical_element_candidate"),
+        ("charge", "⁺", "script_character_candidate"),
+    ))
+    assert any("sd05.chemistry.charge_candidate.v1" in item.production_ids for item in charge.alternatives)
+
+    isotope = parse_notation_tokens(_tokens(
+        ("isotope", "¹⁴", "script_character_candidate"),
+        ("carbon", "C", "chemical_element_candidate"),
+    ))
+    assert any("sd05.chemistry.isotope_prefix.v1" in item.production_ids for item in isotope.alternatives)
+
+    phase = parse_notation_tokens(_tokens(
+        ("hydrogen", "H", "chemical_element_candidate"),
+        ("subscript", "₂", "script_character_candidate"),
+        ("oxygen", "O", "chemical_element_candidate"),
+        _delimiter("open", "("), _identifier("gas", "g"), _delimiter("close", ")"),
+    ))
+    assert any("sd05.chemistry.phase_marker.v1" in item.production_ids for item in phase.alternatives)
+
+
+def test_large_operator_application_retains_body_and_structural_prerequisite() -> None:
+    result = parse_notation_tokens(_tokens(
+        _operator("sum", "∑"), _operator("subscript", "_"),
+        _delimiter("open", "{"), _identifier("i", "i"),
+        _operator("eq", "="), _number("one", "1"), _delimiter("close", "}"),
+        _operator("power", "^"), _identifier("n", "n"),
+        _identifier("term", "i"), _operator("term_power", "^"), _number("two", "2"),
+    ))
+    assert any("sd05.operator.application.v1" in item.production_ids for item in result.alternatives)
+    assert any("sd06.sd07.operator_limits" in str(parse_alternative_dict(item)) for item in result.alternatives)
+
+
+def test_set_builder_and_set_relation_productions_are_compositional() -> None:
+    result = parse_notation_tokens(_tokens(
+        _delimiter("open", "{"), _identifier("x", "x"),
+        _operator("membership", "∈"), _identifier("A", "A"),
+        _operator("such_that", ":"), _identifier("P", "P"),
+        _delimiter("close", "}"),
+    ))
+    assert any("sd05.sets_logic.set_builder.v1" in item.production_ids for item in result.alternatives)
+    assert any("sd05.sets_logic.relation.v1" in item.production_ids or "sd05.relation.binary.v1" in item.production_ids for item in result.alternatives)
 
 
 def test_derivative_ratio_and_vector_calculus_productions() -> None:
