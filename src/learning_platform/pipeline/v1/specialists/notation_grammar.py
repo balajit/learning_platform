@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from itertools import product
 import hashlib
 import json
 import unicodedata
@@ -15,6 +16,7 @@ import unicodedata
 from .notation_earley import (
     BoundedEarleyParser,
     EarleyParseResult,
+    PackedForestNode,
     SD05_GRAMMAR_PRODUCTIONS,
     TokenLatticeEdge,
 )
@@ -278,6 +280,261 @@ class GrammarResult:
     limit_name: str | None = None
     limit_value: int | None = None
     forest_nodes: tuple[PackedParseNode, ...] = ()
+
+
+
+_SD05_STRUCTURAL_PRODUCTION_PREFIXES = (
+    "sd05.relation.",
+    "sd05.expression.additive.binary",
+    "sd05.expression.multiplicative.binary",
+    "sd05.expression.multiplicative.division",
+    "sd05.expression.juxtaposition",
+    "sd05.expression.power.v1",
+    "sd05.expression.script_attachment",
+    "sd05.expression.grouped",
+    "sd05.function.application",
+    "sd05.function.power_application",
+    "sd05.quantity.numeric_unit",
+    "sd05.quantity.unit_product",
+    "sd05.quantity.unit_power",
+    "sd05.chemistry.",
+    "sd05.sets_logic.",
+    "sd05.calculus.",
+    "sd05.operator.incomplete_body",
+    "sd05.vector_calculus.",
+    "sd05.array.",
+    "sd05.system.",
+    "sd05.function.composition",
+    "sd05.sequence.",
+    "sd05.expression.radical",
+    "sd05.expression.indexed_radical",
+    "sd05.physics_style.",
+)
+
+_EARLEY_TERMINAL_NODE_KINDS = {
+    "number": "number",
+    "number_adjacent": "number",
+    "identifier": "identifier",
+    "identifier_adjacent": "identifier",
+    "unit": "unit",
+    "unit_adjacent": "unit",
+    "function_name": "function_operator",
+    "chemical_element_adjacent": "chemical_element_candidate",
+    "chemical_sequence": "chemical_formula_candidate",
+    "differential": "differential_term_candidate",
+    "script": "script_character_candidate",
+    "relation": "operator",
+    "additive": "operator",
+    "multiplicative": "operator",
+    "division": "operator",
+    "power": "operator",
+    "prefix": "operator",
+    "open_paren": "delimiter",
+    "close_paren": "delimiter",
+    "open_bracket": "delimiter",
+    "close_bracket": "delimiter",
+    "open_brace": "delimiter",
+    "close_brace": "delimiter",
+    "comma": "separator",
+    "bar": "operator",
+    "integral": "large_operator_candidate",
+    "large_operator": "large_operator_candidate",
+    "radical": "radical_operator",
+    "reaction_arrow": "reaction_arrow_candidate",
+    "set_operator": "set_operator_candidate",
+    "nabla": "vector_operator",
+    "vector_operator": "vector_operator",
+    "composition": "composition_operator",
+    "ellipsis": "ellipsis_operator",
+    "quantifier": "quantifier_candidate",
+    "lower_marker": "script_marker",
+    "upper_marker": "script_marker",
+}
+
+
+def materialize_sd05_earley_result(
+    result: EarleyParseResult,
+    tokens: Sequence[GrammarToken],
+    *,
+    max_alternatives: int = MAX_PARSE_ALTERNATIVES,
+    max_nesting_depth: int = MAX_NESTING_DEPTH,
+) -> GrammarResult:
+    """Materialize bounded AST alternatives while retaining the SPPF as source."""
+    forest_by_id = {node.node_id: node for node in result.forest_nodes}
+    token_order = {
+        token.token_id: token.source_order or (index,)
+        for index, token in enumerate(tokens)
+    }
+
+    def ordered_ids(token_ids: Iterable[str]) -> tuple[str, ...]:
+        return tuple(sorted(
+            set(token_ids),
+            key=lambda token_id: (token_order.get(token_id, (10**9,)), token_id),
+        ))
+
+    memo: dict[str, tuple[ParseNode, ...]] = {}
+    active: set[str] = set()
+    materialization_limit = False
+
+    def expand(node_id: str, depth: int) -> tuple[ParseNode, ...]:
+        nonlocal materialization_limit
+        if depth > max_nesting_depth:
+            materialization_limit = True
+            return ()
+        if node_id in memo:
+            return memo[node_id]
+        if node_id in active:
+            return ()
+        node = forest_by_id.get(node_id)
+        if node is None:
+            return ()
+        active.add(node_id)
+        if node.terminal_kind is not None:
+            terminal_kind = node.terminal_kind
+            family = (
+                "chemical_formula" if terminal_kind.startswith("chemical_")
+                else "quantities_units" if terminal_kind.startswith("unit")
+                else "calculus" if terminal_kind == "differential"
+                else "algebra"
+            )
+            terminal = ParseNode(
+                kind=_EARLEY_TERMINAL_NODE_KINDS.get(terminal_kind, "lexical_token"),
+                production_id=f"sd05.lexical.{terminal_kind}.v1",
+                token_ids=ordered_ids(node.token_ids),
+                attributes=tuple(sorted((
+                    *node.attributes,
+                    ("family", family),
+                    ("terminal_kind", terminal_kind),
+                ))),
+            )
+            active.remove(node_id)
+            memo[node_id] = (terminal,)
+            return (terminal,)
+
+        materialized: list[ParseNode] = []
+        for packed in node.alternatives:
+            child_options = [expand(child_id, depth + 1) for child_id in packed.child_node_ids]
+            if any(not options for options in child_options):
+                continue
+            combinations = product(*child_options) if child_options else ((),)
+            for children in combinations:
+                attributes = dict(packed.attributes)
+                if packed.family:
+                    attributes["family"] = packed.family
+                if packed.profile_id:
+                    attributes["profile_id"] = packed.profile_id
+                if packed.node_kind:
+                    attributes["node_kind"] = packed.node_kind
+                materialized.append(ParseNode(
+                    kind=packed.node_kind or node.symbol.lower(),
+                    production_id=packed.production_id,
+                    token_ids=ordered_ids(
+                        token_id for child in children for token_id in child.token_ids
+                    ),
+                    children=tuple(children),
+                    attributes=tuple(sorted(attributes.items())),
+                ))
+                if len(materialized) >= max_alternatives:
+                    materialization_limit = True
+                    break
+            if len(materialized) >= max_alternatives:
+                break
+        active.remove(node_id)
+        memo[node_id] = tuple(materialized)
+        return memo[node_id]
+
+    alternatives: list[ParseAlternative] = []
+    alternatives_by_span: dict[tuple[str, ...], int] = {}
+    seen: set[tuple[str, tuple[str, ...], tuple[str, ...]]] = set()
+    for root_node_id in result.root_node_ids:
+        for root in expand(root_node_id, 0):
+            production_ids = _productions(root)
+            if not any(
+                production_id.startswith(prefix)
+                for production_id in production_ids
+                for prefix in _SD05_STRUCTURAL_PRODUCTION_PREFIXES
+            ):
+                continue
+            token_ids = ordered_ids(_flatten_tokens(root))
+            if not token_ids:
+                continue
+            profile_id = next((
+                value
+                for node in _walk(root)
+                for key, value in node.attributes
+                if key == "profile_id" and value != "standard"
+            ), "standard")
+            key = (profile_id, token_ids, production_ids)
+            if key in seen:
+                continue
+            seen.add(key)
+            span_count = alternatives_by_span.get(token_ids, 0)
+            if span_count >= max_alternatives:
+                materialization_limit = True
+                continue
+            alternatives_by_span[token_ids] = span_count + 1
+            alternatives.append(ParseAlternative(
+                profile_id=profile_id,
+                root=root,
+                production_ids=production_ids,
+                token_ids=token_ids,
+                family_labels=_families(root),
+                root_node_id=root_node_id,
+            ))
+
+    alternatives = [
+        item for item in alternatives
+        if not any(
+            other.profile_id == item.profile_id
+            and set(item.token_ids) < set(other.token_ids)
+            for other in alternatives
+        )
+    ]
+    recognized = {token_id for item in alternatives for token_id in item.token_ids}
+    all_token_ids = ordered_ids(token.token_id for token in tokens)
+    packed_nodes = tuple(
+        PackedParseNode(
+            node_id=node.node_id,
+            kind=node.symbol,
+            token_ids=ordered_ids(node.token_ids),
+            alternatives=tuple(
+                PackedParseAlternative(
+                    production_id=alternative.production_id,
+                    child_node_ids=alternative.child_node_ids,
+                    attributes=tuple(sorted((
+                        *alternative.attributes,
+                        ("profile_id", alternative.profile_id),
+                        ("node_kind", alternative.node_kind or ""),
+                        ("family", alternative.family or ""),
+                    ))),
+                )
+                for alternative in node.alternatives
+            ),
+        )
+        for node in result.forest_nodes
+    )
+    limit_exceeded = result.limit_exceeded or materialization_limit
+    return GrammarResult(
+        alternatives=tuple(alternatives),
+        unconsumed_token_ids=tuple(
+            token_id for token_id in all_token_ids if token_id not in recognized
+        ),
+        limit_exceeded=limit_exceeded,
+        steps=result.steps,
+        limit_name=(
+            result.limit_name
+            if result.limit_exceeded
+            else "max_materialized_alternatives" if materialization_limit
+            else None
+        ),
+        limit_value=(
+            result.limit_value
+            if result.limit_exceeded
+            else max_alternatives if materialization_limit
+            else None
+        ),
+        forest_nodes=packed_nodes,
+    )
 
 
 class _ParseLimit(Exception):
