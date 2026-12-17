@@ -117,7 +117,13 @@ def test_documented_associativity_profiles_retain_competing_parses() -> None:
         _identifier("a", "a"), _operator("eq1", "="),
         _identifier("b", "b"), _operator("eq2", "="), _identifier("c", "c"),
     ))
-    assert any(item.profile_id == "standard" for item in relation.alternatives)
+    assert any(item.profile_id == "standard" for item in relation.alternatives), repr({
+        "alternatives": [
+            (item.profile_id, item.token_ids, item.production_ids)
+            for item in relation.alternatives
+        ],
+        "forest": _forest_productions(relation),
+    })
     assert any(item.profile_id == "relation_right_associative" for item in relation.alternatives)
     assert len({str(parse_alternative_dict(item)["root"]) for item in relation.alternatives}) == 2
 
