@@ -223,11 +223,11 @@ Passing unit tests demonstrates implementation behavior for the tested grammar a
 
 ## 10. Verified implementation checkpoint (2026-12-17)
 
-The branch contains `notation_earley.py`, a bounded Earley chart/SPPF engine, the SD-05 production catalogue and token-lattice adapter, plus `test_notation_earley.py`. Lark Earley with explicit ambiguity is used as a development reference; production does not delegate parsing to Lark. Focused CI run `50076780318` passed **78 tests** across `test_notation_grammar.py`, `test_notation_earley.py`, and `test_notation_composition_contract.py`.
+Historical checkpoint (superseded by P4 integration): the branch contains `notation_earley.py`, a bounded Earley chart/SPPF engine, the SD-05 production catalogue and token-lattice adapter. Lark Earley with explicit ambiguity is used as a development reference; production does not delegate parsing to Lark. Run `50076780318` passed 78 tests on its earlier revision.
 
-**Blocking integration finding:** `parse_notation_tokens_earley()` and `materialize_sd05_earley_result()` exist, but the public `parse_notation_tokens()` implementation below still executes the legacy `_Parser` profile loop. Therefore the Earley engine is not yet authoritative for ordinary callers. The successful focused run proves the new engine and its dedicated adapter tests, not replacement of the production entry point. The old Pratt path must be removed or made unreachable, callers migrated, and the focused tests expanded to assert that the public entry point produces the Earley result/forest.
+**Integration resolution:** commit `044798442270ffee57206725f8c86f84a2de0964` changed the public `parse_notation_tokens()` entry point to construct `GrammarToken` values, preserve whitespace through `gap_before`, call `parse_notation_tokens_earley()`, and return `materialize_sd05_earley_result()`. The earlier finding that ordinary callers still used the Pratt profile loop is resolved for this branch revision.
 
-The current grammar catalogue also needs a production-by-production coverage review against SD-05 §4, with positive, negative, ambiguous and incomplete fixtures. Parser implementation remains open until public-path migration and those contract checks pass. Corpus qualification remains a separate gate.
+**Current blocking finding:** the later focused run `50085694737` on commit `0447984` fails 13 tests (69 pass). See §12 for the per-test tracker. Parser implementation remains open until those public-path behavioral regressions and calculus resource exhaustion are resolved. Corpus qualification remains a separate gate.
 
 ## 11. Implementation exit criteria
 
