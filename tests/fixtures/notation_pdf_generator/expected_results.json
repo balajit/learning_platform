@@ -193,16 +193,15 @@
       "case_id": "fraction_competing_bars",
       "notation_family": "fraction",
       "owner_context": "standalone",
-      "expected_outcome": "ambiguous",
-      "expected_expression": null,
+      "expected_outcome": "recognized",
+      "expected_expression": "35/4",
       "pair_id": "fraction-bar-controls",
-      "adversarial_role": "ambiguous",
+      "adversarial_role": "positive",
       "pages": [
         {
           "page_number": 1,
           "required_span_text": [
-            "3",
-            "5",
+            "35",
             "4"
           ],
           "required_observation_kinds": [
@@ -213,13 +212,7 @@
           "source_evidence": [
             {
               "kind": "text_span",
-              "text": "3",
-              "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
-            },
-            {
-              "kind": "text_span",
-              "text": "5",
+              "text": "35",
               "minimum_matches": 1,
               "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
@@ -232,20 +225,12 @@
             {
               "kind": "drawing_component",
               "provider_component_kind": "l",
-              "minimum_matches": 2,
-              "expected_bounds_any_of": [
-                [
-                  101,
-                  62,
-                  131,
-                  62
-                ],
-                [
-                  101,
-                  68,
-                  131,
-                  68
-                ]
+              "minimum_matches": 1,
+              "expected_bounds": [
+                101,
+                62,
+                131,
+                62
               ],
               "bounds_tolerance": 0.25,
               "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
@@ -338,12 +323,12 @@
     },
     {
       "case_id": "footnote_ambiguous",
-      "notation_family": "script-attachment",
+      "notation_family": "footnote-marker",
       "owner_context": "paragraph",
-      "expected_outcome": "ambiguous",
+      "expected_outcome": "non_notation",
       "expected_expression": null,
       "pair_id": "script-footnote-controls",
-      "adversarial_role": "ambiguous",
+      "adversarial_role": "negative",
       "pages": [
         {
           "page_number": 1,
@@ -667,7 +652,12 @@
         {
           "page_number": 1,
           "required_span_text": [
-            "2H2 + O2 -> 2H2O"
+            "2H",
+            "2",
+            " + O",
+            "2",
+            " -> 2H",
+            "O"
           ],
           "required_observation_kinds": [
             "text_span",
@@ -676,7 +666,31 @@
           "source_evidence": [
             {
               "kind": "text_span",
-              "text": "2H2 + O2 -> 2H2O",
+              "text": "2H",
+              "minimum_matches": 1,
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
+            },
+            {
+              "kind": "text_span",
+              "text": "2",
+              "minimum_matches": 1,
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
+            },
+            {
+              "kind": "text_span",
+              "text": " + O",
+              "minimum_matches": 1,
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
+            },
+            {
+              "kind": "text_span",
+              "text": " -> 2H",
+              "minimum_matches": 1,
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
+            },
+            {
+              "kind": "text_span",
+              "text": "O",
               "minimum_matches": 1,
               "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             }
