@@ -320,6 +320,21 @@ def test_resource_limit_is_explicit_and_preserves_unconsumed_tokens() -> None:
     assert result.steps >= 1
 
 
+def test_packed_parse_forest_node_keys_cover_full_source_spans() -> None:
+    result = parse_notation_tokens(_tokens(
+        _identifier("x", "x"), _operator("eq", "="),
+        _identifier("y", "y"), _operator("plus", "+"), _number("one", "1"),
+    ))
+    assert result.alternatives
+    by_id = {item.node_id: item for item in result.forest_nodes}
+    for alternative in result.alternatives:
+        assert alternative.root_node_id in by_id
+        root = by_id[alternative.root_node_id]
+        assert root.token_ids == alternative.token_ids
+        serialized = parse_alternative_dict(alternative)
+        assert serialized["root_node_id"] == alternative.root_node_id
+
+
 def test_packed_parse_forest_shares_common_subexpressions() -> None:
     result = parse_notation_tokens(_tokens(
         _identifier("x", "x"), _operator("eq1", "="),
