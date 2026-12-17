@@ -5,7 +5,9 @@ from lark import Lark
 from types import SimpleNamespace
 
 from learning_platform.pipeline.v1.specialists.notation_grammar import (
+    BoundedEarleyParser,
     GrammarToken,
+    SD05_GRAMMAR_PRODUCTIONS,
     GrammarToken,
     build_sd05_token_lattice,
     materialize_sd05_earley_result,
@@ -636,4 +638,37 @@ def test_earley_differential_term_accepts_composed_function_body() -> None:
 
     assert ("DifferentialAtom", 8, 10) in symbols
     assert ("DifferentialTerm", 0, 10) in symbols
+    assert not result.limit_exceeded
+
+
+def test_earley_integral_context_accepts_composed_function_differential_body() -> None:
+    tokens = (
+        GrammarToken("integral", "∫", ("operator_candidate",), (0,)),
+        GrammarToken("lower", "_", ("operator_candidate",), (1,)),
+        GrammarToken("zero", "0", ("number_candidate",), (2,)),
+        GrammarToken("upper", "^", ("operator_candidate",), (3,)),
+        GrammarToken("one", "1", ("number_candidate",), (4,)),
+        GrammarToken("sin", "sin", ("identifier_candidate",), (5,)),
+        GrammarToken("open", "(", ("delimiter_candidate",), (6,)),
+        GrammarToken("x", "x", ("identifier_candidate",), (7,)),
+        GrammarToken("power", "^", ("operator_candidate",), (8,)),
+        GrammarToken("two", "2", ("number_candidate",), (9,)),
+        GrammarToken("close", ")", ("delimiter_candidate",), (10,)),
+        GrammarToken("dx", "dx", ("differential_candidate",), (11,)),
+    )
+    edges = build_sd05_token_lattice(tokens)
+    input_size = sum(len(token.text) for token in tokens)
+    parser = BoundedEarleyParser(SD05_GRAMMAR_PRODUCTIONS)
+    result = parser.parse(
+        edges,
+        input_size=input_size,
+        start_symbol="CalculusExpression",
+        start_positions=(0,),
+    )
+
+    assert result.root_node_id == f"symbol:CalculusExpression:0:{input_size}"
+    assert any(
+        node.symbol == "DifferentialTerm" and node.start == 5 and node.end == input_size
+        for node in result.forest_nodes
+    )
     assert not result.limit_exceeded
