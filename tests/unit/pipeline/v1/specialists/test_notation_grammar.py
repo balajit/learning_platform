@@ -575,6 +575,48 @@ def test_derivative_ratio_and_vector_calculus_productions() -> None:
     )
 
 
+def test_sd05_mixed_family_reference_expressions_compose_without_semantic_claims() -> None:
+    physics = parse_notation_tokens(_tokens(
+        _identifier("F", "F"), _operator("eq", "="),
+        _identifier("m", "m"), _identifier("g", "g"),
+        _identifier("sin", "sin"), _identifier("theta", "θ"),
+    ))
+    assert any("sd05.equation.equality.v1" in item.production_ids for item in physics.alternatives)
+    assert any("sd05.function.application.v1" in item.production_ids for item in physics.alternatives)
+
+    determinant = parse_notation_tokens(_tokens(
+        _identifier("det", "det"), _delimiter("open", "("),
+        _identifier("A", "A"), _operator("minus", "-"),
+        _identifier("lambda", "λ"), _identifier("I", "I"),
+        _delimiter("close", ")"), _operator("eq", "="), _number("zero", "0"),
+    ))
+    assert any("sd05.function.application.v1" in item.production_ids for item in determinant.alternatives)
+    assert any("sd05.equation.equality.v1" in item.production_ids for item in determinant.alternatives)
+
+    vector_calculus = parse_notation_tokens(_tokens(
+        _operator("nabla", "∇"), _operator("dot", "·"),
+        _delimiter("open", "("), _identifier("rho", "ρ"),
+        _identifier("v", "v"), _delimiter("close", ")"),
+        _operator("eq", "="), _number("zero", "0"),
+    ))
+    assert any("sd05.vector_calculus.operator_application.v1" in item.production_ids for item in vector_calculus.alternatives)
+    assert any("sd05.equation.equality.v1" in item.production_ids for item in vector_calculus.alternatives)
+
+
+def test_integral_application_composes_bounds_body_and_differential() -> None:
+    result = parse_notation_tokens(_tokens(
+        _operator("integral", "∫"), _operator("lower", "_"),
+        _number("zero", "0"), _operator("upper", "^"), _number("one", "1"),
+        _identifier("sin", "sin"), _delimiter("open", "("),
+        _identifier("x", "x"), _operator("power", "^"), _number("two", "2"),
+        _delimiter("close", ")"),
+        ("dx", "dx", "differential_candidate"),
+    ))
+    assert any("sd05.calculus.integral_application.v1" in item.production_ids for item in result.alternatives)
+    assert any("sd05.calculus.differential_atom.v1" in item.production_ids for item in result.alternatives)
+    assert any("sd06.sd07.operator_limits" in str(parse_alternative_dict(item)) for item in result.alternatives)
+
+
 def test_integral_bounds_are_pattern_only_until_neutral_script_evidence() -> None:
     tokens = _tokens(
         _operator("integral", "∫"), _operator("subscript", "_"),
