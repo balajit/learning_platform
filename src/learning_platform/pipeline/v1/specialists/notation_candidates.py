@@ -9,7 +9,7 @@ import hashlib
 import json
 import unicodedata
 from collections import defaultdict
-from typing import Literal
+from typing import Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -753,9 +753,6 @@ def build_notation_candidate_set(
         grammar_evidence_token_ids = tuple(
             item.token_id for item in line_tokens if item.token_id in grammar_evidence_set
         )
-        significant_token_ids = {
-            item.token_id for item in line_tokens if not item.text.isspace()
-        }
         grammar_evidence_ids = set(grammar_evidence_token_ids)
         unconsumed_token_ids = tuple(
             item.token_id for item in line_tokens
@@ -769,12 +766,18 @@ def build_notation_candidate_set(
             for prerequisite in _collect_structural_prerequisites(item)
         }))
         has_structural_prerequisite = bool(structural_prerequisites)
-        parse_spans = {frozenset(item["token_ids"]) for item in parse_alternatives}
+        parse_spans = {
+            frozenset(cast(list[str], item["token_ids"]))
+            for item in parse_alternatives
+        }
         ambiguous_parse = any(
             left.intersection(right)
             for left in parse_spans for right in parse_spans if left != right
         ) or any(
-            sum(1 for item in parse_alternatives if frozenset(item["token_ids"]) == span) > 1
+            sum(
+                1 for item in parse_alternatives
+                if frozenset(cast(list[str], item["token_ids"])) == span
+            ) > 1
             for span in parse_spans
         )
         # A single isolated lexical atom is not a complete mathematical
