@@ -82,6 +82,30 @@ def test_compositional_grammar_handles_nested_groups_and_power_precedence() -> N
     assert any("sd05.expression.grouped.v1" in item.production_ids for item in result.alternatives)
 
 
+def test_documented_associativity_profiles_retain_competing_parses() -> None:
+    relation = parse_notation_tokens(_tokens(
+        _identifier("a", "a"), _operator("eq1", "="),
+        _identifier("b", "b"), _operator("eq2", "="), _identifier("c", "c"),
+    ))
+    assert any(item.profile_id == "standard" for item in relation.alternatives)
+    assert any(item.profile_id == "relation_right_associative" for item in relation.alternatives)
+    assert len({str(parse_alternative_dict(item)["root"]) for item in relation.alternatives}) == 2
+
+    division = parse_notation_tokens(_tokens(
+        _identifier("a", "a"), _operator("slash1", "/"),
+        _identifier("b", "b"), _operator("slash2", "/"), _identifier("c", "c"),
+    ))
+    assert any(item.profile_id == "standard" for item in division.alternatives)
+    assert any(item.profile_id == "division_right_associative" for item in division.alternatives)
+
+    unary = parse_notation_tokens(_tokens(
+        _operator("minus", "-"), _identifier("x", "x"),
+        _operator("power", "^"), _number("two", "2"),
+    ))
+    assert any(item.profile_id == "standard" for item in unary.alternatives)
+    assert any(item.profile_id == "unary_tighter_than_power" for item in unary.alternatives)
+
+
 def test_function_application_and_unary_power_are_compositional() -> None:
     function_tokens = _tokens(
         _identifier("sin", "sin"),
