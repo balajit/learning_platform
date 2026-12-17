@@ -213,8 +213,10 @@ class _Parser:
                         break
                     operator = self._take()
                     right = self.parse(rbp)
-                    family = "relation" if operator.text in _RELATIONS else (
-                        "algebra" if operator.text in _ADDITIVE | _MULTIPLICATIVE else "algebra"
+                    family = (
+                        "sets_logic" if operator.text in _SET_LOGIC
+                        else "relation" if operator.text in _RELATIONS
+                        else "algebra"
                     )
                     child_families = set(_families(left)) | set(_families(right))
                     if operator.text in {"→", "↔", "⇌", "->", "<->", "=>"} and "chemical_formula" in child_families:
@@ -319,7 +321,7 @@ class _Parser:
                 "grouped_expression" if not separators else "tuple_or_array_candidate",
                 "sd05.expression.grouped.v1" if not separators else "sd05.array.separated_entries.v1",
                 (token, *separators, close), tuple(children),
-                delimiter=token.text + expected, family="grouping",
+                delimiter=token.text + expected, family="matrices_arrays" if separators else "grouping",
                 **({"structural_prerequisite": "sd07.array_membership"} if separators else {}),
             )
         if "number_candidate" in token.kinds:
