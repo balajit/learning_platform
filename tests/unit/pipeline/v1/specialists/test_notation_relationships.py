@@ -715,9 +715,14 @@ def test_notation_total_token_limit_preserves_inventory_and_terminal_outcomes(
     token_observations = {
         source_id for token in candidate_set.tokens for source_id in token.source_observation_ids
     }
-    assert len(token_observations) + len(candidate_set.unconsumed_observation_ids) >= len(
-        [item for item in spatial_map.observations if item.kind == "text_character"]
+    assert token_observations.isdisjoint(candidate_set.unconsumed_observation_ids)
+    assert token_observations | set(candidate_set.unconsumed_observation_ids) == set(
+        candidate_set.source_text_observation_ids
     )
+    assert set(candidate_set.source_text_observation_ids) == {
+        item.observation_id for item in spatial_map.observations
+        if item.kind == "text_character"
+    }
 
 
 def test_sd05_compositional_grammar_extracts_inline_math_subregion_and_ranges(
