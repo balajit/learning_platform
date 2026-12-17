@@ -584,7 +584,7 @@ def build_oracle(
             "automated_generation_is_not_review": True,
         },
         "limitations": [
-            "The semantic parse is intentionally not produced; lexical roles, delimiter grouping, and explicit construct candidates are source-derived evidence, not an adjudicated grammar parse or proof of mathematical interpretation.",
+            "The semantic parse tree is intentionally not produced; lexical roles, delimiter grouping, and explicit construct candidates are source-derived evidence, not an adjudicated grammar parse or proof of mathematical interpretation.",
             "LaTeX token-to-rendered-glyph correspondence requires actual P1/P2 capture and may be one-to-many or unresolved.",
             "Independent human review status is not inferred from known generation inputs or automated tests.",
             "A rendered-PDF match establishes source support only at the recorded observation granularity; it does not establish recognition correctness.",
