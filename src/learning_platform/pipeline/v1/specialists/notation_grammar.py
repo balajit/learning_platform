@@ -18,7 +18,7 @@ MAX_PARSE_ALTERNATIVES = 16
 MAX_NESTING_DEPTH = 64
 MAX_PRODUCTION_STEPS = 20_000
 
-_RELATIONS = frozenset({"=", "≡", "≈", "≠", "<", ">", "≤", "≥", "∈", "∉", "⊂", "⊆", "→", "↔", "⇒", "⇔"})
+_RELATIONS = frozenset({"=", "≡", "≈", "≠", "<", ">", "≤", "≥", "∈", "∉", "⊂", "⊆", "→", "↔", "⇌", "⇒", "⇔", "∥", "⊥", "∠"})
 _ADDITIVE = frozenset({"+", "-", "−", "±", "∓", "∨", "∪", "∩"})
 _MULTIPLICATIVE = frozenset({"*", "×", "·", "⋅", "÷", "/", "∧", "⊗", "⊕", "∖"})
 _PREFIX = frozenset({"+", "-", "−", "¬", "±", "∇", "∂", "∆"})
@@ -240,6 +240,14 @@ class _Parser:
 
     def _prefix(self) -> ParseNode:
         token = self._take()
+        if token.text == "∇" and self._peek() is not None and self._peek().text in {"·", "×"}:
+            operation = self._take()
+            operand = self.parse(45)
+            return self._node(
+                "vector_calculus_application", "sd05.vector_calculus.operator_application.v1",
+                (token, operation), (operand,), operator=token.text + operation.text,
+                family="vector_calculus",
+            )
         if token.text in _PREFIX:
             operand = self.parse(45)
             family = "vector_calculus" if token.text in _VECTOR_OPERATORS else (
@@ -264,7 +272,7 @@ class _Parser:
             expected = _OPEN_TO_CLOSE[token.text]
             children = [self.parse(0)]
             separators: list[GrammarToken] = []
-            while self._peek() is not None and self._peek().text == ",":
+            while self._peek() is not None and self._peek().text in {",", ";"}:
                 separators.append(self._take())
                 children.append(self.parse(0))
             close = self._peek()
@@ -290,7 +298,16 @@ class _Parser:
             )
         elif token.text in _FUNCTIONS and "identifier_function_names" not in self.profile:
             next_token = self._peek()
-            if next_token is not None and next_token.text in _OPEN_TO_CLOSE:
+            if next_token is not None and "script_character_candidate" in next_token.kinds:
+                script = self._take()
+                argument = self.parse(40)
+                node = self._node(
+                    "function_power_application_candidate", "sd05.function.power_application.v1",
+                    (token, script), (argument,), function=token.text,
+                    script=script.text, family="functions",
+                    structural_prerequisite="sd06.function_script_scope",
+                )
+            elif next_token is not None and next_token.text in _OPEN_TO_CLOSE:
                 argument = self.parse(0)
                 node = self._node(
                     "function_application", "sd05.function.application.v1",
