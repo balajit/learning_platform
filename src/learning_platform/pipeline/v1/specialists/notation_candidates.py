@@ -34,7 +34,7 @@ from learning_platform.pipeline.v1.specialists.notation_grammar import (
 
 
 CANDIDATE_PRODUCER = "notation_candidates"
-CANDIDATE_RULE_VERSION = "1.3"
+CANDIDATE_RULE_VERSION = "1.4"
 TOKEN_RULE_VERSION = "1.2"
 
 LexicalKind = Literal[
@@ -342,6 +342,7 @@ def _candidate_id(
     token_ids: tuple[str, ...],
     grammar_production_ids: tuple[str, ...] = (),
     grammar_evidence_token_ids: tuple[str, ...] = (),
+    parse_alternatives: tuple[dict[str, object], ...] = (),
 ) -> str:
     return _digest({
         "archive_id": spatial_map.archive_id,
@@ -351,6 +352,10 @@ def _candidate_id(
         "token_ids": token_ids,
         "grammar_production_ids": grammar_production_ids,
         "grammar_evidence_token_ids": grammar_evidence_token_ids,
+        "parse_alternatives": parse_alternatives,
+        "grammar_version": GRAMMAR_VERSION,
+        "convention_profile_version": CONVENTION_PROFILE_VERSION,
+        "parser_version": PARSER_VERSION,
         "rule_version": CANDIDATE_RULE_VERSION,
     })
 
@@ -810,6 +815,7 @@ def build_notation_candidate_set(
                 token_ids,
                 grammar_production_ids,
                 grammar_evidence_token_ids,
+                parse_alternatives,
             ),
             page_number=spatial_map.page_number,
             owner_path=owner_path,
