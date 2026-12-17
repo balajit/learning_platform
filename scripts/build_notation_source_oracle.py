@@ -14,9 +14,9 @@ import re
 from pathlib import Path
 from typing import Any
 
-ORACLE_SCHEMA_VERSION = "1.1"
+ORACLE_SCHEMA_VERSION = "1.2"
 _TOKEN_RE = re.compile(
-    r"\\[A-Za-z]+|\\.|[A-Za-z]+|\d+(?:\.\d+)?|->|<->|<=|>=|!=|==|[+*/=^_{}()\[\]<>|&%!-]|[^\s]",
+    r"\s+|\\[A-Za-z]+|\\.|[A-Za-z]+|\d+(?:\.\d+)?|->|<->|<=|>=|!=|==|[+*/=^_{}()\[\]<>|&%!-]|[^\s]",
     re.UNICODE,
 )
 _OPERATOR_SURFACES = {
@@ -42,7 +42,13 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _tokenize(text: str, *, source_kind: str, token_prefix: str = "") -> list[dict[str, Any]]:
+def _tokenize(
+    text: str,
+    *,
+    source_kind: str,
+    token_prefix: str = "",
+    source_segment_id: str | None = None,
+) -> list[dict[str, Any]]:
     return [
         {
             "token_id": f"{token_prefix}t{index:04d}",
@@ -52,6 +58,7 @@ def _tokenize(text: str, *, source_kind: str, token_prefix: str = "") -> list[di
             "end": match.end(),
             "offset_unit": "unicode_codepoint",
             "source_kind": source_kind,
+            "source_segment_id": source_segment_id,
         }
         for index, match in enumerate(_TOKEN_RE.finditer(text), start=1)
     ]
@@ -244,55 +251,119 @@ def _plain_constructs(text: str) -> list[dict[str, Any]]:
     return sorted(constructs, key=lambda item: (item["source_range"][0], item["construct_id"]))
 
 
+def _source_atom_inventory(
+    tokens: list[dict[str, Any]],
+    source_segments: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Account for every code point in each declared text/glyph source segment.
+
+    Offsets are local to a segment. Glyph segments are not concatenated into an
+    invented source string, and this inventory is not a semantic parse.
+    """
+    token_by_segment: dict[str, list[dict[str, Any]]] = {}
+    for token in tokens:
+        segment_id = token.get("source_segment_id")
+        if segment_id is None:
+            raise ValueError(f"source token {token['token_id']} has no source segment")
+        token_by_segment.setdefault(segment_id, []).append(token)
+
+    segment_records = []
+    for segment in source_segments:
+        segment_id = segment["source_segment_id"]
+        source_text = segment["source_text"]
+        segment_tokens = sorted(
+            token_by_segment.get(segment_id, []),
+            key=lambda token: (token["start"], token["end"], token["ordinal"]),
+        )
+        cursor = 0
+        gaps = []
+        overlaps = []
+        for token in segment_tokens:
+            if token["start"] > cursor:
+                gaps.append([cursor, token["start"]])
+            elif token["start"] < cursor:
+                overlaps.append([token["start"], min(cursor, token["end"])])
+            cursor = max(cursor, token["end"])
+        if cursor < len(source_text):
+            gaps.append([cursor, len(source_text)])
+        covered = (
+            not gaps
+            and not overlaps
+            and sum(token["end"] - token["start"] for token in segment_tokens) == len(source_text)
+        )
+        segment_records.append({
+            "source_segment_id": segment_id,
+            "segment_kind": segment["segment_kind"],
+            "source_length_codepoints": len(source_text),
+            "token_ids": [token["token_id"] for token in segment_tokens],
+            "coverage_status": "complete" if covered else "incomplete",
+            "gaps": gaps,
+            "overlaps": overlaps,
+        })
+
+    known_segments = {item["source_segment_id"] for item in source_segments}
+    unknown_segments = sorted(set(token_by_segment) - known_segments)
+    all_complete = (
+        not unknown_segments
+        and all(item["coverage_status"] == "complete" for item in segment_records)
+    )
+    return {
+        "schema_version": "1.0",
+        "accounting_basis": "unicode_codepoint_ranges_within_declared_source_segments",
+        "status": (
+            "complete" if all_complete and source_segments
+            else "not_applicable_no_text_segments" if not source_segments and not tokens
+            else "incomplete"
+        ),
+        "source_atom_count": len(tokens),
+        "source_segment_count": len(source_segments),
+        "source_segments": segment_records,
+        "atoms": [
+            {
+                "token_id": token["token_id"],
+                "source_segment_id": token["source_segment_id"],
+                "surface": token["surface"],
+                "source_range": [token["start"], token["end"]],
+                "lexical_role": _token_role(token["surface"], token["source_kind"]),
+            }
+            for token in tokens
+        ],
+        "unknown_segment_ids": unknown_segments,
+    }
+
+
 def _semantic_expectations(
     text: str | None,
     tokens: list[dict[str, Any]],
     *,
     source_kind: str,
 ) -> dict[str, Any]:
-    if text is None:
-        return {
-            "tree": {
-                "node_id": "semantic-root",
-                "node_type": "source_geometry_or_glyph_sequence",
-                "source_kind": source_kind,
-                "children": [],
-            },
-            "constructs": [],
-            "terminal_accounting": "non_text_source_element",
-            "adjudication_status": "pending_independent_review",
-        }
-
-    children = [
-        {
-            "node_id": f"semantic-{token['token_id']}",
-            "node_type": "source_atom",
-            "token_id": token["token_id"],
-            "surface": token["surface"],
-            "expected_role": _token_role(token["surface"], source_kind),
-            "source_range": [token["start"], token["end"]],
-            "role_basis": "exact_generation_source",
-        }
-        for token in tokens
-    ]
-    constructs = _tex_constructs(text) if source_kind == "latex" else _plain_constructs(text)
+    """Return an explicitly unproduced semantic parse, never a source-token tree."""
+    constructs = (
+        _tex_constructs(text) if source_kind == "latex"
+        else _plain_constructs(text) if text is not None
+        else []
+    )
     return {
         "tree": {
             "node_id": "semantic-root",
-            "node_type": "source_expression_candidate",
+            "node_type": "semantic_parse",
             "source_kind": source_kind,
-            "children": children,
-            "composition_status": "ordered_source_atoms; no precedence or structural attachment forced",
+            "parse_status": "not_produced",
+            "children": [],
         },
         "constructs": constructs,
-        "terminal_accounting": "every_token_has_source_atom_role",
+        "parse_status": "not_produced",
+        "source_atom_count": len(tokens),
+        "terminal_accounting": "source_atoms_accounted_in_separate_inventory",
         "adjudication_status": "pending_independent_review",
         "review_boundary": (
-            "Source-explicit syntax is recorded; mathematical meaning, competing parses, "
-            "geometric attachment and domain interpretation require independent review."
+            "No semantic parse is produced by this source oracle. Lexical roles, "
+            "delimiter grouping and construct candidates are source-derived evidence "
+            "only; grammar, attachment, competing parses and domain meaning require "
+            "independent adjudication."
         ),
     }
-
 
 def _load_json(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
@@ -332,19 +403,41 @@ def build_oracle(
                     source_text = element.get("text")
                     source_kind = "latex" if element_kind == "pdf_page" else "generator_text"
                     prefix = f"{case['case_id']}:p{page_number}:{element['element_id']}:"
-                    tokens = _tokenize(source_text, source_kind=source_kind, token_prefix=prefix) if source_text is not None else []
+                    source_segments = []
+                    tokens = []
+                    if source_text is not None:
+                        segment_id = f"{prefix}text"
+                        source_segments.append({
+                            "source_segment_id": segment_id,
+                            "segment_kind": "latex_source" if source_kind == "latex" else "generator_text",
+                            "source_text": source_text,
+                        })
+                        tokens = _tokenize(
+                            source_text, source_kind=source_kind, token_prefix=prefix,
+                            source_segment_id=segment_id,
+                        )
                     if element_kind == "glyphs":
-                        glyph_tokens = []
+                        tokens = []
+                        source_segments = []
                         for glyph_index, glyph in enumerate(element["glyphs"], start=1):
                             glyph_prefix = f"{prefix}g{glyph_index}:"
-                            glyph_tokens.extend(_tokenize(glyph["text"], source_kind="generator_glyph", token_prefix=glyph_prefix))
-                        tokens = glyph_tokens
+                            segment_id = f"{prefix}glyph-{glyph_index}"
+                            source_segments.append({
+                                "source_segment_id": segment_id,
+                                "segment_kind": "generator_glyph",
+                                "source_text": glyph["text"],
+                            })
+                            tokens.extend(_tokenize(
+                                glyph["text"], source_kind="generator_glyph",
+                                token_prefix=glyph_prefix, source_segment_id=segment_id,
+                            ))
                     elements.append({
                         "source_element_id": element["element_id"],
                         "source_element_kind": element_kind,
                         "authoritative_generation_input": element,
                         "source_text": source_text,
                         "tokens": tokens,
+                        "source_atom_inventory": _source_atom_inventory(tokens, source_segments),
                         "notation_tree": _source_tree(source_text, tokens, source_kind=source_kind)
                             if source_text is not None else {
                                 "node_id": "root",
@@ -419,7 +512,16 @@ def build_oracle(
         body_end = end - (len(raw_body) - len(raw_body.rstrip()))
         body = latex_text[body_start:body_end]
         token_prefix = f"{marker.group(1)}:latex:"
-        tokens = _tokenize(body, source_kind="latex", token_prefix=token_prefix)
+        segment_id = f"{marker.group(1)}:latex:body"
+        tokens = _tokenize(
+            body, source_kind="latex", token_prefix=token_prefix,
+            source_segment_id=segment_id,
+        )
+        source_segments = [{
+            "source_segment_id": segment_id,
+            "segment_kind": "latex_source",
+            "source_text": body,
+        }]
         latex_cases.append({
             "case_id": marker.group(1),
             "source_path": str(latex_source_path),
@@ -427,6 +529,7 @@ def build_oracle(
             "source_range": [body_start, body_end],
             "source_text": body,
             "tokens": tokens,
+            "source_atom_inventory": _source_atom_inventory(tokens, source_segments),
             "notation_tree": _source_tree(body, tokens, source_kind="latex"),
             "semantic_expectations": _semantic_expectations(body, tokens, source_kind="latex"),
         })
@@ -440,6 +543,7 @@ def build_oracle(
             page_element = case["pages"][0]["elements"][0]
             page_element["source_text"] = source_case["source_text"]
             page_element["tokens"] = source_case["tokens"]
+            page_element["source_atom_inventory"] = source_case["source_atom_inventory"]
             page_element["notation_tree"] = source_case["notation_tree"]
             page_element["semantic_expectations"] = source_case["semantic_expectations"]
             page_element["authoritative_generation_input"] = {
