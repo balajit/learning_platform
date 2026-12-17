@@ -15,12 +15,13 @@ import json
 
 GRAMMAR_VERSION = "sd05-compositional-1.5"
 CONVENTION_PROFILE_VERSION = "sd05-conventions-1.4"
-PARSER_VERSION = "bounded-pratt-profiles-packed-dag-1.7"
+PARSER_VERSION = "bounded-pratt-profiles-packed-dag-1.8"
 
 MAX_PARSE_ALTERNATIVES = 16
 MAX_NESTING_DEPTH = 64
 MAX_PRODUCTION_STEPS = 20_000
 MAX_REGION_TOKENS = 256
+MAX_LEXICAL_ALTERNATIVES = 8
 
 _RELATIONS = frozenset({
     "=", "≡", "≈", "≠", "<", ">", "≤", "≥", "∈", "∉", "⊂", "⊆",
@@ -862,6 +863,8 @@ def parse_notation_tokens(
     max_alternatives: int = MAX_PARSE_ALTERNATIVES,
     max_nesting_depth: int = MAX_NESTING_DEPTH,
     max_production_steps: int = MAX_PRODUCTION_STEPS,
+    max_region_tokens: int = MAX_REGION_TOKENS,
+    max_lexical_alternatives: int = MAX_LEXICAL_ALTERNATIVES,
 ) -> GrammarResult:
     """Parse bounded, possibly prose-interleaved source tokens.
 
@@ -869,13 +872,16 @@ def parse_notation_tokens(
     lexical interpretations are retained; unmatched owner tokens remain
     explicitly unconsumed for the downstream owner-composition stage.
     """
-    if max_alternatives < 1 or max_nesting_depth < 1 or max_production_steps < 1:
+    if min(
+        max_alternatives, max_nesting_depth, max_production_steps,
+        max_region_tokens, max_lexical_alternatives,
+    ) < 1:
         raise ValueError("notation grammar resource limits must be positive")
     source_items = tuple(source_tokens)
     non_whitespace_count = sum(
         not str(getattr(item, "text")).isspace() for item in source_items
     )
-    if non_whitespace_count > MAX_REGION_TOKENS:
+    if non_whitespace_count > max_region_tokens:
         return GrammarResult(
             alternatives=(),
             unconsumed_token_ids=tuple(
@@ -885,7 +891,7 @@ def parse_notation_tokens(
             limit_exceeded=True,
             steps=0,
             limit_name="max_region_tokens",
-            limit_value=MAX_REGION_TOKENS,
+            limit_value=max_region_tokens,
         )
 
     tokens_list: list[GrammarToken] = []
@@ -907,6 +913,15 @@ def parse_notation_tokens(
         ))
         pending_space = False
     tokens = tuple(tokens_list)
+    if any(len(item.kinds) > max_lexical_alternatives for item in tokens):
+        return GrammarResult(
+            alternatives=(),
+            unconsumed_token_ids=tuple(item.token_id for item in tokens),
+            limit_exceeded=True,
+            steps=0,
+            limit_name="max_lexical_alternatives",
+            limit_value=max_lexical_alternatives,
+        )
     if not tokens:
         return GrammarResult((), (), False, 0)
 
