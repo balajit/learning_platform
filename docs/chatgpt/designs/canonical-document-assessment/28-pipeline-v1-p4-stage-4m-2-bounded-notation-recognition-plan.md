@@ -1,6 +1,6 @@
 # 28 — Pipeline V1 P4 Stage 4_M.2: Bounded Notation Recognition Plan
 
-**Status:** M2-01 implementation inventory complete; M2-02 full notation-family/evidence/oracle blueprint complete; M2-03 independent oracle authoring not started  
+**Status:** M2-01 implementation inventory complete; M2-02 full notation-family/evidence/oracle blueprint complete; M2-03 source-derived generated-PDF oracle and P1/P2 binding implementation in progress; semantic adjudication/review and full matrix coverage remain open  
 **Decision date:** 2026-12-16  
 **Repository baseline:** `feat/dev_canonical_model_impl_p4`  
 **Scope:** Bounded, source-backed recognition of mathematical and scientific notation inside already established page and canonical-owner scopes  
@@ -725,7 +725,7 @@ The M2-02 scope matrix is now defined by §§14.8–14.14. It covers the complet
 |---|---|---|
 | M2-01 — implementation inventory and gap audit | **Complete** | §13 records the actual V1 implementation, reuse opportunities and gaps. |
 | M2-02 — complete family/evidence/oracle blueprint | **Complete** | §§14.8–14.14 map all Part 24/SD-05 families, lexical/grammar requirements, evidence prerequisites, four owner contexts, adversarial oracle requirements, metrics and M2-to-M3 hand-off. |
-| M2-03 — independent recognition oracle and adversarial controls | **Not started** | Must be derived from the complete family/construct matrix, including compositional, positive, negative, ambiguous, malformed/incomplete and four-owner-context cases. |
+| M2-03 — independent recognition oracle and adversarial controls | **In progress — generated-PDF source oracle implemented; review gate open** | `scripts/build_notation_source_oracle.py` preserves the exact 22 adversarial + 22 equation-suite generation cases, creates stable lexical/grouping trees and token ranges, and binds generated source elements/tokens conservatively to actual P1/P2 observations in the integration artifacts. Six LaTeX pages retain exact TeX source/ranges and page-scope evidence. Remaining: semantic production trees/alternatives, complete per-token glyph-level correspondence where possible, owner-context/family matrix gaps, human review metadata/sign-off and held-out split. |
 | Parser strategy selection | **Deferred pending prototype** | Compare bounded generalized parsing approaches against the complete compositional requirements; do not select based on the current flat matcher. |
 | M.2 implementation/qualification | **Not started** | No production implementation change is authorized by this scope correction. |
 
