@@ -747,7 +747,26 @@ def bind_source_elements_to_p2(
                         })
         elif kind == "glyphs":
             glyphs = generation_input.get("glyphs", [])
-            candidates = []
+            source_segments = element.get("source_atom_inventory", {}).get("source_segments", [])
+            tokens_by_segment: dict[str, list[dict[str, Any]]] = {}
+            for token in element.get("tokens", []):
+                segment_id = token.get("source_segment_id")
+                if segment_id is not None:
+                    tokens_by_segment.setdefault(segment_id, []).append(token)
+
+            # Each declared glyph is a source segment. A glyph may tokenize into
+            # multiple lexical atoms (for example "3+" -> "3", "+"); all atoms
+            # must retain their own source range while pointing to the same
+            # position-qualified rendered glyph observation.
+            segment_ids = [
+                item["source_segment_id"] for item in source_segments
+            ]
+            if not segment_ids and len(glyphs) == 1:
+                # Keep the small public helper contract usable for callers that
+                # construct a single-glyph element without a full oracle record.
+                segment_ids = [None]
+
+            all_glyphs_observed = bool(glyphs) and len(segment_ids) == len(glyphs)
             for glyph_index, glyph in enumerate(glyphs):
                 expected_text = glyph.get("text")
                 expected_x, expected_y = glyph.get("x"), glyph.get("y")
@@ -761,12 +780,23 @@ def bind_source_elements_to_p2(
                     and abs(float(item["origin"][1]) - float(expected_y)) <= 0.25
                 ]
                 candidates.extend(matches)
-                if len(matches) == 1 and glyph_index < len(element.get("tokens", [])):
-                    item = matches[0]
-                    token = element["tokens"][glyph_index]
-                    token_bindings.append({
+                segment_id = segment_ids[glyph_index] if glyph_index < len(segment_ids) else None
+                segment_tokens = (
+                    tokens_by_segment.get(segment_id, [])
+                    if segment_id is not None
+                    else element.get("tokens", [])
+                )
+                if len(matches) != 1:
+                    all_glyphs_observed = False
+                for token in segment_tokens:
+                    token_start, token_end = token["start"], token["end"]
+                    token_binding = {
                         "token_id": token["token_id"],
-                        "status": "observed_at_exact_character_position",
+                        "status": (
+                            "observed_at_exact_character_position"
+                            if len(matches) == 1
+                            else "ambiguous" if matches else "absent"
+                        ),
                         "observation_refs": [{
                             "observation_id": item["observation_id"],
                             "kind": item["kind"],
@@ -775,17 +805,27 @@ def bind_source_elements_to_p2(
                             "nested_path": item["nested_path"],
                             "source_address_id": item["source_address_id"],
                             "page_number": item.get("page_number"),
-                        }],
-                        "source_range": [token["start"], token["end"]],
+                        } for item in matches],
+                        "source_range": [token_start, token_end],
                         "offset_unit": "unicode_codepoint",
-                        "matched_surface": expected_text,
+                        "matched_surface": expected_text[token_start:token_end],
+                        "source_segment_id": segment_id,
                         "locator_granularity": "p2_character_with_nested_path_and_origin",
-                    })
+                    }
+                    token_bindings.append(token_binding)
+
             expected_count = len(glyphs)
-            exact_count = sum(item["status"] == "observed_at_exact_character_position" for item in token_bindings)
-            status = "observed" if expected_count and exact_count == expected_count else ("ambiguous" if candidates else "absent")
+            exact_count = sum(
+                item["status"] == "observed_at_exact_character_position"
+                for item in token_bindings
+            )
+            status = (
+                "observed" if all_glyphs_observed and expected_count
+                else "ambiguous" if candidates else "absent"
+            )
             reason = (
-                "Every glyph has one character-value and origin-position match."
+                "Every glyph has one character-value and origin-position match; "
+                "all source tokens within each glyph segment bind to that glyph."
                 if status == "observed"
                 else "At least one glyph has multiple or incomplete positional matches."
                 if candidates
