@@ -52,6 +52,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
     build_notation_relationship_graph,
     require_global_resolution_scope,
 )
+from learning_platform.pipeline.v1.specialists.notation_claims import build_notation_claims
 from learning_platform.pipeline.v1.specialists.notation_candidates import (
     NotationToken,
     _digest as _notation_candidate_digest,
@@ -651,6 +652,42 @@ def test_notation_candidates_preserve_source_tokens_and_lexical_alternatives(
         "no page geometry used" in diagnostic
         for item in recognized for diagnostic in item.diagnostics
     )
+
+
+def test_sd05_candidates_bind_to_p3_claims_and_preserve_ambiguity(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "ambiguous-function.pdf"
+    document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = document.new_page(width=360, height=160)
+    page.insert_text((24, 50), "f(x)", fontsize=12)
+    document.save(source)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    source_index = build_source_observation_index(archive)
+    page_document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, page_document, layout_map=layout_map
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    claims, evidence_index = build_notation_claims(
+        archive=archive,
+        source_index=source_index,
+        candidate_set=candidate_set,
+    )
+
+    assert len(claims.claims) == len(candidate_set.candidates) == 1
+    claim = claims.claims[0]
+    assert claim.claim_type == "notation_syntax_recognition"
+    assert claim.disposition == "alternatives_preserved"
+    assert claim.assessment.level == "UNRESOLVED"
+    assert len(claim.alternatives) >= 2
+    assert claim.scope.scope_kind == "region"
+    assert claim.scope.target_id == candidate_set.candidates[0].candidate_id
+    assert claim.supporting_evidence
+    evidence_index.verify_binding(archive, source_index)
 
 
 def test_sd05_compositional_grammar_extracts_inline_math_subregion_and_ranges(
