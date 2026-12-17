@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+from lark import Lark
 
 from learning_platform.pipeline.v1.specialists.notation_earley import (
     BoundedEarleyParser,
@@ -236,3 +237,40 @@ def test_earley_retains_token_text_and_source_order_on_terminal_nodes() -> None:
     assert terminal.token_ids == ("x",)
     root = _node(result, "Content", 0, 1)
     assert root.token_ids == ("x",)
+
+
+
+def test_lark_reference_prototype_and_bounded_earley_agree_on_ambiguity() -> None:
+    reference = Lark(
+        r"""
+        ?start: expr
+        ?expr: expr PLUS expr -> add
+             | IDENT -> atom
+        PLUS: "+"
+        IDENT: /[a-z]/
+        """,
+        parser="earley",
+        ambiguity="explicit",
+    )
+    reference_tree = reference.parse("a+b+c")
+    assert reference_tree.data == "_ambig"
+    assert len(reference_tree.children) == 2
+
+    bounded = _parser(
+        ("expr.add", "Expr", ("Expr", "@plus", "Expr")),
+        ("expr.atom", "Expr", ("@identifier",)),
+        ("content", "Content", ("Expr",)),
+    )
+    result = bounded.parse(
+        (
+            TokenLatticeEdge("a", 0, 1, ("identifier",)),
+            TokenLatticeEdge("plus-1", 1, 2, ("plus",)),
+            TokenLatticeEdge("b", 2, 3, ("identifier",)),
+            TokenLatticeEdge("plus-2", 3, 4, ("plus",)),
+            TokenLatticeEdge("c", 4, 5, ("identifier",)),
+        ),
+        input_size=5,
+        start_symbol="Content",
+    )
+    expression = _node(result, "Expr", 0, 5)
+    assert len(expression.alternatives) == len(reference_tree.children)
