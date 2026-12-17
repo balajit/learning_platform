@@ -488,3 +488,8 @@ The owner directed a broader implementation pass against SD-05–SD-09 rather th
 This advances Step 2 implementation, but does not complete it. The parser is not yet a generalized packed-forest implementation; multiple family productions, P3/terminal accounting, owner-context qualification, oracle/held-out coverage and V1 integration remain open. Step 3 still owns candidate-bound graphical structure; SD-08 and SD-09 remain later owner-composition and display-layout work. No completion claim is made for Step 2 or Step 3.
 
 The terminal ledger currently covers every emitted owner-line candidate exactly once. It is not yet a page/facet ledger for unavailable capture or scope exclusions, and the P3 claim builder is a callable specialist artifact rather than an integrated Stage 4_M invocation.
+
+
+## Parser architecture correction (2026-12-17)
+
+M2's previous Pratt-profile implementation is a prototype, not the generalized parser required by SD-05 §5. The target is now a bounded Earley parser over lexical alternatives with an SPPF; the design and trade-offs are recorded in [Part 30](30-pipeline-v1-p4-stage-4m-m2-generalized-parser-design.md). This is an architectural correction, not a claim that parser implementation or M2 qualification has closed. The existing Pratt implementation remains in place until the replacement is implemented, tested and validated. Lark is retained only as a development-time comparison tool; production must expose enforceable chart-work, ambiguity and source-accounting bounds.
