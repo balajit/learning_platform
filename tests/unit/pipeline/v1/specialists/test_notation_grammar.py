@@ -545,7 +545,9 @@ def test_differential_lexical_alternatives_require_calculus_context() -> None:
         production.startswith("sd05.calculus.derivative_ratio")
         for item in derivative.alternatives for production in item.production_ids
     ), repr(_forest_productions(derivative))
-    assert any(item.profile_id == "differential_terms" for item in derivative.alternatives)
+    assert any(item.profile_id == "differential_terms" for item in derivative.alternatives), repr([
+        (item.profile_id, item.production_ids) for item in derivative.alternatives
+    ])
 
     integral = parse_notation_tokens(_tokens(
         _operator("integral", "∫"), _operator("subscript", "_"),
@@ -572,7 +574,7 @@ def test_chemical_atom_counts_charges_isotopes_and_phase_markers_are_evidence_ga
         ("subscript", "₂", "script_character_candidate"),
         ("oxygen", "O", "chemical_element_candidate"),
     ))
-    assert any("sd05.chemistry.atom_count_subscript.v1" in item.production_ids for item in atom_count.alternatives)
+    assert any("sd05.chemistry.atom_count_subscript.v1" in item.production_ids for item in atom_count.alternatives), repr(_forest_productions(atom_count))
     assert any("sd05.chemistry.formula_composition.v1" in item.production_ids for item in atom_count.alternatives)
     assert any("sd06.script_attachment" in str(parse_alternative_dict(item)) for item in atom_count.alternatives)
 
@@ -594,7 +596,7 @@ def test_chemical_atom_counts_charges_isotopes_and_phase_markers_are_evidence_ga
         ("oxygen", "O", "chemical_element_candidate"),
         _delimiter("open", "("), _identifier("gas", "g"), _delimiter("close", ")"),
     ))
-    assert any("sd05.chemistry.phase_marker.v1" in item.production_ids for item in phase.alternatives)
+    assert any("sd05.chemistry.phase_marker.v1" in item.production_ids for item in phase.alternatives), repr(_forest_productions(phase))
 
 
 def test_large_operator_application_retains_body_and_structural_prerequisite() -> None:
@@ -605,7 +607,7 @@ def test_large_operator_application_retains_body_and_structural_prerequisite() -
         _operator("power", "^"), _identifier("n", "n"),
         _identifier("term", "i"), _operator("term_power", "^"), _number("two", "2"),
     ))
-    assert any("sd05.operator.application.v1" in item.production_ids for item in result.alternatives)
+    assert any("sd05.operator.application.v1" in item.production_ids for item in result.alternatives), repr(_forest_productions(result))
     assert any("sd06.sd07.operator_limits" in str(parse_alternative_dict(item)) for item in result.alternatives)
 
 
@@ -821,7 +823,7 @@ def test_chemical_reaction_composes_coefficients_atom_counts_and_phase_markers()
     assert any("sd05.chemistry.stoichiometric_coefficient.v1" in item.production_ids for item in result.alternatives)
     assert any("sd05.chemistry.atom_count_subscript.v1" in item.production_ids for item in result.alternatives)
     assert any("sd05.chemistry.phase_marker.v1" in item.production_ids for item in result.alternatives)
-    assert any("sd05.chemistry.reaction_arrow.v1" in item.production_ids for item in result.alternatives)
+    assert any("sd05.chemistry.reaction_arrow.v1" in item.production_ids for item in result.alternatives), repr(_forest_productions(result))
     assert any("sd06.script_attachment" in str(parse_alternative_dict(item)) for item in result.alternatives)
 
 
