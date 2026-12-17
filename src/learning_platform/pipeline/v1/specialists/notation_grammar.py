@@ -103,8 +103,16 @@ def _sd05_terminal_kinds(token: GrammarToken) -> tuple[str, ...]:
         terminals.add("unit")
         if not token.gap_before:
             terminals.add("unit_adjacent")
-    if "function_name_candidate" in kinds:
+    if "function_name_candidate" in kinds or text in _FUNCTIONS:
         terminals.add("function_name")
+    # The configured lexical vocabulary creates alternatives, not forced roles.
+    if "identifier_candidate" in kinds:
+        if text in _ELEMENT_SYMBOLS and not token.gap_before:
+            terminals.add("chemical_element_adjacent")
+        if _segment_element_symbols(text) is not None:
+            terminals.add("chemical_sequence")
+        if text in {"d", "∂"}:
+            terminals.add("differential")
     if "chemical_element_candidate" in kinds and not token.gap_before:
         terminals.add("chemical_element_adjacent")
     if "chemical_symbol_sequence_candidate" in kinds:
@@ -115,6 +123,8 @@ def _sd05_terminal_kinds(token: GrammarToken) -> tuple[str, ...]:
         terminals.add("script")
         if text in {"⁺", "⁻", "²⁺", "³⁺", "²⁻", "³⁻"}:
             terminals.add("charge_script")
+        if text and all(character in "⁰¹²³⁴⁵⁶⁷⁸⁹" for character in text):
+            terminals.add("isotope_prefix")
 
     if text in _RELATIONS:
         terminals.add("relation")
@@ -320,10 +330,11 @@ class GrammarResult:
 _SD05_STRUCTURAL_PRODUCTION_PREFIXES = (
     "sd05.relation.",
     "sd05.expression.additive.binary",
-    "sd05.expression.multiplicative.binary",
+    "sd05.expression.multiplicative.",
     "sd05.expression.multiplicative.division",
     "sd05.expression.juxtaposition",
-    "sd05.expression.power.v1",
+    "sd05.expression.power.",
+    "sd05.expression.unary.",
     "sd05.expression.script_attachment",
     "sd05.expression.subscript_candidate",
     "sd05.expression.grouped",
@@ -338,6 +349,8 @@ _SD05_STRUCTURAL_PRODUCTION_PREFIXES = (
     "sd05.quantity.unit_operation",
     "sd05.function.application",
     "sd05.function.power_application",
+    "sd05.expression.function_power.",
+    "sd05.function.power_application",
     "sd05.quantity.numeric_unit",
     "sd05.quantity.unit_product",
     "sd05.quantity.unit_power",
@@ -351,6 +364,7 @@ _SD05_STRUCTURAL_PRODUCTION_PREFIXES = (
     "sd05.function.composition",
     "sd05.sequence.",
     "sd05.expression.radical",
+    "sd05.expression.indexed_radical",
     "sd05.expression.indexed_radical",
     "sd05.physics_style.",
 )
@@ -512,6 +526,13 @@ def materialize_sd05_earley_result(
             ):
                 continue
             if (
+                "sd05.physics_style.composition.v1" in production_ids
+                and not set(_families(root)).intersection({
+                    "quantities_units", "vector_calculus", "calculus",
+                })
+            ):
+                continue
+            if (
                 "sd05.lexical.identifier_alternative.v1" in production_ids
                 and len(token_ids) == 1
             ):
@@ -587,12 +608,14 @@ def materialize_sd05_earley_result(
         limit_name=(
             result.limit_name
             if result.limit_exceeded
-            else "max_materialized_alternatives" if materialization_limit
+            else "max_nesting_depth" if materialization_limit and max_nesting_depth < MAX_NESTING_DEPTH
+            else "max_parse_alternatives" if materialization_limit
             else None
         ),
         limit_value=(
             result.limit_value
             if result.limit_exceeded
+            else max_nesting_depth if materialization_limit and max_nesting_depth < MAX_NESTING_DEPTH
             else max_alternatives if materialization_limit
             else None
         ),
