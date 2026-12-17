@@ -35,7 +35,8 @@ class GrammarProduction:
 SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.content.relation.v1", "Content", ("Relation",), "relation", "relation"),
     GrammarProduction("sd05.content.expression.v1", "Content", ("Expression",), "expression", "algebra"),
-    GrammarProduction("sd05.content.calculus.v1", "Content", ("CalculusExpression",), "calculus_candidate", "calculus"),
+    GrammarProduction("sd05.content.differential_term.v1", "Content", ("DifferentialTerm",), "differential_term_candidate", "calculus", "differential_terms"),
+    GrammarProduction("sd05.calculus.integral_application.content.v1", "Content", ("@integral", "@lower_marker", "Expression", "@upper_marker", "Expression", "DifferentialTerm"), "integral_application_candidate", "calculus", "differential_terms", (("structural_prerequisite", "sd06.sd07.operator_limits"),)),
     GrammarProduction("sd05.content.chemical_reaction.v1", "Content", ("ChemicalReaction",), "chemical_reaction_candidate", "chemical_reaction"),
     GrammarProduction("sd05.content.set_builder.v1", "Content", ("SetBuilder",), "set_builder_candidate", "sets_logic"),
     GrammarProduction("sd05.content.vector.v1", "Content", ("VectorExpression",), "vector_calculus_application", "vector_calculus"),
