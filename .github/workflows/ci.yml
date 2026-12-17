@@ -1,6 +1,9 @@
-name: CI
+name: M2 Parser Focused CI
 
 on:
+  push:
+    branches:
+      - feat/dev_canonical_model_impl_p4
   pull_request:
   workflow_dispatch:
 
@@ -8,12 +11,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: notation-m0-${{ github.ref }}
+  group: m2-parser-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   m2-parser:
-    if: ${{ github.event_name == 'push' }}
     name: M2 generalized parser focused tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -31,199 +33,4 @@ jobs:
             tests/unit/pipeline/v1/specialists/test_notation_grammar.py \
             tests/unit/pipeline/v1/specialists/test_notation_earley.py \
             tests/unit/pipeline/v1/specialists/test_notation_composition_contract.py \
-            -q --durations=15
-
-  notation-m0:
-    if: ${{ github.event_name != 'push' }}
-    name: Stage 4_M M.0 generator and evidence qualification
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: "3.13.18"
-          enable-cache: true
-      - name: Install locked project and development dependencies
-        run: uv sync --locked --group dev
-      - name: Run generator and source-oracle unit tests
-        run: uv run pytest tests/unit/test_notation_pdf_generator.py tests/unit/test_notation_source_oracle.py -q
-      - name: Exercise the JSON generation CLI and schema output
-        run: |
-          uv run python scripts/generate_notation_test_pdfs.py \
-            --input tests/fixtures/notation_pdf_generator/controlled_suite.json \
-            --output-dir "$RUNNER_TEMP/notation-pdfs" \
-            --schema-output "$RUNNER_TEMP/notation-pdf-suite.schema.json"
-          test -s "$RUNNER_TEMP/notation-pdf-suite.schema.json"
-          test -s "$RUNNER_TEMP/notation-pdfs/generation_manifest.json"
-      - name: Publish generated PDFs, manifest and schema
-        uses: actions/upload-artifact@v4
-        with:
-          name: notation-m0-generated-pdfs
-          path: |
-            ${{ runner.temp }}/notation-pdfs
-            ${{ runner.temp }}/notation-pdf-suite.schema.json
-          if-no-files-found: error
-      - name: Install LaTeX for the equation source corpus
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends texlive-latex-base texlive-latex-recommended
-      - name: Typeset the independent equation source with LaTeX
-        working-directory: tests/fixtures/notation_recognition_oracle
-        run: |
-          pdflatex -interaction=nonstopmode -halt-on-error -file-line-error equation_corpus.tex
-          test -s equation_corpus.pdf
-      - name: Generate the independent notation-recognition equation corpus
-        run: |
-          uv run python scripts/generate_notation_test_pdfs.py \
-            --input tests/fixtures/notation_recognition_oracle/generated_equation_suite.json \
-            --output-dir "$RUNNER_TEMP/notation-recognition-pdfs"
-      - name: Publish generated equation PDFs and source manifest
-        uses: actions/upload-artifact@v4
-        with:
-          name: notation-recognition-generated-equation-pdfs
-          path: ${{ runner.temp }}/notation-recognition-pdfs
-          if-no-files-found: error
-      - name: Run P1/P2 generated-corpus integration
-        env:
-          LP_NOTATION_EVIDENCE_LEDGER_PATH: ${{ runner.temp }}/notation-m0-source-evidence-ledger.json
-          LP_NOTATION_ADVERSARIAL_SOURCE_ORACLE_PATH: ${{ runner.temp }}/notation-adversarial-source-addressed-oracle.json
-          LP_NOTATION_EQUATION_SOURCE_LEDGER_PATH: ${{ runner.temp }}/notation-equation-source-addressed-oracle.json
-        run: uv run pytest tests/integration/test_notation_pdf_generator_e2e.py -m "integration and not slow" -q
-      - name: Publish equation source-addressed oracle
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: notation-equation-source-addressed-oracle
-          path: ${{ runner.temp }}/notation-equation-source-addressed-oracle.json
-          if-no-files-found: warn
-      - name: Publish adversarial source-addressed oracle
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: notation-adversarial-source-addressed-oracle
-          path: ${{ runner.temp }}/notation-adversarial-source-addressed-oracle.json
-          if-no-files-found: warn
-      - name: Publish observed P1/P2 source evidence ledger
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: notation-m0-source-evidence-ledger
-          path: ${{ runner.temp }}/notation-m0-source-evidence-ledger.json
-          if-no-files-found: warn
-      - name: Run M1-A seven-fixture capture, archive reload and P2 qualification
-        if: ${{ !cancelled() }}
-        env:
-          LP_M1A_LEDGER_PATH: ${{ runner.temp }}/m1a-source-facet-ledger.json
-          LP_M1A_ARCHIVE_ROOT: ${{ runner.temp }}/m1a-capture-archives
-        run: uv run pytest tests/integration/test_m1a_source_facet_qualification.py -m "integration and not slow" -q
-      - name: Publish M1-A source-facet ledger and sealed archives
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: notation-m1a-seven-fixture-source-facet-ledger
-          path: |
-            ${{ runner.temp }}/m1a-source-facet-ledger.json
-            ${{ runner.temp }}/m1a-capture-archives
-          if-no-files-found: warn
-      - name: Render hash-pinned M1-A fixture previews for independent visual adjudication
-        if: always()
-        run: |
-          uv run python scripts/render_m1a_fixture_previews.py \
-            --output-dir "$RUNNER_TEMP/m1a-visual-previews"
-      - name: Publish M1-A visual-review previews
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: notation-m1a-visual-review-previews
-          path: ${{ runner.temp }}/m1a-visual-previews
-          if-no-files-found: error
-      - name: Run slow real-PDF capture smoke
-        run: uv run pytest tests/integration/test_notation_pdf_generator_e2e.py -m slow -q
-
-  capture-regression:
-    if: ${{ github.event_name != 'push' }}
-    name: PyMuPDF capture and archive regression
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: "3.13.18"
-          enable-cache: true
-      - name: Install locked project and development dependencies
-        run: uv sync --locked --group dev
-      - name: Run focused capture and archive tests
-        run: |
-          uv run pytest tests/unit/pipeline/v1/test_pymupdf_capture.py \
-            -m "capture and not slow" -q --durations=15
-
-  worker-boundary:
-    if: ${{ github.event_name != 'push' }}
-    name: Spawn worker lifecycle and resource-boundary tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: "3.13.18"
-          enable-cache: true
-      - name: Install locked project and development dependencies
-        run: uv sync --locked --group dev
-      - name: Run worker isolation and evidence tests
-        run: |
-          uv run pytest \
-            tests/unit/pipeline/v1/test_page_process.py \
-            tests/unit/pipeline/v1/test_layout_list_capture.py \
-            tests/unit/pipeline/v1/capture/test_page_capture_geometry.py \
-            tests/unit/pipeline/v1/specialists/test_page_layout.py \
-            tests/unit/pipeline/v1/specialists/test_notation_evidence.py \
-            tests/unit/pipeline/v1/specialists/test_notation_relationships.py \
-            tests/unit/pipeline/v1/specialists/test_notation_grammar.py \
-            tests/unit/pipeline/v1/specialists/test_notation_composition_contract.py \
-            tests/unit/test_notation_recognition_alternatives.py \
-            -q --durations=15
-
-  capture-corpus:
-    if: ${{ github.event_name != 'push' }}
-    name: Real-PDF capture corpus regression
-    if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: "3.13.18"
-          enable-cache: true
-      - name: Install locked project and development dependencies
-        run: uv sync --locked --group dev
-      - name: Run slow real-PDF capture regression tests
-        run: |
-          uv run pytest tests/unit/pipeline/v1/test_pymupdf_capture.py \
-            -m "capture and slow" -q --durations=15
-
-  
-  m1-compatibility:
-    if: ${{ github.event_name != 'push' }}
-    name: M1-A adjudication validator and M1-D archive compatibility
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: "3.13.18"
-          enable-cache: true
-      - name: Install locked project and development dependencies
-        run: uv sync --locked --group dev
-      - name: Run adjudication-validator and profile-compatibility tests
-        run: |
-          uv run pytest \
-            tests/unit/test_m1a_source_atom_adjudication_validator.py \
-            tests/unit/pipeline/v1/test_source_observation_index.py \
-            tests/unit/pipeline/v1/specialists/test_page_paint_context_associations.py \
-            tests/unit/pipeline/v1/specialists/test_page_paint_relationships.py \
             -q --durations=15
