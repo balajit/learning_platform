@@ -517,9 +517,7 @@ def parse_notation_tokens(
         "chemical_symbols",
         "standard+chemical_symbols",
         "unit_vocabulary+chemical_symbols",
-        "identifier_function_names",
         "identifier_parenthesis_as_function",
-        "identifier_function_names+identifier_parenthesis_as_function",
     )
     for profile in profiles:
         for start_position in range(len(tokens)):
