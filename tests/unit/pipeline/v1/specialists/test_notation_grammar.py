@@ -238,6 +238,8 @@ def test_resource_limit_is_explicit_and_preserves_unconsumed_tokens() -> None:
     result = parse_notation_tokens(tokens, max_production_steps=1)
 
     assert result.limit_exceeded
+    assert result.limit_name == "max_production_steps"
+    assert result.limit_value == 1
     assert not result.alternatives
     assert result.unconsumed_token_ids
     assert result.steps >= 1
@@ -402,8 +404,23 @@ def test_parse_alternative_limit_is_explicit_not_silently_truncated() -> None:
         max_alternatives=1,
     )
     assert result.limit_exceeded
+    assert result.limit_name == "max_parse_alternatives"
+    assert result.limit_value == 1
     assert len(result.alternatives) == 1
     assert result.unconsumed_token_ids == ()
+
+
+def test_nesting_depth_limit_is_explicit() -> None:
+    parts: list[tuple[str, str, str]] = []
+    for index in range(5):
+        parts.append(_delimiter(f"open-{index}", "("))
+    parts.append(_identifier("x", "x"))
+    for index in reversed(range(5)):
+        parts.append(_delimiter(f"close-{index}", ")"))
+    result = parse_notation_tokens(_tokens(*parts), max_nesting_depth=3)
+    assert result.limit_exceeded
+    assert result.limit_name == "max_nesting_depth"
+    assert result.limit_value == 3
 
 
 def test_parser_region_bound_is_explicit() -> None:
@@ -412,5 +429,7 @@ def test_parser_region_bound_is_explicit() -> None:
     ))
     result = parse_notation_tokens(tokens)
     assert result.limit_exceeded
+    assert result.limit_name == "max_region_tokens"
+    assert result.limit_value == 256
     assert not result.alternatives
     assert len(result.unconsumed_token_ids) == 257
