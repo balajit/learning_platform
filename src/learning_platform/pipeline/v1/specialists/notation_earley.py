@@ -7,8 +7,8 @@ mathematical meaning or manufacture source/geometry evidence.
 from __future__ import annotations
 
 from collections import defaultdict, deque
-from dataclasses import dataclass, field
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -38,6 +38,7 @@ class TokenLatticeEdge:
     kinds: tuple[str, ...]
     source_order: tuple[int, ...] = ()
     attributes: tuple[tuple[str, str], ...] = ()
+    text: str = ""
 
     def __post_init__(self) -> None:
         if not self.token_id:
@@ -82,7 +83,7 @@ class _MutableForestNode:
     symbol: str
     start: int
     end: int
-    token_ids: tuple[str, ...] = ()
+    token_ids: set[str] = field(default_factory=set)
     terminal_kind: str | None = None
     attributes: tuple[tuple[str, str], ...] = ()
     alternatives: list[PackedAlternative] = field(default_factory=list)
@@ -237,9 +238,13 @@ class BoundedEarleyParser:
                     symbol=f"@{kind}",
                     start=edge.start,
                     end=edge.end,
-                    token_ids=(edge.token_id,),
+                    token_ids={edge.token_id},
                     terminal_kind=kind,
-                    attributes=edge.attributes,
+                    attributes=(
+                        *edge.attributes,
+                        ("source_order", ",".join(str(item) for item in edge.source_order)),
+                        *((("text", edge.text),) if edge.text else ()),
+                    ),
                 )
             return node_id
 
