@@ -276,9 +276,12 @@ def test_script_postfix_preserves_unary_precedence_and_function_power_candidates
         _identifier("x", "x"),
     ))
     assert any(
-        "sd05.function.power_application.v1" in item.production_ids
+        "sd05.expression.function_power.script.v1" in item.production_ids
         for item in function.alternatives
-    )
+    ), repr([
+        (item.profile_id, item.token_ids, item.production_ids)
+        for item in function.alternatives
+    ])
 
 
 def test_implicit_multiplication_division_conventions_retain_both_parses() -> None:
