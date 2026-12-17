@@ -178,6 +178,9 @@ def _claim_for_candidate(
         "structural_prerequisites": list(candidate.structural_prerequisites),
         "family_labels": list(candidate.family_labels),
         "grammar_production_ids": list(candidate.grammar_production_ids),
+        "parse_forest_node_ids": [
+            str(item.get("node_id")) for item in candidate.parse_forest_nodes
+        ],
     })
     if not isinstance(configuration, ClaimObjectValue):
         raise TypeError("notation claim method configuration must be an object")
@@ -241,6 +244,7 @@ def _claim_for_candidate(
                 "failure_code": candidate.failure_code,
                 "family_labels": list(candidate.family_labels),
                 "grammar_production_ids": list(candidate.grammar_production_ids),
+                "parse_forest_nodes": list(candidate.parse_forest_nodes),
                 "grammar_evidence_token_ids": list(candidate.grammar_evidence_token_ids),
                 "unconsumed_token_ids": list(candidate.unconsumed_token_ids),
                 "structural_prerequisites": list(candidate.structural_prerequisites),
