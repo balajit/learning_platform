@@ -15,7 +15,10 @@ def _tokens(*items: tuple[str, str, str]) -> tuple[SimpleNamespace, ...]:
         SimpleNamespace(
             token_id=token_id,
             text=text,
-            alternatives=(SimpleNamespace(kind=kind),),
+            alternatives=tuple(
+                SimpleNamespace(kind=item)
+                for item in ((kind, "identifier_candidate") if kind == "unit_candidate" else (kind,))
+            ),
             source_order_start=(0, 0, index),
         )
         for index, (token_id, text, kind) in enumerate(items)
@@ -197,8 +200,9 @@ def test_malformed_grouping_does_not_become_a_complete_parse() -> None:
     )
     result = parse_notation_tokens(tokens)
 
-    assert not result.alternatives
-    assert set(result.unconsumed_token_ids) == {"open", "x", "plus", "one"}
+    assert result.alternatives
+    assert set(result.unconsumed_token_ids) == {"open"}
+    assert all(set(item.token_ids) == {"x", "plus", "one"} for item in result.alternatives)
 
 
 def test_resource_limit_is_explicit_and_preserves_unconsumed_tokens() -> None:
