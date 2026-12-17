@@ -616,3 +616,24 @@ def test_earley_integral_waits_for_differential_term_after_body() -> None:
     assert ("DifferentialTerm", 5, 8) in symbols
     assert ("CalculusExpression", 0, 8) in symbols
     assert not result.limit_exceeded
+
+
+def test_earley_differential_term_accepts_composed_function_body() -> None:
+    tokens = (
+        GrammarToken("sin", "sin", ("identifier_candidate",), (0,)),
+        GrammarToken("open", "(", ("delimiter_candidate",), (1,)),
+        GrammarToken("x", "x", ("identifier_candidate",), (2,)),
+        GrammarToken("power", "^", ("operator_candidate",), (3,)),
+        GrammarToken("two", "2", ("number_candidate",), (4,)),
+        GrammarToken("close", ")", ("delimiter_candidate",), (5,)),
+        GrammarToken("dx", "dx", ("differential_candidate",), (6,)),
+    )
+    result = parse_notation_tokens_earley(tokens)
+    symbols = {
+        (node.symbol, node.start, node.end)
+        for node in result.forest_nodes
+    }
+
+    assert ("DifferentialAtom", 6, 8) in symbols
+    assert ("DifferentialTerm", 0, 8) in symbols
+    assert not result.limit_exceeded
