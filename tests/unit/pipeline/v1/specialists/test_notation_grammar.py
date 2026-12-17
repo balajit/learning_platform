@@ -426,6 +426,35 @@ def test_set_logic_quantifier_and_geometry_angle_productions() -> None:
     assert any("sd05.geometry.angle_prefix.v1" in item.production_ids for item in angle.alternatives)
 
 
+def test_differential_lexical_alternatives_require_calculus_context() -> None:
+    derivative = parse_notation_tokens(_tokens(
+        _identifier("d", "d"), _operator("slash", "/"),
+        ("dt", "dt", "differential_candidate"),
+    ))
+    assert any(
+        "sd05.calculus.derivative_ratio.v1" in item.production_ids
+        for item in derivative.alternatives
+    )
+    assert any(item.profile_id == "differential_terms" for item in derivative.alternatives)
+
+    integral = parse_notation_tokens(_tokens(
+        _operator("integral", "∫"), _operator("subscript", "_"),
+        _number("zero", "0"), _operator("power", "^"), _identifier("t", "t"),
+        _identifier("f", "f"), _delimiter("open", "("),
+        _identifier("x", "x"), _delimiter("close", ")"),
+        ("dt", "dt", "differential_candidate"),
+    ))
+    assert any(
+        "sd05.calculus.differential_term.v1" in item.production_ids
+        for item in integral.alternatives
+    )
+
+    isolated = parse_notation_tokens(_tokens(
+        ("dt", "dt", "differential_candidate"),
+    ))
+    assert not isolated.alternatives
+
+
 def test_derivative_ratio_and_vector_calculus_productions() -> None:
     derivative = parse_notation_tokens(_tokens(
         _identifier("d1", "d"), _operator("slash", "/"),
