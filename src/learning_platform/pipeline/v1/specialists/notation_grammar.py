@@ -732,6 +732,7 @@ def parse_notation_tokens(
         "function_power_parenthesis",
         "differential_terms",
         "large_operator_as_function",
+        "physics_style_patterns",
     )
     for profile in profiles:
         for start_position in range(len(tokens)):
@@ -798,6 +799,21 @@ def parse_notation_tokens(
                     attributes=(("family", "calculus"),),
                 )
 
+            if profile == "physics_style_patterns":
+                root_families = set(_families(root))
+                has_physics_pattern = (
+                    "relation" in root_families
+                    and bool(root_families.intersection({
+                        "quantities_units", "vector_calculus", "calculus",
+                    }))
+                )
+                if has_physics_pattern:
+                    root = parser._node(
+                        "physics_style_pattern_candidate",
+                        "sd05.physics_style.composition.v1",
+                        (), (root,), family="physics_style_pattern",
+                        structural_prerequisite="sd05.physics_style_context",
+                    )
             lexical_word_alternative = False
             if root.kind in {"number", "identifier", "unit", "function_operator", "operator"}:
                 lexical_word_alternative = (
