@@ -239,6 +239,9 @@ class _Parser:
                     if operator.text in _MULTIPLICATIVE and "quantities_units" in child_families:
                         family = "quantities_units"
                         production = "sd05.quantity.unit_operation.v1"
+                    elif operator.text in {"^", "**"} and "quantities_units" in child_families:
+                        family = "quantities_units"
+                        production = "sd05.quantity.unit_power.v1"
                     if operator.text in {"→", "↔", "⇌", "->", "<->", "=>"} and "chemical_formula" in child_families:
                         family = "chemical_reaction"
                         production = "sd05.chemistry.reaction_arrow.v1"
