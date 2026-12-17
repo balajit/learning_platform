@@ -880,9 +880,26 @@ def test_reaction_arrow_composes_chemical_species_candidates() -> None:
         _number("two5", "2"), _identifier("o2", "O"),
     )
     result = parse_notation_tokens(tokens)
+    expected_token_ids = {token[0] for token in tokens}
+    reactions = [
+        item for item in result.alternatives
+        if "sd05.chemistry.reaction_arrow.v1" in item.production_ids
+    ]
+    assert reactions, repr(_forest_productions(result))
+    assert any(set(item.token_ids) == expected_token_ids for item in reactions)
     assert any(
-        "sd05.chemistry.reaction_arrow.v1" in item.production_ids
-        for item in result.alternatives
+        "sd05.chemistry.reaction_side.composition.v1" in item.production_ids
+        for item in reactions
+    )
+    # The terminal digits are only unresolved atom-count candidates until
+    # SD-06 adjudicates their attachment; reaction syntax must not accept them.
+    assert any(
+        "sd06.chemical_atom_count_attachment" in str(parse_alternative_dict(item))
+        for item in reactions
+    )
+    assert not any(
+        "sd05.chemistry.atom_count_subscript.v1" in item.production_ids
+        for item in reactions
     )
 
 
