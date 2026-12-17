@@ -55,9 +55,9 @@ LexicalKind = Literal[
     "unknown",
 ]
 
-_OPERATOR_CHARS = frozenset("=+-−×÷*/·^_<>≤≥≈≠∝→↔∑∫√∏∂∇")
+_OPERATOR_CHARS = frozenset("=+-−×÷*/·^_<>≤≥≈≠∝→↔⇌∑∫√∏∂∇!:")
 _DELIMITER_CHARS = frozenset("()[]{}")
-UNIT_VOCABULARY_VERSION = "1.0"
+UNIT_VOCABULARY_VERSION = "1.1"
 # Deliberately bounded V1 lexical vocabulary. This is not a complete SI
 # registry; new unit conventions require an explicit versioned extension.
 _V1_UNIT_SYMBOLS = frozenset({
@@ -179,13 +179,17 @@ class NotationCandidate(BaseModel):
         )
         if self.outcome == "recognized" and (
             not has_grammar_evidence or self.unconsumed_token_ids
-        ):
-            raise ValueError("recognized notation candidates require complete grammar token coverage")
-        if self.outcome == "recognized" and (
-            not has_grammar_evidence or self.unconsumed_token_ids
             or not self.parse_alternatives
         ):
-            raise ValueError("recognized notation candidates require a complete compositional parse")
+            raise ValueError("recognized notation candidates require complete compositional token coverage")
+        if len(set(self.structural_prerequisites)) != len(self.structural_prerequisites):
+            raise ValueError("notation structural prerequisites must be unique")
+        if len(set(self.family_labels)) != len(self.family_labels):
+            raise ValueError("notation family labels must be unique")
+        for alternative in self.parse_alternatives:
+            alternative_token_ids = set(cast(list[str], alternative.get("token_ids", [])))
+            if not alternative_token_ids.issubset(self.grammar_evidence_token_ids):
+                raise ValueError("parse alternatives must reference grammar evidence tokens")
         if self.outcome in {"pattern_only", "ambiguous", "partially_recognized", "unsupported"} and not (
             self.pattern_labels or self.parse_alternatives
         ):
@@ -228,6 +232,24 @@ class NotationCandidateSet(BaseModel):
         known_tokens = set(token_ids)
         if any(not set(item.token_ids).issubset(known_tokens) for item in self.candidates):
             raise ValueError("notation candidate references an unknown token")
+        source_observation_ids = [
+            source_id for token in self.tokens for source_id in token.source_observation_ids
+        ]
+        if len(source_observation_ids) != len(set(source_observation_ids)):
+            raise ValueError("a source observation may belong to only one lexical token")
+        token_observation_ids = set(source_observation_ids)
+        if token_observation_ids.intersection(self.unconsumed_observation_ids):
+            raise ValueError("consumed and unconsumed source observations must be disjoint")
+        known_observations = token_observation_ids | set(self.unconsumed_observation_ids)
+        for candidate in self.candidates:
+            candidate_tokens = [item for item in self.tokens if item.token_id in candidate.token_ids]
+            expected_observations = {
+                source_id for token in candidate_tokens for source_id in token.source_observation_ids
+            }
+            if set(candidate.source_observation_ids) != expected_observations:
+                raise ValueError("candidate source observations must equal its token lineage")
+            if not set(candidate.source_observation_ids).issubset(known_observations):
+                raise ValueError("candidate references an unknown source observation")
         return self
 
 
