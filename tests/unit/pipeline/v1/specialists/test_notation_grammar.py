@@ -853,8 +853,21 @@ def test_unpositioned_formula_digits_require_sd06_atom_count_evidence() -> None:
         _number("count", "2"),
         ("oxygen", "O", "chemical_element_candidate"),
     ))
-    assert any("sd05.chemistry.formula_composition.v1" in item.production_ids for item in result.alternatives)
-    assert any("sd06.chemical_atom_count_attachment" in str(parse_alternative_dict(item)) for item in result.alternatives)
+    unpositioned = [
+        item for item in result.alternatives
+        if "sd05.chemistry.formula_composition.unpositioned.v1" in item.production_ids
+    ]
+    assert unpositioned
+    assert all(
+        "sd06.chemical_atom_count_attachment" in str(parse_alternative_dict(item))
+        for item in unpositioned
+    )
+    # Adjacency alone is only an unresolved syntax candidate; it must not be
+    # promoted to a positioned/accepted atom-count attachment.
+    assert not any(
+        "sd05.chemistry.atom_count_subscript.v1" in item.production_ids
+        for item in result.alternatives
+    )
 
 
 def test_reaction_arrow_composes_chemical_species_candidates() -> None:
