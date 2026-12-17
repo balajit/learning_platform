@@ -12,6 +12,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  m2-parser:
+    if: ${{ github.event_name == 'push' }}
+    name: M2 generalized parser focused tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13.18"
+          enable-cache: true
+      - name: Install locked project and development dependencies
+        run: uv sync --locked --group dev
+      - name: Run only M2 parser grammar, engine and composition tests
+        run: |
+          uv run pytest \
+            tests/unit/pipeline/v1/specialists/test_notation_grammar.py \
+            tests/unit/pipeline/v1/specialists/test_notation_earley.py \
+            tests/unit/pipeline/v1/specialists/test_notation_composition_contract.py \
+            -q --durations=15
+
   notation-m0:
     if: ${{ github.event_name != 'push' }}
     name: Stage 4_M M.0 generator and evidence qualification
