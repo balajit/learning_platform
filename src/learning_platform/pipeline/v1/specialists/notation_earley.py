@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
-from typing import Iterable
+from collections.abc import Iterable
 
 
 @dataclass(frozen=True)
@@ -121,15 +121,26 @@ class BoundedEarleyParser:
         max_steps: int = 20_000,
         max_alternatives_per_state: int = 16,
         max_alternatives_per_node: int = 32,
+        max_chart_states: int = 100_000,
+        max_forest_nodes: int = 100_000,
+        max_token_edges: int = 2_048,
+        max_input_size: int = 256,
     ) -> None:
         self.productions = tuple(productions)
         if not self.productions:
             raise ValueError("at least one grammar production is required")
-        if min(max_steps, max_alternatives_per_state, max_alternatives_per_node) < 1:
+        if min(
+            max_steps, max_alternatives_per_state, max_alternatives_per_node,
+            max_chart_states, max_forest_nodes, max_token_edges, max_input_size,
+        ) < 1:
             raise ValueError("Earley parser resource limits must be positive")
         self.max_steps = max_steps
         self.max_alternatives_per_state = max_alternatives_per_state
         self.max_alternatives_per_node = max_alternatives_per_node
+        self.max_chart_states = max_chart_states
+        self.max_forest_nodes = max_forest_nodes
+        self.max_token_edges = max_token_edges
+        self.max_input_size = max_input_size
         by_lhs: dict[str, list[int]] = defaultdict(list)
         for index, production in enumerate(self.productions):
             by_lhs[production.lhs].append(index)
@@ -144,10 +155,22 @@ class BoundedEarleyParser:
     ) -> EarleyParseResult:
         if input_size < 1:
             raise ValueError("input_size must be positive")
+        if input_size > self.max_input_size:
+            return EarleyParseResult(
+                root_node_id=None, forest_nodes=(), steps=0,
+                limit_exceeded=True, limit_name="max_input_size",
+                limit_value=self.max_input_size,
+            )
         if start_symbol not in self._by_lhs:
             raise ValueError(f"unknown grammar start symbol: {start_symbol}")
 
         edges = tuple(token_edges)
+        if len(edges) > self.max_token_edges:
+            return EarleyParseResult(
+                root_node_id=None, forest_nodes=(), steps=0,
+                limit_exceeded=True, limit_name="max_token_edges",
+                limit_value=self.max_token_edges,
+            )
         by_start: dict[int, list[tuple[int, TokenLatticeEdge, str]]] = defaultdict(list)
         for edge_index, edge in enumerate(edges):
             if edge.end > input_size:
@@ -162,7 +185,15 @@ class BoundedEarleyParser:
             deque() for _ in range(input_size + 1)
         ]
         forest: dict[str, _MutableForestNode] = {}
+        parents_by_child: dict[str, set[str]] = defaultdict(set)
+        state_count = 0
         steps = 0
+
+        def tick() -> None:
+            nonlocal steps
+            steps += 1
+            if steps > self.max_steps:
+                raise _LimitReached("max_steps", self.max_steps)
 
         def add_state(
             position: int,
@@ -171,13 +202,18 @@ class BoundedEarleyParser:
             origin: int,
             path: tuple[str, ...],
         ) -> None:
+            nonlocal state_count
             key = (production_index, dot, origin)
             state = charts[position].get(key)
             if state is None:
+                if state_count >= self.max_chart_states:
+                    raise _LimitReached("max_chart_states", self.max_chart_states)
                 state = _ChartState(production_index, dot, origin)
                 charts[position][key] = state
+                state_count += 1
             if path in state.path_keys:
                 return
+            tick()
             if len(state.paths) >= self.max_alternatives_per_state:
                 raise _LimitReached(
                     "max_alternatives_per_state",
@@ -194,6 +230,8 @@ class BoundedEarleyParser:
         ) -> str:
             node_id = f"terminal:{kind}:{edge.start}:{edge.end}:{edge_index}"
             if node_id not in forest:
+                if len(forest) >= self.max_forest_nodes:
+                    raise _LimitReached("max_forest_nodes", self.max_forest_nodes)
                 forest[node_id] = _MutableForestNode(
                     node_id=node_id,
                     symbol=f"@{kind}",
@@ -215,6 +253,8 @@ class BoundedEarleyParser:
             node = forest.get(node_id)
             is_new = node is None
             if node is None:
+                if len(forest) >= self.max_forest_nodes:
+                    raise _LimitReached("max_forest_nodes", self.max_forest_nodes)
                 node = _MutableForestNode(
                     node_id=node_id,
                     symbol=production.lhs,
@@ -233,6 +273,8 @@ class BoundedEarleyParser:
                 node.alternatives.append(
                     PackedAlternative(production.production_id, children)
                 )
+                for child_node_id in children:
+                    parents_by_child[child_node_id].add(node_id)
             return node_id, is_new
 
         for production_index in self._by_lhs[start_symbol]:
@@ -243,9 +285,6 @@ class BoundedEarleyParser:
                 queue = queues[position]
                 while queue:
                     state_key, path = queue.popleft()
-                    steps += 1
-                    if steps > self.max_steps:
-                        raise _LimitReached("max_steps", self.max_steps)
                     production_index, dot, origin = state_key
                     production = self.productions[production_index]
 
@@ -256,6 +295,7 @@ class BoundedEarleyParser:
                         if not is_new:
                             continue
                         for waiting_key, waiting_state in tuple(charts[origin].items()):
+                            tick()
                             waiting_production = self.productions[waiting_key[0]]
                             waiting_dot = waiting_key[1]
                             if (
@@ -294,19 +334,41 @@ class BoundedEarleyParser:
                         add_state(position, predicted_index, 0, position, ())
 
         except _LimitReached as error:
+            self._propagate_token_ids(forest, parents_by_child)
+            root_id = f"symbol:{start_symbol}:0:{input_size}"
             return self._result(
                 forest,
-                f"symbol:{start_symbol}:0:{input_size}",
+                root_id if root_id in forest else None,
                 steps,
                 True,
                 error.name,
                 error.value,
             )
 
+        self._propagate_token_ids(forest, parents_by_child)
         root_id = f"symbol:{start_symbol}:0:{input_size}"
         if root_id not in forest:
             root_id = None
         return self._result(forest, root_id, steps)
+
+    @staticmethod
+    def _propagate_token_ids(
+        forest: dict[str, _MutableForestNode],
+        parents_by_child: dict[str, set[str]],
+    ) -> None:
+        pending = deque(
+            node_id for node_id, node in forest.items()
+            if node.terminal_kind is not None
+        )
+        while pending:
+            child_id = pending.popleft()
+            child = forest[child_id]
+            for parent_id in parents_by_child.get(child_id, ()):
+                parent = forest[parent_id]
+                before = len(parent.token_ids)
+                parent.token_ids.update(child.token_ids)
+                if len(parent.token_ids) != before:
+                    pending.append(parent_id)
 
     @staticmethod
     def _result(
@@ -323,7 +385,7 @@ class BoundedEarleyParser:
                 symbol=node.symbol,
                 start=node.start,
                 end=node.end,
-                token_ids=node.token_ids,
+                token_ids=tuple(sorted(node.token_ids)),
                 alternatives=tuple(node.alternatives),
                 terminal_kind=node.terminal_kind,
                 attributes=node.attributes,
