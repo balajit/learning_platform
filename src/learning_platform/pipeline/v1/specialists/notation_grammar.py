@@ -1,0 +1,404 @@
+"""Bounded compositional SD-05 notation grammar.
+
+The parser is deliberately source-agnostic: callers supply immutable token
+identities and lexical alternatives. It emits syntax candidates, never
+mathematical meaning or graphical structure decisions.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Iterable
+
+
+GRAMMAR_VERSION = "sd05-compositional-1.0"
+CONVENTION_PROFILE_VERSION = "sd05-conventions-1.0"
+PARSER_VERSION = "bounded-pratt-forest-1.0"
+
+MAX_PARSE_ALTERNATIVES = 16
+MAX_NESTING_DEPTH = 64
+MAX_PRODUCTION_STEPS = 20_000
+
+_RELATIONS = frozenset({"=", "≡", "≈", "≠", "<", ">", "≤", "≥", "∈", "∉", "⊂", "⊆", "→", "↔", "⇒", "⇔"})
+_ADDITIVE = frozenset({"+", "-", "−", "±", "∓", "∨", "∪", "∩"})
+_MULTIPLICATIVE = frozenset({"*", "×", "·", "⋅", "÷", "/", "∧", "⊗", "⊕", "∖"})
+_PREFIX = frozenset({"+", "-", "−", "¬", "±", "∇", "∂", "∆"})
+_OPEN_TO_CLOSE = {"(": ")", "[": "]", "{": "}"}
+_CLOSE = frozenset(_OPEN_TO_CLOSE.values())
+_FUNCTIONS = frozenset({
+    "sin", "cos", "tan", "sec", "csc", "cot", "sinh", "cosh", "tanh",
+    "arcsin", "arccos", "arctan", "log", "ln", "exp", "det", "tr",
+    "lim", "max", "min", "arg", "abs", "floor", "ceil",
+})
+_LARGE_OPERATORS = frozenset({"∑", "∏", "∫", "∮", "lim", "max", "min"})
+_VECTOR_OPERATORS = frozenset({"∇", "∂", "∆", "∇·", "∇×"})
+_SET_LOGIC = frozenset({"∀", "∃", "∈", "∉", "⊂", "⊆", "∪", "∩", "∧", "∨", "¬", "⇒", "⇔"})
+_UNIT_SYMBOLS = frozenset({
+    "A", "Hz", "J", "K", "N", "Pa", "V", "W", "cd", "g", "h", "kg",
+    "m", "min", "mol", "rad", "s", "sr", "T", "Ω", "μm",
+})
+
+
+@dataclass(frozen=True)
+class GrammarToken:
+    token_id: str
+    text: str
+    kinds: tuple[str, ...]
+    source_order: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
+class ParseNode:
+    kind: str
+    production_id: str
+    token_ids: tuple[str, ...]
+    children: tuple[ParseNode, ...] = ()
+    attributes: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class ParseAlternative:
+    profile_id: str
+    root: ParseNode
+    production_ids: tuple[str, ...]
+    token_ids: tuple[str, ...]
+    family_labels: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class GrammarResult:
+    alternatives: tuple[ParseAlternative, ...]
+    unconsumed_token_ids: tuple[str, ...]
+    limit_exceeded: bool
+    steps: int
+
+
+class _ParseLimit(Exception):
+    pass
+
+
+class _Parser:
+    def __init__(self, tokens: tuple[GrammarToken, ...], profile: str) -> None:
+        self.tokens = tokens
+        self.profile = profile
+        self.position = 0
+        self.depth = 0
+        self.steps = 0
+
+    def _step(self) -> None:
+        self.steps += 1
+        if self.steps > MAX_PRODUCTION_STEPS:
+            raise _ParseLimit
+
+    def _peek(self) -> GrammarToken | None:
+        return self.tokens[self.position] if self.position < len(self.tokens) else None
+
+    def _take(self) -> GrammarToken:
+        token = self._peek()
+        if token is None:
+            raise ValueError("unexpected end of notation")
+        self.position += 1
+        self._step()
+        return token
+
+    def _node(
+        self, kind: str, production: str, tokens: Iterable[GrammarToken],
+        children: tuple[ParseNode, ...] = (), **attributes: str,
+    ) -> ParseNode:
+        token_ids = tuple(dict.fromkeys(
+            token.token_id for token in tokens
+        ))
+        return ParseNode(
+            kind=kind,
+            production_id=production,
+            token_ids=token_ids,
+            children=children,
+            attributes=tuple(sorted(attributes.items())),
+        )
+
+    def _starts_primary(self, token: GrammarToken | None) -> bool:
+        if token is None:
+            return False
+        return (
+            "number_candidate" in token.kinds
+            or "identifier_candidate" in token.kinds
+            or "single_symbol_candidate" in token.kinds
+            or "unit_candidate" in token.kinds
+            or "script_character_candidate" in token.kinds
+            or token.text in _OPEN_TO_CLOSE
+            or token.text in _LARGE_OPERATORS
+            or token.text in _PREFIX
+            or token.text in {"√", "∫", "∮", "∑", "∏"}
+        )
+
+    def _binding_power(self, operator: str) -> tuple[int, int, str] | None:
+        if operator in _RELATIONS:
+            return 10, 11, "sd05.relation.binary.v1"
+        if operator in _ADDITIVE:
+            return 20, 21, "sd05.expression.additive.v1"
+        if operator in _MULTIPLICATIVE:
+            return 30, 31, "sd05.expression.multiplicative.v1"
+        if operator in {"^", "**"}:
+            return 50, 50, "sd05.expression.power.v1"
+        return None
+
+    def _implicit_binding_power(self, left: ParseNode, right: GrammarToken) -> int:
+        # The profile keeps the convention difference explicit. The alternate
+        # profile permits juxtaposition to bind more tightly than slash.
+        if self.profile == "implicit_product_tighter_than_division":
+            previous = self.tokens[self.position - 1].text if self.position else ""
+            return 40 if previous == "/" else 30
+        return 30
+
+    def parse(self, min_bp: int = 0) -> ParseNode:
+        self.depth += 1
+        if self.depth > MAX_NESTING_DEPTH:
+            raise _ParseLimit
+        try:
+            left = self._prefix()
+            while True:
+                token = self._peek()
+                if token is None or token.text in _CLOSE or token.text in {",", ";"}:
+                    break
+                binding = self._binding_power(token.text)
+                if binding is not None:
+                    lbp, rbp, production = binding
+                    if lbp < min_bp:
+                        break
+                    operator = self._take()
+                    right = self.parse(rbp)
+                    family = "relation" if operator.text in _RELATIONS else (
+                        "algebra" if operator.text in _ADDITIVE | _MULTIPLICATIVE else "algebra"
+                    )
+                    left = self._node(
+                        "binary_expression", production, (operator,),
+                        (left, right), operator=operator.text, family=family,
+                    )
+                    continue
+                if self._starts_primary(token):
+                    lbp = self._implicit_binding_power(left, token)
+                    if lbp < min_bp:
+                        break
+                    right = self.parse(lbp + 1)
+                    production = (
+                        "sd05.quantity.numeric_unit.v1"
+                        if any(item.kind == "unit" for item in _walk(right))
+                        and left.kind == "number"
+                        else "sd05.expression.juxtaposition.v1"
+                    )
+                    left = self._node(
+                        "implicit_product", production, (), (left, right),
+                        family="quantity" if production.endswith("numeric_unit.v1") else "algebra",
+                    )
+                    continue
+                break
+            return left
+        finally:
+            self.depth -= 1
+
+    def _prefix(self) -> ParseNode:
+        token = self._take()
+        if token.text in _PREFIX:
+            operand = self.parse(45)
+            family = "vector_calculus" if token.text in _VECTOR_OPERATORS else (
+                "sets_logic" if token.text == "¬" else "calculus"
+            )
+            production = (
+                "sd05.vector_calculus.prefix.v1" if token.text in _VECTOR_OPERATORS
+                else "sd05.expression.unary.v1"
+            )
+            return self._node(
+                "unary_expression", production, (token,), (operand,),
+                operator=token.text, family=family,
+            )
+        if token.text == "√":
+            operand = self.parse(45)
+            return self._node(
+                "radical_candidate", "sd05.expression.radical.v1",
+                (token,), (operand,), family="radicals",
+                structural_prerequisite="sd07.radical_scope",
+            )
+        if token.text in _OPEN_TO_CLOSE:
+            expected = _OPEN_TO_CLOSE[token.text]
+            child = self.parse(0)
+            close = self._peek()
+            if close is None or close.text != expected:
+                raise ValueError("unmatched or crossed grouping delimiter")
+            self._take()
+            return self._node(
+                "grouped_expression", "sd05.expression.grouped.v1",
+                (token, close), (child,), delimiter=token.text + expected,
+                family="grouping",
+            )
+        if "number_candidate" in token.kinds:
+            node = self._node("number", "sd05.primary.number.v1", (token,), value=token.text, family="arithmetic")
+        elif "unit_candidate" in token.kinds and "identifier_candidate" not in token.kinds:
+            node = self._node("unit", "sd05.quantity.unit_atom.v1", (token,), value=token.text, family="quantities_units")
+        elif token.text in _LARGE_OPERATORS:
+            node = self._node(
+                "large_operator_candidate", "sd05.operator.large.v1",
+                (token,), operator=token.text, family="calculus",
+                structural_prerequisite="sd06.sd07.operator_limits",
+            )
+        elif token.text in _FUNCTIONS:
+            next_token = self._peek()
+            if next_token is not None and next_token.text in _OPEN_TO_CLOSE:
+                argument = self.parse(0)
+                node = self._node(
+                    "function_application", "sd05.function.application.v1",
+                    (token,), (argument,), function=token.text, family="functions",
+                )
+            else:
+                node = self._node(
+                    "function_operator", "sd05.function.operator.v1",
+                    (token,), function=token.text, family="functions",
+                )
+        elif token.text in _SET_LOGIC:
+            node = self._node(
+                "operator", "sd05.sets_logic.operator.v1",
+                (token,), operator=token.text, family="sets_logic",
+            )
+        elif token.text in _VECTOR_OPERATORS:
+            node = self._node(
+                "operator", "sd05.vector_calculus.operator.v1",
+                (token,), operator=token.text, family="vector_calculus",
+            )
+        elif "identifier_candidate" in token.kinds or "single_symbol_candidate" in token.kinds:
+            node = self._node(
+                "identifier", "sd05.primary.identifier.v1", (token,),
+                value=token.text, family="algebra",
+            )
+        else:
+            raise ValueError("token has no supported mathematical primary")
+        # Preserve explicit Unicode script characters as a structural candidate.
+        # Normal-positioned digits remain neutral until SD-06 qualifies attachment.
+        if self._peek() is not None and "script_character_candidate" in self._peek().kinds:
+            script = self._take()
+            node = self._node(
+                "scripted_expression_candidate", "sd05.expression.script_attachment.v1",
+                (script,), (node,), script=script.text, family="scripts",
+                structural_prerequisite="sd06.script_attachment",
+            )
+        return node
+
+
+def _walk(node: ParseNode) -> Iterable[ParseNode]:
+    yield node
+    for child in node.children:
+        yield from _walk(child)
+
+
+def _flatten_tokens(node: ParseNode) -> tuple[str, ...]:
+    found: set[str] = set()
+    for item in _walk(node):
+        found.update(item.token_ids)
+    return tuple(sorted(found))
+
+
+def _productions(node: ParseNode) -> tuple[str, ...]:
+    return tuple(sorted({item.production_id for item in _walk(node)}))
+
+
+def _families(node: ParseNode) -> tuple[str, ...]:
+    return tuple(sorted({
+        value for item in _walk(node)
+        for key, value in item.attributes if key == "family"
+    }))
+
+
+def _node_dict(node: ParseNode) -> dict[str, object]:
+    return {
+        "kind": node.kind,
+        "production_id": node.production_id,
+        "token_ids": list(node.token_ids),
+        "children": [_node_dict(child) for child in node.children],
+        "attributes": dict(node.attributes),
+    }
+
+
+def parse_notation_tokens(
+    source_tokens: Iterable[object],
+    *,
+    max_alternatives: int = MAX_PARSE_ALTERNATIVES,
+    max_nesting_depth: int = MAX_NESTING_DEPTH,
+    max_production_steps: int = MAX_PRODUCTION_STEPS,
+) -> GrammarResult:
+    """Parse one hard-bounded source region under explicit convention profiles."""
+    if max_alternatives < 1 or max_nesting_depth < 1 or max_production_steps < 1:
+        raise ValueError("notation grammar resource limits must be positive")
+    global MAX_NESTING_DEPTH, MAX_PRODUCTION_STEPS
+    old_depth, old_steps = MAX_NESTING_DEPTH, MAX_PRODUCTION_STEPS
+    MAX_NESTING_DEPTH, MAX_PRODUCTION_STEPS = max_nesting_depth, max_production_steps
+    try:
+        tokens = tuple(
+            GrammarToken(
+                token_id=str(getattr(item, "token_id")),
+                text=str(getattr(item, "text")),
+                kinds=tuple(str(getattr(alt, "kind")) for alt in getattr(item, "alternatives")),
+                source_order=tuple(getattr(item, "source_order_start", ())),
+            )
+            for item in source_tokens if not str(getattr(item, "text")).isspace()
+        )
+        alternatives: list[ParseAlternative] = []
+        steps = 0
+        limit_exceeded = False
+        profiles = ("standard", "implicit_product_tighter_than_division")
+        for profile in profiles:
+            try:
+                parser = _Parser(tokens, profile)
+                root = parser.parse()
+                steps += parser.steps
+                if parser.position != len(tokens):
+                    continue
+                token_ids = _flatten_tokens(root)
+                if set(token_ids) != {item.token_id for item in tokens}:
+                    continue
+                alternative = ParseAlternative(
+                    profile_id=profile,
+                    root=root,
+                    production_ids=_productions(root),
+                    token_ids=token_ids,
+                    family_labels=_families(root),
+                )
+                if not any(
+                    item.production_ids == alternative.production_ids
+                    and item.token_ids == alternative.token_ids
+                    and _node_dict(item.root) == _node_dict(alternative.root)
+                    for item in alternatives
+                ):
+                    alternatives.append(alternative)
+                if len(alternatives) >= max_alternatives:
+                    limit_exceeded = True
+                    break
+            except _ParseLimit:
+                limit_exceeded = True
+                break
+            except ValueError:
+                steps += 1
+                continue
+        recognized_ids = {
+            token_id for item in alternatives for token_id in item.token_ids
+        }
+        return GrammarResult(
+            alternatives=tuple(alternatives),
+            unconsumed_token_ids=tuple(
+                item.token_id for item in tokens if item.token_id not in recognized_ids
+            ),
+            limit_exceeded=limit_exceeded,
+            steps=steps,
+        )
+    finally:
+        MAX_NESTING_DEPTH, MAX_PRODUCTION_STEPS = old_depth, old_steps
+
+
+def parse_alternative_dict(alternative: ParseAlternative) -> dict[str, object]:
+    """Return the stable serialization shape used by the M2 artifact."""
+    return {
+        "profile_id": alternative.profile_id,
+        "root": _node_dict(alternative.root),
+        "production_ids": list(alternative.production_ids),
+        "token_ids": list(alternative.token_ids),
+        "family_labels": list(alternative.family_labels),
+        "grammar_version": GRAMMAR_VERSION,
+        "convention_profile_version": CONVENTION_PROFILE_VERSION,
+        "parser_version": PARSER_VERSION,
+    }
