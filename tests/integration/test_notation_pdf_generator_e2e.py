@@ -318,6 +318,10 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
             )
             bound_pages.append(source_page)
 
+        bound_elements = [
+            element for page in bound_pages for element in page["elements"]
+        ]
+        binding_statuses = [element["p1_p2_binding"]["status"] for element in bound_elements]
         source_addressed_cases.append({
             "case_id": generated_case.case_id,
             "corpus": "adversarial",
@@ -325,6 +329,29 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
             "source_pdf_sha256": generated_case.pdf_sha256,
             "archive_id": archive.archive_id,
             "source_index_sha256": source_index.index_sha256,
+            "render_validation": {
+                "status": (
+                    "supported" if binding_statuses and all(
+                        status == "observed" for status in binding_statuses
+                    ) else "partial" if any(
+                        status in {"observed", "partial"} for status in binding_statuses
+                    ) else "unresolved"
+                ),
+                "source_element_count": len(bound_elements),
+                "binding_status_counts": {
+                    status: binding_statuses.count(status)
+                    for status in sorted(set(binding_statuses))
+                },
+                "discrepancies": [
+                    {
+                        "source_element_id": element["source_element_id"],
+                        "status": element["p1_p2_binding"]["status"],
+                        "reason": element["p1_p2_binding"]["reason"],
+                    }
+                    for element in bound_elements
+                    if element["p1_p2_binding"]["status"] != "observed"
+                ],
+            },
             "pages": bound_pages,
         })
 
@@ -529,8 +556,35 @@ def test_latex_equation_corpus_exports_p1_p2_source_locator_inventory(
             archive_id=archive.archive_id,
             source_index_sha256=source_index.index_sha256,
         )
+        binding_statuses = [
+            element["p1_p2_binding"]["status"]
+            for element in source_case["pages"][0]["elements"]
+        ]
         ledger_cases.append({
             "case_id": case_id,
+            "render_validation": {
+                "status": (
+                    "supported" if binding_statuses and all(
+                        status == "observed" for status in binding_statuses
+                    ) else "partial" if any(
+                        status in {"observed", "partial"} for status in binding_statuses
+                    ) else "unresolved"
+                ),
+                "source_element_count": len(binding_statuses),
+                "binding_status_counts": {
+                    status: binding_statuses.count(status)
+                    for status in sorted(set(binding_statuses))
+                },
+                "discrepancies": [
+                    {
+                        "source_element_id": element["source_element_id"],
+                        "status": element["p1_p2_binding"]["status"],
+                        "reason": element["p1_p2_binding"]["reason"],
+                    }
+                    for element in source_case["pages"][0]["elements"]
+                    if element["p1_p2_binding"]["status"] != "observed"
+                ],
+            },
             "source_pdf": generated_case.pdf_path,
             "source_pdf_sha256": generated_case.pdf_sha256,
             "generation_source_case": source_case["generation_source_case"],
