@@ -858,7 +858,11 @@ def _fraction_decisions(
             continue
         x0, y0, x1, y1 = bar.bounds
         bar_width = x1 - x0
-        if bar_width <= 0 or abs(y1 - y0) > 0.25:
+        bar_thickness = abs(y1 - y0)
+        # Drawing bounds include stroke width. Use a scale-relative aspect
+        # check rather than rejecting ordinary PDF rules solely because their
+        # captured stroke is wider than 0.25 page units.
+        if bar_width <= 0 or bar_thickness > max(0.25, 0.1 * bar_width):
             continue
         bar_y = (y0 + y1) / 2
         owner_key = notation_owner_key(owner.owner_path)
