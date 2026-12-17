@@ -177,7 +177,12 @@ def test_function_power_parentheses_preserve_function_and_product_parses() -> No
         _identifier("x", "x"), _delimiter("close", ")"),
     ))
     assert any(item.profile_id == "standard" for item in result.alternatives)
-    assert any(item.profile_id == "function_power_parenthesis" for item in result.alternatives)
+    assert any(item.profile_id == "function_power_parenthesis" for item in result.alternatives), repr(
+        (result.limit_exceeded, result.limit_name, [
+            (item.profile_id, item.token_ids, item.production_ids)
+            for item in result.alternatives
+        ])
+    )
     assert any(
         "sd05.function.power_application.v1" in item.production_ids
         for item in result.alternatives
@@ -693,7 +698,10 @@ def test_integral_bounds_are_pattern_only_until_neutral_script_evidence() -> Non
         "sd05.operator.large.v1" in item.production_ids
         and "sd05.expression.subscript_candidate.v1" in item.production_ids
         for item in result.alternatives
-    )
+    ), repr((result.limit_exceeded, result.limit_name, [
+        (item.profile_id, item.token_ids, item.production_ids)
+        for item in result.alternatives
+    ]))
     assert any(
         "sd06.script_attachment" in str(parse_alternative_dict(item))
         for item in result.alternatives
