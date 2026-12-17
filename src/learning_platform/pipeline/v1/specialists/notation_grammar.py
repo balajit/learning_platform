@@ -151,8 +151,8 @@ class _Parser:
     def _binding_power(self, operator: str) -> tuple[int, int, str] | None:
         if operator in _RELATIONS:
             production = (
-                "sd05.sets_logic.relation.v1"
-                if operator in _SET_LOGIC
+                "sd05.equation.equality.v1" if operator in {"=", "≡", "≈"}
+                else "sd05.sets_logic.relation.v1" if operator in _SET_LOGIC
                 else "sd05.relation.binary.v1"
             )
             return 10, 11, production
