@@ -691,25 +691,59 @@ def bind_source_elements_to_p2(
             granularity = "exact_text_span_codepoint_range" if status == "observed" else "unresolved"
             if status == "observed":
                 span_ref = candidates[0]
-                for token in element.get("tokens", []):
-                    start, end = token["start"], token["end"]
-                    token_bindings.append({
-                        "token_id": token["token_id"],
-                        "status": "observed_at_exact_span_range",
-                        "observation_refs": [{
-                            "observation_id": span_ref["observation_id"],
-                            "kind": span_ref["kind"],
-                            "p2_identity_key": span_ref["p2_identity_key"],
-                            "evidence_location": span_ref["evidence_location"],
-                            "nested_path": span_ref["nested_path"],
-                            "source_address_id": span_ref["source_address_id"],
-                            "page_number": span_ref.get("page_number"),
-                        }],
-                        "source_range": [start, end],
-                        "offset_unit": "unicode_codepoint",
-                        "matched_surface": source_text[start:end],
-                        "locator_granularity": granularity,
-                    })
+                span_characters = sorted(
+                    (
+                        item for item in observations
+                        if item.get("kind") == "text_character"
+                        and item.get("source_address_id") == span_ref.get("source_address_id")
+                    ),
+                    key=lambda item: tuple(item.get("source_order", ())),
+                )
+                character_text = "".join(
+                    item.get("text") or "" for item in span_characters
+                )
+                characters_are_exact = (
+                    character_text == source_text
+                    and len(span_characters) == len(source_text)
+                    and all(len(item.get("text") or "") == 1 for item in span_characters)
+                    and all(item.get("nested_path") for item in span_characters)
+                )
+                span_locator = {
+                    "observation_id": span_ref["observation_id"],
+                    "kind": span_ref["kind"],
+                    "p2_identity_key": span_ref["p2_identity_key"],
+                    "evidence_location": span_ref["evidence_location"],
+                    "nested_path": span_ref["nested_path"],
+                    "source_address_id": span_ref["source_address_id"],
+                    "page_number": span_ref.get("page_number"),
+                }
+                if not characters_are_exact:
+                    status = "partial"
+                    granularity = "exact_text_span_only"
+                    reason = "Exact source span matched, but complete ordered P2 character locators were unavailable."
+                else:
+                    granularity = "p2_character_nested_path_and_span_codepoint_range"
+                    for token in element.get("tokens", []):
+                        start, end = token["start"], token["end"]
+                        character_refs = [{
+                            "observation_id": item["observation_id"],
+                            "kind": item["kind"],
+                            "p2_identity_key": item["p2_identity_key"],
+                            "evidence_location": item["evidence_location"],
+                            "nested_path": item["nested_path"],
+                            "source_address_id": item["source_address_id"],
+                            "page_number": item.get("page_number"),
+                            "source_order": item.get("source_order", []),
+                        } for item in span_characters[start:end]]
+                        token_bindings.append({
+                            "token_id": token["token_id"],
+                            "status": "observed_at_exact_character_positions",
+                            "observation_refs": character_refs,
+                            "source_range": [start, end],
+                            "offset_unit": "unicode_codepoint",
+                            "matched_surface": source_text[start:end],
+                            "locator_granularity": granularity,
+                        })
         elif kind == "glyphs":
             glyphs = generation_input.get("glyphs", [])
             candidates = []
