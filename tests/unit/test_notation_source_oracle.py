@@ -70,7 +70,8 @@ def test_source_oracle_accounts_for_every_generated_pdf_case() -> None:
 
     assert all(case["expected_owner_context"] == "standalone" for case in equation_cases)
     assert all(case["canonical_owner_path"] is None for case in oracle["cases"])
-    assert all(case["canonical_owner_path_status"] == "not_supplied_by_generation_fixture" for case in oracle["cases"])
+    assert all(case["canonical_owner_path_status"] == "not_available_from_p1_baseline_mapper" for case in oracle["cases"])
+    assert all(case["owner_context_qualification_status"] == "not_qualified_without_canonical_owner_path" for case in oracle["cases"])
 
     latex_cases = [case for case in equation_cases if "latex_generation_source" in case]
     expected_latex_cases = [
