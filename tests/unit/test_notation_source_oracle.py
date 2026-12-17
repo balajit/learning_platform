@@ -56,6 +56,7 @@ def test_source_oracle_accounts_for_every_generated_pdf_case() -> None:
                 assert all(token["start"] < token["end"] for token in element["tokens"])
                 inventory = element["source_atom_inventory"]
                 assert inventory["source_atom_count"] == len(element["tokens"])
+                assert [atom["token_id"] for atom in inventory["atoms"]] == token_ids
                 assert inventory["status"] in {"complete", "not_applicable_no_text_segments"}
                 assert all(segment["coverage_status"] == "complete" for segment in inventory["source_segments"])
 
@@ -204,7 +205,7 @@ def test_semantic_expectations_are_source_derived_and_review_gated() -> None:
                 assert semantic["tree"]["parse_status"] == "not_produced"
                 assert semantic["tree"]["children"] == []
                 assert semantic["source_atom_count"] == len(element["tokens"])
-                assert semantic["terminal_accounting"] == "source_atoms_accounted_in_separate_inventory"
+                assert semantic["source_atom_accounting"] == "accounted_in_separate_inventory"
                 assert element["source_atom_inventory"]["source_atom_count"] == len(element["tokens"])
                 all_token_ids.extend(token["token_id"] for token in element["tokens"])
 
