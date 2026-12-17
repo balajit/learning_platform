@@ -174,6 +174,7 @@ def _claim_for_candidate(
         "grammar_limit_exceeded": candidate.grammar_limit_exceeded,
         "grammar_limit_name": candidate.grammar_limit_name,
         "grammar_limit_value": candidate.grammar_limit_value,
+        "failure_code": candidate.failure_code,
         "structural_prerequisites": list(candidate.structural_prerequisites),
         "family_labels": list(candidate.family_labels),
         "grammar_production_ids": list(candidate.grammar_production_ids),
@@ -237,6 +238,7 @@ def _claim_for_candidate(
             predicate="source_backed_notation_syntax_candidate",
             object=claim_value_from_python({
                 "outcome": candidate.outcome,
+                "failure_code": candidate.failure_code,
                 "family_labels": list(candidate.family_labels),
                 "grammar_production_ids": list(candidate.grammar_production_ids),
                 "grammar_evidence_token_ids": list(candidate.grammar_evidence_token_ids),
