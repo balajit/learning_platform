@@ -612,7 +612,11 @@ def materialize_sd05_earley_result(
                 if packed.production_id in _EARLEY_TRANSPARENT_PRODUCTIONS and len(children) == 1:
                     child = children[0]
                     merged_attributes = dict(child.attributes)
+                    child_profile = merged_attributes.get("profile_id")
+                    wrapper_profile = attributes.get("profile_id")
                     merged_attributes.update(attributes)
+                    if child_profile not in (None, "standard") and wrapper_profile == "standard":
+                        merged_attributes["profile_id"] = child_profile
                     candidate = ParseNode(
                         kind=child.kind,
                         production_id=child.production_id,
