@@ -895,17 +895,20 @@ def _profiles_for_tokens(tokens: tuple[GrammarToken, ...]) -> tuple[str, ...]:
 
     has_slash = "/" in texts
     has_relation = bool(texts.intersection(_RELATIONS))
-    has_power = bool(texts.intersection({"^", "**"}))
+    has_power = bool(texts.intersection({"^", "**"})) or "script_character_candidate" in kinds
     has_script = "script_character_candidate" in kinds or "_" in texts
     has_function = bool(kinds.intersection({"function_name_candidate"})) or bool(
         texts.intersection(_FUNCTIONS)
     )
     has_call = "(" in texts and "identifier_candidate" in kinds
-    has_function_power = has_power and "(" in texts
+    has_function_power = (has_power and "(" in texts) or (has_script and has_function)
     has_units = "unit_candidate" in kinds
     has_chemistry = bool(kinds.intersection({
         "chemical_element_candidate", "chemical_symbol_sequence_candidate",
-    }))
+    })) or any(
+        item.text in _ELEMENT_SYMBOLS or _segment_element_symbols(item.text) is not None
+        for item in tokens
+    )
     has_differential = "differential_candidate" in kinds
     has_large_operator = bool(texts.intersection(_LARGE_OPERATORS))
     has_physics = has_relation and (has_units or has_differential)
@@ -936,6 +939,8 @@ def _profiles_for_tokens(tokens: tuple[GrammarToken, ...]) -> tuple[str, ...]:
         profiles.append("identifier_function_names")
     if has_physics:
         profiles.append("physics_style_patterns")
+    if has_units and has_physics:
+        profiles.append("unit_vocabulary+physics_style_patterns")
 
     if has_units and has_chemistry:
         profiles.append("unit_vocabulary+chemical_symbols")
