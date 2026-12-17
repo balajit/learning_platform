@@ -61,7 +61,9 @@ UNIT_VOCABULARY_VERSION = "1.0"
 # registry; new unit conventions require an explicit versioned extension.
 _V1_UNIT_SYMBOLS = frozenset({
     "A", "Hz", "J", "K", "N", "Pa", "V", "W", "cd", "g", "h",
-    "kg", "m", "min", "mol", "rad", "s", "sr", "T", "Ω", "μm",
+    "kg", "m", "min", "mol", "rad", "s", "sr", "T", "Ω", "μm", "cm",
+    "mm", "km", "nm", "μs", "ms", "MHz", "kPa", "mA", "mV", "μF",
+    "L", "mL", "eV", "C", "F", "H", "Wb", "lm", "lx", "Bq", "Gy", "Sv",
 })
 
 
