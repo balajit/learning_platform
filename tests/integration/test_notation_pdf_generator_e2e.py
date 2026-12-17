@@ -659,6 +659,8 @@ def test_latex_equation_corpus_exports_p1_p2_source_locator_inventory(
     assert all(case["source_elements"] for case in ledger_cases)
     assert all(case["element_binding_count"] == len(case["source_elements"]) for case in ledger_cases)
     assert all(case["adjudication"]["status"] == "pending_independent_review" for case in ledger_cases)
+    assert all(case["expected_outcome"] == "pending_independent_adjudication" for case in ledger_cases)
+    assert all(case["expected_owner_context"] == "standalone" for case in ledger_cases)
     assert all(case["render_validation"]["recognition_accuracy_claimed"] is False for case in ledger_cases)
     assert all(
         element["semantic_expectations"]["adjudication_status"] == "pending_independent_review"
