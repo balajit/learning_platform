@@ -228,3 +228,103 @@ def test_parse_alternative_serialization_records_grammar_versions_and_provenance
     assert serialized["grammar_version"] == GRAMMAR_VERSION
     assert set(serialized["token_ids"]) == {"x", "eq", "one"}
     assert serialized["root"]["token_ids"]
+
+
+def test_inline_expression_is_extracted_without_absorbing_prose_tokens() -> None:
+    tokens = _tokens(
+        _identifier("the", "The"), ("s1", " ", "whitespace"),
+        _identifier("value", "value"), ("s2", " ", "whitespace"),
+        _identifier("is", "is"), ("s3", " ", "whitespace"),
+        _identifier("x", "x"), ("s4", " ", "whitespace"),
+        _operator("eq", "="), ("s5", " ", "whitespace"),
+        _identifier("y", "y"), ("s6", " ", "whitespace"),
+        _operator("plus", "+"), ("s7", " ", "whitespace"),
+        _number("two", "2"), ("s8", " ", "whitespace"),
+        _identifier("for", "for"), ("s9", " ", "whitespace"),
+        _identifier("all", "all"),
+    )
+    result = parse_notation_tokens(tokens)
+
+    assert result.alternatives
+    assert any(
+        set(item.token_ids) == {"x", "eq", "y", "plus", "two"}
+        for item in result.alternatives
+    )
+    assert {"the", "value", "is", "for", "all"}.issubset(
+        set(result.unconsumed_token_ids)
+    )
+
+
+def test_spaced_prose_words_are_not_implicitly_multiplied() -> None:
+    tokens = _tokens(
+        _identifier("the", "The"), ("space", " ", "whitespace"),
+        _identifier("value", "value"), ("space2", " ", "whitespace"),
+        _identifier("is", "is"),
+    )
+    result = parse_notation_tokens(tokens)
+    assert not result.alternatives
+    assert set(result.unconsumed_token_ids) == {"the", "value", "is"}
+
+
+def test_derivative_ratio_and_vector_calculus_productions() -> None:
+    derivative = parse_notation_tokens(_tokens(
+        _identifier("d1", "d"), _operator("slash", "/"),
+        _identifier("d2", "d"), _identifier("t", "t"),
+    ))
+    assert any(
+        "sd05.calculus.derivative_ratio.v1" in item.production_ids
+        for item in derivative.alternatives
+    )
+
+    vector = parse_notation_tokens(_tokens(
+        _operator("nabla", "∇"), _operator("dot", "·"),
+        _identifier("field", "F"),
+    ))
+    assert any(
+        "sd05.vector_calculus.operator_application.v1" in item.production_ids
+        for item in vector.alternatives
+    )
+
+
+def test_integral_bounds_are_pattern_only_until_neutral_script_evidence() -> None:
+    tokens = _tokens(
+        _operator("integral", "∫"), _operator("subscript", "_"),
+        _number("zero", "0"), _operator("power", "^"), _identifier("t", "t"),
+    )
+    result = parse_notation_tokens(tokens)
+    assert result.alternatives
+    assert any(
+        "sd05.operator.large.v1" in item.production_ids
+        and "sd05.expression.subscript_candidate.v1" in item.production_ids
+        for item in result.alternatives
+    )
+    assert any(
+        "sd06.script_attachment" in str(parse_alternative_dict(item))
+        for item in result.alternatives
+    )
+
+
+def test_reaction_arrow_composes_chemical_species_candidates() -> None:
+    tokens = _tokens(
+        _number("two1", "2"), _identifier("h1", "H"),
+        _number("two2", "2"), _operator("plus", "+"),
+        _identifier("o", "O"), _number("two3", "2"),
+        _operator("arrow", "->"),
+        _number("two4", "2"), _identifier("h2", "H"),
+        _number("two5", "2"), _identifier("o2", "O"),
+    )
+    result = parse_notation_tokens(tokens)
+    assert any(
+        "sd05.chemistry.reaction_arrow.v1" in item.production_ids
+        for item in result.alternatives
+    )
+
+
+def test_parser_region_bound_is_explicit() -> None:
+    tokens = _tokens(*(
+        _identifier(f"word-{index}", "word") for index in range(257)
+    ))
+    result = parse_notation_tokens(tokens)
+    assert result.limit_exceeded
+    assert not result.alternatives
+    assert len(result.unconsumed_token_ids) == 257
