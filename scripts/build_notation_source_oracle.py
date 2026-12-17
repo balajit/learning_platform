@@ -480,7 +480,7 @@ def build_oracle(
             "automated_generation_is_not_review": True,
         },
         "limitations": [
-            "Semantic expectations are source-derived lexical roles and explicit construct candidates, not a fully adjudicated grammar parse or proof of mathematical interpretation.",
+            "Semantic expectations are source-derived lexical roles and explicit construct candidates, not a semantic parse tree, a fully adjudicated grammar parse, or proof of mathematical interpretation.",
             "LaTeX token-to-rendered-glyph correspondence requires actual P1/P2 capture and may be one-to-many or unresolved.",
             "Independent human review status is not inferred from known generation inputs or automated tests.",
             "A rendered-PDF match establishes source support only at the recorded observation granularity; it does not establish recognition correctness.",
