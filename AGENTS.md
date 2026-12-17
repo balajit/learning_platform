@@ -102,6 +102,21 @@ Correctness, evidence integrity, security, reliability, and maintainability rema
 
 **The platform should remain useful even when its understanding is imperfect.**
 
+
+### 1.6 Domain-semantic naming; no workstream mnemonics in code or tests
+
+Workstream, phase, stage, design-document, and task mnemonics MUST NOT be used as names or identifiers in executable source code or tests. This prohibition includes labels such as `SD-05`, `sd05`, `sd06`, and `sd07`, and applies to:
+
+- Source-code symbols, variables, functions, classes, constants, enum members, and comments.
+- Grammar production IDs, parser or resolver identifiers, evidence/prerequisite IDs, configuration keys, serialized values, and other runtime or persisted identifiers.
+- Test names, test IDs, assertion labels, fixture names, and test-data identifiers.
+
+Use descriptive, domain-semantic names that communicate the behavior, concept, or evidence represented. Identifiers MUST NOT encode the implementation's workstream history or the document/task that introduced them.
+
+This is a naming constraint, not blanket authorization to rename existing identifiers or migrate persisted data. Any remediation of existing mnemonic identifiers MUST be separately scoped, assessed for compatibility and historical-data impact, and explicitly authorized before implementation.
+
+Workstream and document mnemonics MAY appear in documentation when they are genuinely identifying a workstream, phase, or document (for example, in a design-document title or a traceability reference). That exception does not permit those mnemonics to be copied into source code, tests, fixtures, or runtime contracts.
+
 ## 2. Establish the Complete Work Inventory Before Execution
 
 Before beginning a substantial task, phase, remediation, or multi-item assignment:
