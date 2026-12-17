@@ -276,7 +276,7 @@ class _Parser:
                 "sd05.expression.grouped.v1" if not separators else "sd05.array.separated_entries.v1",
                 (token, *separators, close), tuple(children),
                 delimiter=token.text + expected, family="grouping",
-                structural_prerequisite="sd07.array_membership" if separators else "",
+                **({"structural_prerequisite": "sd07.array_membership"} if separators else {}),
             )
         if "number_candidate" in token.kinds:
             node = self._node("number", "sd05.primary.number.v1", (token,), value=token.text, family="arithmetic")
