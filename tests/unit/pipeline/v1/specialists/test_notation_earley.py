@@ -396,6 +396,19 @@ def test_sd05_grammar_composes_integral_bounds_body_and_differential() -> None:
         start_symbol="Content",
     )
     assert result.root_node_id == "symbol:Content:0:7"
+    content_node = next(
+        node for node in result.forest_nodes
+        if node.symbol == "Content" and node.start == 0 and node.end == 7
+    )
+    calculus_node = next(
+        node for node in result.forest_nodes
+        if node.symbol == "CalculusExpression" and node.start == 0 and node.end == 7
+    )
+    assert any(
+        alternative.production_id == "sd05.calculus.integral_application.content.v1"
+        and alternative.child_node_ids == (calculus_node.node_id,)
+        for alternative in content_node.alternatives
+    )
     assert any(
         alternative.production_id == "sd05.calculus.integral_application.v1"
         for node in result.forest_nodes
