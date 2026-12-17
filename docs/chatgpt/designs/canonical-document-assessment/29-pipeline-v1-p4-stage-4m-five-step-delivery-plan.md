@@ -535,3 +535,9 @@ The counter follow-up also ensures `new_state_paths` counts only accepted paths 
 Focused CI run [50161692951](https://github.com/balajit/learning_platform/actions/runs/50161692951) reported **87 passed, 1 failed**. The integral regression remains at `max_parse_alternatives=64` after 2,197 parser steps. Its materialization diagnostics report 151 packed nodes expanded, 1,517 derivation combinations examined, 64 AST alternatives emitted and 8 observed truncation witnesses. This confirms that AST materialization encountered its configured cap; the raw Earley limit source is now retained separately to check whether the parser also reached an independent bound.
 
 The public cap remains unchanged. The counters and raw limit provenance are diagnostic only; M2 and Stage 4_M remain partial and unqualified.
+
+### 17.4 Confirmed limit source
+
+Focused CI run [50162046084](https://github.com/balajit/learning_platform/actions/runs/50162046084) reports **88 passed, 1 failed**. The integral regression is not an Earley engine resource-limit failure: its raw `earley_limit_name` and `earley_limit_value` are both `None`, even though the compatibility-facing result reports `max_parse_alternatives=64` at 2,197 parser steps.
+
+The prior diagnostic run [50161692951](https://github.com/balajit/learning_platform/actions/runs/50161692951) measured 151 packed nodes expanded, 1,517 derivation combinations examined, 64 AST alternatives emitted and 8 truncation witnesses. The remaining failure is therefore in SPPF-to-AST materialization. The next engineering decision must use per-production truncation evidence and the public completeness contract; do not raise the cap without that analysis. M2 and Stage 4_M remain partial and unqualified.

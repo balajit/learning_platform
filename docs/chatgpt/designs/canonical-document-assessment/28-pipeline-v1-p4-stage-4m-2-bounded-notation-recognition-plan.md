@@ -867,3 +867,9 @@ The failure assertion now reports the aggregate Earley and materialization count
 The public grammar result now carries the raw Earley `limit_name` and `limit_value` in addition to the existing compatibility-facing limit fields. This preserves the distinction between a chart/parser bound and a materializer cap without changing existing limit labels.
 
 Focused CI run [50161692951](https://github.com/balajit/learning_platform/actions/runs/50161692951) reported **87 passed, 1 failed**. The integral failure still occurs at `max_parse_alternatives=64` after 2,197 parser steps. Materialization counters show 151 packed nodes expanded, 1,517 combinations examined, 64 AST alternatives emitted and 8 truncation witnesses. The materializer therefore encountered its cap; the raw Earley limit field is added to establish whether a parser-side alternative bound was also reached. No cap increase or qualification claim is made.
+
+### 19.5 Integral regression source — confirmed
+
+Focused CI run [50162046084](https://github.com/balajit/learning_platform/actions/runs/50162046084) reports **88 passed, 1 failed**. The integral case still maps to public `max_parse_alternatives=64` after 2,197 Earley steps, but the retained raw Earley limit name/value are both `None`: the Earley engine itself did not exhaust a parser resource bound.
+
+Run [50161692951](https://github.com/balajit/learning_platform/actions/runs/50161692951) measured 151 packed nodes expanded, 1,517 derivation combinations examined, 64 AST alternatives emitted and 8 truncation witnesses. The current evidence therefore locates the failure in AST materialization. Per-production materialization counters are available for the next policy decision. Do not increase the cap without first reconciling deterministic projection, completeness and public-result behavior. M2 remains unqualified.

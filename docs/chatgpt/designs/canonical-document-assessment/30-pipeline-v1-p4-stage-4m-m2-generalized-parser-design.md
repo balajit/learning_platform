@@ -592,3 +592,11 @@ The public `GrammarResult` now retains the raw Earley `limit_name` and `limit_va
 Focused CI run [50161692951](https://github.com/balajit/learning_platform/actions/runs/50161692951) reported **87 passed, 1 failed**. The integral regression still reports `max_parse_alternatives=64` after 2,197 parser steps. Its diagnostic summary records 151 packed nodes expanded, 1,517 derivation combinations examined, 64 AST alternatives emitted and 8 observed truncation witnesses. This proves the materializer encountered the configured cap; the raw Earley limit source is now exposed so the next run can determine whether the chart parser also independently hit an alternative bound.
 
 The 64-alternative cap remains unchanged. This work adds observability only; it does not accept the omitted alternatives, alter grammar behavior or close P4-M2-07.
+
+### 12.12 Integral regression limit source — confirmed
+
+Focused CI run [50162046084](https://github.com/balajit/learning_platform/actions/runs/50162046084) reports **88 passed, 1 failed**. The integral regression still maps to public `max_parse_alternatives=64` at 2,197 parser steps, but its raw `earley_limit_name` and `earley_limit_value` are both `None`. The Earley engine did not hit a parser-side resource limit.
+
+The preceding diagnostic run [50161692951](https://github.com/balajit/learning_platform/actions/runs/50161692951) measured 151 packed nodes expanded, 1,517 derivation combinations examined, 64 AST alternatives emitted and 8 truncation witnesses. Together, these results establish the failure source as the SPPF-to-AST materialization cap, not Earley chart work. Per-production materialization counters are available to identify which packed productions contribute to the truncation.
+
+Do not increase the cap as a diagnostic shortcut. The next decision is whether the bounded public projection should preserve a deterministic subset, expose a richer bounded representation, or reject this case explicitly; that decision requires inspecting the per-production truncation evidence and the public API's completeness contract. P4-M2-07 remains open.
