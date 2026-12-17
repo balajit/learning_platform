@@ -451,6 +451,9 @@ class _Parser:
                     ):
                         production = "sd05.chemistry.phase_marker.v1"
                         family = "chemical_formula"
+                    elif left.kind == "number" and "chemical_formula" in _families(right):
+                        production = "sd05.chemistry.stoichiometric_coefficient.v1"
+                        family = "chemical_formula"
                     elif "chemical_formula" in child_families:
                         production = "sd05.chemistry.formula_composition.v1"
                         family = "chemical_formula"
@@ -466,7 +469,12 @@ class _Parser:
                     else:
                         production = "sd05.expression.juxtaposition.v1"
                         family = "algebra"
-                    if family == "calculus" and any(
+                    if family == "chemical_formula" and production == "sd05.chemistry.phase_marker.v1":
+                        left = self._node(
+                            "chemical_phase_marker_candidate", production, (),
+                            (left, right), family=family,
+                        )
+                    elif family == "calculus" and any(
                         item.kind == "large_operator_candidate" for item in _walk(left)
                     ):
                         left = self._node(
@@ -477,13 +485,8 @@ class _Parser:
                     elif family == "chemical_formula" and production == "sd05.chemistry.formula_composition.v1":
                         prerequisite = (
                             "sd06.chemical_atom_count_attachment"
-                            if not (
-                                left.kind == "number"
-                                and "chemical_formula" in _families(right)
-                            ) and (
-                                any(item.kind == "number" for item in _walk(left))
-                                or any(item.kind == "number" for item in _walk(right))
-                            )
+                            if "chemical_formula" in _families(left)
+                            and right.kind == "number"
                             else "sd06.script_attachment"
                             if any("atom_count" in item.kind for item in _walk(left))
                             or any("atom_count" in item.kind for item in _walk(right))
