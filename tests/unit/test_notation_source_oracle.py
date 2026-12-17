@@ -160,3 +160,81 @@ def test_p2_binding_preserves_unique_ambiguous_and_absent_outcomes() -> None:
     assert elements[0]["p1_p2_binding"]["observation_refs"][0]["p2_identity_key"] == [
         "page", "address-1"
     ]
+
+
+def test_semantic_expectations_are_source_derived_and_review_gated() -> None:
+    oracle = build_oracle(
+        _ADVERSARIAL / "controlled_suite.json",
+        _ADVERSARIAL / "expected_results.json",
+        _EQUATIONS / "generated_equation_suite.json",
+        _EQUATIONS / "equation_corpus.tex",
+    )
+    all_token_ids = []
+    for case in oracle["cases"]:
+        assert case["adjudication"]["status"] == "pending_independent_review"
+        assert case["adjudication"]["reviewer"] is None
+        for page in case["pages"]:
+            for element in page["elements"]:
+                semantic = element["semantic_expectations"]
+                assert semantic["adjudication_status"] == "pending_independent_review"
+                assert semantic["tree"]["children"] or not element["tokens"]
+                assert semantic["terminal_accounting"] in {
+                    "every_token_has_source_atom_role", "non_text_source_element"
+                }
+                all_token_ids.extend(token["token_id"] for token in element["tokens"])
+
+    assert len(all_token_ids) == len(set(all_token_ids))
+
+    continued = next(
+        case for case in oracle["cases"]
+        if case["case_id"] == "continued_fraction_nested_depth"
+    )
+    constructs = continued["latex_generation_source"]["semantic_expectations"]["constructs"]
+    fractions = [item for item in constructs if item["family"] == "fraction"]
+    assert len(fractions) == 3
+    assert all(item["component_ranges"] for item in fractions)
+    assert all(item["evidence_basis"] == "explicit_generation_source_syntax" for item in fractions)
+
+    matrix = next(
+        case for case in oracle["cases"]
+        if case["case_id"] == "block_matrix_and_piecewise_function"
+    )
+    families = {
+        item["family"]
+        for item in matrix["latex_generation_source"]["semantic_expectations"]["constructs"]
+    }
+    assert "matrix_or_array" in families
+    assert "piecewise_or_cases" in families
+
+
+def test_generated_geometry_binding_uses_exact_p2_component_bounds() -> None:
+    elements = [{
+        "source_element_id": "fraction_bar",
+        "source_element_kind": "line",
+        "source_text": None,
+        "tokens": [],
+        "authoritative_generation_input": {
+            "kind": "line",
+            "p1": [10, 20],
+            "p2": [40, 20],
+        },
+    }]
+    observations = [{
+        "observation_id": "drawing-1",
+        "kind": "drawing_component",
+        "bounds": [10, 20, 40, 20],
+        "p2_identity_key": ["page", "address-1"],
+        "evidence_location": {"role": "identity", "section": "mapper_input", "path": ["d"]},
+        "nested_path": ["drawings", 0, "items", 0],
+        "source_address_id": "address-1",
+        "page_number": 1,
+    }]
+    bindings = bind_source_elements_to_p2(
+        elements,
+        observations,
+        archive_id="archive-1",
+        source_index_sha256="index-hash",
+    )
+    assert bindings[0]["status"] == "observed"
+    assert bindings[0]["locator_granularity"] == "drawing_component"
+    assert bindings[0]["observation_refs"][0]["observation_id"] == "drawing-1"
