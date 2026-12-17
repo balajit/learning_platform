@@ -494,6 +494,17 @@ def test_integral_bounds_are_pattern_only_until_neutral_script_evidence() -> Non
     )
 
 
+def test_max_operator_and_function_interpretations_are_preserved() -> None:
+    result = parse_notation_tokens(_tokens(
+        _identifier("max", "max"), _delimiter("open", "("),
+        _identifier("x", "x"), ("comma", ",", "punctuation_candidate"),
+        _identifier("y", "y"), _delimiter("close", ")"),
+    ))
+    assert any(item.profile_id == "standard" for item in result.alternatives)
+    assert any(item.profile_id == "large_operator_as_function" for item in result.alternatives)
+    assert any("sd05.function.application.v1" in item.production_ids for item in result.alternatives)
+
+
 def test_large_operator_composes_with_bounded_body_candidate() -> None:
     tokens = _tokens(
         _operator("sum", "∑"), _operator("subscript", "_"),
