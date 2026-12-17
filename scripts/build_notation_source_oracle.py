@@ -765,6 +765,10 @@ def bind_source_elements_to_p2(
                 # Keep the small public helper contract usable for callers that
                 # construct a single-glyph element without a full oracle record.
                 segment_ids = [None]
+            elif not segment_ids and len(glyphs) == len(element.get("tokens", [])):
+                # Legacy hand-built fixtures can still express one token per
+                # glyph without carrying the full source-segment inventory.
+                segment_ids = [None] * len(glyphs)
 
             all_glyphs_observed = bool(glyphs) and len(segment_ids) == len(glyphs)
             for glyph_index, glyph in enumerate(glyphs):
@@ -784,7 +788,11 @@ def bind_source_elements_to_p2(
                 segment_tokens = (
                     tokens_by_segment.get(segment_id, [])
                     if segment_id is not None
-                    else element.get("tokens", [])
+                    else (
+                        [element["tokens"][glyph_index]]
+                        if len(glyphs) > 1 and glyph_index < len(element.get("tokens", []))
+                        else element.get("tokens", [])
+                    )
                 )
                 if len(matches) != 1:
                     all_glyphs_observed = False
