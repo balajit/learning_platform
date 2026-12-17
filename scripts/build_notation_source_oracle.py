@@ -123,6 +123,9 @@ def build_oracle(
                         glyph_tokens = []
                         for glyph_index, glyph in enumerate(element["glyphs"], start=1):
                             glyph_tokens.extend(_tokenize(glyph["text"], source_kind="generator_glyph"))
+                        for token_index, token in enumerate(glyph_tokens, start=1):
+                            token["token_id"] = f"t{token_index:04d}"
+                            token["ordinal"] = token_index
                         tokens = glyph_tokens
                     elements.append({
                         "source_element_id": element["element_id"],
