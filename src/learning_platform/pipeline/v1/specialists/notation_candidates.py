@@ -37,7 +37,7 @@ from learning_platform.pipeline.v1.specialists.notation_grammar import (
 
 CANDIDATE_PRODUCER = "notation_candidates"
 CANDIDATE_RULE_VERSION = "1.6"
-TOKEN_RULE_VERSION = "1.4"
+TOKEN_RULE_VERSION = "1.5"
 
 LexicalKind = Literal[
     "identifier_candidate",
@@ -104,6 +104,8 @@ class NotationToken(BaseModel):
     source_range_unit: Literal["rawdict_span_character_index"] = "rawdict_span_character_index"
     text: str = Field(min_length=1)
     alternatives: tuple[NotationLexicalAlternative, ...] = Field(min_length=1)
+    script_position_evidence_ids: tuple[str, ...] = ()
+    script_position_measurement_status: Literal["unavailable", "unqualified"] = "unavailable"
 
     @model_validator(mode="after")
     def validate_token(self) -> NotationToken:
@@ -111,6 +113,8 @@ class NotationToken(BaseModel):
             raise ValueError("notation token source-address references must be unique")
         if len(set(self.source_observation_ids)) != len(self.source_observation_ids):
             raise ValueError("notation token source-observation references must be unique")
+        if len(set(self.script_position_evidence_ids)) != len(self.script_position_evidence_ids):
+            raise ValueError("notation token script-position evidence references must be unique")
         if len({item.kind for item in self.alternatives}) != len(self.alternatives):
             raise ValueError("notation token lexical alternatives must be unique by kind")
         if self.source_order_end < self.source_order_start:
@@ -792,6 +796,9 @@ def build_notation_candidate_set(
     attribution_by_id = {
         item.observation_id: item for item in relationship_graph.owner_attributions
     }
+    script_position_by_id = {
+        item.observation_id: item for item in relationship_graph.script_positions
+    }
     line_groups: dict[
         tuple[tuple[tuple[str, str], ...], tuple[int, ...]],
         list[tuple[SpatialObservation, tuple[NotationOwnerReference, ...]]],
@@ -850,6 +857,15 @@ def build_notation_candidate_set(
                 source_range_end=observations[-1].source_order[-1] + 1,
                 text=text,
                 alternatives=_lexical_alternatives(text),
+                script_position_evidence_ids=tuple(
+                    item.observation_id for item in observations
+                    if item.observation_id in script_position_by_id
+                ),
+                script_position_measurement_status=(
+                    "unqualified" if any(
+                        item.observation_id in script_position_by_id for item in observations
+                    ) else "unavailable"
+                ),
             )
             line_tokens.append(token)
             tokens.append(token)
