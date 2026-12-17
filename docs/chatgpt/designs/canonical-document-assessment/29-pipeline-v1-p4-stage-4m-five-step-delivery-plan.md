@@ -479,3 +479,10 @@ The AI adjudication packet is complete as a decision artifact. It does not grant
 The owner directed implementation of M2 complete-token coverage and the M2–M3 stacked-fraction hand-off. The implementation is recorded in Part 28 §17 and committed on `feat/dev_canonical_model_impl_p4`. This is bounded remediation work, not a change to the five-step responsibility boundaries and not an M2/M3 exit-gate waiver.
 
 The current patch preserves partial M2 grammar evidence without calling it recognized, exposes neutral lexical operand candidates, and lets M3 combine independently sourced operands with bar geometry. Competing bars for the same operand pair remain ambiguous. The focused tests were updated but have not yet been executed; no current-HEAD end-to-end or CI pass is claimed. Step 2 and Step 3 remain open.
+
+
+## 16. Owner-authorized M2 grammar expansion — 2026-12-17
+
+The owner directed a broader implementation pass against SD-05–SD-09 rather than further isolated defect fixes. The bounded compositional parser, lexical alternatives, source ranges, partial-region accounting, convention profiles and family productions are recorded in Part 28 §18. Tests were authored for the grammar and inline-prose subregion behavior but have not been executed in this session; repository CI validation remains pending.
+
+This advances Step 2 implementation, but does not complete it. The parser is not yet a generalized packed-forest implementation; multiple family productions, P3/terminal accounting, owner-context qualification, oracle/held-out coverage and V1 integration remain open. Step 3 still owns candidate-bound graphical structure; SD-08 and SD-09 remain later owner-composition and display-layout work. No completion claim is made for Step 2 or Step 3.
