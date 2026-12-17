@@ -498,6 +498,7 @@ _EARLEY_TERMINAL_NODE_KINDS = {
     "power": "operator",
     "prefix": "operator",
     "open_paren": "delimiter",
+    "open_paren_adjacent": "delimiter",
     "close_paren": "delimiter",
     "open_bracket": "delimiter",
     "close_bracket": "delimiter",
