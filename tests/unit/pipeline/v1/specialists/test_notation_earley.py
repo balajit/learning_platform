@@ -7,6 +7,7 @@ from learning_platform.pipeline.v1.specialists.notation_grammar import (
     GrammarToken,
     build_sd05_token_lattice,
     materialize_sd05_earley_result,
+    parse_notation_tokens,
     parse_notation_tokens_earley,
 )
 from learning_platform.pipeline.v1.specialists.notation_earley import (
@@ -560,3 +561,49 @@ def test_sd05_grammar_production_ids_are_unique_and_metadata_is_explicit() -> No
     production_ids = [item.production_id for item in SD05_GRAMMAR_PRODUCTIONS]
     assert len(production_ids) == len(set(production_ids))
     assert all(item.node_kind and item.family and item.profile_id for item in SD05_GRAMMAR_PRODUCTIONS)
+
+
+def test_public_parser_uses_earley_forest_and_preserves_ambiguity() -> None:
+    from types import SimpleNamespace
+
+    source = tuple(
+        SimpleNamespace(
+            token_id=token.token_id,
+            text=token.text,
+            alternatives=tuple(
+                SimpleNamespace(kind=kind) for kind in token.kinds
+            ),
+            source_order_start=token.source_order,
+        )
+        for token in (
+            __import__(
+                "learning_platform.pipeline.v1.specialists.notation_grammar",
+                fromlist=["GrammarToken"],
+            ).GrammarToken("sin", "sin", ("identifier_candidate",), (0,)),
+            __import__(
+                "learning_platform.pipeline.v1.specialists.notation_grammar",
+                fromlist=["GrammarToken"],
+            ).GrammarToken("open", "(", ("delimiter_candidate",), (1,)),
+            __import__(
+                "learning_platform.pipeline.v1.specialists.notation_grammar",
+                fromlist=["GrammarToken"],
+            ).GrammarToken("x", "x", ("identifier_candidate",), (2,)),
+            __import__(
+                "learning_platform.pipeline.v1.specialists.notation_grammar",
+                fromlist=["GrammarToken"],
+            ).GrammarToken("close", ")", ("delimiter_candidate",), (3,)),
+        )
+    )
+    result = parse_notation_tokens(source)
+
+    assert result.forest_nodes
+    assert result.alternatives
+    assert any(
+        item.production_id.startswith("sd05.function.application")
+        for node in result.forest_nodes
+        for item in node.alternatives
+    )
+    assert {item.token_ids for item in result.alternatives} >= {
+        ("sin", "open", "x", "close"),
+    }
+    assert not result.limit_exceeded
