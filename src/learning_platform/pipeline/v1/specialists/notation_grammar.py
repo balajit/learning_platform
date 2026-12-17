@@ -77,16 +77,21 @@ class _ParseLimit(Exception):
 
 
 class _Parser:
-    def __init__(self, tokens: tuple[GrammarToken, ...], profile: str) -> None:
+    def __init__(
+        self, tokens: tuple[GrammarToken, ...], profile: str,
+        max_nesting_depth: int, max_production_steps: int,
+    ) -> None:
         self.tokens = tokens
         self.profile = profile
+        self.max_nesting_depth = max_nesting_depth
+        self.max_production_steps = max_production_steps
         self.position = 0
         self.depth = 0
         self.steps = 0
 
     def _step(self) -> None:
         self.steps += 1
-        if self.steps > MAX_PRODUCTION_STEPS:
+        if self.steps > self.max_production_steps:
             raise _ParseLimit
 
     def _peek(self) -> GrammarToken | None:
@@ -151,7 +156,7 @@ class _Parser:
 
     def parse(self, min_bp: int = 0) -> ParseNode:
         self.depth += 1
-        if self.depth > MAX_NESTING_DEPTH:
+        if self.depth > self.max_nesting_depth:
             raise _ParseLimit
         try:
             left = self._prefix()
@@ -325,11 +330,7 @@ def parse_notation_tokens(
     """Parse one hard-bounded source region under explicit convention profiles."""
     if max_alternatives < 1 or max_nesting_depth < 1 or max_production_steps < 1:
         raise ValueError("notation grammar resource limits must be positive")
-    global MAX_NESTING_DEPTH, MAX_PRODUCTION_STEPS
-    old_depth, old_steps = MAX_NESTING_DEPTH, MAX_PRODUCTION_STEPS
-    MAX_NESTING_DEPTH, MAX_PRODUCTION_STEPS = max_nesting_depth, max_production_steps
-    try:
-        tokens = tuple(
+    tokens = tuple(
             GrammarToken(
                 token_id=str(getattr(item, "token_id")),
                 text=str(getattr(item, "text")),
@@ -338,56 +339,54 @@ def parse_notation_tokens(
             )
             for item in source_tokens if not str(getattr(item, "text")).isspace()
         )
-        alternatives: list[ParseAlternative] = []
-        steps = 0
-        limit_exceeded = False
-        profiles = ("standard", "implicit_product_tighter_than_division")
-        for profile in profiles:
-            try:
-                parser = _Parser(tokens, profile)
-                root = parser.parse()
-                steps += parser.steps
-                if parser.position != len(tokens):
-                    continue
-                token_ids = _flatten_tokens(root)
-                if set(token_ids) != {item.token_id for item in tokens}:
-                    continue
-                alternative = ParseAlternative(
-                    profile_id=profile,
-                    root=root,
-                    production_ids=_productions(root),
-                    token_ids=token_ids,
-                    family_labels=_families(root),
-                )
-                if not any(
-                    item.production_ids == alternative.production_ids
-                    and item.token_ids == alternative.token_ids
-                    and _node_dict(item.root) == _node_dict(alternative.root)
-                    for item in alternatives
-                ):
-                    alternatives.append(alternative)
-                if len(alternatives) >= max_alternatives:
-                    limit_exceeded = True
-                    break
-            except _ParseLimit:
+    alternatives: list[ParseAlternative] = []
+    steps = 0
+    limit_exceeded = False
+    profiles = ("standard", "implicit_product_tighter_than_division")
+    for profile in profiles:
+        try:
+            parser = _Parser(tokens, profile, max_nesting_depth, max_production_steps)
+            root = parser.parse()
+            steps += parser.steps
+            if parser.position != len(tokens):
+                continue
+            token_ids = _flatten_tokens(root)
+            if set(token_ids) != {item.token_id for item in tokens}:
+                continue
+            alternative = ParseAlternative(
+                profile_id=profile,
+                root=root,
+                production_ids=_productions(root),
+                token_ids=token_ids,
+                family_labels=_families(root),
+            )
+            if not any(
+                item.production_ids == alternative.production_ids
+                and item.token_ids == alternative.token_ids
+                and _node_dict(item.root) == _node_dict(alternative.root)
+                for item in alternatives
+            ):
+                alternatives.append(alternative)
+            if len(alternatives) >= max_alternatives:
                 limit_exceeded = True
                 break
-            except ValueError:
-                steps += 1
-                continue
-        recognized_ids = {
-            token_id for item in alternatives for token_id in item.token_ids
-        }
-        return GrammarResult(
-            alternatives=tuple(alternatives),
-            unconsumed_token_ids=tuple(
-                item.token_id for item in tokens if item.token_id not in recognized_ids
-            ),
-            limit_exceeded=limit_exceeded,
-            steps=steps,
-        )
-    finally:
-        MAX_NESTING_DEPTH, MAX_PRODUCTION_STEPS = old_depth, old_steps
+        except _ParseLimit:
+            limit_exceeded = True
+            break
+        except ValueError:
+            steps += 1
+            continue
+    recognized_ids = {
+        token_id for item in alternatives for token_id in item.token_ids
+    }
+    return GrammarResult(
+        alternatives=tuple(alternatives),
+        unconsumed_token_ids=tuple(
+            item.token_id for item in tokens if item.token_id not in recognized_ids
+        ),
+        limit_exceeded=limit_exceeded,
+        steps=steps,
+    )
 
 
 def parse_alternative_dict(alternative: ParseAlternative) -> dict[str, object]:
