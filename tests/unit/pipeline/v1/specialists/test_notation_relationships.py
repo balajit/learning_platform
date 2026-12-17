@@ -56,6 +56,7 @@ from learning_platform.pipeline.v1.specialists.notation_candidates import (
     NotationToken,
     _digest as _notation_candidate_digest,
     _grammar_evidence,
+    _has_complete_grammar_coverage,
     _lexical_alternatives,
     build_notation_candidate_set,
 )
@@ -697,6 +698,14 @@ def test_sd05_text_grammar_recognizes_equations_and_basic_expressions(
     assert "sd05.equation.equality.v1" in production_ids
     assert evidence_ids == tuple(
         item.token_id for item in prose_with_equation[3:]
+    )
+    assert not _has_complete_grammar_coverage(
+        prose_with_equation, production_ids, evidence_ids
+    )
+    complete_equation = make_tokens(("x", "=", "y", "+", "2"))
+    complete_productions, complete_evidence = _grammar_evidence(complete_equation)
+    assert _has_complete_grammar_coverage(
+        complete_equation, complete_productions, complete_evidence
     )
 
     for incomplete in (
