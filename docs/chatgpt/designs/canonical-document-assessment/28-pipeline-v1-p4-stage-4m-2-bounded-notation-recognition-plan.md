@@ -1,6 +1,6 @@
 # 28 — Pipeline V1 P4 Stage 4_M.2: Bounded Notation Recognition Plan
 
-**Status:** M2-01 inventory and M2-02 family/evidence blueprint complete; M2-03 source-derived oracle and AI semantic adjudication for 44 cases recorded but independent review/held-out/context coverage remain open; bounded compositional grammar implementation is in progress and not qualified  
+**Status:** M2-01 inventory and M2-02 family/evidence blueprint complete; M2-03 source-derived oracle and AI semantic adjudication for 44 cases recorded but independent review/held-out/context coverage remain open; Earley engine/SPPF prototype implemented; public parser entry-point migration remains in progress; M2 is not qualified  
 **Decision date:** 2026-12-16  
 **Repository baseline:** `feat/dev_canonical_model_impl_p4`  
 **Scope:** Bounded, source-backed recognition of mathematical and scientific notation inside already established page and canonical-owner scopes  
