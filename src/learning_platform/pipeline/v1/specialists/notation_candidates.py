@@ -106,8 +106,10 @@ class NotationToken(BaseModel):
             raise ValueError("notation token lexical alternatives must be unique by kind")
         if self.source_order_end < self.source_order_start:
             raise ValueError("notation token source-order boundaries must be ordered")
+        if len(self.source_address_ids) != 1:
+            raise ValueError("notation token source range must be scoped to one provider span")
         if self.source_range_address_id not in self.source_address_ids:
-            raise ValueError("notation token source range must identify one of its source addresses")
+            raise ValueError("notation token source range must identify its provider span")
         if self.source_range_end <= self.source_range_start:
             raise ValueError("notation token source range must be a non-empty half-open interval")
         return self
@@ -521,7 +523,7 @@ def _has_complete_grammar_coverage(
 def _grammar_evidence(
     line_tokens: list[NotationToken],
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Recognize a conservative one-dimensional grammar without page geometry."""
+    """Legacy flat matcher retained for compatibility tests; production uses SD-05 parser."""
     significant = [item for item in line_tokens if not item.text.isspace()]
     if not significant:
         return (), ()
@@ -614,8 +616,9 @@ def build_notation_candidate_set(
 
     Token boundaries remain inside provider spans. Grammar may combine those
     source-addressed tokens across spans on the same canonical owner line.
-    Alphabetic runs remain whole identifier/prose alternatives; they are never
-    split into guessed variables or chemical element symbols.
+    Alphabetic runs remain whole source tokens. Case-sensitive element-symbol
+    segmentations are retained as lexical alternatives without splitting or
+    rewriting the original source token.
     """
     if max_tokens < 1 or max_candidate_tokens < 1:
         raise ValueError("notation token and candidate limits must be positive")
