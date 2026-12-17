@@ -406,7 +406,7 @@ class _Parser:
             )
         if token.text == "∇" and self._peek() is not None and self._peek().text in {"·", "×"}:
             operation = self._take()
-            operand = self.parse(45)
+            operand = self.parse(45, stop_at_separators=True)
             return self._node(
                 "vector_calculus_application", "sd05.vector_calculus.operator_application.v1",
                 (token, operation), (operand,), operator=token.text + operation.text,
@@ -439,7 +439,7 @@ class _Parser:
                 operator=token.text, family=family,
             )
         if token.text == "√":
-            operand = self.parse(45)
+            operand = self.parse(45, stop_at_separators=True)
             return self._node(
                 "radical_candidate", "sd05.expression.radical.v1",
                 (token,), (operand,), family="radicals",
@@ -512,7 +512,7 @@ class _Parser:
                     (token,), (argument,), function=token.text, family="functions",
                 )
             elif self._starts_primary(next_token):
-                argument = self.parse(40)
+                argument = self.parse(40, stop_at_separators=True)
                 node = self._node(
                     "function_application", "sd05.function.application.v1",
                     (token,), (argument,), function=token.text,
