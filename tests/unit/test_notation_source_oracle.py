@@ -263,6 +263,8 @@ def test_generated_geometry_binding_uses_exact_p2_component_bounds() -> None:
         "observation_id": "drawing-1",
         "kind": "drawing_component",
         "bounds": [10, 20, 40, 20],
+        "coordinate_space": "mupdf-top-left-y-down-unrotated",
+        "attributes": {"provider_component_kind": "l"},
         "p2_identity_key": ["page", "address-1"],
         "evidence_location": {"role": "identity", "section": "mapper_input", "path": ["d"]},
         "nested_path": ["drawings", 0, "items", 0],
