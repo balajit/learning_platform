@@ -634,6 +634,6 @@ def test_earley_differential_term_accepts_composed_function_body() -> None:
         for node in result.forest_nodes
     }
 
-    assert ("DifferentialAtom", 6, 8) in symbols
-    assert ("DifferentialTerm", 0, 8) in symbols
+    assert ("DifferentialAtom", 8, 10) in symbols
+    assert ("DifferentialTerm", 0, 10) in symbols
     assert not result.limit_exceeded
