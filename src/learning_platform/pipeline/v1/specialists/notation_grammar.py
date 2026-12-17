@@ -157,6 +157,8 @@ def _sd05_terminal_kinds(token: GrammarToken) -> tuple[str, ...]:
             "[": "open_bracket",
             "{": "open_brace",
         }[text])
+        if text == "(" and not token.gap_before:
+            terminals.add("open_paren_adjacent")
     if text in _CLOSE:
         terminals.add({
             ")": "close_paren",
