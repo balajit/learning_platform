@@ -268,6 +268,17 @@ class _Parser:
                         (left, right), operator=operator.text, family=family,
                     )
                     continue
+                if "script_character_candidate" in token.kinds:
+                    if 50 < min_bp:
+                        break
+                    script = self._take()
+                    left = self._node(
+                        "scripted_expression_candidate",
+                        "sd05.expression.script_attachment.v1",
+                        (script,), (left,), script=script.text, family="scripts",
+                        structural_prerequisite="sd06.script_attachment",
+                    )
+                    continue
                 if token.text == "_":
                     marker = self._take()
                     subscript = self.parse(45)
@@ -477,15 +488,8 @@ class _Parser:
                 )
         else:
             raise ValueError("token has no supported mathematical primary")
-        # Preserve explicit Unicode script characters as a structural candidate.
-        # Normal-positioned digits remain neutral until SD-06 qualifies attachment.
-        if self._peek() is not None and "script_character_candidate" in self._peek().kinds:
-            script = self._take()
-            node = self._node(
-                "scripted_expression_candidate", "sd05.expression.script_attachment.v1",
-                (script,), (node,), script=script.text, family="scripts",
-                structural_prerequisite="sd06.script_attachment",
-            )
+        # Script characters are handled as postfix grammar atoms in parse(),
+        # allowing unary/power convention profiles to preserve both attachments.
         return node
 
 
