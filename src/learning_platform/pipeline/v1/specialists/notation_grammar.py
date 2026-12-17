@@ -10,9 +10,9 @@ from dataclasses import dataclass
 from typing import Iterable
 
 
-GRAMMAR_VERSION = "sd05-compositional-1.0"
-CONVENTION_PROFILE_VERSION = "sd05-conventions-1.0"
-PARSER_VERSION = "bounded-pratt-forest-1.0"
+GRAMMAR_VERSION = "sd05-compositional-1.1"
+CONVENTION_PROFILE_VERSION = "sd05-conventions-1.1"
+PARSER_VERSION = "bounded-pratt-alternatives-1.1"
 
 MAX_PARSE_ALTERNATIVES = 16
 MAX_NESTING_DEPTH = 64
@@ -35,7 +35,9 @@ _VECTOR_OPERATORS = frozenset({"∇", "∂", "∆", "∇·", "∇×"})
 _SET_LOGIC = frozenset({"∀", "∃", "∈", "∉", "⊂", "⊆", "∪", "∩", "∧", "∨", "¬", "⇒", "⇔"})
 _UNIT_SYMBOLS = frozenset({
     "A", "Hz", "J", "K", "N", "Pa", "V", "W", "cd", "g", "h", "kg",
-    "m", "min", "mol", "rad", "s", "sr", "T", "Ω", "μm",
+    "m", "min", "mol", "rad", "s", "sr", "T", "Ω", "μm", "cm", "mm",
+    "km", "nm", "μs", "ms", "MHz", "kPa", "mA", "mV", "μF", "L", "mL",
+    "eV", "C", "F", "H", "Wb", "lm", "lx", "Bq", "Gy", "Sv",
 })
 _ELEMENT_SYMBOLS = frozenset({
     "H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne", "Na", "Mg",
@@ -399,6 +401,11 @@ class _Parser:
                 structural_prerequisite="sd06.script_attachment",
             )
         return node
+
+
+def chemical_element_symbol(text: str) -> bool:
+    """Return whether text is exactly one case-sensitive element symbol."""
+    return text in _ELEMENT_SYMBOLS
 
 
 def chemical_symbol_segments(text: str) -> tuple[str, ...] | None:
