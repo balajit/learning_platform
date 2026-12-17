@@ -407,6 +407,14 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
     )
     assert len(source_addressed_cases) == 22
     assert all(case["pages"] for case in source_addressed_cases)
+    assert all(case["adjudication"]["status"] == "pending_independent_review" for case in source_addressed_cases)
+    assert all(case["capture_profile"] and case["runtime"] for case in source_addressed_cases)
+    assert all(
+        element["semantic_expectations"]["adjudication_status"] == "pending_independent_review"
+        for case in source_addressed_cases
+        for page in case["pages"]
+        for element in page["elements"]
+    )
     assert all(
         len(element["token_bindings"]) == len(element["tokens"])
         and element["p1_p2_binding"]["archive_id"] == case["archive_id"]
@@ -585,6 +593,8 @@ def test_latex_equation_corpus_exports_p1_p2_source_locator_inventory(
                         status in {"observed", "partial"} for status in binding_statuses
                     ) else "unresolved"
                 ),
+                "support_basis": "source-element-to-P1/P2-observation-correspondence",
+                "recognition_accuracy_claimed": False,
                 "source_element_count": len(binding_statuses),
                 "binding_status_counts": {
                     status: binding_statuses.count(status)
@@ -640,6 +650,13 @@ def test_latex_equation_corpus_exports_p1_p2_source_locator_inventory(
     assert all(case["observations"] for case in ledger_cases)
     assert all(case["source_elements"] for case in ledger_cases)
     assert all(case["element_binding_count"] == len(case["source_elements"]) for case in ledger_cases)
+    assert all(case["adjudication"]["status"] == "pending_independent_review" for case in ledger_cases)
+    assert all(case["render_validation"]["recognition_accuracy_claimed"] is False for case in ledger_cases)
+    assert all(
+        element["semantic_expectations"]["adjudication_status"] == "pending_independent_review"
+        for case in ledger_cases
+        for element in case["source_elements"]
+    )
     assert all(
         len(element["token_bindings"]) == len(element["tokens"])
         for case in ledger_cases
