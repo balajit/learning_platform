@@ -173,13 +173,12 @@ class _Parser:
         right_kinds = set(right.kinds)
         if left.kind == "number":
             return bool(right_kinds.intersection({
-                "identifier_candidate", "single_symbol_candidate", "unit_candidate",
-                "function_name_candidate", "chemical_element_candidate",
-                "chemical_symbol_sequence_candidate",
+                "single_symbol_candidate", "unit_candidate", "function_name_candidate",
+                "chemical_element_candidate", "chemical_symbol_sequence_candidate",
             }))
         if left.kind in {"grouped_expression", "tuple_or_array_candidate"}:
             return bool(right_kinds.intersection({
-                "identifier_candidate", "single_symbol_candidate", "number_candidate",
+                "single_symbol_candidate", "number_candidate",
             }))
         if "unit_candidate" in right_kinds:
             return True
@@ -533,11 +532,12 @@ def parse_notation_tokens(
             )
             try:
                 root = parser.parse()
-            except (_ParseLimit, ValueError):
+            except _ParseLimit:
                 steps += parser.steps
-                if isinstance(__import__("sys").exc_info()[1], _ParseLimit):
-                    limit_exceeded = True
-                    break
+                limit_exceeded = True
+                break
+            except ValueError:
+                steps += parser.steps
                 continue
             steps += parser.steps
             consumed_tokens = tokens[start_position:parser.position]
