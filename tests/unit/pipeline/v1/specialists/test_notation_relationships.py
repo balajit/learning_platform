@@ -1942,9 +1942,12 @@ def test_fraction_resolver_preserves_competing_bar_geometry_without_sd05_candida
     assert not any(
         item.structure_kind == "fraction" for item in result.structures
     )
-    assert not any(
-        item.structure_kind == "fraction" for item in result.decisions
-    )
+    competing_decisions = [
+        item for item in result.decisions
+        if item.structure_kind == "fraction" and item.disposition == "ambiguous"
+    ]
+    assert len(competing_decisions) == 1
+    assert "multiple candidate strokes" in competing_decisions[0].reason
     bar_ids = {
         item.observation_id
         for item in spatial_map.observations
