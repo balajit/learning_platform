@@ -27,7 +27,8 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
 
 
 RESOLVER_PRODUCER = "notation_resolver"
-RESOLVER_RULE_VERSION = "1.5"
+RESOLVER_RULE_VERSION = "1.6"
+_GRAMMAR_LEXICAL_OPERAND = "sd05.lexical.operand_candidate.v1"
 
 StructureKind = Literal["fraction", "script_attachment"]
 DecisionKind = Literal["fraction", "script_attachment", "unsupported_pattern"]
@@ -109,6 +110,7 @@ class ResolvedNotationStructure(BaseModel):
     rule_id: str = Field(min_length=1)
     rule_version: str = RESOLVER_RULE_VERSION
     notation_candidate_id: str | None = None
+    notation_candidate_ids: tuple[str, ...] = ()
     grammar_production_ids: tuple[str, ...] = ()
 
     @model_validator(mode="after")
@@ -120,7 +122,7 @@ class ResolvedNotationStructure(BaseModel):
                 or self.base_token_id is not None
                 or self.script_token_id is not None
                 or self.position is not None
-                or self.notation_candidate_id is None
+                or (self.notation_candidate_id is None and not self.notation_candidate_ids)
                 or not self.grammar_production_ids
             ):
                 raise ValueError("fraction structures require operands and SD-05 grammar-backed candidate evidence")
@@ -332,6 +334,7 @@ def _structure(
     position: Literal["raised", "lowered"] | None = None,
     rule_id: str,
     notation_candidate_id: str | None = None,
+    notation_candidate_ids: tuple[str, ...] = (),
     grammar_production_ids: tuple[str, ...] = (),
 ) -> ResolvedNotationStructure:
     payload = {
@@ -347,6 +350,7 @@ def _structure(
         "rule_id": rule_id,
         "rule_version": RESOLVER_RULE_VERSION,
         "notation_candidate_id": notation_candidate_id,
+        "notation_candidate_ids": notation_candidate_ids,
         "grammar_production_ids": grammar_production_ids,
     }
     return ResolvedNotationStructure(
@@ -362,6 +366,7 @@ def _structure(
         position=position,
         rule_id=rule_id,
         notation_candidate_id=notation_candidate_id,
+        notation_candidate_ids=notation_candidate_ids,
         grammar_production_ids=grammar_production_ids,
     )
 
@@ -826,13 +831,18 @@ def _fraction_decisions(
     grammar_candidates = {
         item.candidate_id: item
         for item in candidate_set.candidates
-        if item.outcome == "recognized"
-        and item.grammar_production_ids
-        and item.grammar_evidence_token_ids
+        if (
+            item.outcome == "recognized"
+            and item.grammar_production_ids
+            and item.grammar_evidence_token_ids
+        ) or item.lexical_operand_candidate_token_ids
     }
     grammar_candidate_ids_by_token: dict[str, set[str]] = defaultdict(set)
     for candidate_id, candidate in grammar_candidates.items():
-        for token_id in candidate.grammar_evidence_token_ids:
+        for token_id in (
+            *candidate.grammar_evidence_token_ids,
+            *candidate.lexical_operand_candidate_token_ids,
+        ):
             grammar_candidate_ids_by_token[token_id].add(candidate_id)
 
     for bar in spatial_map.observations:
@@ -914,26 +924,31 @@ def _fraction_decisions(
                 if gap <= 2.5 * token_height:
                     below.append((token, geometry, gap, token_edge_ids))
 
-        shared_grammar_candidate_ids = {
+        # M2 emits source-addressed lexical operand candidates independently
+        # for each owner line. M3 is the first stage allowed to combine those
+        # candidates across the bar using geometry; a single textual grammar
+        # candidate cannot span provider lines in the current M2 grammar.
+        numerator_candidate_ids = {
             candidate_id
-            for numerator, _numerator_geometry, _numerator_gap, _numerator_edges in above
-            for denominator, _denominator_geometry, _denominator_gap, _denominator_edges in below
-            for candidate_id in (
-                grammar_candidate_ids_by_token.get(numerator.token_id, set())
-                & grammar_candidate_ids_by_token.get(denominator.token_id, set())
-                & owner_grammar_candidate_ids
-            )
+            for item in above
+            for candidate_id in grammar_candidate_ids_by_token.get(item[0].token_id, set())
+            if candidate_id in owner_grammar_candidate_ids
         }
-        # A bar and tokens on opposite sides are not enough. At least one
-        # single SD-05 parse candidate must cover both sides of the bar.
-        if not shared_grammar_candidate_ids:
+        denominator_candidate_ids = {
+            candidate_id
+            for item in below
+            for candidate_id in grammar_candidate_ids_by_token.get(item[0].token_id, set())
+            if candidate_id in owner_grammar_candidate_ids
+        }
+        if not numerator_candidate_ids or not denominator_candidate_ids:
             continue
+        shared_grammar_candidate_ids = numerator_candidate_ids | denominator_candidate_ids
 
         rule_id = "horizontal-stroke-local-single-owner-centered-operands"
         if len(above) == 1 and len(below) == 1:
             numerator, numerator_geometry, numerator_gap, numerator_edge_ids = above[0]
             denominator, denominator_geometry, denominator_gap, denominator_edge_ids = below[0]
-            if len(shared_grammar_candidate_ids) != 1:
+            if len(numerator_candidate_ids) != 1 or len(denominator_candidate_ids) != 1:
                 decisions.append(_decision(
                     kind="fraction",
                     disposition="ambiguous",
@@ -943,7 +958,7 @@ def _fraction_decisions(
                     evidence_observation_ids=(bar.observation_id,),
                     evidence_token_ids=(numerator.token_id, denominator.token_id),
                     rule_id=rule_id,
-                    reason="multiple SD-05 grammar candidates cover the same geometric operands",
+                    reason="multiple M2 lexical operand candidates cover one or both geometric operands",
                     candidate_edge_ids=tuple(sorted((
                         *numerator_edge_ids, *denominator_edge_ids
                     ))),
@@ -956,8 +971,15 @@ def _fraction_decisions(
                     measurements={"bar_width": bar_width},
                 ))
                 continue
-            grammar_candidate_id = next(iter(shared_grammar_candidate_ids))
-            grammar_candidate = grammar_candidates[grammar_candidate_id]
+            grammar_candidate_ids = tuple(sorted(shared_grammar_candidate_ids))
+            grammar_production_ids = tuple(sorted({
+                production_id
+                for candidate_id in grammar_candidate_ids
+                for production_id in (
+                    grammar_candidates[candidate_id].grammar_production_ids
+                    or (_GRAMMAR_LEXICAL_OPERAND,)
+                )
+            }))
             max_operand_height = max(
                 numerator_geometry[3] - numerator_geometry[1],
                 denominator_geometry[3] - denominator_geometry[1],
@@ -1004,8 +1026,8 @@ def _fraction_decisions(
                 candidate_edge_ids=tuple(sorted((
                     *numerator_edge_ids, *denominator_edge_ids
                 ))),
-                notation_candidate_ids=(grammar_candidate_id,),
-                grammar_production_ids=grammar_candidate.grammar_production_ids,
+                notation_candidate_ids=grammar_candidate_ids,
+                grammar_production_ids=grammar_production_ids,
                 measurements={
                     "bar_width": bar_width,
                     "numerator_gap": numerator_gap,
@@ -1028,8 +1050,8 @@ def _fraction_decisions(
                 numerator_token_ids=(numerator.token_id,),
                 denominator_token_ids=(denominator.token_id,),
                 rule_id=rule_id,
-                notation_candidate_id=grammar_candidate_id,
-                grammar_production_ids=grammar_candidate.grammar_production_ids,
+                notation_candidate_ids=grammar_candidate_ids,
+                grammar_production_ids=grammar_production_ids,
             ))
         elif above or below:
             decisions.append(_decision(
@@ -1052,7 +1074,10 @@ def _fraction_decisions(
                 grammar_production_ids=tuple(sorted({
                     production_id
                     for candidate_id in shared_grammar_candidate_ids
-                    for production_id in grammar_candidates[candidate_id].grammar_production_ids
+                    for production_id in (
+                        grammar_candidates[candidate_id].grammar_production_ids
+                        or (_GRAMMAR_LEXICAL_OPERAND,)
+                    )
                 })),
                 reason="multiple locally aligned operand assignments remain within SD-05 grammar candidates",
                 measurements={"bar_width": bar_width},
