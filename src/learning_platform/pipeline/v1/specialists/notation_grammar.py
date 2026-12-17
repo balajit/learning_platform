@@ -449,6 +449,7 @@ _SD05_STRUCTURAL_PRODUCTION_PREFIXES = (
 )
 
 _EARLEY_TRANSPARENT_PRODUCTIONS = frozenset({
+    "sd05.calculus.integral_application.content.v1",
     "sd05.content.relation.v1",
     "sd05.content.expression.v1",
     "sd05.content.differential_term.v1",

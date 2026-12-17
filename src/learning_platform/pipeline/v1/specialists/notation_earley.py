@@ -356,7 +356,14 @@ class BoundedEarleyParser:
         ]
         forest: dict[str, _MutableForestNode] = {}
         parents_by_child: dict[str, set[str]] = defaultdict(set)
-        completed_by_start: dict[tuple[int, str], set[str]] = defaultdict(set)
+        # Preserve insertion order while indexing only states waiting for a
+        # particular nonterminal at a chart boundary. Completion must not scan
+        # unrelated chart states: that turns ordinary grammar growth into
+        # quadratic, budget-consuming work.
+        completed_by_start: dict[tuple[int, str], dict[str, None]] = defaultdict(dict)
+        waiting_by_symbol: dict[
+            tuple[int, str], dict[tuple[int, int, int], None]
+        ] = defaultdict(dict)
         state_count = 0
         steps = 0
 
@@ -400,8 +407,11 @@ class BoundedEarleyParser:
             if dot < len(self.productions[production_index].rhs):
                 next_symbol = self.productions[production_index].rhs[dot]
                 if not next_symbol.startswith("@"):
+                    # A dict is used as an insertion-ordered set so parser
+                    # scheduling and bounded results remain deterministic.
+                    waiting_by_symbol[(position, next_symbol)][key] = None
                     for child_node_id in tuple(
-                        completed_by_start.get((position, next_symbol), ())
+                        completed_by_start.get((position, next_symbol), {}).keys()
                     ):
                         child = forest[child_node_id]
                         add_state(
@@ -475,7 +485,7 @@ class BoundedEarleyParser:
                 )
                 for child_node_id in children:
                     parents_by_child[child_node_id].add(node_id)
-            completed_by_start[(origin, production.lhs)].add(node_id)
+            completed_by_start[(origin, production.lhs)][node_id] = None
             return node_id, is_new
 
         try:
@@ -496,22 +506,19 @@ class BoundedEarleyParser:
                             )
                             if not is_new:
                                 continue
-                            for waiting_key, waiting_state in tuple(charts[origin].items()):
+                            for waiting_key in tuple(
+                                waiting_by_symbol.get((origin, production.lhs), {})
+                            ):
+                                waiting_state = charts[origin][waiting_key]
                                 tick()
-                                waiting_production = self.productions[waiting_key[0]]
-                                waiting_dot = waiting_key[1]
-                                if (
-                                    waiting_dot < len(waiting_production.rhs)
-                                    and waiting_production.rhs[waiting_dot] == production.lhs
-                                ):
-                                    for waiting_path in tuple(waiting_state.paths):
-                                        add_state(
-                                            position,
-                                            waiting_key[0],
-                                            waiting_dot + 1,
-                                            waiting_key[2],
-                                            waiting_path + (node_id,),
-                                        )
+                                for waiting_path in tuple(waiting_state.paths):
+                                    add_state(
+                                        position,
+                                        waiting_key[0],
+                                        waiting_key[1] + 1,
+                                        waiting_key[2],
+                                        waiting_path + (node_id,),
+                                    )
                             continue
     
                         next_symbol = production.rhs[dot]

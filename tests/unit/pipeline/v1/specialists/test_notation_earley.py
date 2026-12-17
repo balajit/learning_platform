@@ -58,6 +58,35 @@ def test_earley_recognizes_left_recursive_expression_and_packs_ambiguity() -> No
     assert all(item.production_id == "expr.add" for item in expression.alternatives)
 
 
+def test_earley_completion_indexes_only_states_waiting_for_the_symbol() -> None:
+    productions = [
+        ("content.expression", "Content", ("Expression",)),
+        ("expression.identifier", "Expression", ("@identifier",)),
+    ]
+    # These unrelated root alternatives all create chart states at origin 0.
+    # A completion for Expression must not scan them or charge them against
+    # the bounded parser-work budget.
+    productions.extend(
+        (
+            f"content.unrelated.{index}",
+            "Content",
+            (f"Unrelated{index}",),
+        )
+        for index in range(64)
+    )
+    parser = _parser(*productions, max_steps=100)
+
+    result = parser.parse(
+        (TokenLatticeEdge("x", 0, 1, ("identifier",)),),
+        input_size=1,
+        start_symbol="Content",
+    )
+
+    assert result.root_node_id == "symbol:Content:0:1"
+    assert not result.limit_exceeded, (result.limit_name, result.steps)
+    assert result.steps <= 100
+
+
 def test_earley_preserves_lexical_alternatives_on_one_source_interval() -> None:
     parser = _parser(
         ("atom.identifier", "Atom", ("@identifier",)),

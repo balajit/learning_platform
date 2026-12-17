@@ -1,6 +1,6 @@
 # 28 — Pipeline V1 P4 Stage 4_M.2: Bounded Notation Recognition Plan
 
-**Status (implementation baseline `4bc0d35fff7ceebc7f4d46ecbc1cb13473c997c8`):** M2-01 inventory and M2-02 family/evidence blueprint complete; Earley selected and public `parse_notation_tokens()` migrated to the bounded Earley/SPPF path; focused CI run [`50156490687`](https://github.com/balajit/learning_platform/actions/runs/50156490687) reports 82 passed, 1 failed (integral `Content` composition); M2-03 independent oracle review, held-out/context coverage and broader qualification remain open; M2 is not qualified  
+**Status (implementation update from parent baseline `52dc8049fcb5bc2e75e6072c2fd7f87aedb74ac7`; focused CI pending):** M2-01 inventory and M2-02 family/evidence blueprint complete; Earley selected and public `parse_notation_tokens()` migrated to the bounded Earley/SPPF path; the integral completion path now indexes only relevant Earley waiters rather than scanning all chart states; the existing 20,000-step bound is unchanged; no new CI result is claimed yet; M2-03 independent oracle review, held-out/context coverage and broader qualification remain open; M2 is not qualified  
 **Decision date:** 2026-12-16  
 **Repository baseline:** `feat/dev_canonical_model_impl_p4`  
 **Scope:** Bounded, source-backed recognition of mathematical and scientific notation inside already established page and canonical-owner scopes  
@@ -822,7 +822,7 @@ The design decision is now recorded in [Part 30 — M2 generalized parser archit
 
 **Current implementation/CI baseline:** branch `feat/dev_canonical_model_impl_p4`, source/test baseline commit `4bc0d35fff7ceebc7f4d46ecbc1cb13473c997c8`; focused CI [run `50156490687`](https://github.com/balajit/learning_platform/actions/runs/50156490687) reports **82 passed, 1 failed**. The remaining failure is `test_integral_application_composes_bounds_body_and_differential`.
 
-The public `parse_notation_tokens()` path now uses the selected bounded Earley/SPPF architecture. The failing diagnostic shows a full-span `CalculusExpression` with the integral-application production in the SPPF, but no corresponding `Content -> CalculusExpression` wrapper production. This is an outstanding grammar composition defect. It must not be described as an unselected parser strategy, a missing full-span calculus recognition, or a proven public-materializer defect. Part 30 §12.7 defines the separate forest-recognition, Content-composition and public-materialization assertions.
+The public `parse_notation_tokens()` path now uses the selected bounded Earley/SPPF architecture. The previous failing diagnostic showed a full-span `CalculusExpression` but no corresponding `Content -> CalculusExpression` wrapper. It did not include the parser limit fields, so that partial forest was insufficient to prove a grammar-composition defect. Source inspection found that completion scanned all chart states at an origin and charged unrelated waiters against the work budget. This implementation replaces that scan with an insertion-ordered index keyed by expected nonterminal, without increasing the 20,000-step bound. The revised regression checks the limit state, raw forest edge and public materialization separately. CI validation is pending; see Part 30 §12.8.
 
 **Current work-package disposition**
 
@@ -830,13 +830,20 @@ The public `parse_notation_tokens()` path now uses the selected bounded Earley/S
 - M2-02 family/evidence/oracle blueprint: complete as a design artifact.
 - M2-03 independent oracle adjudication: partial; the 44-case adjudication packet exists, but independent review, held-out cases and full family/owner-context coverage remain open.
 - M2-04 source-preserving tokenization and lexical alternatives: implemented in the current parser path; full P1/P2 lineage reconciliation and page/facet accounting remain open.
-- M2-05 compositional grammar and parser implementation: Earley/SPPF selected and public entry point migrated; one integral Content-composition regression remains open.
+- M2-05 compositional grammar and parser implementation: Earley/SPPF selected and public entry point migrated; completion now uses indexed nonterminal waiters to avoid charging unrelated chart states; integral regression validation is pending.
 - M2-06 parser-strategy decision: selected Earley; decision complete, empirical implementation/performance/qualification evidence remains open.
 - M2-07 structural recognition/global resolution: remains constrained by the SD-06/SD-07 evidence and ownership gates; no geometry is inferred by M2.
 - M2-08 recognition dispositions, P3 evidence and terminal accounting: candidate-level mechanisms exist; full page/facet accounting and V1 stage orchestration remain open.
 - M2-09 determinism, bounded work and failure containment: explicit limits are implemented; current integral composition must pass within the existing 20,000-step limit, and broader bound/omission reporting remains to be verified.
 - M2-10 through M2-12 owner-context, controlled/real-PDF qualification and stage integration/reload: open.
 
-**Remaining sequence:** repair the integral Content wrapper; run all three focused parser modules; verify SPPF grammar reachability and public materialization independently; reconcile the Part 30 issue tracker against exact CI evidence; then continue independent-oracle, held-out, owner-context, provenance, P3/V1 integration and SD-06/SD-07 qualification. Focused parser CI is an implementation gate, not a substitute for M2 corpus qualification.
+**Remaining sequence:** verify the indexed completion fix with all three focused parser modules; inspect the limit state, SPPF grammar reachability, Content wrapper edge and public materialization independently; reconcile the Part 30 issue tracker against exact CI evidence; then continue independent-oracle, held-out, owner-context, provenance, P3/V1 integration and SD-06/SD-07 qualification. Focused parser CI is an implementation gate, not a substitute for M2 corpus qualification.
 
 **Disposition: PARTIAL — M2 remains in progress and unqualified.** No Step 2 or Step 3 completion claim is made.
+
+
+### 19.1 Earley completion scheduling correction — validation pending
+
+The Earley engine's completion path now indexes waiting chart states by expected nonterminal and chart boundary. This avoids repeatedly scanning unrelated states and consuming the bounded work budget on waiters that cannot advance. The change preserves insertion order, the existing resource limits and the selected Earley/SPPF architecture. The integral regression now checks the parser limit state, complete-span forest node, exact Content-wrapper child edge and public AST result independently. A separate engine regression exercises many irrelevant waiters under a fixed work budget.
+
+The implementation is committed with the tests; CI validation is pending. P4-M2-07 remains open until the focused parser modules pass.

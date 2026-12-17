@@ -728,9 +728,51 @@ def test_integral_application_composes_bounds_body_and_differential() -> None:
         _delimiter("close", ")"),
         ("dx", "dx", "differential_candidate"),
     ))
+    expected_token_ids = {
+        "integral", "lower", "zero", "upper", "one", "sin",
+        "open", "x", "power", "two", "close", "dx",
+    }
+    assert not result.limit_exceeded, (
+        result.limit_name, result.limit_value, result.steps,
+        _forest_productions(result),
+    )
+
+    # Assert grammar reachability and Content composition directly in the
+    # packed forest, before testing the bounded public AST projection.
+    full_span_calculus = [
+        node for node in result.forest_nodes
+        if node.kind == "CalculusExpression"
+        and set(node.token_ids) == expected_token_ids
+    ]
     assert any(
-        production.startswith("sd05.calculus.integral_application")
-        for item in result.alternatives for production in item.production_ids
+        "sd05.calculus.integral_application.v1" in {
+            alternative.production_id
+            for alternative in node.alternatives
+        }
+        for node in full_span_calculus
+    ), repr(_forest_productions(result))
+
+    full_span_content = next(
+        node for node in result.forest_nodes
+        if node.kind == "Content" and set(node.token_ids) == expected_token_ids
+    )
+    wrapper = next(
+        alternative for alternative in full_span_content.alternatives
+        if alternative.production_id == "sd05.calculus.integral_application.content.v1"
+    )
+    assert any(
+        child.node_id in wrapper.child_node_ids
+        and child.kind == "CalculusExpression"
+        and set(child.token_ids) == expected_token_ids
+        for child in result.forest_nodes
+    ), repr(_forest_productions(result))
+
+    # The public result must retain the calculus derivation after transparent
+    # Content-wrapper materialization.
+    assert any(
+        item.root.production_id == "sd05.calculus.integral_application.v1"
+        and set(item.token_ids) == expected_token_ids
+        for item in result.alternatives
     ), repr(_forest_productions(result))
     assert any("sd05.calculus.differential_atom.v1" in item.production_ids for item in result.alternatives)
     assert any("sd06.sd07.operator_limits" in str(parse_alternative_dict(item)) for item in result.alternatives)
