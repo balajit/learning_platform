@@ -348,6 +348,16 @@ def test_reaction_arrow_composes_chemical_species_candidates() -> None:
     )
 
 
+def test_parse_alternative_limit_is_explicit_not_silently_truncated() -> None:
+    result = parse_notation_tokens(
+        _tokens(_identifier("nacl", "NaCl")),
+        max_alternatives=1,
+    )
+    assert result.limit_exceeded
+    assert len(result.alternatives) == 1
+    assert result.unconsumed_token_ids == ()
+
+
 def test_parser_region_bound_is_explicit() -> None:
     tokens = _tokens(*(
         _identifier(f"word-{index}", "word") for index in range(257)
