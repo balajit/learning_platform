@@ -537,9 +537,9 @@ def materialize_sd05_earley_result(
                 and len(token_ids) == 1
             ):
                 lexical_token = token_by_id.get(token_ids[0])
-                if lexical_token is None or not set(lexical_token.kinds).intersection({
-                    "chemical_element_candidate",
-                    "chemical_symbol_sequence_candidate",
+                if lexical_token is None or not set(_sd05_terminal_kinds(lexical_token)).intersection({
+                    "chemical_element_adjacent",
+                    "chemical_sequence",
                 }):
                     continue
             profile_id = next((
@@ -606,7 +606,12 @@ def materialize_sd05_earley_result(
         limit_exceeded=limit_exceeded,
         steps=result.steps,
         limit_name=(
-            result.limit_name
+            (
+                "max_production_steps" if result.limit_name == "max_steps"
+                else "max_parse_alternatives"
+                if result.limit_name in {"max_alternatives_per_state", "max_alternatives_per_node"}
+                else result.limit_name
+            )
             if result.limit_exceeded
             else "max_nesting_depth" if materialization_limit and max_nesting_depth < MAX_NESTING_DEPTH
             else "max_parse_alternatives" if materialization_limit
