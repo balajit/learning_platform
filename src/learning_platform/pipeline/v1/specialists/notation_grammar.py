@@ -190,7 +190,7 @@ class _Parser:
                         "algebra" if operator.text in _ADDITIVE | _MULTIPLICATIVE else "algebra"
                     )
                     child_families = set(_families(left)) | set(_families(right))
-                    if operator.text in {"→", "↔", "⇌"} and "chemical_formula" in child_families:
+                    if operator.text in {"→", "↔", "⇌", "->", "<->", "=>"} and "chemical_formula" in child_families:
                         family = "chemical_reaction"
                         production = "sd05.chemistry.reaction_arrow.v1"
                     elif operator.text in _ADDITIVE | _MULTIPLICATIVE and "chemical_formula" in child_families:
