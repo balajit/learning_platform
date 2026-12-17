@@ -294,7 +294,7 @@ class _Parser:
                     token.text in _OPEN_TO_CLOSE
                     and "function_power_parenthesis" in self.profile
                     and left.kind == "binary_expression"
-                    and left.operator in {"^", "**"}
+                    and dict(left.attributes).get("operator") in {"^", "**"}
                     and left.children
                     and left.children[0].kind in {"identifier", "function_operator"}
                 ):
