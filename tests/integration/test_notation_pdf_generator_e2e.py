@@ -375,6 +375,118 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
 
 
 
+
+
+@pytest.mark.integration
+@pytest.mark.e2e
+def test_latex_equation_corpus_exports_p1_p2_source_locator_inventory(
+    tmp_path: Path,
+) -> None:
+    """Capture generated LaTeX pages and export locators for offline adjudication.
+
+    This inventory records source evidence only. It is deliberately not an
+    expected recognition result and is never consumed by production code.
+    """
+    equation_suite_path = (
+        Path(__file__).resolve().parents[1]
+        / "fixtures"
+        / "notation_recognition_oracle"
+        / "generated_equation_suite.json"
+    )
+    equation_suite = json.loads(equation_suite_path.read_text(encoding="utf-8"))
+    equation_case_ids = {
+        "continued_fraction_nested_depth",
+        "nested_fraction_composite_derivatives",
+        "tensor_indices_and_nested_scripts",
+        "functional_integral_nested_operators",
+        "block_matrix_and_piecewise_function",
+        "aligned_multiline_field_theory_derivation",
+    }
+    selected_cases = [
+        item for item in equation_suite["cases"]
+        if item["case_id"] in equation_case_ids
+    ]
+    assert {item["case_id"] for item in selected_cases} == equation_case_ids
+
+    generated = generate_suite(equation_suite_path, tmp_path / "equation-pdfs")
+    generated_by_id = {item.case_id: item for item in generated.cases}
+    ledger_cases: list[dict[str, Any]] = []
+
+    for case_id in sorted(equation_case_ids):
+        generated_case = generated_by_id[case_id]
+        pdf_path = tmp_path / "equation-pdfs" / generated_case.pdf_path
+        limits = _limits()
+        admitted = admit_source(
+            pdf_path,
+            staging_directory=tmp_path / f"equation-admitted-{case_id}",
+            limits=limits,
+        )
+        capture_run = capture_pdf_to_archive(
+            admitted,
+            profile=create_pymupdf_capture_profile(limits),
+            archive_directory=tmp_path / f"equation-archive-{case_id}",
+        )
+        archive = load_capture_archive(capture_run.archive_path)
+        source_index = build_source_observation_index(archive)
+        page_map = build_page_spatial_map(archive, source_index, 1)
+        assert page_map.page_status == "captured"
+        assert page_map.page_frame is not None
+
+        observations = []
+        for observation in page_map.observations:
+            locator = observation.locator
+            observations.append({
+                "observation_id": observation.observation_id,
+                "kind": observation.kind,
+                "text": observation.text,
+                "bounds": observation.bounds,
+                "coordinate_space": observation.coordinate_space,
+                "source_address_id": observation.source_address_id,
+                "p2_identity_key": list(locator.p2_identity_key),
+                "evidence_location": (
+                    locator.evidence_location.model_dump(mode="json")
+                    if locator.evidence_location is not None else None
+                ),
+                "nested_path": list(locator.nested_path),
+                "attributes": observation.attributes,
+            })
+
+        ledger_cases.append({
+            "case_id": case_id,
+            "source_pdf": generated_case.pdf_path,
+            "source_pdf_sha256": generated_case.pdf_sha256,
+            "archive_id": archive.archive_id,
+            "source_index_sha256": source_index.index_sha256,
+            "capture_profile": archive.manifest.profile.model_dump(mode="json"),
+            "runtime": archive.manifest.runtime.model_dump(mode="json"),
+            "page_frame": page_map.page_frame.model_dump(mode="json"),
+            "observations": observations,
+        })
+
+    ledger_path = Path(os.environ.get(
+        "LP_NOTATION_EQUATION_SOURCE_LEDGER_PATH",
+        str(tmp_path / "equation_source_locator_inventory.json"),
+    ))
+    ledger_path.parent.mkdir(parents=True, exist_ok=True)
+    ledger_path.write_text(
+        json.dumps({
+            "ledger_version": "1.0",
+            "suite_id": generated.suite_id,
+            "suite_input_sha256": generated.input_sha256,
+            "inventory_kind": "source_locator_inventory_not_recognition_oracle",
+            "cases": ledger_cases,
+        }, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    assert len(ledger_cases) == len(equation_case_ids)
+    assert all(case["observations"] for case in ledger_cases)
+    assert all(
+        observation["p2_identity_key"]
+        for case in ledger_cases
+        for observation in case["observations"]
+    )
+
+
 @pytest.mark.integration
 @pytest.mark.e2e
 @pytest.mark.slow
