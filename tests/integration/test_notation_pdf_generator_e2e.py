@@ -332,6 +332,9 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
             "expected_outcome": source_case["expected_outcome"],
             "expected_notation_family": source_case["expected_notation_family"],
             "expected_owner_context": source_case["expected_owner_context"],
+            "owner_context_provenance": source_case["owner_context_provenance"],
+            "canonical_owner_path": source_case["canonical_owner_path"],
+            "canonical_owner_path_status": source_case["canonical_owner_path_status"],
             "adjudication": source_case["adjudication"],
             "capture_profile": archive.manifest.profile.model_dump(mode="json"),
             "runtime": archive.manifest.runtime.model_dump(mode="json"),
@@ -613,6 +616,8 @@ def test_latex_equation_corpus_exports_p1_p2_source_locator_inventory(
             "source_pdf": generated_case.pdf_path,
             "source_pdf_sha256": generated_case.pdf_sha256,
             "generation_source_case": source_case["generation_source_case"],
+            "generation_source_sha256": source_case["generation_source_sha256"],
+            "generation_suite_sha256": source_case["generation_suite_sha256"],
             "latex_generation_source": source_case.get("latex_generation_source"),
             "archive_id": archive.archive_id,
             "source_index_sha256": source_index.index_sha256,
@@ -626,6 +631,9 @@ def test_latex_equation_corpus_exports_p1_p2_source_locator_inventory(
             "expected_outcome": source_case["expected_outcome"],
             "expected_notation_family": source_case["expected_notation_family"],
             "expected_owner_context": source_case["expected_owner_context"],
+            "owner_context_provenance": source_case["owner_context_provenance"],
+            "canonical_owner_path": source_case["canonical_owner_path"],
+            "canonical_owner_path_status": source_case["canonical_owner_path_status"],
         })
 
     ledger_path = Path(os.environ.get(
