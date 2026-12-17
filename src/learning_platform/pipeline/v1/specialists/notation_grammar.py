@@ -6,11 +6,18 @@ alternatives, never mathematical meaning or graphical structure decisions.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from collections.abc import Iterable
-import unicodedata
 import hashlib
 import json
+import unicodedata
+
+from .notation_earley import (
+    BoundedEarleyParser,
+    EarleyParseResult,
+    SD05_GRAMMAR_PRODUCTIONS,
+    TokenLatticeEdge,
+)
 
 
 GRAMMAR_VERSION = "sd05-compositional-1.6"
@@ -74,6 +81,158 @@ class GrammarToken:
     gap_before: bool = False
     script_position_evidence_ids: tuple[str, ...] = ()
     script_position_measurement_status: str = "unavailable"
+
+
+
+def _sd05_terminal_kinds(token: GrammarToken) -> tuple[str, ...]:
+    """Project lexical alternatives and source adjacency into CFG terminals."""
+    kinds = set(token.kinds)
+    text = token.text
+    terminals: set[str] = set()
+
+    if "number_candidate" in kinds:
+        terminals.add("number")
+        if not token.gap_before:
+            terminals.add("number_adjacent")
+    if "identifier_candidate" in kinds or "single_symbol_candidate" in kinds:
+        terminals.add("identifier")
+        if not token.gap_before:
+            terminals.add("identifier_adjacent")
+    if "unit_candidate" in kinds:
+        terminals.add("unit")
+        if not token.gap_before:
+            terminals.add("unit_adjacent")
+    if "function_name_candidate" in kinds:
+        terminals.add("function_name")
+    if "chemical_element_candidate" in kinds and not token.gap_before:
+        terminals.add("chemical_element_adjacent")
+    if "chemical_symbol_sequence_candidate" in kinds:
+        terminals.add("chemical_sequence")
+    if "differential_candidate" in kinds:
+        terminals.add("differential")
+    if "script_character_candidate" in kinds:
+        terminals.add("script")
+
+    if text in _RELATIONS:
+        terminals.add("relation")
+    if text in _ADDITIVE:
+        terminals.add("additive")
+    if text in _MULTIPLICATIVE:
+        terminals.add("multiplicative")
+    if text in {"/", "÷"}:
+        terminals.add("division")
+    if text in {"^", "**"}:
+        terminals.update({"power", "upper_marker"})
+    if text == "_":
+        terminals.add("lower_marker")
+    if text in _PREFIX:
+        terminals.add("prefix")
+    if text in _OPEN_TO_CLOSE:
+        terminals.add({
+            "(": "open_paren",
+            "[": "open_bracket",
+            "{": "open_brace",
+        }[text])
+    if text in _CLOSE:
+        terminals.add({
+            ")": "close_paren",
+            "]": "close_bracket",
+            "}": "close_brace",
+        }[text])
+    if text == ",":
+        terminals.add("comma")
+    if text in {"|", "∣"}:
+        terminals.add("bar")
+    if text in {"∫", "∮"}:
+        terminals.add("integral")
+    if text in _LARGE_OPERATORS:
+        terminals.add("large_operator")
+    if text in {"√", "∛", "∜"}:
+        terminals.add("radical")
+    if text in {"→", "->", "⇌", "⟶"}:
+        terminals.add("reaction_arrow")
+    if text in _SET_INTERSECTION or text in {"∪", "∧", "∨", "¬", "⇒", "⇔"}:
+        terminals.add("set_operator")
+    if text in {"∇", "∆"}:
+        terminals.add("nabla")
+    if text in {"·", "×", "⋅"}:
+        terminals.add("vector_operator")
+    if text == "∘":
+        terminals.add("composition")
+    if text in {"…", "⋯", "..."}:
+        terminals.add("ellipsis")
+    if text in {"∀", "∃"}:
+        terminals.add("quantifier")
+
+    return tuple(sorted(terminals))
+
+
+def build_sd05_token_lattice(
+    tokens: Sequence[GrammarToken],
+) -> tuple[TokenLatticeEdge, ...]:
+    """Build a bounded lexical lattice without collapsing competing identities."""
+    edges: list[TokenLatticeEdge] = []
+    for position, token in enumerate(tokens):
+        kinds = _sd05_terminal_kinds(token)
+        if not kinds:
+            continue
+        if len(kinds) > MAX_LEXICAL_ALTERNATIVES:
+            raise ValueError(
+                f"token {token.token_id!r} exceeds the lexical alternative limit"
+            )
+        attributes = (
+            ("gap_before", str(token.gap_before).lower()),
+            ("script_position_evidence_ids", ",".join(token.script_position_evidence_ids)),
+            ("script_position_measurement_status", token.script_position_measurement_status),
+        )
+        edges.append(TokenLatticeEdge(
+            token_id=token.token_id,
+            start=position,
+            end=position + 1,
+            kinds=kinds,
+            source_order=token.source_order,
+            attributes=attributes,
+            text=token.text,
+        ))
+    return tuple(edges)
+
+
+def parse_notation_tokens_earley(
+    tokens: Sequence[GrammarToken],
+    *,
+    max_steps: int = MAX_PRODUCTION_STEPS,
+    max_alternatives: int = MAX_PARSE_ALTERNATIVES,
+) -> EarleyParseResult:
+    """Run the SD-05 generalized grammar over all candidate source starts."""
+    if not tokens:
+        return EarleyParseResult(root_node_id=None, forest_nodes=(), steps=0)
+    try:
+        edges = build_sd05_token_lattice(tokens)
+    except ValueError:
+        return EarleyParseResult(
+            root_node_id=None,
+            forest_nodes=(),
+            steps=0,
+            limit_exceeded=True,
+            limit_name="max_lexical_alternatives",
+            limit_value=MAX_LEXICAL_ALTERNATIVES,
+        )
+    parser = BoundedEarleyParser(
+        SD05_GRAMMAR_PRODUCTIONS,
+        max_steps=max_steps,
+        max_alternatives_per_state=max_alternatives,
+        max_alternatives_per_node=max_alternatives,
+        max_chart_states=100_000,
+        max_forest_nodes=100_000,
+        max_token_edges=MAX_REGION_TOKENS * MAX_LEXICAL_ALTERNATIVES,
+        max_input_size=MAX_REGION_TOKENS,
+    )
+    return parser.parse(
+        edges,
+        input_size=len(tokens),
+        start_symbol="Content",
+        start_positions=range(len(tokens)),
+    )
 
 
 @dataclass(frozen=True)
