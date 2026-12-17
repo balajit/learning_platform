@@ -1096,6 +1096,52 @@ def _fraction_decisions(
                 reason="multiple locally aligned operand assignments remain within SD-05 grammar candidates",
                 measurements={"bar_width": bar_width},
             ))
+    # Competing strokes that claim the same operand pair are one unresolved
+    # structural choice, not multiple accepted fractions.
+    accepted_by_operands: dict[tuple[str, ...], list[NotationRelationDecision]] = defaultdict(list)
+    for decision in decisions:
+        if decision.structure_kind == "fraction" and decision.disposition == "accepted":
+            accepted_by_operands[tuple(sorted(decision.source_token_ids))].append(decision)
+    competing_groups = {
+        operand_ids: group
+        for operand_ids, group in accepted_by_operands.items()
+        if len(group) > 1
+    }
+    if competing_groups:
+        competing_decision_ids = {
+            item.decision_id for group in competing_groups.values() for item in group
+        }
+        competing_operand_ids = set(competing_groups)
+        decisions = [
+            item for item in decisions if item.decision_id not in competing_decision_ids
+        ]
+        structures = [
+            item for item in structures
+            if tuple(sorted(item.component_token_ids)) not in competing_operand_ids
+        ]
+        for operand_ids, group in sorted(competing_groups.items()):
+            bar_ids = tuple(sorted(item.source_observation_ids[0] for item in group))
+            decisions.append(_decision(
+                kind="fraction",
+                disposition="ambiguous",
+                owner_path=group[0].owner_path,
+                source_observation_ids=bar_ids,
+                source_token_ids=operand_ids,
+                evidence_observation_ids=bar_ids,
+                evidence_token_ids=operand_ids,
+                rule_id="competing-horizontal-strokes-for-same-operands",
+                reason="multiple candidate strokes claim the same numerator and denominator; no fraction bar is selected",
+                candidate_edge_ids=tuple(sorted({
+                    edge_id for item in group for edge_id in item.candidate_edge_ids
+                })),
+                notation_candidate_ids=tuple(sorted({
+                    candidate_id for item in group for candidate_id in item.notation_candidate_ids
+                })),
+                grammar_production_ids=tuple(sorted({
+                    production_id for item in group for production_id in item.grammar_production_ids
+                })),
+                measurements={"competing_bar_count": float(len(group))},
+            ))
     return decisions, structures
 
 
