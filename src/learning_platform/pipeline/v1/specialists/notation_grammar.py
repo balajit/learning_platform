@@ -7,7 +7,7 @@ alternatives, never mathematical meaning or graphical structure decisions.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable
+from collections.abc import Iterable
 
 
 GRAMMAR_VERSION = "sd05-compositional-1.2"
