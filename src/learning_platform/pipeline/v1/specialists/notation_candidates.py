@@ -147,6 +147,8 @@ class NotationCandidate(BaseModel):
     parser_version: str = PARSER_VERSION
     grammar_steps: int = Field(default=0, ge=0)
     grammar_limit_exceeded: bool = False
+    grammar_limit_name: str | None = None
+    grammar_limit_value: int | None = Field(default=None, ge=1)
     diagnostics: tuple[str, ...] = ()
     producer: str = CANDIDATE_PRODUCER
     rule_version: str = CANDIDATE_RULE_VERSION
@@ -187,8 +189,12 @@ class NotationCandidate(BaseModel):
             self.pattern_labels or self.parse_alternatives
         ):
             raise ValueError("non-terminal notation candidates require an explicit pattern or parse")
-        if self.grammar_limit_exceeded and self.outcome != "resource_limit_exceeded":
-            raise ValueError("grammar limit exhaustion must have an explicit limit disposition")
+        if self.grammar_limit_exceeded and (
+            self.outcome != "resource_limit_exceeded"
+            or self.grammar_limit_name is None
+            or self.grammar_limit_value is None
+        ):
+            raise ValueError("grammar limit exhaustion must carry its exact limit disposition")
         return self
 
 
@@ -840,6 +846,8 @@ def build_notation_candidate_set(
             structural_prerequisites=structural_prerequisites,
             grammar_steps=grammar_result.steps,
             grammar_limit_exceeded=grammar_result.limit_exceeded,
+            grammar_limit_name=grammar_result.limit_name,
+            grammar_limit_value=grammar_result.limit_value,
             diagnostics=(
                 "bounded compositional grammar reached an explicit resource limit",
             ) if grammar_result.limit_exceeded else (
