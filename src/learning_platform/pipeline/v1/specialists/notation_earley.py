@@ -18,6 +18,10 @@ class GrammarProduction:
     production_id: str
     lhs: str
     rhs: tuple[str, ...]
+    node_kind: str | None = None
+    family: str | None = None
+    profile_id: str = "standard"
+    attributes: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
         if not self.production_id or not self.lhs:
@@ -29,6 +33,90 @@ class GrammarProduction:
 
 
 @dataclass(frozen=True)
+
+
+SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
+    GrammarProduction("sd05.content.relation.v1", "Content", ("Relation",), "relation", "relation"),
+    GrammarProduction("sd05.content.expression.v1", "Content", ("Expression",), "expression", "algebra"),
+    GrammarProduction("sd05.content.chemical_reaction.v1", "Content", ("ChemicalReaction",), "chemical_reaction_candidate", "chemical_reaction"),
+    GrammarProduction("sd05.content.set_builder.v1", "Content", ("SetBuilder",), "set_builder_candidate", "sets_logic"),
+    GrammarProduction("sd05.content.calculus.v1", "Content", ("CalculusExpression",), "calculus_candidate", "calculus"),
+    GrammarProduction("sd05.content.vector.v1", "Content", ("VectorExpression",), "vector_calculus_application", "vector_calculus"),
+    GrammarProduction("sd05.content.array.v1", "Content", ("ArrayCandidate",), "array_candidate", "matrices_arrays"),
+    GrammarProduction("sd05.content.system.v1", "Content", ("SystemCandidate",), "system_candidate", "systems"),
+    GrammarProduction("sd05.content.sequence.v1", "Content", ("SequenceCandidate",), "sequence_candidate", "sequences"),
+    GrammarProduction("sd05.expression.additive.v1", "Expression", ("Additive",), "expression", "algebra"),
+    GrammarProduction("sd05.expression.quantity.v1", "Expression", ("Quantity",), "quantity_candidate", "quantities_units"),
+    GrammarProduction("sd05.expression.chemical.v1", "Expression", ("ChemicalFormula",), "chemical_formula_candidate", "chemical_formula"),
+    GrammarProduction("sd05.expression.set.v1", "Expression", ("SetExpression",), "set_expression_candidate", "sets_logic"),
+    GrammarProduction("sd05.expression.calculus.v1", "Expression", ("CalculusExpression",), "calculus_candidate", "calculus"),
+    GrammarProduction("sd05.expression.vector.v1", "Expression", ("VectorExpression",), "vector_calculus_application", "vector_calculus"),
+    GrammarProduction("sd05.expression.array.v1", "Expression", ("ArrayCandidate",), "array_candidate", "matrices_arrays"),
+    GrammarProduction("sd05.expression.radical.v1", "Expression", ("Radical",), "radical_candidate", "radicals"),
+    GrammarProduction("sd05.expression.function_composition.v1", "Expression", ("FunctionComposition",), "function_composition_candidate", "functions"),
+    GrammarProduction("sd05.relation.binary.v1", "Relation", ("Expression", "@relation", "Expression"), "binary_expression", "relation"),
+    GrammarProduction("sd05.relation.chain.left.v1", "Relation", ("Relation", "@relation", "Expression"), "relation_chain_candidate", "relation"),
+    GrammarProduction("sd05.relation.chain.right.v1", "Relation", ("Expression", "@relation", "Relation"), "relation_chain_candidate", "relation", "relation_right_associative"),
+    GrammarProduction("sd05.expression.additive.binary.v1", "Additive", ("Additive", "@additive", "Multiplicative"), "binary_expression", "algebra"),
+    GrammarProduction("sd05.expression.additive.binary.right.v1", "Additive", ("Multiplicative", "@additive", "Additive"), "binary_expression", "algebra", "additive_right_associative"),
+    GrammarProduction("sd05.expression.additive.term.v1", "Additive", ("Multiplicative",), "expression", "algebra"),
+    GrammarProduction("sd05.expression.multiplicative.binary.v1", "Multiplicative", ("Multiplicative", "@multiplicative", "Power"), "binary_expression", "algebra"),
+    GrammarProduction("sd05.expression.multiplicative.division.right.v1", "Multiplicative", ("Power", "@division", "Multiplicative"), "binary_expression", "algebra", "division_right_associative"),
+    GrammarProduction("sd05.expression.juxtaposition.v1", "Multiplicative", ("Multiplicative", "AdjacentPrimary"), "implicit_product", "algebra"),
+    GrammarProduction("sd05.expression.multiplicative.power.v1", "Multiplicative", ("Power",), "expression", "algebra"),
+    GrammarProduction("sd05.expression.power.v1", "Power", ("Unary", "@power", "Power"), "binary_expression", "algebra"),
+    GrammarProduction("sd05.expression.power.unary.v1", "Power", ("Unary",), "expression", "algebra"),
+    GrammarProduction("sd05.expression.unary.v1", "Unary", ("@prefix", "Unary"), "unary_expression", "algebra"),
+    GrammarProduction("sd05.expression.unary.postfix.v1", "Unary", ("Postfix",), "expression", "algebra"),
+    GrammarProduction("sd05.expression.script_attachment.v1", "Postfix", ("Primary", "@script"), "scripted_expression_candidate", "scripts"),
+    GrammarProduction("sd05.expression.postfix.primary.v1", "Postfix", ("Primary",), "expression", "algebra"),
+    GrammarProduction("sd05.primary.number.v1", "Primary", ("@number",), "number", "arithmetic"),
+    GrammarProduction("sd05.primary.identifier.v1", "Primary", ("@identifier",), "identifier", "algebra"),
+    GrammarProduction("sd05.quantity.unit_atom.v1", "Primary", ("@unit",), "unit", "quantities_units"),
+    GrammarProduction("sd05.function.application.v1", "Primary", ("@function_name", "@open_paren", "Expression", "@close_paren"), "function_application", "functions"),
+    GrammarProduction("sd05.function.application.ambiguous.v1", "Primary", ("@identifier", "@open_paren", "Expression", "@close_paren"), "function_application", "functions"),
+    GrammarProduction("sd05.expression.grouped.v1", "Primary", ("@open_paren", "Expression", "@close_paren"), "grouped_expression", "grouping"),
+    GrammarProduction("sd05.expression.grouped.bracket.v1", "Primary", ("@open_bracket", "Expression", "@close_bracket"), "grouped_expression", "grouping"),
+    GrammarProduction("sd05.expression.primary.quantity.v1", "Primary", ("Quantity",), "quantity_candidate", "quantities_units"),
+    GrammarProduction("sd05.expression.primary.chemistry.v1", "Primary", ("ChemicalFormula",), "chemical_formula_candidate", "chemical_formula"),
+    GrammarProduction("sd05.expression.primary.calculus.v1", "Primary", ("CalculusExpression",), "calculus_candidate", "calculus"),
+    GrammarProduction("sd05.expression.primary.vector.v1", "Primary", ("VectorExpression",), "vector_calculus_application", "vector_calculus"),
+    GrammarProduction("sd05.expression.primary.set.v1", "Primary", ("SetExpression",), "set_expression_candidate", "sets_logic"),
+    GrammarProduction("sd05.expression.primary.array.v1", "Primary", ("ArrayCandidate",), "array_candidate", "matrices_arrays"),
+    GrammarProduction("sd05.expression.primary.radical.v1", "Primary", ("Radical",), "radical_candidate", "radicals"),
+    GrammarProduction("sd05.expression.primary.composition.v1", "Primary", ("FunctionComposition",), "function_composition_candidate", "functions"),
+    GrammarProduction("sd05.expression.adjacent.identifier.v1", "AdjacentPrimary", ("@identifier_adjacent",), "identifier", "algebra"),
+    GrammarProduction("sd05.expression.adjacent.number.v1", "AdjacentPrimary", ("@number_adjacent",), "number", "arithmetic"),
+    GrammarProduction("sd05.expression.adjacent.unit.v1", "AdjacentPrimary", ("@unit_adjacent",), "unit", "quantities_units"),
+    GrammarProduction("sd05.expression.adjacent.element.v1", "AdjacentPrimary", ("@chemical_element_adjacent",), "chemical_element_candidate", "chemical_formula"),
+    GrammarProduction("sd05.quantity.numeric_unit.v1", "Quantity", ("@number", "@unit"), "quantity_candidate", "quantities_units"),
+    GrammarProduction("sd05.quantity.numeric_unit_expression.v1", "Quantity", ("@number", "UnitExpression"), "quantity_candidate", "quantities_units"),
+    GrammarProduction("sd05.quantity.unit_atom.v1", "UnitExpression", ("@unit",), "unit", "quantities_units"),
+    GrammarProduction("sd05.quantity.unit_product.v1", "UnitExpression", ("UnitExpression", "@multiplicative", "@unit"), "unit_product_candidate", "quantities_units"),
+    GrammarProduction("sd05.quantity.unit_power.v1", "UnitExpression", ("UnitExpression", "@power", "@number"), "unit_power_candidate", "quantities_units"),
+    GrammarProduction("sd05.chemistry.element.v1", "ChemicalFormula", ("@chemical_element_adjacent",), "chemical_element_candidate", "chemical_formula"),
+    GrammarProduction("sd05.chemistry.element_sequence.v1", "ChemicalFormula", ("@chemical_sequence",), "chemical_formula_candidate", "chemical_formula"),
+    GrammarProduction("sd05.chemistry.formula_composition.v1", "ChemicalFormula", ("ChemicalFormula", "@chemical_element_adjacent"), "chemical_formula_composition_candidate", "chemical_formula"),
+    GrammarProduction("sd05.chemistry.atom_count_subscript.v1", "ChemicalFormula", ("ChemicalFormula", "@script"), "chemical_atom_count_candidate", "chemical_formula"),
+    GrammarProduction("sd05.chemistry.reaction_arrow.v1", "ChemicalReaction", ("ChemicalFormula", "@reaction_arrow", "ChemicalFormula"), "chemical_reaction_candidate", "chemical_reaction"),
+    GrammarProduction("sd05.sets_logic.operation.v1", "SetExpression", ("Expression", "@set_operator", "Expression"), "set_expression_candidate", "sets_logic"),
+    GrammarProduction("sd05.sets_logic.set_builder.v1", "SetBuilder", ("@open_brace", "Relation", "@bar", "Expression", "@close_brace"), "set_builder_candidate", "sets_logic"),
+    GrammarProduction("sd05.calculus.integral_application.v1", "CalculusExpression", ("@integral", "@lower_marker", "Expression", "@upper_marker", "Expression", "Expression", "@differential"), "integral_application_candidate", "calculus"),
+    GrammarProduction("sd05.calculus.integral_application.open.v1", "CalculusExpression", ("@integral", "Expression", "@differential"), "integral_application_candidate", "calculus"),
+    GrammarProduction("sd05.operator.incomplete_body.v1", "CalculusExpression", ("@integral", "@lower_marker", "Expression", "@upper_marker", "Expression"), "integral_application_candidate", "calculus"),
+    GrammarProduction("sd05.calculus.derivative_ratio.v1", "CalculusExpression", ("@differential", "@division", "@differential"), "derivative_operator_candidate", "calculus"),
+    GrammarProduction("sd05.vector_calculus.operator_application.v1", "VectorExpression", ("@nabla", "@vector_operator", "Expression"), "vector_calculus_application", "vector_calculus"),
+    GrammarProduction("sd05.array.separated_entries.v1", "ArrayCandidate", ("@open_paren", "Expression", "@comma", "Expression", "@close_paren"), "tuple_or_array_candidate", "matrices_arrays"),
+    GrammarProduction("sd05.array.separated_entries.bracket.v1", "ArrayCandidate", ("@open_bracket", "Expression", "@comma", "Expression", "@close_bracket"), "tuple_or_array_candidate", "matrices_arrays"),
+    GrammarProduction("sd05.system.comma_separated_relations.v1", "SystemCandidate", ("@open_brace", "Relation", "@comma", "Relation", "@close_brace"), "system_candidate", "systems"),
+    GrammarProduction("sd05.function.composition.v1", "FunctionComposition", ("Expression", "@composition", "Expression"), "function_composition_candidate", "functions"),
+    GrammarProduction("sd05.sequence.ellipsis.v1", "SequenceCandidate", ("Expression", "@ellipsis", "Expression"), "sequence_candidate", "sequences"),
+    GrammarProduction("sd05.expression.radical.v1", "Radical", ("@radical", "Expression"), "radical_candidate", "radicals"),
+    GrammarProduction("sd05.expression.indexed_radical.v1", "Radical", ("@script", "@radical", "Expression"), "indexed_radical_candidate", "radicals"),
+    GrammarProduction("sd05.function.power_application.v1", "Primary", ("@identifier", "@power", "@number", "@open_paren", "Expression", "@close_paren"), "function_power_application_candidate", "functions", "function_power_parenthesis"),
+    GrammarProduction("sd05.physics_style.composition.v1", "Content", ("Relation",), "physics_style_pattern_candidate", "physics_style_pattern", "physics_style_patterns"),
+)
+
 class TokenLatticeEdge:
     """A lexical interpretation over a half-open source-boundary interval."""
 
@@ -53,6 +141,10 @@ class TokenLatticeEdge:
 class PackedAlternative:
     production_id: str
     child_node_ids: tuple[str, ...]
+    profile_id: str = "standard"
+    node_kind: str | None = None
+    family: str | None = None
+    attributes: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -87,7 +179,7 @@ class _MutableForestNode:
     terminal_kind: str | None = None
     attributes: tuple[tuple[str, str], ...] = ()
     alternatives: list[PackedAlternative] = field(default_factory=list)
-    alternative_keys: set[tuple[str, tuple[str, ...]]] = field(default_factory=set)
+    alternative_keys: set[tuple[str, str, tuple[str, ...]]] = field(default_factory=set)
 
 
 @dataclass
@@ -267,7 +359,7 @@ class BoundedEarleyParser:
                     end=position,
                 )
                 forest[node_id] = node
-            key = (production.production_id, children)
+            key = (production.production_id, production.profile_id, children)
             if key not in node.alternative_keys:
                 if len(node.alternatives) >= self.max_alternatives_per_node:
                     raise _LimitReached(
@@ -276,7 +368,14 @@ class BoundedEarleyParser:
                     )
                 node.alternative_keys.add(key)
                 node.alternatives.append(
-                    PackedAlternative(production.production_id, children)
+                    PackedAlternative(
+                        production.production_id,
+                        children,
+                        profile_id=production.profile_id,
+                        node_kind=production.node_kind,
+                        family=production.family,
+                        attributes=production.attributes,
+                    )
                 )
                 for child_node_id in children:
                     parents_by_child[child_node_id].add(node_id)
