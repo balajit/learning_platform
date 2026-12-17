@@ -35,6 +35,7 @@ class GrammarProduction:
 SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.content.relation.v1", "Content", ("Relation",), "relation", "relation"),
     GrammarProduction("sd05.content.expression.v1", "Content", ("Expression",), "expression", "algebra"),
+    GrammarProduction("sd05.content.calculus.v1", "Content", ("CalculusExpression",), "calculus_candidate", "calculus"),
     GrammarProduction("sd05.content.chemical_reaction.v1", "Content", ("ChemicalReaction",), "chemical_reaction_candidate", "chemical_reaction"),
     GrammarProduction("sd05.content.set_builder.v1", "Content", ("SetBuilder",), "set_builder_candidate", "sets_logic"),
     GrammarProduction("sd05.content.vector.v1", "Content", ("VectorExpression",), "vector_calculus_application", "vector_calculus"),
@@ -148,7 +149,6 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.chemistry.formula_composition.unpositioned.v1", "ChemicalFormula", ("ChemicalFormula", "@number", "ChemicalFormula"), "chemical_formula_composition_candidate", "chemical_formula", "chemical_symbols", (("structural_prerequisite", "sd06.chemical_atom_count_attachment"),)),
     GrammarProduction("sd05.calculus.differential_atom.v1", "DifferentialAtom", ("@differential",), "differential_term_candidate", "calculus_differential", "differential_terms"),
     GrammarProduction("sd05.calculus.differential_term.v1", "DifferentialTerm", ("Expression", "DifferentialAtom"), "differential_term_candidate", "calculus", "differential_terms"),
-    GrammarProduction("sd05.content.differential_term.v1", "Content", ("DifferentialTerm",), "differential_term_candidate", "calculus", "differential_terms"),
     GrammarProduction("sd05.calculus.derivative_ratio.identifier.v1", "CalculusExpression", ("@identifier", "@division", "@differential"), "derivative_operator_candidate", "calculus", "differential_terms"),
     GrammarProduction("sd05.calculus.derivative_ratio.expanded.v1", "CalculusExpression", ("@identifier", "@division", "@identifier", "@identifier"), "derivative_operator_candidate", "calculus", "differential_terms"),
     GrammarProduction("sd05.chemistry.reaction_side.coefficient.v1", "ChemicalFormula", ("@stoichiometric_coefficient", "ChemicalFormula"), "stoichiometric_coefficient_candidate", "chemical_formula", "chemical_symbols"),
