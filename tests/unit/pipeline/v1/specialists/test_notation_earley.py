@@ -6,6 +6,7 @@ from lark import Lark
 from learning_platform.pipeline.v1.specialists.notation_earley import (
     BoundedEarleyParser,
     GrammarProduction,
+    SD05_GRAMMAR_PRODUCTIONS,
     TokenLatticeEdge,
 )
 
@@ -274,3 +275,118 @@ def test_lark_reference_prototype_and_bounded_earley_agree_on_ambiguity() -> Non
     )
     expression = _node(result, "Expr", 0, 5)
     assert len(expression.alternatives) == len(reference_tree.children)
+
+
+
+def _sd05_parser() -> BoundedEarleyParser:
+    return BoundedEarleyParser(
+        SD05_GRAMMAR_PRODUCTIONS,
+        max_steps=50_000,
+        max_chart_states=20_000,
+        max_forest_nodes=20_000,
+    )
+
+
+def test_sd05_grammar_composes_relation_additive_and_power_expressions() -> None:
+    result = _sd05_parser().parse(
+        (
+            TokenLatticeEdge("x", 0, 1, ("identifier", "identifier_adjacent"), text="x"),
+            TokenLatticeEdge("eq", 1, 2, ("relation",), text="="),
+            TokenLatticeEdge("y", 2, 3, ("identifier", "identifier_adjacent"), text="y"),
+            TokenLatticeEdge("plus", 3, 4, ("additive",), text="+"),
+            TokenLatticeEdge("two", 4, 5, ("number",), text="2"),
+        ),
+        input_size=5,
+        start_symbol="Content",
+    )
+
+    assert result.root_node_id == "symbol:Content:0:5"
+    assert any(
+        alternative.production_id == "sd05.relation.binary.v1"
+        for node in result.forest_nodes
+        for alternative in node.alternatives
+    )
+    assert any(
+        alternative.production_id == "sd05.expression.additive.binary.v1"
+        for node in result.forest_nodes
+        for alternative in node.alternatives
+    )
+
+
+def test_sd05_grammar_retains_function_name_identifier_ambiguity() -> None:
+    result = _sd05_parser().parse(
+        (
+            TokenLatticeEdge("sin", 0, 1, ("function_name", "identifier"), text="sin"),
+            TokenLatticeEdge("open", 1, 2, ("open_paren",), text="("),
+            TokenLatticeEdge("x", 2, 3, ("identifier",), text="x"),
+            TokenLatticeEdge("close", 3, 4, ("close_paren",), text=")"),
+        ),
+        input_size=4,
+        start_symbol="Content",
+    )
+
+    primary = _node(result, "Primary", 0, 4)
+    assert {
+        alternative.production_id for alternative in primary.alternatives
+    } == {
+        "sd05.function.application.v1",
+        "sd05.function.application.ambiguous.v1",
+    }
+
+
+def test_sd05_grammar_composes_quantity_and_chemistry_reaction_families() -> None:
+    quantity = _sd05_parser().parse(
+        (
+            TokenLatticeEdge("twelve", 0, 1, ("number",), text="12"),
+            TokenLatticeEdge("kg", 1, 2, ("unit",), text="kg"),
+        ),
+        input_size=2,
+        start_symbol="Content",
+    )
+    assert quantity.root_node_id == "symbol:Content:0:2"
+    assert any(
+        alternative.production_id == "sd05.quantity.numeric_unit.v1"
+        for node in quantity.forest_nodes
+        for alternative in node.alternatives
+    )
+
+    reaction = _sd05_parser().parse(
+        (
+            TokenLatticeEdge("hydrogen", 0, 1, ("chemical_element_adjacent",), text="H"),
+            TokenLatticeEdge("plus", 1, 2, ("additive",), text="+"),
+            TokenLatticeEdge("oxygen", 2, 3, ("chemical_element_adjacent",), text="O"),
+            TokenLatticeEdge("arrow", 3, 4, ("reaction_arrow",), text="->"),
+            TokenLatticeEdge("water_h", 4, 5, ("chemical_element_adjacent",), text="H"),
+            TokenLatticeEdge("water_o", 5, 6, ("chemical_element_adjacent",), text="O"),
+        ),
+        input_size=6,
+        start_symbol="Content",
+    )
+    assert reaction.root_node_id == "symbol:Content:0:6"
+    assert any(
+        alternative.production_id == "sd05.chemistry.reaction_arrow.v1"
+        for node in reaction.forest_nodes
+        for alternative in node.alternatives
+    )
+
+
+def test_sd05_grammar_composes_integral_bounds_body_and_differential() -> None:
+    result = _sd05_parser().parse(
+        (
+            TokenLatticeEdge("integral", 0, 1, ("integral",), text="∫"),
+            TokenLatticeEdge("lower", 1, 2, ("lower_marker",), text="_"),
+            TokenLatticeEdge("zero", 2, 3, ("number",), text="0"),
+            TokenLatticeEdge("upper", 3, 4, ("upper_marker",), text="^"),
+            TokenLatticeEdge("t", 4, 5, ("identifier",), text="t"),
+            TokenLatticeEdge("body", 5, 6, ("identifier",), text="f"),
+            TokenLatticeEdge("dt", 6, 7, ("differential",), text="dt"),
+        ),
+        input_size=7,
+        start_symbol="Content",
+    )
+    assert result.root_node_id == "symbol:Content:0:7"
+    assert any(
+        alternative.production_id == "sd05.calculus.integral_application.v1"
+        for node in result.forest_nodes
+        for alternative in node.alternatives
+    )
