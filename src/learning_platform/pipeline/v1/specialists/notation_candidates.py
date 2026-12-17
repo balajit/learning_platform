@@ -423,7 +423,8 @@ def _lexical_alternatives(text: str) -> tuple[NotationLexicalAlternative, ...]:
             (*unit_alternative, *family_alternatives, *differential_alternative, *chemical_alternative,
              "single_symbol_candidate", "identifier_candidate", "prose_candidate")
             if len(text) == 1
-            else (*unit_alternative, *family_alternatives, "identifier_candidate", "prose_candidate")
+            else (*unit_alternative, *family_alternatives, *differential_alternative,
+                  *chemical_alternative, "identifier_candidate", "prose_candidate")
         )
     elif all(
         char in _OPERATOR_CHARS or unicodedata.category(char) == "Sm"
