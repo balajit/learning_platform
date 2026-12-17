@@ -293,3 +293,74 @@ def test_generator_rejects_pdf_page_index_outside_source_document(
 
     with pytest.raises(ValueError, match="outside equation_source.pdf"):
         generate_suite(suite_path, tmp_path / "output")
+
+
+def test_corrected_m0_fixtures_preserve_script_and_enclosure_geometry(tmp_path: Path) -> None:
+    manifest = generate_suite(_SUITE, tmp_path)
+    records = {item.case_id: item for item in manifest.cases}
+
+    def characters(case_id: str) -> list[dict]:
+        with pymupdf.open(tmp_path / records[case_id].pdf_path) as document:
+            raw = document[0].get_text("rawdict")
+            return [
+                character
+                for block in raw["blocks"] if block.get("type") == 0
+                for line in block.get("lines", [])
+                for span in line.get("spans", [])
+                for character in span.get("chars", [])
+            ]
+
+    matrix = characters("matrix_ambiguous")
+    left = next(item for item in matrix if item["c"] == "[")
+    right = next(item for item in matrix if item["c"] == "]")
+    row_one = [item for item in matrix if item["c"] in {"1", "0"}][:2]
+    row_two = [item for item in matrix if item["c"] in {"1", "0"}][2:]
+    assert left["bbox"][0] < min(item["bbox"][0] for item in row_one)
+    assert right["bbox"][0] > max(item["bbox"][2] for item in row_one)
+    assert left["bbox"][1] <= min(item["bbox"][1] for item in row_one)
+    assert left["bbox"][3] >= max(item["bbox"][3] for item in row_two)
+    assert right["bbox"][1] <= min(item["bbox"][1] for item in row_one)
+    assert right["bbox"][3] >= max(item["bbox"][3] for item in row_two)
+
+    with pymupdf.open(tmp_path / records["vector_arrow_ambiguous"].pdf_path) as document:
+        page = document[0]
+        vector = next(item for item in page.get_text("rawdict")["blocks"]
+                      if item.get("type") == 0)
+        v_char = next(
+            character for line in vector["lines"]
+            for span in line["spans"] for character in span["chars"]
+            if character["c"] == "v"
+        )
+        arrow_bounds = [
+            drawing["rect"] for drawing in page.get_drawings()
+            if drawing["rect"].width > 0 and drawing["rect"].height > 0
+        ]
+        assert arrow_bounds
+        arrow = min(arrow_bounds, key=lambda rect: abs(rect.width - 8))
+        assert arrow.width <= 9
+        assert arrow.height <= 5
+        assert arrow.x0 >= v_char["bbox"][0] - 1
+        assert arrow.x1 <= v_char["bbox"][2] + 1
+        assert arrow.y1 < v_char["bbox"][1]
+
+    sulfate = characters("chemistry_charge_script")
+    oxygen = next(item for item in sulfate if item["c"] == "O")
+    subscript_four = next(
+        item for item in sulfate
+        if item["c"] == "4" and item["origin"][1] > oxygen["origin"][1]
+    )
+    raised_charge = next(
+        item for item in sulfate
+        if item["c"] == "2" and item["origin"][1] < oxygen["origin"][1]
+    )
+    assert subscript_four["bbox"][1] > oxygen["bbox"][1]
+    assert subscript_four["bbox"][0] >= oxygen["bbox"][0]
+    assert 0 <= raised_charge["bbox"][0] - subscript_four["bbox"][2] <= 5
+
+    reaction = characters("chemistry_formula")
+    baseline_h = next(item for item in reaction if item["c"] == "H")
+    lowered_digits = [
+        item for item in reaction
+        if item["c"] == "2" and item["origin"][1] > baseline_h["origin"][1]
+    ]
+    assert len(lowered_digits) == 3
