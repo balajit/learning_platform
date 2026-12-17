@@ -188,6 +188,16 @@ def _document_with_owners(
     )
 
 
+def _prose_equation_pdf(path: Path) -> None:
+    document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = document.new_page(width=420, height=160)
+    page.insert_text(
+        (24, 50), "The value is x = y + 2 for all values.", fontsize=12
+    )
+    document.save(path)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+
 def _fraction_pdf(path: Path) -> None:
     document = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
     page = document.new_page(width=240, height=160)
@@ -641,6 +651,49 @@ def test_notation_candidates_preserve_source_tokens_and_lexical_alternatives(
         "no page geometry used" in diagnostic
         for item in recognized for diagnostic in item.diagnostics
     )
+
+
+def test_sd05_compositional_grammar_extracts_inline_math_subregion_and_ranges(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "inline-prose-equation.pdf"
+    _prose_equation_pdf(source)
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+
+    assert candidate_set.tokens
+    assert all(
+        token.source_range_unit == "rawdict_span_character_index"
+        and token.source_range_address_id in token.source_address_ids
+        and token.source_range_end > token.source_range_start
+        for token in candidate_set.tokens
+    )
+    partial = [
+        item for item in candidate_set.candidates
+        if item.outcome == "partially_recognized"
+    ]
+    assert partial
+    candidate = partial[0]
+    token_text_by_id = {
+        item.token_id: item.text for item in candidate_set.tokens
+    }
+    recognized_text = {
+        token_text_by_id[token_id]
+        for token_id in candidate.grammar_evidence_token_ids
+    }
+    assert {"x", "=", "y", "+", "2"}.issubset(recognized_text)
+    assert {"The", "value", "is", "for", "all"}.issubset(
+        {token_text_by_id[token_id] for token_id in candidate.unconsumed_token_ids}
+    )
+    assert candidate.parse_alternatives
+    assert candidate.grammar_version
+    assert candidate.convention_profile_version
+    assert candidate.parser_version
 
 
 def test_sd05_text_grammar_recognizes_equations_and_basic_expressions(
