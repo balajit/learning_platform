@@ -14,7 +14,7 @@ import json
 
 GRAMMAR_VERSION = "sd05-compositional-1.3"
 CONVENTION_PROFILE_VERSION = "sd05-conventions-1.3"
-PARSER_VERSION = "bounded-pratt-alternatives-1.3"
+PARSER_VERSION = "bounded-pratt-profiles-packed-dag-1.4"
 
 MAX_PARSE_ALTERNATIVES = 16
 MAX_NESTING_DEPTH = 64
@@ -650,9 +650,13 @@ def _walk(node: ParseNode) -> Iterable[ParseNode]:
 
 def _flatten_tokens(node: ParseNode) -> tuple[str, ...]:
     found: set[str] = set()
+    ordered: list[str] = []
     for item in _walk(node):
-        found.update(item.token_ids)
-    return tuple(sorted(found))
+        for token_id in item.token_ids:
+            if token_id not in found:
+                found.add(token_id)
+                ordered.append(token_id)
+    return tuple(ordered)
 
 
 def _productions(node: ParseNode) -> tuple[str, ...]:
@@ -674,7 +678,8 @@ def _pack_parse_forest(
     node_ids: dict[tuple[str, tuple[str, ...]], str] = {}
 
     def intern(node: ParseNode) -> str:
-        key = (node.kind, node.token_ids)
+        span_token_ids = _flatten_tokens(node)
+        key = (node.kind, span_token_ids)
         node_id = node_ids.get(key)
         if node_id is None:
             digest = hashlib.sha256(json.dumps(
@@ -817,6 +822,18 @@ def parse_notation_tokens(
         "function_power_parenthesis",
         "differential_terms",
         "large_operator_as_function",
+        "identifier_function_names",
+        "identifier_parenthesis_as_function+chemical_symbols",
+        "identifier_parenthesis_as_function+unit_vocabulary",
+        "identifier_parenthesis_as_function+unit_vocabulary+chemical_symbols",
+        "identifier_function_names+chemical_symbols",
+        "identifier_function_names+unit_vocabulary",
+        "identifier_function_names+unit_vocabulary+chemical_symbols",
+        "implicit_product_tighter_than_division+chemical_symbols",
+        "single_letter_product_after_division+chemical_symbols",
+        "function_power_parenthesis+chemical_symbols",
+        "function_power_parenthesis+unit_vocabulary",
+        "function_power_parenthesis+identifier_parenthesis_as_function",
         "physics_style_patterns",
         "unit_vocabulary+physics_style_patterns",
     )
@@ -913,7 +930,11 @@ def parse_notation_tokens(
                 if not lexical_word_alternative:
                     continue
 
-            token_ids = _flatten_tokens(root)
+            root_token_ids = set(_flatten_tokens(root))
+            token_ids = tuple(
+                item.token_id for item in consumed_tokens
+                if item.token_id in root_token_ids
+            )
             consumed_ids = {item.token_id for item in consumed_tokens}
             if not set(token_ids).issubset(consumed_ids):
                 continue
@@ -996,6 +1017,7 @@ def parse_alternative_dict(alternative: ParseAlternative) -> dict[str, object]:
         "production_ids": list(alternative.production_ids),
         "token_ids": list(alternative.token_ids),
         "family_labels": list(alternative.family_labels),
+        "root_node_id": alternative.root_node_id,
         "grammar_version": GRAMMAR_VERSION,
         "convention_profile_version": CONVENTION_PROFILE_VERSION,
         "parser_version": PARSER_VERSION,
