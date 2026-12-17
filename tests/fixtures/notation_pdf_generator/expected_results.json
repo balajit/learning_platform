@@ -717,7 +717,32 @@
             "text_span",
             "text_character"
           ],
-          "source_evidence": []
+          "source_evidence": [
+            {
+              "kind": "text_span",
+              "text": "[",
+              "minimum_matches": 1,
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
+            },
+            {
+              "kind": "text_span",
+              "text": "1   0",
+              "minimum_matches": 1,
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
+            },
+            {
+              "kind": "text_span",
+              "text": "0   1",
+              "minimum_matches": 1,
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
+            },
+            {
+              "kind": "text_span",
+              "text": "]",
+              "minimum_matches": 1,
+              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
+            }
+          ]
         }
       ]
     },
