@@ -821,10 +821,6 @@ def build_notation_candidate_set(
 
         if not line_tokens:
             continue
-        if len(tokens) > max_tokens:
-            raise ValueError("notation token limit exceeded; no partial candidate set was returned")
-        if len(line_tokens) > max_candidate_tokens:
-            raise ValueError("notation candidate token limit exceeded; no partial candidate set was returned")
         token_ids = tuple(item.token_id for item in line_tokens)
         observation_ids = tuple(
             source_id for item in line_tokens for source_id in item.source_observation_ids
@@ -838,20 +834,43 @@ def build_notation_candidate_set(
             for token in line_tokens for alternative in token.alternatives
         )
         grammar_failure_code: str | None = None
-        try:
-            grammar_result = parse_notation_tokens(line_tokens)
-        except Exception as error:
-            # Fail one owner-line candidate closed; unrelated page candidates
-            # continue. The exception class is recorded without source payload.
-            grammar_failure_code = type(error).__name__
+        if len(line_tokens) > max_candidate_tokens:
             grammar_result = GrammarResult(
                 alternatives=(),
                 unconsumed_token_ids=tuple(
                     item.token_id for item in line_tokens if not item.text.isspace()
                 ),
-                limit_exceeded=False,
+                limit_exceeded=True,
                 steps=0,
+                limit_name="max_candidate_tokens",
+                limit_value=max_candidate_tokens,
             )
+        elif len(tokens) > max_tokens:
+            grammar_result = GrammarResult(
+                alternatives=(),
+                unconsumed_token_ids=tuple(
+                    item.token_id for item in line_tokens if not item.text.isspace()
+                ),
+                limit_exceeded=True,
+                steps=0,
+                limit_name="max_total_tokens",
+                limit_value=max_tokens,
+            )
+        else:
+            try:
+                grammar_result = parse_notation_tokens(line_tokens)
+            except Exception as error:
+                # Fail one owner-line candidate closed; unrelated page candidates
+                # continue. The exception class is recorded without source payload.
+                grammar_failure_code = type(error).__name__
+                grammar_result = GrammarResult(
+                    alternatives=(),
+                    unconsumed_token_ids=tuple(
+                        item.token_id for item in line_tokens if not item.text.isspace()
+                    ),
+                    limit_exceeded=False,
+                    steps=0,
+                )
         parse_alternatives = tuple(
             parse_alternative_dict(item) for item in grammar_result.alternatives
         )
@@ -979,8 +998,6 @@ def build_notation_candidate_set(
             ),
         ))
 
-    if len(tokens) > max_tokens:
-        raise ValueError("notation token limit exceeded; no partial candidate set was returned")
     terminal_dispositions = tuple(
         NotationTerminalDisposition(
             terminal_unit_id=item.candidate_id,
