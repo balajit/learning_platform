@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-import pytest
-
 from learning_platform.pipeline.v1.specialists.notation_grammar import (
     GRAMMAR_VERSION,
     parse_alternative_dict,
@@ -130,12 +128,50 @@ def test_chemical_symbol_segmentation_is_case_sensitive_and_ambiguous() -> None:
     tokens = _tokens(_identifier("nacl", "NaCl"))
     result = parse_notation_tokens(tokens)
 
+    assert len(result.alternatives) == 2
     assert any(
         "sd05.chemistry.element_sequence.v1" in item.production_ids
         for item in result.alternatives
     )
+    assert any(
+        "sd05.primary.identifier.v1" in item.production_ids
+        for item in result.alternatives
+    )
     assert not result.unconsumed_token_ids
     assert all(item.family_labels for item in result.alternatives)
+
+
+def test_element_symbol_word_collision_is_not_forced_to_chemistry() -> None:
+    result = parse_notation_tokens(_tokens(_identifier("in", "In")))
+    assert len(result.alternatives) == 2
+    assert {item.family_labels for item in result.alternatives} == {
+        ("algebra",), ("chemical_formula",),
+    }
+
+
+def test_function_name_and_identifier_call_ambiguity_is_preserved() -> None:
+    tokens = _tokens(
+        _identifier("f", "f"), _delimiter("open", "("),
+        _identifier("x", "x"), _delimiter("close", ")"),
+    )
+    result = parse_notation_tokens(tokens)
+    assert any("sd05.function.application.ambiguous.v1" in item.production_ids for item in result.alternatives)
+    assert any("sd05.expression.juxtaposition.v1" in item.production_ids for item in result.alternatives)
+
+
+def test_comma_group_is_candidate_only_until_sd07_array_membership() -> None:
+    tokens = _tokens(
+        _delimiter("open", "("), _identifier("x", "x"),
+        ("comma", ",", "punctuation_candidate"), _identifier("y", "y"),
+        _delimiter("close", ")"),
+    )
+    result = parse_notation_tokens(tokens)
+    assert result.alternatives
+    assert any("sd05.array.separated_entries.v1" in item.production_ids for item in result.alternatives)
+    assert any(
+        "sd07.array_membership" in str(parse_alternative_dict(item))
+        for item in result.alternatives
+    )
 
 
 def test_unit_vocabulary_remains_an_alternative_not_a_forced_identity() -> None:
