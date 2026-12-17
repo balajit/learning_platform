@@ -193,7 +193,7 @@ class _Parser:
             return True
         if "chemical_formula" in _families(left):
             return (
-                token.text in _OPEN_TO_CLOSE
+                right.text in _OPEN_TO_CLOSE
                 or bool(right_kinds.intersection({
                     "chemical_element_candidate", "chemical_symbol_sequence_candidate",
                     "number_candidate",
