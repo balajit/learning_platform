@@ -891,4 +891,15 @@ The correction keeps the public contract unchanged and separates the bounds:
 
 The integral regression asserts that materialization examines more than 64 derivation combinations while still returning a complete, non-limited public result. The explicit `max_alternatives=1` regression asserts that intermediate expansion proceeds beyond one combination while the final public result still reports its own alternative limit when appropriate.
 
-**Validation status:** authored; focused CI pending. This change does not qualify M2.
+**Validation status:** focused CI run [50165690088](https://github.com/balajit/learning_platform/actions/runs/50165690088) reported 86 passed, 3 failed. The integral case still reports the public 64-alternative cap; two chemistry composition assertions also fail after the global intermediate expansion change. The corrective approach is not accepted. This change does not qualify M2.
+
+## 19.7 First separated-budget CI result and diagnosis continuation
+
+Focused CI run [50165690088](https://github.com/balajit/learning_platform/actions/runs/50165690088) reported **86 passed, 3 failed**. The integral case still reports `max_parse_alternatives=64`, which means the expanded intermediate derivations now also overflow the completed public-result cap. Two chemistry regressions lost expected public alternatives (phase-marker composition and full reaction-span coverage), indicating that the global expansion budget/order is starving later derivations or that the projection is exposing too many alternatives before those candidates are reached.
+
+The 20,000-combination global budget is therefore not accepted as the final policy. The next run adds concise per-production materialization diagnostics to the three failing assertions so the next correction can distinguish:
+- genuine completed-root alternative overflow;
+- intermediate derivation expansion that starves later productions;
+- root ordering/projection that omits required chemistry alternatives.
+
+Do not relax the public 64-alternative cap or mark P4-M2-07 resolved from this run. The implementation remains partial and M2 remains unqualified.

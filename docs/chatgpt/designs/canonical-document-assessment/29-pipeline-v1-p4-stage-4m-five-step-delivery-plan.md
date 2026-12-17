@@ -551,4 +551,8 @@ The corrective implementation preserves the public 64-alternative cap and adds a
 
 The integral regression requires more than 64 intermediate combinations without a limit result. The explicit one-public-alternative regression verifies that the public cap remains effective and independent of intermediate expansion.
 
-**Validation:** source and regression changes authored; focused CI pending. M2 and Stage 4_M remain partial and unqualified.
+**Validation:** focused CI run [50165690088](https://github.com/balajit/learning_platform/actions/runs/50165690088) reported 86 passed, 3 failed. The global intermediate-combination approach still causes a public integral cap result and two chemistry regressions. It is not accepted as the final fix. Per-production diagnostic output is being added before the next algorithm change. M2 and Stage 4_M remain partial and unqualified.
+
+### 17.6 First separated-budget CI result
+
+Focused CI run [50165690088](https://github.com/balajit/learning_platform/actions/runs/50165690088) reported **86 passed, 3 failed**: the integral test still reaches the public 64-alternative cap, and the chemistry phase-marker and full reaction-span tests lose their expected public alternatives. The global 20,000-combination materialization budget is not accepted as a completed fix. The next diagnostic run adds concise per-production materialization summaries to those three failures before selecting a narrower intermediate-expansion policy. No qualification status is upgraded.

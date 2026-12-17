@@ -48,6 +48,33 @@ def _delimiter(token_id: str, text: str) -> tuple[str, str, str]:
     return token_id, text, "delimiter_candidate"
 
 
+def _materialization_summary(result: object) -> str:
+    materialization = result.materialization_diagnostics
+    truncated = tuple(
+        (
+            item.production_id,
+            item.derivation_combinations_examined,
+            item.ast_alternatives_emitted,
+            item.alternatives_truncated,
+        )
+        for item in materialization.production_work
+        if item.alternatives_truncated
+    )
+    return repr((
+        result.limit_name,
+        result.limit_value,
+        result.earley_limit_name,
+        result.earley_limit_value,
+        (
+            materialization.packed_nodes_expanded,
+            materialization.derivation_combinations_examined,
+            materialization.ast_alternatives_emitted,
+            materialization.alternatives_truncated,
+        ),
+        truncated,
+    ))
+
+
 def test_bounded_lexical_vocabulary_retains_unit_differential_and_element_alternatives() -> None:
     unit_kinds = {item.kind for item in _lexical_alternatives("kg")}
     assert {"unit_candidate", "identifier_candidate", "prose_candidate"}.issubset(unit_kinds)
@@ -735,36 +762,7 @@ def test_integral_application_composes_bounds_body_and_differential() -> None:
     earley = result.earley_diagnostics
     materialization = result.materialization_diagnostics
     assert materialization.derivation_combinations_examined > 64
-    assert not result.limit_exceeded, (
-        result.limit_name, result.limit_value, result.steps,
-        result.earley_limit_name, result.earley_limit_value,
-        (
-            earley.predicted_states,
-            earley.scanned_lexical_edges,
-            earley.new_state_paths,
-            earley.completion_attempts,
-            earley.completion_waiters_processed,
-            earley.duplicate_states_reused,
-            earley.duplicate_paths_rejected,
-            earley.packed_forest_nodes_created,
-            earley.packed_forest_alternatives_added,
-        ),
-        (
-            materialization.packed_nodes_expanded,
-            materialization.derivation_combinations_examined,
-            materialization.ast_alternatives_emitted,
-            materialization.alternatives_truncated,
-        ),
-        tuple(
-            (
-                item.production_id,
-                item.derivation_combinations_examined,
-                item.alternatives_truncated,
-            )
-            for item in materialization.production_work
-            if item.alternatives_truncated
-        ),
-    )
+    assert not result.limit_exceeded, _materialization_summary(result)
 
     # Assert grammar reachability and Content composition directly in the
     # packed forest, before testing the bounded public AST projection.
@@ -913,7 +911,10 @@ def test_chemical_reaction_composes_coefficients_atom_counts_and_phase_markers()
     ))
     assert any("sd05.chemistry.stoichiometric_coefficient.v1" in item.production_ids for item in result.alternatives)
     assert any("sd05.chemistry.atom_count_subscript.v1" in item.production_ids for item in result.alternatives)
-    assert any("sd05.chemistry.phase_marker.v1" in item.production_ids for item in result.alternatives)
+    assert any(
+        "sd05.chemistry.phase_marker.v1" in item.production_ids
+        for item in result.alternatives
+    ), _materialization_summary(result)
     assert any("sd05.chemistry.reaction_arrow.v1" in item.production_ids for item in result.alternatives), repr(_forest_productions(result))
     assert any("sd06.script_attachment" in str(parse_alternative_dict(item)) for item in result.alternatives)
 
@@ -957,7 +958,9 @@ def test_reaction_arrow_composes_chemical_species_candidates() -> None:
         if "sd05.chemistry.reaction_arrow.v1" in item.production_ids
     ]
     assert reactions, repr(_forest_productions(result))
-    assert any(set(item.token_ids) == expected_token_ids for item in reactions)
+    assert any(
+        set(item.token_ids) == expected_token_ids for item in reactions
+    ), _materialization_summary(result)
     assert any(
         "sd05.chemistry.reaction_side.composition.v1" in item.production_ids
         for item in reactions
