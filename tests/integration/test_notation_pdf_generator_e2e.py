@@ -197,7 +197,19 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
 
     expected_by_id = {item["case_id"]: item for item in oracle["cases"]}
     assert set(expected_by_id) == {item.case_id for item in generated.cases}
+    equation_suite_path = (
+        Path(__file__).resolve().parents[1]
+        / "fixtures" / "notation_recognition_oracle" / "generated_equation_suite.json"
+    )
+    source_oracle = build_oracle(
+        _SUITE_PATH,
+        _ORACLE_PATH,
+        equation_suite_path,
+        equation_suite_path.with_name("equation_corpus.tex"),
+    )
+    source_oracle_by_id = {item["case_id"]: item for item in source_oracle["cases"]}
     evidence_ledger: list[dict[str, Any]] = []
+    source_addressed_cases: list[dict[str, Any]] = []
 
     for generated_case in generated.cases:
         pdf_path = tmp_path / "generated" / generated_case.pdf_path
@@ -227,6 +239,8 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
             for page_number in range(1, archive.manifest.expected_page_count + 1)
         }
         expected_case = expected_by_id[generated_case.case_id]
+        source_case = source_oracle_by_id[generated_case.case_id]
+        bound_pages = []
         for expected_page in expected_case["pages"]:
             page_number = expected_page["page_number"]
             page_map = spatial_maps[page_number]
@@ -280,6 +294,39 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
                     archive_id=archive.archive_id,
                 )
             )
+            observed_records = [{
+                "observation_id": item.observation_id,
+                "kind": item.kind,
+                "text": item.text,
+                "bounds": item.bounds,
+                "coordinate_space": item.coordinate_space,
+                "source_address_id": item.source_address_id,
+                "p2_identity_key": list(item.locator.p2_identity_key),
+                "evidence_location": (
+                    item.locator.evidence_location.model_dump(mode="json")
+                    if item.locator.evidence_location is not None else None
+                ),
+                "nested_path": list(item.locator.nested_path),
+                "page_number": item.page_number,
+            } for item in page_map.observations]
+            source_page = source_case["pages"][page_number - 1]
+            bind_source_elements_to_p2(
+                source_page["elements"],
+                observed_records,
+                archive_id=archive.archive_id,
+                source_index_sha256=source_index.index_sha256,
+            )
+            bound_pages.append(source_page)
+
+        source_addressed_cases.append({
+            "case_id": generated_case.case_id,
+            "corpus": "adversarial",
+            "source_pdf": generated_case.pdf_path,
+            "source_pdf_sha256": generated_case.pdf_sha256,
+            "archive_id": archive.archive_id,
+            "source_index_sha256": source_index.index_sha256,
+            "pages": bound_pages,
+        })
 
         # Expected notation outcomes are an independent future Stage 4_M oracle.
         # This test deliberately validates only generation and P1/P2 evidence;
@@ -304,6 +351,24 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
         encoding="utf-8",
     )
     assert ledger_path.is_file()
+    source_oracle_path = tmp_path / "source_addressed_adversarial_oracle.json"
+    source_oracle_path.write_text(
+        json.dumps({
+            "schema_version": source_oracle["schema_version"],
+            "oracle_basis": source_oracle["oracle_basis"],
+            "cases": source_addressed_cases,
+        }, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    assert len(source_addressed_cases) == 22
+    assert all(case["pages"] for case in source_addressed_cases)
+    assert all(
+        element["p1_p2_binding"]["archive_id"] == case["archive_id"]
+        and element["p1_p2_binding"]["source_index_sha256"] == case["source_index_sha256"]
+        for case in source_addressed_cases
+        for page in case["pages"]
+        for element in page["elements"]
+    )
     assert evidence_ledger
     assert all(item["p2_identity_key"] for item in evidence_ledger)
     assert all(item["archive_id"] and item["source_index_sha256"] for item in evidence_ledger)
