@@ -695,7 +695,7 @@ def build_notation_candidate_set(
             family for item in grammar_result.alternatives for family in item.family_labels
         }))
         has_structural_prerequisite = any(
-            '"structural_prerequisite"' in str(item)
+            "structural_prerequisite" in str(item)
             for item in parse_alternatives
         )
         # A single isolated lexical atom is not a complete mathematical
