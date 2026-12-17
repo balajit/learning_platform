@@ -31,14 +31,9 @@ _FUNCTIONS = frozenset({
     "lim", "max", "min", "arg", "abs", "floor", "ceil",
 })
 _LARGE_OPERATORS = frozenset({"∑", "∏", "∫", "∮", "lim", "max", "min"})
-_VECTOR_OPERATORS = frozenset({"∇", "∂", "∆", "∇·", "∇×"})
+_VECTOR_OPERATORS = frozenset({"∇", "∆", "∇·", "∇×"})
 _SET_LOGIC = frozenset({"∀", "∃", "∈", "∉", "⊂", "⊆", "∪", "∩", "∧", "∨", "¬", "⇒", "⇔"})
-_UNIT_SYMBOLS = frozenset({
-    "A", "Hz", "J", "K", "N", "Pa", "V", "W", "cd", "g", "h", "kg",
-    "m", "min", "mol", "rad", "s", "sr", "T", "Ω", "μm", "cm", "mm",
-    "km", "nm", "μs", "ms", "MHz", "kPa", "mA", "mV", "μF", "L", "mL",
-    "eV", "C", "F", "H", "Wb", "lm", "lx", "Bq", "Gy", "Sv",
-})
+
 _ELEMENT_SYMBOLS = frozenset({
     "H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne", "Na", "Mg",
     "Al", "Si", "P", "S", "Cl", "Ar", "K", "Ca", "Sc", "Ti", "V", "Cr",
