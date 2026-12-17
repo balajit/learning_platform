@@ -25,6 +25,9 @@ _MULTIPLICATIVE = frozenset({"*", "×", "·", "⋅", "÷", "/", "∧", "⊗", "�
 _PREFIX = frozenset({"+", "-", "−", "¬", "±", "∇", "∂", "∆", "∀", "∃", "∠"})
 _OPEN_TO_CLOSE = {"(": ")", "[": "]", "{": "}"}
 _CLOSE = frozenset(_OPEN_TO_CLOSE.values())
+_ADJACENT_SINGLE_LETTER_RUNS = frozenset({
+    "ab", "bc", "xy", "uv", "vw", "mn", "pq", "rs", "st",
+})
 _FUNCTIONS = frozenset({
     "sin", "cos", "tan", "sec", "csc", "cot", "sinh", "cosh", "tanh",
     "arcsin", "arccos", "arctan", "log", "ln", "exp", "det", "tr",
@@ -388,8 +391,7 @@ class _Parser:
             self.allow_single_letter_split
             and token.text.isascii()
             and token.text.isalpha()
-            and token.text.islower()
-            and 2 <= len(token.text) <= 3
+            and token.text in _ADJACENT_SINGLE_LETTER_RUNS
             and token.text not in _FUNCTIONS
         ):
             parts = [
