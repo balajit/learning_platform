@@ -732,3 +732,48 @@ def test_real_physics_pdf_smoke_through_normal_v1_capture_and_mapping(
     spatial_map = build_page_spatial_map(archive, source_index, captured_pages[0])
     assert spatial_map.page_status == "captured"
     assert spatial_map.observations
+
+
+@pytest.mark.integration
+def test_committed_two_page_latex_pdf_captures_exact_page_character_evidence(
+    tmp_path: Path,
+) -> None:
+    """Exercise the committed imported-LaTeX PDF through the real P1/P2 path."""
+    pdf_path = (
+        Path(__file__).resolve().parents[2]
+        / "docs" / "chatgpt" / "testdata" / "latex.pdf"
+    )
+    assert pdf_path.is_file(), f"committed LaTeX fixture is missing: {pdf_path}"
+    limits = _limits(max_pages=2)
+    admitted = admit_source(
+        pdf_path,
+        staging_directory=tmp_path / "latex-admitted",
+        limits=limits,
+    )
+    capture_run = capture_pdf_to_archive(
+        admitted,
+        profile=create_pymupdf_capture_profile(limits),
+        archive_directory=tmp_path / "latex-archive",
+    )
+    archive = load_capture_archive(capture_run.archive_path)
+    assert archive.manifest.expected_page_count == 2
+    assert all(item.status == "captured" for item in archive.manifest.page_outcomes)
+
+    source_index = build_source_observation_index(archive)
+    mapped = map_capture_observations(
+        ArchiveToMapperAdapter().to_mapper_input(archive)
+    )
+    assert mapped.document.metadata.extraction is not None
+    assert mapped.document.metadata.extraction.archive_id == archive.archive_id
+    assert mapped.mapping_report.archive_id == archive.archive_id
+
+    for page_number in (1, 2):
+        page_map = build_page_spatial_map(archive, source_index, page_number)
+        characters = [
+            item for item in page_map.observations
+            if item.kind == "text_character"
+        ]
+        assert characters, f"latex.pdf page {page_number} has no captured text characters"
+        assert all(item.source_address_id for item in characters)
+        assert all(item.locator.nested_path for item in characters)
+        assert all(item.locator.p2_identity_key[0] == "source" for item in characters)
