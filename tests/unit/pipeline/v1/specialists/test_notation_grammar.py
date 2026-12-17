@@ -356,6 +356,43 @@ def test_spaced_prose_words_are_not_implicitly_multiplied() -> None:
     assert set(result.unconsumed_token_ids) == {"the", "value", "is"}
 
 
+def test_relation_systems_and_nary_sequences_are_structural_candidates() -> None:
+    system = parse_notation_tokens(_tokens(
+        _identifier("x", "x"), _operator("eq1", "="), _number("one", "1"),
+        ("comma", ",", "punctuation_candidate"),
+        _identifier("y", "y"), _operator("eq2", "="), _number("two", "2"),
+    ))
+    assert any(
+        "sd05.system.comma_separated_relations.v1" in item.production_ids
+        for item in system.alternatives
+    )
+
+    sequence = parse_notation_tokens(_tokens(
+        _number("one", "1"), ("comma1", ",", "punctuation_candidate"),
+        _number("two", "2"), ("comma2", ",", "punctuation_candidate"),
+        _number("three", "3"),
+    ))
+    assert any("sd05.expression.nary.v1" in item.production_ids for item in sequence.alternatives)
+
+    prose = parse_notation_tokens(_tokens(
+        _identifier("a", "a"), ("comma", ",", "punctuation_candidate"),
+        _identifier("b", "b"),
+    ))
+    assert not prose.alternatives
+
+
+def test_definition_and_constraint_productions_are_distinct() -> None:
+    definition = parse_notation_tokens(_tokens(
+        _identifier("f", "f"), _operator("define", ":="), _identifier("x", "x"),
+    ))
+    assert any("sd05.definition.assignment.v1" in item.production_ids for item in definition.alternatives)
+
+    constraint = parse_notation_tokens(_tokens(
+        _identifier("x", "x"), _operator("less_equal", "≤"), _number("zero", "0"),
+    ))
+    assert any("sd05.constraint.relation.v1" in item.production_ids for item in constraint.alternatives)
+
+
 def test_set_logic_quantifier_and_geometry_angle_productions() -> None:
     membership = parse_notation_tokens(_tokens(
         _identifier("x", "x"), _operator("in", "∈"), _identifier("A", "A"),
