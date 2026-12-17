@@ -1,6 +1,6 @@
 # M2 Parser Architecture and Implementation Design
 
-**Status:** Owner-authorized implementation design; generalized-parser implementation and qualification are in progress.  
+**Status:** Earley engine and SPPF prototype implemented; focused engine/adapter tests pass in CI. Public parser-entry-point migration and end-to-end qualification remain open.  
 **Scope:** Stage 4_M M2 parsing only. This design is subordinate to SD-05 through SD-09 and does not redefine their ownership boundaries.
 
 ## 1. Decision summary
@@ -221,7 +221,15 @@ Passing unit tests demonstrates implementation behavior for the tested grammar a
 - **Downstream assumptions:** existing callers may assume one root per profile. Inspect and update them atomically; no silent loss of alternatives.
 - **Qualification:** implementation completion and M2 qualification are distinct milestones.
 
-## 10. Implementation exit criteria
+## 10. Verified implementation checkpoint (2026-12-17)
+
+The branch contains `notation_earley.py`, a bounded Earley chart/SPPF engine, the SD-05 production catalogue and token-lattice adapter, plus `test_notation_earley.py`. Lark Earley with explicit ambiguity is used as a development reference; production does not delegate parsing to Lark. Focused CI run `50076780318` passed **78 tests** across `test_notation_grammar.py`, `test_notation_earley.py`, and `test_notation_composition_contract.py`.
+
+**Blocking integration finding:** `parse_notation_tokens_earley()` and `materialize_sd05_earley_result()` exist, but the public `parse_notation_tokens()` implementation below still executes the legacy `_Parser` profile loop. Therefore the Earley engine is not yet authoritative for ordinary callers. The successful focused run proves the new engine and its dedicated adapter tests, not replacement of the production entry point. The old Pratt path must be removed or made unreachable, callers migrated, and the focused tests expanded to assert that the public entry point produces the Earley result/forest.
+
+The current grammar catalogue also needs a production-by-production coverage review against SD-05 §4, with positive, negative, ambiguous and incomplete fixtures. Parser implementation remains open until public-path migration and those contract checks pass. Corpus qualification remains a separate gate.
+
+## 11. Implementation exit criteria
 
 M2 parser implementation is complete only when:
 1. The authoritative engine is generalized Earley over lexical alternatives, not a Pratt profile loop.
