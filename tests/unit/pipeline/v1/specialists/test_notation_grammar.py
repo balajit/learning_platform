@@ -252,7 +252,18 @@ def test_script_postfix_preserves_unary_precedence_and_function_power_candidates
         item.root.kind == "unary_expression"
         and item.root.children[0].kind == "scripted_expression_candidate"
         for item in unary.alternatives
-    )
+    ), repr([
+        (
+            item.profile_id,
+            item.root.kind,
+            item.root.production_id,
+            [
+                (child.kind, child.production_id, child.token_ids)
+                for child in item.root.children
+            ],
+        )
+        for item in unary.alternatives
+    ])
     assert any(
         item.root.kind == "scripted_expression_candidate"
         and item.root.children[0].kind == "unary_expression"
