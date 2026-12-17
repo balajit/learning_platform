@@ -51,6 +51,7 @@ LexicalKind = Literal[
     "function_name_candidate",
     "chemical_element_candidate",
     "chemical_symbol_sequence_candidate",
+    "ellipsis_candidate",
     "unknown",
 ]
 
@@ -256,6 +257,8 @@ def _is_decimal_number(text: str) -> bool:
 def _lexical_alternatives(text: str) -> tuple[NotationLexicalAlternative, ...]:
     if text.isspace():
         kinds: tuple[LexicalKind, ...] = ("whitespace",)
+    elif text in {"…", "..."}:
+        kinds = ("ellipsis_candidate",)
     elif _is_decimal_number(text):
         kinds = ("number_candidate",)
     elif all(_is_script_character(char) for char in text):
