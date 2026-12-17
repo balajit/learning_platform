@@ -10,6 +10,12 @@ from learning_platform.pipeline.v1.specialists.notation_grammar import (
 )
 
 
+def _walk_for_test(node):
+    yield node
+    for child in node.children:
+        yield from _walk_for_test(child)
+
+
 def _tokens(*items: tuple[str, str, str]) -> tuple[SimpleNamespace, ...]:
     """Build source-addressed token stand-ins: (id, text, lexical kind)."""
     return tuple(
@@ -176,6 +182,26 @@ def test_function_power_parentheses_preserve_function_and_product_parses() -> No
         "sd05.function.power_application.v1" in item.production_ids
         for item in result.alternatives
         if item.profile_id == "function_power_parenthesis"
+    )
+
+
+def test_script_candidates_retain_neutral_sd06_evidence_references() -> None:
+    tokens = list(_tokens(
+        _identifier("base", "x"),
+        ("script", "²", "script_character_candidate"),
+    ))
+    tokens[1].script_position_evidence_ids = ("a" * 64,)
+    tokens[1].script_position_measurement_status = "unqualified"
+    result = parse_notation_tokens(tokens)
+    matching = [
+        item for item in result.alternatives
+        if "sd05.expression.script_attachment.v1" in item.production_ids
+    ]
+    assert matching
+    assert any(
+        dict(node.attributes).get("script_position_evidence_ids") == "a" * 64
+        and dict(node.attributes).get("script_position_measurement_status") == "unqualified"
+        for alternative in matching for node in _walk_for_test(alternative.root)
     )
 
 
