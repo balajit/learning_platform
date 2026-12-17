@@ -580,7 +580,8 @@ class _Parser:
                 "vector_calculus" if token.text in _VECTOR_OPERATORS
                 else "sets_logic" if token.text in {"¬", "∀", "∃"}
                 else "geometry" if token.text == "∠"
-                else "calculus"
+                else "calculus" if token.text in {"∂", "∆"}
+                else "algebra"
             )
             production = (
                 "sd05.vector_calculus.prefix.v1" if token.text in _VECTOR_OPERATORS
@@ -657,20 +658,44 @@ class _Parser:
             while self._peek() is not None and self._peek().text in {"_", "^"}:
                 marker = self._take()
                 bound = self.parse(51, stop_at_separators=True)
+                indexed_bound = self._node(
+                    "indexed_expression_candidate",
+                    "sd05.expression.subscript_candidate.v1",
+                    (marker,), (bound,), family="scripts",
+                    structural_prerequisite="sd06.script_attachment",
+                )
                 limits.append(self._node(
                     "operator_limit_candidate",
                     "sd05.operator.limit_candidate.v1",
-                    (marker,), (bound,), position="lower" if marker.text == "_" else "upper",
+                    (marker,), (indexed_bound,),
+                    position="lower" if marker.text == "_" else "upper",
                     family="calculus", structural_prerequisite="sd06.sd07.operator_limits",
                 ))
-            body = self.parse(0, stop_at_separators=True, stop_at_differential=True)
-            children = [*limits, body]
+            large_operator = self._node(
+                "large_operator_candidate", "sd05.operator.large.v1",
+                (token,), tuple(limits), operator=token.text, family="calculus",
+                structural_prerequisite="sd06.sd07.operator_limits",
+            )
+            body: ParseNode
+            if self._starts_primary(self._peek()):
+                body = self.parse(0, stop_at_separators=True, stop_at_differential=True)
+            else:
+                body = self._node(
+                    "incomplete_body_candidate", "sd05.operator.incomplete_body.v1",
+                    (), family="calculus",
+                    structural_prerequisite="sd05.operator_body",
+                )
+            children = [large_operator, body]
             if self._peek() is not None and "differential_candidate" in self._peek().kinds:
                 differential = self._take()
-                children.append(self._node(
+                differential_atom = self._node(
                     "differential_term_candidate", "sd05.calculus.differential_atom.v1",
                     (differential,), value=differential.text, family="calculus_differential",
-                ))
+                )
+                children[-1] = self._node(
+                    "differential_term_candidate", "sd05.calculus.differential_term.v1",
+                    (), (body, differential_atom), family="calculus",
+                )
             return self._node(
                 "integral_application_candidate", "sd05.calculus.integral_application.v1",
                 (token,), tuple(children), family="calculus",
@@ -963,6 +988,9 @@ def parse_notation_tokens(
     limit_value: int | None = None
     profiles = (
         "standard",
+        "function_power_parenthesis",
+        "differential_terms",
+        "large_operator_as_function",
         "implicit_product_tighter_than_division",
         "unit_vocabulary",
         "implicit_product_tighter_than_division+unit_vocabulary",
