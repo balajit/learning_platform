@@ -106,6 +106,22 @@ def test_documented_associativity_profiles_retain_competing_parses() -> None:
     assert any(item.profile_id == "unary_tighter_than_power" for item in unary.alternatives)
 
 
+def test_a_over_bc_preserves_identifier_and_single_letter_product_parses() -> None:
+    result = parse_notation_tokens(_tokens(
+        _identifier("a", "a"), _operator("slash", "/"), _identifier("bc", "bc"),
+    ))
+    assert any(item.profile_id == "standard" for item in result.alternatives)
+    assert any(item.profile_id == "single_letter_product_after_division" for item in result.alternatives)
+    assert any(
+        "sd05.expression.juxtaposition.v1" in item.production_ids
+        for item in result.alternatives
+        if item.profile_id == "single_letter_product_after_division"
+    )
+
+    unseeded = parse_notation_tokens(_tokens(_identifier("xy", "xy")))
+    assert not unseeded.alternatives
+
+
 def test_function_application_and_unary_power_are_compositional() -> None:
     function_tokens = _tokens(
         _identifier("sin", "sin"),
