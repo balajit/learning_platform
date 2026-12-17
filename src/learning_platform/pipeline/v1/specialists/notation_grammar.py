@@ -217,7 +217,9 @@ class _Parser:
         # may share multiplication precedence or bind more tightly than slash.
         return 35 if "implicit_product_tighter_than_division" in self.profile else 30
 
-    def parse(self, min_bp: int = 0) -> ParseNode:
+    def parse(
+        self, min_bp: int = 0, *, stop_at_separators: bool = False
+    ) -> ParseNode:
         self.depth += 1
         if self.depth > self.max_nesting_depth:
             raise _ParseLimit("max_nesting_depth")
@@ -225,8 +227,56 @@ class _Parser:
             left = self._prefix()
             while True:
                 token = self._peek()
-                if token is None or token.text in _CLOSE or token.text in {",", ";"}:
+                if token is None or token.text in _CLOSE:
                     break
+                if token.text in {",", ";"}:
+                    if stop_at_separators:
+                        break
+                    separator = self._take()
+                    right = self.parse(0, stop_at_separators=True)
+                    left_is_relation = any(
+                        item.production_id in {
+                            "sd05.equation.equality.v1",
+                            "sd05.relation.binary.v1",
+                            "sd05.sets_logic.relation.v1",
+                            "sd05.constraint.relation.v1",
+                            "sd05.definition.assignment.v1",
+                        }
+                        for item in _walk(left)
+                    )
+                    right_is_relation = any(
+                        item.production_id in {
+                            "sd05.equation.equality.v1",
+                            "sd05.relation.binary.v1",
+                            "sd05.sets_logic.relation.v1",
+                            "sd05.constraint.relation.v1",
+                            "sd05.definition.assignment.v1",
+                        }
+                        for item in _walk(right)
+                    )
+                    has_math_seed = (
+                        left_is_relation and right_is_relation
+                    ) or left.kind == "number" or right.kind == "number" or any(
+                        item.production_id not in {
+                            "sd05.primary.number.v1", "sd05.primary.identifier.v1",
+                        }
+                        for item in (*tuple(_walk(left)), *tuple(_walk(right)))
+                    )
+                    if not has_math_seed:
+                        raise ValueError("comma-separated prose is not a notation sequence")
+                    if left_is_relation and right_is_relation:
+                        left = self._node(
+                            "system_candidate", "sd05.system.comma_separated_relations.v1",
+                            (separator,), (left, right), family="systems",
+                            structural_prerequisite="sd07.system_membership",
+                        )
+                    else:
+                        left = self._node(
+                            "nary_expression_candidate", "sd05.expression.nary.v1",
+                            (separator,), (left, right), family="sequences",
+                            structural_prerequisite="sd07.array_membership",
+                        )
+                    continue
                 binding = self._binding_power(token.text)
                 if binding is not None:
                     lbp, rbp, production = binding
@@ -239,7 +289,7 @@ class _Parser:
                         and "single_letter_product_after_division" in self.profile
                     )
                     try:
-                        right = self.parse(rbp)
+                        right = self.parse(rbp, stop_at_separators=True)
                     finally:
                         self.allow_single_letter_split = previous_split_state
                     family = (
@@ -304,7 +354,7 @@ class _Parser:
                     lbp = self._implicit_binding_power(left, token)
                     if lbp < min_bp:
                         break
-                    right = self.parse(lbp + 1)
+                    right = self.parse(lbp + 1, stop_at_separators=True)
                     child_families = set(_families(left)) | set(_families(right))
                     if "chemical_formula" in child_families:
                         production = "sd05.chemistry.formula_composition.v1"
@@ -334,7 +384,7 @@ class _Parser:
     def _prefix(self) -> ParseNode:
         token = self._take()
         if token.text in {"∇·", "∇×"}:
-            operand = self.parse(45)
+            operand = self.parse(45, stop_at_separators=True)
             return self._node(
                 "vector_calculus_application", "sd05.vector_calculus.operator_application.v1",
                 (token,), (operand,), operator=token.text,
@@ -355,7 +405,8 @@ class _Parser:
             )
         if token.text in _PREFIX:
             operand = self.parse(
-                55 if "unary_tighter_than_power" in self.profile else 45
+                55 if "unary_tighter_than_power" in self.profile else 45,
+                stop_at_separators=True,
             )
             family = (
                 "vector_calculus" if token.text in _VECTOR_OPERATORS
@@ -382,11 +433,11 @@ class _Parser:
             )
         if token.text in _OPEN_TO_CLOSE:
             expected = _OPEN_TO_CLOSE[token.text]
-            children = [self.parse(0)]
+            children = [self.parse(0, stop_at_separators=True)]
             separators: list[GrammarToken] = []
             while self._peek() is not None and self._peek().text in {",", ";"}:
                 separators.append(self._take())
-                children.append(self.parse(0))
+                children.append(self.parse(0, stop_at_separators=True))
             close = self._peek()
             if close is None or close.text != expected:
                 raise ValueError("unmatched or crossed grouping delimiter")
@@ -433,7 +484,7 @@ class _Parser:
             next_token = self._peek()
             if next_token is not None and "script_character_candidate" in next_token.kinds:
                 script = self._take()
-                argument = self.parse(40)
+                argument = self.parse(40, stop_at_separators=True)
                 node = self._node(
                     "function_power_application_candidate", "sd05.function.power_application.v1",
                     (token, script), (argument,), function=token.text,
