@@ -798,7 +798,7 @@ def build_notation_candidate_set(
             ) if grammar_result.limit_exceeded else (
                 "multiple supported lexical/convention parses retained; no alternative selected",
             ) if len(parse_alternatives) > 1 else (
-                "compositional grammar recognized with complete token coverage",
+                "compositional grammar recognized with complete token coverage; no page geometry used",
             ) if complete_grammar_coverage and not has_structural_prerequisite else (
                 "grammar candidate requires neutral SD-06/SD-07 structural evidence",
             ) if has_structural_prerequisite else (
