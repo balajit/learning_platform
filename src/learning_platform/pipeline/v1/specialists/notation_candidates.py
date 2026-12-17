@@ -35,8 +35,8 @@ from learning_platform.pipeline.v1.specialists.notation_grammar import (
 
 
 CANDIDATE_PRODUCER = "notation_candidates"
-CANDIDATE_RULE_VERSION = "1.5"
-TOKEN_RULE_VERSION = "1.3"
+CANDIDATE_RULE_VERSION = "1.6"
+TOKEN_RULE_VERSION = "1.4"
 
 LexicalKind = Literal[
     "identifier_candidate",
