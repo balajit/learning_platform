@@ -595,7 +595,14 @@ def parse_notation_tokens(
                 for item in _walk(root)
             )
             if not has_grammar_production:
-                continue
+                if not lexical_word_alternative:
+                    continue
+                root = ParseNode(
+                    kind="lexical_identity_candidate",
+                    production_id="sd05.lexical.identifier_alternative.v1",
+                    token_ids=(consumed_tokens[0].token_id,),
+                    attributes=(("family", "algebra"),),
+                )
 
             alternative = ParseAlternative(
                 profile_id=profile,
