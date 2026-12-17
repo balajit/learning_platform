@@ -16,7 +16,6 @@ import unicodedata
 from .notation_earley import (
     BoundedEarleyParser,
     EarleyParseResult,
-    PackedForestNode,
     SD05_GRAMMAR_PRODUCTIONS,
     TokenLatticeEdge,
 )
@@ -425,6 +424,9 @@ def materialize_sd05_earley_result(
                     attributes["profile_id"] = packed.profile_id
                 if packed.node_kind:
                     attributes["node_kind"] = packed.node_kind
+                if len(materialized) >= max_alternatives:
+                    materialization_limit = True
+                    break
                 materialized.append(ParseNode(
                     kind=packed.node_kind or node.symbol.lower(),
                     production_id=packed.production_id,
@@ -434,18 +436,23 @@ def materialize_sd05_earley_result(
                     children=tuple(children),
                     attributes=tuple(sorted(attributes.items())),
                 ))
-                if len(materialized) >= max_alternatives:
-                    materialization_limit = True
-                    break
             if len(materialized) >= max_alternatives:
                 break
         active.remove(node_id)
         memo[node_id] = tuple(materialized)
         return memo[node_id]
 
+    def tree_signature(node: ParseNode) -> tuple[object, ...]:
+        return (
+            node.production_id,
+            node.kind,
+            node.token_ids,
+            tuple(tree_signature(child) for child in node.children),
+        )
+
     alternatives: list[ParseAlternative] = []
     alternatives_by_span: dict[tuple[str, ...], int] = {}
-    seen: set[tuple[str, tuple[str, ...], tuple[str, ...]]] = set()
+    seen: set[tuple[str, tuple[object, ...]]] = set()
     for root_node_id in result.root_node_ids:
         for root in expand(root_node_id, 0):
             production_ids = _productions(root)
@@ -464,7 +471,7 @@ def materialize_sd05_earley_result(
                 for key, value in node.attributes
                 if key == "profile_id" and value != "standard"
             ), "standard")
-            key = (profile_id, token_ids, production_ids)
+            key = (profile_id, tree_signature(root))
             if key in seen:
                 continue
             seen.add(key)
@@ -497,7 +504,7 @@ def materialize_sd05_earley_result(
             node_id=node.node_id,
             kind=node.symbol,
             token_ids=ordered_ids(node.token_ids),
-            alternatives=tuple(
+            alternatives=tuple(sorted((
                 PackedParseAlternative(
                     production_id=alternative.production_id,
                     child_node_ids=alternative.child_node_ids,
@@ -509,7 +516,7 @@ def materialize_sd05_earley_result(
                     ))),
                 )
                 for alternative in node.alternatives
-            ),
+            ), key=lambda item: (item.production_id, item.child_node_ids, item.attributes))),
         )
         for node in result.forest_nodes
     )
