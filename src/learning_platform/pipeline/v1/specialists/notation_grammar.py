@@ -900,7 +900,8 @@ def _profiles_for_tokens(tokens: tuple[GrammarToken, ...]) -> tuple[str, ...]:
     has_function = bool(kinds.intersection({"function_name_candidate"})) or bool(
         texts.intersection(_FUNCTIONS)
     )
-    has_call = "(" in texts and has_function
+    has_call = "(" in texts and "identifier_candidate" in kinds
+    has_function_power = has_power and "(" in texts
     has_units = "unit_candidate" in kinds
     has_chemistry = bool(kinds.intersection({
         "chemical_element_candidate", "chemical_symbol_sequence_candidate",
@@ -919,7 +920,7 @@ def _profiles_for_tokens(tokens: tuple[GrammarToken, ...]) -> tuple[str, ...]:
         profiles.append("relation_right_associative")
     if has_power and "-" in texts:
         profiles.append("unary_tighter_than_power")
-    if has_script and has_function:
+    if has_function_power:
         profiles.append("function_power_parenthesis")
     if has_call:
         profiles.append("identifier_parenthesis_as_function")
@@ -940,7 +941,7 @@ def _profiles_for_tokens(tokens: tuple[GrammarToken, ...]) -> tuple[str, ...]:
         profiles.append("unit_vocabulary+chemical_symbols")
         if has_call:
             profiles.append("unit_vocabulary+chemical_symbols+identifier_parenthesis_as_function")
-        if has_script and has_function:
+        if has_function_power:
             profiles.append("unit_vocabulary+chemical_symbols+function_power_parenthesis")
         if has_physics:
             profiles.append("unit_vocabulary+chemical_symbols+physics_style_patterns")
@@ -961,11 +962,11 @@ def _profiles_for_tokens(tokens: tuple[GrammarToken, ...]) -> tuple[str, ...]:
             "implicit_product_tighter_than_division+chemical_symbols",
             "single_letter_product_after_division+chemical_symbols",
         ))
-    if has_chemistry and has_script and has_function:
+    if has_chemistry and has_function_power:
         profiles.append("function_power_parenthesis+chemical_symbols")
-    if has_units and has_script and has_function:
+    if has_units and has_function_power:
         profiles.append("function_power_parenthesis+unit_vocabulary")
-    if has_call and has_script and has_function:
+    if has_call and has_function_power:
         profiles.append("function_power_parenthesis+identifier_parenthesis_as_function")
 
     return tuple(dict.fromkeys(profiles))
