@@ -1,8 +1,9 @@
-"""Build source-derived notation oracle records from controlled PDF inputs.
+"""Build deterministic source-derived notation oracles from generated PDF inputs.
 
-This exporter never reads recognizer output. It preserves the exact generation
-inputs and emits a lossless source tree/token stream. P1/P2 bindings are added
-only by the capture integration test from archive-backed observations.
+The exporter is independent of recognizer output. It preserves generation inputs,
+derives lexical/semantic source expectations, and binds them only to archive-backed
+P1/P2 observations. Semantic expectations remain explicitly unreviewed until a
+qualified independent reviewer signs the case record.
 """
 from __future__ import annotations
 
@@ -13,22 +14,39 @@ import re
 from pathlib import Path
 from typing import Any
 
-ORACLE_SCHEMA_VERSION = "1.0"
+ORACLE_SCHEMA_VERSION = "1.1"
 _TOKEN_RE = re.compile(
-    r"\\[A-Za-z]+|\\.|[A-Za-z]+|\d+(?:\.\d+)?|"
-    r"->|<->|<=|>=|!=|==|[+*/=^_{}()[\\]<>|&%!-]|[^\s]",
+    r"\\[A-Za-z]+|\\.|[A-Za-z]+|\\d+(?:\\.\\d+)?|"
+    r"->|<->|<=|>=|!=|==|[+*/=^_{}()[\\]<>|&%!-]|[^\\s]",
     re.UNICODE,
 )
+_OPERATOR_SURFACES = {
+    "+", "-", "*", "/", "=", "^", "_", "->", "<->", "<", ">", "<=", ">=", "!=",
+    "==", "\\times", "\\cdot", "\\pm", "\\leq", "\\geq", "\\neq", "\\rightarrow",
+}
+_TEX_FAMILY = {
+    "frac": "fraction", "dfrac": "fraction", "tfrac": "fraction", "cfrac": "fraction",
+    "sqrt": "radical", "int": "integral", "iint": "integral", "iiint": "integral",
+    "sum": "summation", "prod": "product", "lim": "limit", "partial": "derivative",
+    "nabla": "vector_calculus", "vec": "vector_accent", "overrightarrow": "vector_accent",
+    "hat": "accent", "bar": "accent", "tilde": "accent", "dot": "accent",
+    "ddot": "accent", "mathbf": "bold_identifier", "mathcal": "calligraphic_identifier",
+    "mathrm": "upright_identifier_or_unit", "begin": "environment",
+    "rightarrow": "reaction_or_relation_arrow", "to": "limit_or_relation_arrow",
+    "in": "set_membership", "notin": "set_membership",
+    "times": "multiplication", "cdot": "multiplication", "pm": "signed_operator",
+    "leq": "relation", "geq": "relation", "neq": "relation",
+}
 
 
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _tokenize(text: str, *, source_kind: str) -> list[dict[str, Any]]:
+def _tokenize(text: str, *, source_kind: str, token_prefix: str = "") -> list[dict[str, Any]]:
     return [
         {
-            "token_id": f"t{index:04d}",
+            "token_id": f"{token_prefix}t{index:04d}",
             "ordinal": index,
             "surface": match.group(0),
             "start": match.start(),
@@ -40,8 +58,29 @@ def _tokenize(text: str, *, source_kind: str) -> list[dict[str, Any]]:
     ]
 
 
-def _source_tree(text: str, tokens: list[dict[str, Any]], *, source_kind: str) -> dict[str, Any]:
-    """Lossless lexical/grouping tree; deliberately makes no semantic guesses."""
+def _token_role(surface: str, source_kind: str) -> str:
+    if source_kind == "latex" and surface.startswith("\\"):
+        return "tex_command"
+    if surface in _OPERATOR_SURFACES:
+        return "operator_or_relation"
+    if surface in {"(", ")", "[", "]", "{", "}"}:
+        return "delimiter"
+    if re.fullmatch(r"\d+(?:\.\d+)?", surface):
+        return "numeric_literal"
+    if re.fullmatch(r"[A-Za-z]+", surface):
+        return "identifier_candidate"
+    if surface.isspace():
+        return "whitespace"
+    return "literal_or_unclassified_glyph"
+
+
+def _source_tree(
+    text: str,
+    tokens: list[dict[str, Any]],
+    *,
+    source_kind: str,
+) -> dict[str, Any]:
+    """Lossless source tree with delimiter grouping and explicit lexical roles."""
     root: dict[str, Any] = {
         "node_id": "root",
         "node_type": "source_sequence",
@@ -54,14 +93,10 @@ def _source_tree(text: str, tokens: list[dict[str, Any]], *, source_kind: str) -
         surface = token["surface"]
         node = {
             "node_id": token["token_id"],
-            "node_type": (
-                "tex_command" if source_kind == "latex" and surface.startswith("\\")
-                else "operator" if surface in {"+", "-", "*", "/", "=", "^", "_", "->", "<", ">", "<=", ">=", "!="}
-                else "delimiter" if surface in set("()[]{}")
-                else "lexical_atom"
-            ),
+            "node_type": "source_token",
             "surface": surface,
             "token_id": token["token_id"],
+            "lexical_role": _token_role(surface, source_kind),
             "source_range": [token["start"], token["end"]],
         }
         if surface in open_to_close:
@@ -71,6 +106,7 @@ def _source_tree(text: str, tokens: list[dict[str, Any]], *, source_kind: str) -
                 "open_token_id": token["token_id"],
                 "close_token_id": None,
                 "expected_closer": open_to_close[surface],
+                "source_range": [token["start"], None],
                 "children": [],
             }
             stack[-1]["children"].append(group)
@@ -78,6 +114,7 @@ def _source_tree(text: str, tokens: list[dict[str, Any]], *, source_kind: str) -
         elif surface in {")", "]", "}"}:
             if len(stack) > 1 and stack[-1].get("expected_closer") == surface:
                 stack[-1]["close_token_id"] = token["token_id"]
+                stack[-1]["source_range"][1] = token["end"]
                 stack.pop()
             else:
                 stack[-1]["children"].append({**node, "node_type": "unmatched_closer"})
@@ -86,6 +123,176 @@ def _source_tree(text: str, tokens: list[dict[str, Any]], *, source_kind: str) -
     for group in stack[1:]:
         group["group_status"] = "unclosed_in_generation_source"
     return root
+
+
+def _balanced_group_end(text: str, open_index: int) -> int | None:
+    if open_index >= len(text) or text[open_index] != "{":
+        return None
+    depth = 0
+    escaped = False
+    for index in range(open_index, len(text)):
+        char = text[index]
+        if char == "{" and not escaped:
+            depth += 1
+        elif char == "}" and not escaped:
+            depth -= 1
+            if depth == 0:
+                return index + 1
+        if char == "\\" and not escaped:
+            escaped = True
+        else:
+            escaped = False
+    return None
+
+
+def _tex_constructs(text: str) -> list[dict[str, Any]]:
+    constructs: list[dict[str, Any]] = []
+    command_re = re.compile(r"\\([A-Za-z]+)")
+    for match in command_re.finditer(text):
+        command = match.group(1)
+        family = _TEX_FAMILY.get(command)
+        if family is None:
+            continue
+        item: dict[str, Any] = {
+            "construct_id": f"construct-{len(constructs) + 1:04d}",
+            "family": family,
+            "source_command": "\\" + command,
+            "source_range": [match.start(), match.end()],
+            "evidence_basis": "explicit_generation_source_syntax",
+            "expectation_status": "source_explicit_candidate",
+        }
+        cursor = match.end()
+        if command in {"frac", "dfrac", "tfrac", "cfrac"}:
+            ranges = []
+            for _ in range(2):
+                while cursor < len(text) and text[cursor].isspace():
+                    cursor += 1
+                if cursor < len(text) and text[cursor] == "{":
+                    group_end = _balanced_group_end(text, cursor)
+                    if group_end is None:
+                        break
+                    ranges.append([cursor + 1, group_end - 1])
+                    cursor = group_end
+                else:
+                    break
+            item["component_ranges"] = (
+                {"numerator": ranges[0], "denominator": ranges[1]}
+                if len(ranges) == 2 else None
+            )
+            item["structure_status"] = "components_source_delimited" if len(ranges) == 2 else "incomplete_source_arguments"
+        elif command == "sqrt":
+            while cursor < len(text) and text[cursor].isspace():
+                cursor += 1
+            if cursor < len(text) and text[cursor] == "[":
+                closing = text.find("]", cursor + 1)
+                item["root_index_range"] = [cursor + 1, closing] if closing >= 0 else None
+                cursor = closing + 1 if closing >= 0 else cursor
+            while cursor < len(text) and text[cursor].isspace():
+                cursor += 1
+            group_end = _balanced_group_end(text, cursor) if cursor < len(text) else None
+            item["radicand_range"] = [cursor + 1, group_end - 1] if group_end else None
+            item["structure_status"] = "radicand_source_delimited" if group_end else "radicand_scope_unresolved"
+        else:
+            item["structure_status"] = "operator_or_marker_present; attachment_not_adjudicated"
+        constructs.append(item)
+
+    for match in re.finditer(r"\\begin\s*\{([^}]+)\}", text):
+        env = match.group(1)
+        family = (
+            "matrix_or_array" if any(name in env for name in ("matrix", "array"))
+            else "piecewise_or_cases" if env == "cases"
+            else "aligned_or_multiline" if env in {"aligned", "gathered", "align", "align*"}
+            else "tex_environment"
+        )
+        constructs.append({
+            "construct_id": f"construct-{len(constructs) + 1:04d}",
+            "family": family,
+            "source_command": match.group(0),
+            "source_range": [match.start(), match.end()],
+            "evidence_basis": "explicit_generation_source_syntax",
+            "expectation_status": "source_explicit_candidate",
+            "structure_status": "environment_marker_present; rendered grouping requires review",
+        })
+    return sorted(constructs, key=lambda item: (item["source_range"][0], item["construct_id"]))
+
+
+def _plain_constructs(text: str) -> list[dict[str, Any]]:
+    patterns = [
+        ("fraction_or_quotient", r"/"),
+        ("script_attachment_candidate", r"(?<![A-Za-z])(?:[A-Za-z]+|[0-9]+)[_^](?:\{[^{}]*\}|[A-Za-z0-9]+)"),
+        ("derivative", r"\b(?:d\s*\^?\s*\d*\s*[A-Za-z]+|partial\s+[A-Za-z]+)\s*/\s*(?:d|partial)\s*[A-Za-z]+"),
+        ("integral", r"\bINT\b|∫"),
+        ("summation", r"\bSUM\b|∑"),
+        ("product", r"\bPROD\b|∏"),
+        ("limit", r"\blim\b"),
+        ("radical", r"\bsqrt\b|√"),
+        ("vector_operation", r"\b(?:grad|curl|div)\b|∇|cross|dot"),
+        ("chemical_formula_or_reaction", r"(?:\b[A-Z][a-z]?\d*){2,}|->|→"),
+        ("quantity_or_unit", r"\b(?:m/s|kg|mol|deg\s*C)\b"),
+    ]
+    constructs = []
+    for family, pattern in patterns:
+        for match in re.finditer(pattern, text):
+            constructs.append({
+                "construct_id": f"construct-{len(constructs) + 1:04d}",
+                "family": family,
+                "source_surface": match.group(0),
+                "source_range": [match.start(), match.end()],
+                "evidence_basis": "exact_generator_text",
+                "expectation_status": "source_derived_candidate",
+                "structure_status": "lexical_pattern_only; grouping_and_domain_role_not_adjudicated",
+            })
+    return sorted(constructs, key=lambda item: (item["source_range"][0], item["construct_id"]))
+
+
+def _semantic_expectations(
+    text: str | None,
+    tokens: list[dict[str, Any]],
+    *,
+    source_kind: str,
+) -> dict[str, Any]:
+    if text is None:
+        return {
+            "tree": {
+                "node_id": "semantic-root",
+                "node_type": "source_geometry_or_glyph_sequence",
+                "source_kind": source_kind,
+                "children": [],
+            },
+            "constructs": [],
+            "terminal_accounting": "non_text_source_element",
+            "adjudication_status": "pending_independent_review",
+        }
+
+    children = [
+        {
+            "node_id": f"semantic-{token['token_id']}",
+            "node_type": "source_atom",
+            "token_id": token["token_id"],
+            "surface": token["surface"],
+            "expected_role": _token_role(token["surface"], source_kind),
+            "source_range": [token["start"], token["end"]],
+            "role_basis": "exact_generation_source",
+        }
+        for token in tokens
+    ]
+    constructs = _tex_constructs(text) if source_kind == "latex" else _plain_constructs(text)
+    return {
+        "tree": {
+            "node_id": "semantic-root",
+            "node_type": "source_expression_candidate",
+            "source_kind": source_kind,
+            "children": children,
+            "composition_status": "ordered_source_atoms; no precedence or structural attachment forced",
+        },
+        "constructs": constructs,
+        "terminal_accounting": "every_token_has_source_atom_role",
+        "adjudication_status": "pending_independent_review",
+        "review_boundary": (
+            "Source-explicit syntax is recorded; mathematical meaning, competing parses, "
+            "geometric attachment and domain interpretation require independent review."
+        ),
+    }
 
 
 def _load_json(path: Path) -> dict[str, Any]:
@@ -118,14 +325,13 @@ def build_oracle(
                     element_kind = element["kind"]
                     source_text = element.get("text")
                     source_kind = "latex" if element_kind == "pdf_page" else "generator_text"
-                    tokens = _tokenize(source_text, source_kind=source_kind) if source_text is not None else []
+                    prefix = f"{case['case_id']}:p{page_number}:{element['element_id']}:"
+                    tokens = _tokenize(source_text, source_kind=source_kind, token_prefix=prefix) if source_text is not None else []
                     if element_kind == "glyphs":
                         glyph_tokens = []
                         for glyph_index, glyph in enumerate(element["glyphs"], start=1):
-                            glyph_tokens.extend(_tokenize(glyph["text"], source_kind="generator_glyph"))
-                        for token_index, token in enumerate(glyph_tokens, start=1):
-                            token["token_id"] = f"t{token_index:04d}"
-                            token["ordinal"] = token_index
+                            glyph_prefix = f"{prefix}g{glyph_index}:"
+                            glyph_tokens.extend(_tokenize(glyph["text"], source_kind="generator_glyph", token_prefix=glyph_prefix))
                         tokens = glyph_tokens
                     elements.append({
                         "source_element_id": element["element_id"],
@@ -141,6 +347,7 @@ def build_oracle(
                                 "source_element_id": element["element_id"],
                                 "children": [],
                             },
+                        "semantic_expectations": _semantic_expectations(source_text, tokens, source_kind=source_kind),
                         "p1_p2_binding": {
                             "status": "pending_capture_binding",
                             "observation_refs": [],
@@ -155,6 +362,7 @@ def build_oracle(
                 "generation_suite_id": suite["suite_id"],
                 "generation_suite_sha256": _sha256(suite_bytes),
                 "generation_source_path": str(suite_path),
+                "generation_source_sha256": _sha256(suite_bytes),
                 "generation_source_case": case,
                 "expected_outcome": outcome.get("expected_outcome", "source_content_only"),
                 "expected_notation_family": outcome.get("notation_family"),
@@ -162,6 +370,20 @@ def build_oracle(
                 "expected_disposition_provenance": (
                     "existing_independent_outcome_oracle" if outcome else "generation_source_only"
                 ),
+                "adjudication": {
+                    "status": "pending_independent_review",
+                    "reviewer": None,
+                    "reviewed_at": None,
+                    "review_schema_version": "1.0",
+                    "independence_rule": "Reviewer must not use recognizer output to author or alter expected truth.",
+                    "required_checks": [
+                        "generation input faithfully preserved",
+                        "semantic constructs and alternatives reviewed",
+                        "rendered PDF correspondence reviewed against P1/P2 evidence",
+                        "ambiguities and unsupported constructs explicitly classified",
+                        "family and owner-context disposition reviewed",
+                    ],
+                },
                 "pages": pages,
             })
 
@@ -174,7 +396,8 @@ def build_oracle(
         start = marker.end()
         end = markers[index + 1].start() if index + 1 < len(markers) else latex_text.find(r"\end{document}", start)
         body = latex_text[start:end].strip()
-        tokens = _tokenize(body, source_kind="latex")
+        token_prefix = f"{marker.group(1)}:latex:"
+        tokens = _tokenize(body, source_kind="latex", token_prefix=token_prefix)
         latex_cases.append({
             "case_id": marker.group(1),
             "source_path": str(latex_source_path),
@@ -183,6 +406,7 @@ def build_oracle(
             "source_text": body,
             "tokens": tokens,
             "notation_tree": _source_tree(body, tokens, source_kind="latex"),
+            "semantic_expectations": _semantic_expectations(body, tokens, source_kind="latex"),
         })
     latex_by_id = {item["case_id"]: item for item in latex_cases}
     for case in cases:
@@ -195,6 +419,7 @@ def build_oracle(
             page_element["source_text"] = source_case["source_text"]
             page_element["tokens"] = source_case["tokens"]
             page_element["notation_tree"] = source_case["notation_tree"]
+            page_element["semantic_expectations"] = source_case["semantic_expectations"]
             page_element["authoritative_generation_input"] = {
                 **page_element["authoritative_generation_input"],
                 "latex_source_path": str(latex_source_path),
@@ -227,13 +452,48 @@ def build_oracle(
             "unresolved_policy": "ambiguous, partial, absent, unsupported, unavailable, and failed bindings remain explicit",
             "no_synthetic_ids": True,
         },
+        "review_contract": {
+            "required_reviewer": "independent human reviewer",
+            "approval_requires": ["reviewer identity", "review timestamp", "reviewed case version", "disposition", "rationale"],
+            "automated_generation_is_not_review": True,
+        },
         "limitations": [
-            "The source tree is a lossless lexical and delimiter-grouping tree, not a fully adjudicated semantic parse tree.",
+            "Semantic expectations are source-derived lexical roles and explicit construct candidates, not a fully adjudicated grammar parse or proof of mathematical interpretation.",
             "LaTeX token-to-rendered-glyph correspondence requires actual P1/P2 capture and may be one-to-many or unresolved.",
-            "Independent human review status is not inferred from known generation inputs.",
+            "Independent human review status is not inferred from known generation inputs or automated tests.",
+            "A rendered-PDF match establishes source support only at the recorded observation granularity; it does not establish recognition correctness.",
         ],
     }
 
+
+def _bounds_match(expected: list[float], actual: Any, tolerance: float = 0.5) -> bool:
+    if not isinstance(actual, (list, tuple)) or len(actual) != 4:
+        return False
+    return all(abs(float(left) - float(right)) <= tolerance for left, right in zip(expected, actual))
+
+
+def _expected_element_bounds(element: dict[str, Any]) -> list[float] | None:
+    kind = element.get("kind")
+    if kind == "line":
+        points = [element.get("p1"), element.get("p2")]
+    elif kind == "polyline":
+        points = element.get("points")
+    elif kind == "rect":
+        x, y, width, height = element.get("x"), element.get("y"), element.get("width"), element.get("height")
+        return [float(x), float(y), float(x + width), float(y + height)] if None not in (x, y, width, height) else None
+    elif kind == "circle":
+        center, radius = element.get("center"), element.get("radius")
+        return [float(center[0] - radius), float(center[1] - radius), float(center[0] + radius), float(center[1] + radius)] if center and radius is not None else None
+    else:
+        return None
+    if not points:
+        return None
+    coordinates = [point for point in points if point is not None]
+    if not coordinates:
+        return None
+    xs = [float(point[0]) for point in coordinates]
+    ys = [float(point[1]) for point in coordinates]
+    return [min(xs), min(ys), max(xs), max(ys)]
 
 
 def bind_source_elements_to_p2(
@@ -248,10 +508,12 @@ def bind_source_elements_to_p2(
     for element in elements:
         kind = element["source_element_kind"]
         source_text = element.get("source_text")
+        generation_input = element.get("authoritative_generation_input", {})
         if kind == "pdf_page":
             candidates = observations
             status = "partial" if candidates else "unavailable"
             reason = "Imported page is linked at page scope; token-to-glyph correspondence is not inferred."
+            granularity = "page"
         elif source_text is not None:
             candidates = [
                 item for item in observations
@@ -259,9 +521,7 @@ def bind_source_elements_to_p2(
                 and item.get("text") is not None
                 and source_text in item["text"]
             ]
-            status = "observed" if len(candidates) == 1 else (
-                "ambiguous" if candidates else "absent"
-            )
+            status = "observed" if len(candidates) == 1 else ("ambiguous" if candidates else "absent")
             reason = (
                 "Unique source-text span match."
                 if len(candidates) == 1
@@ -269,34 +529,41 @@ def bind_source_elements_to_p2(
                 if candidates
                 else "No captured text span contains the exact generated text."
             )
-        elif kind == "glyphs":
-            glyph_text = "".join(
-                glyph["text"]
-                for glyph in element["authoritative_generation_input"]["glyphs"]
-            )
+            granularity = "text_span" if status == "observed" else "unresolved"
+        elif kind in {"line", "rect", "circle", "polyline"}:
+            expected_bounds = _expected_element_bounds(generation_input)
             candidates = [
                 item for item in observations
-                if item.get("kind") == "text_character"
-                and item.get("text") in glyph_text
+                if item.get("kind") == "drawing_component"
+                and expected_bounds is not None
+                and _bounds_match(expected_bounds, item.get("bounds"))
+            ]
+            status = "observed" if len(candidates) == 1 else ("ambiguous" if candidates else "absent")
+            reason = (
+                "Unique P2 drawing-component bounds match the exact generator geometry."
+                if len(candidates) == 1
+                else "Multiple drawing components match the generator geometry."
+                if candidates
+                else "No drawing component matches the exact generator geometry within the declared tolerance."
+            )
+            granularity = "drawing_component" if status == "observed" else "unresolved"
+        elif kind == "glyphs":
+            glyph_text = "".join(glyph["text"] for glyph in generation_input["glyphs"])
+            candidates = [
+                item for item in observations
+                if item.get("kind") == "text_character" and item.get("text") in glyph_text
             ]
             status = "ambiguous" if candidates else "absent"
             reason = (
                 "Matching character values exist, but this binding has no verified positional discriminator."
-                if candidates
-                else "No matching captured character observation."
+                if candidates else "No matching captured character observation."
             )
-        elif kind in {"line", "rect", "circle", "polyline", "clip", "transparency_group"}:
-            candidates = [item for item in observations if item.get("kind") == "drawing_component"]
-            status = "ambiguous" if candidates else "absent"
-            reason = (
-                "Drawing components were captured, but the current binding has no verified element-to-drawing discriminator."
-                if candidates
-                else "No drawing component was captured."
-            )
+            granularity = "unresolved"
         else:
             candidates = []
             status = "unsupported"
             reason = f"No binding rule is defined for source element kind {kind!r}."
+            granularity = "unresolved"
 
         refs = []
         for item in candidates:
@@ -315,6 +582,7 @@ def bind_source_elements_to_p2(
             "archive_id": archive_id,
             "source_index_sha256": source_index_sha256,
             "observation_refs": refs,
+            "locator_granularity": granularity,
             "reason": reason,
         }
         element["p1_p2_binding"] = binding
@@ -322,22 +590,19 @@ def bind_source_elements_to_p2(
             {
                 "token_id": token["token_id"],
                 "status": (
-                    "observed_via_source_span" if status == "observed"
+                    "observed_via_source_span" if status == "observed" and kind != "pdf_page"
                     else "page_scope_only" if status == "partial"
                     else status
                 ),
                 "observation_refs": refs,
                 "source_range": [token["start"], token["end"]],
-                "locator_granularity": (
-                    "text_span" if status == "observed"
-                    else "page" if status == "partial"
-                    else "unresolved"
-                ),
+                "locator_granularity": granularity,
             }
             for token in element["tokens"]
         ]
         bound.append(binding)
     return bound
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -355,7 +620,7 @@ def main() -> None:
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
-        json.dumps(oracle, ensure_ascii=False, sort_keys=True, indent=2) + "\\n",
+        json.dumps(oracle, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
         encoding="utf-8",
     )
     print(f"wrote {oracle['case_count']} source-derived cases to {args.output}")
