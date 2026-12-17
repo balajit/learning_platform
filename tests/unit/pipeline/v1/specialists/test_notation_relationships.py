@@ -692,6 +692,34 @@ def test_sd05_candidates_bind_to_p3_claims_and_preserve_ambiguity(
     evidence_index.verify_binding(archive, source_index)
 
 
+def test_notation_total_token_limit_preserves_inventory_and_terminal_outcomes(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "notation-token-limit.pdf"
+    _source_pdf(source)
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    candidate_set = build_notation_candidate_set(
+        spatial_map, graph, max_tokens=1
+    )
+
+    assert len(candidate_set.tokens) > 1
+    assert candidate_set.candidates
+    assert all(item.outcome == "resource_limit_exceeded" for item in candidate_set.candidates)
+    assert all(item.grammar_limit_name == "max_total_tokens" for item in candidate_set.candidates)
+    assert len(candidate_set.terminal_dispositions) == len(candidate_set.candidates)
+    token_observations = {
+        source_id for token in candidate_set.tokens for source_id in token.source_observation_ids
+    }
+    assert len(token_observations) + len(candidate_set.unconsumed_observation_ids) >= len(
+        [item for item in spatial_map.observations if item.kind == "text_character"]
+    )
+
+
 def test_sd05_compositional_grammar_extracts_inline_math_subregion_and_ranges(
     tmp_path: Path,
 ) -> None:
