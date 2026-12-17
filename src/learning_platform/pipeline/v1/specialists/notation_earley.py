@@ -49,7 +49,7 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.expression.calculus.v1", "Expression", ("CalculusExpression",), "calculus_candidate", "calculus"),
     GrammarProduction("sd05.expression.vector.v1", "Expression", ("VectorExpression",), "vector_calculus_application", "vector_calculus"),
     GrammarProduction("sd05.expression.array.v1", "Expression", ("ArrayCandidate",), "array_candidate", "matrices_arrays"),
-    GrammarProduction("sd05.expression.radical.v1", "Expression", ("Radical",), "radical_candidate", "radicals"),
+    GrammarProduction("sd05.expression.radical_expression.v1", "Expression", ("Radical",), "radical_candidate", "radicals"),
     GrammarProduction("sd05.expression.function_composition.v1", "Expression", ("FunctionComposition",), "function_composition_candidate", "functions"),
     GrammarProduction("sd05.relation.binary.v1", "Relation", ("Expression", "@relation", "Expression"), "binary_expression", "relation"),
     GrammarProduction("sd05.relation.chain.left.v1", "Relation", ("Relation", "@relation", "Expression"), "relation_chain_candidate", "relation"),
@@ -69,7 +69,7 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.expression.postfix.primary.v1", "Postfix", ("Primary",), "expression", "algebra"),
     GrammarProduction("sd05.primary.number.v1", "Primary", ("@number",), "number", "arithmetic"),
     GrammarProduction("sd05.primary.identifier.v1", "Primary", ("@identifier",), "identifier", "algebra"),
-    GrammarProduction("sd05.quantity.unit_atom.v1", "Primary", ("@unit",), "unit", "quantities_units"),
+    GrammarProduction("sd05.primary.unit.v1", "Primary", ("@unit",), "unit", "quantities_units"),
     GrammarProduction("sd05.function.application.v1", "Primary", ("@function_name", "@open_paren", "Expression", "@close_paren"), "function_application", "functions"),
     GrammarProduction("sd05.function.application.ambiguous.v1", "Primary", ("@identifier", "@open_paren", "Expression", "@close_paren"), "function_application", "functions"),
     GrammarProduction("sd05.expression.grouped.v1", "Primary", ("@open_paren", "Expression", "@close_paren"), "grouped_expression", "grouping"),
@@ -223,6 +223,9 @@ class BoundedEarleyParser:
         self.productions = tuple(productions)
         if not self.productions:
             raise ValueError("at least one grammar production is required")
+        production_ids = [production.production_id for production in self.productions]
+        if len(production_ids) != len(set(production_ids)):
+            raise ValueError("grammar production IDs must be unique")
         if min(
             max_steps, max_alternatives_per_state, max_alternatives_per_node,
             max_chart_states, max_forest_nodes, max_token_edges, max_input_size,
