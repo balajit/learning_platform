@@ -520,6 +520,32 @@ def test_large_operator_composes_with_bounded_body_candidate() -> None:
     assert any("sd05.expression.subscript_candidate.v1" in item.production_ids for item in result.alternatives)
 
 
+def test_physics_style_pattern_is_only_a_configured_syntax_alternative() -> None:
+    quantity_equation = parse_notation_tokens(_tokens(
+        _identifier("v", "v"), _operator("eq", "="),
+        _number("twelve", "12"), ("meter", "m", "unit_candidate"),
+        _operator("slash", "/"), ("second", "s", "unit_candidate"),
+    ))
+    assert any(
+        "sd05.physics_style.composition.v1" in item.production_ids
+        for item in quantity_equation.alternatives
+    )
+    assert any(
+        item.profile_id == "standard"
+        and "sd05.physics_style.composition.v1" not in item.production_ids
+        for item in quantity_equation.alternatives
+    )
+
+    generic_algebra = parse_notation_tokens(_tokens(
+        _identifier("F", "F"), _operator("eq", "="),
+        _identifier("ma", "ma"),
+    ))
+    assert not any(
+        "sd05.physics_style.composition.v1" in item.production_ids
+        for item in generic_algebra.alternatives
+    )
+
+
 def test_unit_products_and_quotients_compose_without_dimensional_claims() -> None:
     tokens = _tokens(
         _number("twelve", "12"), ("kg", "kg", "unit_candidate"),
