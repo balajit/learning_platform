@@ -330,3 +330,96 @@ focused modules pass in CI with the existing resource limits, the public
 result exposes the required profiles/families, and the forest-to-AST projection
 has explicit tests for bounded output. A green focused run still does not
 constitute independent M2 corpus qualification.
+
+
+## 12.5 Execution continuation — CI failure reproduction and checkout blocker
+
+**Latest repository state at continuation:** branch `feat/dev_canonical_model_impl_p4`,
+documentation commit `9e802079fd97c7a8e0f1e5de971b671868626062`.
+The source files inspected are the branch versions of
+`notation_grammar.py` (blob `4a8d4867b0797d8a2aaab6490a686e071e5e86c2`)
+and `notation_earley.py` (blob
+`88e52780484ed59f0b5296e7f472d3c17d97606b`).
+
+### Observed failure details from the CI log
+
+The log for run `50085694737`, job `154418073301`, confirms these exact
+failures:
+
+| Issue | Exact failing test | Observed assertion/result |
+|---|---|---|
+| P4-M2-01 | `test_documented_associativity_profiles_retain_competing_parses` | Public alternatives do not contain the `standard` profile. |
+| P4-M2-02 | `test_function_power_parentheses_preserve_function_and_product_parses` | Public alternatives do not contain the `standard` profile. |
+| P4-M2-03 | `test_script_postfix_preserves_unary_precedence_and_function_power_candidates` | `unary_tighter_than_power` alternative is absent. |
+| P4-M2-04 | `test_implicit_multiplication_division_conventions_retain_both_parses` | Required `standard` profile is absent; the observed profile set includes other profiles. |
+| P4-M2-05 | `test_differential_lexical_alternatives_require_calculus_context` | Expected calculus-context differential alternative is absent. |
+| P4-M2-06 | `test_sd05_mixed_family_reference_expressions_compose_without_semantic_claims` | Expected configured physics-style production is absent from the public alternatives. |
+| P4-M2-07 | `test_integral_application_composes_bounds_body_and_differential` | Expected integral-application production is absent from public alternatives; the assertion's raw-forest diagnostic shows incomplete-body and partial-span productions instead. |
+| P4-M2-08 | `test_max_operator_and_function_interpretations_are_preserved` | Expected max/operator interpretation is absent. |
+| P4-M2-09 | `test_physics_style_pattern_is_only_a_configured_syntax_alternative` | Expected physics-style alternative is absent. |
+| P4-M2-10 | `test_chemical_reaction_composes_coefficients_atom_counts_and_phase_markers` | Expected composed chemical-reaction alternative is absent. |
+| P4-M2-11 | `test_unpositioned_formula_digits_require_sd06_atom_count_evidence` | Expected evidence-gated formula composition is absent. |
+| P4-M2-12 | `test_reaction_arrow_composes_chemical_species_candidates` | Expected reaction-side composition across the arrow is absent. |
+| P4-M2-13 | `test_earley_integral_context_accepts_composed_function_differential_body` | Earley result reports `limit_exceeded=True`, `limit_name="max_steps"`, `limit_value=20000`. |
+
+The run ends with **13 failed, 69 passed**. These are observed symptoms,
+not yet proven root causes. In particular, an absent public alternative does
+not by itself prove whether the derivation was never recognized, was not
+packed, was truncated during materialization, or was removed by the final
+projection.
+
+### Source inspection findings (not yet experimentally validated)
+
+The current materializer's `expand()` function enumerates child Cartesian
+products and enforces `max_alternatives` while iterating packed alternatives.
+It memoizes the bounded per-node result. It then constructs public alternatives,
+applies a per-span cap, and finally removes every alternative whose token-ID
+set is a strict subset of another alternative, without considering profile or
+family identity in that final comparison.
+
+This confirms that bounded expansion and maximal-span projection are real
+places where alternatives can be lost. It does **not** yet establish that
+either is the cause of each of the 12 public-result failures. The packed forest
+is retained on `GrammarResult`, so the next reproduction must compare the
+expected production/profile at the raw forest, expanded-node, and public
+alternative boundaries.
+
+The public Earley adapter also passes every distinct lexical edge start as a
+`start_positions` collection into one parser invocation and one `max_steps`
+budget. This confirms the shared-budget arrangement. The calculus test
+demonstrates exhaustion at the configured limit, but a per-start cost profile
+is still needed before attributing the exhaustion primarily to multi-start
+parsing rather than grammar ambiguity.
+
+### Environment blocker and required continuation
+
+A local checkout was attempted with:
+
+```bash
+git clone --branch feat/dev_canonical_model_impl_p4 --single-branch \
+  https://github.com/balajit/learning_platform.git /mnt/data/learning_platform
+```
+
+It failed before checkout because this execution environment could not resolve
+`github.com` (`Could not resolve host: github.com`). The GitHub integration
+available here supports repository-file and CI inspection/updates, but does
+not provide a local repository clone or a command-execution endpoint. The
+uploaded `archives.zip` is a document/evidence archive, not a Git repository
+snapshot, so it cannot serve as the parser checkout.
+
+Consequently, no source/test edits have been made in this continuation and no
+local test command has been run. Do not mark any P4-M2 issue resolved on the
+basis of CI logs or source inspection alone.
+
+**Unblock condition:** provide an executable repository snapshot for the exact
+branch head (including project metadata, source, tests, and fixtures), or
+restore outbound Git access in the execution environment. Once available,
+first reproduce the three focused modules unchanged, then isolate the earliest
+loss boundary for P4-M2-01, and fix the common materialization defect before
+moving to grammar-family defects and calculus ambiguity. Keep the 20,000-step
+limit unchanged.
+
+**Current disposition:** all 13 issues remain OPEN; implementation execution
+is BLOCKED by the absence of an executable checkout. The CI evidence and
+source-level findings above narrow the next investigation but do not satisfy
+the required fix-and-verify loop.
