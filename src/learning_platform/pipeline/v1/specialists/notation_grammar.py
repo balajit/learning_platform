@@ -15,7 +15,7 @@ import json
 
 GRAMMAR_VERSION = "sd05-compositional-1.6"
 CONVENTION_PROFILE_VERSION = "sd05-conventions-1.4"
-PARSER_VERSION = "bounded-pratt-profiles-packed-dag-1.9"
+PARSER_VERSION = "bounded-pratt-profiles-packed-dag-2.0"
 
 MAX_PARSE_ALTERNATIVES = 16
 MAX_NESTING_DEPTH = 64
@@ -72,6 +72,8 @@ class GrammarToken:
     kinds: tuple[str, ...]
     source_order: tuple[int, ...] = ()
     gap_before: bool = False
+    script_position_evidence_ids: tuple[str, ...] = ()
+    script_position_measurement_status: str = "unavailable"
 
 
 @dataclass(frozen=True)
@@ -397,6 +399,8 @@ class _Parser:
                             "chemical_atom_count_candidate",
                             "sd05.chemistry.atom_count_subscript.v1",
                             (script,), (left,), script=script.text, family="chemical_formula",
+                            script_position_evidence_ids=",".join(script.script_position_evidence_ids),
+                            script_position_measurement_status=script.script_position_measurement_status,
                             structural_prerequisite="sd06.script_attachment",
                         )
                     elif "chemical_formula" in _families(left) and "SUPERSCRIPT" in script_name:
@@ -411,6 +415,8 @@ class _Parser:
                             "scripted_expression_candidate",
                             "sd05.expression.script_attachment.v1",
                             (script,), (left,), script=script.text, family="scripts",
+                            script_position_evidence_ids=",".join(script.script_position_evidence_ids),
+                            script_position_measurement_status=script.script_position_measurement_status,
                             structural_prerequisite="sd06.script_attachment",
                         )
                     continue
@@ -549,6 +555,8 @@ class _Parser:
                 return self._node(
                     "chemical_isotope_candidate", "sd05.chemistry.isotope_prefix.v1",
                     (token,), (base,), script=token.text, family="chemical_formula",
+                    script_position_evidence_ids=",".join(token.script_position_evidence_ids),
+                    script_position_measurement_status=token.script_position_measurement_status,
                     structural_prerequisite="sd06.script_attachment",
                 )
         if "differential_candidate" in token.kinds and self.allow_differential:
@@ -683,6 +691,8 @@ class _Parser:
                     "function_power_application_candidate", "sd05.function.power_application.v1",
                     (token, script), (argument,), function=token.text,
                     script=script.text, family="functions",
+                    script_position_evidence_ids=",".join(script.script_position_evidence_ids),
+                    script_position_measurement_status=script.script_position_measurement_status,
                     structural_prerequisite="sd06.function_script_scope",
                 )
             elif next_token is not None and next_token.text in _OPEN_TO_CLOSE:
@@ -923,6 +933,10 @@ def parse_notation_tokens(
             ),
             source_order=tuple(getattr(item, "source_order_start", ())),
             gap_before=pending_space,
+            script_position_evidence_ids=tuple(getattr(item, "script_position_evidence_ids", ())),
+            script_position_measurement_status=str(
+                getattr(item, "script_position_measurement_status", "unavailable")
+            ),
         ))
         pending_space = False
     tokens = tuple(tokens_list)
