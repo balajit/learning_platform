@@ -171,7 +171,10 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.calculus.derivative_ratio.differentials.v1", "CalculusExpression", ("@differential", "@division", "@differential"), "derivative_operator_candidate", "calculus", "differential_terms"),
     GrammarProduction("sd05.calculus.derivative_ratio.expanded.v3", "CalculusExpression", ("@identifier", "@division", "@identifier", "@identifier"), "derivative_operator_candidate", "calculus", "differential_terms"),
     GrammarProduction("sd05.calculus.integral_application.term.v1", "CalculusExpression", ("@integral", "@lower_marker", "Expression", "@upper_marker", "Expression", "DifferentialTerm"), "integral_application_candidate", "calculus", "differential_terms", (("structural_prerequisite", "sd06.sd07.operator_limits"),)),
-    GrammarProduction("sd05.operator.large.postfix.v1", "LargeOperatorApplication", ("Postfix", "@upper_marker", "Expression"), "large_operator_candidate", "calculus", "large_operator_as_function", (("structural_prerequisite", "sd06.sd07.operator_limits"),))
+    GrammarProduction("sd05.operator.large.postfix.v1", "LargeOperatorApplication", ("Postfix", "@upper_marker", "Expression"), "large_operator_candidate", "calculus", "large_operator_as_function", (("structural_prerequisite", "sd06.sd07.operator_limits"),)),
+    GrammarProduction("sd05.expression.unary.power_precedence.v1", "Unary", ("@prefix", "Power"), "unary_expression", "algebra", "standard"),
+    GrammarProduction("sd05.expression.adjacent.grouped.v1", "AdjacentPrimary", ("Primary",), "grouped_expression", "grouping"),
+    GrammarProduction("sd05.function.application.adjacent.v1", "Primary", ("@function_name", "AdjacentPrimary"), "function_application", "functions", "identifier_function_names")
 )
 
 @dataclass(frozen=True)
