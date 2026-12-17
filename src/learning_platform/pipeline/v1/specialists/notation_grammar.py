@@ -462,11 +462,19 @@ def parse_notation_tokens(
     max_nesting_depth: int = MAX_NESTING_DEPTH,
     max_production_steps: int = MAX_PRODUCTION_STEPS,
 ) -> GrammarResult:
-    """Parse one hard-bounded source region under explicit convention profiles."""
+    """Parse bounded, possibly prose-interleaved source tokens.
+
+    Each result is an exact source-token interval. Multiple convention or
+    lexical interpretations are retained; unmatched owner tokens remain
+    explicitly unconsumed for the downstream owner-composition stage.
+    """
     if max_alternatives < 1 or max_nesting_depth < 1 or max_production_steps < 1:
         raise ValueError("notation grammar resource limits must be positive")
     source_items = tuple(source_tokens)
-    if len([item for item in source_items if not str(getattr(item, "text")).isspace()]) > MAX_REGION_TOKENS:
+    non_whitespace_count = sum(
+        not str(getattr(item, "text")).isspace() for item in source_items
+    )
+    if non_whitespace_count > MAX_REGION_TOKENS:
         return GrammarResult(
             alternatives=(),
             unconsumed_token_ids=tuple(
@@ -476,22 +484,29 @@ def parse_notation_tokens(
             limit_exceeded=True,
             steps=0,
         )
+
     tokens_list: list[GrammarToken] = []
     pending_space = False
     for item in source_items:
-        text = str(getattr(item, "text"))
-        if text.isspace():
+        token_text = str(getattr(item, "text"))
+        if token_text.isspace():
             pending_space = True
             continue
         tokens_list.append(GrammarToken(
             token_id=str(getattr(item, "token_id")),
-            text=text,
-            kinds=tuple(str(getattr(alt, "kind")) for alt in getattr(item, "alternatives")),
+            text=token_text,
+            kinds=tuple(
+                str(getattr(alt, "kind"))
+                for alt in getattr(item, "alternatives")
+            ),
             source_order=tuple(getattr(item, "source_order_start", ())),
             gap_before=pending_space,
         ))
         pending_space = False
     tokens = tuple(tokens_list)
+    if not tokens:
+        return GrammarResult((), (), False, 0)
+
     alternatives: list[ParseAlternative] = []
     steps = 0
     limit_exceeded = False
@@ -509,39 +524,45 @@ def parse_notation_tokens(
     )
     for profile in profiles:
         for start_position in range(len(tokens)):
+            remaining_steps = max_production_steps - steps
+            if remaining_steps <= 0:
+                limit_exceeded = True
+                break
+            parser = _Parser(
+                tokens, profile, max_nesting_depth, remaining_steps, start_position
+            )
             try:
-                remaining_steps = max_production_steps - steps
-                if remaining_steps <= 0:
+                root = parser.parse()
+            except (_ParseLimit, ValueError):
+                steps += parser.steps
+                if isinstance(__import__("sys").exc_info()[1], _ParseLimit):
                     limit_exceeded = True
                     break
-                parser = _Parser(
-                    tokens, profile, max_nesting_depth, remaining_steps, start_position
-                )
-                root = parser.parse()
-                steps += parser.steps
-                # Linear derivative operators are syntax productions. Their source
-            # tokens remain the exact numerator/denominator evidence; this does
-            # not infer a derivative from proximity or validate calculus meaning.
-            derivative_prefix = (
-                len(tokens) >= 4
-                and tokens[0].text in {"d", "∂"}
-                and tokens[1].text == "/"
-                and tokens[2].text == tokens[0].text
-            )
-            if derivative_prefix:
-                derivative_ids = tuple(item.token_id for item in tokens[:4])
-                root = ParseNode(
-                    kind="derivative_operator_candidate",
-                    production_id="sd05.calculus.derivative_ratio.v1",
-                    token_ids=derivative_ids,
-                    children=(root,),
-                    attributes=(("family", "calculus"),),
-                )
-            elif (
-                len(tokens) >= 5 and tokens[0].text in {"d", "∂"}
-                and tokens[2].text == "/" and tokens[3].text == tokens[0].text
+                continue
+            steps += parser.steps
+            consumed_tokens = tokens[start_position:parser.position]
+            if not consumed_tokens or parser.position <= start_position:
+                continue
+
+            # Derivative ratios are recognized from their explicit linear
+            # operator sequence, not from nearby letters or geometric guesses.
+            prefix_tokens = tokens[start_position:]
+            derivative_ids: tuple[str, ...] = ()
+            if (
+                len(prefix_tokens) >= 4
+                and prefix_tokens[0].text in {"d", "∂"}
+                and prefix_tokens[1].text == "/"
+                and prefix_tokens[2].text == prefix_tokens[0].text
             ):
-                derivative_ids = tuple(item.token_id for item in tokens[:4])
+                derivative_ids = tuple(item.token_id for item in prefix_tokens[:4])
+            elif (
+                len(prefix_tokens) >= 5
+                and prefix_tokens[0].text in {"d", "∂"}
+                and prefix_tokens[2].text == "/"
+                and prefix_tokens[3].text == prefix_tokens[0].text
+            ):
+                derivative_ids = tuple(item.token_id for item in prefix_tokens[:4])
+            if derivative_ids:
                 root = ParseNode(
                     kind="derivative_operator_candidate",
                     production_id="sd05.calculus.derivative_ratio.v1",
@@ -549,32 +570,35 @@ def parse_notation_tokens(
                     children=(root,),
                     attributes=(("family", "calculus"),),
                 )
-                consumed_tokens = tokens[start_position:parser.position]
-                if not consumed_tokens or parser.position <= start_position:
-                    continue
-                if root.kind in {"number", "identifier", "unit", "function_operator", "operator"}:
-                    lexical_word_alternative = (
-                        len(consumed_tokens) == 1
-                        and root.kind == "identifier"
-                        and (
-                            consumed_tokens[0].text in _ELEMENT_SYMBOLS
-                            or _segment_element_symbols(consumed_tokens[0].text) is not None
-                        )
+
+            if root.kind in {"number", "identifier", "unit", "function_operator", "operator"}:
+                lexical_word_alternative = (
+                    len(consumed_tokens) == 1
+                    and root.kind == "identifier"
+                    and (
+                        consumed_tokens[0].text in _ELEMENT_SYMBOLS
+                        or _segment_element_symbols(consumed_tokens[0].text) is not None
                     )
-                    if not lexical_word_alternative:
-                        continue
-                token_ids = _flatten_tokens(root)
-                if not set(token_ids).issubset({item.token_id for item in consumed_tokens}):
-                    continue
-                has_operator_production = any(
-                    item.production_id not in {
-                        "sd05.primary.number.v1", "sd05.primary.identifier.v1",
-                        "sd05.quantity.unit_atom.v1", "sd05.function.operator.v1",
-                    }
-                    for item in _walk(root)
                 )
-                if not has_operator_production:
+                if not lexical_word_alternative:
                     continue
+
+            token_ids = _flatten_tokens(root)
+            consumed_ids = {item.token_id for item in consumed_tokens}
+            if not set(token_ids).issubset(consumed_ids):
+                continue
+            has_grammar_production = any(
+                item.production_id not in {
+                    "sd05.primary.number.v1",
+                    "sd05.primary.identifier.v1",
+                    "sd05.quantity.unit_atom.v1",
+                    "sd05.function.operator.v1",
+                }
+                for item in _walk(root)
+            )
+            if not has_grammar_production:
+                continue
+
             alternative = ParseAlternative(
                 profile_id=profile,
                 root=root,
@@ -582,26 +606,32 @@ def parse_notation_tokens(
                 token_ids=token_ids,
                 family_labels=_families(root),
             )
-                duplicate = any(
-                    item.production_ids == alternative.production_ids
-                    and item.token_ids == alternative.token_ids
-                    and _node_dict(item.root) == _node_dict(alternative.root)
-                    for item in alternatives
-                )
-                if not duplicate:
-                    if len(alternatives) >= max_alternatives:
-                        limit_exceeded = True
-                        break
-                    alternatives.append(alternative)
-            except _ParseLimit:
-                steps += parser.steps
+            duplicate = any(
+                item.production_ids == alternative.production_ids
+                and item.token_ids == alternative.token_ids
+                and _node_dict(item.root) == _node_dict(alternative.root)
+                for item in alternatives
+            )
+            if duplicate:
+                continue
+            if len(alternatives) >= max_alternatives:
                 limit_exceeded = True
                 break
-            except ValueError:
-                steps += parser.steps
-                continue
+            alternatives.append(alternative)
         if limit_exceeded:
             break
+
+    # A shorter parse wholly contained in a longer parse under the same
+    # convention is not a separate region alternative. Disjoint expressions
+    # in one owner line remain separate candidates.
+    alternatives = [
+        item for item in alternatives
+        if not any(
+            item.profile_id == other.profile_id
+            and set(item.token_ids) < set(other.token_ids)
+            for other in alternatives
+        )
+    ]
     recognized_ids = {
         token_id for item in alternatives for token_id in item.token_ids
     }
@@ -613,7 +643,6 @@ def parse_notation_tokens(
         limit_exceeded=limit_exceeded,
         steps=steps,
     )
-
 
 def parse_alternative_dict(alternative: ParseAlternative) -> dict[str, object]:
     """Return the stable serialization shape used by the M2 artifact."""
