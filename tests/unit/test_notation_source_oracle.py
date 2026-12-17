@@ -54,6 +54,10 @@ def test_source_oracle_accounts_for_every_generated_pdf_case() -> None:
                 token_ids = [token["token_id"] for token in element["tokens"]]
                 assert len(token_ids) == len(set(token_ids))
                 assert all(token["start"] < token["end"] for token in element["tokens"])
+                inventory = element["source_atom_inventory"]
+                assert inventory["source_atom_count"] == len(element["tokens"])
+                assert inventory["status"] in {"complete", "not_applicable_no_text_segments"}
+                assert all(segment["coverage_status"] == "complete" for segment in inventory["source_segments"])
 
     assert all(case["expected_owner_context"] == "standalone" for case in equation_cases)
     assert all(case["canonical_owner_path"] is None for case in oracle["cases"])
@@ -196,10 +200,12 @@ def test_semantic_expectations_are_source_derived_and_review_gated() -> None:
             for element in page["elements"]:
                 semantic = element["semantic_expectations"]
                 assert semantic["adjudication_status"] == "pending_independent_review"
-                assert semantic["tree"]["children"] or not element["tokens"]
-                assert semantic["terminal_accounting"] in {
-                    "every_token_has_source_atom_role", "non_text_source_element"
-                }
+                assert semantic["parse_status"] == "not_produced"
+                assert semantic["tree"]["parse_status"] == "not_produced"
+                assert semantic["tree"]["children"] == []
+                assert semantic["source_atom_count"] == len(element["tokens"])
+                assert semantic["terminal_accounting"] == "source_atoms_accounted_in_separate_inventory"
+                assert element["source_atom_inventory"]["source_atom_count"] == len(element["tokens"])
                 all_token_ids.extend(token["token_id"] for token in element["tokens"])
 
     assert len(all_token_ids) == len(set(all_token_ids))
@@ -257,3 +263,45 @@ def test_generated_geometry_binding_uses_exact_p2_component_bounds() -> None:
     assert bindings[0]["status"] == "observed"
     assert bindings[0]["locator_granularity"] == "drawing_component"
     assert bindings[0]["observation_refs"][0]["observation_id"] == "drawing-1"
+
+
+def test_source_atom_inventory_is_lossless_for_whitespace_and_glyph_segments() -> None:
+    oracle = build_oracle(
+        _ADVERSARIAL / "controlled_suite.json",
+        _ADVERSARIAL / "expected_results.json",
+        _EQUATIONS / "generated_equation_suite.json",
+        _EQUATIONS / "equation_corpus.tex",
+    )
+    elements = [
+        element
+        for case in oracle["cases"]
+        for page in case["pages"]
+        for element in page["elements"]
+    ]
+
+    text_element = next(
+        element for element in elements
+        if element["source_text"] and any(char.isspace() for char in element["source_text"])
+    )
+    assert any(token["surface"].isspace() for token in text_element["tokens"])
+    assert "".join(token["surface"] for token in text_element["tokens"]) == text_element["source_text"]
+
+    glyph_element = next(element for element in elements if element["source_element_kind"] == "glyphs")
+    assert glyph_element["source_text"] is None
+    assert glyph_element["tokens"]
+    inventory = glyph_element["source_atom_inventory"]
+    assert inventory["status"] == "complete"
+    assert inventory["source_segment_count"] == len(glyph_element["authoritative_generation_input"]["glyphs"])
+    for segment_index, segment in enumerate(inventory["source_segments"]):
+        segment_tokens = [
+            token for token in glyph_element["tokens"]
+            if token["source_segment_id"] == segment["source_segment_id"]
+        ]
+        assert segment["coverage_status"] == "complete"
+        assert "".join(token["surface"] for token in segment_tokens) == (
+            glyph_element["authoritative_generation_input"]["glyphs"][segment_index]["text"]
+        )
+
+    # Source atoms are not semantic parse nodes. The semantic parse remains absent.
+    assert glyph_element["semantic_expectations"]["tree"]["children"] == []
+    assert glyph_element["semantic_expectations"]["parse_status"] == "not_produced"
