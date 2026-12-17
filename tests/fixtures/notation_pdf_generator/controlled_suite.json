@@ -869,8 +869,8 @@
               "element_id": "matrix-left-bracket",
               "text": "[",
               "x": 30,
-              "y": 72,
-              "fontsize": 32,
+              "y": 78,
+              "fontsize": 45,
               "font": "tiro"
             },
             {
@@ -896,8 +896,8 @@
               "element_id": "matrix-right-bracket",
               "text": "]",
               "x": 100,
-              "y": 72,
-              "fontsize": 32,
+              "y": 78,
+              "fontsize": 45,
               "font": "tiro"
             }
           ]
@@ -1062,27 +1062,27 @@
               "element_id": "vector-arrow",
               "points": [
                 [
-                  31,
+                  30,
                   56
                 ],
                 [
-                  44,
+                  38,
                   56
                 ],
                 [
-                  40,
-                  52
+                  36,
+                  54
                 ],
                 [
-                  44,
+                  38,
                   56
                 ],
                 [
-                  40,
-                  60
+                  36,
+                  58
                 ]
               ],
-              "width": 0.8
+              "width": 0.7
             },
             {
               "kind": "text",
@@ -1189,7 +1189,7 @@
                 },
                 {
                   "text": "2-",
-                  "x": 119,
+                  "x": 108,
                   "y": 50
                 }
               ]
