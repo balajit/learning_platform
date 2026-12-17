@@ -35,7 +35,7 @@ from learning_platform.pipeline.v1.specialists.notation_grammar import (
 
 
 CANDIDATE_PRODUCER = "notation_candidates"
-CANDIDATE_RULE_VERSION = "1.4"
+CANDIDATE_RULE_VERSION = "1.5"
 TOKEN_RULE_VERSION = "1.2"
 
 LexicalKind = Literal[
@@ -430,6 +430,10 @@ def _candidate_id(
     grammar_production_ids: tuple[str, ...] = (),
     grammar_evidence_token_ids: tuple[str, ...] = (),
     parse_alternatives: tuple[dict[str, object], ...] = (),
+    outcome: str = "insufficient_evidence",
+    unconsumed_token_ids: tuple[str, ...] = (),
+    failure_code: str | None = None,
+    structural_prerequisites: tuple[str, ...] = (),
 ) -> str:
     return _digest({
         "archive_id": spatial_map.archive_id,
@@ -440,6 +444,10 @@ def _candidate_id(
         "grammar_production_ids": grammar_production_ids,
         "grammar_evidence_token_ids": grammar_evidence_token_ids,
         "parse_alternatives": parse_alternatives,
+        "outcome": outcome,
+        "unconsumed_token_ids": unconsumed_token_ids,
+        "failure_code": failure_code,
+        "structural_prerequisites": structural_prerequisites,
         "grammar_version": GRAMMAR_VERSION,
         "convention_profile_version": CONVENTION_PROFILE_VERSION,
         "parser_version": PARSER_VERSION,
@@ -920,6 +928,10 @@ def build_notation_candidate_set(
                 grammar_production_ids,
                 grammar_evidence_token_ids,
                 parse_alternatives,
+                outcome,
+                unconsumed_token_ids,
+                grammar_failure_code,
+                structural_prerequisites,
             ),
             page_number=spatial_map.page_number,
             owner_path=owner_path,
