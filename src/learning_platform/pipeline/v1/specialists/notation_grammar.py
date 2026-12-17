@@ -288,6 +288,22 @@ class _Parser:
                             structural_prerequisite="sd07.array_membership",
                         )
                     continue
+                if (
+                    token.text in _OPEN_TO_CLOSE
+                    and "function_power_parenthesis" in self.profile
+                    and left.kind == "binary_expression"
+                    and left.operator in {"^", "**"}
+                    and left.children
+                    and left.children[0].kind in {"identifier", "function_operator"}
+                ):
+                    argument = self.parse(0, stop_at_separators=True)
+                    left = self._node(
+                        "function_power_application_candidate",
+                        "sd05.function.power_application.v1",
+                        (), (left, argument), family="functions",
+                        structural_prerequisite="sd06.function_script_scope",
+                    )
+                    continue
                 binding = self._binding_power(token.text)
                 if binding is not None:
                     lbp, rbp, production = binding
@@ -688,6 +704,7 @@ def parse_notation_tokens(
         "division_right_associative",
         "unary_tighter_than_power",
         "single_letter_product_after_division",
+        "function_power_parenthesis",
     )
     for profile in profiles:
         for start_position in range(len(tokens)):
