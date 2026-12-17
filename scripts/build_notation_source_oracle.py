@@ -279,25 +279,17 @@ def bind_source_elements_to_p2(
                 if item.get("kind") == "text_character"
                 and item.get("text") in glyph_text
             ]
-            status = "observed" if len(candidates) == 1 else (
-                "ambiguous" if candidates else "absent"
-            )
+            status = "ambiguous" if candidates else "absent"
             reason = (
-                "Unique captured character candidate."
-                if len(candidates) == 1
-                else "Repeated glyph values prevent a unique source-to-character assignment."
+                "Matching character values exist, but this binding has no verified positional discriminator."
                 if candidates
                 else "No matching captured character observation."
             )
         elif kind in {"line", "rect", "circle", "polyline", "clip", "transparency_group"}:
             candidates = [item for item in observations if item.get("kind") == "drawing_component"]
-            status = "observed" if len(candidates) == 1 else (
-                "ambiguous" if candidates else "absent"
-            )
+            status = "ambiguous" if candidates else "absent"
             reason = (
-                "Only one drawing component is available on the page."
-                if len(candidates) == 1
-                else "The current binding does not have a verified element-to-drawing discriminator."
+                "Drawing components were captured, but the current binding has no verified element-to-drawing discriminator."
                 if candidates
                 else "No drawing component was captured."
             )
