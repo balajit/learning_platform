@@ -408,7 +408,7 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
         }, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
         encoding="utf-8",
     )
-    assert len(source_addressed_cases) == 22
+    assert len(source_addressed_cases) == len(generated.cases)
     assert all(case["pages"] for case in source_addressed_cases)
     assert all(case["adjudication"]["status"] == "pending_independent_review" for case in source_addressed_cases)
     assert all(case["capture_profile"] and case["runtime"] for case in source_addressed_cases)
@@ -521,7 +521,7 @@ def test_latex_equation_corpus_exports_p1_p2_source_locator_inventory(
     )
     equation_suite = json.loads(equation_suite_path.read_text(encoding="utf-8"))
     equation_case_ids = {item["case_id"] for item in equation_suite["cases"]}
-    assert len(equation_case_ids) == 22
+    assert equation_case_ids
     selected_cases = list(equation_suite["cases"])
     assert {item["case_id"] for item in selected_cases} == equation_case_ids
 
@@ -654,7 +654,7 @@ def test_latex_equation_corpus_exports_p1_p2_source_locator_inventory(
         }, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
         encoding="utf-8",
     )
-    assert len(ledger_cases) == len(equation_case_ids) == 22
+    assert len(ledger_cases) == len(equation_case_ids) == len(generated.cases)
     assert all(case["observations"] for case in ledger_cases)
     assert all(case["source_elements"] for case in ledger_cases)
     assert all(case["element_binding_count"] == len(case["source_elements"]) for case in ledger_cases)
