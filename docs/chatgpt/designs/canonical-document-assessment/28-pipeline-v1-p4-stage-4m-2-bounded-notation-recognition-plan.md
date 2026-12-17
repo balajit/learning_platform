@@ -861,3 +861,9 @@ This instrumentation is intended to distinguish chart/forest work from SPPF-to-A
 Focused CI run [50161343664](https://github.com/balajit/learning_platform/actions/runs/50161343664) reported **86 passed, 1 failed**. The remaining failure is the integral-composition test, which still reports `max_parse_alternatives=64` after 2,197 parser steps. This is not evidence of a `max_steps` failure and is not resolved by the diagnostics implementation.
 
 The failure assertion now reports the aggregate Earley and materialization counters plus high-work/cap-truncated production entries. The next run is intended to distinguish a chart-state/forest alternative limit from AST materialization truncation. The state-path counter was also corrected to count only paths admitted after the per-state cap check. All resource limits remain unchanged; M2 remains unqualified.
+
+### 19.4 Underlying Earley limit source
+
+The public grammar result now carries the raw Earley `limit_name` and `limit_value` in addition to the existing compatibility-facing limit fields. This preserves the distinction between a chart/parser bound and a materializer cap without changing existing limit labels.
+
+Focused CI run [50161692951](https://github.com/balajit/learning_platform/actions/runs/50161692951) reported **87 passed, 1 failed**. The integral failure still occurs at `max_parse_alternatives=64` after 2,197 parser steps. Materialization counters show 151 packed nodes expanded, 1,517 combinations examined, 64 AST alternatives emitted and 8 truncation witnesses. The materializer therefore encountered its cap; the raw Earley limit field is added to establish whether a parser-side alternative bound was also reached. No cap increase or qualification claim is made.

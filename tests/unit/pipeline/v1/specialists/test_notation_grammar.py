@@ -736,6 +736,7 @@ def test_integral_application_composes_bounds_body_and_differential() -> None:
     materialization = result.materialization_diagnostics
     assert not result.limit_exceeded, (
         result.limit_name, result.limit_value, result.steps,
+        result.earley_limit_name, result.earley_limit_value,
         (
             earley.predicted_states,
             earley.scanned_lexical_edges,
@@ -746,20 +747,6 @@ def test_integral_application_composes_bounds_body_and_differential() -> None:
             earley.duplicate_paths_rejected,
             earley.packed_forest_nodes_created,
             earley.packed_forest_alternatives_added,
-        ),
-        tuple(
-            (
-                item.production_id,
-                item.new_state_paths,
-                item.completion_attempts,
-                item.packed_forest_alternatives_added,
-            )
-            for item in earley.production_work
-            if (
-                item.new_state_paths > 32
-                or item.completion_attempts > 32
-                or item.packed_forest_alternatives_added > 32
-            )
         ),
         (
             materialization.packed_nodes_expanded,
@@ -1048,6 +1035,8 @@ def test_parse_diagnostics_separate_chart_work_from_materialization_truncation()
         max_alternatives=1,
     )
 
+    assert result.earley_limit_name is None
+    assert result.earley_limit_value is None
     assert result.earley_diagnostics.packed_forest_nodes_created > 0
     assert result.earley_diagnostics.packed_forest_alternatives_added > 0
     assert result.materialization_diagnostics.packed_nodes_expanded > 0
@@ -1061,3 +1050,14 @@ def test_parse_diagnostics_separate_chart_work_from_materialization_truncation()
         item.derivation_combinations_examined > 0
         for item in result.materialization_diagnostics.production_work
     )
+
+def test_grammar_result_preserves_the_underlying_earley_limit() -> None:
+    result = parse_notation_tokens(
+        _tokens(_identifier("x", "x")),
+        max_production_steps=1,
+    )
+
+    assert result.limit_exceeded
+    assert result.limit_name == "max_production_steps"
+    assert result.earley_limit_name == "max_steps"
+    assert result.earley_limit_value == 1

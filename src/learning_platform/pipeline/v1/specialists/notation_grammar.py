@@ -423,6 +423,8 @@ class GrammarResult:
     forest_nodes: tuple[PackedParseNode, ...] = ()
     earley_diagnostics: EarleyDiagnostics = EarleyDiagnostics()
     materialization_diagnostics: MaterializationDiagnostics = MaterializationDiagnostics()
+    earley_limit_name: str | None = None
+    earley_limit_value: int | None = None
 
 
 
@@ -856,6 +858,8 @@ def materialize_sd05_earley_result(
                 for production_id, counts in sorted(materialization_by_production.items())
             ),
         ),
+        earley_limit_name=result.limit_name,
+        earley_limit_value=result.limit_value,
     )
 
 

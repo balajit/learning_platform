@@ -584,3 +584,11 @@ Focused CI run [50161343664](https://github.com/balajit/learning_platform/action
 The integral regression assertion now includes a compact aggregate Earley/materialization summary and the high-work or cap-truncated production entries, so the next run can identify whether the mapped public limit originates in chart-state/forest alternative bounds or in SPPF-to-AST materialization. A separate engine test verifies that counters are present on a `max_steps` exit and that a path rejected before acceptance is not counted as a new state path.
 
 One counter-ordering correction was made: `new_state_paths` increments only after the per-state alternative bound has admitted the path. This preserves the stated accepted-path semantics on limited parses. The 20,000-step and 64-alternative bounds remain unchanged. P4-M2-07 and M2 qualification remain open pending the next focused CI result.
+
+### 12.11 Preserve the underlying parser-limit source
+
+The public `GrammarResult` now retains the raw Earley `limit_name` and `limit_value` separately from its compatibility-facing `limit_name` mapping. This makes a parser-side `max_alternatives_per_state` or `max_alternatives_per_node` distinguishable from AST materialization truncation, while preserving the existing public limit labels and values.
+
+Focused CI run [50161692951](https://github.com/balajit/learning_platform/actions/runs/50161692951) reported **87 passed, 1 failed**. The integral regression still reports `max_parse_alternatives=64` after 2,197 parser steps. Its diagnostic summary records 151 packed nodes expanded, 1,517 derivation combinations examined, 64 AST alternatives emitted and 8 observed truncation witnesses. This proves the materializer encountered the configured cap; the raw Earley limit source is now exposed so the next run can determine whether the chart parser also independently hit an alternative bound.
+
+The 64-alternative cap remains unchanged. This work adds observability only; it does not accept the omitted alternatives, alter grammar behavior or close P4-M2-07.

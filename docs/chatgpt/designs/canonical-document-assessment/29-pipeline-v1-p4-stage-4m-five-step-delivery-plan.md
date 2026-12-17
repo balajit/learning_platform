@@ -529,3 +529,9 @@ The counters are immutable diagnostic output and do not alter the serialized par
 Focused CI run [50161343664](https://github.com/balajit/learning_platform/actions/runs/50161343664) reported **86 passed, 1 failed**. The integral-composition regression remains and reports `max_parse_alternatives=64` at 2,197 parser steps; the diagnostics commit has not fixed that defect. The next focused run will print the aggregate parser/materializer counters and the production entries responsible for high work or observed truncation, allowing the limit source to be classified without increasing a bound.
 
 The counter follow-up also ensures `new_state_paths` counts only accepted paths and verifies diagnostics survive a `max_steps` exit. M2 and Stage 4_M remain partial and unqualified.
+
+### 17.3 Materialization-cap evidence
+
+Focused CI run [50161692951](https://github.com/balajit/learning_platform/actions/runs/50161692951) reported **87 passed, 1 failed**. The integral regression remains at `max_parse_alternatives=64` after 2,197 parser steps. Its materialization diagnostics report 151 packed nodes expanded, 1,517 derivation combinations examined, 64 AST alternatives emitted and 8 observed truncation witnesses. This confirms that AST materialization encountered its configured cap; the raw Earley limit source is now retained separately to check whether the parser also reached an independent bound.
+
+The public cap remains unchanged. The counters and raw limit provenance are diagnostic only; M2 and Stage 4_M remain partial and unqualified.
