@@ -882,6 +882,95 @@ def _node_dict(node: ParseNode) -> dict[str, object]:
     }
 
 
+
+def _profiles_for_tokens(tokens: tuple[GrammarToken, ...]) -> tuple[str, ...]:
+    """Select only convention profiles whose discriminating syntax is present.
+
+    Profile enumeration is a bounded alternative mechanism, not a reason to
+    run every convention over every unrelated source interval.
+    """
+    texts = {item.text for item in tokens}
+    kinds = {kind for item in tokens for kind in item.kinds}
+    profiles = ["standard"]
+
+    has_slash = "/" in texts
+    has_relation = bool(texts.intersection(_RELATIONS))
+    has_power = bool(texts.intersection({"^", "**"}))
+    has_script = "script_character_candidate" in kinds or "_" in texts
+    has_function = bool(kinds.intersection({"function_name_candidate"})) or bool(
+        texts.intersection(_FUNCTIONS)
+    )
+    has_call = "(" in texts and has_function
+    has_units = "unit_candidate" in kinds
+    has_chemistry = bool(kinds.intersection({
+        "chemical_element_candidate", "chemical_symbol_sequence_candidate",
+    }))
+    has_differential = "differential_candidate" in kinds
+    has_large_operator = bool(texts.intersection(_LARGE_OPERATORS))
+    has_physics = has_relation and (has_units or has_differential)
+
+    if has_slash:
+        profiles.extend((
+            "implicit_product_tighter_than_division",
+            "division_right_associative",
+            "single_letter_product_after_division",
+        ))
+    if has_relation and texts.count("=") > 1:
+        profiles.append("relation_right_associative")
+    if has_power and "-" in texts:
+        profiles.append("unary_tighter_than_power")
+    if has_script and has_function:
+        profiles.append("function_power_parenthesis")
+    if has_call:
+        profiles.append("identifier_parenthesis_as_function")
+    if has_differential:
+        profiles.append("differential_terms")
+    if has_large_operator:
+        profiles.append("large_operator_as_function")
+    if has_units:
+        profiles.append("unit_vocabulary")
+    if has_chemistry:
+        profiles.append("chemical_symbols")
+    if has_function:
+        profiles.append("identifier_function_names")
+    if has_physics:
+        profiles.append("physics_style_patterns")
+
+    if has_units and has_chemistry:
+        profiles.append("unit_vocabulary+chemical_symbols")
+        if has_call:
+            profiles.append("unit_vocabulary+chemical_symbols+identifier_parenthesis_as_function")
+        if has_script and has_function:
+            profiles.append("unit_vocabulary+chemical_symbols+function_power_parenthesis")
+        if has_physics:
+            profiles.append("unit_vocabulary+chemical_symbols+physics_style_patterns")
+    if has_chemistry and has_call:
+        profiles.append("identifier_parenthesis_as_function+chemical_symbols")
+    if has_units and has_call:
+        profiles.append("identifier_parenthesis_as_function+unit_vocabulary")
+    if has_units and has_chemistry and has_call:
+        profiles.append("identifier_parenthesis_as_function+unit_vocabulary+chemical_symbols")
+    if has_chemistry and has_function:
+        profiles.append("identifier_function_names+chemical_symbols")
+    if has_units and has_function:
+        profiles.append("identifier_function_names+unit_vocabulary")
+    if has_units and has_chemistry and has_function:
+        profiles.append("identifier_function_names+unit_vocabulary+chemical_symbols")
+    if has_slash and has_chemistry:
+        profiles.extend((
+            "implicit_product_tighter_than_division+chemical_symbols",
+            "single_letter_product_after_division+chemical_symbols",
+        ))
+    if has_chemistry and has_script and has_function:
+        profiles.append("function_power_parenthesis+chemical_symbols")
+    if has_units and has_script and has_function:
+        profiles.append("function_power_parenthesis+unit_vocabulary")
+    if has_call and has_script and has_function:
+        profiles.append("function_power_parenthesis+identifier_parenthesis_as_function")
+
+    return tuple(dict.fromkeys(profiles))
+
+
 def parse_notation_tokens(
     source_tokens: Iterable[object],
     *,
@@ -959,40 +1048,7 @@ def parse_notation_tokens(
     limit_exceeded = False
     limit_name: str | None = None
     limit_value: int | None = None
-    profiles = (
-        "standard",
-        "implicit_product_tighter_than_division",
-        "unit_vocabulary",
-        "implicit_product_tighter_than_division+unit_vocabulary",
-        "chemical_symbols",
-        "standard+chemical_symbols",
-        "unit_vocabulary+chemical_symbols",
-        "unit_vocabulary+chemical_symbols+identifier_parenthesis_as_function",
-        "unit_vocabulary+chemical_symbols+function_power_parenthesis",
-        "unit_vocabulary+chemical_symbols+physics_style_patterns",
-        "identifier_parenthesis_as_function",
-        "relation_right_associative",
-        "division_right_associative",
-        "unary_tighter_than_power",
-        "single_letter_product_after_division",
-        "function_power_parenthesis",
-        "differential_terms",
-        "large_operator_as_function",
-        "identifier_function_names",
-        "identifier_parenthesis_as_function+chemical_symbols",
-        "identifier_parenthesis_as_function+unit_vocabulary",
-        "identifier_parenthesis_as_function+unit_vocabulary+chemical_symbols",
-        "identifier_function_names+chemical_symbols",
-        "identifier_function_names+unit_vocabulary",
-        "identifier_function_names+unit_vocabulary+chemical_symbols",
-        "implicit_product_tighter_than_division+chemical_symbols",
-        "single_letter_product_after_division+chemical_symbols",
-        "function_power_parenthesis+chemical_symbols",
-        "function_power_parenthesis+unit_vocabulary",
-        "function_power_parenthesis+identifier_parenthesis_as_function",
-        "physics_style_patterns",
-        "unit_vocabulary+physics_style_patterns",
-    )
+    profiles = _profiles_for_tokens(tokens)
     for profile in profiles:
         for start_position in range(len(tokens)):
             remaining_steps = max_production_steps - steps
