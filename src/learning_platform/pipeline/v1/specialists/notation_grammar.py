@@ -118,6 +118,7 @@ class _Parser:
         self.steps = 0
         self.allow_single_letter_split = False
         self.allow_differential = False
+        self.differential_scope_depth: int | None = None
 
     def _step(self) -> None:
         self.steps += 1
@@ -394,12 +395,7 @@ class _Parser:
                     lbp = self._implicit_binding_power(left, token)
                     if lbp < min_bp:
                         break
-                    previous_differential_state = self.allow_differential
-                    self.allow_differential = "calculus" in _families(left)
-                    try:
-                        right = self.parse(lbp + 1, stop_at_separators=True)
-                    finally:
-                        self.allow_differential = previous_differential_state
+                    right = self.parse(lbp + 1, stop_at_separators=True)
                     child_families = set(_families(left)) | set(_families(right))
                     if "calculus_differential" in child_families:
                         production = "sd05.calculus.differential_term.v1"
@@ -446,7 +442,9 @@ class _Parser:
                 (token, operation), (operand,), operator=token.text + operation.text,
                 family="vector_calculus",
             )
-        if "differential_candidate" in token.kinds and self.allow_differential:
+        if "differential_candidate" in token.kinds and (
+            self.allow_differential or self.depth == self.differential_scope_depth
+        ):
             return self._node(
                 "differential_term_candidate", "sd05.calculus.differential_atom.v1",
                 (token,), value=token.text, family="calculus_differential",
@@ -528,6 +526,8 @@ class _Parser:
         elif "unit_candidate" in token.kinds and "unit_vocabulary" in self.profile:
             node = self._node("unit", "sd05.quantity.unit_atom.v1", (token,), value=token.text, family="quantities_units")
         elif token.text in _LARGE_OPERATORS:
+            if token.text in {"∫", "∮"}:
+                self.differential_scope_depth = self.depth
             node = self._node(
                 "large_operator_candidate", "sd05.operator.large.v1",
                 (token,), operator=token.text, family="calculus",
