@@ -242,6 +242,8 @@ def test_generator_imports_vector_pdf_page_and_preserves_extractable_text(
                     "path": "equation_source.pdf",
                     "page_index": 0,
                     "rect": [40, 180, 572, 540],
+                    "crop_to_content": True,
+                    "crop_margin": 10,
                 }],
             }],
         }],
@@ -255,6 +257,12 @@ def test_generator_imports_vector_pdf_page_and_preserves_extractable_text(
         assert len(page.get_drawings()) >= 1
         assert page.rect.width == 612
         assert page.rect.height == 792
+        text_blocks = [
+            pymupdf.Rect(block[:4])
+            for block in page.get_text("blocks")
+            if str(block[4]).strip()
+        ]
+        assert max(rect.width for rect in text_blocks) > 300
 
 
 def test_generator_rejects_pdf_page_index_outside_source_document(
