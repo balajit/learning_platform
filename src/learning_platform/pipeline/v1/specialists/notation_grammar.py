@@ -18,7 +18,7 @@ MAX_PARSE_ALTERNATIVES = 16
 MAX_NESTING_DEPTH = 64
 MAX_PRODUCTION_STEPS = 20_000
 
-_RELATIONS = frozenset({"=", "≡", "≈", "≠", "<", ">", "≤", "≥", "∈", "∉", "⊂", "⊆", "→", "↔", "⇌", "⇒", "⇔", "∥", "⊥", "∠"})
+_RELATIONS = frozenset({"=", "≡", "≈", "≠", "<", ">", "≤", "≥", "∈", "∉", "⊂", "⊆", "→", "↔", "⇌", "⇒", "⇔", "∥", "⊥", "∠", "->", "<->", "=>"})
 _ADDITIVE = frozenset({"+", "-", "−", "±", "∓", "∨", "∪", "∩"})
 _MULTIPLICATIVE = frozenset({"*", "×", "·", "⋅", "÷", "/", "∧", "⊗", "⊕", "∖"})
 _PREFIX = frozenset({"+", "-", "−", "¬", "±", "∇", "∂", "∆"})
@@ -199,6 +199,15 @@ class _Parser:
                     left = self._node(
                         "binary_expression", production, (operator,),
                         (left, right), operator=operator.text, family=family,
+                    )
+                    continue
+                if token.text == "_":
+                    marker = self._take()
+                    subscript = self.parse(45)
+                    left = self._node(
+                        "indexed_expression_candidate", "sd05.expression.subscript_candidate.v1",
+                        (marker,), (left, subscript), family="scripts",
+                        structural_prerequisite="sd06.script_attachment",
                     )
                     continue
                 if (
@@ -458,6 +467,36 @@ def parse_notation_tokens(
             parser = _Parser(tokens, profile, max_nesting_depth, remaining_steps)
             root = parser.parse()
             steps += parser.steps
+            # Linear derivative operators are syntax productions. Their source
+            # tokens remain the exact numerator/denominator evidence; this does
+            # not infer a derivative from proximity or validate calculus meaning.
+            derivative_prefix = (
+                len(tokens) >= 4
+                and tokens[0].text in {"d", "∂"}
+                and tokens[1].text == "/"
+                and tokens[2].text == tokens[0].text
+            )
+            if derivative_prefix:
+                derivative_ids = tuple(item.token_id for item in tokens[:4])
+                root = ParseNode(
+                    kind="derivative_operator_candidate",
+                    production_id="sd05.calculus.derivative_ratio.v1",
+                    token_ids=derivative_ids,
+                    children=(root,),
+                    attributes=(("family", "calculus"),),
+                )
+            elif (
+                len(tokens) >= 5 and tokens[0].text in {"d", "∂"}
+                and tokens[2].text == "/" and tokens[3].text == tokens[0].text
+            ):
+                derivative_ids = tuple(item.token_id for item in tokens[:4])
+                root = ParseNode(
+                    kind="derivative_operator_candidate",
+                    production_id="sd05.calculus.derivative_ratio.v1",
+                    token_ids=derivative_ids,
+                    children=(root,),
+                    attributes=(("family", "calculus"),),
+                )
             if parser.position != len(tokens):
                 continue
             if root.kind in {"number", "identifier", "unit", "function_operator", "operator"}:
