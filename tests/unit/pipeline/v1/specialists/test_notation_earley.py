@@ -404,6 +404,34 @@ def test_sd05_grammar_composes_integral_bounds_body_and_differential() -> None:
 
 
 
+def test_earley_can_stop_after_a_complete_full_span_for_maximal_adapters() -> None:
+    parser = _parser(("content", "Content", ("@identifier",)))
+    edges = (
+        TokenLatticeEdge("whole", 0, 2, ("identifier",)),
+        TokenLatticeEdge("tail", 1, 2, ("identifier",)),
+    )
+
+    all_intervals = parser.parse(
+        edges,
+        input_size=2,
+        start_symbol="Content",
+        start_positions=(0, 1),
+    )
+    maximal_only = parser.parse(
+        edges,
+        input_size=2,
+        start_symbol="Content",
+        start_positions=(0, 1),
+        stop_after_full_span=True,
+    )
+
+    assert all_intervals.root_node_ids == (
+        "symbol:Content:0:2",
+        "symbol:Content:1:2",
+    )
+    assert maximal_only.root_node_ids == ("symbol:Content:0:2",)
+
+
 def test_earley_returns_all_complete_candidate_intervals_in_source_order() -> None:
     parser = _parser(
         ("content", "Content", ("@identifier",)),
