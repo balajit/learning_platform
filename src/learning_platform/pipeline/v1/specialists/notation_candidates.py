@@ -29,6 +29,7 @@ from learning_platform.pipeline.v1.specialists.notation_grammar import (
     parse_alternative_dict,
     parse_notation_tokens,
     chemical_symbol_segments,
+    chemical_element_symbol,
 )
 
 
@@ -261,13 +262,7 @@ def _lexical_alternatives(text: str) -> tuple[NotationLexicalAlternative, ...]:
             } else ()
         )
         chemical_alternative: tuple[LexicalKind, ...] = (
-            ("chemical_element_candidate",) if text in {
-                "H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne", "Na",
-                "Mg", "Al", "Si", "P", "S", "Cl", "Ar", "K", "Ca", "Fe",
-                "Co", "Ni", "Cu", "Zn", "Ag", "Au", "Hg", "Pb", "Sn", "I",
-                "Br", "U", "Th", "Pa", "W", "V", "Cr", "Mn", "Ti", "In",
-                "As", "Se", "Xe", "Kr", "Cd", "Pt", "Pd", "Ba", "Cs", "Rb",
-            }
+            ("chemical_element_candidate",) if chemical_element_symbol(text)
             else ("chemical_symbol_sequence_candidate",)
             if chemical_symbol_segments(text) is not None else ()
         )
