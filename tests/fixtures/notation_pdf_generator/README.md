@@ -58,3 +58,18 @@ separate future specialization increments. They should receive controlled
 suite cases and canonical assertions when their corresponding composition
 paths are ready, rather than being represented now by assertions that merely
 expect unsupported output.
+
+
+## Source-derived recognition-oracle records
+
+`scripts/build_notation_source_oracle.py` transforms the authoritative generation inputs for both controlled PDF corpora into a versioned source oracle:
+
+- all 22 cases in `controlled_suite.json`, retaining each complete source element definition;
+- all 22 cases in `generated_equation_suite.json`, retaining the structured source elements and the six exact LaTeX source blocks from `equation_corpus.tex`;
+- stable token identities, half-open Unicode-codepoint source ranges, and lossless delimiter/grouping trees;
+- the existing independent expected-outcome metadata where available; and
+- explicit P1/P2 binding states, populated only from the actual captured archive and source-observation index.
+
+The integration tests export source-addressed artifacts for both corpora. Each P2 reference retains the observation ID, P2 identity key, evidence location and nested locator, together with archive and source-index identity. Binding is conservative: a unique source-span match is recorded as observed; duplicate candidates remain ambiguous; missing text remains absent; imported LaTeX pages are page-scope-only unless a finer correspondence is demonstrated; and drawing components are not assigned to source elements when the current evidence cannot distinguish them.
+
+The source tree is intentionally a lossless lexical/delimiter representation, **not** a semantic grammar parse. This implementation therefore closes the generation-input inventory and deterministic source-to-evidence plumbing, but it does not close M2-03. Semantic productions/alternatives, complete token-to-glyph correspondence, full family-by-owner coverage, held-out evaluation and human review/sign-off remain explicit follow-up gates. No recognizer output is consumed by the oracle exporter.
