@@ -332,6 +332,35 @@ def test_integral_bounds_are_pattern_only_until_neutral_script_evidence() -> Non
     )
 
 
+def test_large_operator_composes_with_bounded_body_candidate() -> None:
+    tokens = _tokens(
+        _operator("sum", "∑"), _operator("subscript", "_"),
+        _delimiter("lower_open", "{"), _identifier("i", "i"),
+        _operator("eq", "="), _number("one", "1"),
+        _delimiter("lower_close", "}"), _operator("power", "^"),
+        _identifier("n", "n"), _identifier("body", "i"),
+        _operator("power2", "^"), _number("two", "2"),
+    )
+    result = parse_notation_tokens(tokens)
+    assert result.alternatives
+    assert any("sd05.operator.large.v1" in item.production_ids for item in result.alternatives)
+    assert any("sd05.expression.subscript_candidate.v1" in item.production_ids for item in result.alternatives)
+
+
+def test_unit_products_and_quotients_compose_without_dimensional_claims() -> None:
+    tokens = _tokens(
+        _number("twelve", "12"), ("kg", "kg", "unit_candidate"),
+        ("meter", "m", "unit_candidate"), _operator("slash", "/"),
+        ("second", "s", "unit_candidate"), _operator("power", "^"),
+        _number("two", "2"),
+    )
+    result = parse_notation_tokens(tokens)
+    assert result.alternatives
+    assert any("sd05.quantity.numeric_unit.v1" in item.production_ids for item in result.alternatives)
+    assert any("sd05.quantity.unit_product.v1" in item.production_ids for item in result.alternatives)
+    assert any("sd05.quantity.unit_operation.v1" in item.production_ids for item in result.alternatives)
+
+
 def test_reaction_arrow_composes_chemical_species_candidates() -> None:
     tokens = _tokens(
         _number("two1", "2"), _identifier("h1", "H"),
