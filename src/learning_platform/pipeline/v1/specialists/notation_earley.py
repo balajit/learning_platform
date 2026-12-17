@@ -433,11 +433,11 @@ class BoundedEarleyParser:
                     parents_by_child[child_node_id].add(node_id)
             return node_id, is_new
 
-        for start_position in starts:
-            for production_index in self._by_lhs[start_symbol]:
-                add_state(start_position, production_index, 0, start_position, ())
-
         try:
+            for start_position in starts:
+                for production_index in self._by_lhs[start_symbol]:
+                    add_state(start_position, production_index, 0, start_position, ())
+
             for position in range(input_size + 1):
                 queue = queues[position]
                 while queue:
