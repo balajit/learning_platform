@@ -150,6 +150,21 @@ def test_function_application_and_unary_power_are_compositional() -> None:
     assert root.children[0].production_id == "sd05.expression.power.v1"
 
 
+def test_function_power_parentheses_preserve_function_and_product_parses() -> None:
+    result = parse_notation_tokens(_tokens(
+        _identifier("f", "f"), _operator("power", "^"),
+        _number("two", "2"), _delimiter("open", "("),
+        _identifier("x", "x"), _delimiter("close", ")"),
+    ))
+    assert any(item.profile_id == "standard" for item in result.alternatives)
+    assert any(item.profile_id == "function_power_parenthesis" for item in result.alternatives)
+    assert any(
+        "sd05.function.power_application.v1" in item.production_ids
+        for item in result.alternatives
+        if item.profile_id == "function_power_parenthesis"
+    )
+
+
 def test_script_postfix_preserves_unary_precedence_and_function_power_candidates() -> None:
     unary = parse_notation_tokens(_tokens(
         _operator("minus", "-"), _identifier("x", "x"),
