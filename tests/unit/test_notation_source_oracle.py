@@ -33,6 +33,14 @@ def test_source_oracle_accounts_for_every_generated_pdf_case() -> None:
     assert len({case["case_id"] for case in oracle["cases"]}) == len(expected_case_ids)
     assert oracle["oracle_basis"] == "exact_pdf_generation_inputs"
     assert oracle["recognizer_independence"].startswith("source-derived")
+    outcomes_path = _ADVERSARIAL / "expected_results.json"
+    import hashlib
+    assert oracle["expected_outcomes_source"]["sha256"] == hashlib.sha256(outcomes_path.read_bytes()).hexdigest()
+    assert oracle["expected_outcomes_source"]["version"] == "1.2"
+    assert all(
+        case["expected_outcome_provenance"]["case_record_sha256"]
+        for case in oracle["cases"] if case["corpus"] == "adversarial"
+    )
 
     adversarial_cases = [case for case in oracle["cases"] if case["corpus"] == "adversarial"]
     equation_cases = [case for case in oracle["cases"] if case["corpus"] == "equation"]
@@ -128,7 +136,7 @@ def test_p2_binding_preserves_unique_ambiguous_and_absent_outcomes() -> None:
             "source_element_kind": "glyphs",
             "source_text": None,
             "tokens": [{"token_id": "t0001", "start": 0, "end": 1}],
-            "authoritative_generation_input": {"glyphs": [{"text": "2"}]},
+            "authoritative_generation_input": {"glyphs": [{"text": "2", "x": 10, "y": 20}]},
         },
         {
             "source_element_id": "missing",
@@ -156,6 +164,7 @@ def test_p2_binding_preserves_unique_ambiguous_and_absent_outcomes() -> None:
             "evidence_location": {"role": "identity", "section": "mapper_input", "path": ["b"]},
             "nested_path": ["blocks", 0, "chars", 0],
             "source_address_id": "address-2",
+            "origin": [10, 20],
             "page_number": 1,
         },
         {
@@ -166,6 +175,7 @@ def test_p2_binding_preserves_unique_ambiguous_and_absent_outcomes() -> None:
             "evidence_location": {"role": "identity", "section": "mapper_input", "path": ["c"]},
             "nested_path": ["blocks", 0, "chars", 1],
             "source_address_id": "address-3",
+            "origin": [11, 20],
             "page_number": 1,
         },
     ]
@@ -177,12 +187,16 @@ def test_p2_binding_preserves_unique_ambiguous_and_absent_outcomes() -> None:
         source_index_sha256="index-hash",
     )
 
-    assert [item["status"] for item in statuses] == ["observed", "ambiguous", "absent"]
-    assert elements[0]["token_bindings"][0]["status"] == "observed_via_source_span"
-    assert elements[1]["token_bindings"][0]["status"] == "ambiguous"
+    assert [item["status"] for item in statuses] == ["observed", "observed", "absent"]
+    assert elements[0]["token_bindings"][0]["status"] == "observed_at_exact_span_range"
+    assert elements[0]["token_bindings"][0]["source_range"] == [0, 1]
+    assert elements[1]["token_bindings"][0]["status"] == "observed_at_exact_character_position"
     assert elements[2]["token_bindings"][0]["status"] == "absent"
     assert elements[0]["p1_p2_binding"]["observation_refs"][0]["p2_identity_key"] == [
         "page", "address-1"
+    ]
+    assert elements[1]["token_bindings"][0]["observation_refs"][0]["nested_path"] == [
+        "blocks", 0, "chars", 0
     ]
 
 
@@ -306,3 +320,46 @@ def test_source_atom_inventory_is_lossless_for_whitespace_and_glyph_segments() -
     # Source atoms are not semantic parse nodes. The semantic parse remains absent.
     assert glyph_element["semantic_expectations"]["tree"]["children"] == []
     assert glyph_element["semantic_expectations"]["parse_status"] == "not_produced"
+
+
+def test_plain_candidate_inventory_finds_formulae_without_calling_arrows_chemistry() -> None:
+    from scripts.build_notation_source_oracle import _plain_constructs
+
+    source = "H2O NaCl Ca(OH)2 NH4+ SO4^2-; lim x->0 f(x)"
+    candidates = _plain_constructs(source)
+    formulas = [item["source_surface"] for item in candidates if item["family"] == "chemical_formula_candidate"]
+    arrows = [item["source_surface"] for item in candidates if item["family"] == "reaction_or_relation_arrow_candidate"]
+    assert {"H2O", "NaCl", "Ca(OH)2", "NH4+", "SO4^2-"} <= set(formulas)
+    assert arrows == ["->"]
+    assert all("non_exhaustive" in item["structure_status"] for item in candidates)
+
+
+def test_text_binding_rejects_substring_and_duplicate_span_matches() -> None:
+    element = {
+        "source_element_id": "term",
+        "source_element_kind": "text",
+        "source_text": "F = ma",
+        "tokens": [{"token_id": "t1", "start": 0, "end": 6}],
+    }
+    base = {
+        "kind": "text_span",
+        "text": "prefix F = ma suffix",
+        "p2_identity_key": ["source", "span-1"],
+        "evidence_location": {"role": "identity", "section": "mapper_input", "path": ["x"]},
+        "nested_path": [],
+        "source_address_id": "span-1",
+        "page_number": 1,
+    }
+    absent = bind_source_elements_to_p2(
+        [dict(element)], [dict(base, observation_id="substring")],
+        archive_id="a", source_index_sha256="i",
+    )
+    assert absent[0]["status"] == "absent"
+    duplicate = bind_source_elements_to_p2(
+        [dict(element)], [
+            dict(base, observation_id="one", text="F = ma"),
+            dict(base, observation_id="two", text="F = ma", p2_identity_key=["source", "span-2"]),
+        ],
+        archive_id="a", source_index_sha256="i",
+    )
+    assert duplicate[0]["status"] == "ambiguous"
