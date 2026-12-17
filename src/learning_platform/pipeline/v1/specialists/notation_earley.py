@@ -69,6 +69,7 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.expression.unary.postfix.v1", "Unary", ("Postfix",), "expression", "algebra"),
     GrammarProduction("sd05.expression.unary.tight_prefix.v1", "TightUnary", ("@prefix", "Postfix"), "unary_expression", "algebra", "unary_tighter_than_power"),
     GrammarProduction("sd05.expression.script_attachment.v1", "Postfix", ("Primary", "@script"), "scripted_expression_candidate", "scripts"),
+    GrammarProduction("sd05.expression.script_attachment.unary.v1", "Postfix", ("Unary", "@script"), "scripted_expression_candidate", "scripts", "unary_tighter_than_power"),
     GrammarProduction("sd05.expression.postfix.primary.v1", "Postfix", ("Primary",), "expression", "algebra"),
     GrammarProduction("sd05.primary.number.v1", "Primary", ("@number",), "number", "arithmetic"),
     GrammarProduction("sd05.lexical.identifier_alternative.v1", "Primary", ("@identifier",), "identifier", "algebra"),
