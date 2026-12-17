@@ -1,6 +1,6 @@
 # M2 Parser Architecture and Implementation Design
 
-**Status:** Public `parse_notation_tokens()` is migrated to the bounded Earley/SPPF path. The latest focused CI run (2026-12-17, run `50085694737`, commit `0447984`) is red: 13 failed, 69 passed. Behavioral compatibility and calculus ambiguity remediation remain open.  
+**Status (current at implementation baseline `4bc0d35fff7ceebc7f4d46ecbc1cb13473c997c8`):** Public `parse_notation_tokens()` is migrated to the bounded Earley/SPPF path. Focused CI run [`50156490687`](https://github.com/balajit/learning_platform/actions/runs/50156490687) reports **82 passed, 1 failed**. The remaining failure is `test_integral_application_composes_bounds_body_and_differential`: the full-span `CalculusExpression` derivation is present in the forest, but the `Content`-to-`CalculusExpression` parent relationship is absent. Grammar recognition, `Content` composition and public materialization remain separately tracked; see §12.7. M2 parser implementation and corpus qualification remain open.  
 **Scope:** Stage 4_M M2 parsing only. This design is subordinate to SD-05 through SD-09 and does not redefine their ownership boundaries.
 
 ## 1. Decision summary
@@ -223,6 +223,8 @@ Passing unit tests demonstrates implementation behavior for the tested grammar a
 
 ## 10. Verified implementation checkpoint (2026-12-17)
 
+**Historical checkpoint:** the following records the integration milestone and earlier failing run. Its test status is superseded by the current checkpoint in §12.7.
+
 Historical checkpoint (superseded by P4 integration): the branch contains `notation_earley.py`, a bounded Earley chart/SPPF engine, the SD-05 production catalogue and token-lattice adapter. Lark Earley with explicit ambiguity is used as a development reference; production does not delegate parsing to Lark. Run `50076780318` passed 78 tests on its earlier revision.
 
 **Integration resolution:** commit `044798442270ffee57206725f8c86f84a2de0964` changed the public `parse_notation_tokens()` entry point to construct `GrammarToken` values, preserve whitespace through `gap_before`, call `parse_notation_tokens_earley()`, and return `materialize_sd05_earley_result()`. The earlier finding that ordinary callers still used the Pratt profile loop is resolved for this branch revision.
@@ -244,8 +246,8 @@ M2 parser implementation is complete only when:
 
 ## 12. P4 issue tracker — public-path behavioral qualification
 
-**Baseline:** branch `feat/dev_canonical_model_impl_p4`, commit
-`044798442270ffee57206725f8c86f84a2de0964` (2026-12-17).
+**Historical baseline:** branch `feat/dev_canonical_model_impl_p4`, commit
+`044798442270ffee57206725f8c86f84a2de0964` (2026-12-17). Current branch evidence is recorded in §12.7.
 
 **Verification:** GitHub Actions run `50085694737`, job
 `154418073301`, workflow `M2 Parser Focused CI`. The public entry-point
@@ -262,14 +264,14 @@ superseded by this run.
 | P4-M2-02 | `test_function_power_parentheses_preserve_function_and_product_parses` | Competing function-power and product derivations are not both visible in the public result. | Add a focused forest-to-result regression; fix derivation enumeration/metadata propagation without manufacturing alternatives. | RESOLVED — CI run `50106941696` |
 | P4-M2-03 | `test_script_postfix_preserves_unary_precedence_and_function_power_candidates` | Script/unary precedence alternatives are lost or normalized together during materialization. | Retain distinct production trees and profile identity through materialization; assert both tree shapes. | RESOLVED — CI run `50108725149` |
 | P4-M2-04 | `test_implicit_multiplication_division_conventions_retain_both_parses` | The standard profile is absent while specialized profiles survive, indicating profile propagation/filtering or bounded enumeration bias. | Ensure the standard derivation is not starved by earlier packed alternatives; verify deterministic ordering and explicit cap behavior. | RESOLVED — CI run `50106941696` |
-| P4-M2-05 | `test_differential_lexical_alternatives_require_calculus_context` | Differential-token interpretation is present in the grammar but not materialized as the expected calculus derivation. | Trace differential lexical edges through the full derivation; retain differential-term production and profile in public alternatives. | OPEN |
+| P4-M2-05 | `test_differential_lexical_alternatives_require_calculus_context` | Differential-token interpretation was not materialized as the expected calculus derivation in the initial baseline. | Trace differential lexical edges through the full derivation; retain differential-term production and profile in public alternatives. | RESOLVED — CI run `50156490687` |
 | P4-M2-06 | `test_sd05_mixed_family_reference_expressions_compose_without_semantic_claims` | A valid mixed-family composition is not represented in the materialized root set. | Add raw-forest versus public-result assertions for the exact fixture; correct grammar composition or projection based on the first missing stage. | RESOLVED — CI run `50109517260` |
-| P4-M2-07 | `test_integral_application_composes_bounds_body_and_differential` | The integral derivation does not compose through bounds, function body and differential in the public result. | Reduce calculus grammar ambiguity and ensure the intended integral production is reachable within the existing work budget. | OPEN |
+| P4-M2-07 | `test_integral_application_composes_bounds_body_and_differential` | Latest forest diagnostic contains the full-span `CalculusExpression` with `sd05.calculus.integral_application.v1`, but the same-span `Content` node contains `sd05.content.differential_term.v1` and no `Content -> CalculusExpression` parent production. | Separately assert (a) full-span calculus grammar reachability in the SPPF, (b) the `Content` wrapper packed relationship, and (c) faithful exposure of that relationship in the public result. Correct the missing grammar composition before investigating materialization loss; do not raise the work limit. | OPEN — current blocker; CI run `50156490687` |
 | P4-M2-08 | `test_max_operator_and_function_interpretations_are_preserved` | The operator/function ambiguity is not fully represented after materialization. | Preserve both licensed production alternatives; verify they survive root filtering and AST projection. | RESOLVED — CI run `50109517260` |
 | P4-M2-09 | `test_physics_style_pattern_is_only_a_configured_syntax_alternative` | Physics-style composition is absent or its prerequisite family derivation is lost. | Verify prerequisite quantity/unit derivations and composition guard independently; preserve the standard non-physics alternative too. | RESOLVED — CI run `50106941696` |
-| P4-M2-10 | `test_chemical_reaction_composes_coefficients_atom_counts_and_phase_markers` | At least one component derivation (coefficient, script atom count, phase or reaction arrow) fails to compose into the public root. | Trace each component in the raw forest; fix only the missing production/evidence link and assert the complete reaction candidate. | OPEN |
-| P4-M2-11 | `test_unpositioned_formula_digits_require_sd06_atom_count_evidence` | Formula composition or its SD-06 evidence annotation is lost before public materialization. | Keep the candidate evidence-gated and preserve the evidence annotation through packed and AST representations. | OPEN |
-| P4-M2-12 | `test_reaction_arrow_composes_chemical_species_candidates` | Chemical species candidates do not compose across the reaction arrow in the public result. | Add a derivation trace for reactant/product candidates; correct the relevant grammar join while retaining source coverage. | OPEN |
+| P4-M2-10 | `test_chemical_reaction_composes_coefficients_atom_counts_and_phase_markers` | Full reaction composition was absent from the public root in the initial baseline. | Trace each component derivation in the raw forest; fix only the missing production/evidence link and assert the complete reaction candidate. | RESOLVED — CI run `50156490687` |
+| P4-M2-11 | `test_unpositioned_formula_digits_require_sd06_atom_count_evidence` | Evidence-gated formula composition was absent from the public result in the initial baseline. | Keep the candidate evidence-gated and preserve the evidence annotation through packed and AST representations. | RESOLVED — CI run `50156490687` |
+| P4-M2-12 | `test_reaction_arrow_composes_chemical_species_candidates` | Reactant/product candidates did not compose across the reaction arrow in the initial baseline. | Add a derivation trace for reactant/product candidates; correct the relevant grammar join while retaining source coverage. | RESOLVED — CI run `50156490687` |
 | P4-M2-13 | `test_earley_integral_context_accepts_composed_function_differential_body` | The calculus grammar produces excessive recursive/overlapping derivations and exhausts the 20,000-step budget. | Reduce ambiguity in calculus productions and add chart-state/step-count regression assertions; keep the configured limit unchanged. | RESOLVED — CI run `50110827964` |
 
 ### 12.2 Cross-cutting implementation risks
@@ -419,6 +421,8 @@ claimed.
 
 ## 12.6 Incremental implementation and CI evidence
 
+**Historical progression:** the incremental results below record intermediate CI states. The latest state and remaining failure supersede earlier 'latest run' statements and are recorded in §12.7.
+
 Implementation resumed on `feat/dev_canonical_model_impl_p4` using the
 repository's `M2 Parser Focused CI` workflow. Each source/test change was
 committed separately; the next change was held until the preceding CI result
@@ -490,3 +494,45 @@ Additional verified corrections:
   `test_earley_integral_context_accepts_composed_function_differential_body`
   without raising the 20,000-step limit. The public adapter still needs a
   separate multi-start scheduling correction for P4-M2-05 and P4-M2-07.
+
+
+## 12.7 Current implementation and regression checkpoint — 2026-12-17
+
+**Branch:** `feat/dev_canonical_model_impl_p4`  
+**Implementation/test baseline commit:** `4bc0d35fff7ceebc7f4d46ecbc1cb13473c997c8`  
+**Focused CI:** [run `50156490687`](https://github.com/balajit/learning_platform/actions/runs/50156490687), job `154667683794`, workflow `M2 Parser Focused CI`  
+**Result:** **82 passed, 1 failed** (83 tests collected; 1 warning). The failing test is `tests/unit/pipeline/v1/specialists/test_notation_grammar.py::test_integral_application_composes_bounds_body_and_differential`.
+
+The run confirms that the previously open public-path tests for differential context (P4-M2-05), chemical reaction composition (P4-M2-10), evidence-gated formula composition (P4-M2-11), and reaction-arrow composition (P4-M2-12) now pass. Their tracker rows above are updated to RESOLVED against this run. This is focused parser-suite evidence only; it does not close M2 corpus qualification.
+
+### 12.7.1 Integral failure: keep three correctness questions separate
+
+The failing test's diagnostic reports the following forest facts for the complete integral input:
+
+1. **Grammar reachability:** a full-span `CalculusExpression` node exists with production `sd05.calculus.integral_application.v1`. Therefore, the integral production is recognized over the complete input span in the SPPF.
+2. **Grammar composition into the parser entry point:** the same-span `Content` node lists `sd05.content.differential_term.v1`, but does not list a `Content -> CalculusExpression` wrapper production. The expected parent-child relationship is therefore absent from the observed forest. This is a grammar-reachability/composition defect, not evidence that the integral production itself was never recognized.
+3. **Public materialization:** the public `GrammarResult` must expose the `Content` root and its calculus child when that packed relationship exists. Because the current diagnostic already shows the wrapper missing at the forest level, materialization cannot be blamed for this particular missing parent edge. It remains a separate contract to test after the grammar relationship is restored.
+
+Do not collapse these into one assertion or infer a materializer defect from a missing public alternative alone.
+
+### 12.7.2 Required regression assertions
+
+The integral regression must independently assert:
+
+- **Forest recognition:** a `CalculusExpression` spanning the complete integral input is present and includes `sd05.calculus.integral_application.v1`.
+- **Entry-point composition:** a full-span `Content` packed alternative references that `CalculusExpression` child through the intended wrapper production. A direct `Content` differential-term candidate is not a substitute.
+- **Public result:** the materialized public result retains the corresponding `Content` root, calculus child, source span, production identity and child relationships.
+- **Bound behavior:** the result remains deterministic and within the existing 20,000-step budget; do not increase the limit to mask the defect.
+
+Keep separate tests or clearly separate assertions for these layers so a failure identifies whether the grammar never recognized the calculus span, failed to compose it under `Content`, or lost an already-packed relationship during materialization.
+
+### 12.7.3 Current disposition and next validation
+
+- Earley is the selected production parser architecture and the public `parse_notation_tokens()` path is migrated.
+- P4-M2-01 through P4-M2-06 and P4-M2-08 through P4-M2-13 are resolved by the recorded focused CI evidence; P4-M2-07 remains open.
+- The remaining implementation action is to restore the intended `Content` wrapper relationship while preserving the full-span integral derivation and existing bounds.
+- After that correction, rerun all three explicit focused modules: `test_notation_grammar.py`, `test_notation_earley.py`, and `test_notation_composition_contract.py`. Inspect the raw SPPF and public materialized result independently.
+- Review every bounded SPPF-to-public-result projection path. Every omitted alternative must be either represented in the result or explicitly accounted for as omitted because of a named bound; absence from the public result must not be treated as proof that the grammar did not recognize it.
+- M2-03 independent oracle review, held-out cases, four owner-context coverage, P1/P2 provenance reconciliation, page/facet accounting, P3 stage orchestration, V1 integration/reload, and SD-06/SD-07 evidence qualification remain distinct open qualification gates.
+
+**Disposition:** PARTIAL. Focused parser CI is not green; M2 parser implementation is not closed while P4-M2-07 remains open; M2 corpus qualification remains open regardless of the focused CI result.
