@@ -3,6 +3,11 @@ from __future__ import annotations
 import pytest
 from lark import Lark
 
+from learning_platform.pipeline.v1.specialists.notation_grammar import (
+    GrammarToken,
+    build_sd05_token_lattice,
+    parse_notation_tokens_earley,
+)
 from learning_platform.pipeline.v1.specialists.notation_earley import (
     BoundedEarleyParser,
     GrammarProduction,
@@ -413,3 +418,78 @@ def test_earley_returns_all_complete_candidate_intervals_in_source_order() -> No
         "symbol:Content:0:1",
         "symbol:Content:2:3",
     )
+
+
+
+def test_sd05_adapter_preserves_lexical_alternatives_and_script_evidence() -> None:
+    token = GrammarToken(
+        token_id="In",
+        text="In",
+        kinds=("identifier_candidate", "chemical_element_candidate"),
+        source_order=(7, 2),
+        script_position_evidence_ids=("script-evidence-1",),
+        script_position_measurement_status="unqualified",
+    )
+    edges = build_sd05_token_lattice((token,))
+
+    assert len(edges) == 1
+    assert set(edges[0].kinds) == {"identifier", "identifier_adjacent", "chemical_element_adjacent"}
+    assert edges[0].source_order == (7, 2)
+    assert dict(edges[0].attributes)["script_position_evidence_ids"] == "script-evidence-1"
+    assert dict(edges[0].attributes)["script_position_measurement_status"] == "unqualified"
+
+
+def test_sd05_adapter_parses_relation_with_compositional_arithmetic() -> None:
+    tokens = (
+        GrammarToken("x", "x", ("identifier_candidate",), source_order=(0,)),
+        GrammarToken("eq", "=", ("operator_candidate",), source_order=(1,), gap_before=True),
+        GrammarToken("y", "y", ("identifier_candidate",), source_order=(2,), gap_before=True),
+        GrammarToken("plus", "+", ("operator_candidate",), source_order=(3,), gap_before=True),
+        GrammarToken("two", "2", ("number_candidate",), source_order=(4,), gap_before=True),
+    )
+
+    result = parse_notation_tokens_earley(tokens)
+
+    assert result.root_node_id == "symbol:Content:0:5"
+    assert "symbol:Content:0:5" in result.root_node_ids
+    assert any(
+        alternative.production_id == "sd05.relation.binary.v1"
+        for node in result.forest_nodes
+        for alternative in node.alternatives
+    )
+
+
+def test_sd05_adapter_does_not_juxtapose_across_prose_whitespace() -> None:
+    tokens = (
+        GrammarToken("x", "x", ("identifier_candidate",), source_order=(0,)),
+        GrammarToken("y", "y", ("identifier_candidate",), source_order=(1,), gap_before=True),
+    )
+
+    result = parse_notation_tokens_earley(tokens)
+
+    assert "symbol:Content:0:2" not in result.root_node_ids
+    assert "symbol:Content:0:1" in result.root_node_ids
+    assert "symbol:Content:1:2" in result.root_node_ids
+
+
+def test_sd05_adapter_reports_lexical_alternative_overflow() -> None:
+    token = GrammarToken(
+        "ambiguous",
+        "x",
+        (
+            "number_candidate",
+            "identifier_candidate",
+            "single_symbol_candidate",
+            "unit_candidate",
+            "function_name_candidate",
+            "chemical_element_candidate",
+            "chemical_symbol_sequence_candidate",
+            "differential_candidate",
+            "script_character_candidate",
+        ),
+    )
+
+    result = parse_notation_tokens_earley((token,))
+
+    assert result.limit_exceeded
+    assert result.limit_name == "max_lexical_alternatives"
