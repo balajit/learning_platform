@@ -1261,19 +1261,28 @@ def test_fraction_resolver_requires_sd05_grammar_candidate_before_using_geometry
 
     result = resolve_notation_candidates(spatial_map, graph, candidate_set)
 
-    # The text grammar sees the numerator and denominator as separate owner
-    # lines, so the stacked layout is not a textual fraction production. The
-    # geometry must remain neutral rather than initiating SD-05 recognition.
+    # M2 preserves the numerator and denominator as independent lexical
+    # operand candidates; only M3 combines them with the neutral bar geometry.
     assert all(item.outcome != "recognized" for item in candidate_set.candidates)
-    assert all(
-        not item.grammar_production_ids and not item.grammar_evidence_token_ids
+    assert sum(
+        len(item.lexical_operand_candidate_token_ids)
         for item in candidate_set.candidates
-    )
-    assert not any(
-        item.structure_kind == "fraction" for item in result.structures
-    )
-    assert not any(
-        item.structure_kind == "fraction" for item in result.decisions
+    ) == 2
+    fractions = [
+        item for item in result.structures if item.structure_kind == "fraction"
+    ]
+    assert len(fractions) == 1
+    fraction = fractions[0]
+    assert len(fraction.notation_candidate_ids) == 2
+    assert len(fraction.numerator_token_ids) == 1
+    assert len(fraction.denominator_token_ids) == 1
+    accepted_fraction_decisions = [
+        item for item in result.decisions
+        if item.structure_kind == "fraction" and item.disposition == "accepted"
+    ]
+    assert len(accepted_fraction_decisions) == 1
+    assert set(accepted_fraction_decisions[0].notation_candidate_ids) == set(
+        fraction.notation_candidate_ids
     )
 
     # The neutral drawing-to-character relationships are retained unchanged.
@@ -1749,8 +1758,9 @@ def test_fraction_resolver_preserves_ambiguous_geometry_without_sd05_candidate(
     assert not any(
         item.structure_kind == "fraction" for item in result.structures
     )
-    assert not any(
-        item.structure_kind == "fraction" for item in result.decisions
+    assert any(
+        item.structure_kind == "fraction" and item.disposition == "ambiguous"
+        for item in result.decisions
     )
     assert any(
         item.relationship_kind == "cross_line_projection_overlap"
