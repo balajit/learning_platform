@@ -96,7 +96,7 @@ def _candidate_evidence(
 ) -> tuple[ClaimEvidenceReference, ...]:
     address_ids = sorted({
         address_id
-        for token_id in candidate.grammar_evidence_token_ids or candidate.token_ids
+        for token_id in candidate.token_ids
         for address_id in getattr(tokens_by_id[token_id], "source_address_ids")
     })
     if not address_ids:
