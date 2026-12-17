@@ -594,3 +594,25 @@ def test_public_parser_uses_earley_forest_and_preserves_ambiguity() -> None:
     )
     assert any(item.token_ids == ("sin", "open", "x", "close") for item in result.alternatives)
     assert not result.limit_exceeded
+
+
+def test_earley_integral_waits_for_differential_term_after_body() -> None:
+    tokens = (
+        GrammarToken("integral", "∫", ("operator_candidate",), (0,)),
+        GrammarToken("lower", "_", ("operator_candidate",), (1,)),
+        GrammarToken("zero", "0", ("number_candidate",), (2,)),
+        GrammarToken("upper", "^", ("operator_candidate",), (3,)),
+        GrammarToken("one", "1", ("number_candidate",), (4,)),
+        GrammarToken("body", "x", ("identifier_candidate",), (5,)),
+        GrammarToken("differential", "dx", ("differential_candidate",), (6,)),
+    )
+    result = parse_notation_tokens_earley(tokens)
+    symbols = {
+        (node.symbol, node.start, node.end)
+        for node in result.forest_nodes
+    }
+
+    assert ("DifferentialAtom", 6, 8) in symbols
+    assert ("DifferentialTerm", 5, 8) in symbols
+    assert ("CalculusExpression", 0, 8) in symbols
+    assert not result.limit_exceeded
