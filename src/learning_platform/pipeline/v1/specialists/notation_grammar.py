@@ -1,8 +1,8 @@
 """Bounded compositional SD-05 notation grammar.
 
 The parser is deliberately source-agnostic: callers supply immutable token
-identities and lexical alternatives. It emits syntax candidates, never
-mathematical meaning or graphical structure decisions.
+identities and lexical alternatives. It emits bounded precedence-profile parse
+alternatives, never mathematical meaning or graphical structure decisions.
 """
 from __future__ import annotations
 
@@ -160,11 +160,16 @@ class _Parser:
                 else "sd05.sets_logic.relation.v1" if operator in _SET_LOGIC
                 else "sd05.relation.binary.v1"
             )
-            return 10, 11, production
+            right_bp = 10 if "relation_right_associative" in self.profile else 11
+            return 10, right_bp, production
         if operator in _ADDITIVE:
             return 20, 21, "sd05.expression.additive.v1"
         if operator in _MULTIPLICATIVE:
-            return 30, 31, "sd05.expression.multiplicative.v1"
+            right_bp = (
+                30 if operator == "/" and "division_right_associative" in self.profile
+                else 31
+            )
+            return 30, right_bp, "sd05.expression.multiplicative.v1"
         if operator in {"^", "**"}:
             return 50, 50, "sd05.expression.power.v1"
         return None
@@ -287,7 +292,9 @@ class _Parser:
                 family="vector_calculus",
             )
         if token.text in _PREFIX:
-            operand = self.parse(45)
+            operand = self.parse(
+                55 if "unary_tighter_than_power" in self.profile else 45
+            )
             family = "vector_calculus" if token.text in _VECTOR_OPERATORS else (
                 "sets_logic" if token.text == "¬" else "calculus"
             )
@@ -527,6 +534,9 @@ def parse_notation_tokens(
         "standard+chemical_symbols",
         "unit_vocabulary+chemical_symbols",
         "identifier_parenthesis_as_function",
+        "relation_right_associative",
+        "division_right_associative",
+        "unary_tighter_than_power",
     )
     for profile in profiles:
         for start_position in range(len(tokens)):
