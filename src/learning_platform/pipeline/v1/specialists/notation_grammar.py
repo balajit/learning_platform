@@ -677,8 +677,11 @@ def _pack_parse_forest(
     packed: dict[tuple[str, tuple[str, ...]], set[PackedParseAlternative]] = {}
     node_ids: dict[tuple[str, tuple[str, ...]], str] = {}
 
-    def intern(node: ParseNode) -> str:
-        span_token_ids = _flatten_tokens(node)
+    def intern(node: ParseNode, source_order_ids: tuple[str, ...]) -> str:
+        node_token_ids = set(_flatten_tokens(node))
+        span_token_ids = tuple(
+            token_id for token_id in source_order_ids if token_id in node_token_ids
+        )
         key = (node.kind, span_token_ids)
         node_id = node_ids.get(key)
         if node_id is None:
@@ -687,7 +690,7 @@ def _pack_parse_forest(
             ).encode("utf-8")).hexdigest()
             node_id = digest
             node_ids[key] = node_id
-        child_ids = tuple(intern(child) for child in node.children)
+        child_ids = tuple(intern(child, span_token_ids) for child in node.children)
         packed.setdefault(key, set()).add(PackedParseAlternative(
             production_id=node.production_id,
             child_node_ids=child_ids,
@@ -697,7 +700,7 @@ def _pack_parse_forest(
 
     updated: list[ParseAlternative] = []
     for alternative in alternatives:
-        root_node_id = intern(alternative.root)
+        root_node_id = intern(alternative.root, alternative.token_ids)
         updated.append(ParseAlternative(
             profile_id=alternative.profile_id,
             root=alternative.root,
@@ -814,6 +817,9 @@ def parse_notation_tokens(
         "chemical_symbols",
         "standard+chemical_symbols",
         "unit_vocabulary+chemical_symbols",
+        "unit_vocabulary+chemical_symbols+identifier_parenthesis_as_function",
+        "unit_vocabulary+chemical_symbols+function_power_parenthesis",
+        "unit_vocabulary+chemical_symbols+physics_style_patterns",
         "identifier_parenthesis_as_function",
         "relation_right_associative",
         "division_right_associative",
@@ -902,7 +908,7 @@ def parse_notation_tokens(
                     attributes=(("family", "calculus"),),
                 )
 
-            if profile == "physics_style_patterns":
+            if "physics_style_patterns" in profile:
                 root_families = set(_families(root))
                 has_physics_pattern = (
                     "relation" in root_families
