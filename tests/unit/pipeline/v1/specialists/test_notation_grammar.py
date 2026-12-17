@@ -755,7 +755,7 @@ def test_nesting_depth_limit_is_explicit() -> None:
 
 def test_lexical_alternative_and_configured_region_limits_are_explicit() -> None:
     lexical = parse_notation_tokens(
-        _tokens(_identifier("x", "x")),
+        _tokens(("in", "In", "chemical_element_candidate")),
         max_lexical_alternatives=1,
     )
     assert lexical.limit_exceeded
