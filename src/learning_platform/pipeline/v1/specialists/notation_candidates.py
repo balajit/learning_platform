@@ -661,9 +661,8 @@ def build_notation_candidate_set(
             item.token_id for item in line_tokens
             if (
                 not item.text.isspace()
-                and _is_operand_token(item)
+                and _has_kind(item, "number_candidate", "single_symbol_candidate")
                 and not _has_kind(item, "unit_candidate")
-                and len(significant_token_ids) == 1
             )
         )
         complete_grammar_coverage = _has_complete_grammar_coverage(
