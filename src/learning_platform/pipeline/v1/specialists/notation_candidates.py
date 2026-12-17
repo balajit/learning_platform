@@ -110,6 +110,8 @@ class NotationCandidate(BaseModel):
     pattern_labels: tuple[str, ...] = ()
     grammar_production_ids: tuple[str, ...] = ()
     grammar_evidence_token_ids: tuple[str, ...] = ()
+    unconsumed_token_ids: tuple[str, ...] = ()
+    lexical_operand_candidate_token_ids: tuple[str, ...] = ()
     diagnostics: tuple[str, ...] = ()
     producer: str = CANDIDATE_PRODUCER
     rule_version: str = CANDIDATE_RULE_VERSION
@@ -128,15 +130,21 @@ class NotationCandidate(BaseModel):
             raise ValueError("notation grammar evidence token references must be unique")
         if not set(self.grammar_evidence_token_ids).issubset(self.token_ids):
             raise ValueError("notation grammar evidence must reference candidate tokens")
+        if not set(self.unconsumed_token_ids).issubset(self.token_ids):
+            raise ValueError("unconsumed notation tokens must reference candidate tokens")
+        if set(self.grammar_evidence_token_ids) & set(self.unconsumed_token_ids):
+            raise ValueError("grammar evidence and unconsumed token references must be disjoint")
+        if not set(self.lexical_operand_candidate_token_ids).issubset(self.token_ids):
+            raise ValueError("lexical operand candidates must reference candidate tokens")
         has_grammar_evidence = bool(
             self.grammar_production_ids and self.grammar_evidence_token_ids
         )
-        if self.outcome == "recognized" and not has_grammar_evidence:
-            raise ValueError("recognized notation candidates require grammar production and token evidence")
-        if self.outcome != "recognized" and (
-            self.grammar_production_ids or self.grammar_evidence_token_ids
+        if self.outcome == "recognized" and (
+            not has_grammar_evidence or self.unconsumed_token_ids
         ):
-            raise ValueError("unrecognized notation candidates cannot carry grammar evidence")
+            raise ValueError("recognized notation candidates require complete grammar token coverage")
+        if self.outcome == "pattern_only" and not self.pattern_labels:
+            raise ValueError("pattern-only notation candidates require an explicit pattern label")
         return self
 
 
@@ -295,6 +303,7 @@ _GRAMMAR_MULTIPLICATIVE = "sd05.expression.multiplicative.v1"
 _GRAMMAR_SCRIPT = "sd05.expression.script_attachment.v1"
 _GRAMMAR_JUXTAPOSITION = "sd05.expression.juxtaposition.v1"
 _GRAMMAR_RADICAL = "sd05.expression.radical.v1"
+_GRAMMAR_LEXICAL_OPERAND = "sd05.lexical.operand_candidate.v1"
 
 
 def _has_kind(token: NotationToken, *kinds: str) -> bool:
@@ -623,11 +632,34 @@ def build_notation_candidate_set(
         grammar_production_ids, grammar_evidence_token_ids = _grammar_evidence(
             line_tokens
         )
+        significant_token_ids = {
+            item.token_id for item in line_tokens if not item.text.isspace()
+        }
+        grammar_evidence_ids = set(grammar_evidence_token_ids)
+        unconsumed_token_ids = tuple(
+            item.token_id for item in line_tokens
+            if not item.text.isspace() and item.token_id not in grammar_evidence_ids
+        )
+        # A single isolated lexical atom is not a complete mathematical
+        # expression. Preserve it as a neutral operand candidate so M3 can
+        # combine independently sourced numerator/bar/denominator evidence.
+        lexical_operand_candidate_token_ids = tuple(
+            item.token_id for item in line_tokens
+            if (
+                not item.text.isspace()
+                and _is_operand_token(item)
+                and not _has_kind(item, "unit_candidate")
+                and len(significant_token_ids) == 1
+            )
+        )
+        complete_grammar_coverage = bool(grammar_production_ids) and (
+            grammar_evidence_ids == significant_token_ids
+        )
         outcome: Literal[
             "recognized", "pattern_only", "insufficient_evidence"
         ] = (
-            "recognized" if grammar_production_ids
-            else "pattern_only" if has_operator
+            "recognized" if complete_grammar_coverage
+            else "pattern_only" if grammar_production_ids or has_operator or lexical_operand_candidate_token_ids
             else "insufficient_evidence"
         )
         candidates.append(NotationCandidate(
@@ -650,8 +682,12 @@ def build_notation_candidate_set(
             ),
             grammar_production_ids=grammar_production_ids,
             grammar_evidence_token_ids=grammar_evidence_token_ids,
+            unconsumed_token_ids=unconsumed_token_ids,
+            lexical_operand_candidate_token_ids=lexical_operand_candidate_token_ids,
             diagnostics=(
-                "grammar-recognized from source tokens; no page geometry used",
+                "grammar-recognized with complete significant-token coverage; no page geometry used",
+            ) if complete_grammar_coverage else (
+                "partial grammar evidence retained; unconsumed significant tokens prevent complete recognition",
             ) if grammar_production_ids else (
                 "lexical pattern found; no configured grammar production matched",
             ) if has_operator else (
