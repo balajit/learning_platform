@@ -79,6 +79,7 @@ def test_earley_accepts_explicit_token_lattice_segmentations() -> None:
     result = parser.parse(edges, input_size=2, start_symbol="Content")
 
     expression = _node(result, "Expr", 0, 2)
+    assert set(expression.token_ids) == {"whole-xy", "x", "y"}
     assert len(expression.alternatives) == 2
     assert {item.production_id for item in expression.alternatives} == {
         "expr.identifier",
@@ -158,3 +159,80 @@ def test_earley_is_deterministic_for_identical_source_lattice() -> None:
     second = parser.parse(edges, input_size=3, start_symbol="Content")
 
     assert first == second
+
+
+
+def test_earley_bounds_chart_states_and_forest_nodes() -> None:
+    parser = _parser(
+        ("content", "Content", ("Expr",)),
+        ("expr.atom", "Expr", ("@identifier",)),
+        max_chart_states=1,
+    )
+    chart_limited = parser.parse(
+        (TokenLatticeEdge("x", 0, 1, ("identifier",)),),
+        input_size=1,
+        start_symbol="Content",
+    )
+    assert chart_limited.limit_exceeded
+    assert chart_limited.limit_name == "max_chart_states"
+    assert chart_limited.root_node_id is None
+
+    forest_parser = _parser(
+        ("content", "Content", ("@identifier",)),
+        max_forest_nodes=1,
+    )
+    forest_limited = forest_parser.parse(
+        (TokenLatticeEdge("x", 0, 1, ("identifier",)),),
+        input_size=1,
+        start_symbol="Content",
+    )
+    assert forest_limited.limit_exceeded
+    assert forest_limited.limit_name == "max_forest_nodes"
+    assert forest_limited.root_node_id is None
+
+
+def test_earley_bounds_input_size_and_token_edge_count() -> None:
+    parser = _parser(
+        ("content", "Content", ("@identifier",)),
+        max_input_size=1,
+        max_token_edges=1,
+    )
+    input_limited = parser.parse(
+        (TokenLatticeEdge("x", 0, 1, ("identifier",)),),
+        input_size=2,
+        start_symbol="Content",
+    )
+    assert input_limited.limit_name == "max_input_size"
+
+    edges_limited = parser.parse(
+        (
+            TokenLatticeEdge("x", 0, 1, ("identifier",)),
+            TokenLatticeEdge("x-alt", 0, 1, ("identifier",)),
+        ),
+        input_size=1,
+        start_symbol="Content",
+    )
+    assert edges_limited.limit_name == "max_token_edges"
+
+
+def test_earley_retains_token_text_and_source_order_on_terminal_nodes() -> None:
+    parser = _parser(("content", "Content", ("@identifier",)))
+    result = parser.parse(
+        (
+            TokenLatticeEdge(
+                "x", 0, 1, ("identifier",), source_order=(4, 2),
+                text="x", attributes=(("evidence_id", "e1"),),
+            ),
+        ),
+        input_size=1,
+        start_symbol="Content",
+    )
+    terminal = next(node for node in result.forest_nodes if node.terminal_kind == "identifier")
+    assert dict(terminal.attributes) == {
+        "evidence_id": "e1",
+        "source_order": "4,2",
+        "text": "x",
+    }
+    assert terminal.token_ids == ("x",)
+    root = _node(result, "Content", 0, 1)
+    assert root.token_ids == ("x",)
