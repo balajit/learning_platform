@@ -150,6 +150,35 @@ def test_function_application_and_unary_power_are_compositional() -> None:
     assert root.children[0].production_id == "sd05.expression.power.v1"
 
 
+def test_script_postfix_preserves_unary_precedence_and_function_power_candidates() -> None:
+    unary = parse_notation_tokens(_tokens(
+        _operator("minus", "-"), _identifier("x", "x"),
+        ("superscript", "²", "script_character_candidate"),
+    ))
+    assert any(item.profile_id == "standard" for item in unary.alternatives)
+    assert any(item.profile_id == "unary_tighter_than_power" for item in unary.alternatives)
+    assert any(
+        item.root.kind == "unary_expression"
+        and item.root.children[0].kind == "scripted_expression_candidate"
+        for item in unary.alternatives
+    )
+    assert any(
+        item.root.kind == "scripted_expression_candidate"
+        and item.root.children[0].kind == "unary_expression"
+        for item in unary.alternatives
+    )
+
+    function = parse_notation_tokens(_tokens(
+        _identifier("sin", "sin"),
+        ("superscript", "²", "script_character_candidate"),
+        _identifier("x", "x"),
+    ))
+    assert any(
+        "sd05.function.power_application.v1" in item.production_ids
+        for item in function.alternatives
+    )
+
+
 def test_implicit_multiplication_division_conventions_retain_both_parses() -> None:
     tokens = _tokens(
         _identifier("a", "a"),
