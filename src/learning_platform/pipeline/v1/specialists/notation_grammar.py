@@ -13,9 +13,9 @@ import hashlib
 import json
 
 
-GRAMMAR_VERSION = "sd05-compositional-1.5"
+GRAMMAR_VERSION = "sd05-compositional-1.6"
 CONVENTION_PROFILE_VERSION = "sd05-conventions-1.4"
-PARSER_VERSION = "bounded-pratt-profiles-packed-dag-1.8"
+PARSER_VERSION = "bounded-pratt-profiles-packed-dag-1.9"
 
 MAX_PARSE_ALTERNATIVES = 16
 MAX_NESTING_DEPTH = 64
@@ -29,8 +29,9 @@ _RELATIONS = frozenset({
     "≃", "≢", "≪", "≫", "∣", "∤", "→", "↔", "⇌", "⇒", "⇔", "∥",
     "⊥", "∠", "∣", "∤", ":", "->", "<->", "=>", "<=", ">=", "!=", "==", ":=", "<=>",
 })
-_ADDITIVE = frozenset({"+", "-", "−", "±", "∓", "∨", "∪", "∩"})
-_MULTIPLICATIVE = frozenset({"*", "×", "·", "⋅", "÷", "/", "∧", "⊗", "⊕", "∖", "∘"})
+_ADDITIVE = frozenset({"+", "-", "−", "±", "∓", "∨", "∪"})
+_SET_INTERSECTION = frozenset({"∩", "∖"})
+_MULTIPLICATIVE = frozenset({"*", "×", "·", "⋅", "÷", "/", "∧", "⊗", "⊕", "∘", "∩"})
 _PREFIX = frozenset({"+", "-", "−", "¬", "±", "∇", "∂", "∆", "∀", "∃", "∠"})
 _OPEN_TO_CLOSE = {"(": ")", "[": "]", "{": "}"}
 _CLOSE = frozenset(_OPEN_TO_CLOSE.values())
@@ -199,6 +200,10 @@ class _Parser:
             )
             right_bp = 10 if "relation_right_associative" in self.profile else 11
             return 10, right_bp, production
+        if operator in _SET_LOGIC and operator not in {"¬", "∀", "∃"}:
+            if operator in _SET_INTERSECTION:
+                return 30, 31, "sd05.sets_logic.binary.v1"
+            return 20, 21, "sd05.sets_logic.binary.v1"
         if operator in _ADDITIVE:
             return 20, 21, "sd05.expression.additive.v1"
         if operator in _MULTIPLICATIVE:
@@ -525,6 +530,14 @@ class _Parser:
                 "vector_calculus_application", "sd05.vector_calculus.operator_application.v1",
                 (token, operation), (operand,), operator=token.text + operation.text,
                 family="vector_calculus",
+            )
+        if "script_character_candidate" in token.kinds and self._peek() is not None and self._peek().text == "√":
+            radical = self._take()
+            radicand = self.parse(45, stop_at_separators=True)
+            return self._node(
+                "indexed_radical_candidate", "sd05.expression.indexed_radical.v1",
+                (token, radical), (radicand,), root_index=token.text, family="radicals",
+                structural_prerequisite="sd06.script_attachment+sd07.radical_scope",
             )
         if "script_character_candidate" in token.kinds and "chemical_symbols" in self.profile:
             next_token = self._peek()
