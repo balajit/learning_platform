@@ -242,9 +242,10 @@ def build_sd05_token_lattice(
             and set(token.kinds).intersection({"identifier_candidate", "single_symbol_candidate"})
         ):
             for offset, character in enumerate(token.text):
-                sub_kinds = {"identifier"}
-                if offset > 0 or not token.gap_before:
-                    sub_kinds.add("identifier_adjacent")
+                # The first sub-edge can be a Primary. The trailing
+                # sub-edge is reserved for the explicit post-division rule;
+                # it cannot create an unseeded x*y parse by itself.
+                sub_kinds = {"identifier"} if offset == 0 else {"identifier_adjacent_split"}
                 edges.append(TokenLatticeEdge(
                     token_id=token.token_id,
                     start=position + offset,
