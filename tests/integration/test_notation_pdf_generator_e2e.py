@@ -23,6 +23,10 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
     build_page_spatial_map,
 )
 from scripts.generate_notation_test_pdfs import generate_suite
+from scripts.build_notation_source_oracle import (
+    bind_source_elements_to_p2,
+    build_oracle,
+)
 
 _FIXTURE_ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "notation_pdf_generator"
 _SUITE_PATH = _FIXTURE_ROOT / "controlled_suite.json"
@@ -394,20 +398,18 @@ def test_latex_equation_corpus_exports_p1_p2_source_locator_inventory(
         / "generated_equation_suite.json"
     )
     equation_suite = json.loads(equation_suite_path.read_text(encoding="utf-8"))
-    equation_case_ids = {
-        "continued_fraction_nested_depth",
-        "nested_fraction_composite_derivatives",
-        "tensor_indices_and_nested_scripts",
-        "functional_integral_nested_operators",
-        "block_matrix_and_piecewise_function",
-        "aligned_multiline_field_theory_derivation",
-    }
-    selected_cases = [
-        item for item in equation_suite["cases"]
-        if item["case_id"] in equation_case_ids
-    ]
+    equation_case_ids = {item["case_id"] for item in equation_suite["cases"]}
+    assert len(equation_case_ids) == 22
+    selected_cases = list(equation_suite["cases"])
     assert {item["case_id"] for item in selected_cases} == equation_case_ids
 
+    source_oracle = build_oracle(
+        _SUITE_PATH,
+        _ORACLE_PATH,
+        equation_suite_path,
+        equation_suite_path.with_name("equation_corpus.tex"),
+    )
+    source_oracle_by_id = {item["case_id"]: item for item in source_oracle["cases"]}
     generated = generate_suite(equation_suite_path, tmp_path / "equation-pdfs")
     generated_by_id = {item.case_id: item for item in generated.cases}
     ledger_cases: list[dict[str, Any]] = []
@@ -451,16 +453,27 @@ def test_latex_equation_corpus_exports_p1_p2_source_locator_inventory(
                 "attributes": observation.attributes,
             })
 
+        source_case = source_oracle_by_id[case_id]
+        element_bindings = bind_source_elements_to_p2(
+            source_case["pages"][0]["elements"],
+            observations,
+            archive_id=archive.archive_id,
+            source_index_sha256=source_index.index_sha256,
+        )
         ledger_cases.append({
             "case_id": case_id,
             "source_pdf": generated_case.pdf_path,
             "source_pdf_sha256": generated_case.pdf_sha256,
+            "generation_source_case": source_case["generation_source_case"],
+            "latex_generation_source": source_case.get("latex_generation_source"),
             "archive_id": archive.archive_id,
             "source_index_sha256": source_index.index_sha256,
             "capture_profile": archive.manifest.profile.model_dump(mode="json"),
             "runtime": archive.manifest.runtime.model_dump(mode="json"),
             "page_frame": page_map.page_frame.model_dump(mode="json"),
             "observations": observations,
+            "source_elements": source_case["pages"][0]["elements"],
+            "element_binding_count": len(element_bindings),
         })
 
     ledger_path = Path(os.environ.get(
@@ -473,13 +486,24 @@ def test_latex_equation_corpus_exports_p1_p2_source_locator_inventory(
             "ledger_version": "1.0",
             "suite_id": generated.suite_id,
             "suite_input_sha256": generated.input_sha256,
-            "inventory_kind": "source_locator_inventory_not_recognition_oracle",
+            "inventory_kind": "source_derived_oracle_with_p1_p2_bindings",
+            "oracle_schema_version": source_oracle["schema_version"],
+            "oracle_basis": source_oracle["oracle_basis"],
+            "limitations": source_oracle["limitations"],
             "cases": ledger_cases,
         }, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
         encoding="utf-8",
     )
-    assert len(ledger_cases) == len(equation_case_ids)
+    assert len(ledger_cases) == len(equation_case_ids) == 22
     assert all(case["observations"] for case in ledger_cases)
+    assert all(case["source_elements"] for case in ledger_cases)
+    assert all(case["element_binding_count"] == len(case["source_elements"]) for case in ledger_cases)
+    assert all(
+        element["p1_p2_binding"]["archive_id"] == case["archive_id"]
+        and element["p1_p2_binding"]["source_index_sha256"] == case["source_index_sha256"]
+        for case in ledger_cases
+        for element in case["source_elements"]
+    )
     assert all(
         observation["p2_identity_key"]
         for case in ledger_cases
