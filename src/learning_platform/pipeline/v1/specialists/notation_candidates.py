@@ -22,6 +22,13 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
     NotationRelationshipGraph,
     notation_owner_key,
 )
+from learning_platform.pipeline.v1.specialists.notation_grammar import (
+    CONVENTION_PROFILE_VERSION,
+    GRAMMAR_VERSION,
+    PARSER_VERSION,
+    parse_alternative_dict,
+    parse_notation_tokens,
+)
 
 
 CANDIDATE_PRODUCER = "notation_candidates"
@@ -105,6 +112,9 @@ class NotationCandidate(BaseModel):
         "recognized",
         "pattern_only",
         "insufficient_evidence",
+        "ambiguous",
+        "unsupported",
+        "partially_recognized",
         "resource_limit_exceeded",
     ]
     pattern_labels: tuple[str, ...] = ()
@@ -112,6 +122,13 @@ class NotationCandidate(BaseModel):
     grammar_evidence_token_ids: tuple[str, ...] = ()
     unconsumed_token_ids: tuple[str, ...] = ()
     lexical_operand_candidate_token_ids: tuple[str, ...] = ()
+    parse_alternatives: tuple[dict[str, object], ...] = ()
+    family_labels: tuple[str, ...] = ()
+    grammar_version: str = GRAMMAR_VERSION
+    convention_profile_version: str = CONVENTION_PROFILE_VERSION
+    parser_version: str = PARSER_VERSION
+    grammar_steps: int = Field(default=0, ge=0)
+    grammar_limit_exceeded: bool = False
     diagnostics: tuple[str, ...] = ()
     producer: str = CANDIDATE_PRODUCER
     rule_version: str = CANDIDATE_RULE_VERSION
@@ -143,8 +160,17 @@ class NotationCandidate(BaseModel):
             not has_grammar_evidence or self.unconsumed_token_ids
         ):
             raise ValueError("recognized notation candidates require complete grammar token coverage")
-        if self.outcome == "pattern_only" and not self.pattern_labels:
-            raise ValueError("pattern-only notation candidates require an explicit pattern label")
+        if self.outcome == "recognized" and (
+            not has_grammar_evidence or self.unconsumed_token_ids
+            or not self.parse_alternatives
+        ):
+            raise ValueError("recognized notation candidates require a complete compositional parse")
+        if self.outcome in {"pattern_only", "ambiguous", "partially_recognized", "unsupported"} and not (
+            self.pattern_labels or self.parse_alternatives
+        ):
+            raise ValueError("non-terminal notation candidates require an explicit pattern or parse")
+        if self.grammar_limit_exceeded and self.outcome != "resource_limit_exceeded":
+            raise ValueError("grammar limit exhaustion must have an explicit limit disposition")
         return self
 
 
@@ -643,8 +669,19 @@ def build_notation_candidate_set(
             alternative.kind == "unit_candidate"
             for token in line_tokens for alternative in token.alternatives
         )
-        grammar_production_ids, grammar_evidence_token_ids = _grammar_evidence(
-            line_tokens
+        grammar_result = parse_notation_tokens(line_tokens)
+        parse_alternatives = tuple(
+            parse_alternative_dict(item) for item in grammar_result.alternatives
+        )
+        grammar_production_ids = tuple(sorted({
+            production_id for item in grammar_result.alternatives
+            for production_id in item.production_ids
+        }))
+        grammar_evidence_set = {
+            token_id for item in grammar_result.alternatives for token_id in item.token_ids
+        }
+        grammar_evidence_token_ids = tuple(
+            item.token_id for item in line_tokens if item.token_id in grammar_evidence_set
         )
         significant_token_ids = {
             item.token_id for item in line_tokens if not item.text.isspace()
@@ -653,6 +690,13 @@ def build_notation_candidate_set(
         unconsumed_token_ids = tuple(
             item.token_id for item in line_tokens
             if not item.text.isspace() and item.token_id not in grammar_evidence_ids
+        )
+        family_labels = tuple(sorted({
+            family for item in grammar_result.alternatives for family in item.family_labels
+        }))
+        has_structural_prerequisite = any(
+            '"structural_prerequisite"' in str(item)
+            for item in parse_alternatives
         )
         # A single isolated lexical atom is not a complete mathematical
         # expression. Preserve it as a neutral operand candidate so M3 can
@@ -668,13 +712,16 @@ def build_notation_candidate_set(
         complete_grammar_coverage = _has_complete_grammar_coverage(
             line_tokens, grammar_production_ids, grammar_evidence_token_ids
         )
-        outcome: Literal[
-            "recognized", "pattern_only", "insufficient_evidence"
-        ] = (
-            "recognized" if complete_grammar_coverage
-            else "pattern_only" if grammar_production_ids or has_operator or lexical_operand_candidate_token_ids
-            else "insufficient_evidence"
-        )
+        if grammar_result.limit_exceeded:
+            outcome = "resource_limit_exceeded"
+        elif len(parse_alternatives) > 1:
+            outcome = "ambiguous"
+        elif complete_grammar_coverage and not has_structural_prerequisite:
+            outcome = "recognized"
+        elif parse_alternatives or grammar_production_ids or has_operator or lexical_operand_candidate_token_ids:
+            outcome = "pattern_only"
+        else:
+            outcome = "insufficient_evidence"
         candidates.append(NotationCandidate(
             candidate_id=_candidate_id(
                 spatial_map,
@@ -698,9 +745,19 @@ def build_notation_candidate_set(
             grammar_evidence_token_ids=grammar_evidence_token_ids,
             unconsumed_token_ids=unconsumed_token_ids,
             lexical_operand_candidate_token_ids=lexical_operand_candidate_token_ids,
+            parse_alternatives=parse_alternatives,
+            family_labels=family_labels,
+            grammar_steps=grammar_result.steps,
+            grammar_limit_exceeded=grammar_result.limit_exceeded,
             diagnostics=(
-                "grammar-recognized with complete significant-token coverage; no page geometry used",
-            ) if complete_grammar_coverage else (
+                "bounded compositional grammar reached an explicit resource limit",
+            ) if grammar_result.limit_exceeded else (
+                "multiple supported lexical/convention parses retained; no alternative selected",
+            ) if len(parse_alternatives) > 1 else (
+                "compositional grammar recognized with complete token coverage",
+            ) if complete_grammar_coverage and not has_structural_prerequisite else (
+                "grammar candidate requires neutral SD-06/SD-07 structural evidence",
+            ) if has_structural_prerequisite else (
                 "partial grammar evidence retained; unconsumed significant tokens prevent complete recognition",
             ) if grammar_production_ids else (
                 "lexical pattern found; no configured grammar production matched",
