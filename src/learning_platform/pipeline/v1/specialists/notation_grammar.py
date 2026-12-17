@@ -147,12 +147,9 @@ class _Parser:
         return None
 
     def _implicit_binding_power(self, left: ParseNode, right: GrammarToken) -> int:
-        # The profile keeps the convention difference explicit. The alternate
-        # profile permits juxtaposition to bind more tightly than slash.
-        if self.profile == "implicit_product_tighter_than_division":
-            previous = self.tokens[self.position - 1].text if self.position else ""
-            return 40 if previous == "/" else 30
-        return 30
+        # The profile keeps the convention difference explicit: juxtaposition
+        # may share multiplication precedence or bind more tightly than slash.
+        return 35 if self.profile == "implicit_product_tighter_than_division" else 30
 
     def parse(self, min_bp: int = 0) -> ParseNode:
         self.depth += 1
@@ -251,6 +248,13 @@ class _Parser:
                 node = self._node(
                     "function_application", "sd05.function.application.v1",
                     (token,), (argument,), function=token.text, family="functions",
+                )
+            elif self._starts_primary(next_token):
+                argument = self.parse(40)
+                node = self._node(
+                    "function_application", "sd05.function.application.v1",
+                    (token,), (argument,), function=token.text,
+                    family="functions", notation="unparenthesized",
                 )
             else:
                 node = self._node(
