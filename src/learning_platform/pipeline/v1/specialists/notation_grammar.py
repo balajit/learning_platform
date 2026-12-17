@@ -584,12 +584,25 @@ def materialize_sd05_earley_result(
             return (terminal,)
 
         materialized: list[ParseNode] = []
+        # A depth-first Cartesian expansion lets the first packed production
+        # consume the whole per-node budget.  Keep one iterator per packed
+        # derivation and advance them round-robin so later profiles/families
+        # receive a bounded opportunity before any one derivation dominates.
+        pending_combinations: list[tuple[object, object]] = []
         for packed in node.alternatives:
             child_options = [expand(child_id, depth + 1) for child_id in packed.child_node_ids]
             if any(not options for options in child_options):
                 continue
-            combinations = product(*child_options) if child_options else ((),)
-            for children in combinations:
+            pending_combinations.append((packed, iter(product(*child_options))))
+
+        while pending_combinations and len(materialized) < max_alternatives:
+            next_round: list[tuple[object, object]] = []
+            for packed, combinations in pending_combinations:
+                try:
+                    children = next(combinations)
+                except StopIteration:
+                    continue
+
                 attributes = dict(packed.attributes)
                 if packed.family:
                     attributes["family"] = packed.family
@@ -597,9 +610,6 @@ def materialize_sd05_earley_result(
                     attributes["profile_id"] = packed.profile_id
                 if packed.node_kind:
                     attributes["node_kind"] = packed.node_kind
-                if len(materialized) >= max_alternatives:
-                    materialization_limit = True
-                    break
                 candidate = ParseNode(
                     kind=packed.node_kind or node.symbol.lower(),
                     production_id=packed.production_id,
@@ -629,7 +639,18 @@ def materialize_sd05_earley_result(
                         attributes=tuple(sorted(merged_attributes.items())),
                     )
                 materialized.append(candidate)
-            if len(materialized) >= max_alternatives:
+                next_round.append((packed, combinations))
+            pending_combinations = next_round
+
+        if pending_combinations:
+            # Probe one item without retaining it to distinguish an exact-fit
+            # result from a genuinely truncated materialization.
+            for _, combinations in pending_combinations:
+                try:
+                    next(combinations)
+                except StopIteration:
+                    continue
+                materialization_limit = True
                 break
         active.remove(node_id)
         memo[node_id] = tuple(materialized)
