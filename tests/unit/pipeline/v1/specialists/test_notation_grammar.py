@@ -554,6 +554,32 @@ def test_large_operator_application_retains_body_and_structural_prerequisite() -
     assert any("sd06.sd07.operator_limits" in str(parse_alternative_dict(item)) for item in result.alternatives)
 
 
+def test_set_union_intersection_and_difference_use_set_logic_productions() -> None:
+    union = parse_notation_tokens(_tokens(
+        _identifier("A", "A"), _operator("union", "∪"), _identifier("B", "B"),
+    ))
+    intersection = parse_notation_tokens(_tokens(
+        _identifier("A", "A"), _operator("intersection", "∩"), _identifier("B", "B"),
+    ))
+    difference = parse_notation_tokens(_tokens(
+        _identifier("A", "A"), _operator("difference", "∖"), _identifier("B", "B"),
+    ))
+    assert any("sd05.sets_logic.binary.v1" in item.production_ids for item in union.alternatives)
+    assert any("sd05.sets_logic.binary.v1" in item.production_ids for item in intersection.alternatives)
+    assert any("sd05.sets_logic.binary.v1" in item.production_ids for item in difference.alternatives)
+
+
+def test_indexed_radical_retains_script_and_scope_prerequisites() -> None:
+    result = parse_notation_tokens(_tokens(
+        ("root_index", "³", "script_character_candidate"),
+        _operator("radical", "√"), _delimiter("open", "("),
+        _identifier("x", "x"), _operator("plus", "+"), _number("one", "1"),
+        _delimiter("close", ")"),
+    ))
+    assert any("sd05.expression.indexed_radical.v1" in item.production_ids for item in result.alternatives)
+    assert any("sd06.script_attachment+sd07.radical_scope" in str(parse_alternative_dict(item)) for item in result.alternatives)
+
+
 def test_set_builder_and_set_relation_productions_are_compositional() -> None:
     result = parse_notation_tokens(_tokens(
         _delimiter("open", "{"), _identifier("x", "x"),
