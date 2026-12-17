@@ -443,7 +443,7 @@ class _Parser:
                 family="vector_calculus",
             )
         if "differential_candidate" in token.kinds and (
-            self.allow_differential or self.depth == self.differential_scope_depth
+            self.allow_differential or self.depth == self.differential_scope_depth + 1
         ):
             return self._node(
                 "differential_term_candidate", "sd05.calculus.differential_atom.v1",
