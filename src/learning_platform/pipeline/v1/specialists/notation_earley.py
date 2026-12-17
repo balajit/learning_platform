@@ -175,6 +175,8 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.expression.unary.power_precedence.v1", "Unary", ("@prefix", "Power"), "unary_expression", "algebra", "standard"),
     GrammarProduction("sd05.expression.adjacent.grouped.v1", "AdjacentPrimary", ("@open_paren_adjacent", "Expression", "@close_paren"), "grouped_expression", "grouping"),
     GrammarProduction("sd05.function.application.adjacent.v1", "Primary", ("@function_name", "@identifier_adjacent"), "function_application", "functions", "identifier_function_names"),
+    GrammarProduction("sd05.primary.integral_operator.v1", "Primary", ("@integral",), "large_operator_candidate", "calculus", "large_operator_as_function"),
+    GrammarProduction("sd05.primary.large_operator.v1", "Primary", ("@large_operator",), "large_operator_candidate", "calculus", "large_operator_as_function"),
     GrammarProduction("sd05.expression.multiplicative.division.single_letter_product.v1", "Multiplicative", ("Power", "@division", "Power", "@identifier_adjacent_split"), "binary_expression", "algebra", "single_letter_product_after_division")
 )
 
