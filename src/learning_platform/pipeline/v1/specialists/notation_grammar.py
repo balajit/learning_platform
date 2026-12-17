@@ -376,6 +376,11 @@ class _Parser:
         return node
 
 
+def chemical_symbol_segments(text: str) -> tuple[str, ...] | None:
+    """Public lexical helper for case-sensitive element-symbol alternatives."""
+    return _segment_element_symbols(text)
+
+
 def _segment_element_symbols(text: str) -> tuple[str, ...] | None:
     """Return a case-sensitive full element-symbol segmentation, if one exists."""
     parts: list[str] = []
