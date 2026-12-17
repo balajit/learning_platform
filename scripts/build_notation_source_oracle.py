@@ -365,7 +365,17 @@ def build_oracle(
                 "generation_source_case": case,
                 "expected_outcome": outcome.get("expected_outcome", "source_content_only"),
                 "expected_notation_family": outcome.get("notation_family"),
-                "expected_owner_context": outcome.get("owner_context"),
+                "expected_owner_context": (
+                    outcome.get("owner_context")
+                    or ("standalone" if suite_kind == "equation" else None)
+                ),
+                "owner_context_provenance": (
+                    "existing_independent_outcome_oracle" if outcome.get("owner_context")
+                    else "generation_input_standalone_display" if suite_kind == "equation"
+                    else "not_specified_by_generation_fixture"
+                ),
+                "canonical_owner_path": None,
+                "canonical_owner_path_status": "not_supplied_by_generation_fixture",
                 "expected_disposition_provenance": (
                     "existing_independent_outcome_oracle" if outcome else "generation_source_only"
                 ),
