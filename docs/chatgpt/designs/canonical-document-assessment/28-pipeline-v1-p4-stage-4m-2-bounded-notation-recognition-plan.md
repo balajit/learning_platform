@@ -1,6 +1,6 @@
 # 28 — Pipeline V1 P4 Stage 4_M.2: Bounded Notation Recognition Plan
 
-**Status:** M2-01 implementation inventory complete; M2-02 full notation-family/evidence/oracle blueprint complete; M2-03 source-derived generated-PDF oracle, semantic expectation candidates and P1/P2 binding implemented; independent semantic adjudication/review and full matrix coverage remain open  
+**Status:** M2-01 implementation inventory complete; M2-02 full notation-family/evidence/oracle blueprint complete; M2-03 source-derived generated-PDF oracle and P1/P2 binding implemented; AI self-adjudication decisions recorded for all 44 cases, while locator-level semantic oracle completion, held-out partitioning and full family × owner-context coverage remain open  
 **Decision date:** 2026-12-16  
 **Repository baseline:** `feat/dev_canonical_model_impl_p4`  
 **Scope:** Bounded, source-backed recognition of mathematical and scientific notation inside already established page and canonical-owner scopes  
@@ -730,3 +730,14 @@ The M2-02 scope matrix is now defined by §§14.8–14.14. It covers the complet
 | M.2 implementation/qualification | **Not started** | No production implementation change is authorized by this scope correction. |
 
 **Next action:** execute M2-03 against the frozen §§14.8–14.14 blueprint: author and independently adjudicate the source-addressed recognition oracle and matched adversarial controls. Do not select the production parser or begin M2 implementation until the M2-03 scope/oracle gate is approved.
+
+
+## 16. M2-03 AI self-adjudication progress — 2026-12-16
+
+The project owner explicitly authorized ChatGPT to self-adjudicate this phase. The resulting [M2–M3 Self-Adjudication Packet](../../validation/stage-4m-m2-m3-self-adjudication-20261216.md) and [44-case machine-readable ledger](../../validation/stage-4m-m2-m3-self-adjudication-20261216.json) record semantic decisions for the 22 original M0 cases, 16 generated equation cases and 6 imported-LaTeX cases.
+
+The adjudication is independent of recognizer output: expected meaning was derived from controlled fixture declarations, exact source coordinates, imported TeX source and project-owner findings. Conflicts were retained rather than silently normalized. The packet identifies the `fraction_competing_bars` fixture/description mismatch, the `footnote_ambiguous` disposition conflict, the semantic role of the minus-sign control, and the seven owner-reported problem cases.
+
+**M2-03 progress decision:** AI semantic adjudication is complete for all 44 case IDs. This does not yet satisfy the complete M2-03 exit gate: the semantic ledger still needs exact per-case PDF/capture/P2 locator bindings, independently qualified owner paths, rendered-PDF visual adjudication for all required structural cases, matched controls for every admitted production, and a held-out partition. The six imported-LaTeX cases are adjudicated from TeX source only; rendered-PDF/P1/P2 qualification is not claimed.
+
+The same packet adjudicates the current implementation against Part 29 Step 2 and Step 3. M2 remains a lexical/pattern candidate baseline rather than a complete compositional recognizer. M3 remains neutral geometry plus a narrow fraction/script resolver rather than full structural reconstruction. Neither Step 2 nor Step 3 is certified complete. The M2/M3 defects and minimal implementation sequence are recorded in the packet; M2-01 and M2-02 are not reopened.
