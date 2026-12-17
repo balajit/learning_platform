@@ -219,6 +219,70 @@ def test_p2_binding_preserves_unique_ambiguous_and_absent_outcomes() -> None:
     ]
 
 
+
+def test_p2_binding_maps_multiple_tokens_to_one_positioned_glyph() -> None:
+    element = {
+        "source_element_id": "charge",
+        "source_element_kind": "glyphs",
+        "source_text": None,
+        "tokens": [
+            {
+                "token_id": "t0001",
+                "surface": "3",
+                "start": 0,
+                "end": 1,
+                "source_segment_id": "charge:glyph-1",
+            },
+            {
+                "token_id": "t0002",
+                "surface": "+",
+                "start": 1,
+                "end": 2,
+                "source_segment_id": "charge:glyph-1",
+            },
+        ],
+        "source_atom_inventory": {
+            "source_segments": [
+                {"source_segment_id": "charge:glyph-1"},
+            ],
+        },
+        "authoritative_generation_input": {
+            "glyphs": [{"text": "3+", "x": 10, "y": 20}],
+        },
+    }
+    observation = {
+        "observation_id": "obs-charge",
+        "kind": "text_character",
+        "text": "3+",
+        "p2_identity_key": ["page", "charge"],
+        "evidence_location": {
+            "role": "identity",
+            "section": "mapper_input",
+            "path": ["charge"],
+        },
+        "nested_path": ["blocks", 0, "chars", 0],
+        "source_address_id": "charge",
+        "origin": [10, 20],
+        "page_number": 1,
+    }
+
+    bindings = bind_source_elements_to_p2(
+        [element],
+        [observation],
+        archive_id="archive-1",
+        source_index_sha256="index-hash",
+    )
+
+    assert bindings[0]["status"] == "observed"
+    assert len(element["token_bindings"]) == len(element["tokens"]) == 2
+    assert [item["matched_surface"] for item in element["token_bindings"]] == ["3", "+"]
+    assert [item["source_range"] for item in element["token_bindings"]] == [[0, 1], [1, 2]]
+    assert all(
+        item["status"] == "observed_at_exact_character_position"
+        and item["observation_refs"][0]["observation_id"] == "obs-charge"
+        for item in element["token_bindings"]
+    )
+
 def test_semantic_expectations_are_source_derived_and_review_gated() -> None:
     oracle = build_oracle(
         _ADVERSARIAL / "controlled_suite.json",
