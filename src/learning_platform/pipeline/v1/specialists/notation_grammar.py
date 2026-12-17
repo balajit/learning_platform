@@ -369,6 +369,39 @@ _SD05_STRUCTURAL_PRODUCTION_PREFIXES = (
     "sd05.physics_style.",
 )
 
+_EARLEY_TRANSPARENT_PRODUCTIONS = frozenset({
+    "sd05.content.relation.v1",
+    "sd05.content.expression.v1",
+    "sd05.content.chemical_reaction.v1",
+    "sd05.content.set_builder.v1",
+    "sd05.content.calculus.v1",
+    "sd05.content.vector.v1",
+    "sd05.content.array.v1",
+    "sd05.content.system.v1",
+    "sd05.content.sequence.v1",
+    "sd05.content.equation.v1",
+    "sd05.content.definition.v1",
+    "sd05.content.constraint.v1",
+    "sd05.content.large_operator.v1",
+    "sd05.content.nary.v1",
+    "sd05.content.set_relation.v1",
+    "sd05.content.quantifier.v1",
+    "sd05.expression.additive.v1",
+    "sd05.expression.additive.term.v1",
+    "sd05.expression.multiplicative.power.v1",
+    "sd05.expression.power.unary.v1",
+    "sd05.expression.unary.postfix.v1",
+    "sd05.expression.postfix.primary.v1",
+    "sd05.expression.primary.quantity.v1",
+    "sd05.expression.primary.chemistry.v1",
+    "sd05.expression.primary.calculus.v1",
+    "sd05.expression.primary.vector.v1",
+    "sd05.expression.primary.set.v1",
+    "sd05.expression.primary.array.v1",
+    "sd05.expression.primary.radical.v1",
+    "sd05.expression.primary.composition.v1",
+})
+
 _EARLEY_TERMINAL_NODE_KINDS = {
     "number": "number",
     "number_adjacent": "number",
@@ -487,7 +520,7 @@ def materialize_sd05_earley_result(
                 if len(materialized) >= max_alternatives:
                     materialization_limit = True
                     break
-                materialized.append(ParseNode(
+                candidate = ParseNode(
                     kind=packed.node_kind or node.symbol.lower(),
                     production_id=packed.production_id,
                     token_ids=ordered_ids(
@@ -495,7 +528,19 @@ def materialize_sd05_earley_result(
                     ),
                     children=tuple(children),
                     attributes=tuple(sorted(attributes.items())),
-                ))
+                )
+                if packed.production_id in _EARLEY_TRANSPARENT_PRODUCTIONS and len(children) == 1:
+                    child = children[0]
+                    merged_attributes = dict(child.attributes)
+                    merged_attributes.update(attributes)
+                    candidate = ParseNode(
+                        kind=child.kind,
+                        production_id=child.production_id,
+                        token_ids=child.token_ids,
+                        children=child.children,
+                        attributes=tuple(sorted(merged_attributes.items())),
+                    )
+                materialized.append(candidate)
             if len(materialized) >= max_alternatives:
                 break
         active.remove(node_id)
