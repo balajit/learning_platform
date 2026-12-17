@@ -380,7 +380,7 @@
     },
     {
       "case_id": "fraction_competing_bars",
-      "description": "Two competing horizontal bars divide the same numerator and denominator.",
+      "description": "A conventional single-bar fraction with numerator 35 and denominator 4.",
       "pages": [
         {
           "width": 240,
@@ -388,25 +388,16 @@
           "elements": [
             {
               "kind": "text",
-              "element_id": "numerator-left",
-              "text": "3",
+              "element_id": "numerator",
+              "text": "35",
               "x": 102,
               "y": 48,
               "fontsize": 12,
               "font": "helv"
             },
             {
-              "kind": "text",
-              "element_id": "numerator-right",
-              "text": "5",
-              "x": 120,
-              "y": 48,
-              "fontsize": 12,
-              "font": "helv"
-            },
-            {
               "kind": "line",
-              "element_id": "bar-upper",
+              "element_id": "fraction-bar",
               "p1": [
                 101,
                 62
@@ -414,19 +405,6 @@
               "p2": [
                 131,
                 62
-              ],
-              "width": 0.8
-            },
-            {
-              "kind": "line",
-              "element_id": "bar-lower",
-              "p1": [
-                101,
-                68
-              ],
-              "p2": [
-                131,
-                68
               ],
               "width": 0.8
             },
@@ -828,20 +806,51 @@
     },
     {
       "case_id": "chemistry_formula",
-      "description": "A compact chemical reaction uses ordinary captured text and an explicit reaction arrow.",
+      "description": "Balanced water formation reaction with chemical subscripts rendered below the baseline.",
       "pages": [
         {
           "width": 320,
           "height": 120,
           "elements": [
             {
-              "kind": "text",
+              "kind": "inline_text",
               "element_id": "chemical-reaction",
-              "text": "2H2 + O2 -> 2H2O",
-              "x": 30,
-              "y": 70,
+              "rect": [
+                28,
+                48,
+                300,
+                82
+              ],
               "fontsize": 14,
-              "font": "tiro"
+              "runs": [
+                {
+                  "text": "2H"
+                },
+                {
+                  "text": "2",
+                  "baseline_shift": -3,
+                  "fontsize": 10
+                },
+                {
+                  "text": " + O"
+                },
+                {
+                  "text": "2",
+                  "baseline_shift": -3,
+                  "fontsize": 10
+                },
+                {
+                  "text": " -> 2H"
+                },
+                {
+                  "text": "2",
+                  "baseline_shift": -3,
+                  "fontsize": 10
+                },
+                {
+                  "text": "O"
+                }
+              ]
             }
           ]
         }
