@@ -290,7 +290,17 @@ _SD05_STRUCTURAL_PRODUCTION_PREFIXES = (
     "sd05.expression.juxtaposition",
     "sd05.expression.power.v1",
     "sd05.expression.script_attachment",
+    "sd05.expression.subscript_candidate",
     "sd05.expression.grouped",
+    "sd05.expression.nary.",
+    "sd05.geometry.angle_prefix",
+    "sd05.equation.",
+    "sd05.definition.",
+    "sd05.constraint.",
+    "sd05.lexical.identifier_alternative",
+    "sd05.operator.large",
+    "sd05.operator.application",
+    "sd05.quantity.unit_operation",
     "sd05.function.application",
     "sd05.function.power_application",
     "sd05.quantity.numeric_unit",
@@ -364,6 +374,7 @@ def materialize_sd05_earley_result(
         token.token_id: token.source_order or (index,)
         for index, token in enumerate(tokens)
     }
+    token_by_id = {token.token_id: token for token in tokens}
 
     def ordered_ids(token_ids: Iterable[str]) -> tuple[str, ...]:
         return tuple(sorted(
@@ -456,15 +467,25 @@ def materialize_sd05_earley_result(
     for root_node_id in result.root_node_ids:
         for root in expand(root_node_id, 0):
             production_ids = _productions(root)
+            token_ids = ordered_ids(_flatten_tokens(root))
+            if not token_ids:
+                continue
             if not any(
                 production_id.startswith(prefix)
                 for production_id in production_ids
                 for prefix in _SD05_STRUCTURAL_PRODUCTION_PREFIXES
             ):
                 continue
-            token_ids = ordered_ids(_flatten_tokens(root))
-            if not token_ids:
-                continue
+            if (
+                "sd05.lexical.identifier_alternative.v1" in production_ids
+                and len(token_ids) == 1
+            ):
+                lexical_token = token_by_id.get(token_ids[0])
+                if lexical_token is None or not set(lexical_token.kinds).intersection({
+                    "chemical_element_candidate",
+                    "chemical_symbol_sequence_candidate",
+                }):
+                    continue
             profile_id = next((
                 value
                 for node in _walk(root)
