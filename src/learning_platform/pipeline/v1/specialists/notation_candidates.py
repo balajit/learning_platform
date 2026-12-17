@@ -46,6 +46,9 @@ LexicalKind = Literal[
     "punctuation_candidate",
     "whitespace",
     "script_character_candidate",
+    "function_name_candidate",
+    "chemical_element_candidate",
+    "chemical_symbol_sequence_candidate",
     "unknown",
 ]
 
@@ -82,6 +85,9 @@ class NotationToken(BaseModel):
     source_observation_ids: tuple[str, ...] = Field(min_length=1)
     source_order_start: tuple[int, ...] = Field(min_length=1)
     source_order_end: tuple[int, ...] = Field(min_length=1)
+    source_range_start: int = Field(ge=0)
+    source_range_end: int = Field(ge=1)
+    source_range_unit: Literal["rawdict_span_character_index"] = "rawdict_span_character_index"
     text: str = Field(min_length=1)
     alternatives: tuple[NotationLexicalAlternative, ...] = Field(min_length=1)
 
@@ -95,6 +101,8 @@ class NotationToken(BaseModel):
             raise ValueError("notation token lexical alternatives must be unique by kind")
         if self.source_order_end < self.source_order_start:
             raise ValueError("notation token source-order boundaries must be ordered")
+        if self.source_range_end <= self.source_range_start:
+            raise ValueError("notation token source range must be a non-empty half-open interval")
         return self
 
 
@@ -222,10 +230,17 @@ def _is_script_character(char: str) -> bool:
     )
 
 
+def _is_decimal_number(text: str) -> bool:
+    if text.count(".") > 1:
+        return False
+    digits = text.replace(".", "")
+    return bool(digits) and all(unicodedata.category(char) == "Nd" for char in digits)
+
+
 def _lexical_alternatives(text: str) -> tuple[NotationLexicalAlternative, ...]:
     if text.isspace():
         kinds: tuple[LexicalKind, ...] = ("whitespace",)
-    elif all(unicodedata.category(char) == "Nd" for char in text):
+    elif _is_decimal_number(text):
         kinds = ("number_candidate",)
     elif all(_is_script_character(char) for char in text):
         kinds = ("script_character_candidate",)
@@ -233,10 +248,27 @@ def _lexical_alternatives(text: str) -> tuple[NotationLexicalAlternative, ...]:
         unit_alternative = (
             ("unit_candidate",) if text in _V1_UNIT_SYMBOLS else ()
         )
+        family_alternatives: tuple[LexicalKind, ...] = (
+            ("function_name_candidate",) if text in {
+                "sin", "cos", "tan", "sec", "csc", "cot", "sinh", "cosh",
+                "tanh", "arcsin", "arccos", "arctan", "log", "ln", "exp",
+                "det", "tr", "lim", "max", "min", "arg", "abs", "floor", "ceil",
+            } else ()
+        )
+        chemical_alternative: tuple[LexicalKind, ...] = (
+            ("chemical_element_candidate",) if text in {
+                "H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne", "Na",
+                "Mg", "Al", "Si", "P", "S", "Cl", "Ar", "K", "Ca", "Fe",
+                "Co", "Ni", "Cu", "Zn", "Ag", "Au", "Hg", "Pb", "Sn", "I",
+                "Br", "U", "Th", "Pa", "W", "V", "Cr", "Mn", "Ti", "In",
+                "As", "Se", "Xe", "Kr", "Cd", "Pt", "Pd", "Ba", "Cs", "Rb",
+            } else ()
+        )
         kinds = (
-            (*unit_alternative, "single_symbol_candidate", "identifier_candidate", "prose_candidate")
+            (*unit_alternative, *family_alternatives, *chemical_alternative,
+             "single_symbol_candidate", "identifier_candidate", "prose_candidate")
             if len(text) == 1
-            else (*unit_alternative, "identifier_candidate", "prose_candidate")
+            else (*unit_alternative, *family_alternatives, "identifier_candidate", "prose_candidate")
         )
     elif all(
         char in _OPERATOR_CHARS or unicodedata.category(char) == "Sm"
@@ -623,6 +655,8 @@ def build_notation_candidate_set(
                 source_observation_ids=source_ids,
                 source_order_start=observations[0].source_order,
                 source_order_end=observations[-1].source_order,
+                source_range_start=observations[0].source_order[-1],
+                source_range_end=observations[-1].source_order[-1] + 1,
                 text=text,
                 alternatives=_lexical_alternatives(text),
             )
