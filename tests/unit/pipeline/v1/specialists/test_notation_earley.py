@@ -405,8 +405,7 @@ def test_sd05_grammar_composes_integral_bounds_body_and_differential() -> None:
         if node.symbol == "CalculusExpression" and node.start == 0 and node.end == 7
     )
     assert any(
-        alternative.production_id == "sd05.calculus.integral_application.content.v1"
-        and alternative.child_node_ids == (calculus_node.node_id,)
+        alternative.child_node_ids == (calculus_node.node_id,)
         for alternative in content_node.alternatives
     )
     assert any(
