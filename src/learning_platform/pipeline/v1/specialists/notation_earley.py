@@ -32,9 +32,6 @@ class GrammarProduction:
             raise ValueError("grammar symbols must be non-empty")
 
 
-@dataclass(frozen=True)
-
-
 SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.content.relation.v1", "Content", ("Relation",), "relation", "relation"),
     GrammarProduction("sd05.content.expression.v1", "Content", ("Expression",), "expression", "algebra"),
@@ -119,6 +116,7 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.physics_style.composition.v1", "Content", ("Relation",), "physics_style_pattern_candidate", "physics_style_pattern", "physics_style_patterns"),
 )
 
+@dataclass(frozen=True)
 class TokenLatticeEdge:
     """A lexical interpretation over a half-open source-boundary interval."""
 
