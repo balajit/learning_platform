@@ -553,3 +553,10 @@ def test_sd05_materializer_filters_unstructured_identifier_roots() -> None:
 
     assert result.alternatives == ()
     assert result.unconsumed_token_ids == ("word-a", "word-b")
+
+
+
+def test_sd05_grammar_production_ids_are_unique_and_metadata_is_explicit() -> None:
+    production_ids = [item.production_id for item in SD05_GRAMMAR_PRODUCTIONS]
+    assert len(production_ids) == len(set(production_ids))
+    assert all(item.node_kind and item.family and item.profile_id for item in SD05_GRAMMAR_PRODUCTIONS)
