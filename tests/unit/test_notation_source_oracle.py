@@ -205,8 +205,10 @@ def test_p2_binding_preserves_unique_ambiguous_and_absent_outcomes() -> None:
     )
 
     assert [item["status"] for item in statuses] == ["observed", "observed", "absent"]
-    assert elements[0]["token_bindings"][0]["status"] == "observed_at_exact_span_range"
+    assert elements[0]["token_bindings"][0]["status"] == "observed_at_exact_character_positions"
     assert elements[0]["token_bindings"][0]["source_range"] == [0, 1]
+    assert elements[0]["token_bindings"][0]["locator_granularity"] == "p2_character_nested_path_and_span_codepoint_range"
+    assert len(elements[0]["token_bindings"][0]["observation_refs"]) == 1
     assert elements[1]["token_bindings"][0]["status"] == "observed_at_exact_character_position"
     assert elements[2]["token_bindings"][0]["status"] == "absent"
     assert elements[0]["p1_p2_binding"]["observation_refs"][0]["p2_identity_key"] == [
@@ -295,7 +297,7 @@ def test_generated_geometry_binding_uses_exact_p2_component_bounds() -> None:
         source_index_sha256="index-hash",
     )
     assert bindings[0]["status"] == "observed"
-    assert bindings[0]["locator_granularity"] == "drawing_component"
+    assert bindings[0]["locator_granularity"] == "typed_drawing_component_position"
     assert bindings[0]["observation_refs"][0]["observation_id"] == "drawing-1"
 
 
