@@ -68,7 +68,15 @@ jobs:
       - name: Run P1/P2 generated-corpus integration
         env:
           LP_NOTATION_EVIDENCE_LEDGER_PATH: ${{ runner.temp }}/notation-m0-source-evidence-ledger.json
+          LP_NOTATION_EQUATION_SOURCE_LEDGER_PATH: ${{ runner.temp }}/notation-equation-source-locator-inventory.json
         run: uv run pytest tests/integration/test_notation_pdf_generator_e2e.py -m "integration and not slow" -q
+      - name: Publish LaTeX equation P1/P2 source locator inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: notation-equation-source-locator-inventory
+          path: ${{ runner.temp }}/notation-equation-source-locator-inventory.json
+          if-no-files-found: warn
       - name: Publish observed P1/P2 source evidence ledger
         if: always()
         uses: actions/upload-artifact@v4
