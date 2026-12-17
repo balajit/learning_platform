@@ -552,3 +552,27 @@ The grammar test now asserts, independently:
 An engine-level regression adds many unrelated `Content` waiters and verifies that they do not consume the completion budget. The wrapper production is also treated as a transparent Content wrapper during AST materialization, consistent with the other Content entry productions.
 
 **Validation status:** implementation and regression assertions are committed together; focused CI is pending. Do not mark P4-M2-07 resolved until the full three-module workflow passes.
+
+### 12.9 Parser and materialization diagnostics
+
+The bounded parser now returns immutable diagnostic counters alongside the packed forest, including on parser work-limit exits. The existing `steps` field and all resource-limit values retain their prior meanings.
+
+The Earley counters are:
+
+- `predicted_states`: newly created chart states introduced by prediction.
+- `scanned_lexical_edges`: lexical edge-kind candidates examined by scanner states, including candidates whose kind does not match the expected terminal.
+- `new_state_paths`: unique paths accepted into chart states.
+- `completion_attempts`: completed chart-state paths processed.
+- `completion_waiters_processed`: relevant waiting chart states visited for a completed nonterminal.
+- `duplicate_states_reused`: attempts that found an existing chart-state key.
+- `duplicate_paths_rejected`: attempts to add a path already present in that state.
+- `packed_forest_nodes_created`: newly created terminal and nonterminal forest nodes.
+- `packed_forest_alternatives_added`: newly added unique production/child alternatives.
+
+Every counter is also attributed to a grammar production in deterministic production-ID order. Prediction is attributed to the predicted production; scanning and accepted/duplicate state paths to the state being advanced; completion attempts and packed alternatives to the completed production; completion waiter visits to the waiting production. Terminal forest-node creation is attributed to the scanning production.
+
+The AST materializer reports a separate immutable diagnostic record: packed nodes expanded, derivation combinations examined, AST alternatives emitted, and observed alternatives truncated by a configured cap. Per-production materialization work attributes derivation combinations and truncation witnesses to the packed production being expanded, and emitted AST alternatives to their root production. `alternatives_truncated` counts observed omitted witnesses, not the unknowable total number of derivations beyond a cap: the materializer deliberately probes only enough to establish that truncation occurred.
+
+This separation is important: Earley chart/forest work and SPPF-to-AST projection are different cost centers. In particular, a `max_parse_alternatives` result must not be misreported as a `max_steps` failure. These counters are observational diagnostics; they do not change grammar behavior, scheduling, `steps`, parser bounds, the 64-alternative public cap, or qualification status.
+
+Focused tests assert exact small-grammar operation counts, duplicate-state/path accounting, production attribution, and separate materialization truncation evidence. CI validation is pending for the diagnostics change; P4-M2-07 and M2 qualification remain open.

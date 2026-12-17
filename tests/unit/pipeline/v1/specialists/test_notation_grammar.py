@@ -1000,3 +1000,23 @@ def test_parser_region_bound_is_explicit() -> None:
     assert result.limit_value == 256
     assert not result.alternatives
     assert len(result.unconsumed_token_ids) == 257
+
+def test_parse_diagnostics_separate_chart_work_from_materialization_truncation() -> None:
+    result = parse_notation_tokens(
+        _tokens(("nacl", "NaCl", "chemical_element_candidate")),
+        max_alternatives=1,
+    )
+
+    assert result.earley_diagnostics.packed_forest_nodes_created > 0
+    assert result.earley_diagnostics.packed_forest_alternatives_added > 0
+    assert result.materialization_diagnostics.packed_nodes_expanded > 0
+    assert result.materialization_diagnostics.derivation_combinations_examined > 0
+    assert result.materialization_diagnostics.alternatives_truncated > 0
+    assert (
+        result.materialization_diagnostics.ast_alternatives_emitted
+        == len(result.alternatives)
+    )
+    assert any(
+        item.derivation_combinations_examined > 0
+        for item in result.materialization_diagnostics.production_work
+    )

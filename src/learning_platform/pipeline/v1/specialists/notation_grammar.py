@@ -15,6 +15,7 @@ import unicodedata
 
 from .notation_earley import (
     BoundedEarleyParser,
+    EarleyDiagnostics,
     EarleyParseResult,
     SD05_GRAMMAR_PRODUCTIONS,
     TokenLatticeEdge,
@@ -395,6 +396,23 @@ class PackedParseNode:
 
 
 @dataclass(frozen=True)
+class MaterializationProductionDiagnostics:
+    production_id: str
+    derivation_combinations_examined: int = 0
+    ast_alternatives_emitted: int = 0
+    alternatives_truncated: int = 0
+
+
+@dataclass(frozen=True)
+class MaterializationDiagnostics:
+    packed_nodes_expanded: int = 0
+    derivation_combinations_examined: int = 0
+    ast_alternatives_emitted: int = 0
+    alternatives_truncated: int = 0
+    production_work: tuple[MaterializationProductionDiagnostics, ...] = ()
+
+
+@dataclass(frozen=True)
 class GrammarResult:
     alternatives: tuple[ParseAlternative, ...]
     unconsumed_token_ids: tuple[str, ...]
@@ -403,6 +421,8 @@ class GrammarResult:
     limit_name: str | None = None
     limit_value: int | None = None
     forest_nodes: tuple[PackedParseNode, ...] = ()
+    earley_diagnostics: EarleyDiagnostics = EarleyDiagnostics()
+    materialization_diagnostics: MaterializationDiagnostics = MaterializationDiagnostics()
 
 
 
@@ -549,6 +569,26 @@ def materialize_sd05_earley_result(
     memo: dict[str, tuple[ParseNode, ...]] = {}
     active: set[str] = set()
     materialization_limit = False
+    materialization_totals = {
+        "packed_nodes_expanded": 0,
+        "derivation_combinations_examined": 0,
+        "ast_alternatives_emitted": 0,
+        "alternatives_truncated": 0,
+    }
+    materialization_by_production: dict[str, dict[str, int]] = {}
+
+    def record_materialization(metric: str, production_id: str | None = None) -> None:
+        materialization_totals[metric] += 1
+        if production_id is not None:
+            counts = materialization_by_production.setdefault(
+                production_id,
+                {
+                    "derivation_combinations_examined": 0,
+                    "ast_alternatives_emitted": 0,
+                    "alternatives_truncated": 0,
+                },
+            )
+            counts[metric] += 1
 
     def expand(node_id: str, depth: int) -> tuple[ParseNode, ...]:
         nonlocal materialization_limit
@@ -562,6 +602,7 @@ def materialize_sd05_earley_result(
         node = forest_by_id.get(node_id)
         if node is None:
             return ()
+        record_materialization("packed_nodes_expanded")
         active.add(node_id)
         if node.terminal_kind is not None:
             terminal_kind = node.terminal_kind
@@ -604,6 +645,9 @@ def materialize_sd05_earley_result(
                     children = next(combinations)
                 except StopIteration:
                     continue
+                record_materialization(
+                    "derivation_combinations_examined", packed.production_id
+                )
 
                 attributes = dict(packed.attributes)
                 if packed.family:
@@ -664,11 +708,15 @@ def materialize_sd05_earley_result(
         if pending_combinations:
             # Probe one item without retaining it to distinguish an exact-fit
             # result from a genuinely truncated materialization.
-            for _, combinations in pending_combinations:
+            for packed, combinations in pending_combinations:
                 try:
                     next(combinations)
                 except StopIteration:
                     continue
+                record_materialization(
+                    "derivation_combinations_examined", packed.production_id
+                )
+                record_materialization("alternatives_truncated", packed.production_id)
                 materialization_limit = True
                 break
         active.remove(node_id)
@@ -727,6 +775,7 @@ def materialize_sd05_earley_result(
             seen.add(key)
             span_count = alternatives_by_span.get(token_ids, 0)
             if span_count >= max_alternatives:
+                record_materialization("alternatives_truncated", root.production_id)
                 materialization_limit = True
                 continue
             alternatives_by_span[token_ids] = span_count + 1
@@ -746,6 +795,8 @@ def materialize_sd05_earley_result(
             for other in alternatives
         )
     ]
+    for item in alternatives:
+        record_materialization("ast_alternatives_emitted", item.root.production_id)
     recognized = {token_id for item in alternatives for token_id in item.token_ids}
     all_token_ids = ordered_ids(token.token_id for token in tokens)
     packed_nodes = tuple(
@@ -797,6 +848,14 @@ def materialize_sd05_earley_result(
             else None
         ),
         forest_nodes=packed_nodes,
+        earley_diagnostics=result.diagnostics,
+        materialization_diagnostics=MaterializationDiagnostics(
+            **materialization_totals,
+            production_work=tuple(
+                MaterializationProductionDiagnostics(production_id, **counts)
+                for production_id, counts in sorted(materialization_by_production.items())
+            ),
+        ),
     )
 
 

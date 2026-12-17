@@ -847,3 +847,11 @@ The public `parse_notation_tokens()` path now uses the selected bounded Earley/S
 The Earley engine's completion path now indexes waiting chart states by expected nonterminal and chart boundary. This avoids repeatedly scanning unrelated states and consuming the bounded work budget on waiters that cannot advance. The change preserves insertion order, the existing resource limits and the selected Earley/SPPF architecture. The integral regression now checks the parser limit state, complete-span forest node, exact Content-wrapper child edge and public AST result independently. A separate engine regression exercises many irrelevant waiters under a fixed work budget.
 
 The implementation is committed with the tests; CI validation is pending. P4-M2-07 remains open until the focused parser modules pass.
+
+### 19.2 Earley and AST-materialization diagnostics — implementation checkpoint
+
+The parser result now exposes immutable aggregate and per-production counters for prediction, lexical-edge scanning, accepted state paths, completion attempts, relevant completion waiters, duplicate-state reuse, duplicate-path rejection, packed-forest node creation and packed-alternative insertion. Counters are returned for successful parses and parser resource-limit exits. Existing `steps` semantics and configured bounds are unchanged.
+
+The public grammar result also exposes a separate materialization diagnostic record for packed nodes expanded, derivation combinations examined, AST alternatives emitted and cap-truncation witnesses. The truncation count is intentionally a count of observed omitted witnesses, not a claim to enumerate every derivation beyond a cap. Per-production attribution follows the production whose state/alternative is being processed, with completion waiter work assigned to the waiting production.
+
+This instrumentation is intended to distinguish chart/forest work from SPPF-to-AST projection. It does not raise or otherwise alter the current 64-alternative cap, change grammar productions or identifiers, change persisted parse-alternative serialization, or qualify M2. Focused counter tests have been added; their CI result is pending. The prior `max_parse_alternatives` failure remains unresolved until independently diagnosed and corrected.

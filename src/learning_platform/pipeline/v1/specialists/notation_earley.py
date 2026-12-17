@@ -228,6 +228,34 @@ class PackedForestNode:
 
 
 @dataclass(frozen=True)
+class EarleyProductionDiagnostics:
+    production_id: str
+    predicted_states: int = 0
+    scanned_lexical_edges: int = 0
+    new_state_paths: int = 0
+    completion_attempts: int = 0
+    completion_waiters_processed: int = 0
+    duplicate_states_reused: int = 0
+    duplicate_paths_rejected: int = 0
+    packed_forest_nodes_created: int = 0
+    packed_forest_alternatives_added: int = 0
+
+
+@dataclass(frozen=True)
+class EarleyDiagnostics:
+    predicted_states: int = 0
+    scanned_lexical_edges: int = 0
+    new_state_paths: int = 0
+    completion_attempts: int = 0
+    completion_waiters_processed: int = 0
+    duplicate_states_reused: int = 0
+    duplicate_paths_rejected: int = 0
+    packed_forest_nodes_created: int = 0
+    packed_forest_alternatives_added: int = 0
+    production_work: tuple[EarleyProductionDiagnostics, ...] = ()
+
+
+@dataclass(frozen=True)
 class EarleyParseResult:
     root_node_id: str | None
     forest_nodes: tuple[PackedForestNode, ...]
@@ -236,6 +264,7 @@ class EarleyParseResult:
     limit_exceeded: bool = False
     limit_name: str | None = None
     limit_value: int | None = None
+    diagnostics: EarleyDiagnostics = EarleyDiagnostics()
 
 
 @dataclass
@@ -366,6 +395,36 @@ class BoundedEarleyParser:
         ] = defaultdict(dict)
         state_count = 0
         steps = 0
+        diagnostic_names = (
+            "predicted_states",
+            "scanned_lexical_edges",
+            "new_state_paths",
+            "completion_attempts",
+            "completion_waiters_processed",
+            "duplicate_states_reused",
+            "duplicate_paths_rejected",
+            "packed_forest_nodes_created",
+            "packed_forest_alternatives_added",
+        )
+        diagnostic_totals = dict.fromkeys(diagnostic_names, 0)
+        production_work: dict[str, dict[str, int]] = {}
+
+        def record(metric: str, production_id: str | None = None) -> None:
+            diagnostic_totals[metric] += 1
+            if production_id is not None:
+                counts = production_work.setdefault(
+                    production_id, dict.fromkeys(diagnostic_names, 0)
+                )
+                counts[metric] += 1
+
+        def diagnostic_snapshot() -> EarleyDiagnostics:
+            return EarleyDiagnostics(
+                **diagnostic_totals,
+                production_work=tuple(
+                    EarleyProductionDiagnostics(production_id, **counts)
+                    for production_id, counts in sorted(production_work.items())
+                ),
+            )
 
         def tick() -> None:
             nonlocal steps
@@ -379,8 +438,10 @@ class BoundedEarleyParser:
             dot: int,
             origin: int,
             path: tuple[str, ...],
+            source: str = "other",
         ) -> None:
             nonlocal state_count
+            production_id = self.productions[production_index].production_id
             key = (production_index, dot, origin)
             state = charts[position].get(key)
             if state is None:
@@ -389,9 +450,15 @@ class BoundedEarleyParser:
                 state = _ChartState(production_index, dot, origin)
                 charts[position][key] = state
                 state_count += 1
+                if source == "prediction":
+                    record("predicted_states", production_id)
+            else:
+                record("duplicate_states_reused", production_id)
             if path in state.path_keys:
+                record("duplicate_paths_rejected", production_id)
                 return
             tick()
+            record("new_state_paths", production_id)
             if len(state.paths) >= self.max_alternatives_per_state:
                 raise _LimitReached(
                     "max_alternatives_per_state",
@@ -420,12 +487,14 @@ class BoundedEarleyParser:
                             dot + 1,
                             origin,
                             path + (child_node_id,),
+                            source="completion_backfill",
                         )
 
         def terminal_node(
             edge_index: int,
             edge: TokenLatticeEdge,
             kind: str,
+            production_id: str,
         ) -> str:
             node_id = f"terminal:{kind}:{edge.start}:{edge.end}:{edge_index}"
             if node_id not in forest:
@@ -444,6 +513,7 @@ class BoundedEarleyParser:
                         *((("text", edge.text),) if edge.text else ()),
                     ),
                 )
+                record("packed_forest_nodes_created", production_id)
             return node_id
 
         def completed_node(
@@ -465,6 +535,7 @@ class BoundedEarleyParser:
                     end=position,
                 )
                 forest[node_id] = node
+                record("packed_forest_nodes_created", production.production_id)
             key = (production.production_id, production.profile_id, children)
             if key not in node.alternative_keys:
                 if len(node.alternatives) >= self.max_alternatives_per_node:
@@ -483,6 +554,7 @@ class BoundedEarleyParser:
                         attributes=production.attributes,
                     )
                 )
+                record("packed_forest_alternatives_added", production.production_id)
                 for child_node_id in children:
                     parents_by_child[child_node_id].add(node_id)
             completed_by_start[(origin, production.lhs)][node_id] = None
@@ -491,7 +563,7 @@ class BoundedEarleyParser:
         try:
             for start_position in starts:
                 for production_index in self._by_lhs[start_symbol]:
-                    add_state(start_position, production_index, 0, start_position, ())
+                    add_state(start_position, production_index, 0, start_position, (), source="seed")
 
                 for position in range(input_size + 1):
                     queue = queues[position]
@@ -501,6 +573,7 @@ class BoundedEarleyParser:
                         production = self.productions[production_index]
     
                         if dot == len(production.rhs):
+                            record("completion_attempts", production.production_id)
                             node_id, is_new = completed_node(
                                 production, origin, position, path
                             )
@@ -511,6 +584,10 @@ class BoundedEarleyParser:
                             ):
                                 waiting_state = charts[origin][waiting_key]
                                 tick()
+                                record(
+                                    "completion_waiters_processed",
+                                    self.productions[waiting_key[0]].production_id,
+                                )
                                 for waiting_path in tuple(waiting_state.paths):
                                     add_state(
                                         position,
@@ -518,6 +595,7 @@ class BoundedEarleyParser:
                                         waiting_key[1] + 1,
                                         waiting_key[2],
                                         waiting_path + (node_id,),
+                                        source="completion",
                                     )
                             continue
     
@@ -527,20 +605,27 @@ class BoundedEarleyParser:
                                 continue
                             expected_kind = next_symbol[1:]
                             for edge_index, edge, kind in by_start.get(position, ()):
+                                record("scanned_lexical_edges", production.production_id)
                                 if kind != expected_kind:
                                     continue
-                                child_id = terminal_node(edge_index, edge, kind)
+                                child_id = terminal_node(
+                                    edge_index, edge, kind, production.production_id
+                                )
                                 add_state(
                                     edge.end,
                                     production_index,
                                     dot + 1,
                                     origin,
                                     path + (child_id,),
+                                    source="scan",
                                 )
                             continue
     
                         for predicted_index in self._by_lhs.get(next_symbol, ()):
-                            add_state(position, predicted_index, 0, position, ())
+                            add_state(
+                                position, predicted_index, 0, position, (),
+                                source="prediction",
+                            )
     
                 # The public adapter only needs maximal source-span parses.
                 # Once this start yields a complete root to input_size, later
@@ -559,13 +644,17 @@ class BoundedEarleyParser:
                 True,
                 error.name,
                 error.value,
+                diagnostic_snapshot(),
             )
 
         self._propagate_token_ids(forest, parents_by_child)
         root_id = f"symbol:{start_symbol}:0:{input_size}"
         if root_id not in forest:
             root_id = None
-        return self._result(forest, root_id, start_symbol, steps)
+        return self._result(
+            forest, root_id, start_symbol, steps,
+            diagnostics=diagnostic_snapshot(),
+        )
 
     @staticmethod
     def _propagate_token_ids(
@@ -595,6 +684,7 @@ class BoundedEarleyParser:
         limit_exceeded: bool = False,
         limit_name: str | None = None,
         limit_value: int | None = None,
+        diagnostics: EarleyDiagnostics | None = None,
     ) -> EarleyParseResult:
         nodes = tuple(
             PackedForestNode(
@@ -623,4 +713,5 @@ class BoundedEarleyParser:
             limit_exceeded=limit_exceeded,
             limit_name=limit_name,
             limit_value=limit_value,
+            diagnostics=diagnostics or EarleyDiagnostics(),
         )

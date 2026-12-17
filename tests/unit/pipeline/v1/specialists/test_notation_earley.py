@@ -741,3 +741,62 @@ def test_earley_integral_context_accepts_composed_function_differential_body() -
         for node in result.forest_nodes
     )
     assert not result.limit_exceeded
+
+def test_earley_reports_work_counters_and_production_attribution() -> None:
+    parser = _parser(
+        ("content.expression", "Content", ("Expression",)),
+        ("expression.identifier", "Expression", ("@identifier",)),
+    )
+    result = parser.parse(
+        (
+            TokenLatticeEdge("identifier", 0, 1, ("identifier",)),
+            TokenLatticeEdge("unmatched-number", 0, 1, ("number",)),
+        ),
+        input_size=1,
+        start_symbol="Content",
+    )
+
+    diagnostics = result.diagnostics
+    assert diagnostics.predicted_states == 1
+    assert diagnostics.scanned_lexical_edges == 2
+    assert diagnostics.new_state_paths == 4
+    assert diagnostics.completion_attempts == 2
+    assert diagnostics.completion_waiters_processed == 1
+    assert diagnostics.duplicate_states_reused == 0
+    assert diagnostics.duplicate_paths_rejected == 0
+    assert diagnostics.packed_forest_nodes_created == 3
+    assert diagnostics.packed_forest_alternatives_added == 2
+
+    by_production = {
+        item.production_id: item for item in diagnostics.production_work
+    }
+    expression = by_production["expression.identifier"]
+    assert expression.predicted_states == 1
+    assert expression.scanned_lexical_edges == 2
+    assert expression.new_state_paths == 2
+    assert expression.completion_attempts == 1
+    assert expression.packed_forest_nodes_created == 2
+    assert expression.packed_forest_alternatives_added == 1
+
+    content = by_production["content.expression"]
+    assert content.new_state_paths == 2
+    assert content.completion_attempts == 1
+    assert content.completion_waiters_processed == 1
+    assert content.packed_forest_nodes_created == 1
+    assert content.packed_forest_alternatives_added == 1
+
+
+def test_earley_diagnostics_count_reused_states_and_rejected_paths() -> None:
+    parser = _parser(
+        ("content.expression.first", "Content", ("Expression",)),
+        ("content.expression.second", "Content", ("Expression",)),
+        ("expression.identifier", "Expression", ("@identifier",)),
+    )
+    result = parser.parse(
+        (TokenLatticeEdge("x", 0, 1, ("identifier",)),),
+        input_size=1,
+        start_symbol="Content",
+    )
+
+    assert result.diagnostics.duplicate_states_reused >= 1
+    assert result.diagnostics.duplicate_paths_rejected >= 1

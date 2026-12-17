@@ -517,3 +517,9 @@ M2's previous Pratt-profile implementation is a prototype, not the generalized p
 **Next execution sequence:** run all three focused parser modules against the indexed-waiter change; confirm no work-limit hit and verify forest recognition, Content composition and public materialization separately; reconcile the Part 30 issue tracker against exact CI evidence; then continue the independent-oracle, held-out, owner-context and V1 integration gates. Do not treat focused parser CI as corpus qualification.
 
 **Disposition: PARTIAL.** Step 2, Step 3 and Stage 4_M remain open. No broader completion claim is made.
+
+### 17.1 Parser-work observability checkpoint — 2026-12-17
+
+The M2 Earley implementation now reports aggregate and per-production work counters, while the AST materializer reports separate projection counters. The counters distinguish chart prediction/scanning/completion and SPPF construction from packed-node expansion, derivation enumeration and public AST output/truncation. Existing parser `steps`, work limits, the 64-alternative cap and grammar behavior are unchanged.
+
+The counters are immutable diagnostic output and do not alter the serialized parse-alternative contract. `alternatives_truncated` records observed omitted witnesses rather than claiming to count all derivations hidden beyond a cap. Focused regression tests were added for exact small-grammar counts, duplicate accounting and materialization truncation. CI validation is pending; M2 and Stage 4_M remain partial and unqualified.
