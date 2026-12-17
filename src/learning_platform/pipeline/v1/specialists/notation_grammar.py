@@ -241,7 +241,10 @@ class _Parser:
                         else "algebra"
                     )
                     child_families = set(_families(left)) | set(_families(right))
-                    if operator.text in _MULTIPLICATIVE and "quantities_units" in child_families:
+                    if operator.text == "∘":
+                        family = "functions"
+                        production = "sd05.function.composition.v1"
+                    elif operator.text in _MULTIPLICATIVE and "quantities_units" in child_families:
                         family = "quantities_units"
                         production = "sd05.quantity.unit_operation.v1"
                     elif operator.text in {"^", "**"} and "quantities_units" in child_families:
