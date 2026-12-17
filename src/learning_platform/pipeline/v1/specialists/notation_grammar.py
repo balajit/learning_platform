@@ -150,7 +150,12 @@ class _Parser:
 
     def _binding_power(self, operator: str) -> tuple[int, int, str] | None:
         if operator in _RELATIONS:
-            return 10, 11, "sd05.relation.binary.v1"
+            production = (
+                "sd05.sets_logic.relation.v1"
+                if operator in _SET_LOGIC
+                else "sd05.relation.binary.v1"
+            )
+            return 10, 11, production
         if operator in _ADDITIVE:
             return 20, 21, "sd05.expression.additive.v1"
         if operator in _MULTIPLICATIVE:
@@ -194,6 +199,18 @@ class _Parser:
                     left = self._node(
                         "binary_expression", production, (operator,),
                         (left, right), operator=operator.text, family=family,
+                    )
+                    continue
+                if (
+                    token.text in _OPEN_TO_CLOSE
+                    and left.kind == "identifier"
+                    and "identifier_parenthesis_as_function" in self.profile
+                ):
+                    argument = self.parse(0)
+                    left = self._node(
+                        "function_application", "sd05.function.application.ambiguous.v1",
+                        (), (left, argument), family="functions",
+                        notation="identifier_call",
                     )
                     continue
                 if self._starts_primary(token):
@@ -265,7 +282,7 @@ class _Parser:
                 (token,), operator=token.text, family="calculus",
                 structural_prerequisite="sd06.sd07.operator_limits",
             )
-        elif token.text in _FUNCTIONS:
+        elif token.text in _FUNCTIONS and "identifier_function_names" not in self.profile:
             next_token = self._peek()
             if next_token is not None and next_token.text in _OPEN_TO_CLOSE:
                 argument = self.parse(0)
@@ -405,6 +422,8 @@ def parse_notation_tokens(
         "chemical_symbols",
         "standard+chemical_symbols",
         "unit_vocabulary+chemical_symbols",
+        "identifier_function_names",
+        "identifier_parenthesis_as_function",
     )
     for profile in profiles:
         try:
@@ -418,7 +437,16 @@ def parse_notation_tokens(
             if parser.position != len(tokens):
                 continue
             if root.kind in {"number", "identifier", "unit", "function_operator", "operator"}:
-                continue
+                lexical_word_alternative = (
+                    len(tokens) == 1
+                    and root.kind == "identifier"
+                    and (
+                        tokens[0].text in _ELEMENT_SYMBOLS
+                        or _segment_element_symbols(tokens[0].text) is not None
+                    )
+                )
+                if not lexical_word_alternative:
+                    continue
             token_ids = _flatten_tokens(root)
             if set(token_ids) != {item.token_id for item in tokens}:
                 continue
