@@ -232,6 +232,100 @@ def build_oracle(
     }
 
 
+
+def bind_source_elements_to_p2(
+    elements: list[dict[str, Any]],
+    observations: list[dict[str, Any]],
+    *,
+    archive_id: str,
+    source_index_sha256: str,
+) -> list[dict[str, Any]]:
+    """Attach source elements to real P2 locators without guessing uniqueness."""
+    bound: list[dict[str, Any]] = []
+    for element in elements:
+        kind = element["source_element_kind"]
+        source_text = element.get("source_text")
+        if kind == "pdf_page":
+            candidates = observations
+            status = "partial" if candidates else "unavailable"
+            reason = "Imported page is linked at page scope; token-to-glyph correspondence is not inferred."
+        elif source_text is not None:
+            candidates = [
+                item for item in observations
+                if item.get("kind") == "text_span"
+                and item.get("text") is not None
+                and source_text in item["text"]
+            ]
+            status = "observed" if len(candidates) == 1 else (
+                "ambiguous" if candidates else "absent"
+            )
+            reason = (
+                "Unique source-text span match."
+                if len(candidates) == 1
+                else "Multiple source spans contain the same generated text."
+                if candidates
+                else "No captured text span contains the exact generated text."
+            )
+        elif kind == "glyphs":
+            glyph_text = "".join(
+                glyph["text"]
+                for glyph in element["authoritative_generation_input"]["glyphs"]
+            )
+            candidates = [
+                item for item in observations
+                if item.get("kind") == "text_character"
+                and item.get("text") in glyph_text
+            ]
+            status = "observed" if len(candidates) == 1 else (
+                "ambiguous" if candidates else "absent"
+            )
+            reason = (
+                "Unique captured character candidate."
+                if len(candidates) == 1
+                else "Repeated glyph values prevent a unique source-to-character assignment."
+                if candidates
+                else "No matching captured character observation."
+            )
+        elif kind in {"line", "rect", "circle", "polyline", "clip", "transparency_group"}:
+            candidates = [item for item in observations if item.get("kind") == "drawing_component"]
+            status = "observed" if len(candidates) == 1 else (
+                "ambiguous" if candidates else "absent"
+            )
+            reason = (
+                "Only one drawing component is available on the page."
+                if len(candidates) == 1
+                else "The current binding does not have a verified element-to-drawing discriminator."
+                if candidates
+                else "No drawing component was captured."
+            )
+        else:
+            candidates = []
+            status = "unsupported"
+            reason = f"No binding rule is defined for source element kind {kind!r}."
+
+        refs = []
+        for item in candidates:
+            locator = {
+                "observation_id": item["observation_id"],
+                "kind": item["kind"],
+                "p2_identity_key": item["p2_identity_key"],
+                "evidence_location": item["evidence_location"],
+                "nested_path": item["nested_path"],
+                "source_address_id": item["source_address_id"],
+                "page_number": item.get("page_number"),
+            }
+            refs.append(locator)
+        binding = {
+            "status": status,
+            "archive_id": archive_id,
+            "source_index_sha256": source_index_sha256,
+            "observation_refs": refs,
+            "reason": reason,
+        }
+        element["p1_p2_binding"] = binding
+        bound.append(binding)
+    return bound
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--adversarial-suite", type=Path, required=True)
