@@ -236,6 +236,8 @@ class PdfPageSpec(SpecModel):
     path: str = Field(min_length=1)
     page_index: int = Field(default=0, ge=0)
     rect: tuple[float, float, float, float]
+    crop_to_content: bool = False
+    crop_margin: float = Field(default=12, ge=0, le=100)
 
     @model_validator(mode="after")
     def validate_rect(self) -> PdfPageSpec:
@@ -706,6 +708,39 @@ def _draw_element(
                     f"PDF page index {element.page_index} is outside "
                     f"{element.path} (page_count={source_document.page_count})"
                 )
+            source_page = source_document.load_page(element.page_index)
+            if element.crop_to_content:
+                content_rects = [
+                    pymupdf.Rect(block[:4])
+                    for block in source_page.get_text("blocks")
+                    if len(block) >= 5 and str(block[4]).strip()
+                ]
+                content_rects.extend(
+                    pymupdf.Rect(drawing["rect"])
+                    for drawing in source_page.get_drawings()
+                    if not pymupdf.Rect(drawing["rect"]).is_empty
+                )
+                if not content_rects:
+                    raise ValueError(
+                        f"cannot crop {element.path} page {element.page_index}: "
+                        "no text or vector drawing content was found"
+                    )
+                content_bounds = content_rects[0]
+                for content_rect in content_rects[1:]:
+                    content_bounds |= content_rect
+                content_bounds += (
+                    -element.crop_margin,
+                    -element.crop_margin,
+                    element.crop_margin,
+                    element.crop_margin,
+                )
+                content_bounds &= source_page.rect
+                if content_bounds.is_empty or not content_bounds.is_valid:
+                    raise ValueError(
+                        f"computed content crop is invalid for {element.path} "
+                        f"page {element.page_index}"
+                    )
+                source_page.set_cropbox(content_bounds)
             page.show_pdf_page(
                 pymupdf.Rect(element.rect),
                 source_document,
