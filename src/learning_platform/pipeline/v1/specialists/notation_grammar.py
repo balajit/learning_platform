@@ -10,9 +10,9 @@ from dataclasses import dataclass
 from collections.abc import Iterable
 
 
-GRAMMAR_VERSION = "sd05-compositional-1.2"
-CONVENTION_PROFILE_VERSION = "sd05-conventions-1.2"
-PARSER_VERSION = "bounded-pratt-alternatives-1.2"
+GRAMMAR_VERSION = "sd05-compositional-1.3"
+CONVENTION_PROFILE_VERSION = "sd05-conventions-1.3"
+PARSER_VERSION = "bounded-pratt-alternatives-1.3"
 
 MAX_PARSE_ALTERNATIVES = 16
 MAX_NESTING_DEPTH = 64
