@@ -304,7 +304,10 @@ class _Parser:
                     finally:
                         self.allow_single_letter_split = previous_split_state
                     family = (
-                        "sets_logic" if operator.text in _SET_LOGIC
+                        "definitions" if operator.text == ":="
+                        else "constraints"
+                        if operator.text in {"<", ">", "<=", ">=", "≤", "≥", "≠", "!="}
+                        else "sets_logic" if operator.text in _SET_LOGIC
                         else "relation" if operator.text in _RELATIONS
                         else "algebra"
                     )
