@@ -359,6 +359,7 @@ def test_unit_products_and_quotients_compose_without_dimensional_claims() -> Non
     assert any("sd05.quantity.numeric_unit.v1" in item.production_ids for item in result.alternatives)
     assert any("sd05.quantity.unit_product.v1" in item.production_ids for item in result.alternatives)
     assert any("sd05.quantity.unit_operation.v1" in item.production_ids for item in result.alternatives)
+    assert any("sd05.quantity.unit_power.v1" in item.production_ids for item in result.alternatives)
 
 
 def test_reaction_arrow_composes_chemical_species_candidates() -> None:
