@@ -1,6 +1,6 @@
 # 28 — Pipeline V1 P4 Stage 4_M.2: Bounded Notation Recognition Plan
 
-**Status:** M2-01 implementation inventory complete; M2-02 full notation-family/evidence/oracle blueprint complete; M2-03 source-derived generated-PDF oracle and P1/P2 binding implemented; AI self-adjudication decisions recorded for all 44 cases, while locator-level semantic oracle completion, held-out partitioning and full family × owner-context coverage remain open  
+**Status:** M2-01 inventory and M2-02 family/evidence blueprint complete; M2-03 source-derived oracle and AI semantic adjudication for 44 cases recorded but independent review/held-out/context coverage remain open; bounded compositional grammar implementation is in progress and not qualified  
 **Decision date:** 2026-12-16  
 **Repository baseline:** `feat/dev_canonical_model_impl_p4`  
 **Scope:** Bounded, source-backed recognition of mathematical and scientific notation inside already established page and canonical-owner scopes  
@@ -753,3 +753,33 @@ The project owner explicitly directed implementation of the two highest-priority
 - **Tests changed:** the notation relationship tests now cover complete-token coverage, the stacked-fraction hand-off, and competing-bar ambiguity. These tests have been authored but have **not yet been executed** in this work session; the latest branch commit has no associated Actions run available to verify them.
 
 **Current disposition:** corrective code is committed; runtime/test validation remains outstanding. The fraction resolver remains deliberately limited to one token above and one token below a horizontal stroke. Multi-token operands, nested fractions, rotated fractions, recursive notation grammar, and complete competing-structure resolution remain out of scope. M1-B script acceptance remains blocked on its unqualified measurement. Step 2 and Step 3 remain **not complete**.
+
+
+## 18. Owner-authorized compositional M2 grammar implementation — 2026-12-17
+
+The owner explicitly directed expansion of the existing M2 lexical alternatives and narrow line grammar against SD-05–SD-09. This section records the current implementation slice. It does not waive the M2-03 independent-oracle gate or claim M2 completion.
+
+### 18.1 Implemented in this slice
+
+- Added `specialists/notation_grammar.py`: a deterministic, bounded recursive precedence parser over source-addressed tokens. It records parse trees, production IDs, family labels, token membership, convention-profile identity and grammar/parser versions. It retains alternatives across explicit profiles for implicit multiplication versus division, relation associativity, division associativity, unary/power precedence, identifier-call versus multiplication, unit-vocabulary interpretation and case-sensitive chemical-symbol interpretation.
+- Expanded linear productions for unary/binary/n-ary composition, relation/equality chains, addition/subtraction, multiplication/division, powers, implicit juxtaposition, nested grouping, function application and function powers, radicals, derivative ratios, large-operator candidates, vector-calculus operator applications, quantity/unit composition, set/logic/geometry relations, chemical formula composition/reaction arrows, and comma/semicolon-separated array candidates.
+- Preserved whole alphabetic source tokens. Chemical element sequences are lexical alternatives only when the complete source token has an exact case-sensitive segmentation in the finite element-symbol vocabulary; the original token and ordinary identifier interpretation remain available. No source characters are silently split or rewritten.
+- Expanded the finite, versioned unit vocabulary. Unit identity remains an alternative to identifier identity; quantity recognition does not imply dimensional validation.
+- Added source-address-scoped half-open token ranges using the `rawdict_span_character_index` offset unit. Parse alternatives reference exact token IDs and retain grammar, convention and parser versions.
+- Added bounded subregion parsing within an owner line. A valid expression embedded in prose can be retained as `partially_recognized` with the surrounding source tokens explicitly unconsumed. Spaced prose words are not implicitly multiplied merely because they are alphabetic.
+- Added explicit nesting-depth, production-step, parse-alternative and region-token bounds. Limit exhaustion is represented in the grammar result and is not silently reported as a complete parse.
+- Structural constructs requiring upstream neutral evidence carry explicit prerequisites such as `sd06.script_attachment`, `sd06.function_script_scope`, `sd06.sd07.operator_limits`, `sd07.radical_scope` and `sd07.array_membership`. They remain pattern/partial candidates until those evidence contracts are met; M2 does not assign graphical roles.
+
+### 18.2 Tests authored
+
+Added `tests/unit/pipeline/v1/specialists/test_notation_grammar.py` for recursive grouping, relation/arithmetic composition, function application, unary/power precedence, convention alternatives, identifier-call ambiguity, unit alternatives, chemical word/element ambiguity, derivative ratios, vector calculus, integral-bound prerequisites, reaction arrows, malformed delimiters, inline prose subregions, deterministic serialization and resource limits. Extended `test_notation_relationships.py` with a generated inline-prose PDF asserting exact subregion membership, unconsumed prose and source-range metadata.
+
+**Execution status:** tests are authored but have not been executed in this session. The owner expects repository CI to validate the branch; no CI result is claimed here.
+
+### 18.3 Explicit remaining M2 gaps
+
+This is a meaningful grammar expansion, not a generalized parser completion. The current parser is a bounded precedence-profile parser; it does not yet provide an Earley/GLR packed parse forest or exhaustive lexical/syntactic alternative enumeration. Further required work includes differential parser-strategy evaluation; complete grammar productions for all calculus/differential, bounded-operator, sequence, physics-pattern, chemistry charge/isotope/phase/condition and sets/logic/geometry cases; complete identifier-convention and function-power alternatives; family × owner-context oracle coverage; exact source-range/lineage reconciliation; complete P3 claim/evidence mapping; exactly-one terminal accounting for every declared analysis unit; explicit unavailable/excluded/failed dispositions; and V1 stage integration/reload tests. Array syntax is only a candidate until SD-07 Phase 1/Phase 2 evidence establishes structure; matrices are not accepted by M2 from commas or alignment alone.
+
+SD-06 remains a neutral positional-evidence provider: unqualified script measurements cannot establish exponent, subscript, charge or isotope roles. SD-07 Phase 1 remains the only geometry evidence M2 may consume; SD-07 Phase 2 remains downstream M3. SD-08 prose interleaving and SD-09 display grouping/alignment/labels remain M4/M6 responsibilities and are not implemented here.
+
+**Current disposition:** M2 grammar capability has expanded substantially, but M2 remains **in progress and unqualified**. Step 2 and Step 3 remain open until their independent exit gates, current-HEAD CI, corpus and owner-context evidence pass.
