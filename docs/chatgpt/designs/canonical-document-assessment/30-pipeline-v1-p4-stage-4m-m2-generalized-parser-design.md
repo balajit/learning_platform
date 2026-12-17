@@ -1,6 +1,6 @@
 # M2 Parser Architecture and Implementation Design
 
-**Status:** Earley engine and SPPF prototype implemented; focused engine/adapter tests pass in CI. Public parser-entry-point migration and end-to-end qualification remain open.  
+**Status:** Public `parse_notation_tokens()` is migrated to the bounded Earley/SPPF path. The latest focused CI run (2026-12-17, run `50085694737`, commit `0447984`) is red: 13 failed, 69 passed. Behavioral compatibility and calculus ambiguity remediation remain open.  
 **Scope:** Stage 4_M M2 parsing only. This design is subordinate to SD-05 through SD-09 and does not redefine their ownership boundaries.
 
 ## 1. Decision summary
@@ -240,3 +240,93 @@ M2 parser implementation is complete only when:
 6. The design and M2 progress docs accurately state implementation status and remaining corpus qualification gates.
 
 **This exit criterion does not authorize claims that M2 is independently qualified or that SD-06/SD-07 graphical reconstruction is complete.**
+
+
+## 12. P4 issue tracker — public-path behavioral qualification
+
+**Baseline:** branch `feat/dev_canonical_model_impl_p4`, commit
+`044798442270ffee57206725f8c86f84a2de0964` (2026-12-17).
+
+**Verification:** GitHub Actions run `50085694737`, job
+`154418073301`, workflow `M2 Parser Focused CI`. The public entry-point
+migration is present, but the focused run reports **13 failed, 69 passed**.
+This is an implementation/behavioral failure, not a reason to relax resource
+limits. The previous checkpoint's statement that the focused suite passed is
+superseded by this run.
+
+### 12.1 Tracked issues
+
+| ID | Failing evidence | Root-cause hypothesis to verify | Required solution | Status |
+|---|---|---|---|---|
+| P4-M2-01 | `test_documented_associativity_profiles_retain_competing_parses` | Convention/profile metadata is not surviving all SPPF-to-AST paths, or profile alternatives are removed during bounded expansion/projection. | Preserve profile identity on every packed derivation and through transparent-node collapse; assert raw SPPF alternatives and public materialized alternatives for each documented profile. | OPEN |
+| P4-M2-02 | `test_function_power_parentheses_preserve_function_and_product_parses` | Competing function-power and product derivations are not both visible in the public result. | Add a focused forest-to-result regression; fix derivation enumeration/metadata propagation without manufacturing alternatives. | OPEN |
+| P4-M2-03 | `test_script_postfix_preserves_unary_precedence_and_function_power_candidates` | Script/unary precedence alternatives are lost or normalized together during materialization. | Retain distinct production trees and profile identity through materialization; assert both tree shapes. | OPEN |
+| P4-M2-04 | `test_implicit_multiplication_division_conventions_retain_both_parses` | The standard profile is absent while specialized profiles survive, indicating profile propagation/filtering or bounded enumeration bias. | Ensure the standard derivation is not starved by earlier packed alternatives; verify deterministic ordering and explicit cap behavior. | OPEN |
+| P4-M2-05 | `test_differential_lexical_alternatives_require_calculus_context` | Differential-token interpretation is present in the grammar but not materialized as the expected calculus derivation. | Trace differential lexical edges through the full derivation; retain differential-term production and profile in public alternatives. | OPEN |
+| P4-M2-06 | `test_sd05_mixed_family_reference_expressions_compose_without_semantic_claims` | A valid mixed-family composition is not represented in the materialized root set. | Add raw-forest versus public-result assertions for the exact fixture; correct grammar composition or projection based on the first missing stage. | OPEN |
+| P4-M2-07 | `test_integral_application_composes_bounds_body_and_differential` | The integral derivation does not compose through bounds, function body and differential in the public result. | Reduce calculus grammar ambiguity and ensure the intended integral production is reachable within the existing work budget. | OPEN |
+| P4-M2-08 | `test_max_operator_and_function_interpretations_are_preserved` | The operator/function ambiguity is not fully represented after materialization. | Preserve both licensed production alternatives; verify they survive root filtering and AST projection. | OPEN |
+| P4-M2-09 | `test_physics_style_pattern_is_only_a_configured_syntax_alternative` | Physics-style composition is absent or its prerequisite family derivation is lost. | Verify prerequisite quantity/unit derivations and composition guard independently; preserve the standard non-physics alternative too. | OPEN |
+| P4-M2-10 | `test_chemical_reaction_composes_coefficients_atom_counts_and_phase_markers` | At least one component derivation (coefficient, script atom count, phase or reaction arrow) fails to compose into the public root. | Trace each component in the raw forest; fix only the missing production/evidence link and assert the complete reaction candidate. | OPEN |
+| P4-M2-11 | `test_unpositioned_formula_digits_require_sd06_atom_count_evidence` | Formula composition or its SD-06 evidence annotation is lost before public materialization. | Keep the candidate evidence-gated and preserve the evidence annotation through packed and AST representations. | OPEN |
+| P4-M2-12 | `test_reaction_arrow_composes_chemical_species_candidates` | Chemical species candidates do not compose across the reaction arrow in the public result. | Add a derivation trace for reactant/product candidates; correct the relevant grammar join while retaining source coverage. | OPEN |
+| P4-M2-13 | `test_earley_integral_context_accepts_composed_function_differential_body` | The calculus grammar produces excessive recursive/overlapping derivations and exhausts the 20,000-step budget. | Reduce ambiguity in calculus productions and add chart-state/step-count regression assertions; keep the configured limit unchanged. | OPEN |
+
+### 12.2 Cross-cutting implementation risks
+
+1. **Materialization is a lossy projection today.** `materialize_sd05_earley_result()`
+   expands packed alternatives into AST combinations, bounds expansion at each
+   node, and then removes alternatives whose token-ID sets are strict subsets
+   of other alternatives. The SPPF can therefore contain a derivation that the
+   public `GrammarResult.alternatives` does not expose. The cap and projection
+   must be treated as explicit output limits, not as proof that omitted
+   derivations are invalid.
+2. **Profile preservation must be tested end to end.** Existing tests that
+   inspect only a raw forest production do not prove that the corresponding
+   profile/family alternative survives AST materialization. Every fix for
+   P4-M2-01 through P4-M2-06 and P4-M2-08 through P4-M2-12 must assert both
+   representations.
+3. **Calculus grammar ambiguity is a separate defect.** The integral
+   composition test reaches `max_steps=20000`. Raising that limit is not an
+   acceptable fix. Simplify recursive/overlapping productions first, and
+   measure chart steps and packed alternatives.
+4. **Multi-start parsing shares one global work budget.** The adapter starts
+   at every lexical edge start while the Earley parser charges all candidate
+   starts against one `max_steps` budget. This may amplify work on mixed
+   calculus input. Measure the per-start contribution before considering a
+   bounded candidate-region strategy; do not weaken the global bound without
+   evidence.
+5. **The latest commit changed maximal-span filtering globally.** The change
+   removes the previous same-profile condition. Verify that maximal-span
+   selection does not discard legitimate competing profiles or family
+   interpretations, and that partial candidates remain correctly accounted.
+
+### 12.3 Required fix-and-verify loop
+
+For each issue, in order:
+
+1. Reproduce the failing fixture and record its raw forest roots, packed
+   production IDs, profile/family metadata, materialized alternatives and
+   unconsumed token IDs.
+2. Identify the first stage at which the expected derivation disappears:
+   grammar recognition, packed-forest construction, AST expansion,
+   transparent-node collapse, structural filtering, maximal-span filtering,
+   or output-cap enforcement.
+3. Add a regression that fails at that exact boundary and asserts both raw
+   forest and public `GrammarResult` behavior.
+4. Make the smallest grammar/materializer correction. Do not increase the
+   20,000-step default or silently drop alternatives.
+5. Run the explicit focused modules:
+   `test_notation_grammar.py`, `test_notation_earley.py`, and
+   `test_notation_composition_contract.py`.
+6. Inspect the CI log, update this table to RESOLVED only when the associated
+   public-path regression passes, and rerun the complete focused set after
+   each cross-cutting change.
+
+### 12.4 Exit condition
+
+This tracker is complete only when all 13 issues are resolved, the three
+focused modules pass in CI with the existing resource limits, the public
+result exposes the required profiles/families, and the forest-to-AST projection
+has explicit tests for bounded output. A green focused run still does not
+constitute independent M2 corpus qualification.
