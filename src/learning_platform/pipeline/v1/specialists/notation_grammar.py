@@ -19,7 +19,12 @@ MAX_NESTING_DEPTH = 64
 MAX_PRODUCTION_STEPS = 20_000
 MAX_REGION_TOKENS = 256
 
-_RELATIONS = frozenset({"=", "≡", "≈", "≠", "<", ">", "≤", "≥", "∈", "∉", "⊂", "⊆", "→", "↔", "⇌", "⇒", "⇔", "∥", "⊥", "∠", "->", "<->", "=>", "<=", ">=", "!=", "==", ":=", "<=>"})
+_RELATIONS = frozenset({
+    "=", "≡", "≈", "≠", "<", ">", "≤", "≥", "∈", "∉", "⊂", "⊆",
+    "⊃", "⊇", "⊄", "⊈", "⊉", "⊊", "⊋", "∋", "∌", "∝", "∼", "≅",
+    "≃", "≢", "≪", "≫", "∣", "∤", "→", "↔", "⇌", "⇒", "⇔", "∥",
+    "⊥", "∠", "->", "<->", "=>", "<=", ">=", "!=", "==", ":=", "<=>",
+})
 _ADDITIVE = frozenset({"+", "-", "−", "±", "∓", "∨", "∪", "∩"})
 _MULTIPLICATIVE = frozenset({"*", "×", "·", "⋅", "÷", "/", "∧", "⊗", "⊕", "∖", "∘"})
 _PREFIX = frozenset({"+", "-", "−", "¬", "±", "∇", "∂", "∆", "∀", "∃", "∠"})
@@ -35,7 +40,10 @@ _FUNCTIONS = frozenset({
 })
 _LARGE_OPERATORS = frozenset({"∑", "∏", "∫", "∮", "lim", "max", "min"})
 _VECTOR_OPERATORS = frozenset({"∇", "∆", "∇·", "∇×"})
-_SET_LOGIC = frozenset({"∀", "∃", "∈", "∉", "⊂", "⊆", "∪", "∩", "∧", "∨", "¬", "⇒", "⇔"})
+_SET_LOGIC = frozenset({
+    "∀", "∃", "∈", "∉", "⊂", "⊆", "⊃", "⊇", "⊄", "⊈", "⊉",
+    "⊊", "⊋", "∋", "∌", "∪", "∩", "∧", "∨", "¬", "⇒", "⇔", "∖",
+})
 
 _ELEMENT_SYMBOLS = frozenset({
     "H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne", "Na", "Mg",
@@ -160,7 +168,10 @@ class _Parser:
     def _binding_power(self, operator: str) -> tuple[int, int, str] | None:
         if operator in _RELATIONS:
             production = (
-                "sd05.equation.equality.v1" if operator in {"=", "≡", "≈"}
+                "sd05.definition.assignment.v1" if operator == ":="
+                else "sd05.equation.equality.v1" if operator in {"=", "==", "≡"}
+                else "sd05.constraint.relation.v1"
+                if operator in {"<", ">", "<=", ">=", "≤", "≥", "≠", "!="}
                 else "sd05.sets_logic.relation.v1" if operator in _SET_LOGIC
                 else "sd05.relation.binary.v1"
             )
@@ -331,7 +342,7 @@ class _Parser:
                     continue
                 if token.text == "_":
                     marker = self._take()
-                    subscript = self.parse(45)
+                    subscript = self.parse(45, stop_at_separators=True)
                     left = self._node(
                         "indexed_expression_candidate", "sd05.expression.subscript_candidate.v1",
                         (marker,), (left, subscript), family="scripts",
