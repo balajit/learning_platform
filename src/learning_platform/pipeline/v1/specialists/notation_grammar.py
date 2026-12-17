@@ -578,6 +578,7 @@ def parse_notation_tokens(
                     attributes=(("family", "calculus"),),
                 )
 
+            lexical_word_alternative = False
             if root.kind in {"number", "identifier", "unit", "function_operator", "operator"}:
                 lexical_word_alternative = (
                     len(consumed_tokens) == 1
@@ -600,6 +601,7 @@ def parse_notation_tokens(
                     "sd05.primary.identifier.v1",
                     "sd05.quantity.unit_atom.v1",
                     "sd05.function.operator.v1",
+                    "sd05.expression.grouped.v1",
                 }
                 for item in _walk(root)
             )
