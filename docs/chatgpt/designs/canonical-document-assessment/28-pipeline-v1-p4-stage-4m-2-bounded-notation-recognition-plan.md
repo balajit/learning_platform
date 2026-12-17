@@ -1,6 +1,6 @@
 # 28 — Pipeline V1 P4 Stage 4_M.2: Bounded Notation Recognition Plan
 
-**Status:** M2-01 inventory and M2-02 family/evidence blueprint complete; M2-03 source-derived oracle and AI semantic adjudication for 44 cases recorded but independent review/held-out/context coverage remain open; Earley engine/SPPF prototype implemented; public parser entry-point migration remains in progress; M2 is not qualified  
+**Status (implementation baseline `4bc0d35fff7ceebc7f4d46ecbc1cb13473c997c8`):** M2-01 inventory and M2-02 family/evidence blueprint complete; Earley selected and public `parse_notation_tokens()` migrated to the bounded Earley/SPPF path; focused CI run [`50156490687`](https://github.com/balajit/learning_platform/actions/runs/50156490687) reports 82 passed, 1 failed (integral `Content` composition); M2-03 independent oracle review, held-out/context coverage and broader qualification remain open; M2 is not qualified  
 **Decision date:** 2026-12-16  
 **Repository baseline:** `feat/dev_canonical_model_impl_p4`  
 **Scope:** Bounded, source-backed recognition of mathematical and scientific notation inside already established page and canonical-owner scopes  
@@ -502,13 +502,17 @@ M2-03's independent oracle work must therefore be planned against this complete 
 
 ### 14.6 Parser and resolver decisions
 
-The parser remains unselected. Follow SD-05 and Part 24: prototype a bounded generalized parsing approach (including Earley-style/GLR-style candidates or another justified alternative) and compare compositional coverage, ambiguity preservation, packed-forest behavior, deterministic replay, resource bounds and implementation complexity. A Pratt parser may be useful within settled productions but is not sufficient as the sole parser if lexical and syntactic alternatives must be retained.
+**Parser decision: SELECTED — bounded Earley over a lexical-token lattice with an SPPF.** The architecture decision and trade-offs are authoritative in [Part 30 — M2 generalized parser architecture and implementation](30-pipeline-v1-p4-stage-4m-m2-generalized-parser-design.md). Earley was selected over GLR for the initial production implementation because M2 requires general CFG composition, lexical ambiguity preservation and evidence-gated productions. GLR remains a measured optimization alternative, not an undecided selection. A Pratt helper may be used only inside a production whose lexical identity and precedence are already settled; it is not the grammar engine.
+
+**Decision completion is not empirical qualification.** M2-06's architecture selection is complete. Implementation correctness remains open while the integral `Content` wrapper regression fails; performance/resource qualification, derivation preservation, bounded public materialization, independent parser-oracle comparison and corpus/owner-context qualification remain separate evidence gates.
 
 The global structural resolver follows SD-07/Part 24: deterministic, evidence/constraint-driven resolution over the complete candidate graph, with source-component exclusivity, source order/writing direction, grammar compatibility, nesting/containment, owner boundaries and complete structural preconditions. Do not introduce a learned edge-scoring model as a shortcut; any later learned approach must beat a qualified deterministic baseline on independent held-out cases while preserving evidence and alternatives.
 
-### 14.7 M2-02 decision status
+### 14.7 M2-02 and M2-06 decision status
 
-**Historical decision — superseded by §14.15.** At the time of the scope correction, M2-02 was reopened because the arithmetic-only matrix had been withdrawn. The completed full family/evidence/oracle blueprint in §§14.8–14.14 now closes M2-02. M2-03 remains the next independent-oracle activity.
+**M2-02 — COMPLETE.** At the time of the scope correction, M2-02 was reopened because the arithmetic-only matrix had been withdrawn. The completed full family/evidence/oracle blueprint in §§14.8–14.14 closes the scope/evidence design work. This closes the blueprint decision, not the independent-oracle execution or M2 qualification.
+
+**M2-06 — ARCHITECTURE DECISION COMPLETE; EMPIRICAL QUALIFICATION OPEN.** The bounded Earley/SPPF architecture is selected as recorded in §14.6 and Part 30. Do not describe parser selection as pending. Do not describe the parser as qualified: focused CI currently has one integral composition failure, and the broader M2 qualification gates remain open.
 
 ### 14.8 Complete notation-family and construct matrix
 
@@ -792,14 +796,47 @@ SD-06 remains a neutral positional-evidence provider: unqualified script measure
 
 ## 18. Parser architecture correction — generalized Earley decision (2026-12-17)
 
+**Historical decision record:** the implementation-status statements in this section describe the point when the Earley architecture was selected. They are superseded by the current implementation checkpoint in §19; the rationale and selected architecture remain authoritative.
+
 The previous M2 implementation used a hand-written Pratt parser across multiple convention profiles, then constructed a packed parse DAG from the resulting alternatives. This was a useful bounded prototype for precedence-sensitive expressions, but it did not satisfy SD-05 §5 as the authoritative parser: profile enumeration is not generalized parsing, and a packed DAG built after deterministic parsing cannot recover lexical or syntactic derivations that were never explored.
 
 The design decision is now recorded in [Part 30 — M2 generalized parser architecture and implementation](30-pipeline-v1-p4-stage-4m-m2-generalized-parser-design.md).
 
 **Selected target:** a bounded Earley parser over a lexical-token lattice, backed by a shared packed parse forest (SPPF). Earley is selected over GLR for the initial implementation because M2's principal requirement is general CFG composition with lexical ambiguity and evidence-gated productions. GLR remains a measured optimization alternative. A Pratt helper is permitted only inside a production whose lexical identity and precedence are already settled; it is not the grammar engine.
 
-**Implementation status:** the architecture decision and design artifact are committed. The existing Pratt implementation remains the current production code until the Earley engine, SPPF materialization, source/evidence accounting, explicit resource limits and focused adversarial tests are implemented and validated. Do not report M2 parser implementation complete on the strength of the design commit.
+**Implementation status at the time of this decision:** the architecture and design artifact were committed, but the existing Pratt implementation was still the production code. That historical statement is superseded: the public `parse_notation_tokens()` entry point has since been migrated to Earley. The remaining current implementation defect is the integral `Content` wrapper relationship recorded in Part 30 §12.7.
 
 **Dependency decision:** Lark remains a development-only prototype/comparison dependency. The production parser must enforce SD-05's explicit chart-work and packed-alternative limits before unbounded expansion; a library adapter is not accepted until those limits can be demonstrated at the parser boundary.
 
 **Qualification boundary:** parser implementation and M2 corpus qualification remain separate. Independent oracle review, held-out evaluation, exact P1/P2 source bindings, four owner-context coverage, and SD-06/SD-07 structural evidence qualification remain open.
+
+
+## 19. Current M2 parser implementation and qualification checkpoint — 2026-12-17
+
+**Authority structure**
+
+- **Part 24 and SD-05–SD-09:** governing product scope, domain contracts, evidence requirements and ownership.
+- **Part 29:** five-step delivery roadmap, responsibility boundaries, sequencing and completion gates.
+- **Part 28 (this document):** M2 work packages, evidence matrix, implementation status and qualification gates.
+- **Part 30:** authoritative M2 parser architecture, correctness invariants, implementation and parser-regression tracker.
+
+**Current implementation/CI baseline:** branch `feat/dev_canonical_model_impl_p4`, source/test baseline commit `4bc0d35fff7ceebc7f4d46ecbc1cb13473c997c8`; focused CI [run `50156490687`](https://github.com/balajit/learning_platform/actions/runs/50156490687) reports **82 passed, 1 failed**. The remaining failure is `test_integral_application_composes_bounds_body_and_differential`.
+
+The public `parse_notation_tokens()` path now uses the selected bounded Earley/SPPF architecture. The failing diagnostic shows a full-span `CalculusExpression` with the integral-application production in the SPPF, but no corresponding `Content -> CalculusExpression` wrapper production. This is an outstanding grammar composition defect. It must not be described as an unselected parser strategy, a missing full-span calculus recognition, or a proven public-materializer defect. Part 30 §12.7 defines the separate forest-recognition, Content-composition and public-materialization assertions.
+
+**Current work-package disposition**
+
+- M2-01 inventory: complete.
+- M2-02 family/evidence/oracle blueprint: complete as a design artifact.
+- M2-03 independent oracle adjudication: partial; the 44-case adjudication packet exists, but independent review, held-out cases and full family/owner-context coverage remain open.
+- M2-04 source-preserving tokenization and lexical alternatives: implemented in the current parser path; full P1/P2 lineage reconciliation and page/facet accounting remain open.
+- M2-05 compositional grammar and parser implementation: Earley/SPPF selected and public entry point migrated; one integral Content-composition regression remains open.
+- M2-06 parser-strategy decision: selected Earley; decision complete, empirical implementation/performance/qualification evidence remains open.
+- M2-07 structural recognition/global resolution: remains constrained by the SD-06/SD-07 evidence and ownership gates; no geometry is inferred by M2.
+- M2-08 recognition dispositions, P3 evidence and terminal accounting: candidate-level mechanisms exist; full page/facet accounting and V1 stage orchestration remain open.
+- M2-09 determinism, bounded work and failure containment: explicit limits are implemented; current integral composition must pass within the existing 20,000-step limit, and broader bound/omission reporting remains to be verified.
+- M2-10 through M2-12 owner-context, controlled/real-PDF qualification and stage integration/reload: open.
+
+**Remaining sequence:** repair the integral Content wrapper; run all three focused parser modules; verify SPPF grammar reachability and public materialization independently; reconcile the Part 30 issue tracker against exact CI evidence; then continue independent-oracle, held-out, owner-context, provenance, P3/V1 integration and SD-06/SD-07 qualification. Focused parser CI is an implementation gate, not a substitute for M2 corpus qualification.
+
+**Disposition: PARTIAL — M2 remains in progress and unqualified.** No Step 2 or Step 3 completion claim is made.
