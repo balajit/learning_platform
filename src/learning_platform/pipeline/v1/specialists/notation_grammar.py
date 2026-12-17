@@ -22,7 +22,7 @@ MAX_REGION_TOKENS = 256
 _RELATIONS = frozenset({"=", "≡", "≈", "≠", "<", ">", "≤", "≥", "∈", "∉", "⊂", "⊆", "→", "↔", "⇌", "⇒", "⇔", "∥", "⊥", "∠", "->", "<->", "=>", "<=", ">=", "!=", "==", ":=", "<=>"})
 _ADDITIVE = frozenset({"+", "-", "−", "±", "∓", "∨", "∪", "∩"})
 _MULTIPLICATIVE = frozenset({"*", "×", "·", "⋅", "÷", "/", "∧", "⊗", "⊕", "∖"})
-_PREFIX = frozenset({"+", "-", "−", "¬", "±", "∇", "∂", "∆"})
+_PREFIX = frozenset({"+", "-", "−", "¬", "±", "∇", "∂", "∆", "∀", "∃", "∠"})
 _OPEN_TO_CLOSE = {"(": ")", "[": "]", "{": "}"}
 _CLOSE = frozenset(_OPEN_TO_CLOSE.values())
 _FUNCTIONS = frozenset({
@@ -326,11 +326,16 @@ class _Parser:
             operand = self.parse(
                 55 if "unary_tighter_than_power" in self.profile else 45
             )
-            family = "vector_calculus" if token.text in _VECTOR_OPERATORS else (
-                "sets_logic" if token.text == "¬" else "calculus"
+            family = (
+                "vector_calculus" if token.text in _VECTOR_OPERATORS
+                else "sets_logic" if token.text in {"¬", "∀", "∃"}
+                else "geometry" if token.text == "∠"
+                else "calculus"
             )
             production = (
                 "sd05.vector_calculus.prefix.v1" if token.text in _VECTOR_OPERATORS
+                else "sd05.sets_logic.quantifier.v1" if token.text in {"∀", "∃"}
+                else "sd05.geometry.angle_prefix.v1" if token.text == "∠"
                 else "sd05.expression.unary.v1"
             )
             return self._node(
