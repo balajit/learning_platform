@@ -13,8 +13,8 @@ import hashlib
 import json
 
 
-GRAMMAR_VERSION = "sd05-compositional-1.3"
-CONVENTION_PROFILE_VERSION = "sd05-conventions-1.3"
+GRAMMAR_VERSION = "sd05-compositional-1.4"
+CONVENTION_PROFILE_VERSION = "sd05-conventions-1.4"
 PARSER_VERSION = "bounded-pratt-profiles-packed-dag-1.6"
 
 MAX_PARSE_ALTERNATIVES = 16
