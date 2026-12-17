@@ -525,7 +525,9 @@ class _Parser:
             node = self._node("number", "sd05.primary.number.v1", (token,), value=token.text, family="arithmetic")
         elif "unit_candidate" in token.kinds and "unit_vocabulary" in self.profile:
             node = self._node("unit", "sd05.quantity.unit_atom.v1", (token,), value=token.text, family="quantities_units")
-        elif token.text in _LARGE_OPERATORS:
+        elif token.text in _LARGE_OPERATORS and not (
+            token.text in {"max", "min"} and "large_operator_as_function" in self.profile
+        ):
             if token.text in {"∫", "∮"}:
                 self.differential_scope_depth = self.depth
             node = self._node(
@@ -729,6 +731,7 @@ def parse_notation_tokens(
         "single_letter_product_after_division",
         "function_power_parenthesis",
         "differential_terms",
+        "large_operator_as_function",
     )
     for profile in profiles:
         for start_position in range(len(tokens)):
