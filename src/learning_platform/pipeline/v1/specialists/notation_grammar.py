@@ -13,9 +13,9 @@ import hashlib
 import json
 
 
-GRAMMAR_VERSION = "sd05-compositional-1.4"
+GRAMMAR_VERSION = "sd05-compositional-1.5"
 CONVENTION_PROFILE_VERSION = "sd05-conventions-1.4"
-PARSER_VERSION = "bounded-pratt-profiles-packed-dag-1.6"
+PARSER_VERSION = "bounded-pratt-profiles-packed-dag-1.7"
 
 MAX_PARSE_ALTERNATIVES = 16
 MAX_NESTING_DEPTH = 64
@@ -410,7 +410,7 @@ class _Parser:
                     continue
                 if token.text == "_":
                     marker = self._take()
-                    subscript = self.parse(45, stop_at_separators=True)
+                    subscript = self.parse(51, stop_at_separators=True)
                     left = self._node(
                         "indexed_expression_candidate", "sd05.expression.subscript_candidate.v1",
                         (marker,), (left, subscript), family="scripts",
@@ -477,8 +477,13 @@ class _Parser:
                     elif family == "chemical_formula" and production == "sd05.chemistry.formula_composition.v1":
                         prerequisite = (
                             "sd06.chemical_atom_count_attachment"
-                            if any(item.kind == "number" for item in _walk(left))
-                            or any(item.kind == "number" for item in _walk(right))
+                            if not (
+                                left.kind == "number"
+                                and "chemical_formula" in _families(right)
+                            ) and (
+                                any(item.kind == "number" for item in _walk(left))
+                                or any(item.kind == "number" for item in _walk(right))
+                            )
                             else "sd06.script_attachment"
                             if any("atom_count" in item.kind for item in _walk(left))
                             or any("atom_count" in item.kind for item in _walk(right))
@@ -586,7 +591,7 @@ class _Parser:
                 **({"structural_prerequisite": "sd07.array_membership"} if separators else {}),
             )
             if token.text == "{" and any(
-                item.production_id in {"sd05.sets_logic.relation.v1", "sd05.relation.binary.v1"}
+                item.production_id == "sd05.sets_logic.relation.v1"
                 for item in _walk(grouped)
             ):
                 return self._node(
@@ -624,7 +629,7 @@ class _Parser:
             limits: list[ParseNode] = []
             while self._peek() is not None and self._peek().text in {"_", "^"}:
                 marker = self._take()
-                bound = self.parse(45, stop_at_separators=True)
+                bound = self.parse(51, stop_at_separators=True)
                 limits.append(self._node(
                     "operator_limit_candidate",
                     "sd05.operator.limit_candidate.v1",
