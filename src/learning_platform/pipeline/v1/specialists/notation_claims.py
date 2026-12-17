@@ -181,13 +181,19 @@ def _claim_for_candidate(
         raise TypeError("notation claim method configuration must be an object")
 
     disposition_detail = None
-    if candidate.outcome in {"insufficient_evidence", "unsupported", "resource_limit_exceeded"}:
+    if candidate.outcome in {
+        "insufficient_evidence", "unsupported", "resource_limit_exceeded",
+        "unavailable", "excluded_by_scope", "failed",
+    }:
         disposition = "abstained"
         assessment_level = "UNRESOLVED"
         reason_code = {
             "insufficient_evidence": "notation_insufficient_evidence",
             "unsupported": "notation_unsupported_construct",
             "resource_limit_exceeded": "notation_resource_limit_exceeded",
+            "unavailable": "notation_evidence_unavailable",
+            "excluded_by_scope": "notation_excluded_by_scope",
+            "failed": "notation_candidate_failed",
         }[candidate.outcome]
         disposition_detail = ClaimDispositionDetail(
             reason_code=reason_code,
