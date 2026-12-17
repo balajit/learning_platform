@@ -166,6 +166,7 @@ class EarleyParseResult:
     root_node_id: str | None
     forest_nodes: tuple[PackedForestNode, ...]
     steps: int
+    root_node_ids: tuple[str, ...] = ()
     limit_exceeded: bool = False
     limit_name: str | None = None
     limit_value: int | None = None
@@ -247,6 +248,7 @@ class BoundedEarleyParser:
         *,
         input_size: int,
         start_symbol: str,
+        start_positions: Iterable[int] | None = None,
     ) -> EarleyParseResult:
         if input_size < 1:
             raise ValueError("input_size must be positive")
@@ -258,6 +260,9 @@ class BoundedEarleyParser:
             )
         if start_symbol not in self._by_lhs:
             raise ValueError(f"unknown grammar start symbol: {start_symbol}")
+        starts = tuple(sorted(set((0,) if start_positions is None else start_positions)))
+        if any(position < 0 or position >= input_size for position in starts):
+            raise ValueError("start positions must be inside the input boundary")
 
         edges = tuple(token_edges)
         if len(edges) > self.max_token_edges:
@@ -383,8 +388,9 @@ class BoundedEarleyParser:
                     parents_by_child[child_node_id].add(node_id)
             return node_id, is_new
 
-        for production_index in self._by_lhs[start_symbol]:
-            add_state(0, production_index, 0, 0, ())
+        for start_position in starts:
+            for production_index in self._by_lhs[start_symbol]:
+                add_state(start_position, production_index, 0, start_position, ())
 
         try:
             for position in range(input_size + 1):
@@ -445,6 +451,7 @@ class BoundedEarleyParser:
             return self._result(
                 forest,
                 root_id if root_id in forest else None,
+                start_symbol,
                 steps,
                 True,
                 error.name,
@@ -455,7 +462,7 @@ class BoundedEarleyParser:
         root_id = f"symbol:{start_symbol}:0:{input_size}"
         if root_id not in forest:
             root_id = None
-        return self._result(forest, root_id, steps)
+        return self._result(forest, root_id, start_symbol, steps)
 
     @staticmethod
     def _propagate_token_ids(
@@ -480,6 +487,7 @@ class BoundedEarleyParser:
     def _result(
         forest: dict[str, _MutableForestNode],
         root_node_id: str | None,
+        root_symbol: str,
         steps: int,
         limit_exceeded: bool = False,
         limit_name: str | None = None,
@@ -501,10 +509,14 @@ class BoundedEarleyParser:
                 key=lambda item: (item.start, item.end, item.symbol, item.node_id),
             )
         )
+        root_node_ids = tuple(
+            node.node_id for node in nodes if node.symbol == root_symbol
+        )
         return EarleyParseResult(
             root_node_id=root_node_id,
             forest_nodes=nodes,
             steps=steps,
+            root_node_ids=root_node_ids,
             limit_exceeded=limit_exceeded,
             limit_name=limit_name,
             limit_value=limit_value,
