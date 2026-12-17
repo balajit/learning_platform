@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+from learning_platform.pipeline.v1.specialists.notation_candidates import _lexical_alternatives
 from learning_platform.pipeline.v1.specialists.notation_grammar import (
     GRAMMAR_VERSION,
     parse_alternative_dict,
@@ -39,6 +40,19 @@ def _operator(token_id: str, text: str) -> tuple[str, str, str]:
 
 def _delimiter(token_id: str, text: str) -> tuple[str, str, str]:
     return token_id, text, "delimiter_candidate"
+
+
+def test_bounded_lexical_vocabulary_retains_unit_differential_and_element_alternatives() -> None:
+    unit_kinds = {item.kind for item in _lexical_alternatives("kg")}
+    assert {"unit_candidate", "identifier_candidate", "prose_candidate"}.issubset(unit_kinds)
+
+    differential_kinds = {item.kind for item in _lexical_alternatives("dt")}
+    assert {"differential_candidate", "identifier_candidate", "prose_candidate"}.issubset(differential_kinds)
+
+    element_kinds = {item.kind for item in _lexical_alternatives("In")}
+    assert {"chemical_element_candidate", "identifier_candidate", "prose_candidate"}.issubset(element_kinds)
+    lowercase_kinds = {item.kind for item in _lexical_alternatives("in")}
+    assert "chemical_element_candidate" not in lowercase_kinds
 
 
 def test_compositional_grammar_recognizes_relation_with_nested_arithmetic() -> None:
