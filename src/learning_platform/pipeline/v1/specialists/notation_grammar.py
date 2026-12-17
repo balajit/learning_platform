@@ -733,6 +733,7 @@ def parse_notation_tokens(
         "differential_terms",
         "large_operator_as_function",
         "physics_style_patterns",
+        "unit_vocabulary+physics_style_patterns",
     )
     for profile in profiles:
         for start_position in range(len(tokens)):
