@@ -23,7 +23,7 @@ from .notation_earley import (
 
 GRAMMAR_VERSION = "sd05-compositional-1.11"
 CONVENTION_PROFILE_VERSION = "sd05-conventions-1.9"
-PARSER_VERSION = "bounded-earley-sppf-1.0"
+PARSER_VERSION = "bounded-earley-sppf-1.1"
 
 MAX_PARSE_ALTERNATIVES = 64
 MAX_NESTING_DEPTH = 64
@@ -357,6 +357,7 @@ def parse_notation_tokens_earley(
         input_size=input_size,
         start_symbol="Content",
         start_positions=tuple(sorted({edge.start for edge in edges})),
+        stop_after_full_span=True,
     )
 
 @dataclass(frozen=True)
