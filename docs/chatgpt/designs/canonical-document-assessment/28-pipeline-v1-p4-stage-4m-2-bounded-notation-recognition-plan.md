@@ -855,3 +855,9 @@ The parser result now exposes immutable aggregate and per-production counters fo
 The public grammar result also exposes a separate materialization diagnostic record for packed nodes expanded, derivation combinations examined, AST alternatives emitted and cap-truncation witnesses. The truncation count is intentionally a count of observed omitted witnesses, not a claim to enumerate every derivation beyond a cap. Per-production attribution follows the production whose state/alternative is being processed, with completion waiter work assigned to the waiting production.
 
 This instrumentation is intended to distinguish chart/forest work from SPPF-to-AST projection. It does not raise or otherwise alter the current 64-alternative cap, change grammar productions or identifiers, change persisted parse-alternative serialization, or qualify M2. Focused counter tests have been added; their CI result is pending. The prior `max_parse_alternatives` failure remains unresolved until independently diagnosed and corrected.
+
+### 19.3 Diagnostics validation checkpoint
+
+Focused CI run [50161343664](https://github.com/balajit/learning_platform/actions/runs/50161343664) reported **86 passed, 1 failed**. The remaining failure is the integral-composition test, which still reports `max_parse_alternatives=64` after 2,197 parser steps. This is not evidence of a `max_steps` failure and is not resolved by the diagnostics implementation.
+
+The failure assertion now reports the aggregate Earley and materialization counters plus high-work/cap-truncated production entries. The next run is intended to distinguish a chart-state/forest alternative limit from AST materialization truncation. The state-path counter was also corrected to count only paths admitted after the per-state cap check. All resource limits remain unchanged; M2 remains unqualified.

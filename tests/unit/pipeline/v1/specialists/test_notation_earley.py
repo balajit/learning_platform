@@ -800,3 +800,21 @@ def test_earley_diagnostics_count_reused_states_and_rejected_paths() -> None:
 
     assert result.diagnostics.duplicate_states_reused >= 1
     assert result.diagnostics.duplicate_paths_rejected >= 1
+
+def test_earley_limit_result_retains_diagnostics_without_counting_rejected_paths() -> None:
+    parser = _parser(
+        ("content.identifier", "Content", ("@identifier",)),
+        max_steps=1,
+    )
+    result = parser.parse(
+        (TokenLatticeEdge("x", 0, 1, ("identifier",)),),
+        input_size=1,
+        start_symbol="Content",
+    )
+
+    assert result.limit_exceeded
+    assert result.limit_name == "max_steps"
+    assert result.diagnostics.scanned_lexical_edges == 1
+    assert result.diagnostics.packed_forest_nodes_created == 1
+    # The scanner's next path is rejected by max_steps before it is accepted.
+    assert result.diagnostics.new_state_paths == 1

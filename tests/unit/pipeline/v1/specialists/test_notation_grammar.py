@@ -732,9 +732,50 @@ def test_integral_application_composes_bounds_body_and_differential() -> None:
         "integral", "lower", "zero", "upper", "one", "sin",
         "open", "x", "power", "two", "close", "dx",
     }
+    earley = result.earley_diagnostics
+    materialization = result.materialization_diagnostics
     assert not result.limit_exceeded, (
         result.limit_name, result.limit_value, result.steps,
-        _forest_productions(result),
+        (
+            earley.predicted_states,
+            earley.scanned_lexical_edges,
+            earley.new_state_paths,
+            earley.completion_attempts,
+            earley.completion_waiters_processed,
+            earley.duplicate_states_reused,
+            earley.duplicate_paths_rejected,
+            earley.packed_forest_nodes_created,
+            earley.packed_forest_alternatives_added,
+        ),
+        tuple(
+            (
+                item.production_id,
+                item.new_state_paths,
+                item.completion_attempts,
+                item.packed_forest_alternatives_added,
+            )
+            for item in earley.production_work
+            if (
+                item.new_state_paths > 32
+                or item.completion_attempts > 32
+                or item.packed_forest_alternatives_added > 32
+            )
+        ),
+        (
+            materialization.packed_nodes_expanded,
+            materialization.derivation_combinations_examined,
+            materialization.ast_alternatives_emitted,
+            materialization.alternatives_truncated,
+        ),
+        tuple(
+            (
+                item.production_id,
+                item.derivation_combinations_examined,
+                item.alternatives_truncated,
+            )
+            for item in materialization.production_work
+            if item.alternatives_truncated
+        ),
     )
 
     # Assert grammar reachability and Content composition directly in the

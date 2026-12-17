@@ -458,12 +458,12 @@ class BoundedEarleyParser:
                 record("duplicate_paths_rejected", production_id)
                 return
             tick()
-            record("new_state_paths", production_id)
             if len(state.paths) >= self.max_alternatives_per_state:
                 raise _LimitReached(
                     "max_alternatives_per_state",
                     self.max_alternatives_per_state,
                 )
+            record("new_state_paths", production_id)
             state.path_keys.add(path)
             state.paths.append(path)
             queues[position].append((key, path))

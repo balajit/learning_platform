@@ -576,3 +576,11 @@ The AST materializer reports a separate immutable diagnostic record: packed node
 This separation is important: Earley chart/forest work and SPPF-to-AST projection are different cost centers. In particular, a `max_parse_alternatives` result must not be misreported as a `max_steps` failure. These counters are observational diagnostics; they do not change grammar behavior, scheduling, `steps`, parser bounds, the 64-alternative public cap, or qualification status.
 
 Focused tests assert exact small-grammar operation counts, duplicate-state/path accounting, production attribution, and separate materialization truncation evidence. CI validation is pending for the diagnostics change; P4-M2-07 and M2 qualification remain open.
+
+### 12.10 First diagnostics CI result and follow-up
+
+Focused CI run [50161343664](https://github.com/balajit/learning_platform/actions/runs/50161343664) collected the three focused parser modules and reported **86 passed, 1 failed**. The existing integral-composition regression still exits with `max_parse_alternatives=64` after 2,197 Earley steps; it is not a `max_steps` failure. The failure is not resolved by adding counters.
+
+The integral regression assertion now includes a compact aggregate Earley/materialization summary and the high-work or cap-truncated production entries, so the next run can identify whether the mapped public limit originates in chart-state/forest alternative bounds or in SPPF-to-AST materialization. A separate engine test verifies that counters are present on a `max_steps` exit and that a path rejected before acceptance is not counted as a new state path.
+
+One counter-ordering correction was made: `new_state_paths` increments only after the per-state alternative bound has admitted the path. This preserves the stated accepted-path semantics on limited parses. The 20,000-step and 64-alternative bounds remain unchanged. P4-M2-07 and M2 qualification remain open pending the next focused CI result.
