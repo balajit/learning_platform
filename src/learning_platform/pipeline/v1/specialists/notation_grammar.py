@@ -10,9 +10,9 @@ from dataclasses import dataclass
 from typing import Iterable
 
 
-GRAMMAR_VERSION = "sd05-compositional-1.1"
-CONVENTION_PROFILE_VERSION = "sd05-conventions-1.1"
-PARSER_VERSION = "bounded-pratt-alternatives-1.1"
+GRAMMAR_VERSION = "sd05-compositional-1.2"
+CONVENTION_PROFILE_VERSION = "sd05-conventions-1.2"
+PARSER_VERSION = "bounded-pratt-alternatives-1.2"
 
 MAX_PARSE_ALTERNATIVES = 16
 MAX_NESTING_DEPTH = 64
