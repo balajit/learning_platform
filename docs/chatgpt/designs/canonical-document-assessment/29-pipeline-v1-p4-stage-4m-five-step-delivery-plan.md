@@ -448,7 +448,7 @@ A step is not complete because code exists or a happy-path example passes. Compl
 
 The existing M1 work remains the evidence foundation; it is not reopened by this roadmap. Any insufficiently qualified prerequisite remains an explicit dependency with abstention behavior.
 
-**Immediate next action:** use the frozen 44-case self-adjudication ledger to complete the source-addressed oracle and held-out split, then repair M2's partial-token false-recognition defect before extending grammar. Keep M3 script acceptance blocked on the unqualified M1-B measurement; resolve the stacked-fraction M2-to-M3 hand-off before adding further structures. Do not mark Step 2 or Step 3 complete until their own exit gates and current-HEAD end-to-end evidence pass.
+**Immediate next action:** complete the remaining source-addressed oracle and held-out split. The project owner has separately authorized the bounded corrective implementation recorded in Part 28 §17: repair partial-token promotion and the stacked-fraction hand-off before expanding grammar or structure families. Keep M3 script acceptance blocked on the unqualified M1-B measurement. Do not mark Step 2 or Step 3 complete until their own exit gates and current-HEAD end-to-end evidence pass.
 
 ---
 
@@ -472,3 +472,10 @@ The project owner authorized AI self-adjudication for this phase. The 44-case se
 The uploaded M1-A source-atom working summary identifies a different repository HEAD (`48cd657cd5ecd50aa61e28be2667e3cad7207e0f`) from this feature branch's reviewed HEAD (`4d56be5354794c76cf7801206e6c2a361519063a`). It is retained as supplemental material and is not treated as branch-bound M2/M3 qualification evidence.
 
 The AI adjudication packet is complete as a decision artifact. It does not grant production acceptance or close Step 2/Step 3. Their remaining implementation and validation work is bounded and enumerated in the packet.
+
+
+## 15. Owner-authorized M2/M3 corrective implementation — 2026-12-17
+
+The owner directed implementation of M2 complete-token coverage and the M2–M3 stacked-fraction hand-off. The implementation is recorded in Part 28 §17 and committed on `feat/dev_canonical_model_impl_p4`. This is bounded remediation work, not a change to the five-step responsibility boundaries and not an M2/M3 exit-gate waiver.
+
+The current patch preserves partial M2 grammar evidence without calling it recognized, exposes neutral lexical operand candidates, and lets M3 combine independently sourced operands with bar geometry. Competing bars for the same operand pair remain ambiguous. The focused tests were updated but have not yet been executed; no current-HEAD end-to-end or CI pass is claimed. Step 2 and Step 3 remain open.
