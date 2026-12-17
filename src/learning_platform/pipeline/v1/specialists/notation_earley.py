@@ -317,6 +317,7 @@ class BoundedEarleyParser:
         input_size: int,
         start_symbol: str,
         start_positions: Iterable[int] | None = None,
+        stop_after_full_span: bool = False,
     ) -> EarleyParseResult:
         if input_size < 1:
             raise ValueError("input_size must be positive")
@@ -481,58 +482,64 @@ class BoundedEarleyParser:
                 for production_index in self._by_lhs[start_symbol]:
                     add_state(start_position, production_index, 0, start_position, ())
 
-            for position in range(input_size + 1):
-                queue = queues[position]
-                while queue:
-                    state_key, path = queue.popleft()
-                    production_index, dot, origin = state_key
-                    production = self.productions[production_index]
-
-                    if dot == len(production.rhs):
-                        node_id, is_new = completed_node(
-                            production, origin, position, path
-                        )
-                        if not is_new:
-                            continue
-                        for waiting_key, waiting_state in tuple(charts[origin].items()):
-                            tick()
-                            waiting_production = self.productions[waiting_key[0]]
-                            waiting_dot = waiting_key[1]
-                            if (
-                                waiting_dot < len(waiting_production.rhs)
-                                and waiting_production.rhs[waiting_dot] == production.lhs
-                            ):
-                                for waiting_path in tuple(waiting_state.paths):
-                                    add_state(
-                                        position,
-                                        waiting_key[0],
-                                        waiting_dot + 1,
-                                        waiting_key[2],
-                                        waiting_path + (node_id,),
-                                    )
-                        continue
-
-                    next_symbol = production.rhs[dot]
-                    if next_symbol.startswith("@"):
-                        if position >= input_size:
-                            continue
-                        expected_kind = next_symbol[1:]
-                        for edge_index, edge, kind in by_start.get(position, ()):
-                            if kind != expected_kind:
-                                continue
-                            child_id = terminal_node(edge_index, edge, kind)
-                            add_state(
-                                edge.end,
-                                production_index,
-                                dot + 1,
-                                origin,
-                                path + (child_id,),
+                for position in range(input_size + 1):
+                    queue = queues[position]
+                    while queue:
+                        state_key, path = queue.popleft()
+                        production_index, dot, origin = state_key
+                        production = self.productions[production_index]
+    
+                        if dot == len(production.rhs):
+                            node_id, is_new = completed_node(
+                                production, origin, position, path
                             )
-                        continue
-
-                    for predicted_index in self._by_lhs.get(next_symbol, ()):
-                        add_state(position, predicted_index, 0, position, ())
-
+                            if not is_new:
+                                continue
+                            for waiting_key, waiting_state in tuple(charts[origin].items()):
+                                tick()
+                                waiting_production = self.productions[waiting_key[0]]
+                                waiting_dot = waiting_key[1]
+                                if (
+                                    waiting_dot < len(waiting_production.rhs)
+                                    and waiting_production.rhs[waiting_dot] == production.lhs
+                                ):
+                                    for waiting_path in tuple(waiting_state.paths):
+                                        add_state(
+                                            position,
+                                            waiting_key[0],
+                                            waiting_dot + 1,
+                                            waiting_key[2],
+                                            waiting_path + (node_id,),
+                                        )
+                            continue
+    
+                        next_symbol = production.rhs[dot]
+                        if next_symbol.startswith("@"):
+                            if position >= input_size:
+                                continue
+                            expected_kind = next_symbol[1:]
+                            for edge_index, edge, kind in by_start.get(position, ()):
+                                if kind != expected_kind:
+                                    continue
+                                child_id = terminal_node(edge_index, edge, kind)
+                                add_state(
+                                    edge.end,
+                                    production_index,
+                                    dot + 1,
+                                    origin,
+                                    path + (child_id,),
+                                )
+                            continue
+    
+                        for predicted_index in self._by_lhs.get(next_symbol, ()):
+                            add_state(position, predicted_index, 0, position, ())
+    
+                # The public adapter only needs maximal source-span parses.
+                # Once this start yields a complete root to input_size, later
+                # starts can only produce strict subspans and would spend the
+                # shared work budget without changing its public alternatives.
+                if stop_after_full_span and f"symbol:{start_symbol}:{start_position}:{input_size}" in forest:
+                    break
         except _LimitReached as error:
             self._propagate_token_ids(forest, parents_by_child)
             root_id = f"symbol:{start_symbol}:0:{input_size}"
