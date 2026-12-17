@@ -134,6 +134,9 @@ class NotationCandidate(BaseModel):
         "unsupported",
         "partially_recognized",
         "resource_limit_exceeded",
+        "unavailable",
+        "excluded_by_scope",
+        "failed",
     ]
     pattern_labels: tuple[str, ...] = ()
     grammar_production_ids: tuple[str, ...] = ()
@@ -203,6 +206,33 @@ class NotationCandidate(BaseModel):
         return self
 
 
+class NotationTerminalDisposition(BaseModel):
+    """Exactly-one terminal accounting for one declared owner-line candidate unit."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    terminal_unit_id: str = Field(min_length=64, max_length=64)
+    disposition: Literal[
+        "recognized", "pattern_only", "partially_recognized", "ambiguous",
+        "unsupported", "insufficient_evidence", "unavailable",
+        "excluded_by_scope", "failed", "resource_limit_exceeded",
+    ]
+    token_ids: tuple[str, ...] = Field(min_length=1)
+    source_observation_ids: tuple[str, ...] = Field(min_length=1)
+    reason: str = Field(min_length=1)
+    rule_version: str = CANDIDATE_RULE_VERSION
+
+    @model_validator(mode="after")
+    def validate_terminal(self) -> NotationTerminalDisposition:
+        if len(set(self.token_ids)) != len(self.token_ids):
+            raise ValueError("notation terminal token references must be unique")
+        if len(set(self.source_observation_ids)) != len(self.source_observation_ids):
+            raise ValueError("notation terminal source observations must be unique")
+        if not self.reason.strip():
+            raise ValueError("notation terminal disposition requires a reason")
+        return self
+
+
 class NotationCandidateSet(BaseModel):
     """Deterministic token/candidate output with explicit source accounting."""
 
@@ -215,6 +245,7 @@ class NotationCandidateSet(BaseModel):
     page_number: int = Field(ge=1)
     tokens: tuple[NotationToken, ...] = ()
     candidates: tuple[NotationCandidate, ...] = ()
+    terminal_dispositions: tuple[NotationTerminalDisposition, ...] = ()
     unconsumed_observation_ids: tuple[str, ...] = ()
     producer: str = CANDIDATE_PRODUCER
     rule_version: str = CANDIDATE_RULE_VERSION
@@ -229,6 +260,23 @@ class NotationCandidateSet(BaseModel):
             raise ValueError("notation candidate set contains duplicate candidate identities")
         if any(item.page_number != self.page_number for item in self.tokens + self.candidates):
             raise ValueError("notation candidate set contains a token or candidate from another page")
+        terminal_ids = [item.terminal_unit_id for item in self.terminal_dispositions]
+        if len(terminal_ids) != len(set(terminal_ids)):
+            raise ValueError("each notation terminal unit may have only one disposition")
+        if set(terminal_ids) != set(candidate_ids):
+            raise ValueError("every declared notation candidate requires exactly one terminal disposition")
+        dispositions_by_id = {
+            item.terminal_unit_id: item for item in self.terminal_dispositions
+        }
+        candidates_by_id = {item.candidate_id: item for item in self.candidates}
+        for terminal_id, terminal in dispositions_by_id.items():
+            candidate = candidates_by_id[terminal_id]
+            if terminal.disposition != candidate.outcome:
+                raise ValueError("notation terminal disposition differs from candidate outcome")
+            if set(terminal.token_ids) != set(candidate.token_ids):
+                raise ValueError("notation terminal disposition token accounting differs from candidate")
+            if set(terminal.source_observation_ids) != set(candidate.source_observation_ids):
+                raise ValueError("notation terminal disposition source accounting differs from candidate")
         known_tokens = set(token_ids)
         if any(not set(item.token_ids).issubset(known_tokens) for item in self.candidates):
             raise ValueError("notation candidate references an unknown token")
