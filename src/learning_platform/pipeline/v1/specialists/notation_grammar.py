@@ -14,7 +14,7 @@ import json
 
 GRAMMAR_VERSION = "sd05-compositional-1.3"
 CONVENTION_PROFILE_VERSION = "sd05-conventions-1.3"
-PARSER_VERSION = "bounded-pratt-profiles-packed-dag-1.4"
+PARSER_VERSION = "bounded-pratt-profiles-packed-dag-1.5"
 
 MAX_PARSE_ALTERNATIVES = 16
 MAX_NESTING_DEPTH = 64
@@ -137,7 +137,6 @@ class _Parser:
         self.steps = 0
         self.allow_single_letter_split = False
         self.allow_differential = False
-        self.differential_scope_depth: int | None = None
 
     def _step(self) -> None:
         self.steps += 1
@@ -250,7 +249,8 @@ class _Parser:
         return 35 if "implicit_product_tighter_than_division" in self.profile else 30
 
     def parse(
-        self, min_bp: int = 0, *, stop_at_separators: bool = False
+        self, min_bp: int = 0, *, stop_at_separators: bool = False,
+        stop_at_differential: bool = False,
     ) -> ParseNode:
         self.depth += 1
         if self.depth > self.max_nesting_depth:
@@ -260,6 +260,8 @@ class _Parser:
             while True:
                 token = self._peek()
                 if token is None or token.text in _CLOSE:
+                    break
+                if stop_at_differential and "differential_candidate" in token.kinds:
                     break
                 if token.text in {",", ";"}:
                     if stop_at_separators:
@@ -461,9 +463,7 @@ class _Parser:
                 (token, operation), (operand,), operator=token.text + operation.text,
                 family="vector_calculus",
             )
-        if "differential_candidate" in token.kinds and (
-            self.allow_differential or self.depth == self.differential_scope_depth + 1
-        ):
+        if "differential_candidate" in token.kinds and self.allow_differential:
             return self._node(
                 "differential_term_candidate", "sd05.calculus.differential_atom.v1",
                 (token,), value=token.text, family="calculus_differential",
@@ -544,11 +544,33 @@ class _Parser:
             node = self._node("number", "sd05.primary.number.v1", (token,), value=token.text, family="arithmetic")
         elif "unit_candidate" in token.kinds and "unit_vocabulary" in self.profile:
             node = self._node("unit", "sd05.quantity.unit_atom.v1", (token,), value=token.text, family="quantities_units")
+        elif token.text in {"∫", "∮"}:
+            limits: list[ParseNode] = []
+            while self._peek() is not None and self._peek().text in {"_", "^"}:
+                marker = self._take()
+                bound = self.parse(45, stop_at_separators=True)
+                limits.append(self._node(
+                    "operator_limit_candidate",
+                    "sd05.operator.limit_candidate.v1",
+                    (marker,), (bound,), position="lower" if marker.text == "_" else "upper",
+                    family="calculus", structural_prerequisite="sd06.sd07.operator_limits",
+                ))
+            body = self.parse(0, stop_at_separators=True, stop_at_differential=True)
+            children = [*limits, body]
+            if self._peek() is not None and "differential_candidate" in self._peek().kinds:
+                differential = self._take()
+                children.append(self._node(
+                    "differential_term_candidate", "sd05.calculus.differential_atom.v1",
+                    (differential,), value=differential.text, family="calculus_differential",
+                ))
+            return self._node(
+                "integral_application_candidate", "sd05.calculus.integral_application.v1",
+                (token,), tuple(children), family="calculus",
+                structural_prerequisite="sd06.sd07.operator_limits",
+            )
         elif token.text in _LARGE_OPERATORS and not (
             token.text in {"max", "min"} and "large_operator_as_function" in self.profile
         ):
-            if token.text in {"∫", "∮"}:
-                self.differential_scope_depth = self.depth
             node = self._node(
                 "large_operator_candidate", "sd05.operator.large.v1",
                 (token,), operator=token.text, family="calculus",
