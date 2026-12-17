@@ -679,6 +679,8 @@ def test_sd05_candidates_bind_to_p3_claims_and_preserve_ambiguity(
     )
 
     assert len(claims.claims) == len(candidate_set.candidates) == 1
+    assert len(candidate_set.terminal_dispositions) == 1
+    assert candidate_set.terminal_dispositions[0].disposition == "ambiguous"
     claim = claims.claims[0]
     assert claim.claim_type == "notation_syntax_recognition"
     assert claim.disposition == "alternatives_preserved"
@@ -704,6 +706,8 @@ def test_sd05_compositional_grammar_extracts_inline_math_subregion_and_ranges(
     candidate_set = build_notation_candidate_set(spatial_map, graph)
 
     assert candidate_set.tokens
+    assert len(candidate_set.terminal_dispositions) == len(candidate_set.candidates)
+    assert len({item.terminal_unit_id for item in candidate_set.terminal_dispositions}) == len(candidate_set.candidates)
     assert all(
         token.source_range_unit == "rawdict_span_character_index"
         and token.source_range_address_id in token.source_address_ids
