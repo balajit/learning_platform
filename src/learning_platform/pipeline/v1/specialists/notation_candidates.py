@@ -28,12 +28,13 @@ from learning_platform.pipeline.v1.specialists.notation_grammar import (
     PARSER_VERSION,
     parse_alternative_dict,
     parse_notation_tokens,
+    chemical_symbol_segments,
 )
 
 
 CANDIDATE_PRODUCER = "notation_candidates"
-CANDIDATE_RULE_VERSION = "1.2"
-TOKEN_RULE_VERSION = "1.1"
+CANDIDATE_RULE_VERSION = "1.3"
+TOKEN_RULE_VERSION = "1.2"
 
 LexicalKind = Literal[
     "identifier_candidate",
@@ -85,6 +86,7 @@ class NotationToken(BaseModel):
     source_observation_ids: tuple[str, ...] = Field(min_length=1)
     source_order_start: tuple[int, ...] = Field(min_length=1)
     source_order_end: tuple[int, ...] = Field(min_length=1)
+    source_range_address_id: str = Field(min_length=1)
     source_range_start: int = Field(ge=0)
     source_range_end: int = Field(ge=1)
     source_range_unit: Literal["rawdict_span_character_index"] = "rawdict_span_character_index"
@@ -101,6 +103,8 @@ class NotationToken(BaseModel):
             raise ValueError("notation token lexical alternatives must be unique by kind")
         if self.source_order_end < self.source_order_start:
             raise ValueError("notation token source-order boundaries must be ordered")
+        if self.source_range_address_id not in self.source_address_ids:
+            raise ValueError("notation token source range must identify one of its source addresses")
         if self.source_range_end <= self.source_range_start:
             raise ValueError("notation token source range must be a non-empty half-open interval")
         return self
@@ -262,7 +266,9 @@ def _lexical_alternatives(text: str) -> tuple[NotationLexicalAlternative, ...]:
                 "Co", "Ni", "Cu", "Zn", "Ag", "Au", "Hg", "Pb", "Sn", "I",
                 "Br", "U", "Th", "Pa", "W", "V", "Cr", "Mn", "Ti", "In",
                 "As", "Se", "Xe", "Kr", "Cd", "Pt", "Pd", "Ba", "Cs", "Rb",
-            } else ()
+            }
+            else ("chemical_symbol_sequence_candidate",)
+            if chemical_symbol_segments(text) is not None else ()
         )
         kinds = (
             (*unit_alternative, *family_alternatives, *chemical_alternative,
@@ -655,6 +661,7 @@ def build_notation_candidate_set(
                 source_observation_ids=source_ids,
                 source_order_start=observations[0].source_order,
                 source_order_end=observations[-1].source_order,
+                source_range_address_id=address_ids[0],
                 source_range_start=observations[0].source_order[-1],
                 source_range_end=observations[-1].source_order[-1] + 1,
                 text=text,
