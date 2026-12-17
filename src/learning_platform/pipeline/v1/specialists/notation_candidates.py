@@ -28,6 +28,7 @@ from learning_platform.pipeline.v1.specialists.notation_grammar import (
     PARSER_VERSION,
     GrammarResult,
     parse_alternative_dict,
+    packed_parse_node_dict,
     parse_notation_tokens,
     chemical_symbol_segments,
     chemical_element_symbol,
@@ -151,6 +152,7 @@ class NotationCandidate(BaseModel):
     unconsumed_token_ids: tuple[str, ...] = ()
     lexical_operand_candidate_token_ids: tuple[str, ...] = ()
     parse_alternatives: tuple[dict[str, object], ...] = ()
+    parse_forest_nodes: tuple[dict[str, object], ...] = ()
     family_labels: tuple[str, ...] = ()
     structural_prerequisites: tuple[str, ...] = ()
     grammar_version: str = GRAMMAR_VERSION
@@ -197,10 +199,28 @@ class NotationCandidate(BaseModel):
             raise ValueError("notation structural prerequisites must be unique")
         if len(set(self.family_labels)) != len(self.family_labels):
             raise ValueError("notation family labels must be unique")
+        forest_node_ids = [
+            str(item.get("node_id", "")) for item in self.parse_forest_nodes
+        ]
+        if len(forest_node_ids) != len(set(forest_node_ids)):
+            raise ValueError("packed parse forest node identities must be unique")
+        known_forest_nodes = set(forest_node_ids)
+        for node in self.parse_forest_nodes:
+            child_ids = {
+                str(child_id)
+                for alternative in cast(list[dict[str, object]], node.get("alternatives", []))
+                for child_id in cast(list[str], alternative.get("child_node_ids", []))
+            }
+            if not child_ids.issubset(known_forest_nodes):
+                raise ValueError("packed parse forest contains an unknown child node")
+            if not set(cast(list[str], node.get("token_ids", []))).issubset(self.grammar_evidence_token_ids):
+                raise ValueError("packed parse forest nodes must reference grammar evidence tokens")
         for alternative in self.parse_alternatives:
             alternative_token_ids = set(cast(list[str], alternative.get("token_ids", [])))
             if not alternative_token_ids.issubset(self.grammar_evidence_token_ids):
                 raise ValueError("parse alternatives must reference grammar evidence tokens")
+            if str(alternative.get("root_node_id", "")) not in known_forest_nodes:
+                raise ValueError("parse alternative root must exist in its packed parse forest")
         if self.outcome in {"pattern_only", "ambiguous", "partially_recognized", "unsupported"} and not (
             self.pattern_labels or self.parse_alternatives
         ):
@@ -474,6 +494,7 @@ def _candidate_id(
     grammar_production_ids: tuple[str, ...] = (),
     grammar_evidence_token_ids: tuple[str, ...] = (),
     parse_alternatives: tuple[dict[str, object], ...] = (),
+    parse_forest_nodes: tuple[dict[str, object], ...] = (),
     outcome: str = "insufficient_evidence",
     unconsumed_token_ids: tuple[str, ...] = (),
     failure_code: str | None = None,
@@ -488,6 +509,7 @@ def _candidate_id(
         "grammar_production_ids": grammar_production_ids,
         "grammar_evidence_token_ids": grammar_evidence_token_ids,
         "parse_alternatives": parse_alternatives,
+        "parse_forest_nodes": parse_forest_nodes,
         "outcome": outcome,
         "unconsumed_token_ids": unconsumed_token_ids,
         "failure_code": failure_code,
@@ -918,6 +940,9 @@ def build_notation_candidate_set(
         parse_alternatives = tuple(
             parse_alternative_dict(item) for item in grammar_result.alternatives
         )
+        parse_forest_nodes = tuple(
+            packed_parse_node_dict(item) for item in grammar_result.forest_nodes
+        )
         grammar_production_ids = tuple(sorted({
             production_id for item in grammar_result.alternatives
             for production_id in item.production_ids
@@ -991,6 +1016,7 @@ def build_notation_candidate_set(
                 grammar_production_ids,
                 grammar_evidence_token_ids,
                 parse_alternatives,
+                parse_forest_nodes,
                 outcome,
                 unconsumed_token_ids,
                 grammar_failure_code,
@@ -1012,6 +1038,7 @@ def build_notation_candidate_set(
             unconsumed_token_ids=unconsumed_token_ids,
             lexical_operand_candidate_token_ids=lexical_operand_candidate_token_ids,
             parse_alternatives=parse_alternatives,
+            parse_forest_nodes=parse_forest_nodes,
             family_labels=family_labels,
             structural_prerequisites=structural_prerequisites,
             grammar_steps=grammar_result.steps,
