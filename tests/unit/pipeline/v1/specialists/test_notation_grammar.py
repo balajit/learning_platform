@@ -294,6 +294,24 @@ def test_spaced_prose_words_are_not_implicitly_multiplied() -> None:
     assert set(result.unconsumed_token_ids) == {"the", "value", "is"}
 
 
+def test_set_logic_quantifier_and_geometry_angle_productions() -> None:
+    membership = parse_notation_tokens(_tokens(
+        _identifier("x", "x"), _operator("in", "∈"), _identifier("A", "A"),
+    ))
+    assert any("sd05.sets_logic.relation.v1" in item.production_ids for item in membership.alternatives)
+
+    quantifier = parse_notation_tokens(_tokens(
+        _operator("forall", "∀"), _identifier("x", "x"),
+        _operator("implies", "⇒"), _identifier("P", "P"),
+    ))
+    assert any("sd05.sets_logic.quantifier.v1" in item.production_ids for item in quantifier.alternatives)
+
+    angle = parse_notation_tokens(_tokens(
+        _operator("angle", "∠"), _identifier("abc", "ABC"),
+    ))
+    assert any("sd05.geometry.angle_prefix.v1" in item.production_ids for item in angle.alternatives)
+
+
 def test_derivative_ratio_and_vector_calculus_productions() -> None:
     derivative = parse_notation_tokens(_tokens(
         _identifier("d1", "d"), _operator("slash", "/"),
