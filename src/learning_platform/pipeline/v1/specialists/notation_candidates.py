@@ -26,6 +26,7 @@ from learning_platform.pipeline.v1.specialists.notation_grammar import (
     CONVENTION_PROFILE_VERSION,
     GRAMMAR_VERSION,
     PARSER_VERSION,
+    GrammarResult,
     parse_alternative_dict,
     parse_notation_tokens,
     chemical_symbol_segments,
@@ -153,6 +154,7 @@ class NotationCandidate(BaseModel):
     grammar_limit_exceeded: bool = False
     grammar_limit_name: str | None = None
     grammar_limit_value: int | None = Field(default=None, ge=1)
+    failure_code: str | None = None
     diagnostics: tuple[str, ...] = ()
     producer: str = CANDIDATE_PRODUCER
     rule_version: str = CANDIDATE_RULE_VERSION
@@ -203,6 +205,10 @@ class NotationCandidate(BaseModel):
             or self.grammar_limit_value is None
         ):
             raise ValueError("grammar limit exhaustion must carry its exact limit disposition")
+        if self.outcome == "failed" and not self.failure_code:
+            raise ValueError("failed notation candidates require a stable failure code")
+        if self.failure_code is not None and self.outcome != "failed":
+            raise ValueError("notation failure codes are valid only for failed candidates")
         return self
 
 
@@ -823,7 +829,21 @@ def build_notation_candidate_set(
             alternative.kind == "unit_candidate"
             for token in line_tokens for alternative in token.alternatives
         )
-        grammar_result = parse_notation_tokens(line_tokens)
+        grammar_failure_code: str | None = None
+        try:
+            grammar_result = parse_notation_tokens(line_tokens)
+        except Exception as error:
+            # Fail one owner-line candidate closed; unrelated page candidates
+            # continue. The exception class is recorded without source payload.
+            grammar_failure_code = type(error).__name__
+            grammar_result = GrammarResult(
+                alternatives=(),
+                unconsumed_token_ids=tuple(
+                    item.token_id for item in line_tokens if not item.text.isspace()
+                ),
+                limit_exceeded=False,
+                steps=0,
+            )
         parse_alternatives = tuple(
             parse_alternative_dict(item) for item in grammar_result.alternatives
         )
@@ -878,7 +898,9 @@ def build_notation_candidate_set(
         complete_grammar_coverage = _has_complete_grammar_coverage(
             line_tokens, grammar_production_ids, grammar_evidence_token_ids
         )
-        if grammar_result.limit_exceeded:
+        if grammar_failure_code is not None:
+            outcome = "failed"
+        elif grammar_result.limit_exceeded:
             outcome = "resource_limit_exceeded"
         elif ambiguous_parse:
             outcome = "ambiguous"
@@ -921,7 +943,10 @@ def build_notation_candidate_set(
             grammar_limit_exceeded=grammar_result.limit_exceeded,
             grammar_limit_name=grammar_result.limit_name,
             grammar_limit_value=grammar_result.limit_value,
+            failure_code=grammar_failure_code,
             diagnostics=(
+                f"notation grammar failed closed: {grammar_failure_code}",
+            ) if grammar_failure_code is not None else (
                 "bounded compositional grammar reached an explicit resource limit",
             ) if grammar_result.limit_exceeded else (
                 "multiple supported parses overlap; no alternative selected",
@@ -944,6 +969,16 @@ def build_notation_candidate_set(
 
     if len(tokens) > max_tokens:
         raise ValueError("notation token limit exceeded; no partial candidate set was returned")
+    terminal_dispositions = tuple(
+        NotationTerminalDisposition(
+            terminal_unit_id=item.candidate_id,
+            disposition=item.outcome,
+            token_ids=item.token_ids,
+            source_observation_ids=item.source_observation_ids,
+            reason=item.diagnostics[0] if item.diagnostics else item.outcome,
+        )
+        for item in candidates
+    )
     payload = {
         "archive_id": spatial_map.archive_id,
         "source_index_sha256": spatial_map.source_index_sha256,
@@ -951,6 +986,7 @@ def build_notation_candidate_set(
         "page_number": spatial_map.page_number,
         "tokens": [item.model_dump(mode="json") for item in tokens],
         "candidates": [item.model_dump(mode="json") for item in candidates],
+        "terminal_dispositions": [item.model_dump(mode="json") for item in terminal_dispositions],
         "unconsumed_observation_ids": sorted(unconsumed),
         "rule_version": CANDIDATE_RULE_VERSION,
     }
@@ -962,5 +998,6 @@ def build_notation_candidate_set(
         page_number=spatial_map.page_number,
         tokens=tuple(tokens),
         candidates=tuple(candidates),
+        terminal_dispositions=terminal_dispositions,
         unconsumed_observation_ids=tuple(sorted(unconsumed)),
     )
