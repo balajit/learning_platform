@@ -158,6 +158,18 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.function.argument_list.nary.v1", "ArgumentList", ("ArgumentList", "@comma", "Expression"), "argument_list_candidate", "functions"),
     GrammarProduction("sd05.chemistry.reaction_side.species_coefficient.v1", "ReactionSide", ("@stoichiometric_coefficient", "ChemicalFormula"), "chemical_reaction_side_candidate", "chemical_reaction", "chemical_symbols"),
     GrammarProduction("sd05.sets_logic.quantifier.application.v1", "QuantifiedExpression", ("@quantifier", "Expression", "@relation", "Expression"), "quantifier_candidate", "sets_logic"),
+    # Explicitly retain script/function, unit juxtaposition and sequence shapes.
+    GrammarProduction("sd05.expression.function_power.script_argument.v1", "Primary", ("@function_name", "@script", "Expression"), "function_power_application_candidate", "functions", "function_power_parenthesis"),
+    GrammarProduction("sd05.sequence.parenthesized_ellipsis.v1", "SequenceCandidate", ("@open_paren", "Expression", "@comma", "Expression", "@comma", "@ellipsis", "@close_paren"), "sequence_candidate", "sequences", "standard", (("structural_prerequisite", "sd07.sequence_structure"),)),
+    GrammarProduction("sd05.quantity.unit_juxtaposition.v1", "UnitExpression", ("UnitExpression", "@unit_adjacent"), "unit_product_candidate", "quantities_units", "unit_vocabulary"),
+    GrammarProduction("sd05.quantity.unit_juxtaposition.spaced.v1", "UnitExpression", ("UnitExpression", "@unit"), "unit_product_candidate", "quantities_units", "unit_vocabulary"),
+    GrammarProduction("sd05.array.separated_entries.v1", "ArrayCandidate", ("@open_paren", "Expression", "@comma", "Expression", "@close_paren"), "tuple_or_array_candidate", "matrices_arrays", "standard", (("structural_prerequisite", "sd07.array_membership"),)),
+    GrammarProduction("sd05.array.separated_entries.bracket.v1", "ArrayCandidate", ("@open_bracket", "Expression", "@comma", "Expression", "@close_bracket"), "tuple_or_array_candidate", "matrices_arrays", "standard", (("structural_prerequisite", "sd07.array_membership"),)),
+    GrammarProduction("sd05.system.comma_separated_relations.unbraced.v1", "SystemCandidate", ("Relation", "@comma", "Relation"), "system_candidate", "systems", "standard", (("structural_prerequisite", "sd07.system_membership"),)),
+    GrammarProduction("sd05.expression.indexed_radical.evidence.v1", "Radical", ("@script", "@radical", "Expression"), "indexed_radical_candidate", "radicals", "standard", (("structural_prerequisite", "sd06.script_attachment+sd07.radical_scope"),)),
+    GrammarProduction("sd05.calculus.derivative_ratio.v1", "CalculusExpression", ("@identifier", "@division", "@differential"), "derivative_operator_candidate", "calculus", "differential_terms"),
+    GrammarProduction("sd05.calculus.derivative_ratio.differentials.v1", "CalculusExpression", ("@differential", "@division", "@differential"), "derivative_operator_candidate", "calculus", "differential_terms"),
+    GrammarProduction("sd05.calculus.derivative_ratio.expanded.v2", "CalculusExpression", ("@identifier", "@division", "@identifier", "@identifier"), "derivative_operator_candidate", "calculus", "differential_terms")
 )
 
 @dataclass(frozen=True)
