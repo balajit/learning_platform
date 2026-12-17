@@ -340,7 +340,7 @@ def _semantic_expectations(
 ) -> dict[str, Any]:
     """Return an explicitly unproduced semantic parse, never a source-token tree."""
     constructs = (
-        _tex_constructs(text) if source_kind == "latex"
+        _tex_constructs(text) if text is not None and source_kind == "latex"
         else _plain_constructs(text) if text is not None
         else []
     )
