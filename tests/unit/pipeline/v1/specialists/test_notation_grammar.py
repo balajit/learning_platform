@@ -880,7 +880,7 @@ def test_reaction_arrow_composes_chemical_species_candidates() -> None:
         _number("two5", "2"), _identifier("o2", "O"),
     )
     result = parse_notation_tokens(tokens)
-    expected_token_ids = {token[0] for token in tokens}
+    expected_token_ids = {token.token_id for token in tokens}
     reactions = [
         item for item in result.alternatives
         if "sd05.chemistry.reaction_arrow.v1" in item.production_ids
