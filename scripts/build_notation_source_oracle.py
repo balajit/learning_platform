@@ -815,10 +815,6 @@ def bind_source_elements_to_p2(
                     token_bindings.append(token_binding)
 
             expected_count = len(glyphs)
-            exact_count = sum(
-                item["status"] == "observed_at_exact_character_position"
-                for item in token_bindings
-            )
             status = (
                 "observed" if all_glyphs_observed and expected_count
                 else "ambiguous" if candidates else "absent"
