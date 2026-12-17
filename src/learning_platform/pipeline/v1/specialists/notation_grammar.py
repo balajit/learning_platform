@@ -21,7 +21,7 @@ MAX_REGION_TOKENS = 256
 
 _RELATIONS = frozenset({"=", "≡", "≈", "≠", "<", ">", "≤", "≥", "∈", "∉", "⊂", "⊆", "→", "↔", "⇌", "⇒", "⇔", "∥", "⊥", "∠", "->", "<->", "=>", "<=", ">=", "!=", "==", ":=", "<=>"})
 _ADDITIVE = frozenset({"+", "-", "−", "±", "∓", "∨", "∪", "∩"})
-_MULTIPLICATIVE = frozenset({"*", "×", "·", "⋅", "÷", "/", "∧", "⊗", "⊕", "∖"})
+_MULTIPLICATIVE = frozenset({"*", "×", "·", "⋅", "÷", "/", "∧", "⊗", "⊕", "∖", "∘"})
 _PREFIX = frozenset({"+", "-", "−", "¬", "±", "∇", "∂", "∆", "∀", "∃", "∠"})
 _OPEN_TO_CLOSE = {"(": ")", "[": "]", "{": "}"}
 _CLOSE = frozenset(_OPEN_TO_CLOSE.values())
@@ -151,6 +151,7 @@ class _Parser:
             or "single_symbol_candidate" in token.kinds
             or "unit_candidate" in token.kinds
             or "script_character_candidate" in token.kinds
+            or "ellipsis_candidate" in token.kinds
             or token.text in _OPEN_TO_CLOSE
             or token.text in _LARGE_OPERATORS
             or token.text in _PREFIX
@@ -325,6 +326,11 @@ class _Parser:
                 "vector_calculus_application", "sd05.vector_calculus.operator_application.v1",
                 (token, operation), (operand,), operator=token.text + operation.text,
                 family="vector_calculus",
+            )
+        if "ellipsis_candidate" in token.kinds:
+            return self._node(
+                "ellipsis", "sd05.sequence.ellipsis.v1", (token,),
+                family="sequences",
             )
         if token.text in _PREFIX:
             operand = self.parse(
