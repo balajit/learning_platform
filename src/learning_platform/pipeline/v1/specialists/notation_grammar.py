@@ -36,6 +36,19 @@ _UNIT_SYMBOLS = frozenset({
     "A", "Hz", "J", "K", "N", "Pa", "V", "W", "cd", "g", "h", "kg",
     "m", "min", "mol", "rad", "s", "sr", "T", "Ω", "μm",
 })
+_ELEMENT_SYMBOLS = frozenset({
+    "H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne", "Na", "Mg",
+    "Al", "Si", "P", "S", "Cl", "Ar", "K", "Ca", "Sc", "Ti", "V", "Cr",
+    "Mn", "Fe", "Co", "Ni", "Cu", "Zn", "Ga", "Ge", "As", "Se", "Br",
+    "Kr", "Rb", "Sr", "Y", "Zr", "Nb", "Mo", "Tc", "Ru", "Rh", "Pd",
+    "Ag", "Cd", "In", "Sn", "Sb", "Te", "I", "Xe", "Cs", "Ba", "La",
+    "Ce", "Pr", "Nd", "Pm", "Sm", "Eu", "Gd", "Tb", "Dy", "Ho", "Er",
+    "Tm", "Yb", "Lu", "Hf", "Ta", "W", "Re", "Os", "Ir", "Pt", "Au",
+    "Hg", "Tl", "Pb", "Bi", "Po", "At", "Rn", "Fr", "Ra", "Ac", "Th",
+    "Pa", "U", "Np", "Pu", "Am", "Cm", "Bk", "Cf", "Es", "Fm", "Md",
+    "No", "Lr", "Rf", "Db", "Sg", "Bh", "Hs", "Mt", "Ds", "Rg", "Cn",
+    "Nh", "Fl", "Mc", "Lv", "Ts", "Og",
+})
 
 
 @dataclass(frozen=True)
@@ -233,7 +246,7 @@ class _Parser:
             )
         if "number_candidate" in token.kinds:
             node = self._node("number", "sd05.primary.number.v1", (token,), value=token.text, family="arithmetic")
-        elif "unit_candidate" in token.kinds and "identifier_candidate" not in token.kinds:
+        elif "unit_candidate" in token.kinds and "unit_vocabulary" in self.profile:
             node = self._node("unit", "sd05.quantity.unit_atom.v1", (token,), value=token.text, family="quantities_units")
         elif token.text in _LARGE_OPERATORS:
             node = self._node(
@@ -272,10 +285,23 @@ class _Parser:
                 (token,), operator=token.text, family="vector_calculus",
             )
         elif "identifier_candidate" in token.kinds or "single_symbol_candidate" in token.kinds:
-            node = self._node(
-                "identifier", "sd05.primary.identifier.v1", (token,),
-                value=token.text, family="algebra",
-            )
+            element_parts = _segment_element_symbols(token.text)
+            if element_parts is not None and "chemical_symbols" in self.profile:
+                node = self._node(
+                    "chemical_formula_candidate", "sd05.chemistry.element_sequence.v1",
+                    (token,), value=token.text, element_symbols=",".join(element_parts),
+                    family="chemical_formula",
+                )
+            elif token.text in _ELEMENT_SYMBOLS and "chemical_symbols" in self.profile:
+                node = self._node(
+                    "chemical_element_candidate", "sd05.chemistry.element_symbol.v1",
+                    (token,), value=token.text, family="chemical_formula",
+                )
+            else:
+                node = self._node(
+                    "identifier", "sd05.primary.identifier.v1", (token,),
+                    value=token.text, family="algebra",
+                )
         else:
             raise ValueError("token has no supported mathematical primary")
         # Preserve explicit Unicode script characters as a structural candidate.
@@ -288,6 +314,20 @@ class _Parser:
                 structural_prerequisite="sd06.script_attachment",
             )
         return node
+
+
+def _segment_element_symbols(text: str) -> tuple[str, ...] | None:
+    """Return a case-sensitive full element-symbol segmentation, if one exists."""
+    parts: list[str] = []
+    index = 0
+    symbols = sorted(_ELEMENT_SYMBOLS, key=lambda item: (-len(item), item))
+    while index < len(text):
+        match = next((item for item in symbols if text.startswith(item, index)), None)
+        if match is None:
+            return None
+        parts.append(match)
+        index += len(match)
+    return tuple(parts) if len(parts) > 1 else None
 
 
 def _walk(node: ParseNode) -> Iterable[ParseNode]:
@@ -346,7 +386,15 @@ def parse_notation_tokens(
     alternatives: list[ParseAlternative] = []
     steps = 0
     limit_exceeded = False
-    profiles = ("standard", "implicit_product_tighter_than_division")
+    profiles = (
+        "standard",
+        "implicit_product_tighter_than_division",
+        "unit_vocabulary",
+        "implicit_product_tighter_than_division+unit_vocabulary",
+        "chemical_symbols",
+        "standard+chemical_symbols",
+        "unit_vocabulary+chemical_symbols",
+    )
     for profile in profiles:
         try:
             parser = _Parser(tokens, profile, max_nesting_depth, max_production_steps)
