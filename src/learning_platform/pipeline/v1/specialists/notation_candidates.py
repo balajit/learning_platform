@@ -53,6 +53,7 @@ LexicalKind = Literal[
     "chemical_element_candidate",
     "chemical_symbol_sequence_candidate",
     "ellipsis_candidate",
+    "differential_candidate",
     "unknown",
 ]
 
@@ -61,6 +62,11 @@ _DELIMITER_CHARS = frozenset("()[]{}")
 UNIT_VOCABULARY_VERSION = "1.1"
 # Deliberately bounded V1 lexical vocabulary. This is not a complete SI
 # registry; new unit conventions require an explicit versioned extension.
+_V1_DIFFERENTIAL_TOKENS = frozenset({
+    "dx", "dy", "dz", "dt", "du", "dv", "dw", "dr", "ds",
+    "dθ", "dτ", "dρ", "dℓ", "dA", "dV", "dS", "dT", "dP", "dQ",
+})
+
 _V1_UNIT_SYMBOLS = frozenset({
     "A", "Hz", "J", "K", "N", "Pa", "V", "W", "cd", "g", "h",
     "kg", "m", "min", "mol", "rad", "s", "sr", "T", "Ω", "μm", "cm",
@@ -385,13 +391,16 @@ def _lexical_alternatives(text: str) -> tuple[NotationLexicalAlternative, ...]:
                 "det", "tr", "lim", "max", "min", "arg", "abs", "floor", "ceil",
             } else ()
         )
+        differential_alternative: tuple[LexicalKind, ...] = (
+            ("differential_candidate",) if text in _V1_DIFFERENTIAL_TOKENS else ()
+        )
         chemical_alternative: tuple[LexicalKind, ...] = (
             ("chemical_element_candidate",) if chemical_element_symbol(text)
             else ("chemical_symbol_sequence_candidate",)
             if chemical_symbol_segments(text) is not None else ()
         )
         kinds = (
-            (*unit_alternative, *family_alternatives, *chemical_alternative,
+            (*unit_alternative, *family_alternatives, *differential_alternative, *chemical_alternative,
              "single_symbol_candidate", "identifier_candidate", "prose_candidate")
             if len(text) == 1
             else (*unit_alternative, *family_alternatives, "identifier_candidate", "prose_candidate")
