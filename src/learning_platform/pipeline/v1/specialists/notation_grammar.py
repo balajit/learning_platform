@@ -187,6 +187,18 @@ class _Parser:
             return bool(right_kinds.intersection({
                 "single_symbol_candidate", "number_candidate",
             }))
+        if left.kind in {"large_operator_candidate", "indexed_expression_candidate"}:
+            return True
+        if "calculus" in _families(left):
+            return True
+        if "chemical_formula" in _families(left):
+            return (
+                token.text in _OPEN_TO_CLOSE
+                or bool(right_kinds.intersection({
+                    "chemical_element_candidate", "chemical_symbol_sequence_candidate",
+                    "number_candidate",
+                }))
+            )
         if "unit_candidate" in right_kinds:
             return True
         if "function_name_candidate" in right_kinds:
@@ -224,6 +236,9 @@ class _Parser:
                         else "algebra"
                     )
                     child_families = set(_families(left)) | set(_families(right))
+                    if operator.text in _MULTIPLICATIVE and "quantities_units" in child_families:
+                        family = "quantities_units"
+                        production = "sd05.quantity.unit_operation.v1"
                     if operator.text in {"→", "↔", "⇌", "->", "<->", "=>"} and "chemical_formula" in child_families:
                         family = "chemical_reaction"
                         production = "sd05.chemistry.reaction_arrow.v1"
@@ -265,8 +280,14 @@ class _Parser:
                     if "chemical_formula" in child_families:
                         production = "sd05.chemistry.formula_composition.v1"
                         family = "chemical_formula"
-                    elif any(item.kind == "unit" for item in _walk(right)) and left.kind == "number":
-                        production = "sd05.quantity.numeric_unit.v1"
+                    elif (
+                        "quantities_units" in child_families
+                        or any(item.kind == "unit" for item in _walk(right))
+                    ):
+                        production = (
+                            "sd05.quantity.numeric_unit.v1" if left.kind == "number"
+                            else "sd05.quantity.unit_product.v1"
+                        )
                         family = "quantities_units"
                     else:
                         production = "sd05.expression.juxtaposition.v1"
