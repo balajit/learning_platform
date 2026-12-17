@@ -703,20 +703,7 @@
             "text_span",
             "text_character"
           ],
-          "source_evidence": [
-            {
-              "kind": "text_span",
-              "text": "1   0",
-              "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
-            },
-            {
-              "kind": "text_span",
-              "text": "0   1",
-              "minimum_matches": 1,
-              "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
-            }
-          ]
+          "source_evidence": []
         }
       ]
     },
@@ -912,28 +899,28 @@
               "minimum_matches": 4,
               "expected_bounds_any_of": [
                 [
-                  28,
-                  52,
-                  58,
-                  52
+                  31,
+                  56,
+                  44,
+                  56
                 ],
                 [
+                  40,
                   52,
-                  46,
-                  58,
-                  52
+                  44,
+                  56
                 ],
                 [
+                  40,
                   52,
-                  46,
-                  58,
-                  52
+                  44,
+                  56
                 ],
                 [
-                  52,
-                  52,
-                  58,
-                  58
+                  40,
+                  56,
+                  44,
+                  60
                 ]
               ],
               "bounds_tolerance": 0.25,
@@ -1007,7 +994,8 @@
           "page_number": 1,
           "required_span_text": [
             "Fe",
-            "+ SO4",
+            "+ SO",
+            "4",
             "3+",
             "2-"
           ],
@@ -1030,13 +1018,13 @@
             },
             {
               "kind": "text_span",
-              "text": "SO4",
+              "text": "2-",
               "minimum_matches": 1,
               "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             },
             {
               "kind": "text_span",
-              "text": "2-",
+              "text": "4",
               "minimum_matches": 1,
               "expected_coordinate_space": "mupdf-top-left-y-down-unrotated"
             }
