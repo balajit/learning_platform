@@ -150,7 +150,7 @@ def _tex_constructs(text: str) -> list[dict[str, Any]]:
     for match in command_re.finditer(text):
         command = match.group(1)
         family = _TEX_FAMILY.get(command)
-        if family is None:
+        if family is None or command == "begin":
             continue
         item: dict[str, Any] = {
             "construct_id": f"construct-{len(constructs) + 1:04d}",
