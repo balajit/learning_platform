@@ -437,6 +437,20 @@ def _parse_expression_backward(
     return start, tuple(evidence_ids), tuple(production_ids), has_binary_operator
 
 
+def _has_complete_grammar_coverage(
+    line_tokens: list[NotationToken],
+    grammar_production_ids: tuple[str, ...],
+    grammar_evidence_token_ids: tuple[str, ...],
+) -> bool:
+    """Require a grammar parse to account for every significant line token."""
+    significant_token_ids = {
+        item.token_id for item in line_tokens if not item.text.isspace()
+    }
+    return bool(grammar_production_ids) and (
+        set(grammar_evidence_token_ids) == significant_token_ids
+    )
+
+
 def _grammar_evidence(
     line_tokens: list[NotationToken],
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
@@ -652,8 +666,8 @@ def build_notation_candidate_set(
                 and len(significant_token_ids) == 1
             )
         )
-        complete_grammar_coverage = bool(grammar_production_ids) and (
-            grammar_evidence_ids == significant_token_ids
+        complete_grammar_coverage = _has_complete_grammar_coverage(
+            line_tokens, grammar_production_ids, grammar_evidence_token_ids
         )
         outcome: Literal[
             "recognized", "pattern_only", "insufficient_evidence"
