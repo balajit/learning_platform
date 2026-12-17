@@ -313,6 +313,32 @@ class NotationCandidateSet(BaseModel):
                 raise ValueError("candidate source observations must equal its token lineage")
             if not set(candidate.source_observation_ids).issubset(known_observations):
                 raise ValueError("candidate references an unknown source observation")
+            significant_token_ids = {
+                token.token_id for token in candidate_tokens if not token.text.isspace()
+            }
+            if significant_token_ids != (
+                set(candidate.grammar_evidence_token_ids)
+                | set(candidate.unconsumed_token_ids)
+            ):
+                raise ValueError("candidate significant tokens must be recognized or explicitly unconsumed")
+            alternative_token_ids = {
+                str(token_id)
+                for alternative in candidate.parse_alternatives
+                for token_id in cast(list[str], alternative.get("token_ids", []))
+            }
+            if alternative_token_ids != set(candidate.grammar_evidence_token_ids):
+                raise ValueError("candidate grammar evidence must equal parse-alternative token membership")
+            alternative_production_ids = {
+                str(production_id)
+                for alternative in candidate.parse_alternatives
+                for production_id in cast(list[str], alternative.get("production_ids", []))
+            }
+            if alternative_production_ids != set(candidate.grammar_production_ids):
+                raise ValueError("candidate grammar productions must equal parse-alternative productions")
+            if candidate.outcome == "recognized" and (
+                set(candidate.grammar_evidence_token_ids) != significant_token_ids
+            ):
+                raise ValueError("recognized candidates must cover every significant owner-line token")
         return self
 
 
