@@ -105,6 +105,7 @@ class _Parser:
         self.position = start_position
         self.depth = 0
         self.steps = 0
+        self.allow_single_letter_split = False
 
     def _step(self) -> None:
         self.steps += 1
@@ -229,7 +230,15 @@ class _Parser:
                     if lbp < min_bp:
                         break
                     operator = self._take()
-                    right = self.parse(rbp)
+                    previous_split_state = self.allow_single_letter_split
+                    self.allow_single_letter_split = (
+                        operator.text == "/"
+                        and "single_letter_product_after_division" in self.profile
+                    )
+                    try:
+                        right = self.parse(rbp)
+                    finally:
+                        self.allow_single_letter_split = previous_split_state
                     family = (
                         "sets_logic" if operator.text in _SET_LOGIC
                         else "relation" if operator.text in _RELATIONS
@@ -375,7 +384,29 @@ class _Parser:
                 delimiter=token.text + expected, family="matrices_arrays" if separators else "grouping",
                 **({"structural_prerequisite": "sd07.array_membership"} if separators else {}),
             )
-        if "number_candidate" in token.kinds:
+        if (
+            self.allow_single_letter_split
+            and token.text.isascii()
+            and token.text.isalpha()
+            and token.text.islower()
+            and 2 <= len(token.text) <= 3
+            and token.text not in _FUNCTIONS
+        ):
+            parts = [
+                self._node(
+                    "identifier", "sd05.primary.identifier.v1", (token,),
+                    value=character, family="algebra",
+                )
+                for character in token.text
+            ]
+            node = parts[0]
+            for part in parts[1:]:
+                node = self._node(
+                    "implicit_product", "sd05.expression.juxtaposition.v1",
+                    (), (node, part), family="algebra",
+                    lexical_alternative="single_letter_identifier_product",
+                )
+        elif "number_candidate" in token.kinds:
             node = self._node("number", "sd05.primary.number.v1", (token,), value=token.text, family="arithmetic")
         elif "unit_candidate" in token.kinds and "unit_vocabulary" in self.profile:
             node = self._node("unit", "sd05.quantity.unit_atom.v1", (token,), value=token.text, family="quantities_units")
@@ -585,6 +616,7 @@ def parse_notation_tokens(
         "relation_right_associative",
         "division_right_associative",
         "unary_tighter_than_power",
+        "single_letter_product_after_division",
     )
     for profile in profiles:
         for start_position in range(len(tokens)):
