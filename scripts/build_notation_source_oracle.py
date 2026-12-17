@@ -394,14 +394,17 @@ def build_oracle(
     for index, marker in enumerate(markers):
         start = marker.end()
         end = markers[index + 1].start() if index + 1 < len(markers) else latex_text.find(r"\end{document}", start)
-        body = latex_text[start:end].strip()
+        raw_body = latex_text[start:end]
+        body_start = start + len(raw_body) - len(raw_body.lstrip())
+        body_end = end - (len(raw_body) - len(raw_body.rstrip()))
+        body = latex_text[body_start:body_end]
         token_prefix = f"{marker.group(1)}:latex:"
         tokens = _tokenize(body, source_kind="latex", token_prefix=token_prefix)
         latex_cases.append({
             "case_id": marker.group(1),
             "source_path": str(latex_source_path),
             "source_sha256": _sha256(latex_bytes),
-            "source_range": [start, end],
+            "source_range": [body_start, body_end],
             "source_text": body,
             "tokens": tokens,
             "notation_tree": _source_tree(body, tokens, source_kind="latex"),
