@@ -252,6 +252,7 @@ class NotationCandidateSet(BaseModel):
     tokens: tuple[NotationToken, ...] = ()
     candidates: tuple[NotationCandidate, ...] = ()
     terminal_dispositions: tuple[NotationTerminalDisposition, ...] = ()
+    source_text_observation_ids: tuple[str, ...] = ()
     unconsumed_observation_ids: tuple[str, ...] = ()
     producer: str = CANDIDATE_PRODUCER
     rule_version: str = CANDIDATE_RULE_VERSION
@@ -294,7 +295,15 @@ class NotationCandidateSet(BaseModel):
         token_observation_ids = set(source_observation_ids)
         if token_observation_ids.intersection(self.unconsumed_observation_ids):
             raise ValueError("consumed and unconsumed source observations must be disjoint")
-        known_observations = token_observation_ids | set(self.unconsumed_observation_ids)
+        source_text_ids = set(self.source_text_observation_ids)
+        if len(source_text_ids) != len(self.source_text_observation_ids):
+            raise ValueError("source text observation inventory must be unique")
+        unconsumed_ids = set(self.unconsumed_observation_ids)
+        if len(unconsumed_ids) != len(self.unconsumed_observation_ids):
+            raise ValueError("unconsumed source observation inventory must be unique")
+        if token_observation_ids | unconsumed_ids != source_text_ids:
+            raise ValueError("every source text observation must be tokenized or explicitly unconsumed")
+        known_observations = source_text_ids
         for candidate in self.candidates:
             candidate_tokens = [item for item in self.tokens if item.token_id in candidate.token_ids]
             expected_observations = {
@@ -1016,6 +1025,10 @@ def build_notation_candidate_set(
         "tokens": [item.model_dump(mode="json") for item in tokens],
         "candidates": [item.model_dump(mode="json") for item in candidates],
         "terminal_dispositions": [item.model_dump(mode="json") for item in terminal_dispositions],
+        "source_text_observation_ids": sorted(
+            item.observation_id for item in spatial_map.observations
+            if item.kind == "text_character"
+        ),
         "unconsumed_observation_ids": sorted(unconsumed),
         "rule_version": CANDIDATE_RULE_VERSION,
     }
@@ -1028,5 +1041,9 @@ def build_notation_candidate_set(
         tokens=tuple(tokens),
         candidates=tuple(candidates),
         terminal_dispositions=terminal_dispositions,
+        source_text_observation_ids=tuple(sorted(
+            item.observation_id for item in spatial_map.observations
+            if item.kind == "text_character"
+        )),
         unconsumed_observation_ids=tuple(sorted(unconsumed)),
     )
