@@ -438,7 +438,10 @@ def test_inline_expression_is_extracted_without_absorbing_prose_tokens() -> None
     )
     assert {"the", "value", "is", "for", "all"}.issubset(
         set(result.unconsumed_token_ids)
-    )
+    ), repr([
+        (item.profile_id, item.token_ids, item.production_ids)
+        for item in result.alternatives
+    ])
 
 
 def test_spaced_prose_words_are_not_implicitly_multiplied() -> None:
