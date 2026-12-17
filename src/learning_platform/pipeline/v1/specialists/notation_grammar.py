@@ -8,13 +8,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from collections.abc import Iterable
+import unicodedata
 import hashlib
 import json
 
 
 GRAMMAR_VERSION = "sd05-compositional-1.3"
 CONVENTION_PROFILE_VERSION = "sd05-conventions-1.3"
-PARSER_VERSION = "bounded-pratt-profiles-packed-dag-1.5"
+PARSER_VERSION = "bounded-pratt-profiles-packed-dag-1.6"
 
 MAX_PARSE_ALTERNATIVES = 16
 MAX_NESTING_DEPTH = 64
@@ -25,7 +26,7 @@ _RELATIONS = frozenset({
     "=", "≡", "≈", "≠", "<", ">", "≤", "≥", "∈", "∉", "⊂", "⊆",
     "⊃", "⊇", "⊄", "⊈", "⊉", "⊊", "⊋", "∋", "∌", "∝", "∼", "≅",
     "≃", "≢", "≪", "≫", "∣", "∤", "→", "↔", "⇌", "⇒", "⇔", "∥",
-    "⊥", "∠", "->", "<->", "=>", "<=", ">=", "!=", "==", ":=", "<=>",
+    "⊥", "∠", "∣", "∤", ":", "->", "<->", "=>", "<=", ">=", "!=", "==", ":=", "<=>",
 })
 _ADDITIVE = frozenset({"+", "-", "−", "±", "∓", "∨", "∪", "∩"})
 _MULTIPLICATIVE = frozenset({"*", "×", "·", "⋅", "÷", "/", "∧", "⊗", "⊕", "∖", "∘"})
@@ -384,12 +385,28 @@ class _Parser:
                     if 50 < min_bp:
                         break
                     script = self._take()
-                    left = self._node(
-                        "scripted_expression_candidate",
-                        "sd05.expression.script_attachment.v1",
-                        (script,), (left,), script=script.text, family="scripts",
-                        structural_prerequisite="sd06.script_attachment",
-                    )
+                    script_name = " ".join(unicodedata.name(char, "") for char in script.text)
+                    if "chemical_formula" in _families(left) and "SUBSCRIPT" in script_name:
+                        left = self._node(
+                            "chemical_atom_count_candidate",
+                            "sd05.chemistry.atom_count_subscript.v1",
+                            (script,), (left,), script=script.text, family="chemical_formula",
+                            structural_prerequisite="sd06.script_attachment",
+                        )
+                    elif "chemical_formula" in _families(left) and "SUPERSCRIPT" in script_name:
+                        left = self._node(
+                            "chemical_charge_candidate",
+                            "sd05.chemistry.charge_candidate.v1",
+                            (script,), (left,), script=script.text, family="chemical_formula",
+                            structural_prerequisite="sd06.script_attachment",
+                        )
+                    else:
+                        left = self._node(
+                            "scripted_expression_candidate",
+                            "sd05.expression.script_attachment.v1",
+                            (script,), (left,), script=script.text, family="scripts",
+                            structural_prerequisite="sd06.script_attachment",
+                        )
                     continue
                 if token.text == "_":
                     marker = self._take()
@@ -421,6 +438,16 @@ class _Parser:
                     if "calculus_differential" in child_families:
                         production = "sd05.calculus.differential_term.v1"
                         family = "calculus"
+                    elif (
+                        "chemical_formula" in _families(left)
+                        and right.kind == "grouped_expression"
+                        and any(
+                            dict(item.attributes).get("value") in {"s", "l", "g", "aq"}
+                            for item in _walk(right) if item.kind == "identifier"
+                        )
+                    ):
+                        production = "sd05.chemistry.phase_marker.v1"
+                        family = "chemical_formula"
                     elif "chemical_formula" in child_families:
                         production = "sd05.chemistry.formula_composition.v1"
                         family = "chemical_formula"
@@ -436,10 +463,34 @@ class _Parser:
                     else:
                         production = "sd05.expression.juxtaposition.v1"
                         family = "algebra"
-                    left = self._node(
-                        "implicit_product", production, (), (left, right),
-                        family=family,
-                    )
+                    if family == "calculus" and any(
+                        item.kind == "large_operator_candidate" for item in _walk(left)
+                    ):
+                        left = self._node(
+                            "large_operator_application_candidate", "sd05.operator.application.v1", (),
+                            (left, right), family=family,
+                            structural_prerequisite="sd06.sd07.operator_limits",
+                        )
+                    elif family == "chemical_formula" and production == "sd05.chemistry.formula_composition.v1":
+                        prerequisite = (
+                            "sd06.chemical_atom_count_attachment"
+                            if any(item.kind == "number" for item in _walk(left))
+                            or any(item.kind == "number" for item in _walk(right))
+                            else "sd06.script_attachment"
+                            if any("atom_count" in item.kind for item in _walk(left))
+                            or any("atom_count" in item.kind for item in _walk(right))
+                            else None
+                        )
+                        left = self._node(
+                            "chemical_formula_composition_candidate", production, (),
+                            (left, right), family=family,
+                            **({"structural_prerequisite": prerequisite} if prerequisite else {}),
+                        )
+                    else:
+                        left = self._node(
+                            "implicit_product", production, (), (left, right),
+                            family=family,
+                        )
                     continue
                 break
             return left
@@ -463,6 +514,18 @@ class _Parser:
                 (token, operation), (operand,), operator=token.text + operation.text,
                 family="vector_calculus",
             )
+        if "script_character_candidate" in token.kinds and "chemical_symbols" in self.profile:
+            next_token = self._peek()
+            if next_token is not None and (
+                "chemical_element_candidate" in next_token.kinds
+                or "identifier_candidate" in next_token.kinds
+            ):
+                base = self.parse(55, stop_at_separators=True)
+                return self._node(
+                    "chemical_isotope_candidate", "sd05.chemistry.isotope_prefix.v1",
+                    (token,), (base,), script=token.text, family="chemical_formula",
+                    structural_prerequisite="sd06.script_attachment",
+                )
         if "differential_candidate" in token.kinds and self.allow_differential:
             return self._node(
                 "differential_term_candidate", "sd05.calculus.differential_atom.v1",
@@ -512,13 +575,23 @@ class _Parser:
             if close is None or close.text != expected:
                 raise ValueError("unmatched or crossed grouping delimiter")
             self._take()
-            return self._node(
+            grouped = self._node(
                 "grouped_expression" if not separators else "tuple_or_array_candidate",
                 "sd05.expression.grouped.v1" if not separators else "sd05.array.separated_entries.v1",
                 (token, *separators, close), tuple(children),
                 delimiter=token.text + expected, family="matrices_arrays" if separators else "grouping",
                 **({"structural_prerequisite": "sd07.array_membership"} if separators else {}),
             )
+            if token.text == "{" and any(
+                item.production_id in {"sd05.sets_logic.relation.v1", "sd05.relation.binary.v1"}
+                for item in _walk(grouped)
+            ):
+                return self._node(
+                    "set_builder_candidate", "sd05.sets_logic.set_builder.v1",
+                    (token, close), (grouped,), family="sets_logic",
+                    structural_prerequisite="sd07.delimiter_scope",
+                )
+            return grouped
         if (
             self.allow_single_letter_split
             and token.text.isascii()
