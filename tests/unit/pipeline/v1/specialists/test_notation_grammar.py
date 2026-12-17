@@ -54,7 +54,7 @@ def test_compositional_grammar_recognizes_relation_with_nested_arithmetic() -> N
     assert result.alternatives
     assert not result.unconsumed_token_ids
     assert any(
-        "sd05.relation.binary.v1" in item.production_ids
+        "sd05.equation.equality.v1" in item.production_ids
         and "sd05.expression.additive.v1" in item.production_ids
         for item in result.alternatives
     )
