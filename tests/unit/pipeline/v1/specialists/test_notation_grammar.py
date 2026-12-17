@@ -137,7 +137,7 @@ def test_chemical_symbol_segmentation_is_case_sensitive_and_ambiguous() -> None:
         for item in result.alternatives
     )
     assert any(
-        "sd05.primary.identifier.v1" in item.production_ids
+        "sd05.lexical.identifier_alternative.v1" in item.production_ids
         for item in result.alternatives
     )
     assert not result.unconsumed_token_ids
