@@ -1,0 +1,193 @@
+# Stage 4_M M2-03 — Notation Validation Adjudication Record
+
+**Decision date:** 2026-12-16  
+**Reviewed branch:** `feat/dev_canonical_model_impl_p4`  
+**Reviewed HEAD:** `4d56be5354794c76cf7801206e6c2a361519063a`  
+**Governing plan:** [Part 28 — Stage 4_M.2 bounded notation recognition](../designs/canonical-document-assessment/28-pipeline-v1-p4-stage-4m-2-bounded-notation-recognition-plan.md)  
+**Related review packet:** [F-01 semantic notation adjudication packet](../reviews/f01-semantic-notation-adjudication-review-packet.md)  
+**Owner findings:** [M0 22-case human adjudication](../reviews/f01-m0-human-adjudication.md)  
+**Companion ledger:** [F-01 semantic notation adjudication records](../reviews/f01-semantic-notation-adjudication-records.csv)
+
+## 1. Decision
+
+**M2-03 remains open. The current artifacts are not accepted as an independently adjudicated semantic notation oracle.**
+
+Accept the current work for the narrower purposes it actually supports:
+
+- a source-derived inventory of the 44 generated notation cases;
+- source-generation provenance and lexical/construct candidates;
+- tested source-atom accounting and token identity;
+- improved, explicitly qualified correspondence between generated source elements and P1/P2 observations; and
+- a record of project-owner findings for the original 22-case M0 suite.
+
+Do not claim that the 44 cases have approved semantic parses, that the recognizer has achieved a measured accuracy, or that the four canonical owner contexts have been qualified.
+
+This is an evidence and acceptance decision, not a request to redesign Stage 4_M or to start M2 implementation. Part 28's full notation-family remit and M2/M3/M4/M5/M6 boundaries remain authoritative.
+
+## 2. Reviewed baseline and evidence
+
+The branch is 31 commits ahead of the earlier review baseline `0949d95cd76444d2fcfae047f696434ecf4ff326`. The current HEAD is `4d56be5354794c76cf7801206e6c2a361519063a`.
+
+Current source artifacts inspected:
+
+| Artifact | Current branch SHA |
+|---|---|
+| `scripts/build_notation_source_oracle.py` | `5dcbb83ecd16d0d9520ecaeb36b2af0adf00422a` |
+| `tests/fixtures/notation_pdf_generator/controlled_suite.json` | `539474234c3ea425b6e95a3500901b376feef60a` |
+| `tests/fixtures/notation_pdf_generator/expected_results.json` | `f5519be082b7d0db3049b683dfdd82570cb8c8ea` |
+| `tests/fixtures/notation_recognition_oracle/generated_equation_suite.json` | `02b491d0b15dbbb900e59694c68675e785e17b2d` |
+| `tests/fixtures/notation_recognition_oracle/independent_review.json` | `7a47a0a5d35457a19808b655532438bcb88423da` |
+| `docs/chatgpt/reviews/stage-4m-source-addressed-notation-oracle-independent-review.md` | `36c25035f325c525ad7e131a45d15fb487ddab7a` |
+
+The corpus contains 44 cases:
+
+- 22 adversarial/control cases from the M0 generated-PDF suite;
+- 16 additional generated equation cases; and
+- 6 imported-LaTeX cases.
+
+The current source-oracle implementation deliberately emits no semantic parse. Its semantic root has `parse_status: not_produced` and an empty `children` list. Construct candidates, delimiter candidates and lexical roles are source-derived evidence, not accepted grammar productions or semantic truth. Each case remains marked `pending_independent_review`.
+
+The F-01 companion CSV still has blank adjudication fields. The owner findings document records a separate owner assessment of the original 22 cases; it does not populate the 44-case semantic adjudication ledger.
+
+## 3. Current-state assessment
+
+### 3.1 Source accounting and P1/P2 correspondence
+
+The latest implementation materially improves the earlier source-oracle baseline.
+
+- Text tokenization preserves whitespace, and the unit test checks that concatenated token surfaces reproduce the complete source string.
+- Glyphs are represented as source segments; multiple lexical tokens can map to one declared glyph while retaining their own half-open source ranges.
+- Text binding requires one exact P2 text-span match. Where ordered P2 character observations are complete, token ranges bind to their exact character observations and nested paths. If that evidence is incomplete, the binding remains at span granularity or partial.
+- Glyph binding uses character value and generator origin position. A non-unique match remains ambiguous.
+- Line and rectangle binding requires the provider primitive kind, exact geometry within the declared tolerance, and the declared coordinate frame.
+- Unsupported source-element kinds remain explicitly unsupported; they are not silently treated as matched.
+
+The corresponding unit tests now include lossless whitespace/glyph accounting, multiple tokens per positioned glyph, rejection of substring/duplicate text-span matches, and exact drawing-component geometry.
+
+**Adjudication:** these changes address important source-accounting and correspondence weaknesses in the earlier review. They qualify the implementation contract and its unit behavior. They do not prove that a generated element has the intended mathematical meaning, nor do they prove that a token has been assigned the correct grammar role.
+
+The previous independent-review report and JSON are stale relative to this HEAD. In particular, the old 65/80 binding count and its 15 discrepancies must not be quoted as current-HEAD measurements. The revised binding logic needs to be rerun against the corpus and its resulting ledger reviewed at the current commit.
+
+### 3.2 Render and capture evidence
+
+The checked-in independent-review JSON records:
+
+- all 22 adversarial PDFs as rendered and inspected, with P1/P2 correspondence assessed at the granularity recorded there;
+- all 16 synthetic equation PDFs as rendered and inspected, but without P1/P2 capture in that review; and
+- all 6 imported-LaTeX cases as source-only because the expected `equation_corpus.pdf` was unavailable to that review.
+
+Those are historical review records, not a fresh visual adjudication at HEAD `4d56be5`.
+
+The current branch adds `docs/chatgpt/testdata/latex.pdf` and a test that captures its two pages through P1/P2 and checks character-level source locators. This is useful independent capture coverage. It is **not** the six-case `equation_corpus.pdf`, and it does not by itself unblock visual adjudication or P1/P2 correspondence for those six imported-LaTeX cases.
+
+The latest GitHub Actions run for HEAD `4d56be5` completed successfully, but its only job was **Pytest (unit suite)**. The integration tests in `tests/integration/test_notation_pdf_generator_e2e.py` were not run in that workflow run. A passing unit suite must not be represented as a passing end-to-end corpus qualification.
+
+### 3.3 Owner-context evidence
+
+The current oracle and tests explicitly retain `canonical_owner_path: null` and `not_qualified_without_canonical_owner_path` for all 44 cases.
+
+The labels `standalone`, `paragraph`, `list_item`, `table_cell` and `mixed` are expected-context or generation metadata. They are not proof of the actual canonical owner path or of owner-boundary isolation.
+
+Therefore, no family × owner-context qualification can be claimed from the current corpus. This is particularly important for the 16 generated equation cases, which are labelled standalone, and for the paragraph/list/table examples whose owner paths remain absent.
+
+## 4. Project-owner adjudication of the original 22 cases
+
+The project-owner findings in the F-01 record are authoritative for this review. They supersede conflicting AI-generated recommendations in the earlier packet. They are recorded below without silently changing the fixture or expected result.
+
+### 4.1 Cases with reported issues
+
+| Case | Owner finding | Adjudication for this record |
+|---|---|---|
+| `mixed_math_table_layout` | Reported as having failed ("crapped out"); exact failure details were not supplied. | **Unresolved failure.** Capture the failing output and identify the failed assertion/stage before assigning a root cause. |
+| `fraction_competing_bars` | The input itself is wrong, not the math. | **Fixture defect reported.** The current expected-results v1.2 labels this case as recognized `35/4`; do not use that expectation as approved truth until the owner specifies the corrected fixture. |
+| `footnote_ambiguous` | The input is clear but the result is ambiguous. | **Recognition/result issue reported.** The current expected-results v1.2 says `non_notation`, while the earlier review packet described the case as ambiguous. The intended correct disposition needs explicit reconciliation; do not choose one silently. |
+| `chemistry_formula` | The input is wrong. The owner cited `2H2 + O2 -> 2H2O`. | **Fixture defect reported; correction unspecified.** The cited expression is also the expression represented by the current expected-results entry. Preserve the owner finding and request the precise intended source change; do not infer it. |
+| `matrix_ambiguous` | The matrix bars are wrong in the input; visual evidence matches the input. | **Fixture defect reported.** The current ambiguous result cannot qualify matrix recognition. Correct the enclosure in a separately reviewed fixture revision. |
+| `vector_arrow_ambiguous` | The input does not look like a vector. The arrow should be small and positioned just above `v`, rather than rendered as a large arrow. | **Fixture defect reported.** Correct the vector-accent geometry and retain the diagram-annotation negative control. |
+| `chemistry_charge_script` | The input is wrong: in `SO4`, the `4` shall be a subscript. | **Fixture defect reported.** Correct and visually verify the intended subscript placement before using the case as a chemical-script positive. |
+
+Do not count a fixture-construction defect as a recognizer defect unless a corrected fixture still reproduces the failure. The original PDFs and expected-results file remain unchanged until a separate fixture-correction change is reviewed.
+
+### 4.2 Cases the owner reports working
+
+The owner reports the following 15 cases working:
+
+- `fraction_positive`
+- `underline_negative_control`
+- `script_positive`
+- `inline_paragraph_equation`
+- `list_item_worked_step`
+- `table_cell_equation`
+- `operator_precedence`
+- `radical_positive`
+- `quantity_unit`
+- `centered_text_control`
+- `display_equation`
+- `minus_sign_negative_control`
+- `nested_delimiters`
+- `limit_expression`
+- `checkmark_negative_control`
+
+This is recorded as **owner-reported working**, not as independent domain adjudication of the expected parse, P1/P2 token correspondence, canonical owner path, or recognizer accuracy. The F-01 CSV still needs case-level evidence, rationale, reviewer/date and disposition entries before these cases can serve as approved semantic oracle rows.
+
+## 5. Adjudication of the 44-case oracle
+
+| Corpus subset | Cases | Current evidence status | Semantic disposition |
+|---|---:|---|---|
+| Original M0 adversarial suite | 22 | Generated/rendered and previously reviewed; source correspondence has since been revised in code and requires current-HEAD replay. Owner has reported 7 issues and 15 working. | Not approved as a semantic oracle. |
+| Additional generated equations | 16 | Previously rendered for review; P1/P2 capture was not run in that review. | Pending independent adjudication. |
+| Imported-LaTeX equations | 6 | Source inspected; rendered PDF and P1/P2 correspondence were unavailable in the recorded review. The separate two-page `latex.pdf` test is not a substitute. | Pending rendered evidence and independent adjudication. |
+
+The source oracle's explicit `not_produced` semantic parse is the correct conservative behavior at this stage. It prevents a source-derived candidate inventory from being mistaken for a recognizer-generated answer or a ground-truth tree.
+
+The following are still absent for the 44-case semantic oracle:
+
+1. independently reviewed production trees and parse alternatives;
+2. explicit accepted/rejected/ambiguous/incomplete outcomes with reasons and unresolved source atoms;
+3. current-HEAD P1/P2 bindings and a case-level correspondence ledger;
+4. actual canonical owner paths and owner-boundary evidence;
+5. a family × production × owner-context × evidence-profile coverage matrix;
+6. matched positive, negative, ambiguous and malformed/incomplete controls for each admitted production; and
+7. a held-out partition that is not used for rule tuning.
+
+No precision/recall or accuracy threshold should be invented before the independently adjudicated corpus is representative, as Part 28 §14.13 requires.
+
+## 6. M2-03 gate disposition
+
+| Work item | Disposition | Basis |
+|---|---|---|
+| Source-derived 44-case inventory | **Accepted with limitations** | Deterministic generation-source inventory and explicit pending semantic state. |
+| Source-atom accounting | **Improved; unit-tested** | Whitespace and glyph-segment accounting now have explicit regression tests. |
+| P1/P2 source correspondence | **Improved; corpus requalification required** | Exact text/character, positioned glyph and typed geometry matching are implemented; current-HEAD end-to-end results are not established by the latest unit-only CI run. |
+| Original 22-case owner findings | **Recorded, not fully reconciled** | Seven issues and fifteen working cases are documented; several fixture corrections and expected-result reconciliations remain unspecified. |
+| 16 generated equation cases | **Pending** | Render review exists in the historical record; P1/P2 capture and semantic adjudication remain outstanding. |
+| 6 imported-LaTeX cases | **Blocked/pending** | The required six-case rendered source evidence and P1/P2 correspondence have not been demonstrated. |
+| Canonical owner qualification | **Not qualified** | All 44 canonical owner paths remain null. |
+| Independent semantic notation oracle | **Rejected as complete** | All 44 cases remain pending independent review; no approved parse truth or held-out family/context matrix exists. |
+
+**M2-03 disposition: in progress. Do not close M2-03.**
+
+This decision does not reopen M2-01 or M2-02. Their implementation inventory and complete family/evidence/oracle blueprint remain complete as stated in Part 28. It also does not authorize selecting the production parser or beginning M2 implementation before the M2-03 gate is approved.
+
+## 7. Required next actions
+
+1. **Refresh the review at the current HEAD.** Rebuild the source oracle and P1/P2 correspondence ledgers from `4d56be5354794c76cf7801206e6c2a361519063a`. Update the review JSON and report so no old commit identifiers or binding metrics are presented as current.
+2. **Run the actual integration qualification.** Execute the adversarial and equation-corpus integration tests, including the six imported-LaTeX pages. Record the exact commands, runtime, profile, source hashes, outcomes and any skipped jobs. The latest unit-only CI result is insufficient.
+3. **Resolve the seven owner findings.** Obtain the missing detail for `mixed_math_table_layout`, `footnote_ambiguous` and `chemistry_formula`. Correct the five reported fixture defects in a separate, versioned fixture change; preserve original PDFs and expected results for comparison.
+4. **Regenerate and re-adjudicate corrected cases.** Bind every corrected case to its new PDF hash and source/capture profile. Do not reuse old evidence against changed fixture bytes.
+5. **Complete the F-01 semantic ledger.** For each case, record the proposed reading, competing readings, evidence, limitations, confidence, reviewer, date, schema version and explicit review status. Keep AI recommendations distinct from project-owner/domain approval.
+6. **Establish owner paths.** Resolve the actual canonical owner path/type for every claimed owner context. A generation label is not an owner-path assertion.
+7. **Complete the matched coverage and held-out matrix.** Map each admitted production to positive, negative, ambiguous and malformed/incomplete examples across the applicable owner contexts and evidence profiles. Keep held-out cases out of rule tuning.
+8. **Only then set acceptance thresholds.** Report the Part 28 §14.13 measures by family, production, owner context, evidence profile and expected disposition. Unsupported-evidence promotion, source loss, duplicate terminal accounting and cross-owner/page violations must remain zero.
+
+## 8. Reopen and change-control rules
+
+- A fixture correction is a source-data change, not a recognizer behavior fix. Version it separately and preserve the prior source hash and expected result.
+- A recognizer defect is established only when a corrected, independently adjudicated fixture still fails against its accepted expectation.
+- A new supported family or production requires an explicit grammar/evidence contract, matched oracle cases, owner-context coverage and an acceptance decision.
+- Ambiguous or insufficient source evidence remains an explicit unresolved outcome. Do not repair it by guessing.
+- Recognition, structural reconstruction, canonical owner composition and rendering remain separate claims. Success in one does not upgrade another.
+
+---
+
+**Final decision:** the branch has materially improved source accounting and P1/P2 correspondence, and the project owner has supplied useful findings on the original 22 cases. The validation oracle is still not semantically adjudicated, the owner paths and held-out matrix are absent, and current-HEAD integration evidence is incomplete. M2-03 remains open.
