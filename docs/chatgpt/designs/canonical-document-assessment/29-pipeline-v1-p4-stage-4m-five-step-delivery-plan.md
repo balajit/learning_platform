@@ -1,6 +1,6 @@
 # 29 — Pipeline V1 P4 Stage 4_M: Five-Step Delivery Plan
 
-**Status:** Delivery roadmap; current implementation checkpoint is §17. The public M2 parser path uses the selected Earley/SPPF architecture. The integral completion path has been optimized to index relevant Earley waiters rather than scan unrelated chart states; focused CI validation is pending. Stage 4_M and M2 qualification remain open. Detailed requirements and implementation contracts remain governed by Part 24, Part 28 and SD-05–SD-09.  
+**Status:** Delivery roadmap; current implementation checkpoint is §17. The public M2 parser path uses bounded Earley/SPPF. The integral completion path indexes relevant waiters. The latest focused CI result is 88 passed, 1 failed; the remaining failure is in SPPF-to-AST materialization, where intermediate node expansion is incorrectly capped by the public 64-alternative limit. A separate global intermediate-combination bound and regression are prepared; focused CI is pending. Stage 4_M and M2 qualification remain open. Detailed requirements and implementation contracts remain governed by Part 24, Part 28 and SD-05–SD-09.  
 **Decision date:** 2026-12-16  
 **Repository baseline:** feat/dev_canonical_model_impl_p4  
 **Scope:** End-to-end delivery and qualification of the complete Stage 4_M mathematical/scientific notation handling capability  
@@ -541,3 +541,14 @@ The public cap remains unchanged. The counters and raw limit provenance are diag
 Focused CI run [50162046084](https://github.com/balajit/learning_platform/actions/runs/50162046084) reports **88 passed, 1 failed**. The integral regression is not an Earley engine resource-limit failure: its raw `earley_limit_name` and `earley_limit_value` are both `None`, even though the compatibility-facing result reports `max_parse_alternatives=64` at 2,197 parser steps.
 
 The prior diagnostic run [50161692951](https://github.com/balajit/learning_platform/actions/runs/50161692951) measured 151 packed nodes expanded, 1,517 derivation combinations examined, 64 AST alternatives emitted and 8 truncation witnesses. The remaining failure is therefore in SPPF-to-AST materialization. The next engineering decision must use per-production truncation evidence and the public completeness contract; do not raise the cap without that analysis. M2 and Stage 4_M remain partial and unqualified.
+
+
+### 17.5 Separate materialization work from the public alternative cap
+
+The integral failure is not an Earley chart limit. The current materializer applies the public `max_alternatives=64` value while expanding every intermediate packed-forest node, before complete root candidates are filtered and deduplicated. This can truncate an intermediate expression and incorrectly report the public `max_parse_alternatives` limit.
+
+The corrective implementation preserves the public 64-alternative cap and adds an independent global bound of 20,000 intermediate derivation combinations. Intermediate expansion remains round-robin across packed productions. If the global work bound is reached with an omitted derivation, the result reports `max_materialization_combinations`; a public `max_parse_alternatives` result is reserved for truncation of completed public alternatives.
+
+The integral regression requires more than 64 intermediate combinations without a limit result. The explicit one-public-alternative regression verifies that the public cap remains effective and independent of intermediate expansion.
+
+**Validation:** source and regression changes authored; focused CI pending. M2 and Stage 4_M remain partial and unqualified.

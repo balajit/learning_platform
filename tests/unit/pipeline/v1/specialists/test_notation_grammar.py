@@ -734,6 +734,7 @@ def test_integral_application_composes_bounds_body_and_differential() -> None:
     }
     earley = result.earley_diagnostics
     materialization = result.materialization_diagnostics
+    assert materialization.derivation_combinations_examined > 64
     assert not result.limit_exceeded, (
         result.limit_name, result.limit_value, result.steps,
         result.earley_limit_name, result.earley_limit_value,
@@ -982,6 +983,7 @@ def test_parse_alternative_limit_is_explicit_not_silently_truncated() -> None:
     assert result.limit_name == "max_parse_alternatives"
     assert result.limit_value == 1
     assert len(result.alternatives) == 1
+    assert result.materialization_diagnostics.derivation_combinations_examined > 1
     assert result.unconsumed_token_ids == ()
 
 

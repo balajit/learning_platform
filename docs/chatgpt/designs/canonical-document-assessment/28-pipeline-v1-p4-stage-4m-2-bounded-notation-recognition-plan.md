@@ -1,6 +1,6 @@
 # 28 — Pipeline V1 P4 Stage 4_M.2: Bounded Notation Recognition Plan
 
-**Status (implementation update from parent baseline `52dc8049fcb5bc2e75e6072c2fd7f87aedb74ac7`; focused CI pending):** M2-01 inventory and M2-02 family/evidence blueprint complete; Earley selected and public `parse_notation_tokens()` migrated to the bounded Earley/SPPF path; the integral completion path now indexes only relevant Earley waiters rather than scanning all chart states; the existing 20,000-step bound is unchanged; no new CI result is claimed yet; M2-03 independent oracle review, held-out/context coverage and broader qualification remain open; M2 is not qualified  
+**Status (implementation checkpoint at `4180ef2c6b06012fae5d38e9a9324474c41a6d09`; next focused CI pending):** M2-01 inventory and M2-02 family/evidence blueprint complete; public `parse_notation_tokens()` uses bounded Earley/SPPF; integral completion waiters are indexed; the 20,000-step Earley bound and 64 public-alternative cap remain unchanged. The latest focused CI result is 88 passed, 1 failed: the integral case reaches AST materialization, where the per-node expansion cap is incorrectly coupled to the public result cap. A separate global materialization-combination bound is being introduced; M2-03 independent oracle review, held-out/context coverage and broader qualification remain open; M2 is not qualified  
 **Decision date:** 2026-12-16  
 **Repository baseline:** `feat/dev_canonical_model_impl_p4`  
 **Scope:** Bounded, source-backed recognition of mathematical and scientific notation inside already established page and canonical-owner scopes  
@@ -873,3 +873,22 @@ Focused CI run [50161692951](https://github.com/balajit/learning_platform/action
 Focused CI run [50162046084](https://github.com/balajit/learning_platform/actions/runs/50162046084) reports **88 passed, 1 failed**. The integral case still maps to public `max_parse_alternatives=64` after 2,197 Earley steps, but the retained raw Earley limit name/value are both `None`: the Earley engine itself did not exhaust a parser resource bound.
 
 Run [50161692951](https://github.com/balajit/learning_platform/actions/runs/50161692951) measured 151 packed nodes expanded, 1,517 derivation combinations examined, 64 AST alternatives emitted and 8 truncation witnesses. The current evidence therefore locates the failure in AST materialization. Per-production materialization counters are available for the next policy decision. Do not increase the cap without first reconciling deterministic projection, completeness and public-result behavior. M2 remains unqualified.
+
+
+## 19.6 Separate intermediate materialization work from public alternatives
+
+**Implementation baseline:** commit `4180ef2c6b06012fae5d38e9a9324474c41a6d09`; corrective implementation and focused regression are prepared in the next source change; CI pending.
+
+The confirmed defect is a limit-semantics collision in `materialize_sd05_earley_result()`: the `max_alternatives` argument is applied to every intermediate packed-forest node and then applied again to completed public alternatives. An intermediate node can therefore truncate derivations before the root projection has filtered, deduplicated and selected complete candidates. That intermediate truncation is incorrectly surfaced as `max_parse_alternatives`, even when the public root set itself has not exceeded 64 alternatives.
+
+The correction keeps the public contract unchanged and separates the bounds:
+
+- `MAX_PARSE_ALTERNATIVES = 64` remains the cap on completed public alternatives per source span.
+- `MAX_MATERIALIZATION_COMBINATIONS = 20_000` bounds the total intermediate SPPF-to-AST derivation combinations examined across the materialization operation.
+- Hitting the intermediate work bound reports `max_materialization_combinations`; it is not mislabeled as a public alternative overflow.
+- Intermediate nodes are expanded round-robin across packed productions under the global work budget. The materializer still preserves the packed forest and reports omitted derivations through its truncation diagnostics.
+- Nesting-depth and Earley chart-work limits remain independent and unchanged.
+
+The integral regression asserts that materialization examines more than 64 derivation combinations while still returning a complete, non-limited public result. The explicit `max_alternatives=1` regression asserts that intermediate expansion proceeds beyond one combination while the final public result still reports its own alternative limit when appropriate.
+
+**Validation status:** authored; focused CI pending. This change does not qualify M2.

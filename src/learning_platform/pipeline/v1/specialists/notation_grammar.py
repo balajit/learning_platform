@@ -27,6 +27,7 @@ CONVENTION_PROFILE_VERSION = "sd05-conventions-1.12"
 PARSER_VERSION = "bounded-earley-sppf-1.1"
 
 MAX_PARSE_ALTERNATIVES = 64
+MAX_MATERIALIZATION_COMBINATIONS = 20_000
 MAX_NESTING_DEPTH = 64
 MAX_PRODUCTION_STEPS = 20_000
 MAX_REGION_TOKENS = 256
@@ -570,7 +571,9 @@ def materialize_sd05_earley_result(
 
     memo: dict[str, tuple[ParseNode, ...]] = {}
     active: set[str] = set()
-    materialization_limit = False
+    materialization_depth_limit = False
+    materialization_work_limit = False
+    public_alternative_limit = False
     materialization_totals = {
         "packed_nodes_expanded": 0,
         "derivation_combinations_examined": 0,
@@ -593,9 +596,11 @@ def materialize_sd05_earley_result(
             counts[metric] += 1
 
     def expand(node_id: str, depth: int) -> tuple[ParseNode, ...]:
-        nonlocal materialization_limit
+        nonlocal materialization_depth_limit, materialization_work_limit
+        if materialization_work_limit:
+            return ()
         if depth > max_nesting_depth:
-            materialization_limit = True
+            materialization_depth_limit = True
             return ()
         if node_id in memo:
             return memo[node_id]
@@ -629,10 +634,11 @@ def materialize_sd05_earley_result(
             return (terminal,)
 
         materialized: list[ParseNode] = []
-        # A depth-first Cartesian expansion lets the first packed production
-        # consume the whole per-node budget.  Keep one iterator per packed
-        # derivation and advance them round-robin so later profiles/families
-        # receive a bounded opportunity before any one derivation dominates.
+        # Expand intermediate forest nodes independently of the public
+        # root-alternative limit. The total derivation-combination budget
+        # bounds this projection globally, while the public limit is applied
+        # only after complete root candidates have been filtered/deduplicated.
+        # Round-robin advancement gives each packed derivation a fair chance.
         pending_combinations: list[tuple[object, object]] = []
         for packed in node.alternatives:
             child_options = [expand(child_id, depth + 1) for child_id in packed.child_node_ids]
@@ -640,9 +646,17 @@ def materialize_sd05_earley_result(
                 continue
             pending_combinations.append((packed, iter(product(*child_options))))
 
-        while pending_combinations and len(materialized) < max_alternatives:
+        while pending_combinations:
             next_round: list[tuple[object, object]] = []
-            for packed, combinations in pending_combinations:
+            budget_reached = False
+            for index, (packed, combinations) in enumerate(pending_combinations):
+                if (
+                    materialization_totals["derivation_combinations_examined"]
+                    >= MAX_MATERIALIZATION_COMBINATIONS
+                ):
+                    next_round.extend(pending_combinations[index:])
+                    budget_reached = True
+                    break
                 try:
                     children = next(combinations)
                 except StopIteration:
@@ -706,20 +720,18 @@ def materialize_sd05_earley_result(
                 materialized.append(candidate)
                 next_round.append((packed, combinations))
             pending_combinations = next_round
-
-        if pending_combinations:
-            # Probe one item without retaining it to distinguish an exact-fit
-            # result from a genuinely truncated materialization.
-            for packed, combinations in pending_combinations:
-                try:
-                    next(combinations)
-                except StopIteration:
-                    continue
-                record_materialization(
-                    "derivation_combinations_examined", packed.production_id
-                )
-                record_materialization("alternatives_truncated", packed.production_id)
-                materialization_limit = True
+            if budget_reached:
+                # Probe pending derivations without retaining them. This avoids
+                # reporting a work-limit hit when the final admitted combination
+                # happened to exhaust every iterator exactly.
+                for packed, combinations in pending_combinations:
+                    try:
+                        next(combinations)
+                    except StopIteration:
+                        continue
+                    materialization_work_limit = True
+                    record_materialization("alternatives_truncated", packed.production_id)
+                    break
                 break
         active.remove(node_id)
         memo[node_id] = tuple(materialized)
@@ -778,7 +790,7 @@ def materialize_sd05_earley_result(
             span_count = alternatives_by_span.get(token_ids, 0)
             if span_count >= max_alternatives:
                 record_materialization("alternatives_truncated", root.production_id)
-                materialization_limit = True
+                public_alternative_limit = True
                 continue
             alternatives_by_span[token_ids] = span_count + 1
             alternatives.append(ParseAlternative(
@@ -822,7 +834,12 @@ def materialize_sd05_earley_result(
         )
         for node in result.forest_nodes
     )
-    limit_exceeded = result.limit_exceeded or materialization_limit
+    limit_exceeded = (
+        result.limit_exceeded
+        or materialization_depth_limit
+        or materialization_work_limit
+        or public_alternative_limit
+    )
     return GrammarResult(
         alternatives=tuple(alternatives),
         unconsumed_token_ids=tuple(
@@ -838,15 +855,17 @@ def materialize_sd05_earley_result(
                 else result.limit_name
             )
             if result.limit_exceeded
-            else "max_nesting_depth" if materialization_limit and max_nesting_depth < MAX_NESTING_DEPTH
-            else "max_parse_alternatives" if materialization_limit
+            else "max_nesting_depth" if materialization_depth_limit
+            else "max_materialization_combinations" if materialization_work_limit
+            else "max_parse_alternatives" if public_alternative_limit
             else None
         ),
         limit_value=(
             result.limit_value
             if result.limit_exceeded
-            else max_nesting_depth if materialization_limit and max_nesting_depth < MAX_NESTING_DEPTH
-            else max_alternatives if materialization_limit
+            else max_nesting_depth if materialization_depth_limit
+            else MAX_MATERIALIZATION_COMBINATIONS if materialization_work_limit
+            else max_alternatives if public_alternative_limit
             else None
         ),
         forest_nodes=packed_nodes,
