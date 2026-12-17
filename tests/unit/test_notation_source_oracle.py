@@ -21,17 +21,23 @@ def test_source_oracle_accounts_for_every_generated_pdf_case() -> None:
         _EQUATIONS / "equation_corpus.tex",
     )
 
-    assert oracle["case_count"] == 44
-    assert oracle["corpora"]["adversarial"]["case_count"] == 22
-    assert oracle["corpora"]["equation"]["case_count"] == 22
-    assert len({case["case_id"] for case in oracle["cases"]}) == 44
+    adversarial_suite = json.loads((_ADVERSARIAL / "controlled_suite.json").read_text(encoding="utf-8"))
+    equation_suite = json.loads((_EQUATIONS / "generated_equation_suite.json").read_text(encoding="utf-8"))
+    expected_case_ids = {
+        case["case_id"] for case in adversarial_suite["cases"] + equation_suite["cases"]
+    }
+    assert oracle["case_count"] == len(expected_case_ids)
+    assert oracle["corpora"]["adversarial"]["case_count"] == len(adversarial_suite["cases"])
+    assert oracle["corpora"]["equation"]["case_count"] == len(equation_suite["cases"])
+    assert {case["case_id"] for case in oracle["cases"]} == expected_case_ids
+    assert len({case["case_id"] for case in oracle["cases"]}) == len(expected_case_ids)
     assert oracle["oracle_basis"] == "exact_pdf_generation_inputs"
     assert oracle["recognizer_independence"].startswith("source-derived")
 
     adversarial_cases = [case for case in oracle["cases"] if case["corpus"] == "adversarial"]
     equation_cases = [case for case in oracle["cases"] if case["corpus"] == "equation"]
-    assert len(adversarial_cases) == 22
-    assert len(equation_cases) == 22
+    assert len(adversarial_cases) == len(adversarial_suite["cases"])
+    assert len(equation_cases) == len(equation_suite["cases"])
 
     for case in oracle["cases"]:
         assert case["generation_source_sha256"] if "generation_source_sha256" in case else case["generation_suite_sha256"]
@@ -52,7 +58,11 @@ def test_source_oracle_accounts_for_every_generated_pdf_case() -> None:
     assert all(case["canonical_owner_path_status"] == "not_supplied_by_generation_fixture" for case in oracle["cases"])
 
     latex_cases = [case for case in equation_cases if "latex_generation_source" in case]
-    assert len(latex_cases) == 6
+    expected_latex_cases = [
+        case for case in equation_suite["cases"]
+        if any(element["kind"] == "pdf_page" for page in case["pages"] for element in page["elements"])
+    ]
+    assert len(latex_cases) == len(expected_latex_cases)
     assert all(case["pages"][0]["elements"][0]["tokens"] for case in latex_cases)
     assert all(case["latex_generation_source"]["source_sha256"] == oracle["latex_source"]["sha256"] for case in latex_cases)
 
