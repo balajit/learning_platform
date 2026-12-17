@@ -746,6 +746,7 @@ def bind_source_elements_to_p2(
                             "locator_granularity": granularity,
                         })
         elif kind == "glyphs":
+            candidates: list[dict[str, Any]] = []
             glyphs = generation_input.get("glyphs", [])
             source_segments = element.get("source_atom_inventory", {}).get("source_segments", [])
             tokens_by_segment: dict[str, list[dict[str, Any]]] = {}
