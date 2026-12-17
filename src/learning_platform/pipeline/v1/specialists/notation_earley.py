@@ -169,7 +169,9 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.expression.indexed_radical.evidence.v1", "Radical", ("@script", "@radical", "Expression"), "indexed_radical_candidate", "radicals", "standard", (("structural_prerequisite", "sd06.script_attachment+sd07.radical_scope"),)),
     GrammarProduction("sd05.calculus.derivative_ratio.identifier.v2", "CalculusExpression", ("@identifier", "@division", "@differential"), "derivative_operator_candidate", "calculus", "differential_terms"),
     GrammarProduction("sd05.calculus.derivative_ratio.differentials.v1", "CalculusExpression", ("@differential", "@division", "@differential"), "derivative_operator_candidate", "calculus", "differential_terms"),
-    GrammarProduction("sd05.calculus.derivative_ratio.expanded.v3", "CalculusExpression", ("@identifier", "@division", "@identifier", "@identifier"), "derivative_operator_candidate", "calculus", "differential_terms")
+    GrammarProduction("sd05.calculus.derivative_ratio.expanded.v3", "CalculusExpression", ("@identifier", "@division", "@identifier", "@identifier"), "derivative_operator_candidate", "calculus", "differential_terms"),
+    GrammarProduction("sd05.calculus.integral_application.term.v1", "CalculusExpression", ("@integral", "@lower_marker", "Expression", "@upper_marker", "Expression", "DifferentialTerm"), "integral_application_candidate", "calculus", "differential_terms", (("structural_prerequisite", "sd06.sd07.operator_limits"),)),
+    GrammarProduction("sd05.operator.large.postfix.v1", "LargeOperatorApplication", ("Postfix", "@upper_marker", "Expression"), "large_operator_candidate", "calculus", "large_operator_as_function", (("structural_prerequisite", "sd06.sd07.operator_limits"),))
 )
 
 @dataclass(frozen=True)
