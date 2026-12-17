@@ -485,6 +485,7 @@ _EARLEY_TERMINAL_NODE_KINDS = {
     "number_adjacent": "number",
     "identifier": "identifier",
     "identifier_adjacent": "identifier",
+    "identifier_adjacent_split": "identifier",
     "unit": "unit",
     "unit_adjacent": "unit",
     "function_name": "function_operator",
