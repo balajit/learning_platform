@@ -966,7 +966,10 @@ def _fraction_decisions(
                     grammar_production_ids=tuple(sorted({
                         production_id
                         for candidate_id in shared_grammar_candidate_ids
-                        for production_id in grammar_candidates[candidate_id].grammar_production_ids
+                        for production_id in (
+                            grammar_candidates[candidate_id].grammar_production_ids
+                            or (_GRAMMAR_LEXICAL_OPERAND,)
+                        )
                     })),
                     measurements={"bar_width": bar_width},
                 ))
@@ -998,8 +1001,15 @@ def _fraction_decisions(
                     candidate_edge_ids=tuple(sorted((
                         *numerator_edge_ids, *denominator_edge_ids
                     ))),
-                    notation_candidate_ids=(grammar_candidate_id,),
-                    grammar_production_ids=grammar_candidate.grammar_production_ids,
+                    notation_candidate_ids=tuple(sorted(shared_grammar_candidate_ids)),
+                    grammar_production_ids=tuple(sorted({
+                        production_id
+                        for candidate_id in shared_grammar_candidate_ids
+                        for production_id in (
+                            grammar_candidates[candidate_id].grammar_production_ids
+                            or (_GRAMMAR_LEXICAL_OPERAND,)
+                        )
+                    })),
                     measurements={
                         "bar_width": bar_width,
                         "numerator_gap": numerator_gap,
