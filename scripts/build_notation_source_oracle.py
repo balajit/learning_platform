@@ -16,8 +16,7 @@ from typing import Any
 
 ORACLE_SCHEMA_VERSION = "1.1"
 _TOKEN_RE = re.compile(
-    r"\\[A-Za-z]+|\\.|[A-Za-z]+|\d+(?:\.\d+)?|"
-    r"->|<->|<=|>=|!=|==|[+*/=^_{}()[\\]<>|&%!-]|[^\\s]",
+    r"\\[A-Za-z]+|\\.|[A-Za-z]+|\d+(?:\.\d+)?|->|<->|<=|>=|!=|==|[+*/=^_{}()\[\]<>|&%!-]|[^\s]",
     re.UNICODE,
 )
 _OPERATOR_SURFACES = {
