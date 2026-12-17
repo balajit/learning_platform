@@ -131,7 +131,7 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.content.quantifier.v1", "Content", ("QuantifiedExpression",), "quantifier_candidate", "sets_logic"),
     GrammarProduction("sd05.geometry.angle_prefix.v1", "Primary", ("@angle_prefix", "Expression"), "angle_prefix_candidate", "geometry"),
     GrammarProduction("sd05.expression.subscript_candidate.v1", "Postfix", ("Primary", "@lower_marker", "Expression"), "indexed_expression_candidate", "scripts", "standard", (("structural_prerequisite", "sd06.script_attachment"),)),
-    GrammarProduction("sd05.expression.nary.v1", "NaryExpression", ("@number", "@comma", "@number", "@comma", "@number"), "nary_expression_candidate", "sequences"),
+    GrammarProduction("sd05.expression.nary.sequence.v1", "NaryExpression", ("@number", "@comma", "@number", "@comma", "@number"), "nary_expression_candidate", "sequences"),
     GrammarProduction("sd05.expression.nary.pair.v1", "NaryExpression", ("@number", "@comma", "@number"), "nary_expression_candidate", "sequences"),
     GrammarProduction("sd05.system.comma_separated_relations.unbraced.v1", "SystemCandidate", ("Relation", "@comma", "Relation"), "system_candidate", "systems"),
     GrammarProduction("sd05.operator.large.v1", "LargeOperatorApplication", ("@integral", "@lower_marker", "Expression", "@upper_marker", "Expression"), "large_operator_candidate", "calculus", "large_operator_as_function", (("structural_prerequisite", "sd06.sd07.operator_limits"),)),
@@ -148,7 +148,6 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.calculus.differential_term.content.v1", "CalculusExpression", ("DifferentialTerm",), "differential_term_candidate", "calculus", "differential_terms"),
     GrammarProduction("sd05.calculus.derivative_ratio.identifier.v1", "CalculusExpression", ("@identifier", "@division", "@differential"), "derivative_operator_candidate", "calculus", "differential_terms"),
     GrammarProduction("sd05.calculus.derivative_ratio.expanded.v1", "CalculusExpression", ("@identifier", "@division", "@identifier", "@identifier"), "derivative_operator_candidate", "calculus", "differential_terms"),
-    GrammarProduction("sd05.vector_calculus.operator_application.v1", "VectorExpression", ("@nabla", "@vector_operator", "Expression"), "vector_calculus_application", "vector_calculus"),
     GrammarProduction("sd05.chemistry.reaction_side.coefficient.v1", "ChemicalFormula", ("@stoichiometric_coefficient", "ChemicalFormula"), "stoichiometric_coefficient_candidate", "chemical_formula", "chemical_symbols"),
     GrammarProduction("sd05.chemistry.reaction_side.phase.v1", "ChemicalFormula", ("ChemicalFormula", "@open_paren", "@phase_marker", "@close_paren"), "chemical_phase_candidate", "chemical_formula", "chemical_symbols"),
     GrammarProduction("sd05.expression.function_power.script.v1", "Primary", ("@function_name", "@script", "@identifier_adjacent"), "function_power_application_candidate", "functions", "function_power_parenthesis"),
@@ -160,7 +159,6 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.function.argument_list.pair.v1", "ArgumentList", ("Expression", "@comma", "Expression"), "argument_list_candidate", "functions"),
     GrammarProduction("sd05.function.argument_list.nary.v1", "ArgumentList", ("ArgumentList", "@comma", "Expression"), "argument_list_candidate", "functions"),
     GrammarProduction("sd05.chemistry.reaction_side.species_coefficient.v1", "ReactionSide", ("@stoichiometric_coefficient", "ChemicalFormula"), "chemical_reaction_side_candidate", "chemical_reaction", "chemical_symbols"),
-    GrammarProduction("sd05.sets_logic.binary.v1", "SetExpression", ("Expression", "@set_operator", "Expression"), "set_expression_candidate", "sets_logic"),
     GrammarProduction("sd05.sets_logic.quantifier.application.v1", "QuantifiedExpression", ("@quantifier", "Expression", "@relation", "Expression"), "quantifier_candidate", "sets_logic"),
 )
 
