@@ -6,6 +6,7 @@ from lark import Lark
 from learning_platform.pipeline.v1.specialists.notation_grammar import (
     GrammarToken,
     build_sd05_token_lattice,
+    materialize_sd05_earley_result,
     parse_notation_tokens_earley,
 )
 from learning_platform.pipeline.v1.specialists.notation_earley import (
@@ -493,3 +494,62 @@ def test_sd05_adapter_reports_lexical_alternative_overflow() -> None:
 
     assert result.limit_exceeded
     assert result.limit_name == "max_lexical_alternatives"
+
+
+
+def test_sd05_materializer_emits_grammar_result_and_packed_forest() -> None:
+    tokens = (
+        GrammarToken("x", "x", ("identifier_candidate",), source_order=(0,)),
+        GrammarToken("eq", "=", ("operator_candidate",), source_order=(1,), gap_before=True),
+        GrammarToken("y", "y", ("identifier_candidate",), source_order=(2,), gap_before=True),
+        GrammarToken("plus", "+", ("operator_candidate",), source_order=(3,), gap_before=True),
+        GrammarToken("two", "2", ("number_candidate",), source_order=(4,), gap_before=True),
+    )
+    earley = parse_notation_tokens_earley(tokens)
+    result = materialize_sd05_earley_result(earley, tokens)
+
+    assert not result.limit_exceeded
+    assert result.unconsumed_token_ids == ()
+    assert result.alternatives
+    assert any(
+        "sd05.relation.binary.v1" in item.production_ids
+        and "sd05.expression.additive.binary.v1" in item.production_ids
+        for item in result.alternatives
+    )
+    assert all(item.root_node_id.startswith("symbol:Content:") for item in result.alternatives)
+    assert result.forest_nodes
+
+
+def test_sd05_materializer_preserves_ambiguous_function_application_trees() -> None:
+    tokens = (
+        GrammarToken("sin", "sin", ("function_name_candidate", "identifier_candidate"), source_order=(0,)),
+        GrammarToken("open", "(", ("delimiter_candidate",), source_order=(1,)),
+        GrammarToken("x", "x", ("identifier_candidate",), source_order=(2,)),
+        GrammarToken("close", ")", ("delimiter_candidate",), source_order=(3,)),
+    )
+    result = materialize_sd05_earley_result(
+        parse_notation_tokens_earley(tokens),
+        tokens,
+    )
+
+    applications = [
+        item for item in result.alternatives
+        if item.token_ids == ("sin", "open", "x", "close")
+        and any(pid.startswith("sd05.function.application") for pid in item.production_ids)
+    ]
+    assert len(applications) == 2
+    assert len({item.production_ids for item in applications}) == 2
+
+
+def test_sd05_materializer_filters_unstructured_identifier_roots() -> None:
+    tokens = (
+        GrammarToken("word-a", "alpha", ("identifier_candidate",), source_order=(0,)),
+        GrammarToken("word-b", "beta", ("identifier_candidate",), source_order=(1,), gap_before=True),
+    )
+    result = materialize_sd05_earley_result(
+        parse_notation_tokens_earley(tokens),
+        tokens,
+    )
+
+    assert result.alternatives == ()
+    assert result.unconsumed_token_ids == ("word-a", "word-b")
