@@ -3,7 +3,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from scripts.build_notation_source_oracle import build_oracle
+from scripts.build_notation_source_oracle import (
+    bind_source_elements_to_p2,
+    build_oracle,
+)
 
 _ROOT = Path(__file__).resolve().parents[1] / "fixtures"
 _ADVERSARIAL = _ROOT / "notation_pdf_generator"
@@ -85,3 +88,75 @@ def test_source_oracle_is_deterministic_for_identical_generation_inputs() -> Non
     first = build_oracle(*args)
     second = build_oracle(*args)
     assert json.dumps(first, sort_keys=True) == json.dumps(second, sort_keys=True)
+
+
+
+def test_p2_binding_preserves_unique_ambiguous_and_absent_outcomes() -> None:
+    elements = [
+        {
+            "source_element_id": "expression",
+            "source_element_kind": "text",
+            "source_text": "F = ma",
+            "tokens": [{"token_id": "t0001", "start": 0, "end": 1}],
+        },
+        {
+            "source_element_id": "repeated",
+            "source_element_kind": "glyphs",
+            "source_text": None,
+            "tokens": [{"token_id": "t0001", "start": 0, "end": 1}],
+            "authoritative_generation_input": {"glyphs": [{"text": "2"}]},
+        },
+        {
+            "source_element_id": "missing",
+            "source_element_kind": "text",
+            "source_text": "not present",
+            "tokens": [{"token_id": "t0001", "start": 0, "end": 11}],
+        },
+    ]
+    observations = [
+        {
+            "observation_id": "obs-span-1",
+            "kind": "text_span",
+            "text": "F = ma",
+            "p2_identity_key": ["page", "address-1"],
+            "evidence_location": {"role": "identity", "section": "mapper_input", "path": ["a"]},
+            "nested_path": [],
+            "source_address_id": "address-1",
+            "page_number": 1,
+        },
+        {
+            "observation_id": "obs-char-1",
+            "kind": "text_character",
+            "text": "2",
+            "p2_identity_key": ["page", "address-2"],
+            "evidence_location": {"role": "identity", "section": "mapper_input", "path": ["b"]},
+            "nested_path": ["blocks", 0, "chars", 0],
+            "source_address_id": "address-2",
+            "page_number": 1,
+        },
+        {
+            "observation_id": "obs-char-2",
+            "kind": "text_character",
+            "text": "2",
+            "p2_identity_key": ["page", "address-3"],
+            "evidence_location": {"role": "identity", "section": "mapper_input", "path": ["c"]},
+            "nested_path": ["blocks", 0, "chars", 1],
+            "source_address_id": "address-3",
+            "page_number": 1,
+        },
+    ]
+
+    statuses = bind_source_elements_to_p2(
+        elements,
+        observations,
+        archive_id="archive-1",
+        source_index_sha256="index-hash",
+    )
+
+    assert [item["status"] for item in statuses] == ["observed", "ambiguous", "absent"]
+    assert elements[0]["token_bindings"][0]["status"] == "observed_via_source_span"
+    assert elements[1]["token_bindings"][0]["status"] == "ambiguous"
+    assert elements[2]["token_bindings"][0]["status"] == "absent"
+    assert elements[0]["p1_p2_binding"]["observation_refs"][0]["p2_identity_key"] == [
+        "page", "address-1"
+    ]
