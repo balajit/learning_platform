@@ -30,6 +30,7 @@ MAX_NESTING_DEPTH = 64
 MAX_PRODUCTION_STEPS = 20_000
 MAX_REGION_TOKENS = 256
 MAX_LEXICAL_ALTERNATIVES = 8
+MAX_TOKEN_TEXT_LENGTH = 64
 
 _RELATIONS = frozenset({
     "=", "≡", "≈", "≠", "<", ">", "≤", "≥", "∈", "∉", "⊂", "⊆",
@@ -195,30 +196,91 @@ def _sd05_terminal_kinds(token: GrammarToken) -> tuple[str, ...]:
 def build_sd05_token_lattice(
     tokens: Sequence[GrammarToken],
 ) -> tuple[TokenLatticeEdge, ...]:
-    """Build a bounded lexical lattice without collapsing competing identities."""
+    """Build a bounded character-boundary lattice over source-preserving tokens.
+
+    Whole-token edges retain lexical identity. Configured multi-letter runs and
+    case-sensitive chemical element segmentations add competing subspan edges;
+    every edge still points back to the original source token identity.
+    """
     edges: list[TokenLatticeEdge] = []
-    for position, token in enumerate(tokens):
-        kinds = _sd05_terminal_kinds(token)
-        if not kinds:
-            continue
-        if len(kinds) > MAX_LEXICAL_ALTERNATIVES:
+    position = 0
+    for token in tokens:
+        if len(token.text) > MAX_TOKEN_TEXT_LENGTH:
             raise ValueError(
-                f"token {token.token_id!r} exceeds the lexical alternative limit"
+                f"token {token.token_id!r} exceeds the text-length limit"
             )
-        attributes = (
-            ("gap_before", str(token.gap_before).lower()),
-            ("script_position_evidence_ids", ",".join(token.script_position_evidence_ids)),
-            ("script_position_measurement_status", token.script_position_measurement_status),
-        )
-        edges.append(TokenLatticeEdge(
-            token_id=token.token_id,
-            start=position,
-            end=position + 1,
-            kinds=kinds,
-            source_order=token.source_order,
-            attributes=attributes,
-            text=token.text,
-        ))
+        width = max(1, len(token.text))
+        end = position + width
+        kinds = _sd05_terminal_kinds(token)
+        if kinds:
+            if len(kinds) > MAX_LEXICAL_ALTERNATIVES:
+                raise ValueError(
+                    f"token {token.token_id!r} exceeds the lexical alternative limit"
+                )
+            attributes = (
+                ("gap_before", str(token.gap_before).lower()),
+                ("script_position_evidence_ids", ",".join(token.script_position_evidence_ids)),
+                ("script_position_measurement_status", token.script_position_measurement_status),
+                ("lexical_subspan", f"0:{len(token.text)}"),
+            )
+            edges.append(TokenLatticeEdge(
+                token_id=token.token_id,
+                start=position,
+                end=end,
+                kinds=kinds,
+                source_order=token.source_order,
+                attributes=attributes,
+                text=token.text,
+            ))
+
+        # The configured run list is intentionally narrow. It is not a rule
+        # to split arbitrary identifiers into single-letter variables.
+        if (
+            token.text in _ADJACENT_SINGLE_LETTER_RUNS
+            and set(token.kinds).intersection({"identifier_candidate", "single_symbol_candidate"})
+        ):
+            for offset, character in enumerate(token.text):
+                sub_kinds = {"identifier"}
+                if offset > 0 or not token.gap_before:
+                    sub_kinds.add("identifier_adjacent")
+                edges.append(TokenLatticeEdge(
+                    token_id=token.token_id,
+                    start=position + offset,
+                    end=position + offset + 1,
+                    kinds=tuple(sorted(sub_kinds)),
+                    source_order=(*token.source_order, offset),
+                    attributes=(
+                        ("lexical_subspan", f"{offset}:{offset + 1}"),
+                        ("segmentation", "configured_single_letter_run"),
+                    ),
+                    text=character,
+                ))
+
+        if (
+            set(token.kinds).intersection({
+                "identifier_candidate", "chemical_symbol_sequence_candidate",
+            })
+            and not token.gap_before
+        ):
+            segments = _segment_element_symbols(token.text)
+            if segments is not None:
+                offset = 0
+                for segment in segments:
+                    segment_end = offset + len(segment)
+                    edges.append(TokenLatticeEdge(
+                        token_id=token.token_id,
+                        start=position + offset,
+                        end=position + segment_end,
+                        kinds=("chemical_element_adjacent", "identifier"),
+                        source_order=(*token.source_order, offset),
+                        attributes=(
+                            ("lexical_subspan", f"{offset}:{segment_end}"),
+                            ("segmentation", "case_sensitive_element_symbols"),
+                        ),
+                        text=segment,
+                    ))
+                    offset = segment_end
+        position = end
     return tuple(edges)
 
 
@@ -244,6 +306,16 @@ def parse_notation_tokens_earley(
             limit_name="max_region_tokens",
             limit_value=max_region_tokens,
         )
+    if any(len(token.text) > MAX_TOKEN_TEXT_LENGTH for token in tokens):
+        return EarleyParseResult(
+            root_node_id=None,
+            forest_nodes=(),
+            steps=0,
+            limit_exceeded=True,
+            limit_name="max_token_text_length",
+            limit_value=MAX_TOKEN_TEXT_LENGTH,
+        )
+    input_size = sum(max(1, len(token.text)) for token in tokens)
     try:
         edges = build_sd05_token_lattice(tokens)
     except ValueError:
@@ -274,12 +346,12 @@ def parse_notation_tokens_earley(
         max_alternatives_per_node=max(64, max_alternatives * 2),
         max_chart_states=100_000,
         max_forest_nodes=100_000,
-        max_token_edges=max_region_tokens * max_lexical_alternatives,
-        max_input_size=max_region_tokens,
+        max_token_edges=max_region_tokens * (max_lexical_alternatives + MAX_TOKEN_TEXT_LENGTH),
+        max_input_size=max_region_tokens * MAX_TOKEN_TEXT_LENGTH,
     )
     return parser.parse(
         edges,
-        input_size=len(tokens),
+        input_size=input_size,
         start_symbol="Content",
         start_positions=range(len(tokens)),
     )
