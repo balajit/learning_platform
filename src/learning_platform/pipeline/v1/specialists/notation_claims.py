@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from typing import cast
 from uuid import UUID, uuid5
 
 from learning_platform.pipeline.v1.capture.archive import CaptureArchive
@@ -130,7 +131,7 @@ def _claim_for_candidate(
     if candidate.outcome == "ambiguous":
         for index, alternative in enumerate(candidate.parse_alternatives):
             alternative_token_ids = tuple(
-                str(item) for item in alternative.get("token_ids", [])
+                str(item) for item in cast(list[str], alternative.get("token_ids", []))
             )
             alternative_address_ids = sorted({
                 address_id
