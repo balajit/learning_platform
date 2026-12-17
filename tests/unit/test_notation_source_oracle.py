@@ -38,6 +38,8 @@ def test_source_oracle_accounts_for_every_generated_pdf_case() -> None:
     equation_cases = [case for case in oracle["cases"] if case["corpus"] == "equation"]
     assert len(adversarial_cases) == len(adversarial_suite["cases"])
     assert len(equation_cases) == len(equation_suite["cases"])
+    assert all(case["expected_outcome"] != "missing_expected_outcome" for case in adversarial_cases)
+    assert all(case["expected_outcome"] == "pending_independent_adjudication" for case in equation_cases)
 
     for case in oracle["cases"]:
         assert case["generation_source_sha256"] if "generation_source_sha256" in case else case["generation_suite_sha256"]
