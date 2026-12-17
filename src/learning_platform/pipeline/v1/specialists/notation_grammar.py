@@ -162,7 +162,7 @@ class _Parser:
     def _implicit_binding_power(self, left: ParseNode, right: GrammarToken) -> int:
         # The profile keeps the convention difference explicit: juxtaposition
         # may share multiplication precedence or bind more tightly than slash.
-        return 35 if self.profile == "implicit_product_tighter_than_division" else 30
+        return 35 if "implicit_product_tighter_than_division" in self.profile else 30
 
     def parse(self, min_bp: int = 0) -> ParseNode:
         self.depth += 1
@@ -408,10 +408,16 @@ def parse_notation_tokens(
     )
     for profile in profiles:
         try:
-            parser = _Parser(tokens, profile, max_nesting_depth, max_production_steps)
+            remaining_steps = max_production_steps - steps
+            if remaining_steps <= 0:
+                limit_exceeded = True
+                break
+            parser = _Parser(tokens, profile, max_nesting_depth, remaining_steps)
             root = parser.parse()
             steps += parser.steps
             if parser.position != len(tokens):
+                continue
+            if root.kind in {"number", "identifier", "unit", "function_operator", "operator"}:
                 continue
             token_ids = _flatten_tokens(root)
             if set(token_ids) != {item.token_id for item in tokens}:
