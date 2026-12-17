@@ -117,6 +117,27 @@ This is a naming constraint, not blanket authorization to rename existing identi
 
 Workstream and document mnemonics MAY appear in documentation when they are genuinely identifying a workstream, phase, or document (for example, in a design-document title or a traceability reference). That exception does not permit those mnemonics to be copied into source code, tests, fixtures, or runtime contracts.
 
+
+### 1.7 Documentation synchronization before every commit
+
+Before creating **any commit** that changes architecture, design decisions, implementation, APIs/contracts, data models, configuration, tests, operational behavior, or qualification status, agents MUST identify and update the relevant existing documentation so that the repository's documentation and implementation describe the same current system.
+
+This is a mandatory pre-commit activity, not optional cleanup and not work to defer until a phase is complete.
+
+Agents MUST:
+
+1. Identify the existing authoritative design documents, plans, decision records, contracts, READMEs, operational guides, and status/acceptance ledgers affected by the change. Inspect their current content and authority before editing; do not create a competing document when an existing artifact is the designated source of truth.
+2. Update the relevant artifacts in the same change set as the code/design/test change, before committing. Reflect the actual decision, implemented behavior, changed interfaces/invariants, test evidence, limitations, migration or compatibility implications, and remaining work as applicable.
+3. Reconcile cross-document references, implementation status, issue/acceptance tracking, examples, and superseded decisions. Clearly distinguish historical rationale from current authoritative behavior; do not leave contradictory active instructions or stale status statements.
+4. Keep documentation proportional to the change. Do not rewrite unrelated material, duplicate the implementation, or update documents that are not materially affected.
+5. Verify that documentation claims are supported by the inspected source and actual test/CI evidence. Tests that were authored but not executed MUST be described as unexecuted; a running or failed CI job MUST NOT be described as passing.
+6. If no existing document is materially affected, record that assessment in the commit description or task report. If a relevant document cannot be updated because of missing authorization, an unresolved design decision, or a concrete blocker, do not silently proceed: explain the inconsistency and obtain the required decision or explicitly document the blocker before committing.
+7. Review the final diff across code, tests, and documentation together. The commit MUST NOT knowingly leave the relevant design artifacts, plans, implementation records, or acceptance status out of sync.
+
+Documentation synchronization does not authorize scope expansion, retrospective rewriting of historical evidence, or changes to approved baselines. Preserve historical records and use explicit supersession/status updates where appropriate.
+
+**Default rule: implementation and its relevant documentation move together in the same commit.**
+
 ## 2. Establish the Complete Work Inventory Before Execution
 
 Before beginning a substantial task, phase, remediation, or multi-item assignment:
