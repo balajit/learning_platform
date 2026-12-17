@@ -201,6 +201,21 @@ def test_comma_group_is_candidate_only_until_sd07_array_membership() -> None:
     )
 
 
+def test_function_composition_and_sequence_ellipsis_productions() -> None:
+    composition = parse_notation_tokens(_tokens(
+        _identifier("f", "f"), _operator("compose", "∘"), _identifier("g", "g"),
+    ))
+    assert any("sd05.function.composition.v1" in item.production_ids for item in composition.alternatives)
+
+    sequence = parse_notation_tokens(_tokens(
+        _delimiter("open", "("), _number("one", "1"),
+        ("comma", ",", "punctuation_candidate"), _number("two", "2"),
+        ("comma2", ",", "punctuation_candidate"), ("ellipsis", "…", "ellipsis_candidate"),
+        _delimiter("close", ")"),
+    ))
+    assert any("sd05.sequence.ellipsis.v1" in item.production_ids for item in sequence.alternatives)
+
+
 def test_unit_vocabulary_remains_an_alternative_not_a_forced_identity() -> None:
     tokens = _tokens(
         _number("twelve", "12"),
