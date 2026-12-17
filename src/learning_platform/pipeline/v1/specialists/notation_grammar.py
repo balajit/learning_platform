@@ -184,6 +184,13 @@ class _Parser:
                     family = "relation" if operator.text in _RELATIONS else (
                         "algebra" if operator.text in _ADDITIVE | _MULTIPLICATIVE else "algebra"
                     )
+                    child_families = set(_families(left)) | set(_families(right))
+                    if operator.text in {"→", "↔", "⇌"} and "chemical_formula" in child_families:
+                        family = "chemical_reaction"
+                        production = "sd05.chemistry.reaction_arrow.v1"
+                    elif operator.text in _ADDITIVE | _MULTIPLICATIVE and "chemical_formula" in child_families:
+                        family = "chemical_formula"
+                        production = "sd05.chemistry.formula_composition.v1"
                     left = self._node(
                         "binary_expression", production, (operator,),
                         (left, right), operator=operator.text, family=family,
@@ -194,15 +201,19 @@ class _Parser:
                     if lbp < min_bp:
                         break
                     right = self.parse(lbp + 1)
-                    production = (
-                        "sd05.quantity.numeric_unit.v1"
-                        if any(item.kind == "unit" for item in _walk(right))
-                        and left.kind == "number"
-                        else "sd05.expression.juxtaposition.v1"
-                    )
+                    child_families = set(_families(left)) | set(_families(right))
+                    if "chemical_formula" in child_families:
+                        production = "sd05.chemistry.formula_composition.v1"
+                        family = "chemical_formula"
+                    elif any(item.kind == "unit" for item in _walk(right)) and left.kind == "number":
+                        production = "sd05.quantity.numeric_unit.v1"
+                        family = "quantities_units"
+                    else:
+                        production = "sd05.expression.juxtaposition.v1"
+                        family = "algebra"
                     left = self._node(
                         "implicit_product", production, (), (left, right),
-                        family="quantity" if production.endswith("numeric_unit.v1") else "algebra",
+                        family=family,
                     )
                     continue
                 break
