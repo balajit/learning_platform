@@ -61,7 +61,7 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.expression.multiplicative.division.right.v1", "Multiplicative", ("Power", "@division", "Multiplicative"), "binary_expression", "algebra", "division_right_associative"),
     GrammarProduction("sd05.expression.juxtaposition.v1", "Multiplicative", ("Multiplicative", "AdjacentPrimary"), "implicit_product", "algebra"),
     GrammarProduction("sd05.expression.multiplicative.power.v1", "Multiplicative", ("Power",), "expression", "algebra"),
-    GrammarProduction("sd05.expression.power.v1", "Power", ("Unary", "@power", "Power"), "binary_expression", "algebra"),
+    GrammarProduction("sd05.expression.power.v1", "Power", ("Unary", "@power", "Power"), "binary_expression", "algebra", "unary_tighter_than_power"),
     GrammarProduction("sd05.expression.power.unary.v1", "Power", ("Unary",), "expression", "algebra"),
     GrammarProduction("sd05.expression.unary.v1", "Unary", ("@prefix", "Unary"), "unary_expression", "algebra"),
     GrammarProduction("sd05.expression.unary.postfix.v1", "Unary", ("Postfix",), "expression", "algebra"),
@@ -174,7 +174,8 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.operator.large.postfix.v1", "LargeOperatorApplication", ("Postfix", "@upper_marker", "Expression"), "large_operator_candidate", "calculus", "large_operator_as_function", (("structural_prerequisite", "sd06.sd07.operator_limits"),)),
     GrammarProduction("sd05.expression.unary.power_precedence.v1", "Unary", ("@prefix", "Power"), "unary_expression", "algebra", "standard"),
     GrammarProduction("sd05.expression.adjacent.grouped.v1", "AdjacentPrimary", ("@open_paren_adjacent", "Expression", "@close_paren"), "grouped_expression", "grouping"),
-    GrammarProduction("sd05.function.application.adjacent.v1", "Primary", ("@function_name", "@identifier_adjacent"), "function_application", "functions", "identifier_function_names")
+    GrammarProduction("sd05.function.application.adjacent.v1", "Primary", ("@function_name", "@identifier_adjacent"), "function_application", "functions", "identifier_function_names"),
+    GrammarProduction("sd05.expression.multiplicative.division.single_letter_product.v1", "Multiplicative", ("Power", "@division", "Power", "@identifier_adjacent_split"), "binary_expression", "algebra", "single_letter_product_after_division")
 )
 
 @dataclass(frozen=True)
