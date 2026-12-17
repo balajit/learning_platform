@@ -435,7 +435,10 @@ class _Parser:
                         break
                     right = self.parse(lbp + 1, stop_at_separators=True)
                     child_families = set(_families(left)) | set(_families(right))
-                    if "calculus_differential" in child_families:
+                    if any(item.kind == "large_operator_candidate" for item in _walk(left)):
+                        production = "sd05.operator.application.v1"
+                        family = "calculus"
+                    elif "calculus_differential" in child_families:
                         production = "sd05.calculus.differential_term.v1"
                         family = "calculus"
                     elif (
