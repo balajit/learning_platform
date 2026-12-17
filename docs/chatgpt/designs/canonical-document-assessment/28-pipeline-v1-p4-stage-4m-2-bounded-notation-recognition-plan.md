@@ -788,3 +788,18 @@ SD-06 remains a neutral positional-evidence provider: unqualified script measure
 
 
 **M2 work-package refinement:** M2-04 now has source-address-scoped half-open lexical ranges; M2-05 has a bounded precedence-profile parser and shared packed parse DAG, but parser-strategy comparison and generalized-parser qualification are still open; M2-06 has explicit convention profiles and lexical alternatives but not the complete SD-05 convention matrix; M2-07 emits explicit SD-06/SD-07 prerequisites without assigning structure; M2-08 has candidate-level terminal dispositions and a P3 claim/evidence builder but is not wired into the V1 stage; M2-09 has parser/region/owner-line/page grammar limits and per-candidate fail-closed handling, while page/facet unavailable/excluded accounting remains open. M2-10/M2-11/M2-12 owner-context, held-out corpus and stage integration gates remain open.
+
+
+## 18. Parser architecture correction — generalized Earley decision (2026-12-17)
+
+The previous M2 implementation used a hand-written Pratt parser across multiple convention profiles, then constructed a packed parse DAG from the resulting alternatives. This was a useful bounded prototype for precedence-sensitive expressions, but it did not satisfy SD-05 §5 as the authoritative parser: profile enumeration is not generalized parsing, and a packed DAG built after deterministic parsing cannot recover lexical or syntactic derivations that were never explored.
+
+The design decision is now recorded in [Part 30 — M2 generalized parser architecture and implementation](30-pipeline-v1-p4-stage-4m-m2-generalized-parser-design.md).
+
+**Selected target:** a bounded Earley parser over a lexical-token lattice, backed by a shared packed parse forest (SPPF). Earley is selected over GLR for the initial implementation because M2's principal requirement is general CFG composition with lexical ambiguity and evidence-gated productions. GLR remains a measured optimization alternative. A Pratt helper is permitted only inside a production whose lexical identity and precedence are already settled; it is not the grammar engine.
+
+**Implementation status:** the architecture decision and design artifact are committed. The existing Pratt implementation remains the current production code until the Earley engine, SPPF materialization, source/evidence accounting, explicit resource limits and focused adversarial tests are implemented and validated. Do not report M2 parser implementation complete on the strength of the design commit.
+
+**Dependency decision:** Lark remains a development-only prototype/comparison dependency. The production parser must enforce SD-05's explicit chart-work and packed-alternative limits before unbounded expansion; a library adapter is not accepted until those limits can be demonstrated at the parser boundary.
+
+**Qualification boundary:** parser implementation and M2 corpus qualification remain separate. Independent oracle review, held-out evaluation, exact P1/P2 source bindings, four owner-context coverage, and SD-06/SD-07 structural evidence qualification remain open.
