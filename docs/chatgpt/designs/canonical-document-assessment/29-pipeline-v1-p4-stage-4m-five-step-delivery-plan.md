@@ -65,7 +65,7 @@ The sequence is dependency ordered. Detailed sub-work packages and internal gate
 
 **Responsibility:** Establish what Stage 4_M must handle, what source evidence each construct requires, and how recognition and reconstruction will be independently evaluated.
 
-**Progress:** Part 28 §§14.8–14.15 completes M2-02's full family/construct, evidence, convention, owner-context and oracle-requirement blueprint. M2-03 now transforms the exact inputs for all 44 controlled generated PDFs (22 adversarial + 22 equation cases) into deterministic source records, globally unique source token identities, lexical roles, delimiter trees and explicit source-derived construct candidates, then binds source elements/tokens to archive-backed P1/P2 observations in integration artifacts. Per-case PDF hashes, capture profile/runtime, rendered-support status, discrepancies and independent-review metadata are recorded. Step 1 remains open: source-derived candidates are not yet independently adjudicated grammar production trees/alternatives; reviewer sign-off, held-out partitioning and full family × owner-context coverage remain outstanding. No parser selection or recognition qualification is implied.
+**Progress:** Part 28 §§14.8–14.15 completes M2-02's full family/construct, evidence, convention, owner-context and oracle-requirement blueprint. M2-03 transforms the 44 controlled cases (22 M0 controls, 16 generated equations and 6 imported-LaTeX cases) into deterministic source records, token identities, lexical roles, source-derived construct candidates and archive-backed P1/P2 bindings. Under explicit project-owner authorization, AI semantic adjudication has now been recorded for all 44 cases in the [M2–M3 Self-Adjudication Packet](../../validation/stage-4m-m2-m3-self-adjudication-20261216.md) and [machine-readable ledger](../../validation/stage-4m-m2-m3-self-adjudication-20261216.json). Step 1 remains open because the complete locator-level semantic oracle, rendered-PDF/P1/P2 visual adjudication for structural cases, exact owner paths, matched controls for every admitted production, held-out partition and full family × owner-context coverage are not yet complete. No parser selection or recognition qualification is implied.
 
 ### Activities
 
@@ -448,7 +448,7 @@ A step is not complete because code exists or a happy-path example passes. Compl
 
 The existing M1 work remains the evidence foundation; it is not reopened by this roadmap. Any insufficiently qualified prerequisite remains an explicit dependency with abstention behavior.
 
-**Immediate next action:** execute M2-03 against the completed Part 28 matrix: build and independently adjudicate the source-addressed recognition oracle, matched positive/negative/ambiguous/malformed controls and held-out cases. Do not select the production parser or begin M2 implementation until the oracle/scope gate is approved.
+**Immediate next action:** use the frozen 44-case self-adjudication ledger to complete the source-addressed oracle and held-out split, then repair M2's partial-token false-recognition defect before extending grammar. Keep M3 script acceptance blocked on the unqualified M1-B measurement; resolve the stacked-fraction M2-to-M3 hand-off before adding further structures. Do not mark Step 2 or Step 3 complete until their own exit gates and current-HEAD end-to-end evidence pass.
 
 ---
 
@@ -459,3 +459,16 @@ This document is a delivery roadmap. If a detailed technical requirement, schema
 Changes to the five-step responsibility boundaries or Stage 4_M scope require an explicit design decision and corresponding updates to the governing documents. Changes to individual productions, evidence prerequisites, parser/resolver behavior or owner contracts belong in their detailed design/work-package records and must preserve this roadmap's overall responsibility split.
 
 The examples in this document are explanatory illustrations, not independently adjudicated oracle cases or claims of implemented support.
+
+
+## 14. M2–M3 adjudication status — 2026-12-16
+
+The project owner authorized AI self-adjudication for this phase. The 44-case semantic adjudication packet and JSON ledger are now committed under `docs/chatgpt/validation/`. The adjudicator resolved source-intent expectations where the controlled fixture or TeX source was explicit, used project-owner findings for the original 22 cases, and retained fixture conflicts or missing visual evidence as unresolved rather than guessing.
+
+**Step 2 / M2 disposition:** not complete. The existing V1 candidate builder preserves source tokens and lexical alternatives and detects a narrow line-oriented grammar, but it does not emit recursive parse trees/packed alternatives, execute the full convention profile, or enforce complete token coverage before marking a candidate recognized. The packet identifies a concrete partial-token promotion defect.
+
+**Step 3 / M3 disposition:** not complete. The existing relationship graph and resolver are reusable foundations. Accepted structure kinds remain limited to fractions and script attachments; script measurements remain unqualified, fraction handling is restricted to a narrow single-bar/single-token case, and radicals, delimiters, matrices, vector accents and large-operator structures are not implemented as accepted structures. The stacked-fraction M2-to-M3 hand-off is not yet viable for the standalone controlled case.
+
+The uploaded M1-A source-atom working summary identifies a different repository HEAD (`48cd657cd5ecd50aa61e28be2667e3cad7207e0f`) from this feature branch's reviewed HEAD (`4d56be5354794c76cf7801206e6c2a361519063a`). It is retained as supplemental material and is not treated as branch-bound M2/M3 qualification evidence.
+
+The AI adjudication packet is complete as a decision artifact. It does not grant production acceptance or close Step 2/Step 3. Their remaining implementation and validation work is bounded and enumerated in the packet.
