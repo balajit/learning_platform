@@ -353,7 +353,7 @@ def parse_notation_tokens_earley(
         edges,
         input_size=input_size,
         start_symbol="Content",
-        start_positions=range(len(tokens)),
+        start_positions=range(input_size),
     )
 
 @dataclass(frozen=True)
