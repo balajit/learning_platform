@@ -26,7 +26,7 @@ from typing import Annotated, Literal, TypeAlias
 import pymupdf
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-GENERATOR_VERSION = "1.1.0"
+GENERATOR_VERSION = "1.2.0"
 _FIXED_PDF_DATE = "D:20000101000000Z"
 _CASE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
 
