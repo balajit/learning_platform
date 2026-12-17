@@ -738,6 +738,39 @@ def test_unit_products_and_quotients_compose_without_dimensional_claims() -> Non
     assert any("sd05.quantity.unit_power.v1" in item.production_ids for item in result.alternatives)
 
 
+def test_chemical_reaction_composes_coefficients_atom_counts_and_phase_markers() -> None:
+    result = parse_notation_tokens(_tokens(
+        _number("coefficient_left", "2"),
+        ("hydrogen", "H", "chemical_element_candidate"),
+        ("h_count", "₂", "script_character_candidate"),
+        _operator("plus", "+"),
+        ("oxygen", "O", "chemical_element_candidate"),
+        ("o_count", "₂", "script_character_candidate"),
+        _operator("arrow", "->"),
+        _number("coefficient_right", "2"),
+        ("water_hydrogen", "H", "chemical_element_candidate"),
+        ("water_h_count", "₂", "script_character_candidate"),
+        ("water_oxygen", "O", "chemical_element_candidate"),
+        _delimiter("phase_open", "("), _identifier("liquid", "l"),
+        _delimiter("phase_close", ")"),
+    ))
+    assert any("sd05.chemistry.stoichiometric_coefficient.v1" in item.production_ids for item in result.alternatives)
+    assert any("sd05.chemistry.atom_count_subscript.v1" in item.production_ids for item in result.alternatives)
+    assert any("sd05.chemistry.phase_marker.v1" in item.production_ids for item in result.alternatives)
+    assert any("sd05.chemistry.reaction_arrow.v1" in item.production_ids for item in result.alternatives)
+    assert any("sd06.script_attachment" in str(parse_alternative_dict(item)) for item in result.alternatives)
+
+
+def test_unpositioned_formula_digits_require_sd06_atom_count_evidence() -> None:
+    result = parse_notation_tokens(_tokens(
+        ("hydrogen", "H", "chemical_element_candidate"),
+        _number("count", "2"),
+        ("oxygen", "O", "chemical_element_candidate"),
+    ))
+    assert any("sd05.chemistry.formula_composition.v1" in item.production_ids for item in result.alternatives)
+    assert any("sd06.chemical_atom_count_attachment" in str(parse_alternative_dict(item)) for item in result.alternatives)
+
+
 def test_reaction_arrow_composes_chemical_species_candidates() -> None:
     tokens = _tokens(
         _number("two1", "2"), _identifier("h1", "H"),
