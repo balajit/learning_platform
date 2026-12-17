@@ -267,8 +267,11 @@ def parse_notation_tokens_earley(
     parser = BoundedEarleyParser(
         SD05_GRAMMAR_PRODUCTIONS,
         max_steps=max_steps,
-        max_alternatives_per_state=max_alternatives,
-        max_alternatives_per_node=max_alternatives,
+        # Chart/SPPF bounds are independent from the public AST alternative
+        # budget; the latter is enforced during materialization so one useful
+        # derivation survives when callers request a single alternative.
+        max_alternatives_per_state=max(32, max_alternatives),
+        max_alternatives_per_node=max(64, max_alternatives * 2),
         max_chart_states=100_000,
         max_forest_nodes=100_000,
         max_token_edges=max_region_tokens * max_lexical_alternatives,
