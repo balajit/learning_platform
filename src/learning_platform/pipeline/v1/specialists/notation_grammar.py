@@ -915,7 +915,7 @@ def _profiles_for_tokens(tokens: tuple[GrammarToken, ...]) -> tuple[str, ...]:
             "division_right_associative",
             "single_letter_product_after_division",
         ))
-    if has_relation and texts.count("=") > 1:
+    if has_relation and sum(item.text == "=" for item in tokens) > 1:
         profiles.append("relation_right_associative")
     if has_power and "-" in texts:
         profiles.append("unary_tighter_than_power")
