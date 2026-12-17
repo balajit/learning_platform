@@ -179,6 +179,16 @@ def test_function_power_parentheses_preserve_function_and_product_parses() -> No
     )
 
 
+def test_subscript_operand_does_not_absorb_following_superscript() -> None:
+    result = parse_notation_tokens(_tokens(
+        _identifier("x", "x"), _operator("subscript", "_"),
+        _identifier("i", "i"), _operator("power", "^"), _number("two", "2"),
+    ))
+    assert any("sd05.expression.subscript_candidate.v1" in item.production_ids for item in result.alternatives)
+    assert any("sd05.expression.power.v1" in item.production_ids for item in result.alternatives)
+    assert all(set(item.token_ids) == {"x", "subscript", "i", "power", "two"} for item in result.alternatives)
+
+
 def test_script_postfix_preserves_unary_precedence_and_function_power_candidates() -> None:
     unary = parse_notation_tokens(_tokens(
         _operator("minus", "-"), _identifier("x", "x"),
