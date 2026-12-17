@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import pytest
 from lark import Lark
+from types import SimpleNamespace
 
 from learning_platform.pipeline.v1.specialists.notation_grammar import (
+    GrammarToken,
     GrammarToken,
     build_sd05_token_lattice,
     materialize_sd05_earley_result,
@@ -564,8 +566,12 @@ def test_sd05_grammar_production_ids_are_unique_and_metadata_is_explicit() -> No
 
 
 def test_public_parser_uses_earley_forest_and_preserves_ambiguity() -> None:
-    from types import SimpleNamespace
-
+    tokens = (
+        GrammarToken("sin", "sin", ("identifier_candidate",), (0,)),
+        GrammarToken("open", "(", ("delimiter_candidate",), (1,)),
+        GrammarToken("x", "x", ("identifier_candidate",), (2,)),
+        GrammarToken("close", ")", ("delimiter_candidate",), (3,)),
+    )
     source = tuple(
         SimpleNamespace(
             token_id=token.token_id,
@@ -575,24 +581,7 @@ def test_public_parser_uses_earley_forest_and_preserves_ambiguity() -> None:
             ),
             source_order_start=token.source_order,
         )
-        for token in (
-            __import__(
-                "learning_platform.pipeline.v1.specialists.notation_grammar",
-                fromlist=["GrammarToken"],
-            ).GrammarToken("sin", "sin", ("identifier_candidate",), (0,)),
-            __import__(
-                "learning_platform.pipeline.v1.specialists.notation_grammar",
-                fromlist=["GrammarToken"],
-            ).GrammarToken("open", "(", ("delimiter_candidate",), (1,)),
-            __import__(
-                "learning_platform.pipeline.v1.specialists.notation_grammar",
-                fromlist=["GrammarToken"],
-            ).GrammarToken("x", "x", ("identifier_candidate",), (2,)),
-            __import__(
-                "learning_platform.pipeline.v1.specialists.notation_grammar",
-                fromlist=["GrammarToken"],
-            ).GrammarToken("close", ")", ("delimiter_candidate",), (3,)),
-        )
+        for token in tokens
     )
     result = parse_notation_tokens(source)
 
@@ -603,7 +592,5 @@ def test_public_parser_uses_earley_forest_and_preserves_ambiguity() -> None:
         for node in result.forest_nodes
         for item in node.alternatives
     )
-    assert {item.token_ids for item in result.alternatives} >= {
-        ("sin", "open", "x", "close"),
-    }
+    assert any(item.token_ids == ("sin", "open", "x", "close") for item in result.alternatives)
     assert not result.limit_exceeded
