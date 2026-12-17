@@ -442,6 +442,7 @@ def test_differential_lexical_alternatives_require_calculus_context() -> None:
         _number("zero", "0"), _operator("power", "^"), _identifier("t", "t"),
         _identifier("f", "f"), _delimiter("open", "("),
         _identifier("x", "x"), _delimiter("close", ")"),
+        ("space", " ", "whitespace"),
         ("dt", "dt", "differential_candidate"),
     ))
     assert any(
