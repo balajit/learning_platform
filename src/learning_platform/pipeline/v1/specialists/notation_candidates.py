@@ -666,14 +666,24 @@ def build_notation_candidate_set(
             run = []
             run_class = None
 
-        for observation, _path in members:
+        for member_index, (observation, _path) in enumerate(members):
             char = observation.text or ""
             char_class = _character_class(char)
+            next_char = (
+                members[member_index + 1][0].text or ""
+                if member_index + 1 < len(members) else ""
+            )
+            decimal_separator = (
+                char == "." and run_class == "number" and bool(run)
+                and run[-1].text is not None and run[-1].text.isdecimal()
+                and next_char.isdecimal()
+            )
+            effective_class = "number" if decimal_separator else char_class
             char_index = observation.source_order[-1]
             if (
                 run
                 and (
-                    char_class != run_class
+                    effective_class != run_class
                     or previous_index is None
                     or char_index != previous_index + 1
                     or observation.source_address_id != run[0].source_address_id
@@ -681,7 +691,7 @@ def build_notation_candidate_set(
             ):
                 flush()
             run.append(observation)
-            run_class = char_class
+            run_class = effective_class
             previous_index = char_index
         flush()
 
