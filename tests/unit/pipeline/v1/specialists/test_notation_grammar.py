@@ -753,6 +753,26 @@ def test_nesting_depth_limit_is_explicit() -> None:
     assert result.limit_value == 3
 
 
+def test_lexical_alternative_and_configured_region_limits_are_explicit() -> None:
+    lexical = parse_notation_tokens(
+        _tokens(_identifier("x", "x")),
+        max_lexical_alternatives=1,
+    )
+    assert lexical.limit_exceeded
+    assert lexical.limit_name == "max_lexical_alternatives"
+    assert lexical.limit_value == 1
+    assert not lexical.alternatives
+
+    region = parse_notation_tokens(
+        _tokens(_identifier("x", "x"), _operator("plus", "+"), _number("one", "1")),
+        max_region_tokens=2,
+    )
+    assert region.limit_exceeded
+    assert region.limit_name == "max_region_tokens"
+    assert region.limit_value == 2
+    assert not region.alternatives
+
+
 def test_parser_region_bound_is_explicit() -> None:
     tokens = _tokens(*(
         _identifier(f"word-{index}", "word") for index in range(257)
