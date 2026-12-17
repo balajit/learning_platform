@@ -59,7 +59,7 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.expression.additive.term.v1", "Additive", ("Multiplicative",), "expression", "algebra"),
     GrammarProduction("sd05.expression.multiplicative.v1", "Multiplicative", ("Multiplicative", "@multiplicative", "Power"), "binary_expression", "algebra"),
     GrammarProduction("sd05.expression.multiplicative.division.right.v1", "Multiplicative", ("Power", "@division", "Multiplicative"), "binary_expression", "algebra", "division_right_associative"),
-    GrammarProduction("sd05.expression.juxtaposition.v1", "Multiplicative", ("Multiplicative", "AdjacentPrimary"), "implicit_product", "algebra"),
+    GrammarProduction("sd05.expression.juxtaposition.v1", "Multiplicative", ("Multiplicative", "AdjacentPrimary"), "implicit_product", "algebra", "implicit_product_tighter_than_division"),
     GrammarProduction("sd05.expression.multiplicative.power.v1", "Multiplicative", ("Power",), "expression", "algebra"),
     GrammarProduction("sd05.expression.power.v1", "Power", ("Unary", "@power", "Power"), "binary_expression", "algebra", "unary_tighter_than_power"),
     GrammarProduction("sd05.expression.power.unary.v1", "Power", ("Unary",), "expression", "algebra"),
