@@ -47,6 +47,10 @@ def test_source_oracle_accounts_for_every_generated_pdf_case() -> None:
                 assert len(token_ids) == len(set(token_ids))
                 assert all(token["start"] < token["end"] for token in element["tokens"])
 
+    assert all(case["expected_owner_context"] == "standalone" for case in equation_cases)
+    assert all(case["canonical_owner_path"] is None for case in oracle["cases"])
+    assert all(case["canonical_owner_path_status"] == "not_supplied_by_generation_fixture" for case in oracle["cases"])
+
     latex_cases = [case for case in equation_cases if "latex_generation_source" in case]
     assert len(latex_cases) == 6
     assert all(case["pages"][0]["elements"][0]["tokens"] for case in latex_cases)
