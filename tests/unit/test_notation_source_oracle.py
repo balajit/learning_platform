@@ -76,6 +76,9 @@ def test_source_oracle_preserves_generator_input_without_semantic_guessing() -> 
     assert r"\cfrac{1}{1 + \cfrac{z^2}{2 + \cfrac{z^2}{3 + \ddots}}}" in latex["source_text"]
     assert any(node["node_type"] == "delimited_group" for node in latex["notation_tree"]["children"])
     assert "semantic parse tree" in " ".join(oracle["limitations"])
+    latex_source = (_EQUATIONS / "equation_corpus.tex").read_text(encoding="utf-8")
+    source_start, source_end = latex["source_range"]
+    assert latex_source[source_start:source_end] == latex["source_text"]
 
 
 def test_source_oracle_is_deterministic_for_identical_generation_inputs() -> None:
