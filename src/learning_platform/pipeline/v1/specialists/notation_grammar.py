@@ -543,6 +543,8 @@ class _Parser:
             return self._node(
                 "indexed_radical_candidate", "sd05.expression.indexed_radical.v1",
                 (token, radical), (radicand,), root_index=token.text, family="radicals",
+                script_position_evidence_ids=",".join(token.script_position_evidence_ids),
+                script_position_measurement_status=token.script_position_measurement_status,
                 structural_prerequisite="sd06.script_attachment+sd07.radical_scope",
             )
         if "script_character_candidate" in token.kinds and "chemical_symbols" in self.profile:
