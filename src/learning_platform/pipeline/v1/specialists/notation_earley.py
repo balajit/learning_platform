@@ -348,6 +348,7 @@ class BoundedEarleyParser:
         ]
         forest: dict[str, _MutableForestNode] = {}
         parents_by_child: dict[str, set[str]] = defaultdict(set)
+        completed_by_start: dict[tuple[int, str], set[str]] = defaultdict(set)
         state_count = 0
         steps = 0
 
@@ -384,6 +385,24 @@ class BoundedEarleyParser:
             state.path_keys.add(path)
             state.paths.append(path)
             queues[position].append((key, path))
+
+            # A completed nonterminal may have been recognized before this
+            # waiter was predicted. Advance against the shared completed node
+            # immediately; otherwise Earley ordering can drop valid parses.
+            if dot < len(self.productions[production_index].rhs):
+                next_symbol = self.productions[production_index].rhs[dot]
+                if not next_symbol.startswith("@"):
+                    for child_node_id in tuple(
+                        completed_by_start.get((position, next_symbol), ())
+                    ):
+                        child = forest[child_node_id]
+                        add_state(
+                            child.end,
+                            production_index,
+                            dot + 1,
+                            origin,
+                            path + (child_node_id,),
+                        )
 
         def terminal_node(
             edge_index: int,
@@ -448,6 +467,7 @@ class BoundedEarleyParser:
                 )
                 for child_node_id in children:
                     parents_by_child[child_node_id].add(node_id)
+            completed_by_start[(origin, production.lhs)].add(node_id)
             return node_id, is_new
 
         try:
