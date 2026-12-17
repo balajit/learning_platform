@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from uuid import UUID, uuid5
 
 from learning_platform.pipeline.v1.capture.archive import CaptureArchive
@@ -45,13 +46,16 @@ def _claim_id(archive_id: str, page_number: int, candidate_id: str) -> UUID:
 
 
 def _alternative_id(candidate_id: str, alternative: dict[str, object]) -> str:
-    payload = repr(sorted(alternative.items())).encode("utf-8")
+    payload = json.dumps(
+        alternative, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
     return hashlib.sha256(candidate_id.encode("ascii") + b"\\x1f" + payload).hexdigest()
 
 
 def _source_entry(
     source_index: SourceObservationIndex,
     source_address_id: str,
+    expected_page_number: int,
 ) -> SourceObservationEntry:
     matches = [
         item for item in source_index.entries
@@ -63,6 +67,8 @@ def _source_entry(
         raise ValueError(
             f"P2 must resolve exactly one source-address entry for {source_address_id}"
         )
+    if matches[0].page_number != expected_page_number:
+        raise ValueError("notation source address crosses the candidate page boundary")
     return matches[0]
 
 
@@ -98,7 +104,7 @@ def _candidate_evidence(
     return tuple(
         _evidence(
             archive,
-            _source_entry(source_index, address_id),
+            _source_entry(source_index, address_id, candidate.page_number),
             f"p4:notation:{candidate.candidate_id}:{suffix}:{address_id}",
         )
         for address_id in address_ids
