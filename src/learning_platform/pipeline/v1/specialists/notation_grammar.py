@@ -117,6 +117,7 @@ class _Parser:
         self.depth = 0
         self.steps = 0
         self.allow_single_letter_split = False
+        self.allow_differential = False
 
     def _step(self) -> None:
         self.steps += 1
@@ -315,10 +316,19 @@ class _Parser:
                         operator.text == "/"
                         and "single_letter_product_after_division" in self.profile
                     )
+                    previous_differential_state = self.allow_differential
+                    self.allow_differential = (
+                        operator.text == "/"
+                        and (
+                            left.kind == "identifier" and left.attributes_value("value") == "d"
+                            or "calculus" in _families(left)
+                        )
+                    )
                     try:
                         right = self.parse(rbp, stop_at_separators=True)
                     finally:
                         self.allow_single_letter_split = previous_split_state
+                        self.allow_differential = previous_differential_state
                     family = (
                         "definitions" if operator.text == ":="
                         else "constraints"
@@ -384,9 +394,17 @@ class _Parser:
                     lbp = self._implicit_binding_power(left, token)
                     if lbp < min_bp:
                         break
-                    right = self.parse(lbp + 1, stop_at_separators=True)
+                    previous_differential_state = self.allow_differential
+                    self.allow_differential = "calculus" in _families(left)
+                    try:
+                        right = self.parse(lbp + 1, stop_at_separators=True)
+                    finally:
+                        self.allow_differential = previous_differential_state
                     child_families = set(_families(left)) | set(_families(right))
-                    if "chemical_formula" in child_families:
+                    if "calculus_differential" in child_families:
+                        production = "sd05.calculus.differential_term.v1"
+                        family = "calculus"
+                    elif "chemical_formula" in child_families:
                         production = "sd05.chemistry.formula_composition.v1"
                         family = "chemical_formula"
                     elif (
@@ -427,6 +445,11 @@ class _Parser:
                 "vector_calculus_application", "sd05.vector_calculus.operator_application.v1",
                 (token, operation), (operand,), operator=token.text + operation.text,
                 family="vector_calculus",
+            )
+        if "differential_candidate" in token.kinds and self.allow_differential:
+            return self._node(
+                "differential_term_candidate", "sd05.calculus.differential_atom.v1",
+                (token,), value=token.text, family="calculus_differential",
             )
         if "ellipsis_candidate" in token.kinds:
             return self._node(
@@ -705,6 +728,7 @@ def parse_notation_tokens(
         "unary_tighter_than_power",
         "single_letter_product_after_division",
         "function_power_parenthesis",
+        "differential_terms",
     )
     for profile in profiles:
         for start_position in range(len(tokens)):
@@ -741,6 +765,13 @@ def parse_notation_tokens(
             prefix_tokens = tokens[start_position:]
             derivative_ids: tuple[str, ...] = ()
             if (
+                len(prefix_tokens) >= 3
+                and prefix_tokens[0].text == "d"
+                and prefix_tokens[1].text == "/"
+                and "differential_candidate" in prefix_tokens[2].kinds
+            ):
+                derivative_ids = tuple(item.token_id for item in prefix_tokens[:3])
+            elif (
                 len(prefix_tokens) >= 4
                 and prefix_tokens[0].text in {"d", "∂"}
                 and prefix_tokens[1].text == "/"
