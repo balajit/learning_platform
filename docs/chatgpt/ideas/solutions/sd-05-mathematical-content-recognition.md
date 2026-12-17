@@ -11,7 +11,7 @@
 | Parent Problem Definition | PD-05 — Mathematical and Scientific Content Recognition |
 | Group | Mathematical and Scientific Notation Reconstruction (PD-05–PD-09) |
 | Status | Proposed; grammar and algorithm defined at design level; parser choice and validation remain open |
-| Implementation | No production changes authorized |
+| Implementation | Owner-authorized bounded V1 implementation prototype in progress; grammar/parser and corpus qualification remain open |
 
 ## 1. Problem and design objective
 
