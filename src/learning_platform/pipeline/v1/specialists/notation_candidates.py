@@ -136,6 +136,7 @@ class NotationCandidate(BaseModel):
     lexical_operand_candidate_token_ids: tuple[str, ...] = ()
     parse_alternatives: tuple[dict[str, object], ...] = ()
     family_labels: tuple[str, ...] = ()
+    structural_prerequisites: tuple[str, ...] = ()
     grammar_version: str = GRAMMAR_VERSION
     convention_profile_version: str = CONVENTION_PROFILE_VERSION
     parser_version: str = PARSER_VERSION
@@ -582,6 +583,24 @@ def _grammar_evidence(
     return tuple(sorted(productions)), ordered_evidence
 
 
+def _collect_structural_prerequisites(
+    value: object,
+) -> tuple[str, ...]:
+    found: set[str] = set()
+    if isinstance(value, dict):
+        attributes = value.get("attributes")
+        if isinstance(attributes, dict):
+            prerequisite = attributes.get("structural_prerequisite")
+            if isinstance(prerequisite, str) and prerequisite:
+                found.add(prerequisite)
+        for child in value.values():
+            found.update(_collect_structural_prerequisites(child))
+    elif isinstance(value, (list, tuple)):
+        for child in value:
+            found.update(_collect_structural_prerequisites(child))
+    return tuple(sorted(found))
+
+
 def build_notation_candidate_set(
     spatial_map: PageSpatialMap,
     relationship_graph: NotationRelationshipGraph,
@@ -745,9 +764,18 @@ def build_notation_candidate_set(
         family_labels = tuple(sorted({
             family for item in grammar_result.alternatives for family in item.family_labels
         }))
-        has_structural_prerequisite = any(
-            "structural_prerequisite" in str(item)
-            for item in parse_alternatives
+        structural_prerequisites = tuple(sorted({
+            prerequisite for item in parse_alternatives
+            for prerequisite in _collect_structural_prerequisites(item)
+        }))
+        has_structural_prerequisite = bool(structural_prerequisites)
+        parse_spans = {frozenset(item["token_ids"]) for item in parse_alternatives}
+        ambiguous_parse = any(
+            left.intersection(right)
+            for left in parse_spans for right in parse_spans if left != right
+        ) or any(
+            sum(1 for item in parse_alternatives if frozenset(item["token_ids"]) == span) > 1
+            for span in parse_spans
         )
         # A single isolated lexical atom is not a complete mathematical
         # expression. Preserve it as a neutral operand candidate so M3 can
@@ -765,10 +793,12 @@ def build_notation_candidate_set(
         )
         if grammar_result.limit_exceeded:
             outcome = "resource_limit_exceeded"
-        elif len(parse_alternatives) > 1:
+        elif ambiguous_parse:
             outcome = "ambiguous"
-        elif complete_grammar_coverage and not has_structural_prerequisite:
+        elif complete_grammar_coverage and len(parse_spans) == 1 and not has_structural_prerequisite:
             outcome = "recognized"
+        elif parse_alternatives and (unconsumed_token_ids or len(parse_spans) > 1):
+            outcome = "partially_recognized"
         elif parse_alternatives or grammar_production_ids or has_operator or lexical_operand_candidate_token_ids:
             outcome = "pattern_only"
         else:
@@ -798,13 +828,16 @@ def build_notation_candidate_set(
             lexical_operand_candidate_token_ids=lexical_operand_candidate_token_ids,
             parse_alternatives=parse_alternatives,
             family_labels=family_labels,
+            structural_prerequisites=structural_prerequisites,
             grammar_steps=grammar_result.steps,
             grammar_limit_exceeded=grammar_result.limit_exceeded,
             diagnostics=(
                 "bounded compositional grammar reached an explicit resource limit",
             ) if grammar_result.limit_exceeded else (
-                "multiple supported lexical/convention parses retained; no alternative selected",
-            ) if len(parse_alternatives) > 1 else (
+                "multiple supported parses overlap; no alternative selected",
+            ) if ambiguous_parse else (
+                "notation subregion recognized; surrounding owner tokens remain unconsumed",
+            ) if outcome == "partially_recognized" else (
                 "compositional grammar recognized with complete token coverage; no page geometry used",
             ) if complete_grammar_coverage and not has_structural_prerequisite else (
                 "grammar candidate requires neutral SD-06/SD-07 structural evidence",
