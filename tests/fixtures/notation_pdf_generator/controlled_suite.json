@@ -860,8 +860,8 @@
               "element_id": "matrix-left-bracket",
               "text": "[",
               "x": 30,
-              "y": 58,
-              "fontsize": 20,
+              "y": 72,
+              "fontsize": 32,
               "font": "tiro"
             },
             {
@@ -887,8 +887,8 @@
               "element_id": "matrix-right-bracket",
               "text": "]",
               "x": 100,
-              "y": 86,
-              "fontsize": 20,
+              "y": 72,
+              "fontsize": 32,
               "font": "tiro"
             }
           ]
@@ -1053,27 +1053,27 @@
               "element_id": "vector-arrow",
               "points": [
                 [
-                  28,
+                  31,
+                  56
+                ],
+                [
+                  44,
+                  56
+                ],
+                [
+                  40,
                   52
                 ],
                 [
-                  58,
-                  52
+                  44,
+                  56
                 ],
                 [
-                  52,
-                  46
-                ],
-                [
-                  58,
-                  52
-                ],
-                [
-                  52,
-                  58
+                  40,
+                  60
                 ]
               ],
-              "width": 1.1
+              "width": 0.8
             },
             {
               "kind": "text",
@@ -1161,7 +1161,7 @@
             {
               "kind": "text",
               "element_id": "sulfate-symbol",
-              "text": "+ SO4",
+              "text": "+ SO",
               "x": 75,
               "y": 62,
               "fontsize": 14,
@@ -1173,6 +1173,11 @@
               "font": "tiro",
               "fontsize": 8,
               "glyphs": [
+                {
+                  "text": "4",
+                  "x": 101,
+                  "y": 67
+                },
                 {
                   "text": "2-",
                   "x": 119,
