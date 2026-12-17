@@ -140,7 +140,7 @@ def _claim_for_candidate(
             alternative_evidence = tuple(
                 _evidence(
                     archive,
-                    _source_entry(source_index, address_id),
+                    _source_entry(source_index, address_id, candidate.page_number),
                     f"p4:notation:{candidate.candidate_id}:alternative:{index}:{address_id}",
                 )
                 for address_id in alternative_address_ids
