@@ -87,10 +87,14 @@ class GrammarResult:
     unconsumed_token_ids: tuple[str, ...]
     limit_exceeded: bool
     steps: int
+    limit_name: str | None = None
+    limit_value: int | None = None
 
 
 class _ParseLimit(Exception):
-    pass
+    def __init__(self, limit_name: str) -> None:
+        super().__init__(limit_name)
+        self.limit_name = limit_name
 
 
 class _Parser:
@@ -110,7 +114,7 @@ class _Parser:
     def _step(self) -> None:
         self.steps += 1
         if self.steps > self.max_production_steps:
-            raise _ParseLimit
+            raise _ParseLimit("max_production_steps")
 
     def _peek(self) -> GrammarToken | None:
         return self.tokens[self.position] if self.position < len(self.tokens) else None
@@ -216,7 +220,7 @@ class _Parser:
     def parse(self, min_bp: int = 0) -> ParseNode:
         self.depth += 1
         if self.depth > self.max_nesting_depth:
-            raise _ParseLimit
+            raise _ParseLimit("max_nesting_depth")
         try:
             left = self._prefix()
             while True:
@@ -534,6 +538,8 @@ def parse_notation_tokens(
             ),
             limit_exceeded=True,
             steps=0,
+            limit_name="max_region_tokens",
+            limit_value=MAX_REGION_TOKENS,
         )
 
     tokens_list: list[GrammarToken] = []
@@ -561,6 +567,8 @@ def parse_notation_tokens(
     alternatives: list[ParseAlternative] = []
     steps = 0
     limit_exceeded = False
+    limit_name: str | None = None
+    limit_value: int | None = None
     profiles = (
         "standard",
         "implicit_product_tighter_than_division",
@@ -579,15 +587,22 @@ def parse_notation_tokens(
             remaining_steps = max_production_steps - steps
             if remaining_steps <= 0:
                 limit_exceeded = True
+                limit_name = "max_production_steps"
+                limit_value = max_production_steps
                 break
             parser = _Parser(
                 tokens, profile, max_nesting_depth, remaining_steps, start_position
             )
             try:
                 root = parser.parse()
-            except _ParseLimit:
+            except _ParseLimit as error:
                 steps += parser.steps
                 limit_exceeded = True
+                limit_name = error.limit_name
+                limit_value = (
+                    max_nesting_depth if error.limit_name == "max_nesting_depth"
+                    else max_production_steps
+                )
                 break
             except ValueError:
                 steps += parser.steps
@@ -678,6 +693,8 @@ def parse_notation_tokens(
                 continue
             if len(alternatives) >= max_alternatives:
                 limit_exceeded = True
+                limit_name = "max_parse_alternatives"
+                limit_value = max_alternatives
                 break
             alternatives.append(alternative)
         if limit_exceeded:
@@ -704,6 +721,8 @@ def parse_notation_tokens(
         ),
         limit_exceeded=limit_exceeded,
         steps=steps,
+        limit_name=limit_name,
+        limit_value=limit_value,
     )
 
 def parse_alternative_dict(alternative: ParseAlternative) -> dict[str, object]:
