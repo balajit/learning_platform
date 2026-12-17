@@ -17,7 +17,7 @@ def _tokens(*items: tuple[str, str, str]) -> tuple[SimpleNamespace, ...]:
             text=text,
             alternatives=tuple(
                 SimpleNamespace(kind=item)
-                for item in ((kind, "identifier_candidate") if kind == "unit_candidate" else (kind,))
+                for item in ((kind, "identifier_candidate") if kind in {"unit_candidate", "differential_candidate"} else (kind,))
             ),
             source_order_start=(0, 0, index),
         )
