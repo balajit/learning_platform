@@ -702,8 +702,7 @@ def materialize_sd05_earley_result(
     alternatives = [
         item for item in alternatives
         if not any(
-            other.profile_id == item.profile_id
-            and set(item.token_ids) < set(other.token_ids)
+            set(item.token_ids) < set(other.token_ids)
             for other in alternatives
         )
     ]
