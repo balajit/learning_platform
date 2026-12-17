@@ -323,6 +323,24 @@ def bind_source_elements_to_p2(
             "reason": reason,
         }
         element["p1_p2_binding"] = binding
+        element["token_bindings"] = [
+            {
+                "token_id": token["token_id"],
+                "status": (
+                    "observed_via_source_span" if status == "observed"
+                    else "page_scope_only" if status == "partial"
+                    else status
+                ),
+                "observation_refs": refs,
+                "source_range": [token["start"], token["end"]],
+                "locator_granularity": (
+                    "text_span" if status == "observed"
+                    else "page" if status == "partial"
+                    else "unresolved"
+                ),
+            }
+            for token in element["tokens"]
+        ]
         bound.append(binding)
     return bound
 
