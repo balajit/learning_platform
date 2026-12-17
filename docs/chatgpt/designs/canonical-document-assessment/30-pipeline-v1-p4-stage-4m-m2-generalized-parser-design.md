@@ -270,7 +270,7 @@ superseded by this run.
 | P4-M2-10 | `test_chemical_reaction_composes_coefficients_atom_counts_and_phase_markers` | At least one component derivation (coefficient, script atom count, phase or reaction arrow) fails to compose into the public root. | Trace each component in the raw forest; fix only the missing production/evidence link and assert the complete reaction candidate. | OPEN |
 | P4-M2-11 | `test_unpositioned_formula_digits_require_sd06_atom_count_evidence` | Formula composition or its SD-06 evidence annotation is lost before public materialization. | Keep the candidate evidence-gated and preserve the evidence annotation through packed and AST representations. | OPEN |
 | P4-M2-12 | `test_reaction_arrow_composes_chemical_species_candidates` | Chemical species candidates do not compose across the reaction arrow in the public result. | Add a derivation trace for reactant/product candidates; correct the relevant grammar join while retaining source coverage. | OPEN |
-| P4-M2-13 | `test_earley_integral_context_accepts_composed_function_differential_body` | The calculus grammar produces excessive recursive/overlapping derivations and exhausts the 20,000-step budget. | Reduce ambiguity in calculus productions and add chart-state/step-count regression assertions; keep the configured limit unchanged. | OPEN |
+| P4-M2-13 | `test_earley_integral_context_accepts_composed_function_differential_body` | The calculus grammar produces excessive recursive/overlapping derivations and exhausts the 20,000-step budget. | Reduce ambiguity in calculus productions and add chart-state/step-count regression assertions; keep the configured limit unchanged. | RESOLVED — CI run `50110827964` |
 
 ### 12.2 Cross-cutting implementation risks
 
@@ -451,9 +451,10 @@ Verified corrections:
   `50106941696` confirms the focused physics-style test passed.
 
 The initial focused result was 13 failures and 69 passes (run
-`50085694737`). The latest completed run, `50109517260`, has 6 failures and
-76 passes. P4-M2-06 and P4-M2-08 also passed in this run; the remaining open
-issues are:
+`50085694737`). The latest completed run, `50110827964`, has 5 failures and
+77 passes. The direct integral-context Earley test now completes under the
+unchanged 20,000-step limit; public-adapter integral composition remains open.
+The remaining open issues are:
 
 | Issue | Current CI observation |
 |---|---|
@@ -462,7 +463,6 @@ issues are:
 | P4-M2-10 | Full chemical reaction composition is still absent. |
 | P4-M2-11 | Unpositioned formula-digit composition/evidence is still absent. |
 | P4-M2-12 | Reaction-side candidates still do not compose across the reaction arrow. |
-| P4-M2-13 | Integral-context Earley parsing still exceeds the unchanged 20,000-step budget. |
 
 The next bounded investigation is the calculus unit-production cycle and
 chemical composition joins. Chemistry issues remain open until their
@@ -481,3 +481,12 @@ Additional verified corrections:
   standard profile while the `max` large-operator interpretation retains
   `large_operator_as_function`. CI run `50109517260` passed the competing
   max/function interpretation test.
+
+
+- **P4-M2-13 — RESOLVED.** Removed the zero-width
+  `CalculusExpression -> DifferentialTerm` cycle by making a differential
+  term a direct `Content` candidate, and removed redundant direct calculus
+  entry paths from `Content` and `Expression`. CI run `50110827964` passed
+  `test_earley_integral_context_accepts_composed_function_differential_body`
+  without raising the 20,000-step limit. The public adapter still needs a
+  separate multi-start scheduling correction for P4-M2-05 and P4-M2-07.
