@@ -239,3 +239,18 @@ A separate visual-only [v2 candidate suite](../testdata/m2-03-v2-candidate/contr
 ## 12. V2 candidate PDF generation — run #1825 (2026-12-18)
 
 Run [#1825](https://github.com/balajit/learning_platform/actions/runs/50240340562) passed both CI jobs (parser-focused 121 passed; M2-03 source-corpus 12 passed) and generated the three candidate PDFs from controlled_suite_v2_candidate.json. The PDFs are included in [artifact 17202051370](https://github.com/balajit/learning_platform/actions/runs/50240340562/artifacts/17202051370). Visual inspection confirms: fraction_competing_bars now has two distinct bars; vector_arrow_ambiguous uses a shorter three-segment arrow above v; chemistry_charge_script retains the intended Fe3+ + SO4^2- appearance while representing 3+, 2 and - as individual glyphs, with 4 subscript. This is still a visual/source-addressing proposal only; no v2 P1/P2 source binding, expected semantic outcomes or independent adjudication have been performed.
+
+
+## 13. Owner visual review closure — 2026-12-18
+
+The owner has supplied a consolidated visual review of the 44-item review PDF and the additional generated `algebra_powers_and_precedence` example. The full observations and case-level boundaries are recorded in [M2-03 Owner Visual Review Decision and Closure](m2-03-owner-visual-review-decision-20261218.md).
+
+**Decision: the owner visual-review activity is CLOSED. Do not ask the owner to inspect these same visuals again.** The record includes the two-page `mixed_math_table_layout` observations, the controlled notation observations, and the generated algebra observation that the raised mark sits above `+` rather than attaching to `u`.
+
+The owner confirms, among other visual facts, the raised placement of the footnote-like `1`; the chemistry formula subscripts; matrix brackets covering both rows despite poor appearance; and the sulfate `4` subscript plus raised `3+` and `2−` charges. The owner describes the reviewed `fraction_competing_bars` item as having one bar; the separately documented v2 candidate was designed with two bars. Engineering must reconcile the exact PDF/page/source hash and not silently treat these as the same artifact.
+
+This closure is specifically visual. It does not assert semantic attachment for the raised `1`, parser correctness, glyph/source binding, P1/P2 completeness, canonical owner paths, or semantic gold. Those are engineering qualification tasks. In particular, the `algebra_powers_and_precedence` source and PDF must be inspected to determine why the raised mark appears above the plus sign; do not normalize it to `u²` by assumption.
+
+**Next work is engineering-only unless a genuinely new, irreducible domain decision emerges:** reconcile source specifications and generated PDFs, page/case accounting, extraction, geometry, provenance, canonical output and serialization. Any discrepancy should be localized to its responsible stage using the recorded owner observations; it must not trigger a repeat visual-review request.
+
+M2-03 remains OPEN. This visual-review closure does not grant semantic acceptance or milestone closure.
