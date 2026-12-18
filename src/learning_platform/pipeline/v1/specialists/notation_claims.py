@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import dataclass
 from typing import cast
 from uuid import UUID, uuid5
 
@@ -28,12 +29,17 @@ from learning_platform.pipeline.v1.integrity import (
     source_observation_id,
 )
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
+    FacetCoverage,
     SourceObservationEntry,
     SourceObservationIndex,
 )
 from learning_platform.pipeline.v1.specialists.notation_candidates import (
     NotationCandidate,
     NotationCandidateSet,
+)
+from learning_platform.pipeline.v1.specialists.registry import (
+    SpecialistDescriptor,
+    SpecialistRegistry,
 )
 
 _NAMESPACE = UUID("6dba4db6-53bd-5d31-97d7-cd03db4a3c12")
@@ -307,3 +313,70 @@ def build_notation_claims(
     evidence_index = build_claim_evidence_index(archive, source_index, claim_set)
     evidence_index.verify_binding(archive, source_index)
     return claim_set, evidence_index
+
+
+@dataclass(frozen=True, slots=True)
+class NotationClaimStageInput:
+    """Shared immutable P1/P2/M2 inputs consumed by the P3 notation stage."""
+
+    archive: CaptureArchive
+    source_index: SourceObservationIndex
+    candidate_set: NotationCandidateSet
+
+
+@dataclass(frozen=True, slots=True)
+class NotationClaimStageResult:
+    """P3 claim output plus the page/facet and source-token accounting it consumed."""
+
+    archive_id: str
+    source_index_sha256: str
+    candidate_set_id: str
+    page_number: int
+    claim_set: ClaimSet
+    evidence_index: ClaimEvidenceIndex
+    terminal_dispositions: tuple[object, ...]
+    source_text_observation_ids: tuple[str, ...]
+    unconsumed_observation_ids: tuple[str, ...]
+    page_facet_coverage: tuple[FacetCoverage, ...]
+
+
+def run_notation_claim_stage(inputs: object) -> NotationClaimStageResult:
+    """Execute P3 notation claims through the existing V1 specialist runner contract."""
+    if not isinstance(inputs, NotationClaimStageInput):
+        raise TypeError("notation_claims requires NotationClaimStageInput")
+    claim_set, evidence_index = build_notation_claims(
+        archive=inputs.archive,
+        source_index=inputs.source_index,
+        candidate_set=inputs.candidate_set,
+    )
+    expected_claim_ids = {
+        str(item.claim_id) for item in claim_set.claims
+    }
+    if len(expected_claim_ids) != len(inputs.candidate_set.candidates):
+        raise ValueError("P3 notation claims must account for every M2 candidate exactly once")
+    page_coverage = tuple(
+        item for item in inputs.source_index.coverage
+        if item.scope_kind == "document"
+        or item.page_number == inputs.candidate_set.page_number
+    )
+    return NotationClaimStageResult(
+        archive_id=inputs.archive.archive_id,
+        source_index_sha256=inputs.source_index.index_sha256,
+        candidate_set_id=inputs.candidate_set.candidate_set_id,
+        page_number=inputs.candidate_set.page_number,
+        claim_set=claim_set,
+        evidence_index=evidence_index,
+        terminal_dispositions=inputs.candidate_set.terminal_dispositions,
+        source_text_observation_ids=inputs.candidate_set.source_text_observation_ids,
+        unconsumed_observation_ids=inputs.candidate_set.unconsumed_observation_ids,
+        page_facet_coverage=page_coverage,
+    )
+
+
+def register_notation_claim_stage(registry: SpecialistRegistry) -> None:
+    """Register the P3 notation hand-off without creating another document owner."""
+    registry.register(SpecialistDescriptor(
+        specialist_id="notation_claims",
+        version="1.0",
+        execute=run_notation_claim_stage,
+    ))
