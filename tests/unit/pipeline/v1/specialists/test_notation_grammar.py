@@ -499,6 +499,8 @@ def test_packed_parse_forest_node_keys_cover_full_source_spans() -> None:
         assert alternative.root_node_id in by_id
         root = by_id[alternative.root_node_id]
         assert root.token_ids == alternative.token_ids
+        assert root.start == alternative.root.start
+        assert root.end == alternative.root.end
         serialized = parse_alternative_dict(alternative)
         assert serialized["root_node_id"] == alternative.root_node_id
 
