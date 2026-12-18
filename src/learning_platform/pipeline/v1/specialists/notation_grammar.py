@@ -38,6 +38,10 @@ MAX_PRODUCTION_STEPS = 20_000
 MAX_REGION_TOKENS = 256
 MAX_LEXICAL_ALTERNATIVES = 8
 MAX_TOKEN_TEXT_LENGTH = 64
+MAX_EARLEY_ALTERNATIVES_PER_STATE = 32
+MAX_EARLEY_ALTERNATIVES_PER_NODE = 64
+MAX_EARLEY_CHART_STATES = 100_000
+MAX_EARLEY_FOREST_NODES = 100_000
 
 _RELATIONS = frozenset({
     "=", "≡", "≈", "≠", "<", ">", "≤", "≥", "∈", "∉", "⊂", "⊆",
@@ -386,13 +390,12 @@ def parse_notation_tokens_earley(
     parser = BoundedEarleyParser(
         SD05_GRAMMAR_PRODUCTIONS,
         max_steps=max_steps,
-        # Chart/SPPF bounds are independent from the public AST alternative
-        # budget; the latter is enforced during materialization so one useful
-        # derivation survives when callers request a single alternative.
-        max_alternatives_per_state=max(32, max_alternatives),
-        max_alternatives_per_node=max(64, max_alternatives * 2),
-        max_chart_states=100_000,
-        max_forest_nodes=100_000,
+        # Chart/SPPF storage bounds are independent from the public AST
+        # projection budget. Each limit has its own unit and disposition.
+        max_alternatives_per_state=MAX_EARLEY_ALTERNATIVES_PER_STATE,
+        max_alternatives_per_node=MAX_EARLEY_ALTERNATIVES_PER_NODE,
+        max_chart_states=MAX_EARLEY_CHART_STATES,
+        max_forest_nodes=MAX_EARLEY_FOREST_NODES,
         max_token_edges=max_region_tokens * (max_lexical_alternatives + MAX_TOKEN_TEXT_LENGTH),
         max_input_size=max_region_tokens * MAX_TOKEN_TEXT_LENGTH,
     )
@@ -934,8 +937,6 @@ def materialize_sd05_earley_result(
         limit_name=(
             (
                 "max_production_steps" if result.limit_name == "max_steps"
-                else "max_parse_alternatives"
-                if result.limit_name in {"max_alternatives_per_state", "max_alternatives_per_node"}
                 else result.limit_name
             )
             if result.limit_exceeded
