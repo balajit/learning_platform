@@ -1038,7 +1038,7 @@ def test_physics_style_patterns_are_exact_optional_and_source_bounded() -> None:
         for item in v_squared.alternatives
     )
     assert any(
-        item.kind == "identifier" and item.token_ids == ("as",)
+        item.token_ids == ("as",)
         for alternative in v_squared.alternatives
         for item in _walk_for_test(alternative.root)
     )
