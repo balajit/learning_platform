@@ -283,15 +283,14 @@ class NotationCandidate(BaseModel):
             for token_id in cast(list[str], node.get("token_ids", []))
         }
         forest_only_tokens = all_forest_tokens - complete_tokens - partial_root_tokens
-        uncovered_tokens = (
-            set(self.token_ids) - complete_tokens - partial_root_tokens - forest_only_tokens
-        )
         if partial_root_tokens != set(self.grammar_partial_token_ids):
             raise ValueError("partial-root token coverage must match partial root references")
         if forest_only_tokens != set(self.grammar_forest_only_token_ids):
             raise ValueError("forest-only token coverage must match packed forest contents")
-        if uncovered_tokens != set(self.unconsumed_token_ids):
-            raise ValueError("uncovered token coverage must match source tokens without forest evidence")
+        # Whether a token is significant (rather than whitespace) is known only
+        # by NotationCandidateSet, which owns the source token records. Validate
+        # unconsumed significant coverage there instead of treating whitespace
+        # as missing grammar evidence here.
         if self.partial_projection_limit_exceeded and (
             self.partial_projection_limit_name is None
             or self.partial_projection_limit_value is None
@@ -445,16 +444,36 @@ class NotationCandidateSet(BaseModel):
             }
             if significant_token_ids != (
                 set(candidate.grammar_evidence_token_ids)
+                | set(candidate.grammar_partial_token_ids)
+                | set(candidate.grammar_forest_only_token_ids)
                 | set(candidate.unconsumed_token_ids)
             ):
-                raise ValueError("candidate significant tokens must be recognized or explicitly unconsumed")
+                raise ValueError(
+                    "candidate significant tokens must have exactly one complete, partial, forest-only or uncovered disposition"
+                )
+            uncovered_significant_tokens = (
+                significant_token_ids
+                - set(candidate.grammar_evidence_token_ids)
+                - set(candidate.grammar_partial_token_ids)
+                - set(candidate.grammar_forest_only_token_ids)
+            )
+            if uncovered_significant_tokens != set(candidate.unconsumed_token_ids):
+                raise ValueError(
+                    "uncovered token coverage must match significant source tokens without forest evidence"
+                )
             alternative_token_ids = {
                 str(token_id)
                 for alternative in candidate.parse_alternatives
+                if (
+                    candidate.grammar_root_node_id is not None
+                    and alternative.get("root_node_id") == candidate.grammar_root_node_id
+                )
                 for token_id in cast(list[str], alternative.get("token_ids", []))
             }
             if alternative_token_ids != set(candidate.grammar_evidence_token_ids):
-                raise ValueError("candidate grammar evidence must equal parse-alternative token membership")
+                raise ValueError(
+                    "candidate complete-root grammar evidence must equal complete-root parse-alternative token membership"
+                )
             alternative_production_ids = {
                 str(production_id)
                 for alternative in candidate.parse_alternatives
