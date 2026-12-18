@@ -452,8 +452,9 @@ def test_malformed_grouping_does_not_become_a_complete_parse() -> None:
     result = parse_notation_tokens(tokens)
 
     assert result.alternatives
-    assert set(result.unconsumed_token_ids) == {"open"}
+    assert not result.unconsumed_token_ids
     assert set(result.partial_root_token_ids) == {"x", "plus", "one"}
+    assert set(result.forest_only_token_ids) == {"open"}
     assert not result.complete_root_token_ids
     assert all(set(item.token_ids) == {"x", "plus", "one"} for item in result.alternatives)
 
