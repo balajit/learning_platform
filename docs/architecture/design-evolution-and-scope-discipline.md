@@ -78,7 +78,7 @@ The platform should help the learner as accurately as the available evidence all
 
 Hard constraints are appropriate for genuine data integrity, provenance, security, and system-safety invariants. Interpretive uncertainty is different: missing evidence is not proof of absence, uncertainty is not invalidity, and unresolved semantics do not negate established structure. Before adding a hard validation, exception, or rejection path for ambiguous content, identify the concrete invariant it protects and explain why a softer evidence-weighted representation cannot protect it.
 
-### 4.4 Record deferrals without implementing them
+### 4.5 Record deferrals without implementing them
 
 For material deferred concerns, record:
 - what is deferred;
@@ -88,7 +88,7 @@ For material deferred concerns, record:
 
 A deferral is an explicit scope decision, not an invitation to build a placeholder implementation.
 
-### 4.5 Keep delivery finite
+### 4.6 Keep delivery finite
 
 Design reviews should resolve decisions necessary for the approved scope. They should not attempt to close every hypothetical future question.
 
