@@ -1,0 +1,202 @@
+{
+  "schema_version": "1.0",
+  "suite_id": "notation-adversarial-m0-owner-corrections-v2-candidate",
+  "cases": [
+    {
+      "case_id": "fraction_competing_bars",
+      "description": "V2 candidate: two distinct horizontal bars compete between numerator 35 and denominator 4; visual proposal only, semantic disposition pending independent review.",
+      "pages": [
+        {
+          "width": 240,
+          "height": 160,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "numerator",
+              "text": "35",
+              "x": 102,
+              "y": 48,
+              "fontsize": 12,
+              "font": "helv"
+            },
+            {
+              "kind": "line",
+              "element_id": "fraction-bar-upper",
+              "p1": [
+                101,
+                60
+              ],
+              "p2": [
+                131,
+                60
+              ],
+              "width": 0.8
+            },
+            {
+              "kind": "line",
+              "element_id": "fraction-bar-lower",
+              "p1": [
+                101,
+                68
+              ],
+              "p2": [
+                131,
+                68
+              ],
+              "width": 0.8
+            },
+            {
+              "kind": "text",
+              "element_id": "denominator",
+              "text": "4",
+              "x": 112,
+              "y": 92,
+              "fontsize": 12,
+              "font": "helv"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "vector_arrow_ambiguous",
+      "description": "V2 candidate: a short vector accent is positioned just above v and represented by three non-overlapping line primitives; semantic disposition pending independent review.",
+      "pages": [
+        {
+          "width": 240,
+          "height": 130,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "vector-symbol",
+              "text": "v",
+              "x": 30,
+              "y": 76,
+              "fontsize": 16,
+              "font": "tiro"
+            },
+            {
+              "kind": "line",
+              "element_id": "vector-arrow-shaft",
+              "p1": [
+                31,
+                56
+              ],
+              "p2": [
+                37,
+                56
+              ],
+              "width": 0.55
+            },
+            {
+              "kind": "line",
+              "element_id": "vector-arrow-head-upper",
+              "p1": [
+                35.5,
+                54.5
+              ],
+              "p2": [
+                37,
+                56
+              ],
+              "width": 0.55
+            },
+            {
+              "kind": "line",
+              "element_id": "vector-arrow-head-lower",
+              "p1": [
+                35.5,
+                57.5
+              ],
+              "p2": [
+                37,
+                56
+              ],
+              "width": 0.55
+            },
+            {
+              "kind": "text",
+              "element_id": "diagram-label",
+              "text": "direction",
+              "x": 88,
+              "y": 56,
+              "fontsize": 10,
+              "font": "tiro"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "chemistry_charge_script",
+      "description": "V2 candidate: preserve Fe³⁺ + SO₄²⁻ visually while expressing each superscript charge character and the subscript 4 as individually source-addressable glyphs; semantic disposition pending independent review.",
+      "pages": [
+        {
+          "width": 250,
+          "height": 120,
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "iron-symbol",
+              "text": "Fe",
+              "x": 30,
+              "y": 62,
+              "fontsize": 14,
+              "font": "tiro"
+            },
+            {
+              "kind": "glyphs",
+              "element_id": "iron-charge",
+              "font": "tiro",
+              "fontsize": 8,
+              "glyphs": [
+                {
+                  "text": "3",
+                  "x": 47,
+                  "y": 50
+                },
+                {
+                  "text": "+",
+                  "x": 51,
+                  "y": 50
+                }
+              ]
+            },
+            {
+              "kind": "text",
+              "element_id": "sulfate-symbol",
+              "text": "+ SO",
+              "x": 75,
+              "y": 62,
+              "fontsize": 14,
+              "font": "tiro"
+            },
+            {
+              "kind": "glyphs",
+              "element_id": "sulfate-charge",
+              "font": "tiro",
+              "fontsize": 8,
+              "glyphs": [
+                {
+                  "text": "4",
+                  "x": 101,
+                  "y": 67
+                },
+                {
+                  "text": "2",
+                  "x": 108,
+                  "y": 50
+                },
+                {
+                  "text": "-",
+                  "x": 112,
+                  "y": 50
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

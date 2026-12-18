@@ -64,7 +64,7 @@ jobs:
           enable-cache: true
       - name: Install locked project and development dependencies
         run: uv sync --locked --group dev
-      - name: Generate v1 and imported-equation PDFs for visual review
+      - name: Generate v1, imported-equation, and v2-candidate PDFs for visual review
         run: |
           uv run python scripts/generate_notation_test_pdfs.py \
             --input tests/fixtures/notation_pdf_generator/controlled_suite.json \
@@ -72,6 +72,9 @@ jobs:
           uv run python scripts/generate_notation_test_pdfs.py \
             --input tests/fixtures/notation_recognition_oracle/generated_equation_suite.json \
             --output-dir artifacts/m2-03/equation-pdfs
+          uv run python scripts/generate_notation_test_pdfs.py \
+            --input docs/chatgpt/testdata/m2-03-v2-candidate/controlled_suite_v2_candidate.json \
+            --output-dir artifacts/m2-03/v2-candidate-pdfs
       - name: Run source-oracle and current-head P1/P2 corpus qualification
         env:
           LP_NOTATION_ADVERSARIAL_SOURCE_ORACLE_PATH: artifacts/m2-03/adversarial_source_oracle.json

@@ -1211,7 +1211,7 @@ This section supersedes earlier Part 28 statements that make M2 a grammar-only r
 - The AI self-adjudication JSON has 44 AI recommendations and reports production_acceptance=not_granted. Its adjudicator is ChatGPT GPT-6; this is not independent human/domain approval.
 - The M0 owner record reports 7 issue cases and 15 working cases. The 15 are owner-reported working, not case-level approved semantic truth.
 - canonical_owner_path is null for all 44 cases; labels such as standalone/paragraph/list_item/table_cell are not owner proof.
-- Six imported-LaTeX pages lack the expected equation_corpus.pdf in the recorded review. The separate two-page latex.pdf fixture is not a substitute.
+- Historical status at the time of the original review: six imported-LaTeX pages lacked a generated PDF. Current status: CI builds the six-page PDF from the exact committed TeX source and uploads it; see §19.18. The PDF is not tracked. The separate two-page latex.pdf remains unrelated and is not a substitute.
 - The source artifacts inspected at the current branch have the same blob hashes as those listed in the historical M2-03 record. That record's reviewed HEAD (4d56be5) is not the current branch HEAD, so retain it as historical evidence and do not claim a fresh review from its date.
 
 **Seven owner issue dispositions (do not silently rewrite the original fixtures):**
@@ -1226,7 +1226,7 @@ This section supersedes earlier Part 28 statements that make M2 a grammar-only r
 **Required sequence:**
 1. Freeze v1 source PDFs, suites, expected_results, source-oracle output, hashes and current test logs.
 2. Resolve the seven owner findings. For fixture defects, create a v2 suite/PDF revision with new hashes and owner sign-off; preserve v1 unchanged. For semantic disputes, record accepted/ambiguous/unsupported with rationale rather than guessing.
-3. Restore or generate the six imported-LaTeX PDF pages from the exact TeX source, verify page mapping, and run the approved P1/P2 capture. Do not substitute the unrelated two-page latex.pdf.
+3. Preserve the CI-generated six-page PDF and source hash; verify the six page-level P1/P2 locators and explicitly record that character-level correspondence is not inferred. Do not substitute the unrelated two-page latex.pdf.
 4. Complete a qualified human review for all 44 cases using the rendered PDFs/crops and source evidence. Require second review for ambiguous/disputed cases. Keep AI recommendations in a separate non-authoritative field.
 5. Fill every F-01 row with reviewer, date, reading, alternatives, evidence/rationale, limitations, confidence and disposition. No case is approved solely because it is owner-reported working or AI-adjudicated.
 6. Rebuild the source oracle at current HEAD; verify PDF/source hashes, P1/P2 archive/index identity, exact token/glyph/path references and canonical_owner_path. Keep repeated/ambiguous/unavailable bindings unresolved.
@@ -1270,7 +1270,7 @@ This green focused regression supersedes the historical 86/88-passed failure sna
 8. Run the joint PDF → P1/P2 → source binding → lexical/grammar → geometry-seeded parse → joint solver → canonical notation artifact → owner composition → serialize/reload qualification. Report each layer independently.
 
 **Current disposition:** M2 parser architecture selected and the focused parser/grammar/chemistry/composition regression set is green. M2-03 remains OPEN; M2 is not corpus-qualified; Stage 4_M remains PARTIAL. A parser-focused CI pass is not semantic-oracle, source-correspondence, owner-context or joint end-to-end qualification.
-## 19.18 Current-head P1/P2 execution result — run #1822 (2026-12-18)
+## 19.18 Current-head P1/P2 execution results — runs #1822–1824 (2026-12-18)
 
 [Run #1822](https://github.com/balajit/learning_platform/actions/runs/50236411196) used branch commit `4c5fd569b885f25b26966b34b6c71a2f5541a800`. The parser job passed (121 tests). The M2-03 source-corpus job built the six-page PDF, generated all 22 M0 PDFs and all 22 equation-suite PDFs, and uploaded the capture artifacts. Run #1823 preserved the raw 79-row evidence ledger and localized the four repeated references: all are in `chemistry_formula`, where three P2 text spans are selected by overlapping text selectors (for example, the same span matches both `2H` and `2`). These are distinct selector-to-observation claims, not duplicate P2 source identities. The global observation-ID uniqueness assertion was therefore too strict.
 
@@ -1285,6 +1285,18 @@ This green focused regression supersedes the historical 86/88-passed failure sna
 
 **Equation-suite source locator inventory (22 cases):** 12 cases are `supported`, 10 are `partial`. The 16 generated-equation cases include 12 supported and 4 partial; all six imported-LaTeX pages are page-scope partial by design. Each imported page retains its exact TeX source range and source SHA-256, and each has a current P1/P2 archive/index identity. No source-to-character mapping is claimed for the imported pages.
 
+Run [#1824](https://github.com/balajit/learning_platform/actions/runs/50239433929) then passed both jobs: parser-focused 121 passed; M2-03 source-corpus 12 passed (one FastMCP import fallback warning). The test now qualifies the 17 non-invalidated M0 cases against the existing expected-source-evidence and archive/index identity baselines, preserves all 22 source-evidence records, and excludes the five owner-invalidated v1 cases from strict qualification. The uploaded [qualification summary and source artifacts](https://github.com/balajit/learning_platform/actions/runs/50239433929/artifacts/17201895673) report status=partial, 17 qualified cases, 5 excluded v1 cases, 79 evidence rows, 75 unique observation IDs, and 52/52 exact matches for the qualified subset.
+
+| Owner-invalidated v1 case | Expected v1 observations | Actual evidence rows | Actual unique observations | Strict status |
+|---|---:|---:|---:|---|
+| fraction_competing_bars | 5 | 3 | 3 | Excluded; v1 has one bar |
+| chemistry_formula | 1 | 11 | 7 | Excluded; three text spans satisfy overlapping selectors |
+| matrix_ambiguous | 2 | 4 | 4 | Excluded; owner rejected enclosure |
+| vector_arrow_ambiguous | 5 | 5 | 5 | Excluded; owner rejected vector-arrow geometry |
+| chemistry_charge_script | 4 | 4 | 4 | Excluded; owner rejected script attachment/source geometry |
+
+The repeated chemistry_formula IDs are selector sharing over the same P2 text spans, not duplicate source objects. The test now requires unique (case_id, oracle_selector, observation_id) rows and confines repeated observation IDs to the owner-invalidated v1 set. The five cases remain diagnostic-only until corrected v2 source evidence is independently qualified.
+
 **Canonical ownership and semantic truth remain open:** all 44 source-oracle records still carry `pending_independent_review`; canonical owner paths are not available from the P1 baseline mapper. The source-corpus run does not close human adjudication, owner-path qualification, matched/held-out coverage or the joint M2/M3 path.
 
 **Source-accounting resolution:** the repeated IDs are multiple selectors matching the same P2 text spans in the owner-invalidated `chemistry_formula` v1 fixture. The 17 remaining cases (15 other M0 cases plus the two owner-open cases) match the existing expected-source-evidence and archive/index identity baselines exactly: **52 evidence rows / 52 unique observation IDs**. The five owner-invalidated v1 cases are now excluded from strict qualification but remain in the diagnostic ledger with their actual-vs-expected counts. The test preserves uniqueness at the evidence-row key `(case_id, oracle_selector, observation_id)` and requires duplicate observation IDs to be confined to those five excluded cases. This is a scope correction based on the owner decision record, not a weakened source-identity invariant.
@@ -1293,3 +1305,7 @@ This green focused regression supersedes the historical 86/88-passed failure sna
 ## 19.19 Provisional held-out partition matrix
 
 A source-group-atomic partition candidate is now recorded in [the M2-03 held-out matrix note](../../reviews/m2-03-held-out-matrix-candidate-20261218.md) and [its 44-row CSV](../../reviews/m2-03-held-out-matrix-candidate-20261218.csv). It groups 22 M0 controlled cases as development candidates, 16 generated equation cases as validation candidates, and all six imported pages from the same TeX document as one held-out candidate group. This is only a provisional split: family, production, owner-context and matched-control assignments remain pending human adjudication, and one held-out source document is not enough to claim broad generalization.
+
+## 19.20 V2 owner-correction candidates
+
+A separate visual-only candidate suite is recorded at [controlled_suite_v2_candidate.json](../../testdata/m2-03-v2-candidate/controlled_suite_v2_candidate.json), with its scope and limits in [the README](../../testdata/m2-03-v2-candidate/README.md). It proposes source/geometry corrections for three owner-invalidated v1 cases: add a second bar for fraction_competing_bars; represent the small vector accent as three distinct line primitives for vector_arrow_ambiguous; and split the 3+ and 2- charge groups into individual source-addressable glyphs for chemistry_charge_script. CI generates PDFs for visual review only. No expected semantic outcomes, source-evidence gold, or production fixture changes are authorized by this candidate suite. chemistry_formula and matrix_ambiguous remain blocked on exact visual correction specifications.

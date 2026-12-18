@@ -891,3 +891,7 @@ The five invalid v1 fixtures and two open owner dispositions remain as specified
 ## 17. Source-evidence selector sharing is not a parser regression
 
 Run #1823's raw M0 evidence ledger shows 79 evidence rows and 75 unique observation IDs because multiple distinct selectors in the owner-invalidated `chemistry_formula` v1 case match the same P2 text spans. The 17 non-invalidated cases match the source-evidence and archive/index baselines exactly (52/52). The M2-03 test now scopes strict identity qualification to those 17 cases while preserving the five invalid v1 cases as diagnostics. This changes qualification scope according to recorded owner decisions; it does not change the Earley/SPPF parser, grammar, forest or AST projection architecture.
+
+## 18. Current P0-2 evidence and v2 candidate boundary
+
+Run [#1824](https://github.com/balajit/learning_platform/actions/runs/50239433929) passed the parser-focused job (121 passed) and the M2-03 source-corpus job (12 passed). Strict M0 source correspondence is qualified for 17 cases; five owner-invalidated v1 cases remain diagnostic-only. The six imported-LaTeX pages are linked at page scope, not character scope. The v2 candidate suite contains only visual/source-addressing proposals for fraction bars, vector-arrow primitives and chemistry charge glyphs; it is generated for review and is not admitted as semantic gold or production input. No parser architecture decision changes.

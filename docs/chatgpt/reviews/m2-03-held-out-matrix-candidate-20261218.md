@@ -6,11 +6,11 @@ This matrix keeps source documents/suites atomic and records current P1/P2 bindi
 
 | Source group | Cases | Candidate partition | Rationale |
 |---|---:|---|---|
-| `m0-controlled-suite-v1` | 22 | Development candidate | One controlled M0 suite; seven owner-reviewed findings are carried as owner status, not semantic gold.
+| `m0-controlled-suite-v1` | 22 | Development candidate | One controlled M0 suite; seven issue findings and 15 owner-reported working cases are carried as owner status, not semantic gold.
 | `generated-equation-suite-v1` | 16 | Validation candidate | Separate generated-equation suite; no case-level human/domain adjudication.
 | `imported-latex-source-document-v1` | 6 | Held-out candidate | All six pages come from one TeX source/PDF; keep the entire document in one partition to avoid page leakage.
 
-The six imported-LaTeX pages are a single source-document holdout group. This is only one independent held-out document, so it is not enough to claim broad generalization. Additional independently sourced documents/templates are required for a robust held-out qualification.
+The M0 owner record reports seven issue cases and 15 working cases; neither constitutes case-level semantic gold. The six imported-LaTeX pages are a single source-document holdout group. This is only one independent held-out document, so it is not enough to claim broad generalization. Additional independently sourced documents/templates are required for a robust held-out qualification.
 
 P1/P2 binding status is a provenance/capture measure, not semantic correctness. `supported`, `partial` and `unresolved` do not indicate whether the notation interpretation is right. The imported pages are linked at page scope; source-to-character correspondence is not inferred.
 
