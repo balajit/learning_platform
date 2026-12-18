@@ -535,6 +535,18 @@ Correct the contract before relying on the field:
 
 No renderer is required merely to complete notation recognition or canonical structure. Add one only if an approved Stage 4_M presentation requirement names the renderer, output formats, version/configuration, security model and source-comparison oracle.
 
+## 14.8 Independent semantic oracle and fixture authority — EQB-09
+
+Expected notation truth must be authored independently of recognizer output. The source-oracle generator may produce source inventories, token/source ranges, construct candidates and P1/P2 correspondence; it must not invent semantic parses. A case with parse_status=not_produced and adjudication=pending_independent_review remains unqualified, not a negative recognition result.
+
+Keep these records separate: source-generation specification and fixture/PDF hashes; P1/P2 capture and exact source-observation bindings; AI recommendations/self-adjudication, explicitly non-authoritative; project-owner findings, authoritative for the stated cases but not a substitute for case-level semantic adjudication; and independent qualified human semantic adjudication/final approval.
+
+Every approved oracle case records fixture revision and source hashes, page/region, exact P2 locators, canonical owner path/type, ordered source atoms/tokens, lexical alternatives, production/rule versions, expected parse/structure alternatives, accepted/rejected/ambiguous/incomplete disposition, unresolved atoms, rationale/evidence references, reviewer qualification/identity/date and train/validation/held-out partition. Ambiguous or disputed cases require a second independent review; unresolved disagreement remains disputed.
+
+The 44-case suite currently has 22 M0 controls, 16 additional generated equations and 6 imported-LaTeX cases. The 22 expected_results entries are draft proposals, not approved semantic truth. The 44-row F-01 CSV has blank adjudication fields. The AI self-adjudication packet covers 44 cases but does not grant production acceptance or human/domain approval. Do not populate human reviewer fields with AI output.
+
+Preserve original fixture PDFs and expected_results v1.2. Apply any owner-requested visual correction in a new versioned fixture set with new PDF/source hashes and a reviewed expected-results revision. A fixture defect must not be counted as a recognizer defect until the corrected fixture still reproduces it.
+
 ## 15. Grammar terminal roles and production identity — 2026-12-17 (EQB-01)
 
 ### 15.1 Observed glyphs and grammatical roles are separate

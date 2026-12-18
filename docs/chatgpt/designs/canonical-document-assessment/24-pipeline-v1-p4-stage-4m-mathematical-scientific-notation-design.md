@@ -683,6 +683,23 @@ Enforce the isolation invariant: processing output must be identical whether the
 
 This fixture is a controlled corpus source, not a replacement for independently adjudicated real-PDF pages. Its TeX reference is an oracle for structural comparison only; it does not establish that every visible PDF construct is recoverable from the captured evidence. Preserve unsupported/ambiguous outcomes honestly.
 
+### 9.9 M2-03 semantic-oracle readiness and current disposition
+
+The current 44-case evidence set is not an approved semantic oracle:
+
+- 22 original M0 controlled cases have draft expected results. The owner reports 15 working and 7 with issues; those 15 are not independent semantic approvals.
+- 16 additional generated equation cases and 6 imported-LaTeX cases have no approved semantic parses.
+- The source-oracle builder intentionally emits parse_status=not_produced, an empty semantic tree, and adjudication=pending_independent_review. Its tests validate source inventory/token identity and capture correspondence, not semantic recognition.
+- The F-01 CSV has 44 rows with adjudication fields blank. The 22-case expected_results v1.2 is a draft, not ground truth.
+- The AI self-adjudication packet records recommendations for all 44 cases, but its adjudicator is ChatGPT GPT-6; production_acceptance is not granted and no independent human/domain approval is recorded.
+- canonical_owner_path is null for all 44 cases. Context labels are generation/expected metadata, not proof of actual canonical ownership.
+- The six imported-LaTeX pages lack the expected equation_corpus.pdf. The separate two-page latex.pdf capture test is not a substitute.
+- The M2-03 adjudication record and prior independent-review report are historical records. The M2-03 record's reviewed HEAD is not the current branch HEAD; current source/fixture blob hashes match the artifacts listed in that record, but the adjudication itself has not been refreshed at current HEAD.
+
+The seven owner-reported issue cases are: mixed_math_table_layout (failure details absent); fraction_competing_bars (checked-in fixture is a single-bar 35/4 case, not the reported competing-bars adversary); footnote_ambiguous (draft expected result and review packet conflict); chemistry_formula (owner says fixture is wrong but exact visual correction is unspecified); matrix_ambiguous (incorrect matrix enclosure); vector_arrow_ambiguous (arrow is too large/misplaced to be a vector accent); chemistry_charge_script (SO4's 4 must be a subscript). Preserve the original fixtures and expected_results v1.2. Corrected fixtures require a separately versioned revision and owner confirmation.
+
+**M2-03 remains open.** Close it only after independent qualified human adjudication, resolution/versioning of the seven owner issues, current-head P1/P2 correspondence, exact canonical owner paths for claimed contexts, matched production × owner × evidence-profile controls, held-out evaluation and end-to-end tests through the joint solver and canonical serialization/reload. Part 26/27 M0/M1 records remain unchanged: they qualify upstream capture/source evidence, not semantic notation accuracy.
+
 ### 9.8 Certification metrics
 
 Report by notation family and owner context:

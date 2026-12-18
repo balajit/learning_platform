@@ -400,3 +400,11 @@ For notation reconstruction, maintain two different ledgers:
 Do not add candidate-edge counts to source-atom counts or treat a rejected candidate as a rejected source observation. A single source stroke may support several competing separator hypotheses; the source stroke remains one preserved observation. A single source atom may appear in nested nodes or alternative packed structures without being multiply owned in the enclosing canonical sequence.
 
 A completeness finding for a notation structure must identify the affected source components, the missing/contradictory grammar or geometric evidence, the solver stage/limit, and whether the content remains represented as a partial/unresolved notation artifact. It must never infer completeness from a rendered string or from a successful text-only parse.
+
+## 15. Oracle completeness is not source-atom completeness — EQB-09
+
+The source-oracle builder's complete token/source inventory is necessary but does not establish a semantic parse. Keep four independent ledgers: (1) immutable source observations and source-atom/token coverage; (2) P1/P2 correspondence and unresolved/ambiguous source bindings; (3) derived lexical, grammar, geometry and structure hypotheses with accepted/rejected/unresolved dispositions; and (4) human-adjudicated expected semantic alternatives and their fixture/reviewer provenance.
+
+A case is not semantically qualified because its source atoms are accounted for, its PDF was generated, or its source text resembles an equation. Likewise, an AI recommendation, owner-reported working result, draft expected_outcome, or construct-candidate record is not an approved parse.
+
+For the 44-case suite, account for every case in each ledger. Keep cases with missing canonical_owner_path outside owner-context qualification while preserving them in source coverage. Keep imported-LaTeX cases without a rendered PDF/P1/P2 capture in source-only status; a different PDF fixture is not a substitute. A corrected fixture creates a new revision and new source hashes. Do not silently remove fixture-defect cases or count them as recognizer failures.

@@ -651,6 +651,10 @@ Each case records stable case ID; source PDF SHA-256 and fixture; capture profil
 
 Expected results are authored from the original PDF/source evidence independently of recognizer output. A recognizer-generated parse may be inspected only after the oracle is frozen and cannot rewrite expected truth without a separately recorded adjudication.
 
+**Human/AI authority:** AI recommendations and self-adjudication are stored separately from human review. They do not satisfy the independent adjudicator/date/review-status fields. A qualified human reviewer must inspect the rendered PDF/page crop and relevant P1/P2 evidence; ambiguous or owner-disputed cases require a second independent review. Owner-reported working status is not semantic approval. Each adjudication also records reviewer qualification, fixture revision, source PDF hash, generation/source hash, capture profile, P1 archive/P2 index identity and canonical owner path. Use explicit statuses: pending_human_review, approved, ambiguous, insufficient_visual_evidence, fixture_defect, unsupported_by_profile, pending_second_review or rejected.
+
+Expected results are authored from the original PDF/source evidence independently of recognizer output. A recognizer-generated parse may be inspected only after the oracle is frozen and cannot rewrite expected truth without a separately recorded adjudication.
+
 **B. Required matched controls**
 
 | Control group | Positive target | Negative control | Ambiguous/incomplete control |
@@ -1192,3 +1196,38 @@ This section supersedes earlier Part 28 statements that make M2 a grammar-only r
 **M2/M3 boundary:** M2 builds the shared graph/forest interface and initial joint vertical slice. M3 expands structural families and hardens global resolution in the same algorithm. Neither stage consumes a finalized output from the other as a separate inference pass. M4/M5/M6 consume the joint artifact for owner composition/display/rendering.
 
 **Canonical boundary:** one typed source-addressed notation interpretation artifact is referenced by the existing canonical Equation/notation element. Preserve grammar roots, geometric candidates, constraints, packed structures, source lineage, versions, independent status dimensions and resource-limit outcomes. Do not create a second canonical tree or claim the existing EquationPayload implements this contract.
+
+## 19.16 M2-03 semantic-oracle status and closure plan — EQB-09 (2026-12-18)
+
+**Current evidence, verified at the branch's source/fixture blobs:**
+- 44 cases = 22 original M0 controlled cases + 16 generated equation cases + 6 imported-LaTeX cases.
+- The source-oracle builder emits no semantic parse: parse_status=not_produced, children=[], adjudication=pending_independent_review. The unit/integration tests cover source/token accounting and P1/P2 capture, not semantic parse correctness or end-to-end V1 owner composition.
+- expected_results.json v1.2 has 22 draft outcomes (13 recognized, 4 non-notation, 2 recognized-with-profile, 2 ambiguous, 1 capture-smoke-only). These are proposals, not approved semantic parses.
+- The 44-row F-01 CSV has no completed adjudication fields.
+- The AI self-adjudication JSON has 44 AI recommendations and reports production_acceptance=not_granted. Its adjudicator is ChatGPT GPT-6; this is not independent human/domain approval.
+- The M0 owner record reports 7 issue cases and 15 working cases. The 15 are owner-reported working, not case-level approved semantic truth.
+- canonical_owner_path is null for all 44 cases; labels such as standalone/paragraph/list_item/table_cell are not owner proof.
+- Six imported-LaTeX pages lack the expected equation_corpus.pdf in the recorded review. The separate two-page latex.pdf fixture is not a substitute.
+- The source artifacts inspected at the current branch have the same blob hashes as those listed in the historical M2-03 record. That record's reviewed HEAD (4d56be5) is not the current branch HEAD, so retain it as historical evidence and do not claim a fresh review from its date.
+
+**Seven owner issue dispositions (do not silently rewrite the original fixtures):**
+1. mixed_math_table_layout — reproduce and capture the exact failed stage/assertion/output before assigning a root cause.
+2. fraction_competing_bars — checked-in fixture is a single-bar 35/4 fraction; it does not represent the reported competing-bars adversary. Create a corrected version only after the owner confirms the intended geometry.
+3. footnote_ambiguous — current expected_results says non-notation while the review packet says ambiguous; owner says the input is clear but output ambiguous. Resolve the intended expected disposition explicitly.
+4. chemistry_formula — owner says input is wrong but cites the same textual reaction; obtain the exact corrected rendered fixture/source before treating it as a positive oracle.
+5. matrix_ambiguous — correct the matrix enclosure and visually verify it.
+6. vector_arrow_ambiguous — redraw a small arrow immediately above v; preserve a separate diagram-annotation negative control.
+7. chemistry_charge_script — ensure the 4 in SO4 is visibly subscripted and charges remain correctly attached/superscripted.
+
+**Required sequence:**
+1. Freeze v1 source PDFs, suites, expected_results, source-oracle output, hashes and current test logs.
+2. Resolve the seven owner findings. For fixture defects, create a v2 suite/PDF revision with new hashes and owner sign-off; preserve v1 unchanged. For semantic disputes, record accepted/ambiguous/unsupported with rationale rather than guessing.
+3. Restore or generate the six imported-LaTeX PDF pages from the exact TeX source, verify page mapping, and run the approved P1/P2 capture. Do not substitute the unrelated two-page latex.pdf.
+4. Complete a qualified human review for all 44 cases using the rendered PDFs/crops and source evidence. Require second review for ambiguous/disputed cases. Keep AI recommendations in a separate non-authoritative field.
+5. Fill every F-01 row with reviewer, date, reading, alternatives, evidence/rationale, limitations, confidence and disposition. No case is approved solely because it is owner-reported working or AI-adjudicated.
+6. Rebuild the source oracle at current HEAD; verify PDF/source hashes, P1/P2 archive/index identity, exact token/glyph/path references and canonical_owner_path. Keep repeated/ambiguous/unavailable bindings unresolved.
+7. Build the family × production × owner-context × evidence-profile matrix with matched positive, negative, ambiguous and malformed/incomplete cases. Split held-out data by source document/template, not adjacent pages from the same generated template.
+8. Add end-to-end tests: PDF → P1/P2 → source mapping → lexical/grammar hypotheses → geometry-seeded parse requests → joint solver → canonical notation artifact → owner composition → serialize/reload. Keep parser, geometry, semantic-oracle and renderer outcomes separate.
+9. Report precision/recall, false forced-resolution rate, ambiguity correctness, component membership, source/token coverage, owner-boundary leakage, unresolved rate, deterministic replay and each resource-limit outcome by production/context. Do not invent thresholds before the adjudicated corpus is representative.
+
+**Closure gate:** M2-03 remains open until human adjudication and owner corrections are complete, current-head source correspondence and canonical owner paths are established for claimed contexts, matched/held-out coverage exists for each admitted production, and the joint end-to-end path passes. No new notation-family functionality or production-acceptance claim should be built on the current 44-case source inventory alone.

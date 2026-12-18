@@ -680,3 +680,17 @@ The current design's qualitative evidence levels and abstention rules remain unc
 ### 17.5 Review completion
 
 The design now explicitly prevents API-name counting, candidate-to-fact promotion, false negative evidence from empty API results, and conflation of resource inventories with visible occurrences. The review does not claim that every listed API has been exercised against the complete source corpus; that remains version-pinned qualification work.
+
+## 17. Independent adjudication authority for notation — EQB-09
+
+AI-generated readings, confidence estimates and self-adjudication are review aids, not independent semantic ground truth. An AI review may identify alternatives and likely defects, but it cannot fill the human reviewer/approval fields or close an independent-oracle gate.
+
+For notation cases:
+- inspect the rendered page/crop and source evidence, not only the generation JSON or LaTeX source;
+- record all materially plausible readings and the source evidence that distinguishes them;
+- use explicit dispositions such as approved, ambiguous, insufficient_visual_evidence, fixture_defect, unsupported_by_profile, pending_second_review and rejected;
+- preserve the exact fixture revision, PDF hash, page/region, P1/P2 references and canonical owner path;
+- require a second qualified reviewer for ambiguous/disputed cases or owner-reported contradictions;
+- keep owner-reported working status separate from approved semantic interpretation.
+
+An unresolved or fixture-defective case is not forced into an expected parse. The oracle can qualify a narrower profile by explicitly excluding a case with a reason, but cannot silently omit it from coverage accounting.

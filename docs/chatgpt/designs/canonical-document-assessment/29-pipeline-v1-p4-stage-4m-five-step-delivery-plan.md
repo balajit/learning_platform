@@ -65,7 +65,7 @@ The sequence is dependency ordered. Detailed sub-work packages and internal gate
 
 **Responsibility:** Establish what Stage 4_M must handle, what source evidence each construct requires, and how recognition and reconstruction will be independently evaluated.
 
-**Progress:** Part 28 §§14.8–14.15 completes M2-02's full family/construct, evidence, convention, owner-context and oracle-requirement blueprint. M2-03 transforms the 44 controlled cases (22 M0 controls, 16 generated equations and 6 imported-LaTeX cases) into deterministic source records, token identities, lexical roles, source-derived construct candidates and archive-backed P1/P2 bindings. Under explicit project-owner authorization, AI semantic adjudication has now been recorded for all 44 cases in the [M2–M3 Self-Adjudication Packet](../../validation/stage-4m-m2-m3-self-adjudication-20261216.md) and [machine-readable ledger](../../validation/stage-4m-m2-m3-self-adjudication-20261216.json). Step 1 remains open because the complete locator-level semantic oracle, rendered-PDF/P1/P2 visual adjudication for structural cases, exact owner paths, matched controls for every admitted production, held-out partition and full family × owner-context coverage are not yet complete. No parser selection or recognition qualification is implied.
+**Progress:** Part 28 §§14.8–14.15 defines the full family/construct, evidence, convention, owner-context and oracle-requirement blueprint. The 44-case corpus contains 22 original M0 controls, 16 generated equation cases and 6 imported-LaTeX cases. The source-oracle builder emits source/token inventories and P1/P2 correspondence only: semantic parse_status is not_produced and adjudication remains pending_independent_review. The AI self-adjudication packet records recommendations for all 44 cases under explicit project-owner authorization, but its adjudicator is ChatGPT GPT-6; it is not independent human/domain approval and production_acceptance is not granted. The F-01 CSV still has 44 blank adjudication rows. The owner reports 15 original M0 cases working and 7 with issues; those findings do not approve the 15 as semantic gold. Step 1 remains open because the seven owner issues, human semantic adjudication, current-head P1/P2 correspondence, exact canonical owner paths, matched production controls, held-out partition and family × owner-context coverage are not complete. No parser selection or recognition qualification is implied.
 
 ### Activities
 
@@ -116,12 +116,14 @@ the matrix must address case-sensitive element-symbol alternatives, coefficients
 - Versioned support, grammar and convention requirements.
 - Evidence prerequisite and dependency matrix.
 - Four-owner-context coverage matrix.
-- Independent adjudication ledger and expected-results oracle.
+- Independent human adjudication ledger and expected-results oracle, with AI recommendations stored separately.
+- Versioned fixture corrections preserving original PDFs and expected-results revisions.
+- Current-head P1/P2 correspondence and canonical owner-path ledger.
 - Positive, negative, ambiguous, malformed and adversarial cases.
 - Explicit unsupported, abstention and unqualified-evidence conditions.
 - Acceptance criteria and held-out evaluation plan for subsequent steps.
 
-**Exit gate:** The complete scope and qualification basis are approved. Every admitted production has a named evidence contract and independent oracle plan. Parser selection is not used to define or shrink product scope.
+**Exit gate:** The complete scope and qualification basis are approved. Every admitted production has a named evidence contract, case-level independent human semantic disposition and matched/held-out oracle coverage. Owner-reported working and AI self-adjudication do not satisfy this gate. Parser selection is not used to define or shrink product scope.
 
 ---
 

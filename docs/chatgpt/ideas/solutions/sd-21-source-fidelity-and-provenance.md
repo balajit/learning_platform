@@ -339,3 +339,9 @@ The existing §8 test requirements should explicitly cover:
 ### 11.6 Review completion
 
 The source-preservation contract now distinguishes original PDF bytes from PyMuPDF's initial observations, resource identity from page occurrence, and native PDF locators from extraction-scoped locators. This prevents overclaiming that the archive is a complete PDF object graph while preserving a simple, practical path to diagnose content loss.
+
+## 12. Semantic-oracle provenance and fixture revision — EQB-09
+
+A semantic expectation is a separate reviewed artifact, never a field inferred from recognizer output or source-oracle candidate lists. Bind every adjudication row to immutable case ID plus fixture revision; source PDF SHA-256, generator/source-spec revision and source TeX hash where applicable; capture profile/version, P1 archive ID, P2 source-index hash and exact nested observation locators; page/region and canonical owner path/type (or explicit not-established reason); ordered source atom/token identities and supported alternatives; production/grammar/rule versions and expected disposition; human reviewer identity/qualification/date, independent-review status and second-review/owner resolution where required.
+
+AI self-adjudication and prior AI independent-review reports remain separately labelled recommendations. Do not overwrite historical review artifacts or relabel them as human approval. When a fixture is corrected, preserve the original PDF and expected result, create a new fixture revision with new hashes and rerun P1/P2 correspondence; do not mutate a source hash under a stable case ID without recording the revision.

@@ -844,3 +844,13 @@ The Earley/SPPF architecture remains selected for ordered text-token parsing. It
 **Non-goals of Earley:** it does not compute spatial relationships, classify a bar as fraction/minus/underline, infer script attachment, build matrices from visual alignment, or assign semantic roles from geometry. The graph solver handles those relationships and asks Earley for operand parses as needed.
 
 **Correctness/qualification:** parser correctness (token interval, grammar root, SPPF and resource limits) and joint structure correctness (component membership, geometry constraints, global resolution and ambiguity) are separate test dimensions. Required ablations demonstrate geometry-seeded parsing and grammar-constrained geometry. A text parse alone cannot upgrade a spatial candidate to accepted structure; geometry alone cannot assign a notation role.
+
+## 14. Semantic oracle and parser qualification boundary — EQB-09
+
+Parser unit tests must not derive expected parses from parser output or source-oracle heuristic candidates. Maintain separate fixtures for token-lattice/grammar mechanics with hand-authored unit expectations; source/P1/P2 correspondence with exact source observation expectations; human-adjudicated semantic notation alternatives and dispositions; geometry/grammar joint-structure expectations; and optional projection/rendering expectations.
+
+The current 44-case source-oracle suite has no approved semantic parse. Its generated candidates and parse_status=not_produced are source inventory evidence only. The current tests do not qualify grammar correctness or the joint resolver. Do not call them semantic parser tests.
+
+For a semantic parser case, record the fixture revision, source PDF hash, ordered source atoms/tokens, exact P2 locators, canonical owner path, production IDs/grammar version, expected complete/partial SPPF roots or accepted/ambiguous/unsupported disposition, competing alternatives, rationale and independent human reviewer. Keep AI self-adjudication in a separate non-authoritative field. A case without human approval remains pending, even when a unit test or source-accounting test passes.
+
+The 44-case corpus is a starting seed, not full family qualification. Require matched positive/negative/ambiguous/malformed cases and held-out evaluation by source document/template. The end-to-end qualification path must include PDF capture, source binding, geometry-seeded parse intervals, Earley/SPPF, joint graph resolution, canonical owner composition and serialize/reload. A parser-only CI pass cannot close M2-03.
