@@ -1096,6 +1096,25 @@ def test_parser_region_bound_is_explicit() -> None:
     assert not result.alternatives
     assert len(result.unconsumed_token_ids) == 257
 
+def test_complete_sppf_root_and_source_coverage_survive_limited_ast_projection() -> None:
+    result = parse_notation_tokens(
+        _tokens(_identifier("nacl", "NaCl")),
+        max_alternatives=1,
+    )
+
+    assert result.root_node_id is not None
+    assert result.root_node_id in result.root_node_ids
+    forest_by_id = {node.node_id: node for node in result.forest_nodes}
+    complete_root = forest_by_id[result.root_node_id]
+    assert complete_root.start == 0
+    assert complete_root.end is not None and complete_root.end > complete_root.start
+    assert not result.unconsumed_token_ids
+    assert result.forest_nodes
+    assert all(node.start is not None and node.end is not None for node in result.forest_nodes)
+    assert result.limit_exceeded
+    assert result.earley_limit_name is None
+
+
 def test_parse_diagnostics_separate_chart_work_from_materialization_truncation() -> None:
     result = parse_notation_tokens(
         _tokens(("nacl", "NaCl", "chemical_element_candidate")),
