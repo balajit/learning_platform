@@ -227,6 +227,27 @@ class NotationCandidate(BaseModel):
             self.grammar_root_node_id not in self.grammar_root_node_ids
         ):
             raise ValueError("complete grammar root must be included in root references")
+        for root_node_id in self.grammar_root_node_ids:
+            root = next(
+                item for item in self.parse_forest_nodes
+                if str(item.get("node_id", "")) == root_node_id
+            )
+            if not isinstance(root.get("start"), int) or not isinstance(root.get("end"), int):
+                raise ValueError("packed grammar roots must retain exact source boundaries")
+        if self.grammar_root_node_id is not None:
+            complete_root = next(
+                item for item in self.parse_forest_nodes
+                if str(item.get("node_id", "")) == self.grammar_root_node_id
+            )
+            if set(cast(list[str], complete_root.get("token_ids", []))) != set(
+                self.grammar_evidence_token_ids
+            ):
+                raise ValueError("complete-root source coverage must match grammar evidence")
+        if self.partial_projection_limit_exceeded and (
+            self.partial_projection_limit_name is None
+            or self.partial_projection_limit_value is None
+        ):
+            raise ValueError("partial AST projection limit must retain its exact disposition")
         if not set(self.grammar_partial_token_ids).issubset(self.token_ids):
             raise ValueError("partial-root tokens must reference candidate tokens")
         if not set(self.grammar_forest_only_token_ids).issubset(self.token_ids):
