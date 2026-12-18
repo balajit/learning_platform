@@ -1101,10 +1101,6 @@ def build_notation_candidate_set(
             item.token_id for item in line_tokens if item.token_id in grammar_evidence_set
         )
         grammar_evidence_ids = set(grammar_evidence_token_ids)
-        unconsumed_token_ids = tuple(
-            item.token_id for item in line_tokens
-            if not item.text.isspace() and item.token_id not in grammar_evidence_ids
-        )
         partial_root_ids = tuple(
             node_id for node_id in root_node_ids if node_id != complete_root_node_id
         )
@@ -1124,6 +1120,13 @@ def build_notation_candidate_set(
         )
         grammar_forest_only_token_ids = tuple(
             item.token_id for item in line_tokens if item.token_id in forest_only_token_ids
+        )
+        accounted_token_ids = (
+            grammar_evidence_ids | partial_token_ids | forest_only_token_ids
+        )
+        unconsumed_token_ids = tuple(
+            item.token_id for item in line_tokens
+            if not item.text.isspace() and item.token_id not in accounted_token_ids
         )
         structural_prerequisites = tuple(sorted(set(forest_prerequisites).union({
             prerequisite for item in parse_alternatives
@@ -1199,7 +1202,13 @@ def build_notation_candidate_set(
             outcome = "recognized"
         elif (
             (parse_alternatives or root_node_ids)
-            and (unconsumed_token_ids or len(parse_spans) > 1 or complete_root is None)
+            and (
+                unconsumed_token_ids
+                or grammar_partial_token_ids
+                or grammar_forest_only_token_ids
+                or len(parse_spans) > 1
+                or complete_root is None
+            )
         ):
             outcome = "partially_recognized"
         elif parse_alternatives or grammar_production_ids or has_operator or lexical_operand_candidate_token_ids:
