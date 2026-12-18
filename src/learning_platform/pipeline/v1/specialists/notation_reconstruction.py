@@ -488,6 +488,496 @@ def _make_interpretation(
     )
 
 
+def _build_joint_graph(
+    candidate: NotationCandidate,
+    *,
+    candidate_tokens: Sequence[NotationToken],
+    candidate_set: NotationCandidateSet,
+    relationship_graph: NotationRelationshipGraph,
+    resolution_result: NotationResolutionResult,
+    interpretations: Sequence[NotationInterpretation],
+    geometry_requests: Sequence[GeometrySeededParseRequest],
+    unprocessed_candidate_ids: Sequence[str],
+) -> NotationJointGraph:
+    candidate_token_ids = set(candidate.token_ids)
+    token_by_id = {item.token_id: item for item in candidate_tokens}
+    observation_to_token_ids: dict[str, list[str]] = {}
+    for token in candidate_set.tokens:
+        for observation_id in token.source_observation_ids:
+            observation_to_token_ids.setdefault(observation_id, []).append(token.token_id)
+
+    nodes_by_id: dict[str, NotationJointGraphNode] = {}
+    edges_by_id: dict[str, NotationJointGraphEdge] = {}
+    geometry_node_metadata: dict[str, tuple[str, object | None]] = {}
+    owner_path = canonical_owner(candidate.owner_path)
+
+    def add_node(
+        *,
+        kind: Literal[
+            "source_token", "grammar_root", "geometry_candidate", "resolved_structure"
+        ],
+        identity: Mapping[str, object],
+        source_token_ids: Sequence[str],
+        source_observation_ids: Sequence[str],
+        status: str,
+        geometry_kind: str | None = None,
+        role: str | None = None,
+        evidence_ids: Sequence[str] = (),
+        parse_request_ids: Sequence[str] = (),
+        grammar_root_node_ids: Sequence[str] = (),
+    ) -> str:
+        selected_token_ids = tuple(sorted(
+            set(source_token_ids).intersection(candidate_token_ids)
+        ))
+        selected_observation_ids = tuple(sorted(set(source_observation_ids)))
+        node_id = _digest({
+            "kind": kind,
+            "identity": dict(identity),
+            "owner_path": _owner_key(candidate.owner_path),
+        })
+        allowed_statuses = {
+            "candidate", "accepted", "ambiguous", "unresolved", "rejected",
+            "unsupported", "recognized", "insufficient_evidence",
+            "partially_recognized", "resource_limit_exceeded",
+        }
+        normalized_status = status if status in allowed_statuses else "unresolved"
+        node = NotationJointGraphNode(
+            node_id=node_id,
+            kind=kind,
+            owner_path=owner_path,
+            source_token_ids=selected_token_ids,
+            source_observation_ids=selected_observation_ids,
+            status=normalized_status,  # type: ignore[arg-type]
+            geometry_kind=geometry_kind,
+            role=role,
+            evidence_ids=tuple(sorted(set(evidence_ids))),
+            parse_request_ids=tuple(sorted(set(parse_request_ids))),
+            grammar_root_node_ids=tuple(sorted(set(grammar_root_node_ids))),
+            rule_version=RECONSTRUCTION_RULE_VERSION,
+        )
+        nodes_by_id[node_id] = node
+        return node_id
+
+    def add_edge(
+        source_node_id: str,
+        target_node_id: str,
+        kind: Literal[
+            "grammar_token_membership",
+            "geometry_token_membership",
+            "geometry_parse_overlap",
+            "geometry_structure_resolution",
+            "structure_grammar_compatibility",
+        ],
+        disposition: Literal["satisfied", "unknown", "violated"],
+        evidence_ids: Sequence[str],
+        reason: str,
+    ) -> None:
+        if source_node_id == target_node_id:
+            return
+        edge_id = _digest({
+            "source_node_id": source_node_id,
+            "target_node_id": target_node_id,
+            "kind": kind,
+            "disposition": disposition,
+            "evidence_ids": sorted(set(evidence_ids)),
+            "reason": reason,
+        })
+        edges_by_id[edge_id] = NotationJointGraphEdge(
+            edge_id=edge_id,
+            source_node_id=source_node_id,
+            target_node_id=target_node_id,
+            kind=kind,
+            disposition=disposition,
+            evidence_ids=tuple(sorted(set(evidence_ids))),
+            reason=reason,
+        )
+
+    token_node_ids: dict[str, str] = {}
+    for token in candidate_tokens:
+        token_node_ids[token.token_id] = add_node(
+            kind="source_token",
+            identity={"token_id": token.token_id},
+            source_token_ids=(token.token_id,),
+            source_observation_ids=token.source_observation_ids,
+            status="candidate",
+            role="source_token",
+            evidence_ids=token.source_observation_ids,
+        )
+
+    grammar_node_ids: dict[str, str] = {}
+    for interpretation in interpretations:
+        observation_ids = tuple(
+            observation_id
+            for token_id in interpretation.source_token_ids
+            for observation_id in (
+                token_by_id[token_id].source_observation_ids
+                if token_id in token_by_id else ()
+            )
+        )
+        node_id = add_node(
+            kind="grammar_root",
+            identity={"interpretation_id": interpretation.interpretation_id},
+            source_token_ids=interpretation.source_token_ids,
+            source_observation_ids=observation_ids,
+            status=interpretation.status,
+            role="grammar_interpretation",
+            evidence_ids=interpretation.grammar_production_ids,
+            grammar_root_node_ids=interpretation.root_node_ids,
+        )
+        grammar_node_ids[interpretation.interpretation_id] = node_id
+        for token_id in interpretation.source_token_ids:
+            token_node_id = token_node_ids.get(token_id)
+            if token_node_id is not None:
+                add_edge(
+                    node_id,
+                    token_node_id,
+                    "grammar_token_membership",
+                    "satisfied",
+                    (interpretation.interpretation_id, token_id),
+                    "the grammar interpretation is source-addressed to this token",
+                )
+
+    request_by_candidate: dict[str, list[GeometrySeededParseRequest]] = {}
+    for request in geometry_requests:
+        request_by_candidate.setdefault(request.geometry_candidate_id, []).append(request)
+
+    geometry_specs: list[dict[str, object]] = []
+
+    def add_geometry_spec(
+        candidate_id: str,
+        geometry_kind: str,
+        geometry_status: str,
+        source_observation_ids: Sequence[str],
+        source_token_ids: Sequence[str],
+        evidence_ids: Sequence[str],
+        role: str,
+        source_object: object | None = None,
+    ) -> None:
+        selected_tokens = tuple(sorted(
+            set(source_token_ids).intersection(candidate_token_ids)
+        ))
+        selected_observations = tuple(sorted(set(source_observation_ids)))
+        if not selected_tokens and not selected_observations:
+            return
+        if source_object is not None:
+            source_owner_path = getattr(source_object, "owner_path", ())
+            if source_owner_path and _owner_key(source_owner_path) != _owner_key(candidate.owner_path):
+                return
+        geometry_specs.append({
+            "candidate_id": candidate_id,
+            "geometry_kind": geometry_kind,
+            "status": geometry_status,
+            "source_observation_ids": selected_observations,
+            "source_token_ids": selected_tokens,
+            "evidence_ids": tuple(sorted(set(evidence_ids))),
+            "role": role,
+            "source_object": source_object,
+        })
+
+    for relation in relationship_graph.candidates:
+        if _owner_key(relation.owner_path) != _owner_key(candidate.owner_path):
+            continue
+        observation_ids = (
+            relation.source_observation_id,
+            relation.target_observation_id,
+            *relation.intervening_observation_ids,
+        )
+        token_ids = tuple(
+            token_id for observation_id in observation_ids
+            for token_id in observation_to_token_ids.get(observation_id, ())
+        )
+        add_geometry_spec(
+            relation.candidate_id,
+            f"owner_relationship:{relation.relationship_kind}",
+            "candidate",
+            observation_ids,
+            token_ids,
+            (relation.candidate_id, *relation.intervening_observation_ids),
+            "source_target",
+            relation,
+        )
+
+    for relation in relationship_graph.page_geometry_candidates:
+        if (
+            relation.source_owner_attribution_status != "attributed"
+            or relation.target_owner_attribution_status != "attributed"
+            or _owner_key(relation.source_owner_path) != _owner_key(candidate.owner_path)
+            or _owner_key(relation.target_owner_path) != _owner_key(candidate.owner_path)
+        ):
+            continue
+        observation_ids = (
+            relation.source_observation_id, relation.target_observation_id
+        )
+        token_ids = tuple(
+            token_id for observation_id in observation_ids
+            for token_id in observation_to_token_ids.get(observation_id, ())
+        )
+        add_geometry_spec(
+            relation.candidate_id,
+            f"page_geometry:{relation.relationship_kind}",
+            "candidate",
+            observation_ids,
+            token_ids,
+            (relation.candidate_id,),
+            "source_target",
+            None,
+        )
+
+    owner_by_observation = {
+        item.observation_id: item for item in relationship_graph.owner_attributions
+    }
+    for hypothesis in relationship_graph.row_hypotheses:
+        if hypothesis.owner_scope != "single_owner":
+            continue
+        attributed = [
+            owner_by_observation.get(item)
+            for item in hypothesis.member_observation_ids
+        ]
+        if not attributed or any(
+            item is None or item.status != "attributed" for item in attributed
+        ):
+            continue
+        owner_keys = {_owner_key(item.owner_path) for item in attributed if item}
+        if owner_keys != {_owner_key(candidate.owner_path)}:
+            continue
+        token_ids = tuple(
+            token_id for observation_id in hypothesis.member_observation_ids
+            for token_id in observation_to_token_ids.get(observation_id, ())
+        )
+        add_geometry_spec(
+            hypothesis.hypothesis_id,
+            "row_hypothesis",
+            "ambiguous" if hypothesis.ambiguity_status == "competing_memberships" else "candidate",
+            hypothesis.member_observation_ids,
+            token_ids,
+            (hypothesis.hypothesis_id,),
+            "row_members",
+            None,
+        )
+
+    for attachment in resolution_result.script_attachment_candidates:
+        if _owner_key(attachment.owner_path) != _owner_key(candidate.owner_path):
+            continue
+        for base in attachment.base_candidates:
+            observation_ids = (*base.source_observation_ids, *attachment.script_observation_ids)
+            token_ids = (*base.token_ids, *attachment.script_token_ids)
+            add_geometry_spec(
+                attachment.candidate_id,
+                "script_attachment_candidate",
+                attachment.disposition,
+                observation_ids,
+                token_ids,
+                (attachment.candidate_id, *attachment.candidate_edge_ids),
+                "base_script",
+                attachment,
+            )
+
+    structure_by_node: dict[str, object] = {}
+    for structure in resolution_result.structures:
+        if _owner_key(structure.owner_path) != _owner_key(candidate.owner_path):
+            continue
+        node_id = add_node(
+            kind="resolved_structure",
+            identity={"structure_id": structure.structure_id},
+            source_token_ids=structure.component_token_ids,
+            source_observation_ids=structure.component_observation_ids,
+            status="accepted",
+            geometry_kind=structure.structure_kind,
+            role="resolved_notation_structure",
+            evidence_ids=(
+                structure.structure_id,
+                *structure.component_observation_ids,
+                *structure.grammar_production_ids,
+            ),
+        )
+        structure_by_node[node_id] = structure
+        add_geometry_spec(
+            structure.structure_id,
+            f"resolved_{structure.structure_kind}",
+            "accepted",
+            structure.component_observation_ids,
+            structure.component_token_ids,
+            (structure.structure_id, *structure.grammar_production_ids),
+            structure.structure_kind,
+            structure,
+        )
+
+    for decision in resolution_result.decisions:
+        if _owner_key(decision.owner_path) != _owner_key(candidate.owner_path):
+            continue
+        decision_tokens = (*decision.source_token_ids, *decision.evidence_token_ids)
+        decision_observations = (
+            *decision.source_observation_ids,
+            *decision.evidence_observation_ids,
+        )
+        add_geometry_spec(
+            decision.candidate_id,
+            f"decision:{decision.structure_kind}",
+            decision.disposition,
+            decision_observations,
+            decision_tokens,
+            (decision.candidate_id, *decision.candidate_edge_ids),
+            "decision",
+            decision,
+        )
+
+    geometry_node_ids: list[str] = []
+    geometry_node_to_spec: dict[str, dict[str, object]] = {}
+    unprocessed = list(unprocessed_candidate_ids)
+    resource_limited = False
+    geometry_specs.sort(key=lambda item: (
+        str(item["geometry_kind"]),
+        str(item["candidate_id"]),
+        str(item["role"]),
+        tuple(item["source_token_ids"]),
+    ))
+    for spec in geometry_specs:
+        if len(nodes_by_id) >= MAX_JOINT_GRAPH_NODES:
+            resource_limited = True
+            unprocessed.append(str(spec["candidate_id"]))
+            continue
+        candidate_id = str(spec["candidate_id"])
+        geometry_kind = str(spec["geometry_kind"])
+        relevant_requests = tuple(
+            item for item in request_by_candidate.get(candidate_id, ())
+            if item.geometry_kind in {
+                geometry_kind,
+                geometry_kind.removeprefix("resolved_"),
+                geometry_kind.removeprefix("page_geometry:"),
+                "owner_relationship_candidate",
+                "script_attachment_candidate",
+                "row_hypothesis",
+            }
+        )
+        request_ids = tuple(item.request_id for item in relevant_requests)
+        grammar_root_ids = tuple(
+            root_id for item in relevant_requests
+            for root_id in item.grammar_root_node_ids
+        )
+        node_id = add_node(
+            kind="geometry_candidate",
+            identity={
+                "candidate_id": candidate_id,
+                "geometry_kind": geometry_kind,
+                "role": str(spec["role"]),
+            },
+            source_token_ids=spec["source_token_ids"],  # type: ignore[arg-type]
+            source_observation_ids=spec["source_observation_ids"],  # type: ignore[arg-type]
+            status=str(spec["status"]),
+            geometry_kind=geometry_kind,
+            role=str(spec["role"]),
+            evidence_ids=spec["evidence_ids"],  # type: ignore[arg-type]
+            parse_request_ids=request_ids,
+            grammar_root_node_ids=grammar_root_ids,
+        )
+        geometry_node_ids.append(node_id)
+        geometry_node_to_spec[node_id] = spec
+        for token_id in spec["source_token_ids"]:  # type: ignore[union-attr]
+            token_node_id = token_node_ids.get(str(token_id))
+            if token_node_id is not None:
+                add_edge(
+                    node_id,
+                    token_node_id,
+                    "geometry_token_membership",
+                    "satisfied",
+                    (candidate_id, str(token_id)),
+                    "the geometry candidate explicitly references this source token",
+                )
+
+    for geometry_node_id in geometry_node_ids:
+        geometry_node = nodes_by_id[geometry_node_id]
+        geometry_tokens = set(geometry_node.source_token_ids)
+        for interpretation in interpretations:
+            grammar_node_id = grammar_node_ids.get(interpretation.interpretation_id)
+            if grammar_node_id is None:
+                continue
+            overlap = geometry_tokens.intersection(interpretation.source_token_ids)
+            if not overlap:
+                continue
+            add_edge(
+                geometry_node_id,
+                grammar_node_id,
+                "geometry_parse_overlap",
+                "unknown",
+                tuple(sorted(overlap)),
+                "shared source tokens identify a candidate interaction, not a semantic role assignment",
+            )
+
+    for structure_node_id, structure_object in structure_by_node.items():
+        structure = structure_object
+        for interpretation in interpretations:
+            grammar_node_id = grammar_node_ids.get(interpretation.interpretation_id)
+            if grammar_node_id is None:
+                continue
+            production_match = bool(
+                set(structure.grammar_production_ids).intersection(
+                    interpretation.grammar_production_ids
+                )
+            )
+            token_match = set(structure.component_token_ids).issubset(
+                set(interpretation.source_token_ids)
+            )
+            disposition = "satisfied" if production_match and token_match else "unknown"
+            add_edge(
+                structure_node_id,
+                grammar_node_id,
+                "structure_grammar_compatibility",
+                disposition,
+                (
+                    structure.structure_id,
+                    *structure.grammar_production_ids,
+                    *interpretation.grammar_production_ids,
+                ),
+                (
+                    "accepted geometry structure and grammar production share exact source scope"
+                    if disposition == "satisfied"
+                    else "accepted geometry structure is retained as an alternative without a matching grammar root",
+                ),
+            )
+
+    edges = list(edges_by_id.values())
+    if len(edges) > MAX_JOINT_GRAPH_EDGES:
+        resource_limited = True
+        edges = sorted(edges, key=lambda item: item.edge_id)[:MAX_JOINT_GRAPH_EDGES]
+        unprocessed.extend(
+            item.geometry_candidate_id
+            for item in geometry_requests
+            if item.request_id not in {
+                request_id
+                for node in nodes_by_id.values()
+                for request_id in node.parse_request_ids
+            }
+        )
+    nodes = tuple(sorted(nodes_by_id.values(), key=lambda item: item.node_id))
+    edge_tuple = tuple(sorted(edges, key=lambda item: item.edge_id))
+    unprocessed_tuple = tuple(sorted(set(unprocessed)))
+    graph_payload = {
+        "archive_id": candidate_set.archive_id,
+        "source_index_sha256": candidate_set.source_index_sha256,
+        "page_number": candidate_set.page_number,
+        "owner_path": [item.model_dump(mode="json") for item in owner_path],
+        "source_token_ids": list(candidate.token_ids),
+        "nodes": [item.model_dump(mode="json") for item in nodes],
+        "edges": [item.model_dump(mode="json") for item in edge_tuple],
+        "unprocessed_candidate_ids": list(unprocessed_tuple),
+        "resource_limit_exceeded": resource_limited,
+        "rule_version": RECONSTRUCTION_RULE_VERSION,
+    }
+    return NotationJointGraph(
+        graph_id=_digest(graph_payload),
+        archive_id=candidate_set.archive_id,
+        source_index_sha256=candidate_set.source_index_sha256,
+        page_number=candidate_set.page_number,
+        owner_path=owner_path,
+        source_token_ids=candidate.token_ids,
+        nodes=nodes,
+        edges=edge_tuple,
+        unprocessed_candidate_ids=unprocessed_tuple,
+        resource_limit_exceeded=resource_limited,
+        rule_version=RECONSTRUCTION_RULE_VERSION,
+    )
+
+
 def _make_artifact(
     candidate: NotationCandidate,
     *,
