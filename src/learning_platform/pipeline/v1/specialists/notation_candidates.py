@@ -1129,9 +1129,32 @@ def build_notation_candidate_set(
         complete_grammar_coverage = _has_complete_grammar_coverage(
             line_tokens, grammar_production_ids, grammar_evidence_token_ids
         )
+        parser_limit_name = grammar_result.earley_limit_name or (
+            grammar_result.limit_name
+            if grammar_result.limit_name in {
+                "max_candidate_tokens", "max_total_tokens", "max_region_tokens",
+                "max_token_text_length", "max_lexical_alternatives", "max_steps",
+                "max_chart_states", "max_forest_nodes",
+                "max_alternatives_per_state", "max_alternatives_per_node",
+            } else None
+        )
+        projection_limit_name = (
+            grammar_result.limit_name
+            if grammar_result.limit_name in {
+                "max_parse_alternatives", "max_materialization_combinations",
+                "max_nesting_depth",
+            } else grammar_result.partial_projection_limit_name
+        )
+        projection_limit_value = (
+            grammar_result.limit_value
+            if grammar_result.limit_name in {
+                "max_parse_alternatives", "max_materialization_combinations",
+                "max_nesting_depth",
+            } else grammar_result.partial_projection_limit_value
+        )
         if grammar_failure_code is not None:
             outcome = "failed"
-        elif grammar_result.earley_limit_name is not None:
+        elif parser_limit_name is not None:
             outcome = "resource_limit_exceeded"
         elif ambiguous_parse:
             outcome = "ambiguous"
@@ -1214,15 +1237,21 @@ def build_notation_candidate_set(
             family_labels=family_labels,
             structural_prerequisites=structural_prerequisites,
             grammar_steps=grammar_result.steps,
-            grammar_limit_exceeded=grammar_result.earley_limit_name is not None,
-            grammar_limit_name=grammar_result.earley_limit_name,
-            grammar_limit_value=grammar_result.earley_limit_value,
+            grammar_limit_exceeded=parser_limit_name is not None,
+            grammar_limit_name=parser_limit_name,
+            grammar_limit_value=(
+                grammar_result.earley_limit_value
+                if grammar_result.earley_limit_name is not None
+                else grammar_result.limit_value
+            ),
             failure_code=grammar_failure_code,
             diagnostics=(
                 f"notation grammar failed closed: {grammar_failure_code}",
             ) if grammar_failure_code is not None else (
                 "bounded compositional grammar reached an explicit resource limit",
-            ) if grammar_result.limit_exceeded else (
+            ) if parser_limit_name is not None else (
+                "packed grammar root retained; bounded AST projection is limited",
+            ) if projection_limit_name is not None else (
                 "multiple supported parses overlap; no alternative selected",
             ) if ambiguous_parse else (
                 "notation subregion recognized; surrounding owner tokens remain unconsumed",
