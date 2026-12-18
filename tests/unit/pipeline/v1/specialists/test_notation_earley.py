@@ -626,7 +626,9 @@ def test_sd05_materializer_filters_unstructured_identifier_roots() -> None:
     )
 
     assert result.alternatives == ()
-    assert result.unconsumed_token_ids == ("word-a", "word-b")
+    assert result.unconsumed_token_ids == ()
+    assert result.partial_root_node_ids == ()
+    assert set(result.forest_only_token_ids) == {"word-a", "word-b"}
 
 
 
