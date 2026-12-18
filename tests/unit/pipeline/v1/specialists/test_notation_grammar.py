@@ -140,6 +140,31 @@ def test_compositional_grammar_recognizes_relation_with_nested_arithmetic() -> N
     assert all(set(item.token_ids).issubset(expected) for item in result.alternatives)
 
 
+def test_single_atom_operand_parsing_is_explicitly_opt_in() -> None:
+    identifier_tokens = _tokens(_identifier("operand", "x"))
+    assert not parse_notation_tokens(identifier_tokens).alternatives
+
+    number_result = parse_notation_tokens(
+        _tokens(_number("numerator", "3")),
+        allow_single_atom_operands=True,
+    )
+    assert number_result.alternatives
+    assert any(
+        "sd05.primary.number.v1" in item.production_ids
+        for item in number_result.alternatives
+    )
+
+    identifier_result = parse_notation_tokens(
+        identifier_tokens,
+        allow_single_atom_operands=True,
+    )
+    assert identifier_result.alternatives
+    assert any(
+        "sd05.lexical.identifier_alternative.v1" in item.production_ids
+        for item in identifier_result.alternatives
+    )
+
+
 def test_compositional_grammar_handles_nested_groups_and_power_precedence() -> None:
     tokens = _tokens(
         _delimiter("open", "("),
