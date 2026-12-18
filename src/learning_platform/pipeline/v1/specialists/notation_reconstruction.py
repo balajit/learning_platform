@@ -834,6 +834,7 @@ def _build_joint_graph(
 
     geometry_node_ids: list[str] = []
     geometry_node_to_candidate_id: dict[str, str] = {}
+    geometry_node_to_spec: dict[str, dict[str, object]] = {}
     unprocessed = list(unprocessed_candidate_ids)
     resource_limited = False
     geometry_specs.sort(key=lambda item: (
@@ -878,6 +879,7 @@ def _build_joint_graph(
         )
         geometry_node_ids.append(node_id)
         geometry_node_to_candidate_id[node_id] = candidate_id
+        geometry_node_to_spec[node_id] = spec
         for token_id in spec["source_token_ids"]:  # type: ignore[union-attr]
             token_node_id = token_node_ids.get(str(token_id))
             if token_node_id is not None:
@@ -890,10 +892,12 @@ def _build_joint_graph(
                     "the geometry candidate explicitly references this source token",
                 )
 
+    represented_geometry_candidate_ids = set(geometry_node_to_candidate_id.values())
     request_grammar_nodes: dict[tuple[str, str], str] = {}
     for request in geometry_requests:
         if (
-            _owner_key(request.owner_path) != _owner_key(candidate.owner_path)
+            request.geometry_candidate_id not in represented_geometry_candidate_ids
+            or _owner_key(request.owner_path) != _owner_key(candidate.owner_path)
             or not set(request.token_ids).issubset(candidate_token_ids)
         ):
             continue
@@ -932,6 +936,36 @@ def _build_joint_graph(
                         (request.request_id, token_id),
                         "the geometry-seeded grammar root is source-addressed to this component token",
                     )
+
+    for geometry_node_id in geometry_node_ids:
+        spec = geometry_node_to_spec[geometry_node_id]
+        source_object = spec.get("source_object")
+        candidate_id = geometry_node_to_candidate_id[geometry_node_id]
+        for structure_node_id, structure in structure_by_node.items():
+            if (
+                candidate_id == structure.structure_id
+                or (
+                    source_object is not None
+                    and getattr(source_object, "structure_kind", None)
+                    == structure.structure_kind
+                    and bool(
+                        set(getattr(source_object, "notation_candidate_ids", ())).intersection(
+                            {
+                                structure.notation_candidate_id,
+                                *structure.notation_candidate_ids,
+                            }
+                        )
+                    )
+                )
+            ):
+                add_edge(
+                    geometry_node_id,
+                    structure_node_id,
+                    "geometry_structure_resolution",
+                    "satisfied",
+                    (candidate_id, structure.structure_id),
+                    "the neutral geometry hypothesis is linked to the resolver's source-addressed accepted structure",
+                )
 
     for geometry_node_id in geometry_node_ids:
         geometry_node = nodes_by_id[geometry_node_id]
