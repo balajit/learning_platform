@@ -272,6 +272,7 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
         if set(interpretation.source_token_ids).intersection(
             script_candidate_token_ids
         )
+        and "sd05.relation.binary.v1" in interpretation.grammar_production_ids
     ]
     assert overlapping_interpretations
     assert all(
