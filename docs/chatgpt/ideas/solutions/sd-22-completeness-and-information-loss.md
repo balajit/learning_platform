@@ -178,14 +178,13 @@ Apply these rules through segmentation, detection, resolution, verification, emi
 1. **Preserve the source mould.** Never mutate or replace original PyMuPDF observations. All processing works on derived structures.
 2. **Start from evidence, not only recognized content.** The final accounting is reconciled against source inventories, not the subset of observations that a recognizer chose to classify.
 3. **Do not silently filter.** Headers, footers, marginalia, repeated labels, small text, symbols, unusual fonts, annotations, or apparently decorative objects may contain learning-relevant details. Exclude only through an explicit policy and disposition.
-4. **Do not flatten rich content to make it fit.** Preserve ordered prose/math composition, nested list content, table-cell rich content, figure labels/captions and other meaningful structure. For notation, preserve the joint grammar/geometry candidate graph, packed alternatives and non-contiguous source components. If the current canonical vocabulary cannot represent a case, preserve evidence and report unsupported/unresolved rather than substituting a lossy string.
+4. **Do not flatten rich content to make it fit.** Preserve ordered prose/math composition, nested list content, table-cell rich content, figure labels/captions and other meaningful structure. If the current canonical vocabulary cannot represent a case, preserve evidence and report unsupported/unresolved rather than substituting a lossy string.
 5. **Preserve both source and logical context.** A source item may be moved into a paragraph, cell, figure or semantic group, but its original page, geometry, coordinate system and source order remain available.
 6. **Preserve multiplicity and occurrence.** Do not collapse repeated image placements, repeated text, repeated labels or distinct occurrences merely because they share the same resource or value.
 7. **Preserve sequence and continuity.** Joining lines, splitting paragraphs, resolving columns or continuing content across pages must not lose text, ordering evidence or the fact that a boundary was reconstructed.
 8. **Do not invent missing information.** An ambiguous label, equation symbol, table cell, figure relationship or reading-order edge remains uncertain unless source evidence resolves it.
 9. **Record meaningful changes.** Reuse existing transformation records for normalization, joining, splitting, correction, specialization, relocation and other changes that affect content or ownership.
 10. **Verify the final artifact.** Reconcile after canonical emission and again after persistence/reload. A correct intermediate PageLayout does not prove the canonical snapshot or Book projection retained its information.
-11. **Keep evidence and hypotheses distinct.** Reconcile source observations against the authoritative inventory once; separately disposition derived lexical candidates, geometric edges, grammar roots, joint constraints and structure alternatives. Candidate-edge counts are not source-atom counts. Rejected hypotheses must not erase their source observations.
 
 ## 7. Completeness checks and diagnostics
 
@@ -389,14 +388,3 @@ A profile with text-only capture cannot certify complete preservation of figures
 ### 14.6 Review completion
 
 The completeness contract now makes API-family coverage explicit, separates resources from occurrences and semantic ownership, and blocks false absence claims from empty or unavailable API results. It remains deliberately profile-relative and reuses the canonical inventory, disposition and certification mechanisms rather than introducing another completeness engine.
-
-## 14. Joint notation evidence and information-loss accounting — EQB-07
-
-For notation reconstruction, maintain two different ledgers:
-
-1. **Source-observation accounting:** every authoritative text/path/image/trace observation receives exactly one terminal source disposition under the capture profile and canonical owner contract.
-2. **Derived-hypothesis accounting:** every lexical alternative, grammar root, geometric candidate edge, joint constraint, structure alternative and solver work item is retained or dispositioned as accepted, rejected with reason, unresolved, or not evaluated because a named resource bound was reached.
-
-Do not add candidate-edge counts to source-atom counts or treat a rejected candidate as a rejected source observation. A single source stroke may support several competing separator hypotheses; the source stroke remains one preserved observation. A single source atom may appear in nested nodes or alternative packed structures without being multiply owned in the enclosing canonical sequence.
-
-A completeness finding for a notation structure must identify the affected source components, the missing/contradictory grammar or geometric evidence, the solver stage/limit, and whether the content remains represented as a partial/unresolved notation artifact. It must never infer completeness from a rendered string or from a successful text-only parse.

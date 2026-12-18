@@ -30,11 +30,11 @@ Inputs:
 
 ### 2.1 Establish a stable source sequence
 
-1. Select the smallest established logical content owner (paragraph, list item, table cell, caption or standalone notation owner), not the smallest visual line.
-2. Build the ordered text-atom stream from original TextPage hierarchy and established reading order. Preserve native extraction order separately.
-3. Map each text atom and each drawing/image component to its exact source reference, geometry, coordinate frame and local writing direction.
-4. Consume the joint notation candidate graph, whose membership may be non-contiguous in text order. A geometry-linked component remains a separate source atom and must never be fabricated into text.
-5. Insert a notation reference only when the joint candidate has exact source mapping and owner-compatible membership; otherwise preserve the unresolved candidate and its competing boundaries.
+1. Select the smallest enclosing framework paragraph/sentence or text line that contains the candidate.
+2. Build an ordered stream of source text atoms using original TextPage line/span/character hierarchy and the established reading order. Preserve extraction order separately from any reconstructed order.
+3. Map each atom to its page bbox, writing direction and source reference.
+4. Map SD-05 notation candidate intervals to the exact source atoms they consume. A candidate with no reliable source mapping cannot be inserted into the prose sequence.
+5. Keep drawings/images as separate positioned atoms; never silently convert them to text.
 
 ### 2.2 Establish candidate boundaries
 
@@ -72,7 +72,7 @@ For each candidate, compare its source geometry with the enclosing sentence/line
 - identify graphical components whose bboxes lie within the expression interval;
 - flag overlaps, out-of-line placements, rotated components, or source-order conflicts.
 
-Logical reading order controls the order of text atoms in the mixed-content sequence; geometry controls spatial membership and can establish links to non-contiguous components. Neither substitutes for the other. When source order and geometric grouping conflict, preserve competing boundary/ownership hypotheses and do not silently reorder or consume prose.
+Geometry corroborates sequence placement; it must not override an established logical reading order without explicit conflict evidence.
 
 ### 2.5 Preserve expression-internal structure
 

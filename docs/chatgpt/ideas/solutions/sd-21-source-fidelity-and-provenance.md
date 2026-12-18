@@ -107,11 +107,11 @@ Reuse the existing `TextTransformation` and other typed transformation records i
 A useful transformation record identifies:
 
 - transformation ID and reason/type;
-- algorithm or processing stage and version, including grammar, geometry-rule, joint-solver and convention-profile versions;
-- exact input source-reference, candidate-graph node/edge IDs, packed-root IDs and parent element ID(s);
-- resulting value/evidence, accepted/rejected/unresolved constraint decisions and child element ID(s);
-- stable output discriminator for each child and the iteration/decision that produced it;
-- relevant configuration/parameters and resource-limit outcomes where needed to reproduce the result.
+- algorithm or processing stage and version;
+- exact input source-reference and parent element ID(s);
+- resulting value/evidence and child element ID(s);
+- stable output discriminator for each child;
+- relevant configuration/parameters where needed to explain the result.
 
 Every baseline element receives an origin ID. Every meaningful transformation creates a new derived ID carrying the complete origin-to-output lineage. A split creates multiple child IDs from one parent; a merge creates an output whose parent set contains every contributing input. Each later stage extends, rather than replaces, the lineage. The composite ID is Base64URL encoding of a canonical serialization of the complete lineage DAG. Keep the typed transformation records as queryable provenance; do not rely on decoding IDs as the only audit mechanism.
 
@@ -209,8 +209,7 @@ PD-20 owns ambiguity and confidence. PD-22 owns completeness and information-los
 | **Capture** | Establish source/extraction identity; preserve original PyMuPDF observations, source addresses, geometry, API context, page outcomes and capture failures in the archive |
 | **Segment** | Retain links to original observations while creating working regions and blocks; do not replace source locations with segmented locations |
 | **Detect** | Ensure each candidate identifies the observations that triggered it; a candidate classification is not a new source fact |
-| **Joint interpretation** | Preserve source membership/order while grammar and geometry hypotheses constrain one another; retain packed alternatives, solver iterations, rejected constraints and unresolved component assignments |
-| **Resolve / Emit** | Group, split, specialize, correct or relocate content only after joint interpretation; record meaningful transformations and canonical bindings |
+| **Resolve** | Preserve source membership and order while grouping, splitting, specializing, correcting or relocating content; record meaningful transformations |
 | **Verify** | Check source links, preservation, ownership/disposition and unexplained differences against the source template |
 | **Emit / Structure** | Bind canonical content to its supporting source references and transformations; do not copy the full archive into canonical nodes |
 | **Completeness / persistence** | Reconcile source dispositions and verify archive references and assets remain resolvable after persistence/reload |

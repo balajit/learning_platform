@@ -214,66 +214,58 @@ Rules:
 - SD-09 handles display placement, line grouping, alignment and labels; it does not upgrade a recognition outcome.
 - Table/list/paragraph owners are inputs. Mathematical notation must not create or reclassify those owners.
 
-### 4.4 Hybrid page-map and symbol-layout graph architecture
+### 4.4 Joint page-map, grammar and symbol-layout graph architecture
 
-Stage 4_M targets one hybrid reconstruction architecture: a **page-wide spatial map** supplies a source-addressed inventory of captured observations with coordinate context qualified for each comparison; a **MathSeer-inspired symbol-layout graph** proposes relationships; and a **global, constraint-aware graph resolver** constructs expression structure. These are complementary layers, not competing algorithms.
+Stage 4_M uses one joint syntax–geometry reconstruction engine over the page-wide source-observation map. The engine combines three complementary sources: the page map (what was observed and where), lexical/grammar hypotheses (what text/glyph interpretations and syntactic roles are possible), and the symbol-layout graph (what components may be geometrically related). These are not serial recognition stages. Grammar and geometric structure hypotheses are generated independently where possible, then constrain one another inside one bounded global solver.
 
-The page map answers *what was observed, where it is, and which observations may participate in the same visual structure*. The symbol-layout graph answers *which components may be related and what geometric evidence supports each relationship*. The global resolver answers *which mutually consistent set of relationships forms the supported expression structure*. No single layer substitutes for the others.
+#### A. Immutable page evidence and candidate regions
 
-#### A. Page-wide spatial map (evidence layer)
-
-- Build one page-coordinate-space inventory from every relevant P1/P2 observation: text characters and spans, glyph/source identities, drawing primitives and path items, image placements, clipping/group/paint evidence where captured, and page/line/column context.
+- Build one page-coordinate-space inventory from relevant P1/P2 observations: text characters/spans, glyph/source identities, drawing primitives/path items, image placements, clipping/group/paint evidence where captured, and page/line/column context.
 - Preserve original source identities, coordinate frames, transformations, geometry, direction/wmode, style, provider grouping and paint sequence. The map is an index over immutable observations, not a replacement for them.
-- Maintain a spatial index only to make candidate lookup efficient. The index/grid is not a semantic partition and must not define mathematical membership.
-- Discover candidate mathematical regions dynamically from multiple independent observations such as symbol density, alignment, baseline continuity, drawing geometry, whitespace, enclosure and existing owner context. A region is a hypothesis, not a hard container: hypotheses may overlap, split or merge as evidence is evaluated.
-- Permit candidate relationships to cross region-hypothesis and column boundaries when source geometry and the existing owner context support them. These are spatial features, not hard ownership boundaries. Do not permit relationships to cross the page boundary or existing hard content-owner boundaries such as paragraph, list item or table cell unless an explicit upstream relationship contract authorizes that scope.
-- Consume SD-18's page-level region traversal as an explicit, traceable layout result while keeping it distinct from raw extraction order, paint order, text-local sequence, semantic ownership and expression structure. Coordinate sorting, paint order, provider block order or a fixed grid alone are not authoritative traversal.
+- Maintain a spatial index for efficient candidate lookup. The index/grid is not a semantic partition and must not define mathematical membership.
+- Discover overlapping, revisable region hypotheses from text density, alignment, baseline continuity, drawing geometry, whitespace, enclosure and existing owner context. A region is a hypothesis; it may be seeded by geometry before grammar recognizes text and revised by grammar/structure constraints.
+- Permit candidate relationships to cross region-hypothesis and column boundaries when source geometry and the existing owner context support them. Never cross page identity or an established hard content-owner boundary without an explicit upstream relationship contract.
 
-#### B. Symbol/primitive relationship graph (candidate layer)
+#### B. Independent lexical/grammar and geometry hypotheses
 
-Create graph nodes for source-backed symbols, text atoms/runs, script groups, drawing primitives, image components and framework-provided math components. Create directed candidate edges for relationships such as:
-- line-of-sight (LOS) / visual adjacency in the local writing direction;
-- horizontal continuation and same-baseline sequence;
-- superscript/subscript/base attachment candidates;
-- above/below, numerator/denominator and operator/limit candidates;
-- enclosure, delimiter pairing, containment and radical/radicand scope;
-- alignment, row/column membership and matrix/array candidates;
-- arrow/accent attachment and other source-supported geometric relations.
+The lexical/grammar side preserves source-addressed text atoms and lexical alternatives; runs bounded Earley over the text-token lattice; retains the SPPF/root references; and exposes provisional productions, operand boundaries and typed role slots such as numerator, denominator, radicand, script base, operator limit, row/cell, vector accent and reaction condition.
 
-LOS is a **candidate-generation mechanism**, inspired by MathSeer-style symbol-layout parsing; it is not a truth rule. A direct LOS edge may be absent for a valid relationship because an intervening symbol or long script blocks the sight line. Conversely, a visible LOS edge may connect unrelated neighboring content. Therefore:
-- retain LOS and non-LOS candidate relations together;
-- record source nodes, direction, intervening/occluding observations, geometric measurements, coordinate frame, producer and rule version for each edge;
-- do not discard an otherwise supported relation merely because LOS is blocked;
-- do not accept a relation merely because LOS exists;
-- preserve alternative edges and unresolved relations.
+The geometry side creates nodes for text atoms/runs, script observations, drawing primitives/path items, image components and framework-provided math components. It proposes relations such as local writing-order continuation, same-baseline, above/below, overlap, enclosure/containment, candidate base attachment, possible separator/operand grouping, row/column alignment and arrow/accent attachment. Each relation retains exact endpoints, coordinate frame/transform, raw measurements, local basis, intervening/occluding observations, producer/version and evidence status. LOS generates candidates; it is neither necessary nor sufficient for membership.
 
-#### C. Global graph resolution and Symbol Layout Tree (interpretation layer)
+Geometry may seed a candidate notation region without a complete text parse. Grammar may constrain the extent and roles of a geometry-seeded candidate. Conversely, a parse production requiring a non-text separator or spatially displaced operand remains partial until a compatible geometric candidate is found.
 
-After SD-05 has produced notation candidates and lexical/grammar alternatives, resolve the candidate graph globally within each permitted expression scope. The resolver must consider the complete candidate structure rather than attaching each symbol independently to its nearest neighbor.
+#### C. Joint constraint propagation and global resolution
 
-The initial resolver is deterministic and evidence/constraint driven. Its constraints include source-component exclusivity, source order and writing direction, grammar compatibility, explicit enclosure/nesting, candidate structural rules, hard owner boundaries, and consistency of parent/operand relationships. It must:
-- select only relationships whose declared preconditions are satisfied;
-- prevent incompatible double ownership of a component;
-- permit nested structures only when containment and component membership are supported;
-- preserve competing graph parses when more than one remains supported;
-- emit an unresolved/partial outcome rather than force a complete tree when evidence is insufficient;
-- retain the original candidate graph, rejected alternatives and decision evidence alongside the selected structure.
+Construct a shared source-addressed candidate graph whose nodes/edges retain lexical, grammatical and geometric hypotheses. The solver runs a deterministic bounded agenda:
+1. Seed it with lexical alternatives, grammar roots, neutral primitives and geometric relation candidates.
+2. For each grammar production, expose required role slots and source-boundary constraints; request compatible geometric candidates where the production is spatial.
+3. For each geometric candidate, identify compatible grammar roles/operand parses and add constraints or candidate roots; do not label the primitive solely from its shape.
+4. Propagate source order, coordinate-frame compatibility, owner scope, operand membership, nesting, component reuse/exclusivity and grammar well-formedness constraints.
+5. Recompute only affected candidates when a new constraint arrives. Preserve the derivation/provenance of every change; do not mutate or delete original evidence.
+6. Resolve globally. Accept a structure only when its declared syntax and geometric preconditions hold and the remaining supported assignment is unique under the versioned resolution policy. Preserve competing globally consistent assignments as packed alternatives.
+7. Stop at a fixed point or explicit agenda/edge/forest/search/time bound. On a bound, return the current graph/forest with incomplete-resolution status and exact unprocessed-work accounting.
 
-The selected expression structure is represented internally as a **Symbol Layout Tree (SLT)** or a bounded forest/packed set of alternatives where ambiguity remains. The SLT is a Stage 4_M interpretation artifact, not a second CanonicalDocument, not a replacement for the source map, and not a new document-content hierarchy. CanonicalDocument B references the resulting typed notation artifact through the existing canonical ownership boundary.
+This is a bounded fixed-point/constraint process, not recursive calls between SD-05 and SD-07. It must not use a nearest-neighbor choice, LOS, a bounding envelope, font-size similarity or one geometric measurement as the sole acceptance rule. A deterministic objective or calibrated evidence model may order search, but it cannot silently collapse unresolved alternatives.
 
-A learned graph parser or edge-scoring model may be evaluated later, including approaches inspired by MathSeer's QD-GGA work, but is not the initial implementation decision. Do not assume the research model, training data, or its graph optimization procedure can be transplanted directly. First establish a deterministic baseline and measure it on independently annotated positive, negative and ambiguous examples. Any later learned resolver must preserve alternatives, expose evidence/provenance, obey resource bounds and demonstrate held-out improvement over the baseline.
+#### D. Examples of joint structural constraints
 
-#### D. Feedback and invariants
+- **Fraction:** a horizontal stroke can seed a separator hypothesis; above/below operand groups can be generated from geometry. Grammar must parse compatible numerator and denominator expressions, and their source/geometry membership must satisfy the fraction rule. A minus sign, underline or table rule remains a competing alternative until complete evidence distinguishes it.
+- **Radical:** a radical glyph/path seeds a root-sign candidate; geometry proposes radicand scope; grammar determines which expression can fill that scope and where the vinculum ends.
+- **Script:** geometry proposes raised/lowered/base attachment candidates; grammar determines whether a base/role combination is an exponent, index, charge, isotope or atom count. A native superscript flag is only one source observation.
+- **Matrix/array:** geometry proposes row/column/cell groups; grammar and delimiter candidates constrain the matrix/array interpretation. Do not invent empty cells or infer matrix structure from repeated proximity alone.
+- **Vector accent/operator limit:** source glyph/path and relative position generate candidate attachments; grammar supplies admissible operand/operator roles.
+- **Chemistry reaction condition:** a condition above/below an arrow may be non-contiguous in source order; geometry proposes the attachment and reaction grammar constrains whether it can be a condition rather than an independent annotation.
 
-The selected expression structure may identify missing or mis-scoped components and request a revised *region hypothesis* or candidate expansion. This is a bounded feedback loop between region discovery and graph construction, not a feedback path into the same SD-05 recognition pass. Every iteration is versioned and deterministic for the same inputs/profile.
+#### E. Alternatives, feedback and invariants
 
-Preserve these invariants:
-- page observations remain immutable and independently addressable;
-- region hypotheses never erase or own source observations;
-- candidate edges and selected edges remain separately inspectable;
-- no global resolver may cross a hard owner boundary;
-- no accepted relationship is based solely on proximity, LOS, paint order, font size or a single geometric measurement;
-- unresolved alternatives and unconsumed source atoms remain visible to reconciliation.
+- Keep candidate edges, parse roots, joint structures, rejected constraints and unresolved alternatives separately inspectable.
+- A component may participate in nested structures only when parent/child membership is supported; competing interpretations may share source observations in separate packed alternatives.
+- Region hypotheses may be expanded/revised during the joint solve; source observations are never consumed or rewritten by the hypothesis.
+- No joint solver may cross a hard owner boundary. Region/column membership is context, not a substitute for the established owner.
+- The output is one notation interpretation artifact referenced by the existing canonical owner. It is not a second document hierarchy or a general semantic graph.
+- Rendering, inline interleaving and display grouping consume the resolved artifact; they do not feed structural decisions back into the same solve.
+
+A learned graph parser may be evaluated later against this deterministic baseline on independently annotated held-out cases. It must preserve alternatives, expose evidence/provenance and obey the same resource/owner invariants.
 
 ### 4.5 Upstream page-layout contract
 
@@ -308,72 +300,48 @@ Required observations for each declared capability:
 
 The current P1 path has RAWDICT, span, drawing, text-trace and bbox-log evidence, but the Stage 4_M qualification must verify the exact profile/version and facet outcome for each fixture. Text trace is not one-to-one with RAWDICT and must never be joined by array index. Default drawing capture may not expose all extended clipping/group information. The current capture design does not establish a general font-resource inventory or font-program extraction path; use PD-23 targeted font investigation only when a material glyph ambiguity requires it. If a capability depends on evidence not archived, request a narrow, versioned P1 extension before implementation; never reopen the PDF from P4.
 
-### 5.2 SD-06 — neutral script position and attachment
+### 5.2 SD-06 — neutral script measurements and candidate attachments
 
-For each candidate line/run:
-- Establish a local writing-direction basis from line direction/wmode.
-- Project character origins and bboxes into along-line and normal axes.
-- Preserve provider-declared line/span grouping and baseline facts where available. Test whether those source groupings and explicit geometric relationships are sufficient before introducing derived baseline hypotheses. A largest-font or dominant-origin group is a hypothesis, not a source-declared baseline.
-- Preserve native TextPage superscript span flags exactly; do not claim a native subscript flag where none is provided. Text-trace flags are not TextPage superscript flags.
-- Record source order, original origins/bboxes, coordinate-frame and transform references, raw local displacement, derived projections, method/version and the source of every baseline hypothesis. Keep native flag, measured position, attachment and semantic role independent.
-- Classify raised/lowered/baseline only when the baseline reference and measurement-error bound are defensible under an explicit source/provider contract. Do not use universal point/percentage/font-ratio cutoffs or tune a threshold on the finite corpus. If no defensible bound exists, preserve measurements and mark geometric position unresolved.
-- Generate all plausible base atom/group candidates from candidate-agnostic source grouping, writing order and declared structural constraints within the same hard owner/source boundaries. Do not depend on SD-05 candidates and do not rank by nearest distance, size similarity or numeric score.
-- Attach only when an explicit versioned predicate leaves exactly one supported candidate. Otherwise retain all supported alternatives and abstain. Record exact P2-resolvable base/script references and all member references for a multi-character base.
+For each source-addressed character/run, establish the local writing-direction basis; preserve original coordinates, transforms and provider span grouping; record native TextPage superscript flags separately from measured geometric relations; and retain raw origins/bboxes, local projections, baseline/reference hypotheses and method/version.
 
-Position, attachment and semantic role are separate. Raised text may be an exponent, footnote, ordinal, charge or isotope; lowered text may be an index or chemical atom count. SD-06 does not choose among these meanings.
+Generate candidate script/base-group attachments from source order and geometric relationships even when no notation region has yet been recognized. A missing provider measurement-error bound does not suppress direct coordinate relations or candidate attachments; it makes only precision-dependent threshold/classification unqualified. The joint solver combines this neutral evidence with grammar roles to resolve attachment and notation meaning. SD-06 never independently labels exponent/index/charge/isotope/atom-count semantics.
 
-### 5.3 SD-07 Phase 1 — page-wide spatial map and neutral relationship graph
+### 5.3 SD-07 Phase 1 — page-wide neutral spatial map
 
-Build one page-wide spatial map from the complete relevant P1/P2 observation inventory, not a set of isolated expression boxes. The map contains text atoms/runs, script observations, drawing primitives/path items, image placements and framework-provided components. Preserve source identity, modality, raw content, geometry, direction/wmode, style, provider grouping, paint sequence, clipping/group context where captured, page/column membership and status. All geometry remains in its original declared coordinate frame; every transform used for comparison is recorded.
+Build one page-wide map from the complete relevant P1/P2 inventory. Preserve text/path/image source identity, raw geometry, coordinate frames/transforms, direction/wmode, style, provider grouping, paint sequence, clipping/group context and page/owner attribution. Generate overlapping region hypotheses and neutral geometric candidate relations without mathematical-role labels.
 
-Discover overlapping, revisable region hypotheses from page-wide evidence (for example symbol density, alignment, baseline continuity, drawing geometry, whitespace and enclosure). Regions organize candidate search; they do not become hard containers or source owners. A spatial index may accelerate lookup but no fixed grid or cell boundary may define expression membership. Candidate relationships may cross region-hypothesis and column boundaries where evidence supports them, but not page identity or hard canonical owner boundaries (paragraph, list item, table cell or standalone notation owner).
+Geometry may generate a possible separator, radical-like path, enclosure, arrow-like path, script/base relation, row/column group or above/below operand arrangement before any parser candidate exists. These are hypotheses with raw measurements, endpoints, coordinate provenance, occlusion/intervening evidence and producer/version. LOS and proximity are candidate-generation signals only; retain non-LOS alternatives.
 
-Construct a candidate relationship graph over the map. Nodes retain exact source references. Edges record neutral measured relations and candidate links, including LOS in the local writing direction, horizontal continuation, same-baseline sequence, above/below, overlap/intersection, alignment, enclosure/containment, possible script/base attachment and possible row/column relationships. LOS is one candidate signal, not a mandatory edge and not proof of semantic attachment: occlusion can hide a valid relationship, while visible LOS can connect unrelated content. Retain non-LOS candidates and record intervening observations, geometry, coordinate frame, producer and rule version.
+The map and graph are complete evidence views. They do not consume source observations or turn region/column membership into canonical ownership.
 
-This phase remains candidate-agnostic. It may identify geometric primitives (stroke, curve, enclosure, arrow-like path) and neutral spatial relations, but must not label a path as a fraction bar, radical, vector accent, matrix delimiter or chemical bond. It may emit region hypotheses and neutral graph evidence for SD-05. Preserve the complete map and graph without consuming or reassigning source observations.
+### 5.4 SD-05 and SD-07 Phase 2 — joint grammar/geometry reconstruction
 
-Avoid arbitrary epsilon values, calibrated distance bands, proximity scores or fuzzy geometric classifications as default design choices. If a prototype evaluates tolerances or candidate scoring, record coordinate precision, parameter values, training/validation split where applicable, and observed error cases. Measurements are evidence, not semantic conclusions. When evidence does not distinguish interpretations, retain an unknown/unresolved outcome.
+SD-05 lexical/grammar hypotheses and SD-07 structural hypotheses are generated independently and resolved together in the Part 24 §4.4 joint solver. The grammar remains bounded Earley over the lexical-token lattice with an SPPF, but spatial productions may consume source-addressed geometric candidate components in addition to text-token edges. The SPPF/joint forest preserves exact text intervals and non-contiguous component references.
 
-### 5.4 SD-05 — compositional notation recognition
+For each production, declare text/lexical prerequisites and alternatives; geometric component roles and admissible relations; source/owner and coordinate-frame constraints; component membership, nesting and reuse rules; positive, negative, ambiguous and incomplete outcomes; deterministic work bounds and exact unprocessed accounting.
 
-Tokenize from source observations while preserving original source atoms and lexical alternatives. Do not split arbitrary alphabetic strings into variables or element symbols. Use one bounded, recursive grammar with versioned:
-- lexical vocabulary and symbol aliases;
-- identifier and unit conventions;
-- notation-family productions;
-- precedence/associativity conventions;
-- parser implementation/version;
-- alternative/depth/token/time/memory limits.
+The solver may use geometry to seed a candidate when a complete text parse is absent, and may use grammar to constrain geometric extent/role. It must not accept a structure from syntax alone when the production requires spatial evidence, or from geometry alone when the production requires a notation grammar role. If one evidence class is unavailable, retain the other as a partial candidate with an explicit reason.
 
-Notation families are composable productions, not sequential classifiers: arithmetic/algebra, functions/trigonometry, calculus, sums/products/limits, vectors/vector calculus, matrices/systems, quantities/units, physics-style patterns, chemical formulae/reactions, sets/logic and configured engineering/statistics notation.
+The selected bounded Earley/SPPF parser remains the text grammar engine; this design does not replace it with a second parser. It does require a joint graph/forest interface so non-text components and non-contiguous membership are first-class in the notation result.
 
-The parser must retain competing valid parses and use a packed representation when shared substructure is appropriate. **The selected production parser is bounded Earley over the lexical-token lattice with an SPPF, as specified in Part 30.** GLR remains a possible measured optimization only if current parser evidence justifies reconsideration; parser selection is not an open implementation decision. This selection does not qualify the current grammar or SPPF-to-public-result materializer.
+### 5.5 Global structural consistency and Symbol Layout Tree
 
-Recognition outcomes must distinguish at least:
-- explicitly identified by a traceable framework/source marker;
-- structurally recognized by supported grammar and required evidence;
-- pattern-only;
-- partially recognized;
-- ambiguous;
-- unsupported;
-- insufficient evidence;
-- resource-limit exceeded.
+The joint solver applies owner/source, grammar, coordinate, geometric, component-membership, nesting and global consistency constraints. It preserves all globally consistent alternatives when the evidence does not uniquely resolve them. Accepted structures include fractions, radicals, delimiters, matrices/arrays, operator limits, vector accents and configured script/chemistry structures only when their complete role and membership prerequisites are met.
 
-A missing grammar match is not proof that a region is prose. Unknown symbols remain represented and unresolved.
+The Symbol Layout Tree (SLT) is the selected structural projection or bounded packed set of alternatives from this joint solve. It retains references to the original candidate graph, grammar roots, geometric components, accepted/rejected/unresolved constraints and rule versions. It is not a separate canonical document tree.
 
-### 5.5 SD-07 Phase 2 — candidate-bound structure and global resolution
+### 5.6 SD-08 — inline interleaving
 
-After SD-05 emits candidate notation regions and grammar alternatives, project the page-wide candidate graph onto each permitted canonical owner scope and resolve structures globally. Before any resolver runs, enforce exact page identity and the existing canonical content-owner boundary. Consume SD-18's page map and traversal as spatial evidence, but do not require a human-reviewed PageLayoutMap, shared region membership or shared page-column membership as a scope gate. Candidate relationships may cross region/column hypotheses when source geometry and owner context support them; they must not cross page or hard canonical owner boundaries. The resolver must abstain when source/owner scope is invalid or structural evidence is insufficient. Do not run independent nearest-neighbor attachment decisions and then attempt to repair conflicts afterward. Apply bounded, explicitly specified structural rules only when their complete component membership and preconditions are evidenced. Each rule must declare required source components, admissible LOS and non-LOS relationships, exclusions, hard owner scope, version and exact evidence references. A rule may accept a structure only when all required preconditions are evidenced and no competing supported interpretation remains:
-- fractions: a source-supported separator/bar component and independently supported numerator and denominator component membership/scope;
-- radicals: a source-supported radical glyph/path and explicitly supported radicand scope;
-- delimiters: source-supported delimiter identities and pairing/nesting relationships; unmatched delimiters remain unmatched;
-- matrices/arrays: explicit delimiters and/or a documented structural arrangement whose complete row/column membership is supported by source evidence; avoid relying on numeric repetition/proximity scores as the sole basis for cell membership, and do not invent empty cells;
-- large operators: source-supported operator identity and explicit upper/lower limit attachment evidence;
-- vector accents: source-supported accent component and attachment evidence, distinguished from arrow-like marks only when their source identity/structure supports that distinction;
-- other compound constructs only where source component identity and relationships are explicitly supported.
+The interleaving unit is the existing logical owner, not a visual line. Within an owner, walk the established source sequence once:
+- emit prose/source atoms unchanged;
+- replace only the exact text interval owned by a notation candidate with one reference to the joint notation artifact;
+- link non-contiguous graphical/script components through explicit component relationships without pretending they occupy the text interval;
+- keep punctuation and whitespace ownership explicit;
+- keep units with quantities;
+- preserve unresolved candidate intervals and competing boundary alternatives;
+- never cross page identity or established hard owner boundaries such as paragraph, list item, table cell, caption or another explicit canonical content owner.
 
-Resolve overlapping candidate structures under global consistency constraints: source-component exclusivity, grammar/production compatibility, source order and writing direction, delimiter/containment consistency, explicit owner boundaries and the structural preconditions above. A component may participate in nested structures only when parent/child membership is supported. Preserve incompatible candidate parses when no declared constraint resolves them; do not force a single tree.
-
-Do not select a relationship solely by nearest distance, LOS visibility, highest score, calibrated threshold, font-size ratio or weighted evidence. The initial resolver is deterministic and constraint-driven. If later experiments evaluate scored or learned graph parsing, compare them against the deterministic baseline on independently annotated held-out cases and retain all candidate edges and alternatives. Preserve geometry, component membership, conflicts and rejected alternatives. Table rules, underlines, diagram arrows, clipped strokes and ordinary prose are mandatory negative controls.
+The same interleaving contract is reused for paragraph, list-item and table-cell owners. It is not a new sentence tree or generic recursive content framework.
 
 ### 5.6 SD-08 — inline interleaving
 
@@ -405,7 +373,7 @@ Equation labels remain separate source elements linked by evidence. Cross-page j
 
 ### 6.1 Design recommendation
 
-Extend the current V1 typed content/evidence contracts with a source-addressed notation interpretation artifact and typed relationships. Keep the document-level notation element in the existing canonical hierarchy. Do not encode the entire expression solely as a LaTeX string or an opaque metadata dictionary.
+Extend the current V1 typed content/evidence contracts with one source-addressed notation interpretation artifact produced by joint syntax–geometry co-analysis. Keep the document-level notation element in the existing canonical hierarchy. Do not encode the entire expression solely as a LaTeX string or an opaque metadata dictionary. The artifact contains grammar roots and geometric candidates/constraints together; it is not a parser result with a later geometry annotation.
 
 The expression graph is an interpretation artifact referenced by the canonical notation element. It is not a second document tree and does not replace source observations. The canonical node may expose convenient plain-text/LaTeX/MathML projections, but each is derived, versioned and subordinate to source evidence.
 
@@ -424,21 +392,21 @@ Exact class names and field schemas are Stage 4_M.0 design decisions. The contra
 - grammar, vocabulary, convention-profile and parser versions;
 - unresolved/unsupported atoms and reasons.
 
-**Expression graph**
+**Joint expression graph / packed notation forest**
 - typed token, identifier, number, symbol, unary/binary/n-ary operator, relation, group, function application, quantity/unit, array/matrix and supported compound nodes;
-- explicit parent/operand/child relations and source-order sequence;
-- source references and measured geometry for each node/component;
-- coordinate frame and provenance for every derived geometric relation;
-- source-addressed packed root references (exact start/end boundaries, token coverage and complete/partial disposition) and packed parse alternatives;
-- accepted/rejected/unresolved relation decisions, explicit rule ID/version and evidence;
-- deterministic IDs and complete transformation lineage.
+- explicit parent/operand/child relations, source-order sequence and non-contiguous component membership;
+- source references and measured geometry for each text/path/image component;
+- coordinate frame, transform, raw measurement and provenance for every derived geometric relation;
+- source-addressed packed grammar roots (exact text boundaries/token coverage and complete/partial disposition) plus geometric candidate nodes/edges;
+- grammar role slots, geometry-to-role constraints, accepted/rejected/unresolved constraint decisions and packed joint alternatives;
+- deterministic IDs, solver/grammar/geometry-rule versions, resource-limit outcomes and complete transformation lineage.
 
 **Script evidence**
 - native typography flag and producer provenance;
-- measured position, original geometry and local baseline evidence as neutral observations for later interpretation;
-- all source-supported candidate base atom/group references, without numeric ranking;
-- attachment disposition, governing structural rule/version and alternatives;
-- notation role assigned only by a supported grammar production and independently supported source attachment.
+- measured position, original geometry, local writing basis and baseline/reference hypotheses;
+- source-supported candidate base atom/group references, including alternatives and the geometric/source-order predicates supporting them;
+- joint attachment disposition, grammar role constraints, governing rule/version and alternatives;
+- explicit distinction between raw measurement, position hypothesis, attachment hypothesis and notation role. A provider uncertainty bound is used when available but is not a universal prerequisite for recording or using direct geometric relations.
 
 **Geometric structure**
 - page-map and region-hypothesis references;
@@ -519,25 +487,26 @@ The same expression graph and notation profile are used in each context. Only th
 
 **Exit:** position and geometry are reproducible neutral facts; no exponent, fraction, radical or semantic role is asserted in this slice.
 
-### Stage 4_M.2 — Bounded notation recognition
+### Stage 4_M.2 — Joint notation grammar/geometry co-analysis
 
-- Extend the existing source-addressed tokenization and limited grammar into a bounded compositional recognizer. Prototype generalized parsing alternatives and packed-forest representation over the candidate graph; preserve distinct lexical/grammar alternatives through graph resolution.
-- Establish the deterministic global-constraint resolver and Symbol Layout Tree (SLT) output before considering learned edge scoring or graph parsing.
-- Define initial versioned symbol/token vocabulary, identifier conventions and precedence profiles.
-- Add core arithmetic/algebra, relations, functions, calculus, quantities/units, vector and matrix syntax, plus bounded chemistry formula/reaction productions.
-- Preserve unknown symbols, lexical alternatives, ambiguity and explicit resource-limit outcomes.
-- Add source-atom/token accounting and deterministic replay.
+- Extend existing source-addressed tokenization and bounded Earley/SPPF grammar while preserving the selected parser architecture.
+- Integrate the page-wide neutral geometry graph as a first-class peer input, not a post-parse annotation. Geometry may seed candidate notation regions; grammar may request and constrain spatial components; both feed the same candidate/constraint agenda.
+- Define the shared candidate graph, grammar role slots, non-contiguous component references, packed joint alternatives, deterministic propagation order and independent parser/graph/solver resource bounds.
+- Establish the deterministic global-constraint solver and SLT/packed-structure output as part of this vertical slice.
+- Add a small end-to-end set proving both directions of influence: geometry changes structural parse selection; grammar constrains geometric membership. Include a case where geometry seeds a candidate before a complete text parse.
+- Preserve unknown symbols, ambiguity, partial outcomes, source accounting and exact limit outcomes.
 
-**Exit:** same source/profile produces deterministic bounded parse candidates with exact provenance and no semantic correctness claims.
+**Exit:** identical source/profile/rule inputs produce deterministic bounded joint hypotheses with exact provenance; neither evidence class is treated as a mere annotation on the other.
 
-### Stage 4_M.3 — Candidate-bound expression geometry
+### Stage 4_M.3 — Structural-family expansion and global-resolution hardening
 
-- Extend the existing bounded fraction/script resolver into SD-07 Phase 2 over the page-wide candidate graph, with global consistency constraints and explicit source-component preconditions, exclusions and evidence.
-- Add fractions, radicals, delimiters, arrays/matrices, operator limits and vector accents only where their component relationships are supported by source evidence; otherwise preserve unresolved alternatives. Evaluate LOS and non-LOS candidate generation, region feedback and global resolution against the prototype corpus and its negative controls.
-- Preserve geometry, component membership, conflicts and alternatives.
-- Add table-rule, underline, paragraph-rule, diagram-arrow, clipping and ordinary-text controls.
+- Extend the same joint solver—not a downstream geometry pass—to fractions, radicals, delimiters, arrays/matrices, operator limits, vector accents, scripts and configured chemistry/physics constructs.
+- Define each production's text roles, geometric component roles, owner/frame prerequisites, exclusions, nesting/reuse rules and incomplete/ambiguous behavior.
+- Resolve overlapping candidates globally; preserve packed alternatives when multiple assignments remain consistent.
+- Add table-rule, underline, paragraph-rule, diagram-arrow, clipping, occlusion, ordinary-text, multi-line and cross-column negative controls.
+- Validate candidate generation, constraint propagation, final membership and source accounting separately; do not infer success from a rendered expression.
 
-**Exit:** every accepted geometric structure has source-backed components; ambiguous or unsupported structures remain unresolved.
+**Exit:** accepted structures satisfy both grammar and geometry prerequisites and are globally consistent; unsupported/ambiguous cases remain explicit alternatives or abstentions.
 
 ### Stage 4_M.4 — Paragraph and list composition
 

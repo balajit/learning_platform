@@ -39,7 +39,7 @@ Normalize vertical gaps and horizontal offsets by local line height and text-col
 
 A line or compact group becomes a display candidate when multiple independent signals support display placement:
 
-- the joint notation graph contains a source-addressed notation hypothesis, including pattern-only, partial or lexically unresolved candidates;
+- SD-05 reports a candidate with outcome `EXPLICITLY_IDENTIFIED` or `STRUCTURALLY_RECOGNIZED`;
 - line is spatially separated from surrounding prose beyond normal paragraph line spacing;
 - line occupies a distinct paragraph/region or is centered/aligned within its column;
 - expression spans a substantial portion of the local line or contains vertically arranged structures from SD-07;
@@ -144,7 +144,10 @@ For each adjacent candidate pair in source reading order, evaluate the following
 
 **A. Continuation of one expression**
 
-Establish line continuation only when the source supports one expression crossing the line boundary. Accepting evidence is a joint source-addressed syntax–geometry relationship connecting components across the line boundary, or a grammar open-role plus compatible geometric/source continuation that satisfies the expected role. Neither a parser-only open production nor visual alignment alone is sufficient.
+Establish line continuation only when the source supports one expression crossing the line boundary. Accepting evidence is either:
+
+- an SD-07 structural relationship explicitly connects components on the two lines as parts of one expression; or
+- the SD-05 notation/grammar evidence identifies an open or incomplete construct at the boundary, and the next line supplies a compatible continuation that satisfies the expected grammatical/structural role.
 
 A line ending in an operator, an opening delimiter, or a line beginning with an operand/closing delimiter can corroborate the continuation hypothesis. Such boundary shape alone is not sufficient. Repeated alignment, indentation and compatible vertical spacing are layout corroboration, not proof of expression continuity.
 
@@ -186,8 +189,8 @@ For every proposed relationship, record which evidence is establishing and which
 
 | Evidence | What it can establish or support | What it cannot establish by itself |
 |---|---|---|
-| Joint syntax–geometry component/continuity relationship | Continuation of one expression when component membership and grammar roles agree across the line boundary | Derivation or mathematical dependency between two complete expressions |
-| Grammar open-role plus compatible geometric/source continuation | Continuation when the expected role, source boundary and geometric component relation agree | A derivation sequence or equation-system membership |
+| SD-07 cross-line component/continuity relationship | Continuation of one expression, within SD-07's stated structural scope | Derivation or mathematical dependency between two complete expressions |
+| SD-05 open-construct/grammar evidence plus a compatible continuation on the next line | Continuation of one expression when the grammar and source boundary agree | A derivation sequence or equation-system membership |
 | Explicit source derivation environment, step marker or unambiguously attached transition | Source-presented derivation/step relationship | Mathematical correctness of the transformation |
 | Brace, enclosing delimiter, explicit system marker or source environment with supported common scope | Equation-system membership | Internal expression continuity between member equations |
 | Owner/paragraph/column boundaries | Scope constraints and reasons to reject unsupported grouping | A positive mathematical relationship |

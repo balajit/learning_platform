@@ -424,7 +424,7 @@ The current `ContentBlock` discriminated union already includes:
 - `Reference`, `MetadataBlock`, `Link`;
 - `PageBreak`, `PageHeader`, `PageFooter`, `TableOfContents`.
 
-This is the starting vocabulary. Do not introduce duplicate content types where an existing typed representation already expresses the required semantics.
+This is the starting vocabulary. Do not introduce duplicate content types where an existing typed representation already expresses the required semantics. An Equation/notation node is the canonical owner-facing element; its detailed syntax/geometry interpretation is a source-addressed notation artifact referenced by that node, not a second document hierarchy.
 
 ### 5.3 Conceptual hierarchy mapping
 
@@ -523,7 +523,7 @@ Every persisted spatial coordinate must declare:
 
 The PDF evidence model already records coordinate systems and original/normalized/display page geometry. The canonical `BoundingBox` currently stores numeric values and page dimensions but does not carry an explicit coordinate-system object. The target canonical spatial contract must close that ambiguity.
 
-Spatial annotations belong to nodes when they describe that node's placement. Spatial relationships (overlap, containment, alignment, proximity, continuation across regions) are explicit only when they carry meaning not safely derivable from geometry. Geometry alone must not be promoted into semantic ownership or table structure.
+Spatial annotations belong to nodes when they describe that node's placement. Spatial relationships (overlap, containment, alignment, proximity, continuation across regions) are explicit only when they carry meaning not safely derivable from geometry. Geometry alone must not be promoted into semantic ownership or table structure. A narrowly scoped notation-structure graph is permitted for source-backed expression component membership (for example numerator/denominator, radicand, script/base, delimiter scope, matrix row/cell and vector accent attachment). This is not a general semantic relationship graph: every edge is owned by one notation artifact, stays within its established canonical content owner, retains exact source endpoints and coordinate provenance, and is jointly supported by grammar and geometry where the relation is structural.
 
 Coordinates must be finite, non-negative where the coordinate domain requires it, and valid against the declared page/surface transform. Unknown geometry remains unknown; zero-valued defaults must not be interpreted as a measured zero-size box.
 
@@ -607,7 +607,7 @@ A transformation is a deterministic, auditable change from captured evidence or 
 
 A split has one parent and multiple child IDs; a merge has multiple parent IDs and one or more explicitly identified outputs. Each child retains the complete ancestry of its parent(s). A later transformation extends that ancestry. The transformation record and composite element ID must agree about inputs and outputs.
 
-Existing `TextTransformation` captures original and resulting text, reason, algorithm/version and optional confidence. Reuse and extend existing typed transformation records; do not create a competing transformation log or rely on the ID string as the only provenance record.
+Existing `TextTransformation` captures original and resulting text, reason, algorithm/version and optional confidence. Reuse and extend existing typed transformation records; do not create a competing transformation log or rely on the ID string as the only provenance record. A notation co-analysis transformation must also identify the grammar/geometry candidate graph, packed parse/structure alternatives, solver profile/version, accepted/rejected/unresolved constraints and any resource limit that stopped resolution.
 
 ## 9. Source disposition and uncertainty
 
@@ -639,6 +639,8 @@ The contract separates:
 3. **Structural validation status** — whether canonical hierarchy, IDs, relationships, ordering and typed content validate.
 4. **Reconciliation status** — whether all authoritative source inventories have complete, valid dispositions.
 5. **Certification status** — whether the declared qualification profile's required invariants are satisfied.
+
+For a notation artifact, projection status is further reported through independent outcomes: lexical/grammar recognition, geometric candidate generation, joint structure resolution, owner interleaving, display layout and rendering. These are not collapsed into one notation-complete boolean. A complete text parse with unresolved fraction geometry remains a partial notation projection; a geometry-seeded candidate with unknown glyph identity remains visible but unresolved. A renderer success never upgrades either outcome.
 
 A single `complete` boolean must not hide these dimensions. Existing `CompletenessReport` already distinguishes extraction, projection and certification status and records inventories, findings, accounting and reconciliation.
 

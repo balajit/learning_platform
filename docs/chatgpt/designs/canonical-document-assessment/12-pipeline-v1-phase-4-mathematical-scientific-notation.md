@@ -94,48 +94,18 @@ Inputs include:
 
 Raw text, text trace, vector drawings and images are separate source modalities. A visual stroke is not a character. A raised glyph is not automatically an exponent. A nearby bar is not automatically a fraction bar. A formula-looking word is not automatically a chemical formula.
 
-### 3.2 Acyclic dependency graph
+### 3.2 Evidence ownership and joint notation inference
 
-The solution designs define two important feedback barriers. Preserve them exactly:
+Evidence production is acyclic; notation interpretation is jointly constrained. The earlier diagram that placed SD-05 recognition before SD-07 Phase 2 is superseded because it made geometry a downstream check instead of a co-equal source of expression structure.
 
-```text
-Phase 1 source mould + PD-00 context
-          |                 |
-          v                 v
-SD-06 neutral script    SD-07 Phase 1 neutral
-position/attachment     geometry evidence
-          \                 /
-           \               /
-            v             v
-            SD-05 notation recognition
-            and candidate regions
-                      |
-                      v
-            SD-07 Phase 2 candidate-bound
-            expression structures
-                      |
-                +-----+------+
-                |            |
-                v            v
-             SD-08         SD-09
-          inline mix    display layout
-                \            /
-                 \          /
-                  v        v
-                V1 canonical builder
-                        |
-               reconcile / certify
-```
+P1/P2 immutable source observations and established owner/layout context feed two independent evidence producers: SD-06 neutral script measurements/candidates and SD-07 Phase 1 neutral geometry map/primitives/relations. Their outputs join lexical/grammar hypotheses from SD-05 and structural hypotheses from geometry in one joint syntax–geometry solver. Grammar proposes roles and operand spans; geometry proposes component/group relationships; each constrains the other's alternatives; global owner-scoped consistency resolution retains packed parse/structure alternatives. SD-08 consumes the joint artifact for mixed-content interleaving; SD-09 consumes it for display placement and line/layout relations. One canonical notation artifact is referenced by the existing owner and then reconciled/certified.
 
-- SD-06 does not require SD-05 classification to measure position or candidate base attachment.
-- SD-07 Phase 1 emits only neutral geometry facts; SD-05 may consume these.
-- SD-05 emits candidate regions/parse alternatives. SD-07 Phase 2 consumes them to assign structure roles.
-- SD-07 Phase 2 output is not fed back into the same SD-05 recognition pass.
-- SD-08 consumes SD-05 and SD-07 structure plus established text sequence.
-- SD-09 consumes SD-05 candidates, SD-07 structure and established page/column/reading-order context.
-- SD-08 and SD-09 remain separate layout decisions; inline placement and display placement are not interchangeable.
-
-No specialist may duplicate an upstream specialist's work because its preferred evidence is missing. Missing evidence must be explicit and may limit the recognition outcome.
+- SD-06 and SD-07 Phase 1 remain candidate-agnostic evidence producers; they do not require a mathematical region to preserve measurements or generate neutral candidates.
+- SD-05 grammar and SD-07 structural hypotheses are peers in the joint solver. Neither must complete before the other can contribute.
+- Geometry may seed a fraction/radical/matrix/script candidate even when text recognition is incomplete; grammar may constrain which geometric operands/components can fill the structural roles.
+- The joint solver is one bounded, deterministic constraint process over immutable source observations and an append-only candidate graph. This is not a cyclic specialist invocation or a feedback path from SD-08/SD-09.
+- SD-08/SD-09 consume the resolved joint artifact; they do not reconstruct internal expression structure independently.
+- Missing evidence or resource limits preserve current alternatives and produce explicit partial/unresolved outcomes; they never erase source atoms.
 
 ### 3.3 Four different claims for scripts
 
@@ -164,19 +134,16 @@ The canonical representation must not collapse these into one confidence score o
 ## 4. Phase 4 pipeline and processing order
 
 1. **Source qualification:** verify the Phase 1 capture profile includes the exact character, span, direction, font, drawing, trace and coordinate evidence required by the selected capabilities.
-2. **Candidate-agnostic positional evidence (SD-06):** establish local writing-direction basis and baseline groups; record native superscript flags, raised/lowered candidates and supported neutral base attachments.
-3. **Candidate-agnostic geometry evidence (SD-07 Phase 1):** build bounded local evidence graphs from text atoms, script runs, paths and image components; record measured primitive types and neutral spatial relations.
-4. **Notation recognition (SD-05):** build token candidates and bounded compositional parse alternatives; identify mathematical/scientific candidate regions and notation-family pattern matches.
-5. **Candidate-bound structure (SD-07 Phase 2):** apply evidence-backed detectors to fractions, radicals, delimiters, arrays/matrices, limits and vector accents; retain unresolved alternatives.
-6. **Inline interleaving (SD-08):** insert notation references into the exact enclosing mixed prose sequence without dropping or duplicating source atoms.
-7. **Display layout (SD-09):** classify display placement separately from notation recognition; group lines, recover alignment, associate labels and record local continuation/derivation relationships.
-8. **Canonical projection:** emit typed V1 math/scientific content, structural relations, mixed-content order and display layout.
-9. **Reconciliation:** account for every source character/graphic atom and every accepted, rejected, unresolved or unsupported relationship.
-10. **Certification and presentation:** qualify only tested grammar/layout capabilities; render the structured result where faithful and preserve source-render fallback otherwise.
+2. **Independent neutral evidence:** build SD-06 position/baseline observations and the SD-07 page-wide spatial map/primitive/relationship candidates from the same immutable P1/P2 inventory. These producers may run in parallel.
+3. **Joint lexical/grammar and geometry hypothesis generation:** build the text-token lattice and Earley/SPPF roots while geometric candidates independently propose component groups and structural relationships. Neither candidate set is gated on a completed result from the other.
+4. **Joint constraint propagation and global resolution:** grammar role slots and parse boundaries constrain geometric membership; geometry candidates constrain lexical/grammar alternatives and source boundaries. Resolve the shared candidate graph under owner/source, grammar, geometry, nesting and component-consistency constraints. Preserve competing packed alternatives and report bounded incomplete resolution explicitly.
+5. **Inline interleaving (SD-08):** insert the joint notation artifact into the exact enclosing mixed prose sequence without dropping or duplicating source atoms.
+6. **Display layout (SD-09):** classify display placement separately from notation recognition; group lines, recover alignment, associate labels and record local continuation/derivation relationships using joint expression evidence and page layout.
+7. **Canonical projection:** emit the typed V1 notation artifact and one owner-facing notation element, preserving source identity, structural alternatives, mixed-content order and display layout.
+8. **Reconciliation:** account for every source character/graphic atom and separately disposition every lexical, geometric, parse and structure candidate.
+9. **Certification and presentation:** qualify only tested joint grammar/geometry capabilities; render the structured result where faithful and preserve source-render fallback otherwise.
 
-A failure in script detection must not erase a recognizable flat token sequence. A parser resource limit must not discard source atoms. Failure to reconstruct a fraction must not force the candidate into prose. An uncertain display grouping must not merge independent equations. Image-only math remains a visible image/graphic with an explicit unavailable-to-this-algorithm status.
-
----
+A geometry hypothesis may exist before a text parse; it remains a candidate until syntax and source evidence support a notation interpretation. A text parse may exist before a geometric structure is resolved; it remains partial when the expression requires missing two-dimensional components. Neither evidence class is a mere annotation on the other. Image-only math remains a visible image/graphic with an explicit unavailable-to-this-algorithm status.
 
 ## 5. SD-05 — Mathematical and scientific content recognition
 
@@ -422,17 +389,19 @@ Extend the V1 content/evidence contracts without introducing a second canonical 
 - unsupported/unresolved atoms and reasons;
 - optional derived LaTeX/MathML/rendering forms, each with producer/version and provenance.
 
-**B. Typed expression structure**
+**B. Joint typed expression structure**
 - typed nodes/relations for tokens, operands, operators, groups, relations, function applications, quantities/units, arrays/matrices and supported compound forms;
 - fraction numerator/denominator, radical/radicand, delimiter scope, matrix row/column/cell, operator limits and vector accents;
-- source references and geometry for each component;
-- accepted/rejected alternatives and rule-profile provenance;
+- source references and geometry for each text/path/image component, including non-contiguous membership;
+- grammar role slots, geometric candidate edges, constraints between them, accepted/rejected/unresolved alternatives and rule-profile provenance;
+- a packed joint forest/SLT that retains the grammar roots and geometric alternatives together;
 - no symbolic evaluation or scientific correctness fields.
 
 **C. Script position and attachment**
-- native flag evidence, measured position, baseline group and normalized geometry;
-- candidate base refs and attachment disposition;
-- explicit separation of position, attachment and notation role.
+- native flag evidence, measured position, baseline/reference hypothesis and raw geometry;
+- candidate base refs and all supported attachment alternatives;
+- joint attachment disposition and grammar-role constraints;
+- explicit separation of measured relation, position hypothesis, attachment hypothesis and notation role. Missing provider uncertainty bounds do not suppress raw geometry or candidate generation; precision-dependent comparisons remain unqualified.
 
 **D. Inline mixed content**
 - ordered text/notation/graphic segments within the existing logical owner;

@@ -34,11 +34,11 @@ All text and drawing components remain separate source observations. Geometry co
 
 ### 2.1 Build a local expression graph
 
-Create a page-wide neutral evidence graph and a joint syntax–geometry interpretation graph.
+Create a temporary evidence graph in two phases:
 
-**Neutral evidence production:** build source-addressed nodes and measured spatial relations independently of SD-05. This can propose a horizontal stroke with clusters above/below, an arrow-like path, paired enclosure, raised/lowered run or row/column arrangement before a parse exists. It does not assign fraction/radical/vector/matrix/chemical roles.
+**Phase 1 — candidate-agnostic geometry evidence:** build local graphs over bounded source regions established by page/line/grouping evidence, without requiring SD-05 classification. Record source nodes and neutral measured relations only. This phase may emit geometry facts such as a horizontal stroke with text clusters above and below, an arrow-like path with nearby text, a paired enclosure, or repeated row/column alignment. It must not label these as fractions, radicals, vectors, matrices or chemical structures. SD-05 may consume these neutral facts when deciding whether a notation region is supported.
 
-**Joint interpretation:** SD-05 grammar hypotheses and SD-07 structural hypotheses are peers in one bounded solver. Geometry may seed a notation candidate; grammar may request or constrain a geometric component; candidate edges may satisfy grammar role slots; a parse may be rejected or retained as partial when required geometry is absent. The solver iterates over an append-only candidate graph and packed alternatives until stable or bounded. This is not an invocation cycle between specialists: evidence producers remain independent, and only the joint solver exchanges hypotheses. The prior strictly sequential Phase 1 → SD-05 → Phase 2 dependency is superseded.
+**Phase 2 — candidate-bound structure reconstruction:** after SD-05 emits candidate regions, project the neutral graph onto each candidate and apply the structure detectors below. This phase may assign configured mathematical structure labels, but its results are not fed back into the same SD-05 recognition pass. The phases are ordered and acyclic:
 
 - **Nodes:** text atoms/runs, script runs, drawing primitives, image regions, and framework-supplied components.
 - **Node attributes:** source reference, type (text/path/image), raw content, bbox, direction, baseline, size, font context, paint sequence and evidence status.
@@ -52,7 +52,7 @@ This graph is an algorithmic working structure, not a new canonical AST. Preserv
 1. Preserve text nodes as source character/token observations with their original geometry; do not label operators, delimiters or mathematical roles in this candidate-agnostic phase.
 2. From drawing nodes, classify geometric primitives only: horizontal/vertical strokes, line segments, curves, closed paths, rectangles/quads and arrow-like path shapes.
 3. Retain path paint properties and sequence numbers. Exclude or flag paths that are invisible, clipped, covered, or part of page furniture where evidence permits.
-4. Record primitive dimensions and local-scale ratios as measured/derived features. They may contribute to a versioned structural predicate or a calibrated candidate objective when validated on independent evidence; they are never sufficient by themselves to establish mathematical membership.
+4. Record primitive dimensions and, where useful, ratios to local character height/text-cluster scale as derived diagnostics. Such ratios do not establish primitive identity or membership and must not be converted into corpus-fitted acceptance cutoffs.
 5. Preserve SD-06 positional relations as neutral raised/lowered/base-attachment facts; do not assign exponent, index, fraction, radical, vector or chemical roles in this phase.
 
 ### 2.3 Apply structure detectors in dependency order
@@ -61,9 +61,9 @@ Run detectors from local/simple to enclosing/compound structures. A detector may
 
 #### A. Fraction candidate
 
-1. Generate a possible separator candidate from a horizontal stroke/path or a source glyph that may act as a fraction separator. This candidate may exist before any grammar parse.
-2. Generate operand-group hypotheses above and below the separator from source-addressed text/graphic components and their spatial relations. Do not require a pre-existing complete SD-05 candidate.
-3. Ask the grammar for compatible numerator/denominator operand parses, and use those parse boundaries to constrain the geometric groups. Conversely, use the geometric groups to seed/limit the grammar's candidate spans and role assignments.
+1. Find a horizontal stroke/path, or a horizontal text glyph known to be a fraction separator, within the candidate-bound graph.
+2. Identify text/component clusters above and below the stroke whose horizontal projections overlap the stroke interval.
+3. Require at least one plausible numerator component above and one denominator component below; compare their horizontal centers and distances to the stroke.
 4. Evaluate the declared structural predicates (alignment/overlap, operand extent, vertical ordering, source/owner scope, delimiter constraints and path visibility where captured) and retain every raw measurement with its frame and precision. Do not introduce corpus-fitted distance bands, universal epsilon values or score margins. A numeric tolerance is admissible only when its source/provider measurement contract and uncertainty are explicit and independently justified; otherwise the affected comparison is unresolved.
 5. Reject only candidates that violate a declared hard prerequisite or a source-backed negative constraint, such as a stroke proven to be a repeated table rule or an underline owned by unrelated prose. A long stroke or proximity observation alone is not a rejection/acceptance oracle.
 6. Emit an accepted fraction relation only when exactly one numerator/denominator assignment satisfies all declared prerequisites. Otherwise retain the possible separator, every supported operand assignment and the unresolved reason.
@@ -117,7 +117,7 @@ Use extracted text order and geometry to retain left-to-right (or writing-direct
 ### 2.4 Candidate conflict resolution
 
 1. Run local detectors and retain all candidates with their exact source references, predicates, measurements and unresolved states.
-2. Resolve with hard invariants (page/owner scope, source identity, compatible coordinate frames, grammar well-formedness, component ownership and supported nesting) plus versioned geometric/syntactic predicates. Where multiple globally consistent assignments remain, preserve the packed alternatives. A deterministic objective or calibrated evidence model may order candidate exploration, but it must not silently convert a close/unsupported choice into accepted structure; acceptance requires the declared structural predicates and a unique supported interpretation, or an explicitly approved ambiguity policy.
+2. Resolve only by explicit hard constraints: source/owner scope; source-component exclusivity within one selected interpretation (while allowing a parent structure to reference its nested child and preserving competing interpretations as separate alternatives); source order; declared detector prerequisites; supported containment/nesting; and explicit rule precedence. Do not prefer a candidate because it is nearer, uses fewer components, has a larger normalized score or appears more mathematically plausible.
 3. Do not allow one undifferentiated drawing path to become two incompatible structural marks. A path may contribute to separate structures only when distinct path items/subsegments are individually source-addressed and the ownership rule permits it.
 4. Permit nested structures only when source-backed containment and component membership are consistent; a derived enclosing bbox is a result, not proof.
 5. If multiple candidate relations satisfy all declared constraints, preserve the competing relation set and emit unresolved/ambiguous status rather than choosing one.
@@ -266,8 +266,8 @@ SD-07 is the **geometry-relation and candidate-bound expression-structure owner*
 2. **Establish text geometry.** Build from character bboxes and origins to span, line and block context. Preserve character-level detail; higher-level boxes are grouping/context, not substitutes for character membership.
 3. **Establish non-text geometry.** Capture relevant drawing paths, bounds and paint properties as separate source observations. Retain image bounds as separate image observations; do not infer image content from its rectangle.
 4. **Relate the geometry.** Derive measured alignment, overlap, relative position, containment, continuity, adjacency and separation in the local writing-direction frame. Keep each relation tied to its source nodes, measurements, coordinate frame and detector version.
-5. **Co-analyze syntax and geometry.** Join geometric component/group hypotheses with grammar role slots; allow either side to seed candidates and constrain the other. Require both geometry-specific and grammar-specific preconditions for a fully recognized structure.
-6. **Conclude with evidence.** Record accepted/rejected/unresolved component membership, packed grammar/structure alternatives, constraint provenance, excluded/unconsumed observations and the accepted-member envelope. If evidence is inconclusive, retain a possible relation or unresolved membership; do not force a boundary.
+5. **Evaluate equation membership.** In Phase 2, compare those relations with an already identified SD-05 mathematical/scientific candidate. Accept a component only when the candidate and the detector's declared structural preconditions support its membership. Do not expand the candidate merely because an item is nearby.
+6. **Conclude with evidence.** Record accepted members, excluded observations, unresolved alternatives, supporting relations and the enclosing area of accepted members. If evidence is inconclusive, retain a possible relation or unresolved membership; do not force a boundary.
 
 ### 2. Roles of the 12 coordinate and typography items
 
@@ -303,16 +303,15 @@ The following observations supplement the 12 coordinate/typography items. Their 
 | Span font name and size; ascender/descender | Provide local typographic scale and vertical-extent context for geometric normalization and interpretation. |
 | Line direction and writing mode | Define the local basis for all along-line/across-line comparisons, including rotated and vertical content. |
 
-### 4. Evidence and joint-resolution ordering
+### 4. Two phases and dependency ordering
 
-The flow has two architectural layers, not a sequential parser-then-geometry pipeline:
+The six-stage flow is applied without creating a dependency cycle:
 
-- **Independent evidence layer:** source normalization, text geometry, drawing/image primitives, baseline/position measurements, candidate spatial relations and source-order facts are produced without mathematical-role labels. Geometry may generate candidate expression regions and structural groupings even when text parsing is incomplete.
-- **Joint notation layer:** SD-05 lexical/grammar hypotheses and SD-07 structural hypotheses are solved together. A grammar production can demand a fraction bar, script attachment, radical scope, delimiter pair or matrix membership; geometry can provide candidate components and constrain their extent. A geometric arrangement can seed a candidate parse before a text-only parse is complete. The solver propagates constraints in both directions, preserves alternatives, and applies global consistency over the complete owner-scoped graph.
+- **Phase 1 — candidate-agnostic geometry:** stages 1–4 produce neutral primitives and measured spatial relations within established source bounds. This output may be consumed by SD-05. It must not label a bar as a fraction, a path as a radical, or any component with a mathematical role.
+- **SD-05 recognition:** uses source tokens, SD-06 neutral script relations and SD-07 Phase 1 neutral geometry to emit notation candidates and parse alternatives.
+- **Phase 2 — candidate-bound membership/structure:** stages 5–6 project the neutral graph onto an existing SD-05 candidate, evaluate detector-specific structural preconditions, and emit accepted/rejected/unresolved component relations plus the accepted-member envelope. Phase 2 output is not fed back into that same SD-05 pass.
 
-The solver is bounded and deterministic for fixed source/profile/rule inputs. It does not call SD-05 recursively or feed a finalized structure back into a separate parser pass. It owns a shared candidate/constraint agenda and records each propagation/rejection. On resource exhaustion it returns the current packed alternatives with an incomplete-resolution status.
-
-A fraction requires a supported separator candidate plus compatible numerator and denominator structures; a matrix requires supported row/column/cell membership; a script requires compatible base/role evidence. A drawing, image, font flag, proximity relation or line-of-sight edge alone cannot establish mathematical membership. Conversely, a missing text parse does not erase a geometrically supported but lexically unresolved structure candidate.
+The second priority list in the project discussion is an evidence inventory, not a weighting scheme or mandatory execution sequence. The dependency order above determines when observations become usable; detector-specific requirements determine which observations matter for a particular structure. For example, a fraction requires a supported separator and numerator/denominator membership, while a matrix requires repeated row/column and cell evidence. A drawing, image, color, font flag or proximity observation cannot independently establish mathematical membership.
 
 ### 5. Output boundary
 

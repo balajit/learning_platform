@@ -125,144 +125,96 @@ the matrix must address case-sensitive element-symbol alternatives, coefficients
 
 ---
 
-## 5. Step 2 — Recognize mathematical and scientific notation
+## 5. Step 2 — Generate joint syntax and geometry hypotheses
 
-**Responsibility:** Convert source-preserving observations into compositional notation candidates and parse alternatives.
+**Responsibility:** Build the shared source-addressed candidate graph and packed grammar/geometry alternatives from the same immutable P1/P2 observations. Step 2 does not finalize a text-only parse for a later geometry pass.
 
-This is M2 and the implementation responsibility governed by SD-05. Tokenization is an input activity; the deliverable is a compositional recognizer that can identify and combine the admitted notation families.
-
-### Activities
-
-**Lexical identity and alternatives**
-
-- Preserve identifiers, Greek symbols, numbers, operators, delimiters, named functions, units and configured chemical-symbol candidates.
-- Define exact source ranges, offset units and indexing conventions.
-- Preserve original text, whitespace, punctuation, source order, observation identity and split/merge lineage.
-- Retain uncertain lexical identities instead of forcing a token interpretation.
-- Version vocabularies, aliases and identifier/unit/chemical-symbol conventions.
-
-For example, xy must not automatically become x multiplied by y. It may be one identifier or a product depending on the declared convention profile and available evidence.
-
-**Compositional grammar**
-
-Implement a shared, versioned grammar covering the complete admitted family set: arithmetic/algebra and relations; functions; calculus; vectors; matrices and arrays; quantities and units; physics-style notation; chemical formulae/reactions; sets and logic; and configured specialist notation.
-
-Grammar productions must compose recursively. Family support is not established by a standalone pattern detector that cannot participate in larger expressions.
-
-**Parser strategy and ambiguity**
-
-The production architecture decision is **bounded Earley over a lexical-token lattice with an SPPF**, selected and specified in [Part 30 — M2 parser design](30-pipeline-v1-p4-stage-4m-m2-generalized-parser-design.md). This decision is complete; GLR remains a measured optimization alternative, not an undecided parser selection. A Pratt helper may be used only inside a production whose lexical identity and precedence are already settled. It is not the grammar engine.
-
-Selection does not establish implementation qualification. The public parser path is migrated, but the current focused suite retains one integral `Content`-composition failure. The SPPF must preserve competing derivations, and the bounded public materializer must expose or explicitly account for alternatives omitted by a named limit.
-
-**Recognition dispositions**
-
-Keep syntactic recognition separate from geometric acceptance and semantic interpretation. Results must distinguish explicitly identified, structurally recognized, pattern-only, partially recognized, ambiguous, unsupported and insufficient-evidence outcomes. Resource exhaustion must produce a durable limit outcome and account for unprocessed units; it must not silently truncate the result.
-
-### Illustrative example
-
-For:
-
-\[
-\sin^2(x) + \frac{a}{b+c}
-\]
-
-the parser should produce a compositional candidate resembling:
-
-    Expression
-    └── Addition
-        ├── FunctionPower
-        │   ├── Function: sin
-        │   ├── Exponent candidate: 2
-        │   └── Argument
-        │       └── Group
-        │           └── Identifier: x
-        └── FractionCandidate
-            ├── Numerator: Identifier a
-            └── Denominator
-                └── Group
-                    └── Addition
-                        ├── Identifier b
-                        └── Identifier c
-
-The fraction remains a candidate until the required source geometry establishes bar and component membership in Step 3. For \(a/bc\), competing parses must be retained when the configured convention does not settle grouping.
-
-### End-of-step information and artifacts
-
-- Versioned lexical vocabulary and convention profiles.
-- Source-preserving tokens, exact source ranges and lineage.
-- Compositional grammar and production definitions.
-- Selected parser strategy and recorded decision/trade-offs.
-- Parse trees or packed parse forests with alternatives.
-- Typed recognition dispositions and reason codes.
-- Evidence/source references for every derived candidate.
-- Deterministic resource-limit outcomes and complete terminal accounting.
-
-**Exit gate:** The admitted grammar produces deterministic, bounded recognition results, preserves required alternatives and has independent conformance evidence. A parse candidate alone does not establish geometric structure.
-
----
-
-## 6. Step 3 — Reconstruct expression geometry and structure
-
-**Responsibility:** Determine which source components actually belong together in an expression, using qualified neutral evidence and candidate-bound structural reasoning.
-
-This is M3, governed by SD-06 and SD-07 Phase 2. It consumes Step 2 candidates; it must not infer structure solely from syntactic plausibility or nearest-neighbor geometry.
+This is M2. The selected text grammar engine remains bounded Earley over a lexical-token lattice with an SPPF (Part 30). The parser is one participant in the joint reconstruction algorithm, not the entire notation recognizer.
 
 ### Activities
 
-**Script reconstruction**
+**Source and lexical hypotheses**
+- Preserve exact source atom/token identity, original text, whitespace, punctuation, source order, observation identity, coordinate frame and split/merge lineage.
+- Retain lexical alternatives rather than forcing a token interpretation.
+- Version vocabularies, aliases, identifier/unit/chemical-symbol conventions and precedence profiles.
+- Preserve non-text drawing/image/glyph observations as first-class graph nodes; never fabricate text tokens from path/image bounds.
 
-Use the qualified neutral facts and preserve uncertainty, including local writing direction, baseline hypotheses and provenance, signed displacement, character-size measurements, native typography flags, adjacency and overlap. Resolve candidate attachments for subscripts, superscripts, multi-character bases, accents, primes, charges, isotopes and atom counts only where the evidence contract permits it.
+**Independent geometry hypotheses**
+- Consume the page-wide neutral spatial map and candidate relationship graph.
+- Generate source-addressed hypotheses for strokes, separators, enclosures, radical-like paths, arrow-like paths, script/base relations, above/below operand groups, row/column groups and other supported spatial patterns.
+- Preserve raw measurements, transforms, intervening/occluding observations and candidate alternatives.
+- Geometry may seed a notation region before a complete text parse exists. It does not assign a mathematical role solely from shape or proximity.
 
-The M1-B 0.5 measurement remains unqualified. It must not be promoted into a script-attachment rule. Where no independently qualified evidence supports attachment, retain an unresolved or ambiguous outcome.
+**Compositional grammar hypotheses**
+- Use the bounded Earley/SPPF engine over the source-token lattice.
+- Expose provisional parse roots, grammar role slots, operand boundaries and lexical alternatives.
+- Permit spatial productions to refer to source-addressed geometric candidate components and non-contiguous source members.
+- Keep incomplete roots and unknown symbols visible.
 
-**Geometric component reconstruction**
-
-Handle fractions and nested fractions, radicals and radicand scope, delimiters and enclosure, matrices and aligned arrays, large operators and their limits, vector accents, and compound/multi-line structures.
-
-**Candidate graph and global resolution**
-
-Construct a source-addressed graph of text atoms, graphic primitives, candidate relationships and structural alternatives. Resolve against the complete candidate graph, considering source-component exclusivity, source order/writing direction, grammar compatibility, nesting/containment, structural preconditions, owner boundaries and conflicts.
-
-Geometry/proximity may generate candidates; it cannot independently accept a notation relationship. Avoid independent nearest-neighbor attachment decisions.
+**Joint constraint exchange**
+- A grammar production may require a geometric component (fraction separator, radical sign, script attachment, matrix boundary, vector accent, arrow condition) and constrain its possible membership.
+- A geometric candidate may seed or constrain a grammar parse by proposing operand groups, component boundaries or spatial roles.
+- Run both through one deterministic bounded candidate/constraint agenda. Keep evidence producers independent; do not implement recursive specialist calls.
+- Preserve every parse/geometry alternative until global resolution or an explicit bound. A text parse alone does not establish a two-dimensional structure; geometry alone does not establish a notation role.
 
 ### Illustrative example
 
-For:
-
-\[
-\frac{x^2 + 1}{\sqrt{y_1+y_2}}
-\]
-
-Step 2 may supply exponent, fraction, radical and subscript candidates. Step 3 must establish whether source evidence supports the complete membership:
-
-    Fraction
-    ├── Numerator
-    │   └── Addition
-    │       ├── ScriptAttachment: x with raised candidate 2
-    │       └── Number: 1
-    └── Denominator
-        └── Radical
-            └── Radicand
-                └── Addition
-                    ├── ScriptAttachment: y with lowered candidate 1
-                    └── ScriptAttachment: y with lowered candidate 2
-
-If the apparent fraction bar is a table rule, or the raised character is a footnote, the resolver must reject or leave the relationship unresolved and retain the evidence and reason. It must not force the displayed tree.
+For a stacked fraction, a horizontal stroke and above/below operand groups can seed a fraction hypothesis before a complete linear parse exists. The grammar must then produce compatible numerator and denominator expressions. Conversely, grammar operand boundaries constrain which text components the geometric relation may claim. If the stroke is also plausibly a table rule or underline, retain those alternatives until owner/source constraints distinguish them.
 
 ### End-of-step information and artifacts
 
-- Source-addressed expression/relationship graph.
-- Symbol Layout Tree (SLT) or bounded structural alternatives.
-- Accepted, rejected and unresolved relationships with reasons.
-- Exact component membership and geometry provenance.
-- Script, fraction, radical, delimiter, matrix and operator structures.
-- Conflict/exclusivity and global-resolution records.
-- Complete source-component accounting.
+- Versioned lexical vocabulary, grammar and convention profiles.
+- Source-preserving text-token lattice and non-text component graph.
+- Neutral geometric candidates and measurements.
+- Earley/SPPF roots and packed lexical/grammar alternatives.
+- Shared grammar-to-geometry constraints and candidate provenance.
+- Explicit partial/ambiguous/unsupported/resource-limit outcomes.
+- Separate source-observation and derived-candidate accounting.
 
-**Exit gate:** Every accepted structural relationship has source-supported membership, satisfies its structural preconditions and is globally consistent. Unsupported or conflicting cases remain explicit alternatives or abstentions.
+**Exit gate:** identical source/profile/rule inputs produce deterministic bounded joint hypotheses with exact provenance. Step 2 does not claim accepted structure merely because a grammar root exists.
 
 ---
+
+## 6. Step 3 — Resolve expression structure globally
+
+**Responsibility:** Resolve the Step 2 grammar and geometry hypotheses into a source-addressed expression structure or a packed set of unresolved alternatives.
+
+This is M3, but it is not a downstream geometry specialist. It is the global-resolution stage of the same joint syntax–geometry algorithm. It consumes the shared candidate graph/constraint agenda and may propagate further constraints to both grammar and geometry candidates until a fixed point or declared bound.
+
+### Activities
+
+**Joint constraint propagation**
+- Enforce hard page/source/owner boundaries, coordinate-frame compatibility, grammar well-formedness, source order and supported parent/child membership.
+- Evaluate structure-specific prerequisites: fraction separator plus numerator/denominator roles; radical sign plus radicand scope; delimiter identity/pairing; matrix row/column/cell membership; operator and limit attachment; script/base/role compatibility; vector accent attachment.
+- Resolve component conflicts globally. Permit nested structures and alternative packed interpretations where supported; do not apply blanket component exclusivity across distinct packed alternatives.
+- Use LOS, adjacency, overlap, alignment, relative position, containment and source order as features of explicit structural predicates, not standalone truth rules.
+- A deterministic objective/calibrated evidence model may order candidate exploration if independently validated; it must not force a choice when multiple materially distinct interpretations remain supported.
+
+**Global selection and abstention**
+- Accept a structure only when all declared syntax and geometric preconditions hold and the remaining assignment is unique under the versioned resolution policy.
+- Preserve multiple globally consistent interpretations as packed alternatives.
+- When one evidence class is absent, retain the other as partial/pattern-only/insufficient-evidence rather than discarding it or inventing the missing fact.
+- On search/forest/iteration/time limits, return the current candidate graph and packed alternatives with incomplete status and exact unprocessed-work accounting.
+
+**Adversarial examples**
+- A minus sign, underline, table rule and fraction bar with similar local geometry.
+- A valid fraction whose line-of-sight is blocked by an intervening symbol.
+- A raised footnote versus exponent, and a lowered chemical count versus ordinary index.
+- A radical overbar with competing radicand extents.
+- A vector arrow that is either an accent or a relation arrow.
+- Two competing matrices/arrays or nested fractions sharing components.
+- A displayed expression with image/path components but incomplete text extraction.
+
+### End-of-step information and artifacts
+
+- One source-addressed expression graph/SLT or packed structural alternatives.
+- Accepted/rejected/unresolved grammar–geometry constraints and reasons.
+- Exact component membership, source references, coordinate provenance and owner scope.
+- Global conflict, nesting and alternative-resolution records.
+- Separate parser, graph, solver and public-projection limit outcomes.
+- Complete source-observation accounting and derived-candidate disposition.
+
+**Exit gate:** every accepted structural relationship satisfies its grammar and geometric prerequisites and is globally consistent. Ambiguous cases remain packed alternatives; incomplete evidence or resource exhaustion is never presented as a complete tree.
 
 ## 7. Step 4 — Compose notation into canonical content owners
 
@@ -416,15 +368,15 @@ These are not a final hardening phase. They apply continuously:
 
 ## 10. Dependency and hand-off model
 
-- **M1 foundation → Steps 2 and 3:** Existing qualified source and neutral evidence are consumed as-is. Unqualified M1-B 0.5 script measurement cannot authorize attachment.
+- **M1 foundation → Steps 2 and 3:** Existing source and neutral evidence are consumed as-is, but raw geometry remains useful candidate evidence even where the M1-B 0.5 heuristic is unqualified. That value cannot authorize a classification; it does not invalidate all other source-backed geometric relationships.
 - **Step 1 → Step 2:** The full support/evidence/oracle matrix constrains grammar and parser evaluation.
-- **Step 2 → Step 3:** Compositional candidates and alternatives are inputs to geometry/structure resolution, not proof of accepted structure.
+- **Steps 2 and 3 are one joint algorithm:** Step 2 generates grammar and geometric hypotheses in parallel; Step 3 resolves the shared graph and propagates constraints back into both hypothesis sets. The step boundary is an implementation/acceptance boundary, not a one-way inference dependency.
 - **Step 3 → Step 4:** Accepted or explicitly unresolved expression structures are composed within existing owners.
 - **Stage 4_T → M5 within Step 4:** Accepted table-cell owner boundaries are a prerequisite for table-cell composition qualification.
 - **Step 4 → Step 5:** Owner-composed notation is available for display/layout handling and final canonical qualification.
 - **Step 5 → Stage 4_M completion:** Certification records the exact capability profile, corpus, known limitations and evidence.
 
-The five steps are sequential at their major acceptance boundaries. Work may be parallelized inside a step only where contracts and evidence dependencies are stable; parallelism must not bypass an unresolved gate.
+The five steps are sequential at their major delivery/acceptance boundaries, not a claim that grammar must finish before geometry begins. Steps 2 and 3 jointly implement one notation reconstruction algorithm. Work may be parallelized inside the joint stage only where contracts and evidence dependencies are stable; parallelism must not bypass an unresolved gate.
 
 ## 11. Completion gates at a glance
 
@@ -446,7 +398,7 @@ A step is not complete because code exists or a happy-path example passes. Compl
 4. After the correction, run all three focused parser modules: `test_notation_grammar.py`, `test_notation_earley.py` and `test_notation_composition_contract.py`. A passing single integral test is not evidence that the generalized parser is stable.
 5. Treat the SPPF and source-addressed root references as the authoritative recognition result. Preserve exact root intervals, token coverage and complete/partial status independently of fully expanded ASTs. Materialized AST alternatives are a bounded derived view; their absence must not be mistaken for absence of a grammar root. Review structural deduplication, root filtering and projection limits separately.
 6. Reconcile Part 30's issue tracker against exact test, commit and CI evidence before reporting the parser implementation gate.
-7. Do not accept Step 3 structures merely because Step 2 produced a parse. Do not introduce new owner boundaries during Step 4; consume the established canonical hierarchy and Stage 4_T cell-owner contract. Do not certify Stage 4_M from isolated synthetic examples or aggregate metrics alone.
+7. Do not accept a structure from a grammar root or geometric candidate alone. Require joint structural predicates and global consistency. Do not introduce new owner boundaries during Step 4; consume the established canonical hierarchy and Stage 4_T cell-owner contract. Do not certify Stage 4_M from isolated synthetic examples or aggregate metrics alone.
 
 The existing M1 work remains the evidence foundation; it is not reopened by this roadmap. Any insufficiently qualified prerequisite remains an explicit dependency with abstention behavior. M3 script acceptance remains blocked on the unqualified M1-B measurement.
 
