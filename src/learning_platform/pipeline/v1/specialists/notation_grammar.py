@@ -456,6 +456,8 @@ class ParseNode:
     token_ids: tuple[str, ...]
     children: tuple[ParseNode, ...] = ()
     attributes: tuple[tuple[str, str], ...] = ()
+    start: int | None = None
+    end: int | None = None
 
 
 @dataclass(frozen=True)
@@ -710,6 +712,8 @@ def materialize_sd05_earley_result(
         )
         return (
             node.kind,
+            node.start,
+            node.end,
             node.token_ids,
             attributes,
             tuple(structural_signature(child) for child in node.children),
@@ -732,6 +736,8 @@ def materialize_sd05_earley_result(
             token_ids=existing.token_ids,
             children=existing.children,
             attributes=tuple(sorted(attributes.items())),
+            start=existing.start,
+            end=existing.end,
         )
 
     def expand(node_id: str, depth: int) -> tuple[ParseNode, ...]:
@@ -767,6 +773,8 @@ def materialize_sd05_earley_result(
                     ("family", family),
                     ("terminal_kind", terminal_kind),
                 ))),
+                start=node.start,
+                end=node.end,
             )
             active.remove(node_id)
             memo[node_id] = (terminal,)
@@ -848,6 +856,8 @@ def materialize_sd05_earley_result(
                     ),
                     children=candidate_children,
                     attributes=tuple(sorted(attributes.items())),
+                    start=node.start,
+                    end=node.end,
                 )
                 if packed.production_id in _EARLEY_TRANSPARENT_PRODUCTIONS and len(children) == 1:
                     child = children[0]
@@ -867,6 +877,8 @@ def materialize_sd05_earley_result(
                         token_ids=child.token_ids,
                         children=child.children,
                         attributes=tuple(sorted(merged_attributes.items())),
+                        start=child.start,
+                        end=child.end,
                     )
                 materialized.append(candidate)
                 next_round.append((packed, combinations))
@@ -904,7 +916,7 @@ def materialize_sd05_earley_result(
         return structural_signature(node)
 
     alternatives: list[ParseAlternative] = []
-    alternatives_by_span: dict[tuple[str, ...], int] = {}
+    alternatives_by_span: dict[tuple[int | None, int | None, tuple[str, ...]], int] = {}
     seen: set[tuple[str, tuple[object, ...]]] = set()
     complete_root_ids = (
         (result.root_node_id,)
@@ -957,7 +969,8 @@ def materialize_sd05_earley_result(
             if key in seen:
                 continue
             seen.add(key)
-            span_count = alternatives_by_span.get(token_ids, 0)
+            span_key = (root.start, root.end, token_ids)
+            span_count = alternatives_by_span.get(span_key, 0)
             if span_count >= max_alternatives:
                 record_materialization("alternatives_truncated", root.production_id)
                 if root_node_id in complete_root_ids:
@@ -965,7 +978,7 @@ def materialize_sd05_earley_result(
                 else:
                     partial_projection_limit = True
                 continue
-            alternatives_by_span[token_ids] = span_count + 1
+            alternatives_by_span[span_key] = span_count + 1
             alternatives.append(ParseAlternative(
                 profile_id=profile_id,
                 root=root,
@@ -1230,6 +1243,8 @@ def _node_dict(node: ParseNode) -> dict[str, object]:
     return {
         "kind": node.kind,
         "production_id": node.production_id,
+        "start": node.start,
+        "end": node.end,
         "token_ids": list(node.token_ids),
         "children": [_node_dict(child) for child in node.children],
         "attributes": dict(node.attributes),
