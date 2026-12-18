@@ -165,6 +165,25 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
         }
         for request in result.geometry_seeded_parse_requests
     )
+    # Geometry-seeded SPPF roots are retained in the typed artifact, not only
+    # in the transient reconstruction result.
+    geometry_roots = [
+        root
+        for artifact in result.artifacts
+        for root in artifact.geometry_parse_roots
+    ]
+    assert geometry_roots
+    requests_by_id = {
+        request.request_id: request
+        for request in result.geometry_seeded_parse_requests
+    }
+    assert all(root.request_id in requests_by_id for root in geometry_roots)
+    assert all(
+        set(root.source_token_ids).issubset(
+            set(requests_by_id[root.request_id].token_ids)
+        )
+        for root in geometry_roots
+    )
     assert all(
         request.component_role in {
             "source", "target", "base", "script", "numerator", "denominator",
@@ -249,3 +268,64 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
         unprocessed_candidate_ids=result.unprocessed_geometry_candidate_ids,
     )
     assert with_subrange_request.interpretations == without_request.interpretations
+
+def test_geometry_first_fraction_bar_seeds_operand_parses_and_typed_roots(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "geometry-seeded-fraction.pdf"
+    document_source = pymupdf.open()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    page = document_source.new_page(width=240, height=160)
+    page.insert_text((110, 48), "3", fontsize=12)
+    page.insert_text((110, 92), "4", fontsize=12)
+    page.draw_line((104, 65), (122, 65), color=(0, 0, 0), width=0.8)
+    document_source.save(source)  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+    document_source.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
+
+    archive, spatial_map = _capture_spatial_map(source, tmp_path)
+    document = _retype_single_owner(
+        _document_with_owners(archive, one_owner=True, bind_drawings=True),
+        ElementType.EQUATION,
+    )
+    graph, candidate_set, _resolution, result = _reconstruct(
+        spatial_map, document
+    )
+
+    # The operands are independent lexical candidates; the geometry bar itself
+    # seeds their bounded parser intervals without requiring a complete fraction
+    # parse or an accepted fraction structure.
+    fraction_requests = [
+        item for item in result.geometry_seeded_parse_requests
+        if item.geometry_kind == "fraction_bar_candidate"
+    ]
+    assert {item.component_role for item in fraction_requests} == {
+        "numerator", "denominator",
+    }
+    assert all(item.outcome == "parsed" for item in fraction_requests)
+    assert all(
+        item.geometry_candidate_id
+        and any(
+            edge.relationship_kind == "cross_line_projection_overlap"
+            and edge.source_observation_id in item.source_observation_ids
+            for edge in graph.candidates
+        )
+        for item in fraction_requests
+    )
+    assert all(
+        set(item.token_ids).issubset({token.token_id for token in candidate_set.tokens})
+        for item in fraction_requests
+    )
+
+    roots = [
+        root
+        for artifact in result.artifacts
+        for root in artifact.geometry_parse_roots
+        if root.geometry_kind == "fraction_bar_candidate"
+    ]
+    assert roots
+    assert {root.component_role for root in roots} == {
+        "numerator", "denominator",
+    }
+    assert all(
+        root.request_id in {item.request_id for item in fraction_requests}
+        for root in roots
+    )
