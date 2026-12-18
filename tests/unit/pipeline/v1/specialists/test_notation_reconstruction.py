@@ -22,7 +22,7 @@ from learning_platform.pipeline.v1.specialists.notation_resolver import (
     resolve_notation_candidates,
 )
 from learning_platform.pipeline.v1.specialists.page_layout import build_page_layout_map
-from test_notation_relationships import (
+from .test_notation_relationships import (
     _capture_spatial_map,
     _captured_map,
     _document_with_owners,
