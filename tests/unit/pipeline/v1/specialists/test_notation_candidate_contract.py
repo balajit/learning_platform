@@ -31,7 +31,7 @@ def _candidate(**overrides: object) -> NotationCandidate:
                 "node_id": "root",
                 "kind": "Content",
                 "start": 0,
-                "end": 1,
+                "end": 4,
                 "terminal_kind": None,
                 "attributes": {},
                 "token_ids": ["token"],
@@ -120,7 +120,7 @@ def test_candidate_set_round_trip_preserves_immutable_source_addressed_forest() 
                 "node_id": "terminal",
                 "kind": "@identifier",
                 "start": 0,
-                "end": 1,
+                "end": 2,
                 "terminal_kind": "identifier",
                 "attributes": {
                     "lexical_subspan": "0:2",
@@ -180,7 +180,7 @@ def test_candidate_set_round_trip_preserves_immutable_source_addressed_forest() 
         if node.node_id == "terminal"
     )
     assert restored_terminal.start == 0
-    assert restored_terminal.end == 1
+    assert restored_terminal.end == 2
     assert dict(restored_terminal.attributes) == {
         "lexical_subspan": "0:2",
         "source_order": "0,0,0,0",
