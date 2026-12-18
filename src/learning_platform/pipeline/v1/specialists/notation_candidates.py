@@ -156,6 +156,7 @@ class NotationCandidate(BaseModel):
     parse_forest_nodes: tuple[dict[str, object], ...] = ()
     grammar_root_node_id: str | None = None
     grammar_root_node_ids: tuple[str, ...] = ()
+    grammar_partial_root_node_ids: tuple[str, ...] = ()
     grammar_partial_token_ids: tuple[str, ...] = ()
     grammar_forest_only_token_ids: tuple[str, ...] = ()
     grammar_projection_outcome: Literal["complete", "limited", "not_requested", "unavailable"] = "complete"
@@ -227,6 +228,14 @@ class NotationCandidate(BaseModel):
             raise ValueError("packed grammar root references must be unique")
         if not set(self.grammar_root_node_ids).issubset(known_forest_nodes):
             raise ValueError("packed grammar roots must exist in the serialized forest")
+        if not set(self.grammar_partial_root_node_ids).issubset(self.grammar_root_node_ids):
+            raise ValueError("partial grammar roots must be included in root references")
+        if self.grammar_root_node_id is not None and self.grammar_root_node_id in self.grammar_partial_root_node_ids:
+            raise ValueError("complete and partial grammar root references must be disjoint")
+        if self.grammar_root_node_id is None and set(self.grammar_partial_root_node_ids) != set(
+            self.grammar_root_node_ids
+        ):
+            raise ValueError("all grammar roots must be classified as partial when no complete root exists")
         if self.grammar_root_node_id is not None and (
             self.grammar_root_node_id not in self.grammar_root_node_ids
         ):
@@ -562,6 +571,7 @@ def _candidate_id(
     structural_prerequisites: tuple[str, ...] = (),
     grammar_root_node_id: str | None = None,
     grammar_root_node_ids: tuple[str, ...] = (),
+    grammar_partial_root_node_ids: tuple[str, ...] = (),
 ) -> str:
     return _digest({
         "archive_id": spatial_map.archive_id,
@@ -575,6 +585,7 @@ def _candidate_id(
         "parse_forest_nodes": parse_forest_nodes,
         "grammar_root_node_id": grammar_root_node_id,
         "grammar_root_node_ids": grammar_root_node_ids,
+        "grammar_partial_root_node_ids": grammar_partial_root_node_ids,
         "outcome": outcome,
         "unconsumed_token_ids": unconsumed_token_ids,
         "failure_code": failure_code,
@@ -1108,9 +1119,7 @@ def build_notation_candidate_set(
             item.token_id for item in line_tokens if item.token_id in grammar_evidence_set
         )
         grammar_evidence_ids = set(grammar_evidence_token_ids)
-        partial_root_ids = tuple(
-            node_id for node_id in root_node_ids if node_id != complete_root_node_id
-        )
+        partial_root_ids = grammar_result.partial_root_node_ids
         partial_token_ids = {
             token_id
             for node_id in partial_root_ids
@@ -1247,6 +1256,7 @@ def build_notation_candidate_set(
                 structural_prerequisites,
                 complete_root_node_id,
                 root_node_ids,
+                partial_root_ids,
             ),
             page_number=spatial_map.page_number,
             owner_path=owner_path,
@@ -1267,6 +1277,7 @@ def build_notation_candidate_set(
             parse_forest_nodes=parse_forest_nodes,
             grammar_root_node_id=complete_root_node_id,
             grammar_root_node_ids=root_node_ids,
+            grammar_partial_root_node_ids=partial_root_ids,
             grammar_partial_token_ids=grammar_partial_token_ids,
             grammar_forest_only_token_ids=grammar_forest_only_token_ids,
             grammar_projection_outcome=(
