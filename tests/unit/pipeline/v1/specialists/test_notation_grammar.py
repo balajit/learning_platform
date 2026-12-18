@@ -939,27 +939,33 @@ def test_physics_style_patterns_are_exact_optional_and_source_bounded() -> None:
         for item in fma.alternatives
     )
 
-    def script_token(token_id: str, text: str, source_order: int, status: str):
+    def source_token(
+        token_id: str,
+        text: str,
+        kind: str,
+        source_order: int,
+        status: str = "unavailable",
+    ):
         return SimpleNamespace(
             token_id=token_id,
             text=text,
-            alternatives=(SimpleNamespace(kind="script_character_candidate"),),
+            alternatives=(SimpleNamespace(kind=kind),),
             source_order_start=(0, 0, source_order),
-            script_position_evidence_ids=(f"evidence-{token_id}",),
+            script_position_evidence_ids=(
+                (f"evidence-{token_id}",) if status == "qualified" else ()
+            ),
             script_position_measurement_status=status,
         )
 
     qualified_v2 = (
-        *_tokens(_identifier("v", "v")),
-        script_token("v2", "²", 1, "qualified"),
-        *_tokens(
-            _operator("eq", "="), _identifier("u", "u"),
-        ),
-        script_token("u2", "²", 4, "qualified"),
-        *_tokens(
-            _operator("plus", "+"), _number("two", "2"),
-            _identifier("as", "as"),
-        ),
+        source_token("v", "v", "identifier_candidate", 0),
+        source_token("v2", "²", "script_character_candidate", 1, "qualified"),
+        source_token("eq", "=", "operator_candidate", 2),
+        source_token("u", "u", "identifier_candidate", 3),
+        source_token("u2", "²", "script_character_candidate", 4, "qualified"),
+        source_token("plus", "+", "operator_candidate", 5),
+        source_token("two", "2", "number_candidate", 6),
+        source_token("as", "as", "identifier_candidate", 7),
     )
     v_squared = parse_notation_tokens(
         qualified_v2, allow_physics_patterns=True
