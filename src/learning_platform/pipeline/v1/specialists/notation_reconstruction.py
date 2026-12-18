@@ -1253,6 +1253,18 @@ def _geometry_seed_specs(
 
     for candidate in resolution_result.script_attachment_candidates:
         script_observations = tuple(candidate.script_observation_ids)
+        if not candidate.base_candidates:
+            add_geometry_spec(
+                candidate.candidate_id,
+                "script_attachment_candidate",
+                "unresolved",
+                script_observations,
+                candidate.script_token_ids,
+                (candidate.candidate_id, *candidate.candidate_edge_ids),
+                "script_without_base",
+                candidate,
+            )
+            continue
         for base in candidate.base_candidates:
             add(
                 candidate.candidate_id,
@@ -1347,11 +1359,13 @@ def reconstruct_notation_jointly(
 ) -> JointNotationReconstructionResult:
     """Join independent syntax and geometry hypotheses under bounded constraints.
 
-    The ordinary owner-line Earley results remain available. Neutral geometry
-    hypotheses additionally seed bounded parse requests over their exact
-    base/script token groups. Every result remains source-addressed; unqualified
-    script measurements are represented as unknown constraints and cannot be
-    promoted to accepted semantic attachments.
+    The ordinary owner-line Earley results remain available. Owner-scoped and
+    page-wide geometry hypotheses additionally seed bounded parse requests over
+    exact text components (including source/target, row-member, fraction operand,
+    and script base/script intervals). The owner-bounded graph links those roots
+    to source tokens and neutral or resolved geometry nodes without treating
+    geometric overlap as semantic acceptance. Unqualified script measurements
+    remain unknown and cannot be promoted to accepted attachments.
     """
     if min(max_geometry_seeded_parse_requests, max_geometry_seeded_parse_tokens) < 1:
         raise ValueError("joint notation reconstruction limits must be positive")
