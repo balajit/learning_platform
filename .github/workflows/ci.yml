@@ -15,6 +15,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  capture-qualification:
+    name: P1 capture qualification (pinned PyMuPDF runtime)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13.18"
+          enable-cache: true
+      - name: Install locked project and development dependencies
+        run: uv sync --locked --group dev
+      - name: Run capture, geometry, layout-list, table, and M1-A source-facet contracts
+        run: |
+          uv run pytest -q \
+            tests/unit/pipeline/v1/test_pymupdf_capture.py \
+            tests/unit/pipeline/v1/capture/test_page_capture_geometry.py \
+            tests/unit/pipeline/v1/test_layout_list_capture.py \
+            tests/unit/pipeline/v1/test_table_capture.py \
+            tests/integration/test_m1a_source_facet_qualification.py
+      - name: Run representative 18-page PDF capture qualification
+        run: |
+          uv run pytest -q -o addopts="" -m slow \
+            tests/unit/pipeline/v1/test_pymupdf_capture.py
+
   m2-parser:
     name: M2 generalized parser focused tests
     runs-on: ubuntu-latest
