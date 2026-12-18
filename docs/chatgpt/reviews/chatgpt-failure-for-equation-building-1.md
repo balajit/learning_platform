@@ -145,7 +145,7 @@ These changes do not close the broader V1 design or qualification gaps. The hist
 - Keep syntactic formula recognition separate from chemical validation. Atom/charge balance is a separate optional validation result; no balancing, correction, bond inference or molecular property inference is in scope.
 - Reconcile the legacy `chemistry_profile.py` and legacy emitter separately. Do not import that module into V1 merely to reuse code; either retain it as a clearly legacy consumer or retire it as part of a separately justified path consolidation.
 
-**Acceptance:** Formula and reaction composition is deterministic, case-sensitive, source-addressed and evidence-gated; no duplicate element vocabulary remains in active V1 recognition; compact and spaced participant separators behave according to explicit source-token rules; malformed/incomplete/ambiguous cases remain unresolved.
+**Acceptance:** Formula and reaction composition is deterministic, case-sensitive, source-addressed and evidence-gated. There is one authoritative periodic-table vocabulary for all consumers that remain in scope; if the legacy consumer remains, it must consume that authority rather than maintain a second copy, and it must not be imported as the V1 parser. Compact and spaced participant separators behave according to explicit source-token rules; malformed/incomplete/ambiguous cases remain unresolved.
 
 ### EQB-04 — Physics recognition is a pattern label, not a semantic physics model
 
@@ -245,9 +245,9 @@ The work is intentionally split into commits so each correction can be reviewed 
 |---:|---|---|---|
 | 1 | EQB-01 grammar role/production inventory | `ideas/solutions/sd-05-mathematical-content-recognition.md`; `ideas/solutions/latex-symbol-vocabulary-and-equation-reconstruction-solution-bank-20261207.md` | Parts 24, 28, 29, 30 |
 | 2 | EQB-02 SPPF materialization and public ambiguity contract | SD-05 | Parts 28, 29, 30 |
-| 3 | EQB-03 chemistry domain model and formula/reaction composition | SD-05; LaTeX/symbol solution bank | Parts 12, 24, 28, 30 |
-| 4 | EQB-04 physics/quantity syntax boundaries | SD-05; LaTeX/symbol solution bank | Parts 12, 24, 28 |
-| 5 | EQB-05 mathematics/calculus grammar coherence | SD-05; SD-07 | Parts 12, 24, 28, 30 |
+| 3 | EQB-05 mathematics/calculus grammar coherence | SD-05; SD-07 | Parts 12, 24, 28, 30 |
+| 4 | EQB-03 chemistry domain model and formula/reaction composition | SD-05; LaTeX/symbol solution bank | Parts 12, 24, 28, 30 |
+| 5 | EQB-04 physics/quantity syntax boundaries | SD-05; LaTeX/symbol solution bank | Parts 12, 24, 28 |
 | 6 | EQB-06 script/geometry evidence contract | `ideas/solutions/sd-06-subscript-and-superscript-reconstruction.md`; `ideas/solutions/sd-07-mathematical-expression-structure.md`; SD-05 | Parts 12, 24, 28 |
 | 7 | EQB-07 V1 canonical representation and legacy boundary | SD-05; `ideas/solutions/sd-08-inline-mathematics-and-prose-interleaving.md`; `ideas/solutions/sd-09-display-mathematics-and-equation-layout.md`; SD-21; SD-22 | Parts 12, 24, 29 and relevant Canonical Document Contract sections |
 | 8 | EQB-08 renderer/projection outcomes | SD-05; SD-09; LaTeX/symbol solution bank | Parts 12, 24, 29 |
