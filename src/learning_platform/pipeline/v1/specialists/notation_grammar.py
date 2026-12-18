@@ -11,7 +11,6 @@ from dataclasses import dataclass
 from itertools import product
 import hashlib
 import json
-import unicodedata
 
 from learning_platform.pipeline.scientific_symbol_registry import (
     ELEMENT_SYMBOLS,
