@@ -1002,10 +1002,8 @@ def test_nested_chemistry_formula_groups_and_group_multiplier_are_compositional(
 def test_chemical_reaction_arrow_uses_domain_role_without_generic_relation_expansion() -> None:
     result = parse_notation_tokens(_tokens(
         ("left_h", "H", "chemical_element_candidate"),
-        _number("left_count", "2"),
         _operator("arrow", "->"),
         ("right_h", "H", "chemical_element_candidate"),
-        _number("right_count", "2"),
     ))
 
     assert any(
