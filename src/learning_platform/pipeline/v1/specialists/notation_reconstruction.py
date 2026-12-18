@@ -498,6 +498,51 @@ def _make_interpretation(
     )
 
 
+def _geometry_parser_root_id(
+    request: GeometrySeededParseRequest,
+    alternative_index: int,
+    alternative: Mapping[str, object],
+) -> str:
+    raw_root_id = alternative.get("root_node_id")
+    if raw_root_id:
+        return str(raw_root_id)
+    if alternative_index < len(request.grammar_root_node_ids):
+        return request.grammar_root_node_ids[alternative_index]
+    return ""
+
+
+def _geometry_root_identity_pairs(
+    request: GeometrySeededParseRequest,
+) -> tuple[tuple[str, str], ...]:
+    """Return stable artifact root IDs paired with parser-local forest IDs."""
+    pairs: list[tuple[str, str]] = []
+    if request.parse_alternatives:
+        alternatives = enumerate(request.parse_alternatives)
+    else:
+        alternatives = enumerate(
+            {"root_node_id": root_id, "root": {}} 
+            for root_id in request.grammar_root_node_ids
+        )
+    for alternative_index, alternative in alternatives:
+        if not isinstance(alternative, Mapping):
+            continue
+        if request.parse_alternatives and not isinstance(alternative.get("root"), Mapping):
+            continue
+        parser_root_id = _geometry_parser_root_id(
+            request, alternative_index, alternative
+        )
+        if not parser_root_id:
+            continue
+        stable_root_id = _digest({
+            "request_id": request.request_id,
+            "parser_forest_root_id": parser_root_id,
+        })
+        pair = (stable_root_id, parser_root_id)
+        if pair not in pairs:
+            pairs.append(pair)
+    return tuple(pairs)
+
+
 def _build_geometry_parse_roots(
     geometry_requests: Sequence[GeometrySeededParseRequest],
     *,
@@ -525,14 +570,8 @@ def _build_geometry_parse_roots(
             ) if isinstance(raw_token_ids, (list, tuple)) else request.token_ids
             if not alternative_token_ids:
                 continue
-            parser_forest_root_id = (
-                str(alternative.get("root_node_id"))
-                if alternative.get("root_node_id")
-                else (
-                    request.grammar_root_node_ids[alternative_index]
-                    if alternative_index < len(request.grammar_root_node_ids)
-                    else ""
-                )
+            parser_forest_root_id = _geometry_parser_root_id(
+                request, alternative_index, alternative
             )
             if not parser_forest_root_id:
                 continue
@@ -1058,7 +1097,7 @@ def _build_joint_graph(
             for alternative in request.parse_alternatives
             for production_id in alternative.get("production_ids", ())
         }))
-        for root_node_id in request.grammar_root_node_ids:
+        for stable_root_id, parser_root_id in _geometry_root_identity_pairs(request):
             if len(nodes_by_id) >= MAX_JOINT_GRAPH_NODES:
                 resource_limited = True
                 unprocessed.append(request.geometry_candidate_id)
@@ -1067,7 +1106,7 @@ def _build_joint_graph(
                 kind="grammar_root",
                 identity={
                     "request_id": request.request_id,
-                    "root_node_id": root_node_id,
+                    "grammar_root_node_id": stable_root_id,
                 },
                 source_token_ids=request.token_ids,
                 source_observation_ids=request.source_observation_ids,
@@ -1079,10 +1118,10 @@ def _build_joint_graph(
                     else "unresolved"
                 ),
                 role=f"geometry_component:{request.component_role}",
-                evidence_ids=(request.request_id, *production_ids),
-                grammar_root_node_ids=(root_node_id,),
+                evidence_ids=(request.request_id, *production_ids, parser_root_id),
+                grammar_root_node_ids=(stable_root_id,),
             )
-            request_grammar_nodes[(request.request_id, root_node_id)] = grammar_node_id
+            request_grammar_nodes[(request.request_id, stable_root_id)] = grammar_node_id
             for token_id in request.token_ids:
                 token_node_id = token_node_ids.get(token_id)
                 if token_node_id is not None:
@@ -1150,9 +1189,9 @@ def _build_joint_graph(
                 continue
             if not set(request.token_ids).issubset(geometry_tokens):
                 continue
-            for root_node_id in request.grammar_root_node_ids:
+            for stable_root_id, _parser_root_id in _geometry_root_identity_pairs(request):
                 request_node_id = request_grammar_nodes.get(
-                    (request.request_id, root_node_id)
+                    (request.request_id, stable_root_id)
                 )
                 if request_node_id is None:
                     continue
