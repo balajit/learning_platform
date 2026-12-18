@@ -186,7 +186,7 @@ Examples:
 
 → ← ↔ ⇒ ⇐ ⇔ ↦ ↗ ↘ ↑ ↓ ↕
 
-Common constructs include function mappings, convergence, implication, reaction arrows, vector direction, and transformations. An arrow's head, shaft, length, annotation, and position relative to adjacent expressions matter. A chemical reaction arrow and a mathematical mapping arrow may look similar but have different composition and context.
+Common constructs include function mappings, convergence, implication, reaction arrows, equilibrium arrows, vector direction, and transformations. An arrow's head, shaft, length, annotation, and position relative to adjacent expressions matter. A chemical reaction arrow and a mathematical mapping arrow may use the same observed glyph but have different grammatical composition and evidence requirements. Preserve the exact observed glyph and candidate roles separately. A reaction role requires source-supported chemical species on both sides; a mapping/relation role remains available where licensed. A vector accent/direction role requires positional or geometry evidence and must not be inferred from the arrow glyph alone.
 
 ### 4.8 Delimiters and scalable fences
 
@@ -647,7 +647,19 @@ Add random variables, distributions, expectation, variance, conditional probabil
 
 Profiles should be additive and evidence-driven. A profile may add vocabulary entries and aliases, define likely domain-specific roles, add candidate grammar patterns, supply contextual phrases and negative examples, and add validation fixtures.
 
-A profile must not silently override observed source glyphs, change the core source-evidence model, or force a semantic interpretation when evidence is ambiguous.
+A profile must not silently override observed source glyphs, change the core source-evidence model, or force a semantic interpretation when evidence is ambiguous. Domain profiles contribute lexical-role candidates and productions to the shared grammar; they do not create parallel top-level parsers or duplicate a terminal merely to obtain another production ID.
+
+
+### 9.7 Arrow-role and production governance
+
+An arrow glyph is an observed source symbol, not a complete semantic classification. A token may expose relation/mapping and reaction-arrow candidate roles where the configured vocabulary permits them. The grammar must compose those roles with surrounding structure:
+
+- A reaction production requires complete chemical-species candidates on both sides and a configured reaction-arrow role.
+- A mapping/relation production remains available for mathematical use.
+- A vector direction or accent requires positional/geometry evidence from its owning structural stage.
+- If more than one complete interpretation remains supported, preserve the alternatives. Do not select a winner from subject plausibility or symbol identity alone.
+
+Do not generate every possible role indiscriminately. Candidate roles must be constrained by the exact glyph, source tokenization, local sequence and applicable evidence. Equivalent grammar productions must be reconciled by their actual accepted syntax, evidence prerequisites and structural output—not treated as distinct merely because their production IDs differ.
 
 ---
 

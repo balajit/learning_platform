@@ -10,8 +10,8 @@
 |---|---|
 | Parent Problem Definition | PD-05 — Mathematical and Scientific Content Recognition |
 | Group | Mathematical and Scientific Notation Reconstruction (PD-05–PD-09) |
-| Status | Proposed; grammar and algorithm defined at design level; parser choice and validation remain open |
-| Implementation | Owner-authorized bounded V1 implementation prototype in progress; grammar/parser and corpus qualification remain open |
+| Status | Proposed; bounded Earley/SPPF is the selected parser architecture; grammar-role correction, implementation qualification and corpus validation remain open |
+| Implementation | V1 public recognition path is migrated to the bounded Earley/SPPF prototype; current focused CI has three failures; grammar correctness and corpus qualification remain open |
 
 ## 1. Problem and design objective
 
@@ -392,14 +392,14 @@ The output is a recognition/evidence structure, not a normalized mathematical ex
 
 ## 13. Open design decisions
 
-1. **Parser implementation:** prototype and compare Earley-style and GLR-style generalized parsing; select based on ambiguity preservation, determinism, bounded resource behavior and implementation cost.
+1. **Parser implementation:** bounded Earley over the lexical-token lattice with an SPPF is selected by Part 30. Do not reopen parser selection without new measured evidence; GLR remains a measured optimization alternative, not an undecided architecture.
 2. **Identifier conventions:** define configurable lexical rules without arbitrary alphabetic splitting.
 3. **Precedence profiles:** define and version explicit precedence/associativity conventions, including the adversarial cases listed above.
 4. **Grammar coverage:** establish an initial supported production set and add notation families incrementally without changing the compositional architecture.
 5. **Alternative limits:** determine practical bounds through prototype measurements; reaching a bound must remain explicit.
 6. **Upstream evidence contracts:** define the minimal stable neutral attachment and geometry-observation records required from SD-06/SD-07. Their absence must not create a circular dependency or trigger duplicate reconstruction in SD-05.
 
-No parser library, numeric threshold, grammar coverage level or production behavior is selected by this design alone. Those require prototype evidence and explicit implementation planning.
+The parser architecture is selected, but that decision does not establish that the current grammar or SPPF-to-public-result projection is correct. Grammar productions, resource limits and supported behavior require explicit evidence and implementation qualification.
 
 
 ## 14. Adversarial review — source fidelity, PyMuPDF behavior and learning use
@@ -491,3 +491,63 @@ The coordinate/evidence flow is:
 5. SD-07 Phase 2 evaluates geometric membership and expression structure against those already-emitted SD-05 candidates.
 
 This preserves the acyclic boundary: SD-05 may consume SD-07 Phase 1 facts, but it must not consume SD-07 Phase 2 conclusions from the same recognition pass. Geometry can support or qualify a grammar candidate; it cannot create a mathematical candidate from proximity, font styling, a drawing or an image bbox alone. If the evidence does not settle token identity, candidate extent or notation role, retain the applicable ambiguity or insufficient-evidence outcome.
+
+
+## 15. Grammar terminal roles and production identity — 2026-12-17 (EQB-01)
+
+### 15.1 Observed glyphs and grammatical roles are separate
+
+A source token records the exact observed glyph/text, source interval, token identity and provenance. Its lexical analysis may expose more than one candidate role. A candidate role is not an assertion that the token has that role in the expression.
+
+Arrow glyphs require particular care. Depending on the surrounding structure, an observed arrow may be a mathematical relation, function/mapping arrow, implication-like relation, chemical reaction/equilibrium arrow, or a vector/graphic direction mark. These roles must not be collapsed into one generic arrow category, nor should the same token be unconditionally expanded into every possible role.
+
+The lexical layer may retain the roles that are genuinely licensed by the glyph and source evidence. The grammar then composes those candidates with their surrounding structures:
+
+- A chemical reaction production requires a reaction-arrow candidate and a complete, source-supported chemical-species composition on both sides.
+- A generic relation or mapping production remains available for mathematical relations and mappings.
+- A vector direction/accent candidate requires its own positional/geometry evidence; a reaction or relation terminal is not a substitute.
+- If both a chemical reaction and a mathematical mapping remain supported over the same source interval, retain both alternatives. Do not choose by plausibility or suppress one merely because the other is chemically or mathematically familiar.
+- If one interpretation lacks its required evidence, retain its pattern/partial/insufficient-evidence state rather than allowing a generic production to manufacture a complete result.
+
+In particular, a reaction arrow must not create a large family of generic binary-relation derivations when both sides already compose as supported chemical species. This is a grammar-role and composition constraint, not a reason to delete valid mathematical arrow interpretations.
+
+### 15.2 Production inventory and identity
+
+Before adding or changing productions, maintain an auditable inventory with these fields:
+
+| Field | Required meaning |
+|---|---|
+| Left-hand side and right-hand side | Exact nonterminal/terminal sequence recognized |
+| Family and profile | The notation family and convention profile contributed |
+| Lexical roles | Candidate terminal roles accepted at each position |
+| Evidence prerequisites | Required SD-06/SD-07 facts and their producer/version |
+| Source/owner scope | Permitted source interval and content-owner boundaries |
+| Completeness behavior | Complete, explicitly open/incomplete, malformed or unsupported behavior |
+| Structural effect | The observable parent/child or relation structure created |
+| Output disposition | Recognized, pattern-only, ambiguous, partial, unsupported or insufficient evidence |
+
+A production ID is an identifier for a grammar rule, not semantic evidence and not a reason to retain a duplicate parse. Two productions with the same effective left/right structure, lexical roles, prerequisites and observable structural effect must be reconciled. Keep separate productions only when they represent a real difference in accepted syntax, evidence requirement, profile or output structure. Do not merge productions that encode genuinely distinct interpretations.
+
+### 15.3 Required grammar tests
+
+The grammar-role correction must be tested at the lexical lattice, packed forest and public-result boundaries.
+
+| Case | Required result |
+|---|---|
+| `2H2 + O2 -> 2H2O` | Chemical species and reaction-arrow composition remain available; source spacing is preserved, not used as the sole participant rule. |
+| `H2+O2→H2O` | Compact source separators are not silently absorbed into a single generic expression; chemistry composition is tested against explicit lexical boundaries. |
+| `C → O` | Preserve chemical-reaction and mathematical-mapping alternatives if both are licensed by the configured source/evidence contract. |
+| `x → y` or a configured function mapping | Generic mapping/relation interpretation remains available without requiring chemistry. |
+| Reversible/equilibrium arrows | The observed glyph is preserved and only configured reaction/mapping roles are admitted. |
+| Arrow-like drawing above a symbol | Remains a geometry candidate until SD-07 evidence establishes accent/direction membership. |
+| Ordinary word or identifier resembling an element symbol | Do not force a chemical interpretation from the vocabulary hit alone. |
+| Missing/invalid reaction side | Do not produce a complete chemical-reaction result. |
+| Duplicate-equivalent productions | A regression inventory detects/reconciles equivalent rules without deleting distinct profiles or evidence-gated alternatives. |
+
+For each case, assert the exact source token IDs and intervals, the expected lexical-role candidates, the raw SPPF production/child relationships, the public alternatives and any omitted/partial outcome. A test that only checks that a production ID appears in the raw forest is insufficient.
+
+### 15.4 Current implementation disposition
+
+The source currently admits supported reaction arrows as both generic relation and reaction-arrow terminals, and the grammar contains both generic relation and dedicated chemical-reaction productions. The latest focused CI run on the reviewed branch fails three tests, including two chemistry materialization failures. The per-production counts show substantial generic relation expansion during those chemistry parses, but they do not yet identify every point at which a required chemistry derivation is lost.
+
+The next implementation must first isolate the earliest missing boundary—lexical role generation, Earley forest construction, root selection, materialization, structural filtering, deduplication or public-cap enforcement. Do not claim that terminal-role competition is the sole root cause until this trace is complete.

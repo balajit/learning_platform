@@ -556,3 +556,11 @@ The integral regression requires more than 64 intermediate combinations without 
 ### 17.6 First separated-budget CI result
 
 Focused CI run [50165690088](https://github.com/balajit/learning_platform/actions/runs/50165690088) reported **86 passed, 3 failed**: the integral test still reaches the public 64-alternative cap, and the chemistry phase-marker and full reaction-span tests lose their expected public alternatives. The global 20,000-combination materialization budget is not accepted as a completed fix. The next diagnostic run adds concise per-production materialization summaries to those three failures before selecting a narrower intermediate-expansion policy. No qualification status is upgraded.
+
+### 17.7 Grammar terminal roles and production inventory — 2026-12-17
+
+The M2 grammar work must distinguish observed source glyphs from candidate terminal roles. A reaction arrow may also be a mathematical mapping/relation glyph, but the grammar must not unconditionally create redundant generic relation derivations when a complete chemical-reaction composition is supported. Preserve both interpretations only when both are independently licensed by source structure and configured syntax. A vector arrow/accent remains dependent on positional/geometry evidence.
+
+Before expanding grammar coverage, inventory each production by its left/right structure, lexical roles, family/profile, evidence prerequisites, source/owner scope, completeness behavior and observable output. Reconcile equivalent productions; production IDs alone do not justify separate alternatives. Do not merge distinct conventions or evidence-gated interpretations.
+
+The latest run [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548) reports **86 passed, 3 failed**. The integral public-alternative cap and two chemistry intermediate-materialization failures remain open. Production-level counts identify substantial generic relation work in the chemistry cases, but the first stage at which each expected chemistry derivation is lost still requires a raw-forest-to-public-result trace. Step 2 remains incomplete; no support or qualification status is upgraded.

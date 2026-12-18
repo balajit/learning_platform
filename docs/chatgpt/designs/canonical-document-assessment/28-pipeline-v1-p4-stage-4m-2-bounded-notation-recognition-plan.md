@@ -903,3 +903,20 @@ The 20,000-combination global budget is therefore not accepted as the final poli
 - root ordering/projection that omits required chemistry alternatives.
 
 Do not relax the public 64-alternative cap or mark P4-M2-07 resolved from this run. The implementation remains partial and M2 remains unqualified.
+
+## 19.8 Grammar terminal-role and production-inventory correction — 2026-12-17
+
+The current token projection admits reaction-arrow tokens as both generic relation and chemistry reaction terminals. The Earley grammar can therefore derive both a generic relation and a dedicated chemical reaction from the same arrow token. The latest focused run [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548) reports **86 passed, 3 failed**. In the two chemistry failures, `sd05.relation.binary.v1` accounts for 11,400 and 7,400 derivation combinations respectively, while the expected phase-marker or reaction-side public alternative is absent.
+
+This is a verified overlap and a materialization-work observation. It is not yet a complete causal proof of where each expected alternative disappears. The correction must trace the same candidate through lexical role generation, Earley forest construction, root collection, AST expansion, structural filtering, deduplication and public result.
+
+Required changes to the M2 work package:
+
+1. Separate the observed arrow glyph from its candidate terminal roles.
+2. Require a reaction-arrow role plus complete chemical-species composition on both sides for a chemical-reaction production.
+3. Retain generic mapping/relation alternatives when independently licensed; do not suppress genuine ambiguity.
+4. Avoid expanding generic relation derivations for a source-supported reaction when they do not represent a distinct licensed interpretation.
+5. Inventory grammar productions and reconcile equivalent rules by syntax, evidence prerequisites, profile and observable structure.
+6. Assert raw forest and public-result behavior for reaction, mapping, ambiguous arrow, reversible arrow, graphic-arrow and incomplete-side cases.
+
+The selected Earley/SPPF architecture remains in force. This item does not reopen parser selection or authorize a parser rewrite. The materialization failures are tracked separately in Part 30 and the consolidated equation-building remediation review.

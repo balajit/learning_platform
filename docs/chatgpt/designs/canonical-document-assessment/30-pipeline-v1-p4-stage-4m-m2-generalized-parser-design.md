@@ -623,3 +623,23 @@ The next diagnostic change adds concise per-production summaries (combinations e
 - mark P4-M2-07 resolved.
 
 **Disposition:** corrective implementation remains open. The focused parser suite is not green; M2 qualification remains open.
+
+### 12.15 Grammar terminal-role overlap and production-inventory correction — 2026-12-17
+
+**Current source finding:** the token projection admits configured reaction-arrow glyphs as both generic `relation` and `reaction_arrow` terminal kinds. The grammar contains generic relation productions and a dedicated chemical-reaction production. This creates competing derivation routes from the same observed token. The grammar catalogue also contains overlapping/repeated production shapes whose equivalence and distinct evidence behavior have not been reconciled.
+
+**Latest focused evidence:** run [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548) reports **86 passed, 3 failed**. The integral test reaches the public `max_parse_alternatives=64` cap after 3,053 materialization combinations and 588 observed truncation witnesses. The two chemistry tests reach `max_materialization_combinations=20000`; generic `sd05.relation.binary.v1` accounts for 11,400 and 7,400 examined combinations, and the expected chemistry phase-marker/reaction-side alternatives are absent from the public result.
+
+These diagnostics confirm that generic relation derivations consume substantial work during chemistry parses. They do not establish that this is the only cause of missing chemistry alternatives. Do not conflate the integral public-result cap with the chemistry intermediate-work cap.
+
+**Required correction:**
+
+1. Keep the exact observed glyph and source token identity separate from its candidate terminal roles.
+2. Require a reaction-arrow candidate and complete, source-supported chemical species on both sides for a chemical-reaction production.
+3. Keep generic mapping/relation alternatives when independently licensed. Preserve both interpretations when the source genuinely supports both.
+4. Avoid generating generic relation derivations that do not represent a distinct licensed interpretation of a source-supported reaction.
+5. Inventory productions by left/right structure, lexical roles, family/profile, evidence prerequisites, source/owner scope, completeness behavior and observable structural effect. Reconcile equivalent productions without erasing real convention or evidence differences.
+6. Trace each required candidate through lexical projection, Earley chart/forest, root selection, materialization, structural filtering, deduplication and public result.
+7. Assert the behavior at raw-forest and public-result boundaries for chemical reactions, mappings, genuinely ambiguous arrows, reversible arrows, graphic accents and malformed/incomplete sides.
+
+The Earley/SPPF architecture remains selected. This correction does not authorize replacing the parser or increasing resource limits. P4-M2-07 and the chemistry materialization failures remain open; M2 implementation and corpus qualification remain separate gates.

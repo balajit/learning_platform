@@ -346,7 +346,7 @@ Tokenize from source observations while preserving original source atoms and lex
 
 Notation families are composable productions, not sequential classifiers: arithmetic/algebra, functions/trigonometry, calculus, sums/products/limits, vectors/vector calculus, matrices/systems, quantities/units, physics-style patterns, chemical formulae/reactions, sets/logic and configured engineering/statistics notation.
 
-The parser must retain competing valid parses and use a packed representation when shared substructure is appropriate. A parser implementation (Earley-style, GLR-style or another bounded generalized approach) is not selected by this design; a prototype must compare ambiguity preservation, determinism, complexity and resource behavior before that decision is recorded.
+The parser must retain competing valid parses and use a packed representation when shared substructure is appropriate. **The selected production parser is bounded Earley over the lexical-token lattice with an SPPF, as specified in Part 30.** GLR remains a possible measured optimization only if current parser evidence justifies reconsideration; parser selection is not an open implementation decision. This selection does not qualify the current grammar or SPPF-to-public-result materializer.
 
 Recognition outcomes must distinguish at least:
 - explicitly identified by a traceable framework/source marker;
@@ -1961,10 +1961,52 @@ Until these criteria are evidenced, M.1 remains open. Passing M.1 qualifies only
 
 M.0 is closed under Parts 25–26. M.1 is closed for its bounded source and neutral-evidence qualification under Part 27. Those closures do not qualify notation recognition accuracy.
 
-The next planned slice is **Stage 4_M.2 — Bounded Notation Recognition**, whose complete activity plan is Part 28. M.2 reuses the existing V1 notation evidence, relationship, candidate and resolver modules; it must first freeze the supported-family/evidence matrix and independent recognition oracle before selecting or expanding a parser.
+The next planned slice is **Stage 4_M.2 — Bounded Notation Recognition**, whose complete activity plan is Part 28. M.2 reuses the existing V1 notation evidence, relationship, candidate and resolver modules. The bounded Earley/SPPF parser architecture is selected in Part 30 and the public entry point is migrated, but the current focused parser workflow is failing and the grammar/materialization implementation is not closed. The supported-family/evidence matrix and independent recognition oracle remain required qualification gates.
 
 M.1's deferred `0.5` baseline-reference measurement remains explicitly unqualified and is not an M.2 acceptance dependency. M.2 must not promote neutral script-position candidates into semantic exponent/subscript/charge/isotope roles on the basis of that deferred measurement.
 
 M.2 is limited to a source-addressed recognition artifact and its qualification. Partial-span owner composition, SD-08 prose interleaving, SD-09 display grouping/alignment/labels, rendering/fallback, complete four-owner certification and Stage 4_T textbook mixed-content certification remain separate gates. Part 28 is the current execution plan where it refines the earlier high-level sequence in this design.
 
-**Current disposition:** M.0 closed; M.1 closed; M.2 planned, not yet implemented or qualified.
+**Current disposition:** M.0 closed; M.1 closed; M.2 parser prototype and public-path migration exist, but current focused parser CI is failing and M.2 is not implemented-to-acceptance or qualified. See Parts 28 and 30 for the current issue evidence.
+
+
+---
+
+## 25. M.2 grammar terminal-role and production-inventory correction — 2026-12-17
+
+### 25.1 Current source finding
+
+At the reviewed branch HEAD, the V1 token projection admits configured reaction-arrow glyphs as both generic `relation` and `reaction_arrow` terminal kinds. The Earley grammar has generic relation productions and a dedicated chemical-reaction production. The same source token can therefore participate in competing generic and chemistry derivations.
+
+The grammar catalogue also contains overlapping production shapes. The existence of separate production IDs does not establish that the rules express distinct syntax or evidence behavior. Conversely, similar-looking rules must not be merged if their profiles, prerequisites or observable structures differ.
+
+### 25.2 Required terminal-role policy
+
+- Preserve the observed glyph, token identity, source interval and provenance independently of candidate grammatical roles.
+- Admit only roles licensed by the glyph vocabulary and source evidence.
+- A chemical-reaction production requires a reaction-arrow role and source-supported chemical-species composition on both sides.
+- Keep mathematical relation/mapping interpretations available where licensed. If both mapping and reaction structures remain supported over the same interval, preserve both.
+- Do not admit generic relation derivations solely because a reaction-arrow glyph is also present in the generic relation vocabulary.
+- Vector direction/accent interpretation remains dependent on SD-06/SD-07 evidence and is not established by an arrow terminal.
+- Missing or incomplete species, ambiguous lexical identity or missing structural evidence must yield an explicit partial/ambiguous/insufficient-evidence result.
+
+### 25.3 Required production inventory
+
+Before further grammar expansion, inventory each production by left/right side, lexical roles, family/profile, evidence prerequisites, owner/source scope, completeness behavior and observable structural effect. Reconcile rules with equivalent syntax and effect. Retain separate rules only for a demonstrated distinction in syntax, profile, evidence or structure. Production IDs are identifiers, not a substitute for structural equivalence.
+
+### 25.4 Required validation boundaries
+
+For each reaction/mapping arrow case, assert:
+
+1. source token and exact interval;
+2. lexical-role alternatives;
+3. raw SPPF nodes and packed production/child relationships;
+4. complete-span root selection;
+5. materialized public alternatives and their family/profile metadata;
+6. explicit limit or unresolved disposition where a bound or missing prerequisite prevents completion.
+
+Required cases include a conventional reaction, compact and spaced participant separators, reversible arrows, a mathematical mapping, an expression genuinely ambiguous between mapping and reaction, an arrow-like graphic accent, and malformed/incomplete reaction sides. Ordinary relation behavior must remain intact.
+
+### 25.5 Implementation and qualification status
+
+The latest focused run on the current branch is [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548): 86 passed and 3 failed. The two chemistry failures exhaust the intermediate materialization budget; their diagnostics attribute substantial work to generic relation productions. This is evidence of competing work, not proof that terminal-role overlap alone explains the missing roots. The raw-forest-to-public-result trace remains required. No grammar correction or qualification is claimed by this design amendment.
