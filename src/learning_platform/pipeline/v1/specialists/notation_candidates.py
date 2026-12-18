@@ -1143,6 +1143,8 @@ def build_notation_candidate_set(
         parse_spans = {
             frozenset(cast(list[str], item["token_ids"]))
             for item in parse_alternatives
+            if complete_root_node_id is not None
+            and item.get("root_node_id") == complete_root_node_id
         }
         complete_root_alternative_count = (
             len(cast(list[dict[str, object]], complete_root.get("alternatives", [])))
@@ -1154,7 +1156,8 @@ def build_notation_candidate_set(
         ) or any(
             sum(
                 1 for item in parse_alternatives
-                if frozenset(cast(list[str], item["token_ids"])) == span
+                if item.get("root_node_id") == complete_root_node_id
+                and frozenset(cast(list[str], item["token_ids"])) == span
             ) > 1
             for span in parse_spans
         ) or complete_root_alternative_count > 1
