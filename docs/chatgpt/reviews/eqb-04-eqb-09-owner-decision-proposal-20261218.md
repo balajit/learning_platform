@@ -1,47 +1,129 @@
-# EQB-04 / EQB-09 — Owner Decision Proposal
+# EQB-04 / EQB-09 — Owner Decision Record
 
 **Date:** 2026-12-18  
 **Repository:** `balajit/learning_platform`  
 **Branch:** `feat/dev_canonical_model_impl_p4`  
-**Baseline HEAD:** `2e3ff6da380b5af1af84a06f1eae3f90fd084a8d`  
-**Status:** DECISION PROPOSAL ONLY — NOT OWNER-APPROVED; NO FIXTURE OR RECOGNIZER CHANGES
+**Decision-record baseline:** `23ca6463bbf7063f9394728b0605f7e181662c35`  
+**Status:** OWNER DECISIONS RECORDED; TWO M0 CASES REMAIN OPEN; NO FIXTURE OR RECOGNIZER CHANGES
 
-## 1. Purpose
+## 1. Purpose and change boundary
 
-Resolve the outstanding acceptance questions without changing historical fixtures, silently choosing between conflicting expected outcomes, or treating AI review as human approval.
+This document preserves the original decision proposal and records the owner's subsequent decisions. The addendum below is authoritative where it differs from the proposal's provisional language.
 
-This proposal separates:
+This is a documentation-only decision change. It does not modify production code, tests, PDFs, generated suites, expected outcomes, source-oracle artifacts, hashes, or the F-01 adjudication CSV.
+
+The original M0 v1 artifacts remain immutable. A fixture defect is not silently repaired in place, and an unresolved case is not promoted to accepted.
+
+## 2. EQB-04 — Physics notation patterns
+
+### 2.1 Owner decision: APPROVED, narrowly
+
+Approve both exact templates, `F=ma` and `v²=u²+2as`, as optional, source-bounded physics-associated syntax-pattern alternatives, while retaining the generic mathematical relation.
+
+The approval is for recognition of the exact observed notation templates. It is not approval to infer physical meaning or scientific correctness from the surface string.
+
+Rules:
+
+1. Preserve the generic mathematical/algebraic interpretation whenever it is supported.
+2. A separate PHY-01 candidate may be emitted only for a complete, source-covered notation region matching the configured template.
+3. For `F=ma`, do not split the observed identifier `ma`, infer implicit multiplication, assign meanings to `F`, `m`, or `a`, or assert Newton's second law.
+4. For `v²=u²+2as`, require qualified source evidence that both raised 2s attach to their respective bases. Do not split `as` or infer variable roles or kinematic meaning.
+5. Missing, contradictory, or unqualified owner/script evidence suppresses the physics-pattern candidate; it does not erase source evidence or suppress a separately valid generic interpretation.
+6. Pattern identifiers describe configured surface templates, not semantic laws.
+
+The pattern match alone must not assert physical variable roles, dimensions, units, physical conditions, correctness, or domain truth.
+
+### 2.2 Chemistry is a separate domain representation
+
+Owner clarification: chemistry is not mathematical subject matter. Chemical formulae and reaction notation belong to chemistry and must not be classified as mathematical equations or physics-pattern matches merely because they contain symbols, coefficients, subscripts, superscripts, equality-like relations, or arrows.
+
+Implementation boundary:
+
+- Keep chemical formulae, ionic notation, and reaction representations under a chemistry-specific domain contract.
+- Do not route chemistry notation into the mathematical-equation recognizer as if it were an algebraic equation.
+- Shared low-level capabilities (source capture, geometry, glyph/script evidence, tokenization primitives, serialization) may be reused where appropriate, but domain identity and semantics must remain chemistry-specific.
+- Quantitative balancing of a chemical reaction does not turn the reaction representation into an ordinary mathematical equation.
+- Do not infer chemical meaning from typography alone where source evidence is ambiguous.
+
+This decision does not prohibit mathematics from being used by chemistry. It distinguishes the subject/domain representation from the mathematical tools used to reason about it.
+
+## 3. EQB-09 — Seven M0 oracle cases
+
+The owner-reported issue list is retained. The following dispositions distinguish fixture validity from recognizer correctness.
+
+| Case | Owner decision / recorded disposition | Acceptance state |
+|---|---|---|
+| `mixed_math_table_layout` | Keep as capture/layout smoke coverage. The reported failure has no recorded failing stage, assertion, output, or reproducible command. Do not label it a notation-recognition failure without that evidence. | OPEN — failure not localized or reproduced |
+| `fraction_competing_bars` | Owner says the input is wrong. The checked-in v1 case has a single fraction bar and does not instantiate its declared competing-bars adversary. Preserve v1; do not count it as a competing-bars pass or failure. | V1 INVALID FOR DECLARED TEST PURPOSE |
+| `footnote_ambiguous` | Owner says the input is clear but the result is ambiguous. The intended interpretation of the raised `1` is not yet recorded precisely enough to replace the expected outcome. Do not silently choose footnote marker or mathematical script. | OPEN — owner interpretation required |
+| `chemistry_formula` | Owner says the input is wrong and cites `2H2 + O2 -> 2H2O`. The cited text alone does not identify the visual/source defect. Treat this as a chemistry-fixture issue, not a mathematical-equation recognizer failure; preserve v1. | V1 NOT ACCEPTED; visual correction specification required |
+| `matrix_ambiguous` | Owner says the matrix enclosure is wrong and that the observed result matches the defective input. Preserve v1 and do not use it to qualify matrix recognition. | V1 INVALID FOR DECLARED TEST PURPOSE |
+| `vector_arrow_ambiguous` | Owner specifies that the vector arrow should be small and positioned just above the letter `v`, rather than rendered as a large arrow. Preserve v1; corrected coverage must distinguish a vector accent from a diagram arrow. | V1 INVALID FOR DECLARED TEST PURPOSE |
+| `chemistry_charge_script` | Owner says the input is wrong: the `4` in `SO4` must be a subscript. The intended chemical notation is `Fe³⁺ + SO₄²⁻`. Preserve v1; a corrected chemistry-specific v2 must be rendered and checked. | V1 INVALID FOR DECLARED TEST PURPOSE |
+
+### 3.1 Corrected-fixture policy
+
+1. Preserve all v1 PDFs, source files, expected results, and hashes unchanged.
+2. Create corrected examples only under a separately versioned v2 suite/PDF revision with new hashes and a correction manifest linking each v2 case to its v1 predecessor.
+3. Record the exact rendered page/crop, source text, source coordinates, generator inputs, correction rationale, reviewer, and owner confirmation.
+4. Keep chemistry cases in chemistry-specific coverage. Do not count them as mathematical-equation recognition oracles.
+5. A corrected fixture is not proof of a recognizer defect. Only a corrected, owner-approved, independently adjudicated fixture that still fails can establish such a defect.
+6. Do not populate human-review or adjudication fields with AI recommendations.
+
+### 3.2 M0 disposition summary
+
+- Five cases are rejected as valid v1 oracles for their declared test purposes: `fraction_competing_bars`, `chemistry_formula`, `matrix_ambiguous`, `vector_arrow_ambiguous`, and `chemistry_charge_script`.
+- Two cases remain open: `mixed_math_table_layout` and `footnote_ambiguous`.
+- Rejection of a defective v1 oracle is not a successful recognizer result.
+- The 15 other cases remain owner-reported working; that report is not equivalent to independent semantic adjudication.
+
+## 4. Corpus and milestone status
+
+These decisions do not close the 44-case adjudication or M2-03.
+
+M2-03 remains OPEN until the corrected cases are versioned and reviewed, all 44 rendered cases receive qualified human adjudication with independent review for ambiguous/disputed cases, source correspondence and canonical owner paths are recorded, held-out coverage is established, and end-to-end qualification is demonstrated through capture, lexical/grammar hypotheses, geometry-seeded parse requests, joint solver, canonical notation artifact, owner composition, and serialization/reload.
+
+Do not claim corpus acceptance, production readiness, precision/recall, or M2-03 closure from these owner decisions alone.
+
+## 5. Change-control sequence
+
+1. Keep this decision record as the owner-approved policy baseline.
+2. Reproduce and localize `mixed_math_table_layout`.
+3. Record the intended interpretation and expected disposition for `footnote_ambiguous`.
+4. Obtain the missing visual/source correction specification for `chemistry_formula`; prepare corrected v2s for the other four fixture defects with rendered evidence.
+5. Commit fixture corrections separately from recognizer implementation.
+6. Update F-01 adjudication fields only from actual human review evidence.
+7. Run the applicable source-oracle, P1/P2, integration, and exact-HEAD qualification before changing milestone status.
+
+---
+
+## 6. Original decision proposal (preserved)
+
+The text below is retained as historical proposal context. Where it conflicts with the owner decisions in Sections 2–5 above, Sections 2–5 take precedence.
+
+**Original proposal date:** 2026-12-18  
+**Original baseline HEAD:** `2e3ff6da380b5af1af84a06f1eae3f90fd084a8d`
+
+### Original purpose
+
+Resolve outstanding acceptance questions without changing historical fixtures, silently choosing between conflicting expected outcomes, or treating AI review as human approval.
+
+The proposal separated:
 - a policy decision about optional physics-style syntax-pattern alternatives; and
 - source/fixture adjudication for the seven owner-reported M0 cases.
 
-The original M0 PDFs, generated suites, `expected_results.json` v1.2, source-oracle artifacts, and F-01 CSV remain immutable until a separately reviewed versioned correction is approved.
+The original M0 PDFs, generated suites, `expected_results.json` v1.2, source-oracle artifacts, and F-01 CSV were to remain immutable until a separately reviewed versioned correction was approved.
 
-## 2. EQB-04 — F=ma and v²=u²+2as
-
-### 2.1 Verified current state
+### Original verified context for EQB-04
 
 - PHY-01 in Part 28 lists `F=ma` and `v²=u²+2as` as candidate physics-style templates, with the same strings in prose, calculus-only relations, unrelated plus-minus notation and absent vector evidence as controls.
 - The PHY-01 contract requires generic algebra to remain available and treats a physics-style result as an additional syntax-pattern label, not physical interpretation.
-- Part 24 §28.4 and SD-05 §18.5 leave the two template expectations pending owner adjudication.
-- `test_physics_style_pattern_is_only_a_configured_syntax_alternative` currently expects `F=ma` to have no physics-style production. Its test tokens are `F`, `=`, and the single identifier `ma`; it does not prove that `ma` is multiplication or that the parser should split it.
-- The focused test has no corresponding `v²=u²+2as` case.
-- The current broad Relation wrapper/family gate is not an acceptable substitute for an explicit pattern catalog; it can promote calculus-only relations.
+- Part 24 §28.4 and SD-05 §18.5 left the two template expectations pending owner adjudication.
+- `test_physics_style_pattern_is_only_a_configured_syntax_alternative` expected `F=ma` to have no physics-style production. Its test tokens are `F`, `=`, and the single identifier `ma`; it does not prove that `ma` is multiplication or that the parser should split it.
+- The focused test had no corresponding `v²=u²+2as` case.
+- The broad Relation wrapper/family gate was not an acceptable substitute for an explicit pattern catalog because it could promote calculus-only relations.
 
-### 2.2 Recommended owner decision
-
-**Approve both exact templates as optional, source-bounded syntax-pattern alternatives, while always retaining the generic algebra relation.**
-
-This is the narrowest reading that gives effect to PHY-01's listed templates without inferring physical meaning:
-
-1. **F=ma:** match only the complete, source-covered relation whose token surface is exactly the configured `F = ma` template. Do not split the `ma` identifier, assert implicit multiplication, assign meanings to F/m/a, or claim Newton's second law.
-2. **v²=u²+2as:** match only the complete, source-covered template with both raised 2s attached to their bases by qualified SD-06/M3 evidence. Preserve `as` as its observed identifier/surface token unless a separate source-supported multiplication token exists. Do not infer variable roles or kinematic meaning.
-3. Emit a separate, explicitly identified PHY-01 pattern candidate. Keep the generic relation/algebra alternative in every successful match.
-4. Require the candidate region to be source-bounded as notation by its owner/run or display-notation evidence. The same characters occurring only as ordinary prose must not acquire a physics-style label.
-5. Missing, contradictory or unqualified script/owner evidence prevents the relevant pattern candidate; it does not suppress generic algebra or erase source atoms.
-
-The pattern IDs should identify configured surface templates, not semantic laws. A pattern match must not set physical variable roles, dimensions, units, correctness, or domain truth.
-
-### 2.3 Required matched controls
+### Original proposed controls for EQB-04
 
 | Input/control | Required result |
 |---|---|
@@ -54,55 +136,10 @@ The pattern IDs should identify configured surface templates, not semantic laws.
 | Unrelated plus-minus glyph or prose occurrence | No uncertainty-based physics pattern |
 | Any template with incomplete source coverage or owner-boundary crossing | No physics-style candidate |
 
-### 2.4 Consequence if not approved
-
-If the owner does not approve these exact templates, retain the current conservative disposition: generic algebra only for both; do not add a physics-style expectation. Either decision must be reflected consistently in PHY-01, Part 24, SD-05 and the focused tests.
-
-## 3. EQB-09 — Seven owner-reported M0 cases
-
-### 3.1 Proposed dispositions
-
-| Case | Verified mismatch or owner finding | Proposed disposition now | Evidence/action required before semantic acceptance |
-|---|---|---|---|
-| `mixed_math_table_layout` | Owner reports failure, but no failed stage, assertion, output or reproducible command is recorded. The suite classifies it as capture/observation-only. | Keep it capture-smoke-only; record the failure as unresolved, not as a notation parse failure. | Reproduce on the frozen v1 PDF and record command, commit, stage, assertion, expected/actual output and relevant source addresses. |
-| `fraction_competing_bars` | The checked-in v1 case contains a single bar and is represented as `35/4`; it is not the competing-bars adversary described by the review packet. | Mark v1 as invalid for the declared competing-bars test purpose. Do not count it as a positive or ambiguous competing-bars oracle. Preserve v1 unchanged. | Owner must specify the intended two-or-more-bar geometry and which operands each bar could plausibly bind. Then create a separately versioned v2 PDF/suite. |
-| `footnote_ambiguous` | `expected_results.json` says `non_notation`; the review packet describes the case as ambiguous; owner says the input is clear but the result is ambiguous. | Keep the expected disposition unresolved. Do not silently select either value. | Owner must state the intended reading of the raised `1` (footnote marker, mathematical script, or genuinely ambiguous) and confirm the corresponding rendered page/crop. |
-| `chemistry_formula` | Owner says the input is wrong but cites the same textual reaction currently in the fixture: `2H2 + O2 -> 2H2O`. | Treat v1 as a reported fixture defect, not a recognizer failure or accepted positive oracle. Do not alter the cited expression. | Owner must identify the exact visual/source defect (coefficient, atom-count script, glyph, spacing, arrow, or other geometry) and supply the intended rendered correction. |
-| `matrix_ambiguous` | Owner says the matrix enclosure is wrong and that the observed result matches the defective input. | Treat v1 as a fixture defect; do not use its ambiguous result to qualify matrix recognition. Preserve the original. | Confirm the intended enclosure type and exact geometry (matrix brackets versus determinant bars), row/column grouping and rendered page. Create v2 only after that confirmation. |
-| `vector_arrow_ambiguous` | Owner specifies a small arrow immediately above `v`; current arrow is too large/misplaced and resembles a diagram arrow. | Treat v1 as a fixture defect. Prepare a v2 vector-accent positive and retain a separate diagram-annotation negative control. | Render and inspect the corrected glyph-relative arrow; owner confirms it reads as an accent rather than a diagram arrow. |
-| `chemistry_charge_script` | Owner explicitly requires the `4` in `SO4` to be subscripted. The current expected surface is `Fe3+ + SO4^2-`. | Treat v1 as a fixture defect. Prepare a v2 source with `SO₄` and preserve the charge scripts: `Fe³⁺ + SO₄²⁻`. | Verify the rendered baseline/attachment: 4 is lowered relative to SO; Fe's 3+ and sulfate's 2− remain raised and attached to their respective species. Owner confirms the page image. |
-
-### 3.2 Rules for the corrected suite
+### Original fixture correction principles
 
 - Keep all v1 PDFs, source files, expected results and hashes unchanged.
 - Add corrected examples only under a new suite/PDF revision with new hashes and an explicit correction manifest linking each v2 case to its v1 predecessor and owner-approved change.
 - A corrected fixture is not evidence of a recognizer defect. Only a corrected, owner-approved, independently adjudicated fixture that still fails can establish a recognizer failure.
-- Keep the original case ID stable only if the semantic intent is unchanged; otherwise create a new case ID and mark the v1 case superseded for that test purpose.
-- Record the rendered page/crop, exact source text, source coordinates, generator inputs, reviewer, date, alternatives, rationale, limitations and disposition.
-- Preserve the diagram-arrow negative control for vector accents, prose/footnote controls for scripts, and non-notation/underline/table-rule controls for geometric strokes.
-- Do not populate human-review fields with AI recommendations.
-
-### 3.3 F-01 ledger and corpus acceptance
-
-The seven owner findings are not the full 44-case adjudication. The current F-01 CSV has blank adjudication fields. The 15 cases reported working by the owner remain owner-reported working, not independently approved semantic parses. The additional 16 generated cases and six imported-LaTeX cases also remain pending.
-
-M2-03 remains open until:
-1. the seven cases have explicit dispositions and corrected v2 fixtures where required;
-2. qualified human reviewers adjudicate all 44 rendered cases from page/crop plus source evidence, with a second reviewer for ambiguous/disputed cases;
-3. current-HEAD P1/P2 correspondence and exact canonical owner paths are recorded;
-4. matched positive, negative, ambiguous and malformed/incomplete controls cover the admitted productions and applicable owner contexts;
-5. held-out cases are separated by source document/template; and
-6. end-to-end qualification runs through capture, lexical/grammar hypotheses, geometry-seeded parse requests, joint solver, canonical notation artifact, owner composition and serialization/reload.
-
-Do not set precision/recall or production-acceptance thresholds until the adjudicated corpus is representative.
-
-## 4. Change-control and next sequence
-
-1. Obtain owner approval or rejection of the two PHY-01 template alternatives.
-2. Capture the exact `mixed_math_table_layout` failure and resolve the `footnote_ambiguous` expected disposition.
-3. Obtain the missing visual specifications for `fraction_competing_bars`, `chemistry_formula` and `matrix_ambiguous`.
-4. Prepare v2 drafts for `vector_arrow_ambiguous` and `chemistry_charge_script`, render them, and obtain owner confirmation.
-5. Commit fixture corrections separately from recognizer implementation and update the F-01 ledger only with actual reviewer evidence.
-6. Re-run source-oracle/P1/P2 and integration qualification against the corrected suite; do not claim M2-03 closure from unit tests alone.
-
-**No implementation or acceptance status is changed by this proposal.** It is an owner-decision aid. The current v1 fixtures, expected results, source hashes and blank F-01 ledger remain untouched.
+- Preserve negative controls for diagram arrows, prose/footnote scripts, and non-notation strokes.
+- Record rendered page/crop, exact source text, source coordinates, generator inputs, reviewer, date, alternatives, rationale, limitations and disposition.
