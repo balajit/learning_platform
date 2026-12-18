@@ -985,9 +985,15 @@ def _build_joint_graph(
 
     represented_geometry_candidate_ids = set(geometry_node_to_candidate_id.values())
     request_grammar_nodes: dict[tuple[str, str], str] = {}
+    represented_request_ids = {
+        request_id
+        for node in nodes_by_id.values()
+        for request_id in node.parse_request_ids
+    }
     for request in geometry_requests:
         if (
             request.geometry_candidate_id not in represented_geometry_candidate_ids
+            or request.request_id not in represented_request_ids
             or _owner_key(request.owner_path) != _owner_key(candidate.owner_path)
             or not set(request.token_ids).issubset(candidate_token_ids)
         ):
