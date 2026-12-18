@@ -2099,7 +2099,7 @@ Reconsider hydrate components or baseline ASCII charge forms only when an owner-
 - Superscript unit powers require SD-06/M3 evidence; explicit caret powers are handled by linear grammar.
 - The V1 physics-style production wraps Relation; notation_candidates.py retains it when the parse contains any quantities_units, vector_calculus or calculus family. This is not an explicit pattern catalog and can over-label calculus-only relations.
 - Legacy PhysicsExpressionProfile is a set of descriptive hints. Its unit_bearing flag checks a token from _PHYSICS_UNITS after a token containing a digit; uncertainty checks for any plus-minus glyph; equation_group is set to "relation" for any relation node. domain_classification remains unknown_scientific_expression.
-- M2-02 PHY-01 lists F=ma as potentially both generic algebra and physics-style syntax. The current V1 test asserts F=ma is generic-only. This is an unresolved acceptance mismatch.
+- M2-02 PHY-01 lists F=ma as potentially both generic algebra and physics-style syntax. The current V1 test asserts F=ma is generic-only. This is an unresolved acceptance mismatch. The existing focused test also verifies only a quantity-bearing relation as a positive physics-pattern example; it does not qualify the °C, measured-uncertainty, calculus-only-negative or v² template cases.
 
 ### 28.2 Unit vocabulary design
 
@@ -2129,9 +2129,9 @@ Use explicit configured pattern rules rather than a generic Relation wrapper gat
 - relation with a MeasuredValue carrying attached uncertainty;
 - approved algebraic templates from PHY-01, if their syntax and false-positive controls are adjudicated.
 
-Always retain the ordinary relation/algebra candidate. A physics-style pattern is an additional label and does not identify a physical law, variable role, force, motion, field or correctness.
+Always retain the ordinary relation/algebra candidate. A physics-style pattern is an additional label and does not identify a physical law, variable role, force, motion, field or correctness. Match patterns against complete relation operand roles and their declared prerequisites; do not match merely because a descendant carries a broad family label. A calculus-only relation, unrelated plus-minus glyph and prose occurrence are required negative controls.
 
-The F=ma matrix/test acceptance ambiguity remains open: PHY-01 permits both generic algebra and physics-style syntax, while the current test chooses generic-only. Do not change the test or matrix silently. Adjudicate the exact syntax template and matched negative controls before implementation. The same applies to v²=u²+2as, which is listed in the matrix but lacks a focused test.
+The F=ma matrix/test acceptance ambiguity remains open: PHY-01 permits both generic algebra and physics-style syntax, while the current test chooses generic-only. Generic algebra is mandatory; no physics-style result for F=ma is accepted until the owner resolves the exact syntax template and matched negative controls. Do not change the test or matrix silently. The same applies to v²=u²+2as, which is listed in the matrix but lacks a focused test. No physical interpretation is inferred.
 
 ### 28.5 Legacy physics hints
 
@@ -2145,8 +2145,9 @@ Keep PhysicsExpressionProfile as legacy descriptive metadata. Its unit_bearing, 
 - m/s/A/C as variable versus unit alternatives.
 - Quantity uncertainty attaches the unit to the complete measured value while preserving generic plus-minus arithmetic.
 - Generic calculus relations do not automatically receive a physics-style label.
-- Physics-style pattern candidates coexist with generic algebra.
-- F=ma and v²=u²+2as are tested only after the matrix/test acceptance is adjudicated.
+- Physics-style pattern candidates coexist with generic algebra; every emitted pattern retains the complete generic relation alternative.
+- Calculus-only relations, unrelated plus-minus glyphs and prose occurrences are negative controls.
+- F=ma and v²=u²+2as are tested for a physics-style alternative only after the matrix/test acceptance is adjudicated; generic algebra remains required in either outcome.
 - Prose and non-equation owner contexts do not become physics-style equation candidates.
 - Legacy PhysicsExpressionProfile false-positive controls do not alter domain_classification.
 

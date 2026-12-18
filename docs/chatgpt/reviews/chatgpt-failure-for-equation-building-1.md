@@ -1,9 +1,9 @@
 # ChatGPT Failure for Equation Building — Remediation Plan
 
-**Review date:** 2026-12-17  
+**Review date:** 2026-12-18  
 **Repository:** `balajit/learning_platform`  
 **Branch:** `feat/dev_canonical_model_impl_p4`  
-**Reviewed HEAD:** `b1eae7dc3bc61f281e3d74b1445fe55dd3783c5f`  
+**Reviewed HEAD:** `55e6544759175c4aa74c8c2d0ca0571eeb5caf31`  
 **Disposition:** REMEDIATION PLAN — DESIGN/DOCUMENTATION WORK ONLY; NO EQUATION IMPLEMENTATION CLAIMED
 
 ## 1. Purpose and accountability
@@ -37,7 +37,7 @@ Part 24 already states that the legacy modules are not evidence of the V1 execut
 
 ### 2.2 Exact failed CI evidence
 
-The reviewed HEAD `b1eae7dc3bc61f281e3d74b1445fe55dd3783c5f` has a completed failed push workflow:
+The earlier reviewed HEAD `b1eae7dc3bc61f281e3d74b1445fe55dd3783c5f` had a completed failed push workflow:
 
 - Workflow: **M2 Parser Focused CI**
 - Run: [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548)
@@ -67,6 +67,8 @@ These observations establish two different failures. The integral case reaches t
 
 The production counts establish that generic relation derivations consume substantial materialization work in the chemistry parses. They do not, by themselves, prove the complete causal chain for every missing chemistry alternative. The correction must compare raw forest, packed alternatives, expanded nodes, root selection, structural filtering, deduplication and public result separately.
 
+**Revalidation at the current branch HEAD:** the eight commits from `64132a96` through `55e65447` changed documentation only; the parser source and tests are unchanged. The last completed focused run on that source-identical code revision is [50195847000](https://github.com/balajit/learning_platform/actions/runs/50195847000), job `154804567539`, with **3 failed, 86 passed, 1 warning**. The same three failures remain: the integral public `max_parse_alternatives=64` case and two chemistry `max_materialization_combinations=20000` cases. Runs `50196055697` and `50196264706` were cancelled as later documentation commits superseded them; a focused workflow for current HEAD, run `50196419980`, was in progress when this review update was prepared; its result is not claimed here.
+
 ### 2.3 Source-level facts
 
 The following are directly visible in the reviewed source at this HEAD:
@@ -80,7 +82,7 @@ The following are directly visible in the reviewed source at this HEAD:
 - The legacy `emit.py` reconstructs a generic equation first and then attaches chemistry metadata. That post-hoc metadata does not guide the generic parse.
 - The legacy chemistry reaction parser splits participants using `re.split(r"\\s+\\+\\s+", side)`; plus signs without whitespace on both sides are not recognized as participant separators by that routine.
 - The legacy chemistry parser returns formula counts and reaction participants; it does not represent molecular bonding or establish chemical identity beyond the supported formula syntax.
-- The legacy physics profile records observed hints (units, vector/tensor notation, uncertainty and relation presence). It is not a physical-meaning or physics-law validator.
+- The legacy physics profile records observed hints (units, vector/tensor notation, uncertainty and relation presence). It is not a physical-meaning or physics-law validator. The V1 positive physics-pattern test covers `v = 12 m/s`; the F=ma assertion is deliberately generic-only pending resolution of the conflicting PHY-01 matrix. No test currently establishes `°C`, measured-value uncertainty attachment, calculus-only rejection or the v² physics-pattern expectation.
 - The V1 `physics_style.composition` production currently wraps a `Relation`; a guard requires quantity/unit, vector-calculus or calculus family evidence. This is a configured pattern candidate, not a semantic physics interpretation.
 - The legacy renderer has a bounded command allowlist, brace checks, environment pairing checks and MathML XML validation. Its MathML projection is a limited generic-node subset. These legacy checks do not qualify a V1 notation renderer.
 - Part 28's semantic notation oracle is not approved. The 44 generated cases have no accepted semantic parse; the F-01 adjudication ledger remains incomplete. The 2026-12-16 owner record explicitly keeps M2-03 open and records several fixture corrections/reconciliations as unresolved.
@@ -329,9 +331,10 @@ Implementation and feature closure remain blocked until the relevant approved de
 | 2026-12-17 | EQB-02 — SPPF materialization and public ambiguity contract | Updated SD-05 and Parts 24, 28, 29 and 30; adversarial corrections committed, including recognition/projection separation and independent limit units. | No materializer code changed; the three focused CI failures remain. |
 | 2026-12-17 | EQB-03 — chemistry vocabulary and formula/reaction composition | Updated SD-05, the symbol solution bank and Parts 12, 24, 28 and 30; adversarial corrections committed for arrow-registry disagreement, legacy/V1 boundaries, missing required V1 formula groups, reaction separators and source-subspan provenance; hydrate components and baseline ASCII charge forms were explicitly deferred outside the current M2-02 scope. The stale Part 28 §18.3 sentence that incorrectly put hydrate productions in M2 scope was corrected during EQB-05 review. | No chemistry code changed; P4-M2-10 and P4-M2-12 are reopened by focused CI run 50166184548. |
 | 2026-12-17 | EQB-04 — quantity/unit composition and physics-style patterns | Updated SD-05, the symbol solution bank and Parts 12, 24, 28 and 30; recorded the 21/44-symbol unit-vocabulary split, missing °C and measured-value tolerance productions, broad physics-style family gate, and F=ma matrix/test acceptance ambiguity. | No physics/unit code changed. P4-M2-14 through P4-M2-18 are open; the owner decision for F=ma remains outstanding. |
-| 2026-12-17 | EQB-05 — calculus grammar and bounded root materialization | Updated SD-05, the calculus solution bank, and Parts 12, 24, 28 and 30; verified the complete-root/partial-root selection and cap-scoping defect, missing explicit integral component nodes, duplicate derivative productions and structural-dedup gaps; the exact root span that triggers the cap still needs diagnostics. | No parser code changed. P4-M2-07 remains open; focused CI run 50166184548 remains 3 failed / 86 passed. The 20,000 and 64 limits were not increased. |
+| 2026-12-18 | EQB-04 — adversarial design reconciliation at HEAD `55e65447` | Reconciled exact current test coverage, pending F=ma/v² acceptance, complete-relation pattern matching, calculus-only/prose/plus-minus negative controls, one-token and split-token °C provenance, and latest source-identical CI evidence. Updated SD-05, the solution bank, Parts 12/24/28 and this review; adversarial findings were corrected in the same item. | Documentation-only change. No source/tests changed. Last completed code-equivalent focused CI: 3 failed, 86 passed, 1 warning (run `50195847000`); runs `50196055697` and `50196264706` were cancelled; current-HEAD workflow `50196419980` was in progress. EQB-04 design updates are recorded; implementation and F=ma/v² owner acceptance remain open. |
+| 2026-12-17 | EQB-05 — calculus grammar and bounded root materialization | Updated SD-05, the calculus solution bank, and Parts 12, 24, 28 and 30; verified the complete-root/partial-root selection and cap-scoping defect, missing explicit integral component nodes, duplicate derivative productions and structural-dedup gaps; the exact root span that triggers the cap still needs diagnostics. | No parser code changed. P4-M2-07 remains open; latest completed focused CI run `50195847000` confirms 3 failed / 86 passed. The 20,000 and 64 limits were not increased. |
 
-**Current overall status: PARTIAL / DESIGN REMEDIATION IN PROGRESS; CODE REMEDIATION NOT STARTED.** EQB-01 through EQB-05 design updates are committed. EQB-06 through EQB-09 remain to be reviewed and updated. No code fix or feature qualification is claimed.
+**Current overall status: PARTIAL / DESIGN REMEDIATION IN PROGRESS; CODE REMEDIATION NOT STARTED.** EQB-01 through EQB-05 design updates are committed. EQB-04's quantity/pattern contracts are now adversarially reconciled, but implementation and the F=ma/v² owner acceptance remain open. EQB-06 through EQB-09 remain to be reviewed and updated. No code fix or feature qualification is claimed.
 
 
 ### EQB-04 open acceptance decision

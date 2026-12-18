@@ -829,6 +829,8 @@ This document is a design deliverable only. It does not authorize production cod
 
 No dimensional analysis, unit conversion, law matching, variable-role inference or scientific correctness check is performed.
 
+**Implementation/design synchronization (2026-12-18):** The current V1 code does not yet satisfy this target algorithm: its finite 44-symbol unit vocabulary omits the approved `20 °C` case; the lexicalizer does not compose degree-sign plus `C` into a compound unit candidate; the grammar has no measured-value uncertainty/tolerance production; and physics-style retention is still based on a broad relation/family gate. The detailed source findings, target composition and acceptance tests are maintained in SD-05 §18 and Part 24 §28. The `F=ma` and `v²=u²+2as` physics-pattern expectations remain unresolved against PHY-01; generic algebra remains required and neither pattern is accepted until the matrix/test decision and negative controls are adjudicated.
+
 
 ### 10.6 Calculus composition and bounded parse projection
 

@@ -740,12 +740,14 @@ The legacy MathReconstructionResult.physics_profile is descriptive metadata only
 - The V1 physics_style.composition production wraps Relation. The candidate builder retains it when any descendant family is quantities_units, vector_calculus or calculus. This is a coarse family gate, not an explicit catalog of physics-style syntax patterns; a calculus relation alone may be promoted.
 - The M2-02 PHY-01 matrix lists F=ma as potentially both generic algebra and a physics-style pattern. The current test test_physics_style_pattern_is_only_a_configured_syntax_alternative explicitly expects F=ma to remain generic-only. This is an unresolved matrix/test acceptance ambiguity, not permission to change either side.
 - Legacy PhysicsExpressionProfile sets unit_bearing when a token from its 21-symbol set follows a token containing a digit; uncertainty when any plus-minus token is present; and equation_group to "relation" whenever any relation node exists. Vector/tensor flags are syntactic hints. These fields are not semantic physics findings.
+- At source-identical code revision `64132a969cd2ae0c885cd4cd23f672409c7ba2fc` (the eight later commits through `55e65447` changed documentation only), the latest completed focused M2 workflow [50195847000](https://github.com/balajit/learning_platform/actions/runs/50195847000) completed with 3 failed, 86 passed and 1 warning. The failures are the integral public-alternative cap and two chemistry materialization/reaction cases; no physics/quantity test failed in that run. This is not physics/quantity qualification.
+- `test_physics_style_pattern_is_only_a_configured_syntax_alternative` verifies a quantity-bearing relation (`v = 12 m/s`) retains both a physics-pattern candidate and generic relation, and that `F=ma` remains generic-only. It does not test `°C`, measured-value uncertainty attachment, a calculus-only negative control, or the `v²=u²+2as` pattern. The legacy `test_math_contracts` uncertainty assertion checks the glyph-presence hint only, not measured-value attachment.
 
 ### 18.3 Authoritative unit vocabulary
 
 Use one neutral, versioned, data-only unit-symbol registry. It must support explicit consumer profiles so the existing legacy 21-symbol behavior can be preserved while V1 uses its larger finite 44-symbol vocabulary. Do not broaden legacy recognition accidentally by making every V1 entry active in the legacy parser.
 
-The registry contains exact unit symbols and configured aliases only. It does not contain dimensions, conversion factors, physical laws or a complete SI promise. Prefix forms are explicit registered symbols; do not generate arbitrary prefix combinations.
+The registry contains exact unit symbols and configured aliases only. It does not contain dimensions, conversion factors, physical laws or a complete SI promise. Prefix forms are explicit registered symbols; do not generate arbitrary prefix combinations. Keep this registry data-only and independent of the legacy `math_helper.py` parser module: V1 must not import the legacy parser merely to obtain unit data. Consumer profiles preserve the current 21-symbol legacy vocabulary and the finite 44-symbol V1 vocabulary without silently widening either consumer.
 
 The V1 unit vocabulary version remains part of lexical alternative rule identity (currently v1-unit-vocabulary-1.2). When the admitted symbol set changes, increment that version and retain the version in emitted lexical evidence.
 
@@ -775,6 +777,14 @@ Replace the broad "relation plus any one family" gate with explicit configured p
 4. Uncertainty relation: a relation containing a MeasuredValue with a supported tolerance attached to its unit-bearing quantity.
 5. Algebraic physics-style templates such as F=ma or v²=u²+2as only after the PHY-01 matrix/test acceptance ambiguity is adjudicated and exact syntactic templates plus negative controls are approved.
 
+Pattern evaluation is a structural match, not a descendant-family heuristic:
+
+1. Start from a complete source-covered `Relation` candidate.
+2. Match the relation's operand structure against a configured pattern's required child roles. A unit, calculus or vector family anywhere below the relation is not sufficient by itself.
+3. Check every declared lexical and SD-06/SD-07 prerequisite. A missing prerequisite prevents that pattern from being emitted; it does not invalidate the generic relation.
+4. Emit a separate `physics_style_pattern` candidate with the matched pattern ID, exact source interval/token references and prerequisite evidence. Never rewrite, replace or suppress the generic relation/algebra candidate.
+5. If no configured pattern matches, retain the generic relation and do not label it physics-style. In particular, a calculus-only relation is a negative control.
+
 Every pattern emits a physics_style_pattern candidate alongside the ordinary relation/algebra candidate. It records the matched pattern ID and source evidence. It does not infer variable roles, physical dimensions, laws, forces, motion, fields or correctness.
 
 ### 18.6 Legacy profile interpretation
@@ -789,15 +799,16 @@ The legacy profile should consume the shared unit vocabulary's legacy projection
 
 ### 18.7 Required tests and acceptance
 
-- All 21 legacy unit symbols and the 44 current V1 unit symbols reconcile to one registry with explicit legacy/V1 availability.
-- °C is recognized as a unit candidate from both one-token and contiguous split-token source observations; identifier and degree-symbol alternatives remain.
+- All 21 legacy unit symbols and the 44 current V1 unit symbols reconcile to one registry with explicit legacy/V1 availability; tests prove the exact sets and prevent profile leakage.
+- °C is recognized as a unit candidate from both one-token and contiguous split-token source observations; identifier and degree-symbol alternatives remain. A split candidate is allowed only across contiguous source intervals and preserves both original token identities.
 - 12 m/s, 5 kg·m/s, 9.8 m/s², 20 °C and 1.2 ± 0.1 m retain the expected quantity/unit structure and exact source intervals.
 - Explicit caret powers parse linearly; superscript powers remain gated by SD-06/M3.
 - m/s/A/C as identifiers versus units preserve alternatives.
 - Unit products, quotients and powers do not trigger dimensional analysis or conversion.
-- Physics-style patterns coexist with generic algebra; prose occurrences do not become equation candidates.
-- A calculus-only relation does not become physics-style merely because it has the calculus family label.
-- F=ma and v²=u²+2as remain open until the PHY-01 matrix/test acceptance is adjudicated.
+- Physics-style patterns coexist with generic algebra; the generic relation is always retained even when a pattern matches.
+- A calculus-only relation does not become physics-style merely because it has the calculus family label; include explicit calculus-only, unrelated-plus-minus and prose negative controls.
+- Pattern matching requires complete source coverage and the exact operand roles/prerequisites declared by the pattern; a family label anywhere in the parse tree is insufficient.
+- F=ma and v²=u²+2as remain open until the PHY-01 matrix/test acceptance is adjudicated. Until then, generic algebra is required and no physics-pattern acceptance is claimed for either template.
 - Legacy PhysicsExpressionProfile tests cover false-positive controls for a variable named m after a number, unrelated plus-minus notation, and ordinary relations. Its flags never change domain_classification.
 
 **Acceptance:** one versioned unit vocabulary with explicit legacy/V1 projections; correct source-addressed Quantity and uncertainty composition; exact °C support; explicit physics-style syntax patterns; generic algebra retained; and no physical semantic model or dimensional inference.

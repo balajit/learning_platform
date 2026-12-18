@@ -861,3 +861,5 @@ Use one versioned data-only unit vocabulary with explicit legacy and V1 projecti
 Represent a quantity as a measured value plus a configured unit expression. A tolerance/uncertainty marker must attach to the measured value; a free-standing plus-minus glyph is not measurement semantics. Products, quotients and powers describe unit syntax only.
 
 Physics-style pattern labels coexist with ordinary algebra. Define explicit syntax patterns and negative controls; do not classify every relation containing calculus as physics. If the same source expression can be generic algebra and a physics-style pattern, preserve both candidates. No physical meaning, dimensional validity, law matching or correctness is inferred.
+
+The normative quantity grammar, physics-pattern matching algorithm, current implementation gaps and F=ma/v² acceptance status are maintained in SD-05 §18 and Part 24 §28. This solution bank supplies notation vocabulary and design guidance; its examples are not evidence that the corresponding V1 behavior is implemented or qualified.
