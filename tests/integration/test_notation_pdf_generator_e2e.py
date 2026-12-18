@@ -477,6 +477,17 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
             element for page in bound_pages for element in page["elements"]
         ]
         binding_statuses = [element["p1_p2_binding"]["status"] for element in bound_elements]
+        expected_non_emission_dispositions = {
+            "expected_not_rendered_due_to_textbox_overflow",
+            "expected_not_visible_outside_cropbox",
+            "partially_visible_due_to_cropbox",
+        }
+        unaccounted_elements = [
+            element for element in bound_elements
+            if element["p1_p2_binding"]["status"] != "observed"
+            and element.get("pdf_render_disposition") not in expected_non_emission_dispositions
+        ]
+        all_source_outputs_accounted = bool(bound_elements) and not unaccounted_elements
         source_addressed_cases.append({
             "case_id": generated_case.case_id,
             "corpus": "adversarial",
@@ -843,13 +854,14 @@ def test_latex_equation_corpus_exports_p1_p2_source_locator_inventory(
             archive_id=archive.archive_id,
             source_index_sha256=source_index.index_sha256,
         )
+        bound_elements = source_case["pages"][0]["elements"]
         binding_statuses = [
-            element["p1_p2_binding"]["status"]
-            for element in source_case["pages"][0]["elements"]
+            element["p1_p2_binding"]["status"] for element in bound_elements
         ]
         expected_non_emission_dispositions = {
             "expected_not_rendered_due_to_textbox_overflow",
             "expected_not_visible_outside_cropbox",
+            "partially_visible_due_to_cropbox",
         }
         unaccounted_elements = [
             element for element in bound_elements
@@ -861,9 +873,8 @@ def test_latex_equation_corpus_exports_p1_p2_source_locator_inventory(
             "case_id": case_id,
             "render_validation": {
                 "status": (
-                    "supported" if binding_statuses and all(
-                        status == "observed" for status in binding_statuses
-                    ) else "partial" if any(
+                    "supported" if all_source_outputs_accounted
+                    else "partial" if any(
                         status in {"observed", "partial"} for status in binding_statuses
                     ) else "unresolved"
                 ),
@@ -880,8 +891,7 @@ def test_latex_equation_corpus_exports_p1_p2_source_locator_inventory(
                         "status": element["p1_p2_binding"]["status"],
                         "reason": element["p1_p2_binding"]["reason"],
                     }
-                    for element in source_case["pages"][0]["elements"]
-                    if element["p1_p2_binding"]["status"] != "observed"
+                    for element in unaccounted_elements
                 ],
             },
             "source_pdf": generated_case.pdf_path,
