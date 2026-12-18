@@ -656,7 +656,7 @@ def _build_joint_graph(
             set(source_token_ids).intersection(candidate_token_ids)
         ))
         selected_observations = tuple(sorted(set(source_observation_ids)))
-        if not selected_tokens and not selected_observations:
+        if not selected_tokens:
             return
         if source_object is not None:
             source_owner_path = getattr(source_object, "owner_path", ())
