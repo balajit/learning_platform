@@ -1091,14 +1091,14 @@ The legacy PhysicsExpressionProfile is not a physics model. unit_bearing is a un
 - The Earley parser is called with stop_after_full_span=True. EarleyParseResult exposes root_node_id for the full-span root and root_node_ids for all Content roots, including partial spans.
 - Forest nodes are ordered by start/end; root_node_ids therefore places shorter Content spans before the full-span root.
 - materialize_sd05_earley_result() loops root_node_ids, not root_node_id. It applies the 64-alternative cap per token-ID span and sets one global public_alternative_limit flag when any span reaches the cap. It removes strict-subset token-ID alternatives only after the cap.
-- The latest integral failure in CI run 50166184548 reports max_parse_alternatives=64 after 3,053 derivation combinations, with 588 truncation witnesses and no Earley chart limit. The first result alternative is a partial differential_term_candidate. A partial span can therefore set limit_exceeded even though the final subset filter later removes it.
+- The latest integral failure in CI run 50166184548 reports max_parse_alternatives=64 after 3,053 derivation combinations, with 588 truncation witnesses and no Earley chart limit. The first result alternative is a differential_term_candidate; the assertion does not print its exact root interval. The cap is per token-ID span but the limit flag is global: partial spans can set it, and generic full-span alternatives can consume the shared full-span cap before a later calculus-specific root.
 - The calculus grammar has Content -> DifferentialTerm and Content -> CalculusExpression. The bounded integral production is a flat sequence of operator, lower marker/bound, upper marker/bound and DifferentialTerm. DifferentialTerm contains an Expression and DifferentialAtom; there are no explicit IntegralBounds, IntegralBody or DifferentialAttachment nodes.
 - notation_earley.py contains exact duplicate derivative productions: derivative_ratio.identifier.v1/v2 and derivative_ratio.expanded.v1/v3 have identical sides, node kind, family, profile and attributes.
 - The materializer enumerates child Cartesian products without intermediate structural deduplication. Its tree signature includes production_id but omits node attributes.
 
 ### Required corrections
 
-1. Project the complete root_node_id first. Preserve root_node_ids as partial-root inventory; do not let partial-root caps set the complete parse limit status.
+1. Partition root_node_ids by exact source interval. Project all complete-span roots first; retain root_node_id as the complete-root anchor, not as a reason to discard other complete roots. Preserve partial roots separately and do not let their caps set the complete parse limit status.
 2. Apply the public cap after complete/partial root selection, structural deduplication and candidate classification. Partial roots use separate status/limit accounting.
 3. Replace global token-ID subset filtering with exact source-interval and root-role handling.
 4. Model IntegralOperator, optional IntegralBounds, IntegralBody and DifferentialAttachment as distinct linked components.
