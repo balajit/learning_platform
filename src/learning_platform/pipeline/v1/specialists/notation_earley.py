@@ -99,6 +99,7 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.chemistry.element.v1", "ChemicalFormula", ("@chemical_element_adjacent",), "chemical_element_candidate", "chemical_formula", "chemical_symbols"),
     GrammarProduction("sd05.chemistry.element_sequence.v1", "ChemicalFormula", ("@chemical_sequence",), "chemical_formula_candidate", "chemical_formula", "chemical_symbols"),
     GrammarProduction("sd05.chemistry.formula.group.v1", "ChemicalFormula", ("FormulaGroup",), "chemical_formula_group_candidate", "chemical_formula", "chemical_symbols"),
+    GrammarProduction("sd05.chemistry.formula_group.composition.v1", "ChemicalFormula", ("ChemicalFormula", "FormulaGroup"), "chemical_formula_composition_candidate", "chemical_formula", "chemical_symbols"),
     GrammarProduction("sd05.chemistry.formula_group.parenthesis.v1", "FormulaGroup", ("@open_paren", "ChemicalFormula", "@close_paren"), "chemical_formula_group_candidate", "chemical_formula", "chemical_symbols"),
     GrammarProduction("sd05.chemistry.formula_group.bracket.v1", "FormulaGroup", ("@open_bracket", "ChemicalFormula", "@close_bracket"), "chemical_formula_group_candidate", "chemical_formula", "chemical_symbols"),
     GrammarProduction("sd05.chemistry.formula_group.multiplier.v1", "FormulaGroup", ("FormulaGroup", "@number"), "chemical_group_multiplier_candidate", "chemical_formula", "chemical_symbols", (("structural_prerequisite", "sd06.chemical_group_multiplier_attachment"),)),
