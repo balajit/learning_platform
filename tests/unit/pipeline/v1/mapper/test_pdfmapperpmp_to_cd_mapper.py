@@ -277,3 +277,24 @@ def test_mapper_rejects_ambiguous_document_metadata_origin_observations() -> Non
     })
     with pytest.raises(ValueError, match="exactly one document_metadata observation"):
         map_capture_observations(capture)
+
+
+def test_sealed_mould_loads_are_defensive_and_digest_detects_tampering() -> None:
+    sealed = CanonicalDocumentMould().create_sealed_baseline(_capture())
+    first = sealed.load_document()
+    second = sealed.load_document()
+
+    assert first is not second
+    assert first.page_element_inventory is not second.page_element_inventory
+    first.metadata.custom["caller_mutation"] = "must not leak"
+    assert "caller_mutation" not in second.metadata.custom
+    assert sealed.verify()
+
+    tampered = sealed.__class__(
+        artifact_id=sealed.artifact_id,
+        canonical_json=sealed.canonical_json + " ",
+        sha256=sealed.sha256,
+        mapping_report_json=sealed.mapping_report_json,
+        mapping_report_sha256=sealed.mapping_report_sha256,
+    )
+    assert not tampered.verify()
