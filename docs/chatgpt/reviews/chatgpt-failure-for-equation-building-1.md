@@ -3,7 +3,7 @@
 **Review date:** 2026-12-18  
 **Repository:** `balajit/learning_platform`  
 **Branch:** `feat/dev_canonical_model_impl_p4`  
-**Reviewed HEAD:** `307caa1ca44c115e2d96c5bf4b3d850c8033f548`  
+**Reviewed HEAD:** `1d0f04bc98cd916465d260fd46615c969f8be2e2`  
 **Disposition:** REMEDIATION PLAN — DESIGN/DOCUMENTATION WORK ONLY; NO EQUATION IMPLEMENTATION CLAIMED
 
 ## 1. Purpose and accountability
@@ -195,34 +195,56 @@ These changes do not close the broader V1 design or qualification gaps. The hist
 8. Keep the selected Earley/SPPF architecture and existing 20,000 materialization and 64 public projection limits. Separate chart, forest, materialization and public projection limit outcomes; do not increase limits to mask root-selection or deduplication defects.
 
 **Acceptance:** The complete integral root survives forest, Content-wrapper and public-result checks; partial roots cannot trigger a false complete-result limit; bounds, body and differential are distinct source-addressed components; exact duplicate productions do not multiply structures; genuine convention alternatives remain; and the 20,000/64 bounds remain unchanged. The chemistry failures are separately traced and qualified.
-### EQB-06 — Script and geometry evidence must constrain domain composition
+### EQB-06 — Script-position evidence and attachment constraints
 
-**Priority:** P0  
-**Verified:** Chemistry atom-count, charge and isotope productions carry SD-06 prerequisites. SD-07 owns neutral geometry evidence and candidate-bound structural relations. Part 24 requires an acyclic dependency direction and prohibits feeding downstream geometry interpretation back into the same SD-05 pass.
+**Priority:** P0
 
-**Required correction:**
-- Define the exact source-addressed evidence contract for superscript/subscript attachment, base ownership, isotope position, atom counts, charge scope, fraction/radical/matrix/vector structures and operator limits.
-- Distinguish native typographic flags from semantic script roles.
-- A script candidate cannot become a chemical count/charge/isotope solely because it is raised or lowered.
-- A geometry candidate cannot become a fraction bar, radical, vector accent or chemical relation solely from proximity.
-- Preserve unresolved and competing attachments; ensure every source atom remains accounted for.
-- Keep SD-05/06/07 processing acyclic: SD-05 consumes neutral SD-06/SD-07 evidence; SD-07 candidate-bound structures do not feed back into the same SD-05 recognition pass.
-
-**Acceptance:** Each domain production requiring script/geometry evidence has an explicit prerequisite, source references and positive/negative/ambiguous tests. Missing evidence yields partial/ambiguous/insufficient-evidence, never a guessed complete structure.
-
-### EQB-07 — Legacy and V1 responsibilities and canonical output are not fully reconciled
-
-**Priority:** P1  
-**Verified:** The legacy emitter attaches chemistry metadata after generic reconstruction. V1 has a distinct Earley path and a lightweight equation payload; Part 24 documents that the legacy path is not the V1 execution path. Stage 4_M must cover standalone, paragraph, list/worked-step and table-cell owners using one representation.
+**Verified:** V1 preserves native TextPage superscript observations, measured character geometry and provisional script/base relationships. The 0.5 coordinate-unit grouping heuristic remains unqualified. A missing provider uncertainty bound does not invalidate every raw geometric relation; it only leaves comparisons that depend on an unqualified precision/tolerance unresolved.
 
 **Required correction:**
-- State which path is authoritative for the current V1 stage and prevent legacy code from being described as V1 implementation evidence.
-- Specify the smallest canonical notation result required by current Stage 4_M: source token identity, structural nodes/relationships, source intervals, family-pattern labels, alternatives, recognition status, evidence prerequisites, accounting and renderer projection status.
-- Preserve existing CanonicalDocument origin/composite identity and source ownership rules.
-- Define context adapters for the four owner contexts without creating four parsers.
-- Plan legacy cleanup only after consumer inventory and migration/compatibility requirements are known. Do not introduce adapters, duplicate APIs or compatibility shims speculatively.
+- Preserve native typography flags, measured position, baseline/reference hypotheses, attachment candidates and semantic notation roles as separate claims.
+- Generate candidate bases from source order and local geometry even before a notation region is recognized.
+- Resolve final attachment and role jointly with SD-05 grammar and SD-07 geometry; do not require SD-05 to finish first, and do not let a native flag or geometry alone assign exponent/index/charge/isotope/atom-count meaning.
+- Use source-backed geometry, local writing direction and versioned structural predicates; do not use the unqualified 0.5 heuristic or universal nearest-base/font-ratio cutoffs as acceptance oracles.
+- Preserve competing attachments, exact P2 source locators, multi-character base membership and unresolved reasons.
 
-**Acceptance:** A single V1 notation result can be consumed in all four owner contexts without losing source identity or content ordering; the legacy/V1 boundary is explicit; no unsupported claim of end-to-end integration remains.
+**Acceptance:** Positive, negative, ambiguous and missing-evidence cases prove that grammar constrains geometric attachment and geometry constrains grammar role/boundary selection. Raw geometry remains available when a classification is unresolved. No semantic role is inferred from a native flag or position alone.
+
+### EQB-07 — Notation reconstruction is incorrectly split into parse-first and geometry-after stages
+
+**Priority:** P0
+
+**Verified current implementation:**
+- V1 has separate build-page-spatial-map, build-notation-relationship-graph, build-notation-candidate-set and resolve-notation-candidates functions/artifacts.
+- The candidate builder creates text-character tokens and owner-line grammar candidates; drawing/image components are not first-class terminals in the current text-token lattice.
+- The resolver consumes an already-built candidate set and relationship graph. Its fraction resolver stops when no grammar candidate exists in the owner, so geometry cannot independently seed a notation candidate.
+- The fraction resolver uses fixed local overlap/gap constants as acceptance/rejection predicates. These are not a jointly qualified grammar/geometry policy.
+- The script resolver retains a provisional 0.5 coordinate-unit grouping heuristic as unqualified and requires qualified position/uncertainty evidence before accepting script structures. This suppresses useful measured geometric relations when a provider uncertainty bound is absent.
+- V1 EquationPayload currently carries LaTeX, MathML, plain text, display and label fields. It does not carry the typed source-addressed joint notation graph/packed alternatives.
+- The notation composition tests exercise a text-only equation payload and source lineage in owner contexts; they do not establish integrated grammar–geometry reconstruction.
+- Legacy math_helper/math_reconstruction and post-hoc chemistry_profile remain separate from V1's Earley/relationship-graph path. Legacy behavior is not V1 implementation evidence and must not be transplanted as a parallel parser.
+
+**Root cause:** the design and implementation boundary treats SD-05 grammar recognition as the gate that creates the expression region, then treats SD-07 geometry as a downstream component-attacher. This is inadequate for two-dimensional notation: a fraction bar, radical path, vector accent, matrix boundary, displaced script or reaction condition may be the evidence that reveals expression structure in the first place. Conversely, geometry alone cannot decide notation roles. The two evidence classes must constrain each other during reconstruction.
+
+**Required correction:**
+- Make source-addressed geometry and lexical/grammar hypotheses peer inputs to one bounded joint notation solver.
+- Permit geometry to seed candidate notation regions and ordered operand-group parse intervals before a complete text parse exists; let grammar roots and role slots constrain geometric membership and scope.
+- Keep bounded Earley/SPPF as the ordered-text parser. Do not force non-contiguous paths/images into a linear token stream or assume Earley is a graph parser. The joint graph solver binds SPPF roots to geometry-backed separator/script/radical/matrix relations.
+- Preserve neutral SD-06/SD-07 evidence independently, but move final base attachment and structure-role resolution into the joint solver. A provider uncertainty bound is not required merely to retain/use direct coordinate relations; comparisons sensitive to unqualified precision remain unresolved.
+- Use a deterministic bounded agenda/fixed-point solver over an append-only source-addressed candidate graph. Apply hard owner/source/frame/grammar constraints and versioned structural predicates; retain packed alternatives where more than one assignment remains valid.
+- Use local normalized geometry/tolerances only as versioned predicates qualified on independent positive, negative and ambiguous cases; no single ratio, proximity or score may establish membership.
+- Correct fraction/script algorithms so geometry can seed candidates, parser interval queries can parse candidate operand groups, grammar roles constrain geometric scope, and global resolution handles nested/competing components.
+- Keep inline/display layout and canonical owner composition downstream of the joint notation artifact. They may consume it but may not re-parse or independently invent expression structure.
+- Specify one typed notation interpretation artifact referenced by the existing canonical Equation/notation element. Preserve grammar roots, geometric candidates, constraints, packed structures, source lineage, resource-limit status and optional rendering projections. Keep legacy/V1 boundaries explicit.
+
+**Acceptance:**
+- Geometry can seed a fraction/radical/script/matrix candidate and corresponding operand parse intervals before a complete text parse exists.
+- Grammar can constrain component membership and resolve geometric alternatives; both directions are covered by end-to-end tests and ablations.
+- Fraction/minus/underline/table-rule and script/exponent/footnote negative controls prove neither evidence class alone forces a semantic role.
+- Joint resolution is deterministic, bounded, globally owner-scoped and preserves packed alternatives/partial outcomes.
+- Exact source identities, non-contiguous components, coordinate frames, transforms, parse roots, candidate decisions and source accounting survive canonical serialization/reload.
+- The same notation artifact is consumed in standalone, paragraph, list-item and table-cell contexts without four parsers.
+- The legacy/V1 boundary remains explicit; no claim of V1 integration is based on legacy code or string-only EquationPayload tests.
 
 ### EQB-08 — Rendering and unsupported-construct status must not overstate reconstruction
 
@@ -268,7 +290,7 @@ The work is intentionally split into commits so each correction can be reviewed 
 | 4 | EQB-03 chemistry domain model and formula/reaction composition | SD-05; LaTeX/symbol solution bank | Parts 12, 24, 28, 30 |
 | 5 | EQB-04 physics/quantity syntax boundaries | SD-05; LaTeX/symbol solution bank | Parts 12, 24, 28 |
 | 6 | EQB-06 script/geometry evidence contract | `ideas/solutions/sd-06-subscript-and-superscript-reconstruction.md`; `ideas/solutions/sd-07-mathematical-expression-structure.md`; SD-05 | Parts 12, 24, 28 |
-| 7 | EQB-07 V1 canonical representation and legacy boundary | SD-05; `ideas/solutions/sd-08-inline-mathematics-and-prose-interleaving.md`; `ideas/solutions/sd-09-display-mathematics-and-equation-layout.md`; SD-21; SD-22 | Parts 12, 24, 29 and relevant Canonical Document Contract sections |
+| 7 | EQB-07 joint syntax–geometry reconstruction and canonical notation artifact | SD-05–SD-09; SD-21; SD-22 | Parts 12, 24, 29 and Canonical Document Contract §§5, 7, 8, 10 |
 | 8 | EQB-08 renderer/projection outcomes | SD-05; SD-09; LaTeX/symbol solution bank | Parts 12, 24, 29 |
 | 9 | EQB-09 oracle, fixtures and end-to-end qualification | SD-05; SD-20; SD-21; SD-22 | Parts 24, 26, 27, 28, 29, 30 and the M2-03 adjudication record |
 
@@ -334,9 +356,10 @@ Implementation and feature closure remain blocked until the relevant approved de
 | 2026-12-18 | EQB-04 — adversarial design reconciliation at HEAD `55e65447` | Reconciled exact current test coverage, pending F=ma/v² acceptance, complete-relation pattern matching, calculus-only/prose/plus-minus negative controls, one-token and split-token °C provenance, and latest source-identical CI evidence. Updated SD-05, the solution bank, Parts 12/24/28 and this review; adversarial findings were corrected in the same item. | Documentation-only change. No source/tests changed. Last completed code-equivalent focused CI: 3 failed, 86 passed, 1 warning (run `50195847000`); runs `50196055697` and `50196264706` were cancelled; current-HEAD workflow `50196419980` was in progress. EQB-04 design updates are recorded; implementation and F=ma/v² owner acceptance remain open. |
 | 2026-12-18 | EQB-04 — current-HEAD CI reconciliation at `d1b5c091` | Confirmed the latest branch HEAD includes the EQB-04 design reconciliation commit and preserves the preceding EQB-05 calculus/root-selection commits. Updated the reviewed-HEAD pointer. | Latest focused workflow `50196585849` ran on this exact HEAD and completed with failure. The workflow API confirms job failure but does not expose the pytest summary in the retrieved job metadata. The last completed run with an available exact test summary remains source-identical run `50195847000` (3 failed, 86 passed, 1 warning); no code or tests changed in the intervening documentation commits. Do not infer that the latest run's test counts or failure identities are independently confirmed until its test log is inspected. EQB-04 implementation and F=ma/v² owner acceptance remain open. |
 | 2026-12-17 | EQB-05 — calculus grammar and bounded root materialization | Updated SD-05, the calculus solution bank, and Parts 12, 24, 28 and 30; verified the complete-root/partial-root selection and cap-scoping defect, missing explicit integral component nodes, duplicate derivative productions and structural-dedup gaps; the exact root span that triggers the cap still needs diagnostics. | No parser code changed. P4-M2-07 remains open; latest completed focused CI run `50195847000` confirms 3 failed / 86 passed. The 20,000 and 64 limits were not increased. |
-| 2026-12-18 | EQB-06 — script-position and geometry evidence contract | Updated SD-05/06/07 and Parts 12/24/28. Adversarial review removed SD-06's dependency on SD-05 region references, separated native flags from measured position/attachment/semantic role, prohibited corpus-fitted thresholds and nearest-neighbor scoring, required exact P2 source locators/frame/uncertainty provenance, and strengthened SD-07 hard-constraint/abstention and source-accounting rules. Clarified that the deferred M1-B 0.5 measurement remains unqualified. | Documentation-only change; no code or tests changed. This item does not claim new M1-B/M1-C qualification. EQB-07 through EQB-09 remain open. |
+| 2026-12-18 | EQB-06 — script-position evidence and attachment constraints | Updated SD-05/06/07 and Parts 12/24/28. Final attachment is now jointly resolved from raw geometry, source order and grammar role constraints; the unqualified 0.5 heuristic is not an acceptance oracle but does not suppress other measured geometry. | Documentation-only change; no code/tests changed or M1-B/M1-C qualification claimed. EQB-07 was expanded to correct the broader parse/geometry boundary. |
+| 2026-12-18 | EQB-07 — joint syntax–geometry reconstruction and canonical notation artifact | Reworked SD-05–SD-09, SD-21/22, Parts 12/24/29 and Canonical Document Contract §§5/7/8/10. Verified that the current resolver gates fraction geometry on pre-existing grammar candidates and uses fixed local overlap/gap constants; current EquationPayload remains a string projection. The corrected design specifies geometry-seeded operand-group parse requests, bounded Earley/SPPF over ordered text intervals, a graph-level joint constraint solver, global structural resolution, packed alternatives, candidate/constraint provenance, canonical artifact boundary and source-vs-hypothesis accounting. Adversarial review corrected the Earley/graph interface (Earley is not a graph parser), removed duplicate SD-08 text, aligned the phase slices and allowed independently qualified local geometry predicates without universal thresholds. | Documentation-only; no parser/model/tests changed. Existing V1 implementation remains sequential and does not implement the target. Legacy/V1 remain separate. Commits: `8750d19`, `7a18899`, `fdaa751`, `47d0b5f`, `d4faacf`, `1d0f04b`. EQB-08/09 remain open. |
 
-**Current overall status: PARTIAL / DESIGN REMEDIATION IN PROGRESS; CODE REMEDIATION NOT STARTED.** EQB-01 through EQB-06 design updates are committed. EQB-04's quantity/pattern contracts are now adversarially reconciled, but implementation and the F=ma/v² owner acceptance remain open. EQB-06's neutral script/geometry contracts are now explicit; the M1-B 0.5 measurement remains unqualified and does not authorize semantic script roles. EQB-07 through EQB-09 remain to be reviewed and updated. No code fix or feature qualification is claimed.
+**Current overall status: PARTIAL / DESIGN REMEDIATION IN PROGRESS; CODE REMEDIATION NOT STARTED.** EQB-01 through EQB-07 design updates are committed. EQB-04 implementation and the F=ma/v² owner acceptance remain open. EQB-06 raw script geometry remains useful evidence, while the unqualified M1-B 0.5 heuristic cannot authorize a classification. EQB-07's joint syntax–geometry target is now documented, but V1 code integration, typed artifact persistence and end-to-end qualification remain open. EQB-08/09 remain to be reviewed. No code fix or feature qualification is claimed.
 
 
 ### EQB-04 open acceptance decision
