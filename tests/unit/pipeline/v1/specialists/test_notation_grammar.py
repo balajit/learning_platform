@@ -901,31 +901,91 @@ def test_large_operator_composes_with_bounded_body_candidate() -> None:
     assert any("sd06.sd07.operator_limits" in str(parse_alternative_dict(item)) for item in result.alternatives)
 
 
-def test_physics_style_pattern_is_only_a_configured_syntax_alternative() -> None:
-    quantity_equation = parse_notation_tokens(_tokens(
-        _identifier("v", "v"), _operator("eq", "="),
-        _number("twelve", "12"), ("meter", "m", "unit_candidate"),
-        _operator("slash", "/"), ("second", "s", "unit_candidate"),
-    ))
+def test_physics_style_patterns_are_exact_optional_and_source_bounded() -> None:
+    quantity_equation = parse_notation_tokens(
+        _tokens(
+            _identifier("v", "v"), _operator("eq", "="),
+            _number("twelve", "12"), ("meter", "m", "unit_candidate"),
+            _operator("slash", "/"), ("second", "s", "unit_candidate"),
+        ),
+        allow_physics_patterns=True,
+    )
     assert any(
-        "sd05.physics_style.composition.v1" in item.production_ids
+        "sd05.physics_style.quantity_relation.v1" in item.production_ids
         for item in quantity_equation.alternatives
     )
     assert any(
         item.profile_id == "standard"
-        and "sd05.physics_style.composition.v1" not in item.production_ids
+        and "sd05.physics_style.quantity_relation.v1" not in item.production_ids
         for item in quantity_equation.alternatives
     )
 
-    generic_algebra = parse_notation_tokens(_tokens(
+    fma_tokens = _tokens(
         _identifier("F", "F"), _operator("eq", "="),
         _identifier("ma", "ma"),
-    ))
+    )
+    generic_algebra = parse_notation_tokens(fma_tokens)
     assert not any(
-        "sd05.physics_style.composition.v1" in item.production_ids
+        "sd05.physics_style.F_ma.v1" in item.production_ids
         for item in generic_algebra.alternatives
     )
+    fma = parse_notation_tokens(fma_tokens, allow_physics_patterns=True)
+    assert any(
+        "sd05.physics_style.F_ma.v1" in item.production_ids
+        for item in fma.alternatives
+    )
+    assert any(
+        "sd05.relation.binary.v1" in item.production_ids
+        for item in fma.alternatives
+    )
 
+    def script_token(token_id: str, text: str, source_order: int, status: str):
+        return SimpleNamespace(
+            token_id=token_id,
+            text=text,
+            alternatives=(SimpleNamespace(kind="script_character_candidate"),),
+            source_order_start=(0, 0, source_order),
+            script_position_evidence_ids=(f"evidence-{token_id}",),
+            script_position_measurement_status=status,
+        )
+
+    qualified_v2 = (
+        *_tokens(_identifier("v", "v")),
+        script_token("v2", "²", 1, "qualified"),
+        *_tokens(
+            _operator("eq", "="), _identifier("u", "u"),
+        ),
+        script_token("u2", "²", 4, "qualified"),
+        *_tokens(
+            _operator("plus", "+"), _number("two", "2"),
+            _identifier("as", "as"),
+        ),
+    )
+    v_squared = parse_notation_tokens(
+        qualified_v2, allow_physics_patterns=True
+    )
+    assert any(
+        "sd05.physics_style.v_squared_relation.v1" in item.production_ids
+        for item in v_squared.alternatives
+    )
+    assert any(
+        item.kind == "identifier" and item.token_ids == ("as",)
+        for alternative in v_squared.alternatives
+        for item in _walk_for_test(alternative.root)
+    )
+
+    unqualified_v2 = tuple(
+        script_token(token.token_id, token.text, index, "unqualified")
+        if token.text == "²" else token
+        for index, token in enumerate(qualified_v2)
+    )
+    suppressed_v2 = parse_notation_tokens(
+        unqualified_v2, allow_physics_patterns=True
+    )
+    assert not any(
+        "sd05.physics_style.v_squared_relation.v1" in item.production_ids
+        for item in suppressed_v2.alternatives
+    )
 
 def test_measured_value_uncertainty_attaches_unit_to_complete_value() -> None:
     measured = parse_notation_tokens(_tokens(
