@@ -998,6 +998,9 @@ def test_physics_style_patterns_are_exact_optional_and_source_bounded() -> None:
         "physics_style_patterns", "physics_template_F_ma",
     }
     assert any(
+        node.token_ids == ("ma",) for node in _walk_for_test(fma_pattern.root)
+    )
+    assert any(
         "sd05.relation.binary.v1" in item.production_ids
         for item in fma.alternatives
     )
