@@ -989,13 +989,10 @@ def materialize_sd05_earley_result(
         forest_by_id.get(result.root_node_id)
         if result.root_node_id is not None else None
     )
-    recognized = (
-        set(complete_forest_root.token_ids)
-        if complete_forest_root is not None
-        else {token_id for item in alternatives for token_id in item.token_ids}
-    )
     all_token_ids = ordered_ids(token.token_id for token in tokens)
-    complete_root_token_ids = ordered_ids(recognized)
+    complete_root_token_ids = ordered_ids(
+        complete_forest_root.token_ids if complete_forest_root is not None else ()
+    )
     partial_root_token_ids = ordered_ids(
         token_id
         for root_id in partial_root_ids
