@@ -915,7 +915,7 @@ Required changes to the M2 work package:
 1. Separate the observed arrow glyph from its candidate terminal roles.
 2. Require a reaction-arrow role plus complete chemical-species composition on both sides for a chemical-reaction production.
 3. Retain generic mapping/relation alternatives when independently licensed; do not suppress genuine ambiguity.
-4. Avoid expanding generic relation derivations for a source-supported reaction when they do not represent a distinct licensed interpretation.
+4. Do not create generic relation derivations solely from the arrow glyph when the surrounding structure does not independently license a mathematical relation. If both reaction and relation parses are independently supported, preserve both.
 5. Inventory grammar productions and reconcile equivalent rules by syntax, evidence prerequisites, profile and observable structure.
 6. Assert raw forest and public-result behavior for reaction, mapping, ambiguous arrow, reversible arrow, graphic-arrow and incomplete-side cases.
 

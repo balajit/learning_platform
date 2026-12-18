@@ -655,7 +655,7 @@ A profile must not silently override observed source glyphs, change the core sou
 An arrow glyph is an observed source symbol, not a complete semantic classification. A token may expose relation/mapping and reaction-arrow candidate roles where the configured vocabulary permits them. The grammar must compose those roles with surrounding structure:
 
 - A reaction production requires complete chemical-species candidates on both sides and a configured reaction-arrow role.
-- A mapping/relation production remains available for mathematical use.
+- A mapping/relation production remains available when its own syntax and surrounding structure independently license that interpretation.
 - A vector direction or accent requires positional/geometry evidence from its owning structural stage.
 - If more than one complete interpretation remains supported, preserve the alternatives. Do not select a winner from subject plausibility or symbol identity alone.
 

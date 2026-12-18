@@ -637,7 +637,7 @@ These diagnostics confirm that generic relation derivations consume substantial 
 1. Keep the exact observed glyph and source token identity separate from its candidate terminal roles.
 2. Require a reaction-arrow candidate and complete, source-supported chemical species on both sides for a chemical-reaction production.
 3. Keep generic mapping/relation alternatives when independently licensed. Preserve both interpretations when the source genuinely supports both.
-4. Avoid generating generic relation derivations that do not represent a distinct licensed interpretation of a source-supported reaction.
+4. Do not create generic relation derivations solely from the arrow glyph when the surrounding structure does not independently license a mathematical relation. If both reaction and relation parses are independently supported, preserve both.
 5. Inventory productions by left/right structure, lexical roles, family/profile, evidence prerequisites, source/owner scope, completeness behavior and observable structural effect. Reconcile equivalent productions without erasing real convention or evidence differences.
 6. Trace each required candidate through lexical projection, Earley chart/forest, root selection, materialization, structural filtering, deduplication and public result.
 7. Assert the behavior at raw-forest and public-result boundaries for chemical reactions, mappings, genuinely ambiguous arrows, reversible arrows, graphic accents and malformed/incomplete sides.

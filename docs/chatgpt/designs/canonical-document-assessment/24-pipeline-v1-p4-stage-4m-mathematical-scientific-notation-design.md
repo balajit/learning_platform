@@ -1961,7 +1961,7 @@ Until these criteria are evidenced, M.1 remains open. Passing M.1 qualifies only
 
 M.0 is closed under Parts 25–26. M.1 is closed for its bounded source and neutral-evidence qualification under Part 27. Those closures do not qualify notation recognition accuracy.
 
-The next planned slice is **Stage 4_M.2 — Bounded Notation Recognition**, whose complete activity plan is Part 28. M.2 reuses the existing V1 notation evidence, relationship, candidate and resolver modules. The bounded Earley/SPPF parser architecture is selected in Part 30 and the public entry point is migrated, but the current focused parser workflow is failing and the grammar/materialization implementation is not closed. The supported-family/evidence matrix and independent recognition oracle remain required qualification gates.
+The current slice is **Stage 4_M.2 — Bounded Notation Recognition**, whose complete activity plan is Part 28. M.2 reuses the existing V1 notation evidence, relationship, candidate and resolver modules. The bounded Earley/SPPF parser architecture is selected in Part 30 and the public entry point is migrated, but the current focused parser workflow is failing and the grammar/materialization implementation is not closed. The supported-family/evidence matrix and independent recognition oracle remain required qualification gates.
 
 M.1's deferred `0.5` baseline-reference measurement remains explicitly unqualified and is not an M.2 acceptance dependency. M.2 must not promote neutral script-position candidates into semantic exponent/subscript/charge/isotope roles on the basis of that deferred measurement.
 
@@ -1986,7 +1986,7 @@ The grammar catalogue also contains overlapping production shapes. The existence
 - Admit only roles licensed by the glyph vocabulary and source evidence.
 - A chemical-reaction production requires a reaction-arrow role and source-supported chemical-species composition on both sides.
 - Keep mathematical relation/mapping interpretations available where licensed. If both mapping and reaction structures remain supported over the same interval, preserve both.
-- Do not admit generic relation derivations solely because a reaction-arrow glyph is also present in the generic relation vocabulary.
+- Do not create a generic relation derivation solely from the arrow glyph's generic relation terminal when the surrounding structure does not independently license a distinct mathematical relation. If both relation and reaction parses are independently supported, retain both.
 - Vector direction/accent interpretation remains dependent on SD-06/SD-07 evidence and is not established by an arrow terminal.
 - Missing or incomplete species, ambiguous lexical identity or missing structural evidence must yield an explicit partial/ambiguous/insufficient-evidence result.
 

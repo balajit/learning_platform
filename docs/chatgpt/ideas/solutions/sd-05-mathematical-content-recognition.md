@@ -6,7 +6,7 @@
 
 ## Design status
 
-| Field | Value |
+  Field   Value |
 |---|---|
 | Parent Problem Definition | PD-05 — Mathematical and Scientific Content Recognition |
 | Group | Mathematical and Scientific Notation Reconstruction (PD-05–PD-09) |
@@ -507,7 +507,7 @@ The lexical layer may retain the roles that are genuinely licensed by the glyph 
 - A generic relation or mapping production remains available for mathematical relations and mappings.
 - A vector direction/accent candidate requires its own positional/geometry evidence; a reaction or relation terminal is not a substitute.
 - If both a chemical reaction and a mathematical mapping remain supported over the same source interval, retain both alternatives. Do not choose by plausibility or suppress one merely because the other is chemically or mathematically familiar.
-- If one interpretation lacks its required evidence, retain its pattern/partial/insufficient-evidence state rather than allowing a generic production to manufacture a complete result.
+- If the chemical interpretation lacks its required evidence, retain that chemistry candidate as pattern-only/partial/ambiguous/insufficient-evidence. A generic relation may still be emitted as an independently licensed mathematical interpretation, but it must not be used to promote the chemistry candidate.
 
 In particular, a reaction arrow must not create a large family of generic binary-relation derivations when both sides already compose as supported chemical species. This is a grammar-role and composition constraint, not a reason to delete valid mathematical arrow interpretations.
 

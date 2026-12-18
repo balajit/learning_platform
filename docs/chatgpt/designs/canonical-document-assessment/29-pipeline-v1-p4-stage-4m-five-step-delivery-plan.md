@@ -559,7 +559,7 @@ Focused CI run [50165690088](https://github.com/balajit/learning_platform/action
 
 ### 17.7 Grammar terminal roles and production inventory — 2026-12-17
 
-The M2 grammar work must distinguish observed source glyphs from candidate terminal roles. A reaction arrow may also be a mathematical mapping/relation glyph, but the grammar must not unconditionally create redundant generic relation derivations when a complete chemical-reaction composition is supported. Preserve both interpretations only when both are independently licensed by source structure and configured syntax. A vector arrow/accent remains dependent on positional/geometry evidence.
+The M2 grammar work must distinguish observed source glyphs from candidate terminal roles. A reaction arrow may also be a mathematical mapping/relation glyph, but the grammar must not unconditionally create redundant generic relation derivations when a complete chemical-reaction composition is supported. Retain a generic relation alternative only when its own syntax and surrounding structure independently license that interpretation; preserve both when both parses are supported. A vector arrow/accent remains dependent on positional/geometry evidence.
 
 Before expanding grammar coverage, inventory each production by its left/right structure, lexical roles, family/profile, evidence prerequisites, source/owner scope, completeness behavior and observable output. Reconcile equivalent productions; production IDs alone do not justify separate alternatives. Do not merge distinct conventions or evidence-gated interpretations.
 
