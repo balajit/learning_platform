@@ -802,7 +802,7 @@ def bind_source_elements_to_p2(
                             "source_range": [start, end],
                             "offset_unit": "unicode_codepoint",
                             "matched_surface": source_text[start:end],
-                            "locator_granularity": granularity,
+                            "locator_granularity": token_granularity,
                         })
         elif kind == "glyphs":
             candidates: list[dict[str, Any]] = []
