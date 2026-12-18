@@ -164,12 +164,23 @@ def parse_formula(source: str) -> ChemistryFormula:
     value = str(source or "").strip()
     original = value
     try:
+        # Native PDF text often inserts spaces between glyph runs in one
+        # formula (for example, "H 2 O (l)"). Keep the original source above,
+        # but normalize only inside this bounded formula grammar.
+        value = re.sub(r"\\s+", " ", value).replace("−", "-").strip()
         phase_match = _PHASE_RE.search(value)
         phase = phase_match.group(1).lower() if phase_match else None
         if phase_match:
-            value = value[: phase_match.start()]
-        charge_match = _CHARGE_RE.search(value)
-        charge: int | None = None
+            value = value[: phase_match.start()].strip()
+        spaced_charge = re.search(r"\\s+([0-9]+)\\s*([+-])$", value)
+        if spaced_charge:
+            charge = int(spaced_charge.group(1)) * (
+                1 if spaced_charge.group(2) == "+" else -1
+            )
+            value = value[: spaced_charge.start()].strip()
+        else:
+            charge = None
+        charge_match = _CHARGE_RE.search(value) if charge is None else None
         if charge_match:
             superscript_magnitude = charge_match.group(3)
             sign_glyph = charge_match.group(4) or charge_match.group(5) or charge_match.group(2)
@@ -207,6 +218,12 @@ def parse_formula(source: str) -> ChemistryFormula:
             raise ChemistryParseError("coefficient-out-of-range")
         if coefficient_match:
             value = value[coefficient_match.end() :]
+        value = value.strip()
+        value = re.sub(r"^([0-9]+)\\s+(?=[A-Z])", r"\\1", value)
+        value = re.sub(r"(?<=[A-Za-z)\\]])\\s+(?=[0-9])", "", value)
+        value = re.sub(r"(?<=[0-9])\\s+(?=[A-Z])", "", value)
+        value = re.sub(r"(?<=[A-Za-z])\\s+(?=[A-Z])", "", value)
+        value = re.sub(r"\\s*([·.])\\s*", r"\\1", value)
         value = value.translate(_SUBSCRIPT_TRANSLATION)
         hydrates = tuple(re.split(r"[·.]", value))
         if not hydrates or any(not part for part in hydrates):
