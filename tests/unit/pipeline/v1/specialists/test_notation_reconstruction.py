@@ -370,3 +370,17 @@ def test_geometry_first_fraction_bar_seeds_operand_parses_and_typed_roots(
         root.request_id in {item.request_id for item in fraction_requests}
         for root in roots
     )
+    graph_root_ids = {
+        root_id
+        for artifact in result.artifacts
+        if artifact.joint_graph is not None
+        for node in artifact.joint_graph.nodes
+        if node.kind == "grammar_root"
+        for root_id in node.grammar_root_node_ids
+    }
+    assert all(root.grammar_root_node_id in graph_root_ids for root in roots)
+    assert all(
+        root.parser_forest_root_id not in graph_root_ids
+        for root in roots
+        if root.parser_forest_root_id is not None
+    )
