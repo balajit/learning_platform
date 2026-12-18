@@ -976,13 +976,9 @@ def materialize_sd05_earley_result(
                 profile_ids=profile_ids,
             ))
 
-    alternatives = [
-        item for item in alternatives
-        if not any(
-            set(item.token_ids) < set(other.token_ids)
-            for other in alternatives
-        )
-    ]
+    # Preserve every root-scoped alternative. Complete and partial roots are
+    # accounted for independently; token-set inclusion is not a safe proxy
+    # for semantic or source-interval equivalence.
     for item in alternatives:
         record_materialization("ast_alternatives_emitted", item.root.production_id)
     complete_forest_root = (
