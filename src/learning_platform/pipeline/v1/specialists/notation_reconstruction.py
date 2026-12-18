@@ -206,9 +206,9 @@ def _node_tree(
         nodes.extend(child_nodes)
 
     raw_token_ids = raw_node.get("token_ids", [])
+    token_values = raw_token_ids if isinstance(raw_token_ids, list) else []
     token_ids = tuple(
-        str(item) for item in raw_token_ids
-        if isinstance(raw_token_ids, list) and str(item) in tokens_by_id
+        str(item) for item in token_values if str(item) in tokens_by_id
     )
     references: list[NotationSourceReference] = []
     seen_observations: set[str] = set()
@@ -328,7 +328,9 @@ def _interpretation_status(
                "a bounded grammar alternative supplies the syntax structure")
     if candidate.outcome == "resource_limit_exceeded":
         return "resource_limit_exceeded", tuple(constraints)
-    if candidate.outcome in {"unsupported", "unavailable", "failed"}:
+    if candidate.outcome in {
+        "unsupported", "unavailable", "excluded_by_scope", "failed"
+    }:
         return candidate.outcome, tuple(constraints)
     if candidate.outcome == "pattern_only":
         return "pattern_only", tuple(constraints)
@@ -408,121 +410,6 @@ def _make_interpretation(
     )
 
 
-def _geometry_seeded_requests(
-    relationship_graph: NotationRelationshipGraph,
-    candidate_set: NotationCandidateSet,
-    *,
-    max_requests: int,
-    max_tokens: int,
-) -> tuple[tuple[GeometrySeededParseRequest, ...], tuple[str, ...], bool]:
-    tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
-    requests: list[GeometrySeededParseRequest] = []
-    unprocessed: list[str] = []
-    limited = False
-    neutral_candidates = sorted(
-        relationship_graph_script_candidates(relationship_graph),
-        key=lambda item: item.candidate_id,
-    )
-    for geometry_candidate in neutral_candidates:
-        if not geometry_candidate.base_candidates:
-            unprocessed.append(geometry_candidate.candidate_id)
-            continue
-        for base in geometry_candidate.base_candidates:
-            token_ids = tuple(sorted(
-                set((*base.token_ids, *geometry_candidate.script_token_ids)),
-                key=lambda token_id: (
-                    tokens_by_id[token_id].source_order_start
-                    if token_id in tokens_by_id else ()
-                ),
-            ))
-            if not token_ids or any(item not in tokens_by_id for item in token_ids):
-                unprocessed.append(geometry_candidate.candidate_id)
-                continue
-            if len(requests) >= max_requests or len(token_ids) > max_tokens:
-                limited = True
-                unprocessed.append(geometry_candidate.candidate_id)
-                continue
-            selected = tuple(tokens_by_id[item] for item in token_ids)
-            if any(
-                _owner_key(item.owner_path) != _owner_key(geometry_candidate.owner_path)
-                for item in selected
-            ):
-                unprocessed.append(geometry_candidate.candidate_id)
-                continue
-            try:
-                grammar = parse_notation_tokens(
-                    selected,
-                    allow_physics_patterns=(
-                        geometry_candidate.owner_path[-1].element_type == "equation"
-                    ),
-                )
-                alternatives = tuple(
-                    parse_alternative_dict(item) for item in grammar.alternatives
-                )
-                outcome = (
-                    "resource_limit_exceeded" if grammar.limit_exceeded
-                    else "parsed" if alternatives else "no_match"
-                )
-                reason = (
-                    f"bounded parser stopped at {grammar.limit_name}"
-                    if grammar.limit_exceeded
-                    else "geometry-seeded source interval was parsed by the shared SD-05 grammar"
-                    if alternatives
-                    else "geometry-seeded source interval produced no complete grammar alternative"
-                )
-                root_ids = tuple(
-                    item.root_node_id for item in grammar.alternatives
-                    if item.root_node_id
-                )
-                request = GeometrySeededParseRequest(
-                    request_id=_digest({
-                        "geometry_candidate_id": geometry_candidate.candidate_id,
-                        "token_ids": list(token_ids),
-                        "grammar_version": GRAMMAR_VERSION,
-                        "parser_version": PARSER_VERSION,
-                        "rule_version": RECONSTRUCTION_RULE_VERSION,
-                    }),
-                    geometry_candidate_id=geometry_candidate.candidate_id,
-                    owner_path=geometry_candidate.owner_path,
-                    token_ids=token_ids,
-                    outcome=outcome,  # type: ignore[arg-type]
-                    parse_alternatives=alternatives,
-                    grammar_root_node_ids=root_ids,
-                    grammar_limit_name=grammar.limit_name,
-                    grammar_limit_value=grammar.limit_value,
-                    reason=reason,
-                )
-                requests.append(request)
-                limited = limited or grammar.limit_exceeded
-            except Exception as error:
-                requests.append(GeometrySeededParseRequest(
-                    request_id=_digest({
-                        "geometry_candidate_id": geometry_candidate.candidate_id,
-                        "token_ids": list(token_ids),
-                        "error": type(error).__name__,
-                        "rule_version": RECONSTRUCTION_RULE_VERSION,
-                    }),
-                    geometry_candidate_id=geometry_candidate.candidate_id,
-                    owner_path=geometry_candidate.owner_path,
-                    token_ids=token_ids,
-                    outcome="unavailable",
-                    reason=f"geometry-seeded parse unavailable: {type(error).__name__}",
-                ))
-    return tuple(requests), tuple(sorted(set(unprocessed))), limited
-
-
-def relationship_graph_script_candidates(
-    graph: NotationRelationshipGraph,
-):
-    """Return the resolver's neutral candidates when already attached to graph metadata.
-
-    Script candidates are supplied by the resolver result rather than stored on the
-    relationship graph. This helper exists only to keep the reconstruction API's
-    candidate discovery deterministic; the caller replaces it with its result.
-    """
-    return ()
-
-
 def _make_artifact(
     candidate: NotationCandidate,
     *,
@@ -572,7 +459,6 @@ def _make_artifact(
         )
         for index, alternative in enumerate(unique_alternatives)
     )
-    statuses = {item.status for item in interpretations}
     if len(interpretations) > 1:
         status = "ambiguous"
     elif interpretations:
@@ -730,6 +616,7 @@ def reconstruct_notation_jointly(
                 requests.append(GeometrySeededParseRequest(
                     request_id=_digest({
                         "geometry_candidate_id": geometry_candidate.candidate_id,
+                        "base_candidate_id": base.candidate_id,
                         "token_ids": list(token_ids),
                         "grammar_version": GRAMMAR_VERSION,
                         "parser_version": PARSER_VERSION,
@@ -759,6 +646,7 @@ def reconstruct_notation_jointly(
                 requests.append(GeometrySeededParseRequest(
                     request_id=_digest({
                         "geometry_candidate_id": geometry_candidate.candidate_id,
+                        "base_candidate_id": base.candidate_id,
                         "token_ids": list(token_ids),
                         "error": type(error).__name__,
                         "rule_version": RECONSTRUCTION_RULE_VERSION,
@@ -771,10 +659,6 @@ def reconstruct_notation_jointly(
                 ))
 
     request_tuple = tuple(sorted(requests, key=lambda item: item.request_id))
-    request_ids_by_candidate = {
-        item.candidate_id: item for item in candidate_set.candidates
-    }
-    del request_ids_by_candidate
     artifacts = tuple(
         _make_artifact(
             candidate, spatial_map=spatial_map, candidate_set=candidate_set,
