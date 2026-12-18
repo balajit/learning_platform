@@ -393,7 +393,7 @@ def test_sd05_grammar_composes_quantity_and_chemistry_reaction_families() -> Non
     reaction = _sd05_parser().parse(
         (
             TokenLatticeEdge("hydrogen", 0, 1, ("chemical_element_adjacent",), text="H"),
-            TokenLatticeEdge("plus", 1, 2, ("additive",), text="+"),
+            TokenLatticeEdge("plus", 1, 2, ("additive", "participant_separator"), text="+"),
             TokenLatticeEdge("oxygen", 2, 3, ("chemical_element_adjacent",), text="O"),
             TokenLatticeEdge("arrow", 3, 4, ("reaction_arrow",), text="->"),
             TokenLatticeEdge("water_h", 4, 5, ("chemical_element_adjacent",), text="H"),
