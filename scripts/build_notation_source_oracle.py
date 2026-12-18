@@ -674,11 +674,19 @@ def build_oracle(
         for case in cases:
             review = reviews[case["case_id"]]
             existing_outcome = case["expected_outcome"]
-            if case["corpus"] == "adversarial" and existing_outcome != review["disposition"]:
-                raise ValueError(
-                    f"AI semantic adjudication disagrees with the recorded expected-outcome candidate for {case['case_id']}: "
-                    f"{review['disposition']} != {existing_outcome}"
+            outcome_comparison = None
+            if case["corpus"] == "adversarial":
+                comparison_status = (
+                    "consistent_candidate"
+                    if existing_outcome == review["disposition"]
+                    else "conflict_requires_independent_resolution"
                 )
+                outcome_comparison = {
+                    "status": comparison_status,
+                    "existing_expected_outcome_candidate": existing_outcome,
+                    "ai_semantic_disposition_candidate": review["disposition"],
+                    "production_acceptance": False,
+                }
             if case["corpus"] == "equation":
                 case["expected_outcome"] = review["disposition"]
                 case["expected_notation_family"] = review["notation_family"]
@@ -693,6 +701,7 @@ def build_oracle(
                 "ambiguity_policy": review["ambiguity_policy"],
                 "human_domain_review_required": review["human_domain_review_required"],
                 "production_acceptance": False,
+                "outcome_comparison": outcome_comparison,
                 "source_path": str(semantic_adjudication_path),
                 "source_sha256": _sha256(semantic_adjudication_bytes),
             }

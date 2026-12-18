@@ -736,3 +736,27 @@ def test_source_oracle_allows_pending_adjudication_only_when_explicitly_requeste
     assert all(case["expected_outcome_provenance"] is None for case in cases)
     assert all(case["expected_disposition_provenance"] == "generation_source_only" for case in cases)
     assert all(case["adjudication"]["status"] == "pending_independent_review" for case in cases)
+
+
+
+def test_ai_semantic_disagreement_is_preserved_without_blocking_source_oracle() -> None:
+    adjudication_path = _EQUATIONS / "m2-03-independent-ai-semantic-adjudication.json"
+    oracle = build_oracle(
+        _ADVERSARIAL / "controlled_suite.json",
+        _ADVERSARIAL / "expected_results.json",
+        _EQUATIONS / "generated_equation_suite.json",
+        _EQUATIONS / "equation_corpus.tex",
+        semantic_adjudication_path=adjudication_path,
+    )
+    quantity = next(case for case in oracle["cases"] if case["case_id"] == "quantity_unit")
+
+    assert quantity["expected_outcome"] == "recognized"
+    assert quantity["ai_semantic_adjudication"]["disposition"] == "recognized_with_profile"
+    assert quantity["ai_semantic_adjudication"]["outcome_comparison"] == {
+        "status": "conflict_requires_independent_resolution",
+        "existing_expected_outcome_candidate": "recognized",
+        "ai_semantic_disposition_candidate": "recognized_with_profile",
+        "production_acceptance": False,
+    }
+    assert quantity["expected_outcome_provenance"]["source_path"].endswith("expected_results.json")
+    assert quantity["ai_semantic_adjudication"]["production_acceptance"] is False
