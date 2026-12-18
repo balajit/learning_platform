@@ -148,14 +148,14 @@ This is M2. The selected text grammar engine remains bounded Earley over a lexic
 **Compositional grammar hypotheses**
 - Use the bounded Earley/SPPF engine over the source-token lattice.
 - Expose provisional parse roots, grammar role slots, operand boundaries and lexical alternatives.
-- Permit spatial productions to refer to source-addressed geometric candidate components and non-contiguous source members.
+- Keep Earley parsing over ordered text-token streams. Geometry-proposed operand groups seed bounded parse-interval queries; the joint solver binds their SPPF roots to source-addressed geometric components and non-contiguous structural relations. Do not model arbitrary path/image edges as linear text tokens.
 - Keep incomplete roots and unknown symbols visible.
 
 **Joint constraint exchange**
-- A grammar production may require a geometric component (fraction separator, radical sign, script attachment, matrix boundary, vector accent, arrow condition) and constrain its possible membership.
-- A geometric candidate may seed or constrain a grammar parse by proposing operand groups, component boundaries or spatial roles.
+- A grammar production exposes structural role slots (numerator, denominator, radicand, base, limit, cell, accent, reaction condition) and operand/source-boundary constraints.
+- A geometric candidate may seed ordered operand-group intervals; the text parser returns SPPF roots for those intervals, and the joint solver binds those roots to geometric components. Parse-root boundaries then constrain component membership and scope.
 - Run both through one deterministic bounded candidate/constraint agenda. Keep evidence producers independent; do not implement recursive specialist calls.
-- Preserve every parse/geometry alternative until global resolution or an explicit bound. A text parse alone does not establish a two-dimensional structure; geometry alone does not establish a notation role.
+- Preserve every parse/geometry alternative until global resolution or an explicit bound. A text parse alone does not establish a two-dimensional structure; geometry alone does not establish a notation role. The parser remains linear; the graph-level joint solver performs non-contiguous structural composition.
 
 ### Illustrative example
 

@@ -280,7 +280,7 @@ The resulting joint relation graph/SLT is a derived interpretation artifact, not
 - **Vector arrows/accents:** distinguish accent placement above a symbol from directional arrows between terms; retain path evidence when ambiguous.
 - **Operator sequencing:** preserve source/writing-direction order and adjacency. Do not perform algebraic precedence resolution or symbolic evaluation in SD-07.
 
-No universal geometric thresholds or corpus-fitted score margins are prescribed. Use the declared coordinate frame and raw measured features. A numeric tolerance may be used only when its measurement precision/uncertainty is supplied by an explicit source/provider contract and its applicability is recorded; otherwise abstain from the affected relation. Retain raw values, derived values, rule-profile versions and unresolved alternatives.
+Do not use universal geometric thresholds or tune a general cutoff against the same corpus used for acceptance. Use the declared coordinate frame, local writing basis, raw measured features and versioned local geometric predicates. Relative/normalized measurements and tolerances may be used when independently qualified across positive, negative and ambiguous cases; no single ratio, proximity or score establishes membership. If a comparison is sensitive to unavailable precision or the evidence does not distinguish alternatives, retain the affected relation as unresolved.
 
 ### 7.3 Explicit structural limits
 

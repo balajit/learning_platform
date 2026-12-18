@@ -210,18 +210,18 @@ Stage 4_M uses one joint syntax–geometry reconstruction engine over the page-w
 
 #### B. Independent lexical/grammar and geometry hypotheses
 
-The lexical/grammar side preserves source-addressed text atoms and lexical alternatives; runs bounded Earley over the text-token lattice; retains the SPPF/root references; and exposes provisional productions, operand boundaries and typed role slots such as numerator, denominator, radicand, script base, operator limit, row/cell, vector accent and reaction condition.
+The lexical/grammar side preserves source-addressed text atoms and lexical alternatives; runs bounded Earley over ordered text-token streams/intervals; retains SPPF/root references; and exposes provisional productions, operand boundaries and typed role slots such as numerator, denominator, radicand, script base, operator limit, row/cell, vector accent and reaction condition. Earley remains a linear-token parser, not a general graph parser.
 
 The geometry side creates nodes for text atoms/runs, script observations, drawing primitives/path items, image components and framework-provided math components. It proposes relations such as local writing-order continuation, same-baseline, above/below, overlap, enclosure/containment, candidate base attachment, possible separator/operand grouping, row/column alignment and arrow/accent attachment. Each relation retains exact endpoints, coordinate frame/transform, raw measurements, local basis, intervening/occluding observations, producer/version and evidence status. LOS generates candidates; it is neither necessary nor sufficient for membership.
 
-Geometry may seed a candidate notation region without a complete text parse. Grammar may constrain the extent and roles of a geometry-seeded candidate. Conversely, a parse production requiring a non-text separator or spatially displaced operand remains partial until a compatible geometric candidate is found.
+Geometry may seed a candidate notation region and propose ordered operand-group intervals without a complete text parse. The joint solver asks Earley to parse those text groups, then binds the resulting roots to non-text separators/scripts/paths through graph constraints. Grammar may constrain the extent and roles of a geometry-seeded candidate; parse roots may constrain the geometry. A text parser is not asked to consume a non-contiguous path/image edge as if it were a character token.
 
 #### C. Joint constraint propagation and global resolution
 
 Construct a shared source-addressed candidate graph whose nodes/edges retain lexical, grammatical and geometric hypotheses. The solver runs a deterministic bounded agenda:
 1. Seed it with lexical alternatives, grammar roots, neutral primitives and geometric relation candidates.
-2. For each grammar production, expose required role slots and source-boundary constraints; request compatible geometric candidates where the production is spatial.
-3. For each geometric candidate, identify compatible grammar roles/operand parses and add constraints or candidate roots; do not label the primitive solely from its shape.
+2. For each grammar production/root, expose required role slots and source-boundary constraints; request geometric candidates and candidate operand groups where the production is spatial.
+3. For each geometry-seeded operand group, ask Earley to parse its ordered text-token stream within the declared bounds; bind returned SPPF roots to the geometric candidate through explicit role constraints. For each parse-root boundary, constrain the geometry group and separator/radicand/script scope. Do not label a primitive solely from its shape.
 4. Propagate source order, coordinate-frame compatibility, owner scope, operand membership, nesting, component reuse/exclusivity and grammar well-formedness constraints.
 5. Recompute only affected candidates when a new constraint arrives. Preserve the derivation/provenance of every change; do not mutate or delete original evidence.
 6. Resolve globally. Accept a structure only when its declared syntax and geometric preconditions hold and the remaining supported assignment is unique under the versioned resolution policy. Preserve competing globally consistent assignments as packed alternatives.
@@ -302,7 +302,7 @@ SD-05 lexical/grammar hypotheses and SD-07 structural hypotheses are generated i
 
 For each production, declare text/lexical prerequisites and alternatives; geometric component roles and admissible relations; source/owner and coordinate-frame constraints; component membership, nesting and reuse rules; positive, negative, ambiguous and incomplete outcomes; deterministic work bounds and exact unprocessed accounting.
 
-The solver may use geometry to seed a candidate when a complete text parse is absent, and may use grammar to constrain geometric extent/role. It must not accept a structure from syntax alone when the production requires spatial evidence, or from geometry alone when the production requires a notation grammar role. If one evidence class is unavailable, retain the other as a partial candidate with an explicit reason.
+The solver may use geometry to seed candidate operand groups and request bounded Earley parses even when no complete text parse exists, and may use grammar roots to constrain geometric extent/role. It must not accept a structure from syntax alone when the production requires spatial evidence, or from geometry alone when the production requires a notation grammar role. If one evidence class is unavailable, retain the other as a partial candidate with an explicit reason.
 
 The selected bounded Earley/SPPF parser remains the text grammar engine; this design does not replace it with a second parser. It does require a joint graph/forest interface so non-text components and non-contiguous membership are first-class in the notation result.
 
