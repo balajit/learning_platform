@@ -2189,3 +2189,16 @@ The current materializer enumerates child Cartesian products without deduplicati
 - Existing 20,000 materialization and 64 public projection limits remain unchanged.
 
 No integration/evaluation, variable-meaning inference or calculus correctness claim is added.
+
+
+### 29. Calculus root selection and integral composition
+
+The bounded-integral grammar currently uses a flat production containing the integral operator, lower marker/bound, upper marker/bound and DifferentialTerm. DifferentialTerm itself contains Expression plus DifferentialAtom. The target IntegralApplication must expose separate IntegralOperator, optional IntegralBounds, IntegralBody and DifferentialAttachment components with exact source intervals and evidence. Indefinite integrals omit bounds; definite integrals preserve lower and upper attachments. No integration/evaluation is performed.
+
+The current parser call uses stop_after_full_span=True, but the Earley result still retains partial Content roots in root_node_ids. The complete root is separately available as root_node_id. The materializer currently iterates root_node_ids, whose shorter spans precede the full-span root, applies a 64-alternative cap per span, and sets one global limit flag if any partial span reaches the cap. It only removes strict-subset token-ID alternatives after the cap. The latest integral CI failure begins with a partial differential_term_candidate and reports max_parse_alternatives, not an Earley chart limit.
+
+The public result must project root_node_id first. Partial roots remain separate with explicit coverage/status and separate limit accounting. A partial root cap cannot set the complete parse limit flag. If no complete root exists, partial roots may be projected in descending coverage order with an explicit partial result.
+
+The current tree signature includes production ID and excludes node attributes, and intermediate Cartesian-product options are not deduplicated. Structural identity must include node kind, exact source interval, ordered token IDs, child structure, family/profile assignments and meaning-bearing attributes. Production IDs are provenance and are merged for equivalent structures. The exact duplicate derivative production pairs in notation_earley.py must be consolidated without losing provenance. Preserve genuinely distinct function/identifier and convention alternatives.
+
+The current focused run [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548) remains 3 failed / 86 passed. The integral case examines 3,053 materialization combinations, reaches 64 public alternatives and records 588 truncation witnesses; the first returned candidate is a partial differential-term root. The two chemistry failures separately exhaust the 20,000 intermediate-combination budget and require their own forest-to-public trace. No limit increase or parser replacement is authorized by this finding.

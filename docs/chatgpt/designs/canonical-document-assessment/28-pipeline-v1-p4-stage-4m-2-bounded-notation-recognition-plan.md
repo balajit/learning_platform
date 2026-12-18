@@ -1118,3 +1118,16 @@ The legacy PhysicsExpressionProfile is not a physics model. unit_bearing is a un
 - A standalone differential term remains valid for its own full source span.
 - Chemistry root and phase-marker failures are traced independently; do not assume the integral root-selection defect is their only cause.
 
+
+
+### 19.13 Calculus root selection and integral composition — 2026-12-17
+
+The current parser call uses stop_after_full_span=True. This does not remove partial Content roots already present in the Earley forest. EarleyParseResult.root_node_id identifies the complete root; root_node_ids includes partial roots and is ordered by start/end, so shorter spans precede the complete root.
+
+materialize_sd05_earley_result() loops root_node_ids rather than projecting root_node_id first. It applies max_alternatives per token-ID span and sets one global limit flag when any span reaches 64. It removes strict-subset token-ID alternatives only after the cap. The latest integral failure begins with a partial differential_term_candidate; that partial span triggers max_parse_alternatives even though it is later removed. The complete root must be the primary public result; partial roots need separate status and limit accounting.
+
+The current bounded-integral production is flat: integral token, lower marker/bound, upper marker/bound and DifferentialTerm. DifferentialTerm contains Expression plus DifferentialAtom. The target IntegralApplication links separate IntegralOperator, optional IntegralBounds, IntegralBody and DifferentialAttachment components. A standalone DifferentialTerm is a complete candidate only when it covers the requested source interval; inside a full integral it is a partial substructure.
+
+The current materializer also expands Cartesian products without intermediate structural deduplication. Its tree signature includes production_id but excludes attributes. Two exact duplicate derivative production pairs exist: derivative_ratio.identifier.v1/v2 and derivative_ratio.expanded.v1/v3. Merge only those proven-equivalent definitions and retain production IDs as provenance.
+
+Required tests: complete-root selection before partial roots; partial-root cap cannot set complete-root limit; explicit integral components and source intervals; standalone differential term remains valid for its own span; exact duplicate derivative productions merge without losing provenance; function/identifier and convention alternatives remain where genuinely distinct. Keep the 20,000 materialization and 64 public projection limits unchanged.
