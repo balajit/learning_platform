@@ -617,6 +617,217 @@ def relationship_version(
     return RELATIONSHIP_RULE_VERSION
 
 
+def _geometry_seed_specs(
+    relationship_graph: NotationRelationshipGraph,
+    candidate_set: NotationCandidateSet,
+    resolution_result: NotationResolutionResult,
+) -> tuple[dict[str, object], ...]:
+    tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
+    observation_to_tokens: dict[str, list[str]] = {}
+    for token in candidate_set.tokens:
+        for observation_id in token.source_observation_ids:
+            observation_to_tokens.setdefault(observation_id, []).append(token.token_id)
+
+    owner_by_observation = {
+        item.observation_id: item for item in relationship_graph.owner_attributions
+    }
+    specs: list[dict[str, object]] = []
+    seen: set[tuple[str, str, str, tuple[str, ...]]] = set()
+
+    def add(
+        candidate_id: str,
+        geometry_kind: str,
+        owner_path: Sequence[NotationOwnerReference],
+        component_role: str,
+        observation_ids: Sequence[str],
+        token_ids: Sequence[str] | None = None,
+    ) -> None:
+        selected_token_ids = tuple(sorted(
+            set(token_ids or (
+                token_id
+                for observation_id in observation_ids
+                for token_id in observation_to_tokens.get(observation_id, ())
+            )),
+            key=lambda token_id: (
+                tokens_by_id[token_id].source_order_start
+                if token_id in tokens_by_id else ()
+            ),
+        ))
+        if (
+            not selected_token_ids
+            or any(token_id not in tokens_by_id for token_id in selected_token_ids)
+            or any(
+                _owner_key(tokens_by_id[token_id].owner_path) != _owner_key(owner_path)
+                for token_id in selected_token_ids
+            )
+        ):
+            return
+        observation_tuple = tuple(sorted(set(observation_ids)))
+        key = (candidate_id, geometry_kind, component_role, selected_token_ids)
+        if key in seen:
+            return
+        seen.add(key)
+        specs.append({
+            "candidate_id": candidate_id,
+            "geometry_kind": geometry_kind,
+            "owner_path": tuple(owner_path),
+            "component_role": component_role,
+            "source_observation_ids": observation_tuple,
+            "token_ids": selected_token_ids,
+        })
+
+    for candidate in relationship_graph.candidates:
+        if candidate.coordinate_space is None:
+            continue
+        if candidate.candidate_basis == "provider_sequence":
+            continue
+        add(
+            candidate.candidate_id,
+            "owner_relationship_candidate",
+            candidate.owner_path,
+            "source",
+            (candidate.source_observation_id,),
+        )
+        add(
+            candidate.candidate_id,
+            "owner_relationship_candidate",
+            candidate.owner_path,
+            "target",
+            (candidate.target_observation_id,),
+        )
+
+    for candidate in relationship_graph.page_geometry_candidates:
+        if (
+            candidate.source_owner_attribution_status != "attributed"
+            or candidate.target_owner_attribution_status != "attributed"
+            or _owner_key(candidate.source_owner_path)
+            != _owner_key(candidate.target_owner_path)
+        ):
+            continue
+        add(
+            candidate.candidate_id,
+            candidate.relationship_kind,
+            candidate.source_owner_path,
+            "source",
+            (candidate.source_observation_id,),
+        )
+        add(
+            candidate.candidate_id,
+            candidate.relationship_kind,
+            candidate.source_owner_path,
+            "target",
+            (candidate.target_observation_id,),
+        )
+
+    for hypothesis in relationship_graph.row_hypotheses:
+        if hypothesis.owner_scope != "single_owner":
+            continue
+        for group in hypothesis.interval_groups:
+            attributed = [
+                owner_by_observation.get(observation_id)
+                for observation_id in group.member_observation_ids
+            ]
+            if not attributed or any(
+                item is None or item.status != "attributed" for item in attributed
+            ):
+                continue
+            owner_paths = {_owner_key(item.owner_path) for item in attributed if item}
+            if len(owner_paths) != 1:
+                continue
+            owner_path = next(item.owner_path for item in attributed if item)
+            add(
+                hypothesis.hypothesis_id,
+                "row_hypothesis",
+                owner_path,
+                "row_member",
+                group.member_observation_ids,
+            )
+
+    for candidate in resolution_result.script_attachment_candidates:
+        script_observations = tuple(candidate.script_observation_ids)
+        for base in candidate.base_candidates:
+            add(
+                candidate.candidate_id,
+                "script_attachment_candidate",
+                candidate.owner_path,
+                "base",
+                base.source_observation_ids,
+                base.token_ids,
+            )
+            add(
+                candidate.candidate_id,
+                "script_attachment_candidate",
+                candidate.owner_path,
+                "script",
+                script_observations,
+                candidate.script_token_ids,
+            )
+            add(
+                candidate.candidate_id,
+                "script_attachment_candidate",
+                candidate.owner_path,
+                "attachment",
+                (*base.source_observation_ids, *script_observations),
+                (*base.token_ids, *candidate.script_token_ids),
+            )
+
+    for structure in resolution_result.structures:
+        if structure.structure_kind == "fraction":
+            add(
+                structure.structure_id,
+                "resolved_fraction",
+                structure.owner_path,
+                "numerator",
+                structure.component_observation_ids,
+                structure.numerator_token_ids,
+            )
+            add(
+                structure.structure_id,
+                "resolved_fraction",
+                structure.owner_path,
+                "denominator",
+                structure.component_observation_ids,
+                structure.denominator_token_ids,
+            )
+        elif structure.structure_kind == "script_attachment":
+            if structure.base_token_id and structure.script_token_id:
+                add(
+                    structure.structure_id,
+                    "resolved_script_attachment",
+                    structure.owner_path,
+                    "base",
+                    structure.component_observation_ids,
+                    (structure.base_token_id,),
+                )
+                add(
+                    structure.structure_id,
+                    "resolved_script_attachment",
+                    structure.owner_path,
+                    "script",
+                    structure.component_observation_ids,
+                    (structure.script_token_id,),
+                )
+
+    priority = {
+        "resolved_fraction": 0,
+        "resolved_script_attachment": 0,
+        "script_attachment_candidate": 1,
+        "page_above_below": 2,
+        "alignment_edge_proximity": 2,
+        "owner_relationship_candidate": 3,
+        "row_hypothesis": 4,
+    }
+    return tuple(sorted(
+        specs,
+        key=lambda item: (
+            priority.get(str(item["geometry_kind"]), 5),
+            str(item["candidate_id"]),
+            str(item["component_role"]),
+            tuple(item["token_ids"]),
+        ),
+    ))
+
+
 def reconstruct_notation_jointly(
     spatial_map: PageSpatialMap,
     relationship_graph: NotationRelationshipGraph,
