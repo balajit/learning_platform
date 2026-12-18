@@ -309,23 +309,37 @@ def _retype_single_owner(
         roots = [table_id]
         inserted = [table, row, replacement]
     elif owner_type is ElementType.EQUATION:
+        child_nodes = [
+            item for item in document.nodes if item.id in set(children)
+        ]
+        if len(child_nodes) != len(children) or any(
+            item.type is not ElementType.TEXT_SEGMENT
+            or not isinstance(item.payload, TextSegmentPayload)
+            for item in child_nodes
+        ):
+            raise ValueError("equation fixture requires direct text-segment children")
         replacement = DocumentElement(
             id=owner.id,
             type=ElementType.EQUATION,
             page_number=page_number,
             sequence=0,
-            child_ids=children,
+            child_ids=[],
             payload=EquationPayload(
-                plain_text="", display=display_equation
+                plain_text="".join(item.payload.text for item in child_nodes),
+                display=display_equation,
             ),
-            source_addresses=list(owner.source_addresses),
+            source_addresses=[
+                *owner.source_addresses,
+                *(address for item in child_nodes for address in item.source_addresses),
+            ],
         )
         roots = [owner.id]
         inserted = [replacement]
     else:
         raise ValueError(f"unsupported test owner type: {owner_type}")
 
-    existing = [item for item in document.nodes if item.id != owner.id]
+    removed_ids = {owner.id, *children} if owner_type is ElementType.EQUATION else {owner.id}
+    existing = [item for item in document.nodes if item.id not in removed_ids]
     data = document.model_dump(mode="python")
     data["nodes"] = [*inserted, *existing]
     data["roots"] = roots
