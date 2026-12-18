@@ -18,6 +18,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
     build_notation_relationship_graph,
 )
 from learning_platform.pipeline.v1.specialists.notation_resolver import (
+    NotationResolutionResult,
     resolve_notation_candidates,
 )
 from learning_platform.pipeline.v1.specialists.page_layout import build_page_layout_map
@@ -287,8 +288,24 @@ def test_geometry_first_fraction_bar_seeds_operand_parses_and_typed_roots(
         _document_with_owners(archive, one_owner=True, bind_drawings=True),
         ElementType.EQUATION,
     )
-    graph, candidate_set, _resolution, result = _reconstruct(
-        spatial_map, document
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    # Deliberately provide no resolver-selected structures or script candidates.
+    # This proves the bar/operand parse requests originate from neutral geometry
+    # and source tokens, not from an already accepted fraction.
+    empty_resolution = NotationResolutionResult(
+        resolution_id="0" * 64,
+        archive_id=archive.archive_id,
+        source_index_sha256=spatial_map.source_index_sha256,
+        page_number=spatial_map.page_number,
+        relationship_graph_id=graph.graph_id,
+        candidate_set_id=candidate_set.candidate_set_id,
+    )
+    result = reconstruct_notation_jointly(
+        spatial_map, graph, candidate_set, empty_resolution
     )
 
     # The operands are independent lexical candidates; the geometry bar itself
