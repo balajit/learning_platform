@@ -887,3 +887,7 @@ Run [#1822](https://github.com/balajit/learning_platform/actions/runs/5023641119
 The M0 source-evidence test failed at the evidence-ledger uniqueness assertion (79 rows, 75 unique observation IDs), before expected-source-evidence and archive/index identity comparisons. This is a P1/P2 evidence-ledger qualification issue, not evidence that Earley/SPPF recognition failed. The next run exports the full evidence ledger so shared selector matches can be distinguished from duplicate P2 locators.
 
 The five invalid v1 fixtures and two open owner dispositions remain as specified by the 2026-12-18 owner decision record. Semantic adjudication, canonical owner paths, held-out coverage and joint M2/M3 qualification remain open. Do not reopen the selected parser architecture on the basis of this source-binding failure.
+
+## 17. Source-evidence selector sharing is not a parser regression
+
+Run #1823's raw M0 evidence ledger shows 79 evidence rows and 75 unique observation IDs because multiple distinct selectors in the owner-invalidated `chemistry_formula` v1 case match the same P2 text spans. The 17 non-invalidated cases match the source-evidence and archive/index baselines exactly (52/52). The M2-03 test now scopes strict identity qualification to those 17 cases while preserving the five invalid v1 cases as diagnostics. This changes qualification scope according to recorded owner decisions; it does not change the Earley/SPPF parser, grammar, forest or AST projection architecture.

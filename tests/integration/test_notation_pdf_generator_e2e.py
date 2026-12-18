@@ -35,6 +35,19 @@ _EXPECTED_SOURCE_EVIDENCE_PATH = _FIXTURE_ROOT / "expected_source_evidence.json.
 _EXPECTED_SOURCE_IDENTITY_PATH = _FIXTURE_ROOT / "expected_source_identity.json"
 _REAL_PDF_PATH = Path(__file__).resolve().parents[1] / "unit" / "fixtures" / "pdfs" / "AP_Physics_1_Review2.pdf"
 
+# These five v1 fixtures were explicitly invalidated by the owner decision record
+# (docs/chatgpt/reviews/eqb-04-eqb-09-owner-decision-proposal-20261218.md).
+# Keep their P1/P2 rows in the diagnostic ledger, but do not treat their v1
+# expected-source identities as qualification gold. Corrected v2 fixtures must
+# earn their own source-evidence baselines.
+_OWNER_INVALIDATED_V1_CASES = {
+    "fraction_competing_bars": "v1 contains one bar, not competing bars",
+    "chemistry_formula": "v1 visual defect is unspecified and inline_text is not source-bound",
+    "matrix_ambiguous": "v1 matrix enclosure rejected by owner",
+    "vector_arrow_ambiguous": "v1 arrow geometry rejected by owner",
+    "chemistry_charge_script": "v1 script attachment/source geometry rejected by owner",
+}
+
 
 def _limits(
     *,
@@ -433,9 +446,6 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
     assert evidence_ledger
     assert all(item["p2_identity_key"] for item in evidence_ledger)
     assert all(item["archive_id"] and item["source_index_sha256"] for item in evidence_ledger)
-    observation_ids = [item["observation_id"] for item in evidence_ledger]
-    assert len(observation_ids) == len(set(observation_ids))
-
     expected_source_evidence = json.loads(
         gzip.decompress(_EXPECTED_SOURCE_EVIDENCE_PATH.read_bytes())
     )
@@ -456,6 +466,47 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
     identity_cases = identity_baseline["cases"]
     expected_source_cases = expected_source_evidence["cases"]
     assert set(identity_cases) == set(expected_source_cases)
+
+    invalid_v1_case_ids = set(_OWNER_INVALIDATED_V1_CASES)
+    assert invalid_v1_case_ids <= set(expected_source_cases)
+    evidence_by_observation_id: dict[str, list[dict[str, Any]]] = {}
+    for item in evidence_ledger:
+        evidence_by_observation_id.setdefault(item["observation_id"], []).append(item)
+    duplicate_observation_rows = {
+        observation_id: items
+        for observation_id, items in evidence_by_observation_id.items()
+        if len(items) > 1
+    }
+    duplicate_case_ids = {
+        item["case_id"]
+        for items in duplicate_observation_rows.values()
+        for item in items
+    }
+    # A single P2 text span can satisfy multiple distinct source-evidence
+    # selectors. Preserve those rows; require unique selector/observation
+    # tuples, and require repeated observation IDs to stay inside owner-invalid
+    # v1 fixtures until corrected v2 evidence is admitted.
+    assert duplicate_case_ids <= invalid_v1_case_ids
+    assert all(
+        len({json.dumps(item["oracle_selector"], sort_keys=True) for item in items}) == len(items)
+        for items in duplicate_observation_rows.values()
+    )
+    qualifying_evidence_ledger = [
+        item for item in evidence_ledger if item["case_id"] not in invalid_v1_case_ids
+    ]
+    qualifying_observation_ids = [
+        item["observation_id"] for item in qualifying_evidence_ledger
+    ]
+    assert len(qualifying_observation_ids) == len(set(qualifying_observation_ids))
+    evidence_row_keys = [
+        (
+            item["case_id"],
+            json.dumps(item["oracle_selector"], sort_keys=True),
+            item["observation_id"],
+        )
+        for item in evidence_ledger
+    ]
+    assert len(evidence_row_keys) == len(set(evidence_row_keys))
     actual_source_cases: dict[str, list[dict[str, Any]]] = {}
     parent_observations: dict[tuple[str, ...], list[dict[str, Any]]] = {}
     for item in evidence_ledger:
@@ -470,14 +521,20 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
             "evidence_location_path": item["evidence_location"]["path"],
             "nested_path": item["nested_path"],
         })
-        parent_observations.setdefault(
-            tuple(item["p2_identity_key"]), []
-        ).append(item)
+        if item["case_id"] not in invalid_v1_case_ids:
+            parent_observations.setdefault(
+                tuple(item["p2_identity_key"]), []
+            ).append(item)
     assert set(actual_source_cases) == set(expected_source_cases)
     for case_id, actual_items in actual_source_cases.items():
         expected_case = expected_source_cases[case_id]
         expected_identity = identity_cases[case_id]
         case_items = [item for item in evidence_ledger if item["case_id"] == case_id]
+        if case_id in invalid_v1_case_ids:
+            # Retain the complete v1 evidence for diagnosis, but do not compare
+            # an owner-invalidated visual fixture against its obsolete gold.
+            assert case_items, f"{case_id} v1 diagnostic evidence was not retained"
+            continue
         # Qualify observation identities and provenance before comparing archive
         # and index digests, which also encode the capture profile/runtime.
         assert len(case_items) == expected_identity["observation_count"]
@@ -505,6 +562,53 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
         if len(observations) > 1:
             nested_paths = [tuple(item["nested_path"]) for item in observations]
             assert len(nested_paths) == len(set(nested_paths))
+
+    excluded_v1_details = {}
+    for case_id, reason in _OWNER_INVALIDATED_V1_CASES.items():
+        case_items = [item for item in evidence_ledger if item["case_id"] == case_id]
+        case_observation_ids = {item["observation_id"] for item in case_items}
+        excluded_v1_details[case_id] = {
+            "reason": reason,
+            "expected_v1_observation_count": identity_cases[case_id]["observation_count"],
+            "actual_evidence_rows": len(case_items),
+            "actual_unique_observation_count": len(case_observation_ids),
+            "duplicate_observation_ids": sorted(
+                observation_id
+                for observation_id, items in duplicate_observation_rows.items()
+                if any(item["case_id"] == case_id for item in items)
+            ),
+        }
+    qualification_summary = {
+        "summary_version": "1.0",
+        "suite_id": generated.suite_id,
+        "head_sha": os.environ.get("GITHUB_SHA"),
+        "workflow_run_id": os.environ.get("GITHUB_RUN_ID"),
+        "status": "partial",
+        "qualified_case_ids": sorted(set(expected_source_cases) - invalid_v1_case_ids),
+        "excluded_owner_invalidated_v1_cases": excluded_v1_details,
+        "total_evidence_rows": len(evidence_ledger),
+        "unique_observation_ids": len(evidence_by_observation_id),
+        "duplicate_observation_ids": {
+            observation_id: sorted({item["case_id"] for item in items})
+            for observation_id, items in duplicate_observation_rows.items()
+        },
+        "qualified_evidence_rows": len(qualifying_evidence_ledger),
+        "qualified_unique_observation_ids": len(set(qualifying_observation_ids)),
+        "qualified_source_evidence_baseline": "exact_match",
+        "qualification_boundary": (
+            "The five owner-invalidated v1 fixtures remain diagnostic-only; "
+            "they require corrected v2 source evidence and independent adjudication."
+        ),
+    }
+    summary_path = Path(os.environ.get(
+        "LP_NOTATION_QUALIFICATION_SUMMARY_PATH",
+        str(tmp_path / "m2_03_qualification_summary.json"),
+    ))
+    summary_path.parent.mkdir(parents=True, exist_ok=True)
+    summary_path.write_text(
+        json.dumps(qualification_summary, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+        encoding="utf-8",
+    )
 
 
 

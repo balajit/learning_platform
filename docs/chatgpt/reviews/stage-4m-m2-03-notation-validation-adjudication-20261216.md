@@ -221,3 +221,11 @@ Case-level P1/P2 gaps now visible in the current artifact:
 - `fraction_competing_bars`, `footnote_ambiguous` and `matrix_ambiguous` have source bindings, but their owner-declared fixture/semantic dispositions remain unchanged.
 
 This is a current-head source-binding diagnostic only. It does not grant semantic acceptance, owner-path qualification or M2-03 closure.
+
+## 10. Run #1823 ledger diagnosis and held-out partition candidate — 2026-12-18
+
+The raw 79-row M0 evidence ledger from run [#1823](https://github.com/balajit/learning_platform/actions/runs/50237868919) shows 75 unique observation IDs. All four repeated references occur in `chemistry_formula`: distinct text selectors match the same three P2 text spans. The P2 identity keys and evidence locations are the same because the underlying observation is the same; the selector claims are distinct. This is not a duplicate source identity. The 17 cases outside the five owner-invalidated v1 fixtures match the expected source evidence and archive/index identity baselines exactly (52 evidence rows / 52 unique observations).
+
+The strict integration qualification is therefore being scoped to those 17 cases. The five owner-invalidated v1 cases remain present in the source oracle and evidence ledger for diagnostics, but their v1 expected-source identity counts are not accepted as qualification gold. Corrected v2 fixtures must establish new source correspondence before those cases can re-enter the strict gate. The next CI run exports `qualification_summary.json` alongside the raw evidence ledger.
+
+A provisional source-group partition is recorded in [the held-out matrix note](m2-03-held-out-matrix-candidate-20261218.md) and [CSV](m2-03-held-out-matrix-candidate-20261218.csv). It holds all six pages from the imported TeX source document together. This is not yet the final family×production×owner-context matrix; all 44 semantic adjudications and canonical owner paths remain open.
