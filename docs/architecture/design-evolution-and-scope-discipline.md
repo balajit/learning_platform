@@ -61,6 +61,23 @@ Prefer stable, typed contracts and controlled extension points where they addres
 
 A future capability should be added when a concrete requirement arrives, with its own design, authorization, acceptance criteria, and tests.
 
+
+### 4.4 Evidence-led interpretation and soft rules
+
+The project-wide interpretation principle is:
+
+> **Evidence establishes what the system can know. Rules guide what it should infer. Rendering communicates the best-supported interpretation without overstating certainty.**
+
+The platform should help the learner as accurately as the available evidence allows. Treat it as an evidence-driven system that produces progressively better representations, not as a rigid proof engine that withholds useful content whenever one layer of interpretation remains uncertain.
+
+- Separate observations, geometric or structural relationships, semantic roles, and domain meaning. Confidence at one layer must not be erased merely because a later layer is unresolved.
+- Preserve supported placement and attachment even when the semantic role remains unknown. For example, a raised marker can be represented as superscript and attached to a nearby expression while its role (such as exponent, charge, or footnote marker) remains unresolved.
+- Let grammar, heuristics, domain context, and notation conventions contribute evidence, confidence, and ranking. They should guide inference and improve display, not become hard rejection rules merely because they cannot prove every interpretation.
+- Prefer the best-supported representation available, with uncertainty attached to the specific unresolved claim. Do not collapse an entire interpretation into failure when a useful subset is supported.
+- Keep source observations, canonical interpretation, and rendering separate. Rendering may improve readability but must not silently rewrite or discard the source.
+
+Hard constraints are appropriate for genuine data integrity, provenance, security, and system-safety invariants. Interpretive uncertainty is different: missing evidence is not proof of absence, uncertainty is not invalidity, and unresolved semantics do not negate established structure. Before adding a hard validation, exception, or rejection path for ambiguous content, identify the concrete invariant it protects and explain why a softer evidence-weighted representation cannot protect it.
+
 ### 4.4 Record deferrals without implementing them
 
 For material deferred concerns, record:
