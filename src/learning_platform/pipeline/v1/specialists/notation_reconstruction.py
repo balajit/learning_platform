@@ -723,6 +723,14 @@ def _build_joint_graph(
             None,
         )
 
+    def observations_for_tokens(token_ids: Sequence[str]) -> tuple[str, ...]:
+        return tuple(sorted({
+            observation_id
+            for token_id in token_ids
+            if token_id in tokens_by_id
+            for observation_id in tokens_by_id[token_id].source_observation_ids
+        }))
+
     owner_by_observation = {
         item.observation_id: item for item in relationship_graph.owner_attributions
     }
@@ -1366,7 +1374,7 @@ def _geometry_seed_specs(
                 "resolved_fraction",
                 structure.owner_path,
                 "numerator",
-                structure.component_observation_ids,
+                observations_for_tokens(structure.numerator_token_ids),
                 structure.numerator_token_ids,
             )
             add(
@@ -1374,7 +1382,7 @@ def _geometry_seed_specs(
                 "resolved_fraction",
                 structure.owner_path,
                 "denominator",
-                structure.component_observation_ids,
+                observations_for_tokens(structure.denominator_token_ids),
                 structure.denominator_token_ids,
             )
         elif structure.structure_kind == "script_attachment":
@@ -1384,7 +1392,7 @@ def _geometry_seed_specs(
                     "resolved_script_attachment",
                     structure.owner_path,
                     "base",
-                    structure.component_observation_ids,
+                    observations_for_tokens((structure.base_token_id,)),
                     (structure.base_token_id,),
                 )
                 add(
@@ -1392,7 +1400,7 @@ def _geometry_seed_specs(
                     "resolved_script_attachment",
                     structure.owner_path,
                     "script",
-                    structure.component_observation_ids,
+                    observations_for_tokens((structure.script_token_id,)),
                     (structure.script_token_id,),
                 )
 
