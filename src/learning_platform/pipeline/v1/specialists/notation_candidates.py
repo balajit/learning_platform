@@ -1041,7 +1041,12 @@ def build_notation_candidate_set(
             )
         else:
             try:
-                grammar_result = parse_notation_tokens(line_tokens)
+                grammar_result = parse_notation_tokens(
+                    line_tokens,
+                    allow_physics_patterns=any(
+                        item.element_type == "equation" for item in owner_path
+                    ),
+                )
             except Exception as error:
                 # Fail one owner-line candidate closed; unrelated page candidates
                 # continue. The exception class is recorded without source payload.
