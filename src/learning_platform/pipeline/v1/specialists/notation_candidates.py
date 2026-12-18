@@ -232,10 +232,11 @@ class NotationCandidate(BaseModel):
             raise ValueError("partial grammar roots must be included in root references")
         if self.grammar_root_node_id is not None and self.grammar_root_node_id in self.grammar_partial_root_node_ids:
             raise ValueError("complete and partial grammar root references must be disjoint")
-        if self.grammar_root_node_id is None and set(self.grammar_partial_root_node_ids) != set(
-            self.grammar_root_node_ids
-        ):
-            raise ValueError("all grammar roots must be classified as partial when no complete root exists")
+        classified_root_ids = set(self.grammar_partial_root_node_ids)
+        if self.grammar_root_node_id is not None:
+            classified_root_ids.add(self.grammar_root_node_id)
+        if classified_root_ids != set(self.grammar_root_node_ids):
+            raise ValueError("every grammar root must be classified as complete or partial")
         if self.grammar_root_node_id is not None and (
             self.grammar_root_node_id not in self.grammar_root_node_ids
         ):
