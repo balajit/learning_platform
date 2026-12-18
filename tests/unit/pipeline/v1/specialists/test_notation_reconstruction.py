@@ -5,6 +5,7 @@ from pathlib import Path
 import pymupdf
 
 from learning_platform.models.v1.document import ElementType, EquationPayload
+from learning_platform.models.v1.notation import NotationArtifact
 from learning_platform.pipeline.v1.specialists.notation_candidates import (
     build_notation_candidate_set,
 )
@@ -85,6 +86,11 @@ def test_joint_reconstruction_emits_source_addressed_typed_equation_artifacts(
         assert restored.notation_artifact == artifact
         assert restored.display is True
         assert restored.label == "source equation"
+        legacy_artifact_payload = artifact.model_dump(mode="json")
+        legacy_artifact_payload.pop("joint_graph", None)
+        legacy_artifact_payload["schema_version"] = "notation-artifact-1.0"
+        legacy_artifact = NotationArtifact.model_validate(legacy_artifact_payload)
+        assert legacy_artifact.joint_graph is None
 
     # The additive payload field must not break pre-artifact canonical documents.
     legacy_payload = EquationPayload.model_validate({
@@ -153,6 +159,12 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
 
     assert resolution.script_attachment_candidates
     assert result.geometry_seeded_parse_requests
+    assert any(
+        request.geometry_kind in {
+            "page_geometry_candidate", "owner_relationship_candidate", "row_hypothesis",
+        }
+        for request in result.geometry_seeded_parse_requests
+    )
     assert all(
         request.component_role in {
             "source", "target", "base", "script", "numerator", "denominator",
