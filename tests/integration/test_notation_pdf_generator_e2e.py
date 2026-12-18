@@ -293,6 +293,7 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
         _ORACLE_PATH,
         equation_suite_path,
         equation_suite_path.with_name("equation_corpus.tex"),
+        semantic_adjudication_path=equation_suite_path.with_name("m2-03-independent-ai-semantic-adjudication.json"),
     )
     source_oracle_by_id = {item["case_id"]: item for item in source_oracle["cases"]}
     evidence_ledger: list[dict[str, Any]] = []

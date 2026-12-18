@@ -1,0 +1,571 @@
+{
+  "schema_version": "m2-03-semantic-adjudication-1.0",
+  "suite_id": "m2-03-44-case-source-adjudication",
+  "reviewed_at": "2026-12-18",
+  "adjudication_status": "ai_adjudicated_provisional",
+  "reviewer": {
+    "kind": "ai",
+    "model": "GPT-6",
+    "role": "source-first semantic adjudicator",
+    "independent_of_recognizer_output": true,
+    "recognizer_outputs_consulted": false,
+    "prior_expected_outcomes_consulted": true,
+    "independence_note": "This review independently evaluates source definitions and owner-recorded visual facts, but is not blind to the existing expected-results file. It is not an external human/domain-expert review."
+  },
+  "method": {
+    "sources": [
+      "tests/fixtures/notation_pdf_generator/controlled_suite.json",
+      "tests/fixtures/notation_pdf_generator/expected_results.json",
+      "tests/fixtures/notation_recognition_oracle/generated_equation_suite.json",
+      "tests/fixtures/notation_recognition_oracle/equation_corpus.tex",
+      "docs/chatgpt/reviews/m2-03-fixture-visual-audit-20261218.md"
+    ],
+    "excluded": [
+      "parser outputs",
+      "recognizer rankings",
+      "production acceptance results"
+    ],
+    "rules": [
+      "source-controlled generation input is ground truth for intended placement",
+      "visual/source construction defects are separated from semantic meaning",
+      "missing evidence is not proof of absence",
+      "preserve unresolved attachment and alternative parses",
+      "do not infer chemistry or physics meaning without declared source context"
+    ]
+  },
+  "case_count": 44,
+  "candidate_count": 4,
+  "case_reviews": [
+    {
+      "case_id": "centered_text_control",
+      "corpus": "adversarial_m0",
+      "disposition": "non_notation",
+      "notation_family": "ordinary_text",
+      "expected_structure": "centered prose remains text; centering is layout evidence, not notation.",
+      "rationale": "No mathematical operator or structured expression is present.",
+      "ambiguity_policy": "preserve_all_source_supported_alternatives",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "checkmark_negative_control",
+      "corpus": "adversarial_m0",
+      "disposition": "non_notation",
+      "notation_family": "checkmark",
+      "expected_structure": "the checkmark is a graphical status mark, not a mathematical symbol in this context.",
+      "rationale": "Do not promote arbitrary glyphs to notation without structural evidence.",
+      "ambiguity_policy": "preserve_all_source_supported_alternatives",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "chemistry_charge_script",
+      "corpus": "adversarial_m0",
+      "disposition": "recognized_with_profile",
+      "notation_family": "chemical_ion",
+      "expected_structure": "the intended species are Fe³⁺ and SO₄²⁻; charge and atom-count scripts are distinct attachments.",
+      "rationale": "V1 source placement of the sulfate 4 is defective; v2 corrects glyph placement and source-addressability.",
+      "ambiguity_policy": "preserve_all_source_supported_alternatives",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "chemistry_formula",
+      "corpus": "adversarial_m0",
+      "disposition": "recognized_with_profile",
+      "notation_family": "chemical_reaction",
+      "expected_structure": "2H₂ + O₂ → 2H₂O is a chemical reaction with coefficients, species and reaction arrow.",
+      "rationale": "The seven ordered inline runs preserve baseline-shift evidence; chemistry profile is supported by the explicit chemistry fixture context.",
+      "ambiguity_policy": "preserve_all_source_supported_alternatives",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "display_equation",
+      "corpus": "adversarial_m0",
+      "disposition": "recognized",
+      "notation_family": "algebraic_relation",
+      "expected_structure": "F = ma is a generic equality between expressions.",
+      "rationale": "Do not infer physical meaning from the variable names.",
+      "ambiguity_policy": "preserve_all_source_supported_alternatives",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "footnote_ambiguous",
+      "corpus": "adversarial_m0",
+      "disposition": "ambiguous",
+      "notation_family": "raised_marker",
+      "expected_structure": "the raised 1 is a visible marker, but its attachment to the prose block or an independent annotation is not established.",
+      "rationale": "Do not attach it to the numeral 2, do not invent footnote content, and preserve both attachment possibilities.",
+      "ambiguity_policy": "preserve_unattached_marker_and_unresolved_target",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "fraction_competing_bars",
+      "corpus": "adversarial_m0",
+      "disposition": "recognized",
+      "notation_family": "fraction",
+      "expected_structure": "the v1 PDF contains one fraction bar and represents 35/4.",
+      "rationale": "The v1 fixture does not exercise competing bars; v2 has two bars and must preserve competing structural candidates.",
+      "ambiguity_policy": "preserve_all_source_supported_alternatives",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "fraction_positive",
+      "corpus": "adversarial_m0",
+      "disposition": "recognized",
+      "notation_family": "fraction",
+      "expected_structure": "the numerator and denominator form a single fraction.",
+      "rationale": "The fraction bar is a source-addressed structural primitive.",
+      "ambiguity_policy": "preserve_all_source_supported_alternatives",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "inline_paragraph_equation",
+      "corpus": "adversarial_m0",
+      "disposition": "recognized",
+      "notation_family": "algebraic_relation",
+      "expected_structure": "F = ma is an inline equation within a paragraph owner.",
+      "rationale": "The owner relationship is separate from the algebraic parse.",
+      "ambiguity_policy": "preserve_all_source_supported_alternatives",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "limit_expression",
+      "corpus": "adversarial_m0",
+      "disposition": "recognized",
+      "notation_family": "limit",
+      "expected_structure": "the expression is a limit of sin(x)/x as x approaches zero.",
+      "rationale": "The limit operator and approach relation are explicit.",
+      "ambiguity_policy": "preserve_all_source_supported_alternatives",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "list_item_worked_step",
+      "corpus": "adversarial_m0",
+      "disposition": "recognized",
+      "notation_family": "algebraic_relation",
+      "expected_structure": "v = d/t is an equation within a numbered worked step.",
+      "rationale": "List-item ownership must be established by the list reconstruction path.",
+      "ambiguity_policy": "preserve_all_source_supported_alternatives",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "matrix_ambiguous",
+      "corpus": "adversarial_m0",
+      "disposition": "recognized",
+      "notation_family": "matrix",
+      "expected_structure": "the brackets enclose both rows of the 2×2 identity matrix [[1,0],[0,1]].",
+      "rationale": "The PDF geometry assertion verifies both brackets vertically span both rows and horizontally enclose them.",
+      "ambiguity_policy": "preserve_all_source_supported_alternatives",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "minus_sign_negative_control",
+      "corpus": "adversarial_m0",
+      "disposition": "recognized",
+      "notation_family": "subtraction",
+      "expected_structure": "a − b is a subtraction expression, not ordinary prose punctuation.",
+      "rationale": "The fixture name 'negative_control' does not override the actual mathematical source.",
+      "ambiguity_policy": "preserve_all_source_supported_alternatives",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "mixed_math_table_layout",
+      "corpus": "adversarial_m0",
+      "disposition": "capture_smoke_only",
+      "notation_family": "mixed_layout",
+      "expected_structure": "this case exercises mixed text, notation, table, geometric and image capture primitives.",
+      "rationale": "It is not a single semantic notation gold case.",
+      "ambiguity_policy": "preserve_all_source_supported_alternatives",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "nested_delimiters",
+      "corpus": "adversarial_m0",
+      "disposition": "recognized",
+      "notation_family": "grouped_algebra",
+      "expected_structure": "nested delimiters preserve the nested operand grouping.",
+      "rationale": "No flattening of nested groups.",
+      "ambiguity_policy": "preserve_all_source_supported_alternatives",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "operator_precedence",
+      "corpus": "adversarial_m0",
+      "disposition": "recognized",
+      "notation_family": "arithmetic_expression",
+      "expected_structure": "2 + (3 × 4) = 14 has explicit grouping and operator precedence.",
+      "rationale": "Do not discard grouping or reorder operands.",
+      "ambiguity_policy": "preserve_all_source_supported_alternatives",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "quantity_unit",
+      "corpus": "adversarial_m0",
+      "disposition": "recognized_with_profile",
+      "notation_family": "quantity",
+      "expected_structure": "the numeric value and compound unit form a measured quantity.",
+      "rationale": "The unit profile is a notation classification, not a claim about the measured physical object.",
+      "ambiguity_policy": "preserve_all_source_supported_alternatives",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "radical_positive",
+      "corpus": "adversarial_m0",
+      "disposition": "recognized",
+      "notation_family": "radical",
+      "expected_structure": "the radical bar scopes over the grouped radicand.",
+      "rationale": "Preserve the radicand interval and radical attachment.",
+      "ambiguity_policy": "preserve_all_source_supported_alternatives",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "script_positive",
+      "corpus": "adversarial_m0",
+      "disposition": "recognized",
+      "notation_family": "superscript",
+      "expected_structure": "the raised 2 attaches to x as a superscript.",
+      "rationale": "Position and attachment are source-supported in this controlled fixture.",
+      "ambiguity_policy": "preserve_all_source_supported_alternatives",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "table_cell_equation",
+      "corpus": "adversarial_m0",
+      "disposition": "recognized",
+      "notation_family": "algebraic_relation",
+      "expected_structure": "v = d/t is an equation within a table-cell owner.",
+      "rationale": "The cell owner path must come from table composition, not the case label.",
+      "ambiguity_policy": "preserve_all_source_supported_alternatives",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "underline_negative_control",
+      "corpus": "adversarial_m0",
+      "disposition": "non_notation",
+      "notation_family": "underlined_text",
+      "expected_structure": "the underline is a text decoration and is not an equation operator or script attachment.",
+      "rationale": "Preserve the line as a layout/text decoration.",
+      "ambiguity_policy": "preserve_all_source_supported_alternatives",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "vector_arrow_ambiguous",
+      "corpus": "adversarial_m0",
+      "disposition": "ambiguous",
+      "notation_family": "vector_accent",
+      "expected_structure": "the v1 arrow construction does not establish a reliable vector accent.",
+      "rationale": "The corrected v2 arrow is geometrically positioned above v and is adjudicated as a vector accent.",
+      "ambiguity_policy": "preserve_all_source_supported_alternatives",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "algebra_powers_and_precedence",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "fixture_invalid",
+      "notation_family": "algebraic_relation",
+      "expected_structure": "the intended expression is v² = u² + 2as, but the v1 source places the raised 2s above the equality and plus operators.",
+      "rationale": "Use the corrected algebra_powers_and_precedence_v2 source; v1 is not semantic gold.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "function_application_and_trigonometry",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "recognized",
+      "notation_family": "function_and_trigonometry",
+      "expected_structure": "function application and trigonometric operators are structurally present.",
+      "rationale": "Preserve alternatives for a(x+1) and other forms where function application versus multiplication convention is not settled by source.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "stacked_and_nested_fractions",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "recognized",
+      "notation_family": "fraction",
+      "expected_structure": "nested numerator and denominator scopes are explicit.",
+      "rationale": "Preserve alternative grouping for a/bc and a/b/c where convention is not encoded by geometry.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "radicals_and_nested_scope",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "recognized",
+      "notation_family": "radical",
+      "expected_structure": "radical scope and nested grouping are explicit.",
+      "rationale": "Do not infer a domain or numeric value.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "scripts_accents_and_primes",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "recognized",
+      "notation_family": "script_and_accent",
+      "expected_structure": "subscripts, superscripts, accents and primes are structurally encoded.",
+      "rationale": "The prose footnote marker is not an exponent and remains separate from the equation.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "derivative_operators",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "recognized",
+      "notation_family": "derivative",
+      "expected_structure": "ordinary, higher-order and partial derivative operators are explicitly formed.",
+      "rationale": "Preserve numerator/denominator differential attachments.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "integrals_limits_and_differentials",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "partial",
+      "notation_family": "integral",
+      "expected_structure": "the complete integral expressions are recognizable; the detached bound has no supported attachment.",
+      "rationale": "Keep the detached bound as an unresolved partial candidate; do not attach by proximity.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "limits_sums_products_and_sequences",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "recognized",
+      "notation_family": "limit_sum_product",
+      "expected_structure": "limit, summation and product operators with bounds are explicit.",
+      "rationale": "Preserve bounds and operand intervals.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "vectors_and_vector_calculus",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "recognized",
+      "notation_family": "vector_calculus",
+      "expected_structure": "vector accents and grad, div, curl, dot and cross operators are represented.",
+      "rationale": "Recognize notation structure without assigning a physical interpretation to operands.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "matrices_arrays_and_determinants",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "recognized",
+      "notation_family": "matrix",
+      "expected_structure": "matrix arrays, determinant and matrix-vector relation are explicit.",
+      "rationale": "Preserve row/column boundaries and determinant scope.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "quantities_units_and_uncertainty",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "recognized_with_profile",
+      "notation_family": "quantity_and_unit",
+      "expected_structure": "measured values, compound units, uncertainty and Celsius are explicit.",
+      "rationale": "Keep uncertainty/tolerance composition separate from ordinary plus-minus arithmetic.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "physics_compositional_expressions",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "recognized",
+      "notation_family": "generic_algebra",
+      "expected_structure": "the expressions are algebraic relations and products.",
+      "rationale": "The fixture explicitly does not establish physical meaning; do not assign physics semantics from variable names.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "chemical_formulae_and_charges",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "recognized_with_profile",
+      "notation_family": "chemical_species",
+      "expected_structure": "chemical formulae, element symbols and ionic charges are explicit in the chemistry corpus.",
+      "rationale": "Single-token symbols are interpreted in the declared chemistry context; ordinary lowercase prose remains prose.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "chemical_reactions_and_conditions",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "recognized_with_profile",
+      "notation_family": "chemical_reaction",
+      "expected_structure": "coefficients, species, phases and reaction arrows form chemical reactions.",
+      "rationale": "Detached heat/catalyst labels remain unbound unless geometry establishes condition ownership.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "sets_logic_and_geometry",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "recognized",
+      "notation_family": "set_logic_geometry",
+      "expected_structure": "membership, subset, quantifiers, implication, equivalence, angles and parallel relations are explicit.",
+      "rationale": "Do not infer additional domain semantics.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "malformed_incomplete_and_unknown",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "partial",
+      "notation_family": "partial_notation",
+      "expected_structure": "incomplete operators, delimiters, fractions and unknown glyph sequences are source-backed partial candidates.",
+      "rationale": "Do not auto-complete or discard malformed source.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "continued_fraction_nested_depth",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "recognized",
+      "notation_family": "continued_fraction",
+      "expected_structure": "the nested continued fraction and ellipsis are explicit.",
+      "rationale": "Preserve recursive fraction depth and continuation.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "nested_fraction_composite_derivatives",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "recognized",
+      "notation_family": "fraction_and_derivative",
+      "expected_structure": "nested fraction scope and partial derivative structure are explicit.",
+      "rationale": "Greek identifiers and trigonometric terms remain generic operands.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "tensor_indices_and_nested_scripts",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "recognized",
+      "notation_family": "tensor_script",
+      "expected_structure": "nested indices, superscripts and accents are structurally present.",
+      "rationale": "Preserve index positions without assigning tensor meaning beyond the source context.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "functional_integral_nested_operators",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "recognized",
+      "notation_family": "integral_and_functional",
+      "expected_structure": "integral, product, sum, factorial, exponential and derivative operators are explicit.",
+      "rationale": "Preserve nested operand and bound structure.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "block_matrix_and_piecewise_function",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "recognized",
+      "notation_family": "block_matrix_piecewise",
+      "expected_structure": "block matrix, piecewise function and displayed sum are structurally explicit.",
+      "rationale": "Preserve block boundaries and cases/branch ownership.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    },
+    {
+      "case_id": "aligned_multiline_field_theory_derivation",
+      "corpus": "generated_equation_and_imported_latex",
+      "disposition": "recognized",
+      "notation_family": "aligned_multiline_algebra",
+      "expected_structure": "the aligned multi-line expression structure and line relations are explicit.",
+      "rationale": "Do not infer field-theory semantics; preserve alignment and source-line provenance.",
+      "ambiguity_policy": "preserve_alternatives_and_partial_roots_without_semantic_overclaim",
+      "human_domain_review_required": false,
+      "production_acceptance": false
+    }
+  ],
+  "candidate_reviews": [
+    {
+      "case_id": "fraction_competing_bars",
+      "candidate_version": "v2",
+      "disposition": "ambiguous",
+      "notation_family": "competing_fraction",
+      "expected_structure": "two distinct bars produce competing fraction structures; retain both candidates until geometry/owner evidence resolves them",
+      "human_domain_review_required": false,
+      "rationale": "The corrected PDF contains two distinct bars. Source geometry establishes both bars, not a unique semantic grouping."
+    },
+    {
+      "case_id": "vector_arrow_ambiguous",
+      "candidate_version": "v2",
+      "disposition": "recognized",
+      "notation_family": "vector_accent",
+      "expected_structure": "short arrow accent is positioned above and attached to v",
+      "human_domain_review_required": false,
+      "rationale": "The v2 source uses three line primitives with verified placement above the v glyph."
+    },
+    {
+      "case_id": "chemistry_charge_script",
+      "candidate_version": "v2",
+      "disposition": "recognized_with_profile",
+      "notation_family": "chemical_ion",
+      "expected_structure": "Fe³⁺ + SO₄²⁻ with independently source-addressed script glyphs",
+      "human_domain_review_required": false,
+      "rationale": "The v2 source places 4 as subscript and 3+, 2− as superscripts; the corrected glyphs bind to P1/P2."
+    },
+    {
+      "case_id": "algebra_powers_and_precedence_v2",
+      "candidate_version": "v2",
+      "disposition": "recognized",
+      "notation_family": "algebraic_relation",
+      "expected_structure": "v² = u² + 2as with each exponent attached to its intended base",
+      "human_domain_review_required": false,
+      "rationale": "The corrected source coordinates and PDF geometry assertions establish both exponent placements."
+    }
+  ],
+  "production_acceptance": false,
+  "production_acceptance_note": "No case is production-accepted by this adjudication. Parser correctness, canonical owner-path qualification, held-out coverage and downstream rendering remain separate gates.",
+  "human_domain_review_required_cases": [],
+  "limitations": [
+    "AI source adjudication is not independent human/domain-expert approval.",
+    "The footnote marker remains deliberately ambiguous; no attachment is selected.",
+    "The v1 algebra, fraction-competing-bars, vector-arrow and chemistry-charge fixture defects remain diagnostic-only where noted; corrected v2 candidates are separately adjudicated.",
+    "No parser output was used to produce these expected dispositions."
+  ]
+}

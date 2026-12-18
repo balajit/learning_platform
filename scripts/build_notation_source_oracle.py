@@ -102,6 +102,7 @@ def _source_tree(
             "node_type": "source_token",
             "surface": surface,
             "token_id": token["token_id"],
+            "source_segment_id": token.get("source_segment_id"),
             "lexical_role": _token_role(surface, source_kind),
             "source_range": [token["start"], token["end"]],
         }
@@ -128,6 +129,42 @@ def _source_tree(
             stack[-1]["children"].append(node)
     for group in stack[1:]:
         group["group_status"] = "unclosed_in_generation_source"
+    return root
+
+
+def _segmented_source_tree(
+    source_segments: list[dict[str, Any]],
+    tokens: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Lossless token tree for ordered runs/glyphs without merging their identities."""
+    root: dict[str, Any] = {
+        "node_id": "root",
+        "node_type": "source_sequence",
+        "source_kind": "segmented_generator_source",
+        "children": [],
+    }
+    tokens_by_segment: dict[str, list[dict[str, Any]]] = {}
+    for token in tokens:
+        segment_id = token.get("source_segment_id")
+        if segment_id is not None:
+            tokens_by_segment.setdefault(segment_id, []).append(token)
+    for segment in source_segments:
+        segment_id = segment["source_segment_id"]
+        segment_text = segment["source_text"]
+        segment_tree = _source_tree(
+            segment_text,
+            tokens_by_segment.get(segment_id, []),
+            source_kind=segment.get("segment_kind", "generator_segment"),
+        )
+        root["children"].append({
+            "node_id": segment_id,
+            "node_type": "source_segment",
+            "source_segment_id": segment_id,
+            "segment_kind": segment.get("segment_kind"),
+            "source_text": segment_text,
+            "source_range": [0, len(segment_text)],
+            "children": segment_tree["children"],
+        })
     return root
 
 
@@ -381,6 +418,7 @@ def build_oracle(
     latex_source_path: Path,
     *,
     allow_pending_adjudication: bool = False,
+    semantic_adjudication_path: Path | None = None,
 ) -> dict[str, Any]:
     adversarial = _load_json(adversarial_suite_path)
     outcomes = _load_json(adversarial_outcomes_path)
@@ -462,6 +500,22 @@ def build_oracle(
                                 glyph["text"], source_kind="generator_glyph",
                                 token_prefix=glyph_prefix, source_segment_id=segment_id,
                             ))
+                    semantic_text = source_text
+                    semantic_tokens = tokens
+                    if element_kind == "inline_text":
+                        semantic_text = "".join(segment["source_text"] for segment in source_segments)
+                        semantic_tokens = []
+                        offset = 0
+                        for segment in source_segments:
+                            segment_id = segment["source_segment_id"]
+                            for token in tokens:
+                                if token.get("source_segment_id") == segment_id:
+                                    semantic_tokens.append({
+                                        **token,
+                                        "start": token["start"] + offset,
+                                        "end": token["end"] + offset,
+                                    })
+                            offset += len(segment["source_text"])
                     elements.append({
                         "source_element_id": element["element_id"],
                         "source_element_kind": element_kind,
@@ -469,15 +523,26 @@ def build_oracle(
                         "source_text": source_text,
                         "tokens": tokens,
                         "source_atom_inventory": _source_atom_inventory(tokens, source_segments),
-                        "notation_tree": _source_tree(source_text, tokens, source_kind=source_kind)
-                            if source_text is not None else {
+                        "notation_tree": (
+                            _source_tree(source_text, tokens, source_kind=source_kind)
+                            if source_text is not None
+                            else _segmented_source_tree(source_segments, tokens)
+                            if source_segments
+                            else {
                                 "node_id": "root",
                                 "node_type": "source_element",
                                 "source_kind": element_kind,
                                 "source_element_id": element["element_id"],
                                 "children": [],
-                            },
-                        "semantic_expectations": _semantic_expectations(source_text, tokens, source_kind=source_kind),
+                            }
+                        ),
+                        "semantic_surface": semantic_text,
+                        "semantic_surface_provenance": (
+                            "ordered_inline_runs" if element_kind == "inline_text" else "generator_source_text"
+                        ),
+                        "semantic_expectations": _semantic_expectations(
+                            semantic_text or "", semantic_tokens, source_kind=source_kind
+                        ),
                         "p1_p2_binding": {
                             "status": "pending_capture_binding",
                             "observation_refs": [],
@@ -514,7 +579,7 @@ def build_oracle(
                 "canonical_owner_path_status": "not_available_from_p1_baseline_mapper",
                 "owner_context_qualification_status": "not_qualified_without_canonical_owner_path",
                 "expected_disposition_provenance": (
-                    "existing_independent_outcome_oracle" if outcome else "generation_source_only"
+                    "existing_expected_outcome_candidate" if outcome else "generation_source_only"
                 ),
                 "expected_outcome_provenance": ({
                     "source_path": str(adversarial_outcomes_path),
@@ -597,6 +662,41 @@ def build_oracle(
     case_ids = [case["case_id"] for case in cases]
     if len(case_ids) != len(set(case_ids)):
         raise ValueError("case IDs must be unique across generated PDF corpora")
+
+    semantic_adjudication = None
+    semantic_adjudication_bytes = None
+    if semantic_adjudication_path is not None:
+        semantic_adjudication = _load_json(semantic_adjudication_path)
+        semantic_adjudication_bytes = semantic_adjudication_path.read_bytes()
+        reviews = {item["case_id"]: item for item in semantic_adjudication["case_reviews"]}
+        if set(reviews) != set(case_ids):
+            raise ValueError("Semantic adjudication case IDs must exactly cover the generated source oracle.")
+        for case in cases:
+            review = reviews[case["case_id"]]
+            existing_outcome = case["expected_outcome"]
+            if case["corpus"] == "adversarial" and existing_outcome != review["disposition"]:
+                raise ValueError(
+                    f"AI semantic adjudication disagrees with the recorded expected-outcome candidate for {case['case_id']}: "
+                    f"{review['disposition']} != {existing_outcome}"
+                )
+            if case["corpus"] == "equation":
+                case["expected_outcome"] = review["disposition"]
+                case["expected_notation_family"] = review["notation_family"]
+                case["expected_disposition_provenance"] = "source_only_ai_adjudication_candidate"
+            case["ai_semantic_adjudication"] = {
+                "status": semantic_adjudication["adjudication_status"],
+                "reviewer": semantic_adjudication["reviewer"],
+                "disposition": review["disposition"],
+                "notation_family": review["notation_family"],
+                "expected_structure": review["expected_structure"],
+                "rationale": review["rationale"],
+                "ambiguity_policy": review["ambiguity_policy"],
+                "human_domain_review_required": review["human_domain_review_required"],
+                "production_acceptance": False,
+                "source_path": str(semantic_adjudication_path),
+                "source_sha256": _sha256(semantic_adjudication_bytes),
+            }
+
     return {
         "schema_version": ORACLE_SCHEMA_VERSION,
         "oracle_id": "generated-notation-source-oracle",
@@ -606,6 +706,15 @@ def build_oracle(
             "adversarial": {"suite_id": adversarial["suite_id"], "case_count": len(adversarial["cases"])},
             "equation": {"suite_id": equations["suite_id"], "case_count": len(equations["cases"])},
         },
+        "semantic_adjudication_source": ({
+            "path": str(semantic_adjudication_path),
+            "sha256": _sha256(semantic_adjudication_bytes),
+            "schema_version": semantic_adjudication["schema_version"],
+            "status": semantic_adjudication["adjudication_status"],
+            "case_count": len(semantic_adjudication["case_reviews"]),
+            "candidate_count": len(semantic_adjudication["candidate_reviews"]),
+            "production_acceptance": False,
+        } if semantic_adjudication is not None else None),
         "expected_outcomes_source": {
             "path": str(adversarial_outcomes_path),
             "sha256": outcomes_sha256,
@@ -1216,6 +1325,7 @@ def main() -> None:
     parser.add_argument("--adversarial-outcomes", type=Path, required=True)
     parser.add_argument("--equation-suite", type=Path, required=True)
     parser.add_argument("--latex-source", type=Path, required=True)
+    parser.add_argument("--semantic-adjudication", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     oracle = build_oracle(
@@ -1223,6 +1333,7 @@ def main() -> None:
         args.adversarial_outcomes,
         args.equation_suite,
         args.latex_source,
+        semantic_adjudication_path=args.semantic_adjudication,
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
