@@ -245,6 +245,8 @@ def _script_pdf(path: Path) -> None:
 def _retype_single_owner(
     document: CanonicalDocument,
     owner_type: ElementType,
+    *,
+    display_equation: bool = False,
 ) -> CanonicalDocument:
     owner = next(
         item for item in document.nodes if item.type is ElementType.PARAGRAPH
@@ -313,7 +315,9 @@ def _retype_single_owner(
             page_number=page_number,
             sequence=0,
             child_ids=children,
-            payload=EquationPayload(plain_text=""),
+            payload=EquationPayload(
+                plain_text="", display=display_equation
+            ),
             source_addresses=list(owner.source_addresses),
         )
         roots = [owner.id]
