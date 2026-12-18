@@ -1264,7 +1264,7 @@ def _geometry_seed_specs(
         item.observation_id: item for item in relationship_graph.owner_attributions
     }
     specs: list[dict[str, object]] = []
-    seen: set[tuple[str, str, str, tuple[str, ...]]] = set()
+    seen: set[tuple[str, str, str, tuple[str, ...], tuple[str, ...]]] = set()
 
     def add(
         candidate_id: str,
@@ -1301,7 +1301,10 @@ def _geometry_seed_specs(
                 for observation_id in tokens_by_id[token_id].source_observation_ids
             )
         ))
-        key = (candidate_id, geometry_kind, component_role, selected_token_ids)
+        key = (
+            candidate_id, geometry_kind, component_role,
+            selected_token_ids, observation_tuple,
+        )
         if key in seen:
             return
         seen.add(key)
