@@ -191,3 +191,17 @@ This decision does not reopen M2-01 or M2-02. Their implementation inventory and
 ---
 
 **Final decision:** the branch has materially improved source accounting and P1/P2 correspondence, and the project owner has supplied useful findings on the original 22 cases. The validation oracle is still not semantically adjudicated, the owner paths and held-out matrix are absent, and current-HEAD integration evidence is incomplete. M2-03 remains open.
+
+## 8. Status reconciliation — 2026-12-18
+
+This record's 2026-12-16 reviewed HEAD and its earlier seven-case wording are historical. The authoritative case-by-case owner decisions are now recorded in [EQB-04 / EQB-09 Owner Decision Record](eqb-04-eqb-09-owner-decision-proposal-20261218.md). That record supersedes the provisional descriptions in this document:
+- Five v1 cases are invalid/not accepted for their declared purposes: `fraction_competing_bars`, `chemistry_formula`, `matrix_ambiguous`, `vector_arrow_ambiguous`, and `chemistry_charge_script`.
+- `mixed_math_table_layout` remains open pending reproducible failure localization.
+- `footnote_ambiguous` remains open pending an explicit expected interpretation.
+- The owner record authorizes no fixture or recognizer changes; corrected fixtures require separately versioned v2 assets and new hashes.
+
+The F-01 44-row CSV remains blank. The six-page `equation_corpus.pdf` is still absent from the branch tree; the committed `equation_corpus.tex` defines the six cases, while the separate two-page `latex.pdf` is not a substitute. Current-head P1/P2 replay, canonical owner paths, complete human adjudication, matched controls and held-out coverage remain outstanding.
+
+Focused parser CI run [#1811](https://github.com/balajit/learning_platform/actions/runs/50233339871) completed successfully with 121 passed across seven parser/grammar/chemistry/composition modules. It did not run source-oracle or PDF-corpus integration tests and does not change this M2-03 disposition.
+
+**M2-03 remains OPEN.** This addendum changes status reporting only; it does not approve semantic parses, populate human adjudication fields, or grant corpus acceptance.
