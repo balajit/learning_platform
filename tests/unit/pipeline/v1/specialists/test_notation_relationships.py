@@ -307,34 +307,21 @@ def _retype_single_owner(
         roots = [table_id]
         inserted = [table, row, replacement]
     elif owner_type is ElementType.EQUATION:
-        equation_source_addresses = [
-            *owner.source_addresses,
-            *(
-                address
-                for item in document.nodes
-                if item.id in set(children)
-                for address in item.source_addresses
-            ),
-        ]
         replacement = DocumentElement(
             id=owner.id,
             type=ElementType.EQUATION,
             page_number=page_number,
             sequence=0,
-            child_ids=[],
-            payload=EquationPayload(plain_text="", display=True),
-            source_addresses=equation_source_addresses,
+            child_ids=children,
+            payload=EquationPayload(plain_text=""),
+            source_addresses=list(owner.source_addresses),
         )
         roots = [owner.id]
         inserted = [replacement]
     else:
         raise ValueError(f"unsupported test owner type: {owner_type}")
 
-    removed_child_ids = set(children) if owner_type is ElementType.EQUATION else set()
-    existing = [
-        item for item in document.nodes
-        if item.id != owner.id and item.id not in removed_child_ids
-    ]
+    existing = [item for item in document.nodes if item.id != owner.id]
     data = document.model_dump(mode="python")
     data["nodes"] = [*inserted, *existing]
     data["roots"] = roots
