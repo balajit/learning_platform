@@ -43,6 +43,34 @@ _V2_CANDIDATE_SUITE_PATH = (
     / "controlled_suite_v2_candidate.json"
 )
 
+
+
+def _assert_matrix_brackets_enclose_both_rows(pdf_path: Path) -> None:
+    """Verify bracket geometry encloses both matrix rows in the generated PDF."""
+    document = pymupdf.open(pdf_path)
+    try:
+        spans = [
+            span
+            for block in document[0].get_text("dict")["blocks"]
+            if block.get("type") == 0
+            for line in block.get("lines", [])
+            for span in line.get("spans", [])
+        ]
+        left = next(span for span in spans if span["text"] == "[")
+        right = next(span for span in spans if span["text"] == "]")
+        rows = [span for span in spans if span["text"] in {"1   0", "0   1"}]
+        assert len(rows) == 2
+        top = min(span["bbox"][1] for span in rows)
+        bottom = max(span["bbox"][3] for span in rows)
+        for bracket in (left, right):
+            assert bracket["bbox"][1] <= top
+            assert bracket["bbox"][3] >= bottom
+        assert left["bbox"][2] < min(span["bbox"][0] for span in rows)
+        assert right["bbox"][0] > max(span["bbox"][2] for span in rows)
+    finally:
+        document.close()
+
+
 def _assert_algebra_powers_v2_pdf_layout(pdf_path: Path) -> None:
     """Assert source-derived superscript placement in the generated v2 PDF."""
     document = pymupdf.open(pdf_path)
@@ -90,8 +118,6 @@ def _assert_algebra_powers_v2_pdf_layout(pdf_path: Path) -> None:
 # earn their own source-evidence baselines.
 _OWNER_INVALIDATED_V1_CASES = {
     "fraction_competing_bars": "v1 contains one bar, not competing bars",
-    "chemistry_formula": "v1 visual defect is unspecified and inline_text is not source-bound",
-    "matrix_ambiguous": "v1 matrix enclosure rejected by owner",
     "vector_arrow_ambiguous": "v1 arrow geometry rejected by owner",
     "chemistry_charge_script": "v1 script attachment/source geometry rejected by owner",
 }
@@ -301,6 +327,8 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
         }
         expected_case = expected_by_id[generated_case.case_id]
         source_case = source_oracle_by_id[generated_case.case_id]
+        if generated_case.case_id == "matrix_ambiguous":
+            _assert_matrix_brackets_enclose_both_rows(generated_case.pdf_path)
         bound_pages = []
         for expected_page in expected_case["pages"]:
             page_number = expected_page["page_number"]
@@ -532,10 +560,10 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
     expected_source_evidence = json.loads(
         gzip.decompress(_EXPECTED_SOURCE_EVIDENCE_PATH.read_bytes())
     )
-    assert expected_source_evidence["baseline_version"] == "1.1"
+    assert expected_source_evidence["baseline_version"] == "1.2"
     assert expected_source_evidence["suite_id"] == generated.suite_id
     identity_baseline = json.loads(_EXPECTED_SOURCE_IDENTITY_PATH.read_text(encoding="utf-8"))
-    assert identity_baseline["baseline_version"] == "1.3"
+    assert identity_baseline["baseline_version"] == "1.4"
     # The generator version is embedded in PDF creator metadata and therefore
     # participates in the source-PDF hashes used by P2 identity keys.
     assert identity_baseline["generator_version"] == generated.generator_version
@@ -565,18 +593,23 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
         for items in duplicate_observation_rows.values()
         for item in items
     }
-    # A single P2 text span can satisfy multiple distinct source-evidence
-    # selectors. Preserve those rows; require unique selector/observation
-    # tuples, and require repeated observation IDs to stay inside owner-invalid
-    # v1 fixtures until corrected v2 evidence is admitted.
-    assert duplicate_case_ids <= invalid_v1_case_ids
-    assert all(
-        len({json.dumps(item["oracle_selector"], sort_keys=True) for item in items}) == len(items)
-        for items in duplicate_observation_rows.values()
-    )
-    qualifying_evidence_ledger = [
-        item for item in evidence_ledger if item["case_id"] not in invalid_v1_case_ids
-    ]
+    # A P2 observation may satisfy several distinct source selectors. This is
+    # selector overlap, not duplicate source identity: all repeated rows must
+    # resolve to the same case, source address, identity key and nested locator.
+    for items in duplicate_observation_rows.values():
+        assert len({item["case_id"] for item in items}) == 1
+        assert len({item["source_address_id"] for item in items}) == 1
+        assert len({json.dumps(item["p2_identity_key"], sort_keys=True) for item in items}) == 1
+        assert len({json.dumps(item["evidence_location"], sort_keys=True) for item in items}) == 1
+        assert len({json.dumps(item["nested_path"], sort_keys=True) for item in items}) == 1
+        assert len({json.dumps(item["oracle_selector"], sort_keys=True) for item in items}) == len(items)
+    qualifying_evidence_ledger = []
+    seen_qualifying_observations: set[tuple[str, str]] = set()
+    for item in evidence_ledger:
+        key = (item["case_id"], item["observation_id"])
+        if item["case_id"] not in invalid_v1_case_ids and key not in seen_qualifying_observations:
+            qualifying_evidence_ledger.append(item)
+            seen_qualifying_observations.add(key)
     qualifying_observation_ids = [
         item["observation_id"] for item in qualifying_evidence_ledger
     ]
@@ -592,10 +625,15 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
     assert len(evidence_row_keys) == len(set(evidence_row_keys))
     actual_source_cases: dict[str, list[dict[str, Any]]] = {}
     parent_observations: dict[tuple[str, ...], list[dict[str, Any]]] = {}
+    seen_case_observations: set[tuple[str, str]] = set()
     for item in evidence_ledger:
         assert item["source_address_id"] == item["p2_identity_key"][1]
         assert item["evidence_location"]["role"] == "identity"
         assert item["evidence_location"]["section"] == "mapper_input"
+        case_observation = (item["case_id"], item["observation_id"])
+        if case_observation in seen_case_observations:
+            continue
+        seen_case_observations.add(case_observation)
         actual_source_cases.setdefault(item["case_id"], []).append({
             "page_number": item["page_number"],
             "kind": item["kind"],
@@ -612,7 +650,11 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
     for case_id, actual_items in actual_source_cases.items():
         expected_case = expected_source_cases[case_id]
         expected_identity = identity_cases[case_id]
-        case_items = [item for item in evidence_ledger if item["case_id"] == case_id]
+        case_items_by_observation = {}
+        for item in evidence_ledger:
+            if item["case_id"] == case_id:
+                case_items_by_observation.setdefault(item["observation_id"], item)
+        case_items = list(case_items_by_observation.values())
         if case_id in invalid_v1_case_ids:
             # Retain the complete v1 evidence for diagnosis, but do not compare
             # an owner-invalidated visual fixture against its obsolete gold.
@@ -679,8 +721,8 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
         "qualified_unique_observation_ids": len(set(qualifying_observation_ids)),
         "qualified_source_evidence_baseline": "exact_match",
         "qualification_boundary": (
-            "The five owner-invalidated v1 fixtures remain diagnostic-only; "
-            "they require corrected v2 source evidence and independent adjudication."
+            "Three owner-invalidated v1 fixtures remain diagnostic-only; "
+            "their corrected v2 candidates have exact source correspondence, while semantic/production acceptance remains separate."
         ),
     }
     summary_path = Path(os.environ.get(

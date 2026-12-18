@@ -1,5 +1,5 @@
 {
-  "baseline_version": "1.3",
+  "baseline_version": "1.4",
   "generator_version": "1.2.0",
   "suite_id": "notation-adversarial-baseline-v1",
   "oracle_version": "1.2",
@@ -20,9 +20,9 @@
       "observation_count": 4
     },
     "chemistry_formula": {
-      "archive_id": "b1210e59accd9c31ed96ccdacd98936c143acd2963dee363d130d7f720f63b20",
-      "source_index_sha256": "ea2fcce6078f3a470e41b6d041bef7ef5334799335001423e140bba4607751bd",
-      "observation_count": 1
+      "archive_id": "0ce97f4e9131b07b79c8dcc143332be7bff72d78136e883e430699b022081241",
+      "source_index_sha256": "2af3165f0a12c1960b3b0389b261970c82a25f531d5bfb8b357e6de893b2a1bb",
+      "observation_count": 7
     },
     "display_equation": {
       "archive_id": "8c0631ca8dfaf71bc74decd87d62e17633dd48558e658535bf637348d8e7cc43",
@@ -60,9 +60,9 @@
       "observation_count": 3
     },
     "matrix_ambiguous": {
-      "archive_id": "6b7683363017440c3a2e9b3bad30402db69290a40829198f845e02d78a31e74a",
-      "source_index_sha256": "630e6c4fafe6ccfc3987e801d8f68619afcfe65ed04df68181d7965697fd4843",
-      "observation_count": 2
+      "archive_id": "61af1de621de45d77ee1dfcc5d3d0b0e96f7676094bb48d7bb99017f22959683",
+      "source_index_sha256": "d2954fe38d99b416283a8bbb8d1ccc95dc324540fdb8b0bd9bf6cde12db2a92c",
+      "observation_count": 4
     },
     "minus_sign_negative_control": {
       "archive_id": "bef1974ee4e4861fb1f0bf7a1964b1cfea6f33ce1eaab37b1a44af553c8dd418",

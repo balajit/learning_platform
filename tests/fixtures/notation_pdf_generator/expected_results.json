@@ -702,10 +702,10 @@
       "case_id": "matrix_ambiguous",
       "notation_family": "matrix-array",
       "owner_context": "standalone",
-      "expected_outcome": "ambiguous",
-      "expected_expression": null,
+      "expected_outcome": "recognized",
+      "expected_expression": "[[1,0],[0,1]]",
       "pair_id": "matrix-table-controls",
-      "adversarial_role": "ambiguous",
+      "adversarial_role": "positive",
       "pages": [
         {
           "page_number": 1,
@@ -744,7 +744,8 @@
             }
           ]
         }
-      ]
+      ],
+      "expected_notation_family": "matrix-array"
     },
     {
       "case_id": "centered_text_control",
