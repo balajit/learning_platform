@@ -197,6 +197,48 @@
           ]
         }
       ]
+    },
+    {
+      "case_id": "algebra_powers_and_precedence",
+      "description": "V2 candidate: source-addressed raised 2 glyphs are positioned at the upper-right of v and u, rendering v² = u² + 2as. This corrects the v1 source-coordinate defect; it is a visual/source-correspondence candidate, not semantic adjudication.",
+      "pages": [
+        {
+          "elements": [
+            {
+              "kind": "text",
+              "element_id": "heading",
+              "text": "Powers, implicit multiplication, additive composition and equality.",
+              "x": 48,
+              "y": 55,
+              "fontsize": 14
+            },
+            {
+              "kind": "text",
+              "element_id": "expression",
+              "text": "v = u + 2as",
+              "x": 190,
+              "y": 330,
+              "fontsize": 28
+            },
+            {
+              "kind": "text",
+              "element_id": "v_power",
+              "text": "2",
+              "x": 201,
+              "y": 304,
+              "fontsize": 15
+            },
+            {
+              "kind": "text",
+              "element_id": "u_power",
+              "text": "2",
+              "x": 247,
+              "y": 304,
+              "fontsize": 15
+            }
+          ]
+        }
+      ]
     }
   ]
 }

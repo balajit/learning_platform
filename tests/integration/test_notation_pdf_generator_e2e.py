@@ -4,6 +4,8 @@ import gzip
 import hashlib
 import json
 import os
+
+import pymupdf
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +42,46 @@ _V2_CANDIDATE_SUITE_PATH = (
     / "docs" / "chatgpt" / "testdata" / "m2-03-v2-candidate"
     / "controlled_suite_v2_candidate.json"
 )
+
+def _assert_algebra_powers_v2_pdf_layout(pdf_path: Path) -> None:
+    """Assert source-derived superscript placement in the generated v2 PDF."""
+    document = pymupdf.open(pdf_path)
+    try:
+        spans: list[tuple[str, list[dict[str, Any]]]] = []
+        for block in document[0].get_text("rawdict")["blocks"]:
+            for line in block.get("lines", []):
+                for span in line.get("spans", []):
+                    chars = span.get("chars", [])
+                    spans.append(("".join(char["c"] for char in chars), chars))
+
+        expression_chars = next(
+            chars for text, chars in spans if text == "v = u + 2as"
+        )
+        base_v = expression_chars[0]["bbox"]
+        equals = expression_chars[2]["bbox"]
+        base_u = expression_chars[4]["bbox"]
+        plus = expression_chars[6]["bbox"]
+        superscripts = sorted(
+            (chars[0]["bbox"] for text, chars in spans if text == "2"),
+            key=lambda bounds: bounds[0],
+        )
+        assert len(superscripts) == 2, (
+            f"expected two separately rendered superscript glyphs; found {len(superscripts)}"
+        )
+        v_power, u_power = superscripts
+
+        def overlaps_horizontally(left: tuple, right: tuple) -> bool:
+            return left[0] < right[2] and left[2] > right[0]
+
+        assert overlaps_horizontally(v_power, base_v)
+        assert v_power[2] < equals[0], "v superscript must not sit over the equality operator"
+        assert overlaps_horizontally(u_power, base_u)
+        assert u_power[2] < plus[0], "u superscript must not sit over the plus operator"
+        assert v_power[1] < base_v[1] and v_power[3] < base_v[3]
+        assert u_power[1] < base_u[1] and u_power[3] < base_u[3]
+    finally:
+        document.close()
+
 
 # These five v1 fixtures were explicitly invalidated by the owner decision record
 # (docs/chatgpt/reviews/eqb-04-eqb-09-owner-decision-proposal-20261218.md).
@@ -931,6 +973,8 @@ def test_m2_03_v2_candidate_suite_binds_to_p1_p2_without_semantic_claims(
     candidate_source_cases = []
     for generated_case in generated.cases:
         pdf_path = candidate_pdf_dir / generated_case.pdf_path
+        if generated_case.case_id == "algebra_powers_and_precedence":
+            _assert_algebra_powers_v2_pdf_layout(pdf_path)
         assert pdf_path.is_file(), f"CI-generated candidate PDF is missing: {pdf_path}"
         pdf_sha256 = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
         assert pdf_sha256 == generated_case.pdf_sha256, (
