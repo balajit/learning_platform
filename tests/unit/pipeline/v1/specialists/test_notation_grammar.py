@@ -1041,6 +1041,10 @@ def test_physics_style_patterns_are_exact_optional_and_source_bounded() -> None:
         for item in v_squared.alternatives
     )
     assert any(
+        "sd05.relation.binary.v1" in item.production_ids
+        for item in v_squared.alternatives
+    )
+    assert any(
         item.token_ids == ("as",)
         for alternative in v_squared.alternatives
         for item in _walk_for_test(alternative.root)
