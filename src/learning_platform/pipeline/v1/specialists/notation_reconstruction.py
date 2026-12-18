@@ -772,9 +772,12 @@ def _build_joint_graph(
                 attachment,
             )
 
-    structure_by_node: dict[str, object] = {}
+    structure_by_node: dict[str, ResolvedNotationStructure] = {}
     for structure in resolution_result.structures:
-        if _owner_key(structure.owner_path) != _owner_key(candidate.owner_path):
+        if (
+            _owner_key(structure.owner_path) != _owner_key(candidate.owner_path)
+            or not set(structure.component_token_ids).issubset(candidate_token_ids)
+        ):
             continue
         node_id = add_node(
             kind="resolved_structure",
@@ -822,7 +825,6 @@ def _build_joint_graph(
         )
 
     geometry_node_ids: list[str] = []
-    geometry_node_to_spec: dict[str, dict[str, object]] = {}
     unprocessed = list(unprocessed_candidate_ids)
     resource_limited = False
     geometry_specs.sort(key=lambda item: (
@@ -864,7 +866,6 @@ def _build_joint_graph(
             grammar_root_node_ids=grammar_root_ids,
         )
         geometry_node_ids.append(node_id)
-        geometry_node_to_spec[node_id] = spec
         for token_id in spec["source_token_ids"]:  # type: ignore[union-attr]
             token_node_id = token_node_ids.get(str(token_id))
             if token_node_id is not None:
