@@ -971,10 +971,14 @@ def test_physics_style_patterns_are_exact_optional_and_source_bounded() -> None:
         for item in generic_algebra.alternatives
     )
     fma = parse_notation_tokens(fma_tokens, allow_physics_patterns=True)
-    assert any(
-        "sd05.physics_style.F_ma.v1" in item.production_ids
-        for item in fma.alternatives
+    fma_pattern = next(
+        item for item in fma.alternatives
+        if "sd05.physics_style.F_ma.v1" in item.production_ids
     )
+    assert fma_pattern.profile_id == "mixed"
+    assert set(fma_pattern.profile_ids) == {
+        "physics_style_patterns", "physics_template_F_ma",
+    }
     assert any(
         "sd05.relation.binary.v1" in item.production_ids
         for item in fma.alternatives
