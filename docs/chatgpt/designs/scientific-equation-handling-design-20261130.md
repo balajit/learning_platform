@@ -60,7 +60,7 @@ Use explicit values such as:
 - `chemistry`
 - `unknown_scientific_expression`
 
-Classification is a routing hint, not a semantic verdict. Unknown or ambiguous expressions remain valid source-backed generic math or unresolved content. Domain inference must be reversible and auditable.
+Classification is a routing hint, not a semantic verdict. Unknown or ambiguous expressions remain valid source-backed generic math or unresolved content. Domain inference must be reversible and auditable. Grammar acceptance alone is not semantic adjudication: a string such as `CO` may be a valid element sequence or an identifier, and an arrow may denote a mathematical mapping rather than a chemical reaction. Chemistry classification therefore requires independent lexical/domain evidence (for example, explicit charge/phase/isotope notation, a multi-element subscript pattern, or a multi-letter element symbol in a compound); an arrow alone and uppercase one-letter element sequences remain ambiguous. Preserve the generic expression and leave domain classification unknown when that evidence is absent.
 
 ### 4.3 Chemistry profile
 A chemical formula should represent:
