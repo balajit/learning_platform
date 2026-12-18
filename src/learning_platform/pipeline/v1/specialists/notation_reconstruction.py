@@ -1046,8 +1046,10 @@ def _build_joint_graph(
         )
         request_ids = tuple(item.request_id for item in relevant_requests)
         grammar_root_ids = tuple(
-            root_id for item in relevant_requests
-            for root_id in item.grammar_root_node_ids
+            stable_root_id
+            for item in relevant_requests
+            for stable_root_id, _parser_root_id
+            in _geometry_root_identity_pairs(item)
         )
         node_id = add_node(
             kind="geometry_candidate",
