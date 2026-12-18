@@ -56,7 +56,7 @@ from learning_platform.pipeline.v1.specialists.notation_resolver import (
 )
 
 RECONSTRUCTION_PRODUCER = "notation_joint_reconstruction"
-RECONSTRUCTION_RULE_VERSION = "1.0"
+RECONSTRUCTION_RULE_VERSION = "1.1"
 MAX_GEOMETRY_SEEDED_PARSE_REQUESTS = 128
 MAX_GEOMETRY_SEEDED_PARSE_TOKENS = 64
 MAX_JOINT_GRAPH_NODES = 4096
@@ -932,6 +932,28 @@ def _build_joint_graph(
             decision,
         )
 
+    # Requests are themselves source-addressed geometry hypotheses. Materialize
+    # them even when no resolver-selected structure exists yet; this is the
+    # geometry-to-syntax direction of the joint algorithm.
+    for request in geometry_requests:
+        if _owner_key(request.owner_path) != _owner_key(candidate.owner_path):
+            continue
+        request_status = (
+            "candidate" if request.outcome in {"parsed", "no_match"}
+            else "resource_limit_exceeded"
+            if request.outcome == "resource_limit_exceeded"
+            else "unresolved"
+        )
+        add_geometry_spec(
+            request.geometry_candidate_id,
+            request.geometry_kind,
+            request_status,
+            request.source_observation_ids,
+            request.token_ids,
+            (request.request_id,),
+            request.component_role,
+        )
+
     geometry_node_ids: list[str] = []
     geometry_node_to_candidate_id: dict[str, str] = {}
     geometry_node_to_spec: dict[str, dict[str, object]] = {}
@@ -1276,6 +1298,17 @@ def _make_artifact(
         geometry_requests=extra_requests,
         unprocessed_candidate_ids=unprocessed_candidate_ids,
     )
+    represented_request_ids = {
+        request_id
+        for node in joint_graph.nodes
+        for request_id in node.parse_request_ids
+    }
+    geometry_parse_roots = _build_geometry_parse_roots(
+        extra_requests,
+        candidate_tokens=candidate_tokens,
+        references_by_token=references_by_token,
+        represented_request_ids=represented_request_ids,
+    )
     graph_observation_ids = tuple(
         observation_id
         for node in joint_graph.nodes
@@ -1302,6 +1335,9 @@ def _make_artifact(
         "interpretations": [
             item.model_dump(mode="json") for item in interpretations
         ],
+        "geometry_parse_roots": [
+            item.model_dump(mode="json") for item in geometry_parse_roots
+        ],
         "joint_graph": joint_graph.model_dump(mode="json"),
         "status": status,
         "rule_version": RECONSTRUCTION_RULE_VERSION,
@@ -1318,6 +1354,7 @@ def _make_artifact(
         source_token_ids=candidate.token_ids,
         source_references=source_references,
         interpretations=interpretations,
+        geometry_parse_roots=geometry_parse_roots,
         joint_graph=joint_graph,
         projection=NotationProjection(
             status="succeeded" if source_text else "not_requested",
@@ -1348,6 +1385,7 @@ def relationship_version(
 
 
 def _geometry_seed_specs(
+    spatial_map: PageSpatialMap,
     relationship_graph: NotationRelationshipGraph,
     candidate_set: NotationCandidateSet,
     resolution_result: NotationResolutionResult,
@@ -1515,6 +1553,129 @@ def _geometry_seed_specs(
                 (*base.token_ids, *candidate.script_token_ids),
             )
 
+    # Geometry-first fraction operand hypotheses. A source-attributed drawing
+    # stroke plus neutral cross-line projection edges can seed exact text
+    # intervals before a complete notation parse or accepted fraction exists.
+    observations_by_id = {
+        item.observation_id: item for item in spatial_map.observations
+    }
+    attribution_by_id = {
+        item.observation_id: item for item in relationship_graph.owner_attributions
+    }
+    projection_targets_by_bar: dict[str, set[str]] = {}
+    for edge in relationship_graph.candidates:
+        if edge.relationship_kind != "cross_line_projection_overlap":
+            continue
+        source = observations_by_id.get(edge.source_observation_id)
+        target = observations_by_id.get(edge.target_observation_id)
+        if (
+            source is None
+            or target is None
+            or source.kind != "drawing_component"
+            or source.attributes.get("provider_component_kind") != "l"
+            or target.kind != "text_character"
+        ):
+            continue
+        projection_targets_by_bar.setdefault(source.observation_id, set()).add(
+            target.observation_id
+        )
+
+    for bar_id, projected_observation_ids in sorted(
+        projection_targets_by_bar.items()
+    ):
+        bar = observations_by_id.get(bar_id)
+        attribution = attribution_by_id.get(bar_id)
+        if (
+            bar is None
+            or attribution is None
+            or attribution.status != "attributed"
+            or bar.bounds is None
+            or bar.coordinate_space is None
+        ):
+            continue
+        bar_y = (bar.bounds[1] + bar.bounds[3]) / 2
+        projected_by_role: dict[str, list[NotationToken]] = {
+            "numerator": [],
+            "denominator": [],
+        }
+        for token in candidate_set.tokens:
+            if (
+                _owner_key(token.owner_path) != _owner_key(attribution.owner_path)
+                or token.text.isspace()
+            ):
+                continue
+            members = [
+                observations_by_id[item]
+                for item in token.source_observation_ids
+                if item in observations_by_id
+            ]
+            if not members or not any(
+                item.observation_id in projected_observation_ids
+                for item in members
+            ):
+                continue
+            if any(
+                item.bounds is None or item.coordinate_space != bar.coordinate_space
+                for item in members
+            ):
+                continue
+            token_y0 = min(item.bounds[1] for item in members if item.bounds is not None)
+            token_y1 = max(item.bounds[3] for item in members if item.bounds is not None)
+            if token_y1 <= bar_y:
+                projected_by_role["numerator"].append(token)
+            elif token_y0 >= bar_y:
+                projected_by_role["denominator"].append(token)
+
+        # Keep each operand interval on its original provider line. Include
+        # intervening tokens (including whitespace and punctuation) between
+        # the projected members so the parser receives an exact source interval.
+        for role, projected_tokens in projected_by_role.items():
+            by_line: dict[tuple[int, ...], list[NotationToken]] = {}
+            for token in projected_tokens:
+                by_line.setdefault(token.source_order_start[:2], []).append(token)
+            for line_key, line_members in sorted(by_line.items()):
+                all_line_tokens = [
+                    token for token in candidate_set.tokens
+                    if (
+                        _owner_key(token.owner_path) == _owner_key(attribution.owner_path)
+                        and token.source_order_start[:2] == line_key
+                    )
+                ]
+                lower = min(item.source_order_start for item in line_members)
+                upper = max(item.source_order_end for item in line_members)
+                interval_tokens = tuple(sorted(
+                    (
+                        item for item in all_line_tokens
+                        if item.source_order_end >= lower
+                        and item.source_order_start <= upper
+                    ),
+                    key=lambda item: (item.source_order_start, item.token_id),
+                ))
+                if not interval_tokens:
+                    continue
+                interval_token_ids = tuple(item.token_id for item in interval_tokens)
+                candidate_id = _digest({
+                    "geometry_kind": "fraction_bar_candidate",
+                    "bar_observation_id": bar_id,
+                    "owner_path": _owner_key(attribution.owner_path),
+                    "component_role": role,
+                    "line_key": line_key,
+                    "token_ids": list(interval_token_ids),
+                    "rule_version": RECONSTRUCTION_RULE_VERSION,
+                })
+                add(
+                    candidate_id,
+                    "fraction_bar_candidate",
+                    attribution.owner_path,
+                    role,
+                    (bar_id, *(
+                        observation_id
+                        for item in interval_tokens
+                        for observation_id in item.source_observation_ids
+                    )),
+                    interval_token_ids,
+                )
+
     for structure in resolution_result.structures:
         if structure.structure_kind == "fraction":
             add(
@@ -1623,7 +1784,7 @@ def reconstruct_notation_jointly(
     limited = False
     tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
     for seed in _geometry_seed_specs(
-        relationship_graph, candidate_set, resolution_result
+        spatial_map, relationship_graph, candidate_set, resolution_result
     ):
         candidate_id = str(seed["candidate_id"])
         geometry_kind = str(seed["geometry_kind"])
