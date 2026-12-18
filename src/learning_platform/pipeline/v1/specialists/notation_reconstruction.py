@@ -1260,6 +1260,14 @@ def _geometry_seed_specs(
         for observation_id in token.source_observation_ids:
             observation_to_tokens.setdefault(observation_id, []).append(token.token_id)
 
+    def observations_for_tokens(token_ids: Sequence[str]) -> tuple[str, ...]:
+        return tuple(sorted({
+            observation_id
+            for token_id in token_ids
+            if token_id in tokens_by_id
+            for observation_id in tokens_by_id[token_id].source_observation_ids
+        }))
+
     owner_by_observation = {
         item.observation_id: item for item in relationship_graph.owner_attributions
     }
@@ -1280,10 +1288,7 @@ def _geometry_seed_specs(
                 for observation_id in observation_ids
                 for token_id in observation_to_tokens.get(observation_id, ())
             )),
-            key=lambda token_id: (
-                tokens_by_id[token_id].source_order_start
-                if token_id in tokens_by_id else ()
-            ),
+            key=lambda token_id: tokens_by_id[token_id].source_order_start,
         ))
         if (
             not selected_token_ids
@@ -1295,11 +1300,7 @@ def _geometry_seed_specs(
         ):
             return
         observation_tuple = tuple(sorted(
-            set(observation_ids).union(
-                observation_id
-                for token_id in selected_token_ids
-                for observation_id in tokens_by_id[token_id].source_observation_ids
-            )
+            set(observation_ids).union(observations_for_tokens(selected_token_ids))
         ))
         key = (
             candidate_id, geometry_kind, component_role,
@@ -1318,9 +1319,10 @@ def _geometry_seed_specs(
         })
 
     for candidate in relationship_graph.candidates:
-        if candidate.coordinate_space is None:
-            continue
-        if candidate.candidate_basis == "provider_sequence":
+        if (
+            candidate.coordinate_space is None
+            or candidate.candidate_basis == "provider_sequence"
+        ):
             continue
         add(
             candidate.candidate_id,
@@ -1347,14 +1349,14 @@ def _geometry_seed_specs(
             continue
         add(
             candidate.candidate_id,
-            candidate.relationship_kind,
+            "page_geometry_candidate",
             candidate.source_owner_path,
             "source",
             (candidate.source_observation_id,),
         )
         add(
             candidate.candidate_id,
-            candidate.relationship_kind,
+            "page_geometry_candidate",
             candidate.source_owner_path,
             "target",
             (candidate.target_observation_id,),
@@ -1385,18 +1387,7 @@ def _geometry_seed_specs(
             )
 
     for candidate in resolution_result.script_attachment_candidates:
-        script_observations = tuple(candidate.script_observation_ids)
         if not candidate.base_candidates:
-            add_geometry_spec(
-                candidate.candidate_id,
-                "script_attachment_candidate",
-                "unresolved",
-                script_observations,
-                candidate.script_token_ids,
-                (candidate.candidate_id, *candidate.candidate_edge_ids),
-                "script_without_base",
-                candidate,
-            )
             continue
         for base in candidate.base_candidates:
             add(
@@ -1412,7 +1403,7 @@ def _geometry_seed_specs(
                 "script_attachment_candidate",
                 candidate.owner_path,
                 "script",
-                script_observations,
+                candidate.script_observation_ids,
                 candidate.script_token_ids,
             )
             add(
@@ -1420,7 +1411,7 @@ def _geometry_seed_specs(
                 "script_attachment_candidate",
                 candidate.owner_path,
                 "attachment",
-                (*base.source_observation_ids, *script_observations),
+                (*base.source_observation_ids, *candidate.script_observation_ids),
                 (*base.token_ids, *candidate.script_token_ids),
             )
 
