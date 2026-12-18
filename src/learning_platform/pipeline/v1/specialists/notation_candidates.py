@@ -321,9 +321,9 @@ class NotationCandidate(BaseModel):
             if str(alternative.get("root_node_id", "")) not in known_forest_nodes:
                 raise ValueError("parse alternative root must exist in its packed parse forest")
         if self.outcome in {"pattern_only", "ambiguous", "partially_recognized", "unsupported"} and not (
-            self.pattern_labels or self.parse_alternatives
+            self.pattern_labels or self.parse_alternatives or self.grammar_production_ids
         ):
-            raise ValueError("non-terminal notation candidates require an explicit pattern or parse")
+            raise ValueError("non-terminal notation candidates require grammar production or parse evidence")
         if self.grammar_limit_exceeded and (
             self.outcome != "resource_limit_exceeded"
             or self.grammar_limit_name is None
