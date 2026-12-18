@@ -1311,3 +1311,34 @@ A source-group-atomic partition candidate is now recorded in [the M2-03 held-out
 ## 19.20 V2 owner-correction candidates
 
 A separate visual-only candidate suite is recorded at [controlled_suite_v2_candidate.json](../../testdata/m2-03-v2-candidate/controlled_suite_v2_candidate.json), with its scope and limits in [the README](../../testdata/m2-03-v2-candidate/README.md). It proposes source/geometry corrections for three owner-invalidated v1 cases: add a second bar for fraction_competing_bars; represent the small vector accent as three distinct line primitives for vector_arrow_ambiguous; and split the 3+ and 2- charge groups into individual source-addressable glyphs for chemistry_charge_script. Run #1825 generated all three PDFs successfully; see [the source-correlation artifact](https://github.com/balajit/learning_platform/actions/runs/50240340562/artifacts/17202051370). These PDFs are for visual review only. No expected semantic outcomes, source-evidence gold, P1/P2 v2 binding, or production fixture changes are authorized by this candidate suite. chemistry_formula and matrix_ambiguous remain blocked on exact visual correction specifications.
+
+## 19.21 Current-head M2 contract reconciliation — 2026-12-18
+
+This addendum records implementation present in the branch after the M2 contract commits below. It supersedes the implementation-gap statements in §§19.11–19.13 where the current source now contains the described behavior. **Qualification remains pending** until the focused tests listed here are run at the current branch head.
+
+### Verified implementation present
+
+- The neutral data-only `scientific_symbol_registry.py` is now the shared source for 118 case-sensitive element symbols, reaction-arrow candidates, the 21-symbol legacy unit profile and the 45-symbol V1 unit profile. The V1 profile includes `°C`; legacy behavior does not. Legacy chemistry/math modules and V1 grammar/lexicalization import the shared registry.
+- V1 compound `°C` lexicalization, measured-value uncertainty composition, explicit optional physics-pattern alternatives, and chemistry-context reaction-arrow roles are present. The generic arithmetic/relation alternatives remain available where independently licensed. Physics-pattern outputs remain syntax candidates, not physical-law or dimensional claims.
+- The existing M2 candidate set retains complete/partial/forest-only/unconsumed token accounting. Packed forest nodes are now represented by immutable typed models; terminal text, lexical subspan, source order, exact boundaries and derivation attributes survive candidate JSON reload.
+- Lexical subspan materialization now selects only the P2 character observations whose exact nested character indices fall inside the requested half-open subspan. It no longer attaches every character observation from the whole provider span to each subspan.
+- The P3 notation stage is exported through the V1 specialists package and its result is a versioned immutable model. It validates archive/index binding, one claim per terminal candidate, exact tokenized/unconsumed source accounting, page/facet scope uniqueness and a digest over the retained page/facet coverage. The result supports JSON serialization/reload through the existing specialist runner boundary.
+
+### Implementation commits
+
+- `0494d02c3bfb91f754b492a6364aa5f1733ead12` — serializable P3 notation-stage output and page/facet accounting.
+- `6d1a904b65f6102dd2467da2680b0b4546b3793d` — exact P2 character selection for lexical subspans.
+- `990c9524e74193c7fac8225af0a35097b459b5b5`, with follow-ups `2af819bfdceb17624a8a6ff9d7180bf1cf475f95`, `e6b6a988cf9dad5b9e77c504ee9ca7aeadaa5b6e`, `4bec8f322fb4643796e1cc11e15fd51a216651a6`, `abe874af3b0dbef050a629ad0587ea41656d768d`, and `44c1243e626f8718b963152fe43ae63ce8565816` — immutable packed-forest contracts and round-trip/source-boundary regressions.
+
+### Focused qualification required
+
+```bash
+uv run pytest -q tests/unit/test_scientific_symbol_registry.py
+uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_grammar.py
+uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_candidate_contract.py
+uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_reconstruction.py
+uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_claims.py
+```
+
+The tests are authored but are not reported green in this addendum. The optional F=ma and v² pattern behavior remains a bounded syntax-candidate contract; it does not authorize semantic physics acceptance. M2-03 human semantic adjudication and the joint M2/M3 vertical slice remain separate open gates.
+

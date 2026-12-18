@@ -895,3 +895,15 @@ Run #1823's raw M0 evidence ledger shows 79 evidence rows and 75 unique observat
 ## 18. Current P0-2 evidence and v2 candidate boundary
 
 Runs [#1824](https://github.com/balajit/learning_platform/actions/runs/50239433929) and [#1825](https://github.com/balajit/learning_platform/actions/runs/50240340562) passed the parser-focused job (121 passed) and the M2-03 source-corpus job (12 passed). Run #1825 also generated the three visual-only v2 candidate PDFs in [artifact 17202051370](https://github.com/balajit/learning_platform/actions/runs/50240340562/artifacts/17202051370). Strict M0 source correspondence is qualified for 17 cases; five owner-invalidated v1 cases remain diagnostic-only. The six imported-LaTeX pages are linked at page scope, not character scope. The v2 candidate suite contains only visual/source-addressing proposals for fraction bars, vector-arrow primitives and chemistry charge glyphs; it is generated for review and is not admitted as semantic gold or production input. No parser architecture decision changes.
+
+## 19. Current-head M2 implementation reconciliation — 2026-12-18
+
+The current source contains several behaviors previously listed as open implementation gaps in §§12.17–12.20: the shared scientific-symbol registry (118 elements, reaction arrows, 21 legacy units and 45 V1 units including `°C`), compound Celsius lexicalization, measured-value uncertainty composition, explicit optional physics-pattern productions, chemistry-context reaction-arrow role separation, and bounded Earley/SPPF root/forest handling. Their source-level presence is not a substitute for running the focused tests.
+
+Recent contract work also makes the M2 boundary stricter:
+- exact lexical subspans retain only their matching P2 character locators and half-open source ranges;
+- packed forest nodes/derivations are immutable typed records with terminal and derivation attributes preserved in JSON;
+- the P3 notation stage is available through the existing V1 specialist registry, and its versioned result validates source-token and page/facet accounting before serialization/reload.
+
+See Part 28 §19.21 for the commit ledger and exact focused test commands. Keep M2-03 semantic-oracle adjudication and the joint M2/M3 end-to-end qualification open. In particular, F=ma and v² pattern candidates remain non-semantic syntax alternatives; do not promote them to physical-law acceptance.
+
