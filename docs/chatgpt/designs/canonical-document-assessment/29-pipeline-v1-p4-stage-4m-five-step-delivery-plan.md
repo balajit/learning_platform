@@ -1,6 +1,6 @@
 # 29 — Pipeline V1 P4 Stage 4_M: Five-Step Delivery Plan
 
-**Status:** Delivery roadmap; current implementation checkpoint is §17. The public M2 parser path uses bounded Earley/SPPF. The integral completion path indexes relevant waiters. The latest focused CI result is 88 passed, 1 failed; the remaining failure is in SPPF-to-AST materialization, where intermediate node expansion is incorrectly capped by the public 64-alternative limit. A separate global intermediate-combination bound and regression are prepared; focused CI is pending. Stage 4_M and M2 qualification remain open. Detailed requirements and implementation contracts remain governed by Part 24, Part 28 and SD-05–SD-09.  
+**Status (reconciled 2026-12-18):** Delivery roadmap; current implementation checkpoint is §19. The public M2 parser path uses bounded Earley/SPPF and the integral completion path indexes relevant waiters. Focused M2 Parser CI run [#1811](https://github.com/balajit/learning_platform/actions/runs/50233339871), against code/test commit `6e8a2a53754acf5485a21bac8f9cfa04e48c045f`, completed successfully with **121 passed** across the seven parser/grammar/chemistry/composition test modules. This supersedes the historical 88-passed/1-failed snapshot for those modules only; it is not M2-03 corpus or full Stage 4_M qualification. The authoritative 2026-12-18 owner record classifies five v1 cases as invalid for their declared test purposes and leaves `mixed_math_table_layout` and `footnote_ambiguous` open. M2-03, current-head source correspondence, six-page imported-LaTeX capture, human adjudication, owner paths, held-out matrix, joint M2/M3 qualification and downstream Steps 4/5 remain open. See §19.  
 **Decision date:** 2026-12-16  
 **Repository baseline:** feat/dev_canonical_model_impl_p4  
 **Scope:** End-to-end delivery and qualification of the complete Stage 4_M mathematical/scientific notation handling capability  
@@ -65,7 +65,7 @@ The sequence is dependency ordered. Detailed sub-work packages and internal gate
 
 **Responsibility:** Establish what Stage 4_M must handle, what source evidence each construct requires, and how recognition and reconstruction will be independently evaluated.
 
-**Progress:** Part 28 §§14.8–14.15 defines the full family/construct, evidence, convention, owner-context and oracle-requirement blueprint. The 44-case corpus contains 22 original M0 controls, 16 generated equation cases and 6 imported-LaTeX cases. The source-oracle builder emits source/token inventories and P1/P2 correspondence only: semantic parse_status is not_produced and adjudication remains pending_independent_review. The AI self-adjudication packet records recommendations for all 44 cases under explicit project-owner authorization, but its adjudicator is ChatGPT GPT-6; it is not independent human/domain approval and production_acceptance is not granted. The F-01 CSV still has 44 blank adjudication rows. The owner reports 15 original M0 cases working and 7 with issues; those findings do not approve the 15 as semantic gold. Step 1 remains open because the seven owner issues, human semantic adjudication, current-head P1/P2 correspondence, exact canonical owner paths, matched production controls, held-out partition and family × owner-context coverage are not complete. No parser selection or recognition qualification is implied.
+**Progress (reconciled 2026-12-18):** Part 28 §§14.8–14.15 defines the full family/construct, evidence, convention, owner-context and oracle-requirement blueprint. The 44-case corpus contains 22 original M0 controls, 16 generated equation cases and 6 imported-LaTeX cases. The source-oracle builder emits source/token inventories and P1/P2 correspondence only: semantic `parse_status` is `not_produced` and adjudication remains `pending_independent_review`. The AI self-adjudication packet records recommendations, not independent human/domain approval. The F-01 CSV still has 44 blank adjudication rows. The 2026-12-18 [owner decision record](../reviews/eqb-04-eqb-09-owner-decision-proposal-20261218.md) supersedes the provisional seven-case findings: five v1 cases are invalid/not accepted for their declared test purposes (`fraction_competing_bars`, `chemistry_formula`, `matrix_ambiguous`, `vector_arrow_ambiguous`, `chemistry_charge_script`); `mixed_math_table_layout` remains open pending failure localization; `footnote_ambiguous` remains open pending an explicit intended disposition. The record authorizes no fixture or recognizer changes; preserve v1 and use separately versioned v2 corrections. The six-page `equation_corpus.pdf` referenced by the imported-LaTeX suite is absent; the unrelated two-page `latex.pdf` is not a substitute. Focused parser CI #1811 is green (121 passed) but does not run source-oracle/P1/P2 corpus integration. Step 1 remains open pending fixture correction, human adjudication of all 44 cases, current-HEAD source correspondence, actual canonical owner paths, matched controls, held-out partition and family × owner-context coverage. Parser architecture selection is complete; no recognition or corpus qualification is implied.
 
 ### Activities
 
@@ -542,3 +542,33 @@ This section supersedes the historical Step 2 → Step 3 one-way inference langu
 The unqualified M1-B 0.5 coordinate-unit heuristic remains unqualified and must not be used as an acceptance oracle. Its lack of qualification does not invalidate all direct source-coordinate relations or prevent geometry from generating candidate attachments. Use raw geometry, valid coordinate transforms, local writing direction and source ordering; abstain only on comparisons that actually depend on an unqualified precision/tolerance.
 
 This architecture correction is design-only. It does not claim the existing V1 parser/resolver or EquationPayload implements joint reconstruction. Code integration, typed artifact persistence, owner composition and end-to-end tests remain open gates.
+
+## 19. Current P0 delivery status — 2026-12-18
+
+**Current branch:** `feat/dev_canonical_model_impl_p4`; HEAD `81815fbcc1a4a20c6d94a33eab4a24a1468b5ee7`.
+
+### P0-1 — Delivery-status reconciliation
+- The bounded Earley/SPPF parser is the selected architecture and the public `parse_notation_tokens()` path is migrated.
+- Focused CI run [#1811](https://github.com/balajit/learning_platform/actions/runs/50233339871) succeeded on code/test commit `6e8a2a53754acf5485a21bac8f9cfa04e48c045f`; the job log confirms 121 passed across the seven parser, grammar, chemistry and composition test modules.
+- This supersedes historical parser-failure statements in §§17.2–17.8 for those tested modules. Those subsections remain historical diagnostic records. The focused job did not execute the 44-case source-oracle/P1/P2 integration, imported-LaTeX capture, joint solver corpus qualification or full Stage 4_M E2E.
+- EQB-09 semantic adjudication remains open under the 2026-12-18 owner decision record. Five v1 fixtures are invalid for their declared test purpose; two cases remain unresolved. Do not label fixture rejection as recognizer correctness.
+- Steps 1–3 remain open/partial for the independent evidence and joint syntax–geometry gates. Steps 4 and 5 remain downstream and unqualified. The overall Stage 4_M disposition remains **PARTIAL**.
+
+### P0-2 — M2-03 independent qualification
+
+The controlling owner decisions and case-by-case status are in [EQB-04 / EQB-09 Owner Decision Record](../reviews/eqb-04-eqb-09-owner-decision-proposal-20261218.md). The M2-03 gate is not waived.
+
+| Workstream | Current verified state | Remaining work |
+|---|---|---|
+| Seven original M0 findings | Owner decisions recorded; five v1 oracles invalid; `mixed_math_table_layout` and `footnote_ambiguous` remain open | Localize mixed-layout failure; obtain precise footnote disposition; create approved v2 corrections with new hashes |
+| Chemistry fixture | v1 not accepted; chemistry is a separate domain representation | Obtain exact visual/source correction for `chemistry_formula`; correct sulfate subscript and charge geometry in v2 |
+| Six imported-LaTeX cases | TeX source defines six pages; expected `equation_corpus.pdf` is absent | Generate/restore the six-page PDF, verify rendered page mapping, then capture and bind via P1/P2 |
+| Human adjudication | F-01 CSV has 44 rows with blank adjudication fields; AI recommendations are non-authoritative | Review all 44 rendered cases; record evidence, alternatives, limitations, reviewer/date and disposition; independently review disputed cases |
+| Source correspondence | Source oracle is inventory-only; current-head P1/P2 replay is not demonstrated | Rebuild at current HEAD; verify PDF hashes, archive/index identities, token/glyph locators and nested paths |
+| Canonical owner paths | `canonical_owner_path` is null for all 44 cases | Resolve actual canonical owner type/path and owner-boundary evidence; labels alone are insufficient |
+| Matched and held-out coverage | No approved family × production × owner-context × evidence-profile matrix | Add positive/negative/ambiguous/malformed controls and hold out by source document/template |
+| Joint E2E | Focused parser unit CI is green; corpus and joint solver path not qualified | Run PDF → P1/P2 → source mapping → lexical/grammar → geometry-seeded parse → joint solver → canonical notation → owner composition → serialize/reload |
+
+**Execution order:** preserve v1 and its hashes; resolve the two open owner dispositions; prepare corrected v2 fixture assets from explicit decisions; restore/capture the six imported-LaTeX pages; complete all-44 human adjudication; rebuild current-head source correspondence and owner paths; create matched/held-out matrix; then run joint end-to-end qualification. No recognizer behavior should be tuned against the held-out partition.
+
+**Exit condition:** P0-2 closes only when every admitted case has an independently supported expected disposition, exact current-head source correspondence, an actual canonical owner path for its claimed context, matched and held-out controls, and passing joint end-to-end evidence. Focused parser CI alone is insufficient.
