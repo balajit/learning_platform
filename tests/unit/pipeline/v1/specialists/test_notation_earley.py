@@ -659,6 +659,8 @@ def test_sd05_grammar_production_ids_are_unique_and_metadata_is_explicit() -> No
     assert {
         "sd05.calculus.derivative_ratio.identifier.v2",
         "sd05.calculus.derivative_ratio.expanded.v3",
+        "sd05.chemistry.reaction_side.coefficient.v1",
+        "sd05.chemistry.reaction_side.phase.v1",
         "sd05.array.separated_entries.evidence.contract.v1",
         "sd05.array.separated_entries.bracket.evidence.contract.v1",
         "sd05.expression.indexed_radical.evidence.v1",
