@@ -112,7 +112,11 @@ def test_candidate_set_round_trip_preserves_immutable_source_addressed_forest() 
                     {
                         "production_id": "sd05.content.expression.v1",
                         "child_node_ids": ["terminal"],
-                        "attributes": {"family": "algebra"},
+                        "attributes": {
+                            "profile_id": "standard",
+                            "node_kind": "expression",
+                            "family": "algebra",
+                        },
                     }
                 ],
             },
