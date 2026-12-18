@@ -530,3 +530,11 @@ The latest focused run [50166184548](https://github.com/balajit/learning_platfor
 
 
 The Step 2 result contract separates recognition from projection. A complete packed root with exact source coverage remains a recognition result even when a fully expanded AST is not requested or its projection limit is reached. The candidate artifact must preserve root references, forest nodes and forest-only token coverage; it must not require a non-empty AST tuple to represent a recognized grammar root. Parser/forest and AST-projection limits retain distinct names and values.
+
+## 18. EQB-07 architecture correction — 2026-12-18
+
+This section supersedes the historical Step 2 → Step 3 one-way inference language in earlier delivery snapshots. Steps 2 and 3 are separate implementation/acceptance slices of one joint notation reconstruction algorithm, not separate inference systems. Grammar and geometry hypotheses are generated in parallel and exchange constraints through a shared bounded solver. Geometry may seed a candidate before a complete text parse; grammar may constrain component membership and role assignment. The authoritative current design is Part 24 §4.4 and the revised Steps 2/3 above. Earlier sections describing Step 3 as a candidate-bound downstream geometry pass are historical implementation snapshots, not the target architecture.
+
+The unqualified M1-B 0.5 coordinate-unit heuristic remains unqualified and must not be used as an acceptance oracle. Its lack of qualification does not invalidate all direct source-coordinate relations or prevent geometry from generating candidate attachments. Use raw geometry, valid coordinate transforms, local writing direction and source ordering; abstain only on comparisons that actually depend on an unqualified precision/tolerance.
+
+This architecture correction is design-only. It does not claim the existing V1 parser/resolver or EquationPayload implements joint reconstruction. Code integration, typed artifact persistence, owner composition and end-to-end tests remain open gates.

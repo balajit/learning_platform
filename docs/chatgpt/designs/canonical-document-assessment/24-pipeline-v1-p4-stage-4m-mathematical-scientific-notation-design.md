@@ -175,44 +175,26 @@ P1's sealed archive is the sole source evidence authority. Stage 4_M resolves so
 
 A remains immutable. Stage 4_M emits typed intermediate artifacts and contributes to the one B document. It must not create a second CanonicalDocument or a mutable shadow document tree. Every canonical transformation preserves the established origin/composite identity and complete split/merge ancestry rules in Canonical Document Contract v1.
 
-### 4.3 Acyclic dependency graph
+### 4.3 Evidence production and joint notation inference
 
-```text
+Evidence production is acyclic; notation interpretation is not parse-first/geometry-second. The prior sequential flow is superseded.
+
 P1 sealed source observations + P2 source index + PD-00/page context
-                 |                              |
-                 v                              v
-       SD-06 neutral script evidence    SD-07 Phase 1 neutral geometry
-                 \                              /
-                  \                            /
-                   v                          v
-                   SD-05 lexical/notation recognition
-                               |
-                               v
-                   SD-07 Phase 2 candidate-bound structures
-                               |
-                    +----------+-----------+
-                    |                      |
-                    v                      v
-              SD-08 inline mix         SD-09 display layout
-                    |                      |
-                    +----------+-----------+
-                               |
-                    owner-specific composition
-                paragraph / list item / table cell
-                               |
-                    CanonicalDocument B builder
-                               |
-                  source reconciliation/certify
-```
+  -> independent SD-06 neutral script measurements/candidates
+  -> independent SD-07 Phase 1 page map, primitives and spatial candidates
+  -> parallel SD-05 lexical/grammar hypotheses and SD-07 structural hypotheses
+  -> one joint syntax–geometry candidate graph and bounded constraint solver
+  -> SD-08 inline interleaving and SD-09 display layout
+  -> owner-specific composition and the existing CanonicalDocument B builder
+  -> source reconciliation and capability certification.
 
 Rules:
-- SD-06 does not depend on SD-05 to identify raised/lowered position or neutral base candidates.
-- SD-07 Phase 1 emits measured neutral geometry only. It may inform SD-05.
-- SD-05 emits candidate regions and parse alternatives.
-- SD-07 Phase 2 consumes SD-05 candidates and neutral geometry; it must not feed its output back into the same SD-05 recognition pass.
-- SD-08 preserves inline source sequence within an existing logical owner; it does not parse expressions or invent paragraph/list/cell boundaries.
-- SD-09 handles display placement, line grouping, alignment and labels; it does not upgrade a recognition outcome.
-- Table/list/paragraph owners are inputs. Mathematical notation must not create or reclassify those owners.
+- Geometry may seed a candidate notation region or component group before a complete text parse exists.
+- Grammar role slots and operand boundaries constrain geometric membership and scope.
+- Geometric candidates constrain lexical/grammar alternatives and may expose parse candidates that a flattened text stream cannot represent.
+- The joint solver is bounded, deterministic and source-addressed; it is not a cyclic call chain between specialists.
+- SD-08/SD-09 consume the joint notation artifact; they do not independently reconstruct internal expression structure.
+- Missing evidence and resource bounds preserve alternatives and explicit partial/unresolved outcomes.
 
 ### 4.4 Joint page-map, grammar and symbol-layout graph architecture
 

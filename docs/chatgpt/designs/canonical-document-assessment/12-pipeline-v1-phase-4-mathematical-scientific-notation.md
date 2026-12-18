@@ -16,15 +16,15 @@
 
 Phase 4 adds an evidence-first mathematical and scientific notation capability to the independent PDF Pipeline V1. It must preserve and reconstruct source-backed notation in mathematics, physics and chemistry while keeping source identity, syntactic structure, layout and scientific interpretation separate.
 
-**Decision:** implement a dependency-ordered, acyclic set of specialist processors over the Phase 1 source mould and observation index. SD-05 recognizes candidate notation regions and parses supported token/grammar alternatives; SD-06 supplies neutral script-position and base-attachment evidence; SD-07 supplies neutral geometry evidence and then candidate-bound expression structures; SD-08 inserts notation into the original mixed prose sequence; SD-09 reconstructs display placement, line grouping, alignment and labels.
+**Decision:** implement independent source-evidence producers and one bounded joint syntax–geometry notation reconstruction engine over the Phase 1 source mould and observation index. SD-05 supplies lexical/grammar hypotheses; SD-06 supplies neutral script measurements and attachment candidates; SD-07 supplies neutral page geometry and structural candidates. Grammar and geometry constrain one another inside a shared source-addressed solver. SD-08 interleaves the resulting notation artifact into the original mixed-content owner; SD-09 reconstructs display placement, line grouping, alignment and labels.
 
 The five designs have deliberately different responsibilities:
 
 | Design | Phase 4 responsibility | Does not own |
 |---|---|---|
-| SD-05 | Mathematical/scientific region recognition, lexical alternatives and bounded compositional grammar | Scientific meaning, equation correctness, dimensional validation or geometric structure reconstruction |
-| SD-06 | Neutral raised/lowered script-position and base-attachment evidence | Deciding exponent, chemical atom-count, ionic charge, isotope or footnote semantics |
-| SD-07 | Neutral geometric evidence, then candidate-bound structures such as fractions, radicals, delimiters, matrices, limits and vector accents | General symbolic algebra, image OCR, chemical structural diagrams or scientific interpretation |
+| SD-05 | Lexical alternatives, bounded compositional grammar and provisional notation/role hypotheses | Scientific meaning, equation correctness, dimensional validation or a text-only final structure |
+| SD-06 | Neutral raised/lowered measurements, baseline hypotheses and candidate base attachments | Final script attachment or exponent/index/charge/isotope/atom-count semantics |
+| SD-07 | Page-wide neutral geometry plus structural component/group hypotheses that participate in joint notation resolution | General symbolic algebra, image OCR, chemical structural diagrams or scientific interpretation |
 | SD-08 | Exact inline notation/prose interleaving within the existing logical content owner | New sentence segmentation, expression parsing or display grouping |
 | SD-09 | Display placement, multi-line grouping, alignment, equation labels and local continuation/derivation relationships | Notation recognition, equation solving or cross-page joining |
 
@@ -213,7 +213,7 @@ Candidate boundaries come from source atoms, established content-owner boundarie
 Preserve linear, multi-line and two-dimensional notation as different evidence problems:
 - linear notation may be parsed from ordered token candidates;
 - multi-line systems/derivations require explicit line/group relationships from SD-09;
-- fractions, radicals, matrices, vector arrows and other 2-D constructs require neutral geometry from SD-07 Phase 1 and candidate-bound structure from SD-07 Phase 2;
+- fractions, radicals, matrices, vector arrows and other 2-D constructs are reconstructed by joint grammar–geometry constraints; geometry may seed the candidate and grammar may constrain its components and roles;
 - chemical reactions with line-broken species, conditions or annotations require explicit component relationships, not text concatenation.
 
 ### 5.5 Mixed-domain examples and limits
@@ -248,15 +248,13 @@ Text trace may help investigate discrepancies but is not assumed to correspond o
 
 ### 6.2 Position classification and base attachment
 
-Keep native TextPage superscript flags, measured geometric position, neutral base attachment and SD-05 notation role as four independent claims. Emit a geometric raised/lowered/baseline classification only when the baseline reference and measurement uncertainty are justified by a source/provider contract. Do not introduce universal point/percentage/font-ratio thresholds or tune a cutoff against a finite PDF corpus. If the baseline or uncertainty bound is unavailable, preserve raw geometry and return unresolved position.
-
-Generate base candidates only from candidate-agnostic source order, local line/baseline grouping, explicit grouping and measured attachment relations within hard source boundaries; SD-06 must not depend on SD-05 region/structure classification. Attach only when an explicit versioned predicate leaves exactly one supported base. Do not rank by nearest distance, font-size similarity or score. Permit multi-character base groups and nested scripts only when their exact source membership is supported; otherwise retain alternatives and abstain.
+Keep native TextPage superscript flags, measured geometric position, base-attachment candidates and notation role as four independent claims. Preserve raw geometry and use it to generate candidate relations even when a provider uncertainty bound is absent. A precision-sensitive comparison that lacks a defensible bound remains unresolved, but that does not suppress all geometry. Generate candidate base groups from source order, local line/baseline context, explicit grouping and measured spatial relations. Resolve final attachment jointly with grammar role/operand constraints; do not require a previously recognized math region and do not rank by nearest distance alone. Permit multi-character base groups and nested scripts only when exact source membership and joint constraints support them; otherwise retain alternatives.
 
 Do not attach across intervening prose, hard boundaries or unrelated regions. Rotated/vertical text requires direction-aware projection; abstain when direction/baseline is unreliable.
 
 ### 6.3 Semantic roles belong to SD-05
 
-SD-06 emits position and attachment only. SD-05 may consume these relations in productions for exponent, index, chemical atom count, ionic charge or isotope notation. A footnote, citation marker or ordinal suffix remains a non-mathematical alternative unless a supported production and evidence establish otherwise.
+SD-06 emits neutral position and attachment candidates only. The joint grammar–geometry solver may assign exponent, index, chemical atom count, ionic charge or isotope roles when both source geometry and a supported production establish the relationship. A footnote, citation marker or ordinal suffix remains an alternative unless the joint evidence distinguishes it.
 
 Image/vector script-like marks remain graphical evidence; no character relationship is fabricated from geometry alone.
 
@@ -264,11 +262,13 @@ Image/vector script-like marks remain graphical evidence; no character relations
 
 ## 7. SD-07 — Mathematical expression structure
 
-### 7.1 Two-phase structural method
+### 7.1 Joint structural method
 
-**Phase 1 — candidate-agnostic geometry evidence:** construct bounded local evidence graphs over text atoms, script runs, paths and image components. Nodes retain source references and geometry. Edges record neutral relations such as above/below, overlaps, aligned, contains, enclosed-by, adjacent-to and possible-base-of. Primitive classifications may include stroke, curve, enclosure and arrow-like path. No fraction/radical/vector/matrix/chemical role labels are emitted here.
+**Independent geometry evidence:** construct page-wide source-addressed graphs over text atoms, script runs, paths and image components. Nodes retain exact source references, coordinate frames and geometry. Edges record neutral relations such as above/below, overlap, alignment, containment, enclosure, adjacency, possible-base-of and possible separator/operand grouping. Geometry may seed expression/structure candidates before SD-05 has emitted a complete parse. No mathematical role is assigned by this neutral evidence producer alone.
 
-**Phase 2 — candidate-bound structure:** after SD-05 emits notation candidates, project the neutral graph onto each candidate and run bounded structural detectors. Preserve the original ordered component list and all alternatives. This is a derived relation graph, not a new canonical AST.
+**Joint syntax–geometry resolution:** SD-05 grammar roots/role slots and SD-07 geometric candidates are peers in one bounded solver. Geometry can propose numerator/denominator groups, radicand scope, script/base candidates, matrix rows/cells and vector accents; grammar can constrain which source components fill those roles and where the operand boundaries lie. The solver propagates constraints in both directions, resolves globally within hard source/owner/frame boundaries, and retains packed alternatives when more than one interpretation remains supported. It does not call the specialists recursively; the independent evidence producers remain immutable and the shared solver owns hypothesis exchange.
+
+The resulting joint relation graph/SLT is a derived interpretation artifact, not a second canonical document AST. It retains source membership, grammar roots, geometric candidates, accepted/rejected/unresolved constraints and solver/resource-limit outcomes.
 
 ### 7.2 Initial structure detectors
 
@@ -300,7 +300,7 @@ Build an ordered stream from original character hierarchy and established PD-02/
 
 ### 8.2 Boundary and insertion rules
 
-- Use SD-05 candidate intervals and SD-07 component membership to establish first/last consumed source atoms.
+- Use the joint notation artifact's text intervals and non-contiguous component membership to establish the notation's source atoms.
 - If ordinary prose occurs inside an interval without structural explanation, split or mark unresolved rather than swallowing it.
 - Keep punctuation separate until syntax/source evidence establishes ownership; sentence-final punctuation normally remains prose.
 - Keep quantity and unit sequence intact; do not detach alphabetic units.
@@ -324,7 +324,7 @@ Every source atom is represented exactly once in the mixed sequence or explicitl
 
 Use framework display regions and PD-18 page/column boundaries first. Build line records with source refs, text, bbox, direction, baseline, font-size statistics, math-candidate coverage and owner/column membership. Keep nearby drawings/images separate.
 
-Seed display candidates using multiple independent signals: supported notation candidate, paragraph-level spacing, distinct region, centered/aligned placement within its column, vertically arranged structure, same-band label or explicit framework marker. Centering, whitespace or a relation operator alone is insufficient.
+Seed display candidates using multiple independent signals: joint notation/geometry candidate, paragraph-level spacing, distinct region, centered/aligned placement within its column, vertically arranged structure, same-band label or explicit framework marker. Centering, whitespace or a relation operator alone is insufficient.
 
 Display placement must remain separate from notation recognition. A display candidate may be pattern-only, ambiguous, partially recognized, unsupported or insufficiently evidenced; its placement does not upgrade its parse status. Do not require an equals sign: display notation may be a formula, reaction, inequality, matrix, definition or aligned derivation.
 
