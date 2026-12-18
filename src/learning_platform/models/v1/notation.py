@@ -5,6 +5,8 @@ charts, packed-forest internals, resolver work queues and other algorithm state.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -59,7 +61,7 @@ class NotationSourceReference(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     page_number: int = Field(ge=1)
-    source_address_id: str = Field(min_length=1)
+    source_address_id: str | None = Field(default=None, min_length=1)
     source_observation_id: str = Field(min_length=64, max_length=64)
     p2_identity_key: tuple[str, ...] = Field(min_length=1)
     archive_section: str = Field(min_length=1)
@@ -71,7 +73,8 @@ class NotationSourceReference(BaseModel):
     @model_validator(mode="after")
     def validate_source_reference(self) -> NotationSourceReference:
         if self.source_range is not None and (
-            self.source_range.source_address_id != self.source_address_id
+            self.source_address_id is None
+            or self.source_range.source_address_id != self.source_address_id
         ):
             raise ValueError("notation source range must use the referenced source address")
         return self
@@ -100,6 +103,154 @@ class NotationConstraint(BaseModel):
     def validate_constraint(self) -> NotationConstraint:
         if len(set(self.evidence_ids)) != len(self.evidence_ids):
             raise ValueError("notation constraint evidence references must be unique")
+        return self
+
+
+NotationJointNodeKind = Literal[
+    "source_token", "grammar_root", "geometry_candidate", "resolved_structure"
+]
+NotationJointNodeStatus = Literal[
+    "candidate", "accepted", "ambiguous", "unresolved", "rejected",
+    "unsupported", "recognized", "insufficient_evidence",
+    "partially_recognized", "resource_limit_exceeded",
+]
+NotationJointEdgeKind = Literal[
+    "grammar_token_membership",
+    "geometry_token_membership",
+    "geometry_parse_overlap",
+    "geometry_structure_resolution",
+    "structure_grammar_compatibility",
+]
+
+
+class NotationJointGraphNode(BaseModel):
+    """One source, grammar or geometry hypothesis in an owner-bounded joint graph."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    node_id: str = Field(min_length=64, max_length=64)
+    kind: NotationJointNodeKind
+    owner_path: tuple[NotationOwnerReference, ...] = Field(min_length=1)
+    source_token_ids: tuple[str, ...] = ()
+    source_observation_ids: tuple[str, ...] = ()
+    status: NotationJointNodeStatus = "candidate"
+    geometry_kind: str | None = None
+    role: str | None = None
+    evidence_ids: tuple[str, ...] = ()
+    parse_request_ids: tuple[str, ...] = ()
+    grammar_root_node_ids: tuple[str, ...] = ()
+    rule_version: str = "1.0"
+
+    @model_validator(mode="after")
+    def validate_joint_node(self) -> NotationJointGraphNode:
+        for name, values in (
+            ("source token", self.source_token_ids),
+            ("source observation", self.source_observation_ids),
+            ("evidence", self.evidence_ids),
+            ("parse request", self.parse_request_ids),
+            ("grammar root", self.grammar_root_node_ids),
+        ):
+            if len(values) != len(set(values)):
+                raise ValueError(f"joint graph {name} references must be unique")
+        if not self.source_token_ids and not self.source_observation_ids:
+            raise ValueError("joint graph nodes require source-token or source-observation lineage")
+        if self.kind == "geometry_candidate" and not self.geometry_kind:
+            raise ValueError("geometry candidate nodes require their neutral geometry kind")
+        return self
+
+
+class NotationJointGraphEdge(BaseModel):
+    """A typed, auditable relation between two joint candidate-graph nodes."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    edge_id: str = Field(min_length=64, max_length=64)
+    source_node_id: str = Field(min_length=64, max_length=64)
+    target_node_id: str = Field(min_length=64, max_length=64)
+    kind: NotationJointEdgeKind
+    disposition: Literal["satisfied", "unknown", "violated"]
+    evidence_ids: tuple[str, ...] = ()
+    reason: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_joint_edge(self) -> NotationJointGraphEdge:
+        if self.source_node_id == self.target_node_id:
+            raise ValueError("joint graph edges must connect distinct nodes")
+        if len(set(self.evidence_ids)) != len(self.evidence_ids):
+            raise ValueError("joint graph edge evidence references must be unique")
+        return self
+
+
+class NotationJointGraph(BaseModel):
+    """Owner-bounded, source-addressed graph of syntax and geometry hypotheses."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    graph_id: str = Field(min_length=64, max_length=64)
+    archive_id: str = Field(min_length=64, max_length=64)
+    source_index_sha256: str = Field(min_length=64, max_length=64)
+    page_number: int = Field(ge=1)
+    owner_path: tuple[NotationOwnerReference, ...] = Field(min_length=1)
+    source_token_ids: tuple[str, ...] = ()
+    nodes: tuple[NotationJointGraphNode, ...] = ()
+    edges: tuple[NotationJointGraphEdge, ...] = ()
+    unprocessed_candidate_ids: tuple[str, ...] = ()
+    resource_limit_exceeded: bool = False
+    rule_version: str = "1.0"
+
+    def verify_identity(self) -> bool:
+        payload = {
+            "archive_id": self.archive_id,
+            "source_index_sha256": self.source_index_sha256,
+            "page_number": self.page_number,
+            "owner_path": [item.model_dump(mode="json") for item in self.owner_path],
+            "source_token_ids": list(self.source_token_ids),
+            "nodes": [
+                item.model_dump(mode="json")
+                for item in sorted(self.nodes, key=lambda value: value.node_id)
+            ],
+            "edges": [
+                item.model_dump(mode="json")
+                for item in sorted(self.edges, key=lambda value: value.edge_id)
+            ],
+            "unprocessed_candidate_ids": sorted(self.unprocessed_candidate_ids),
+            "resource_limit_exceeded": self.resource_limit_exceeded,
+            "rule_version": self.rule_version,
+        }
+        encoded = json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest() == self.graph_id
+
+    @model_validator(mode="after")
+    def validate_joint_graph(self) -> NotationJointGraph:
+        node_ids = [item.node_id for item in self.nodes]
+        edge_ids = [item.edge_id for item in self.edges]
+        if len(node_ids) != len(set(node_ids)):
+            raise ValueError("joint graph contains duplicate node identities")
+        if len(edge_ids) != len(set(edge_ids)):
+            raise ValueError("joint graph contains duplicate edge identities")
+        if len(set(self.source_token_ids)) != len(self.source_token_ids):
+            raise ValueError("joint graph source token references must be unique")
+        node_by_id = {item.node_id: item for item in self.nodes}
+        if any(
+            item.owner_path != self.owner_path
+            or not set(item.source_token_ids).issubset(self.source_token_ids)
+            for item in self.nodes
+        ):
+            raise ValueError("joint graph nodes must remain within its owner and token scope")
+        if any(
+            item.source_node_id not in node_by_id
+            or item.target_node_id not in node_by_id
+            for item in self.edges
+        ):
+            raise ValueError("joint graph edges must reference existing nodes")
+        if len(set(self.unprocessed_candidate_ids)) != len(
+            self.unprocessed_candidate_ids
+        ):
+            raise ValueError("joint graph unprocessed candidate IDs must be unique")
+        if not self.verify_identity():
+            raise ValueError("joint graph identity does not match its source-addressed contents")
         return self
 
 
@@ -203,7 +354,7 @@ class NotationArtifact(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     artifact_id: str = Field(min_length=64, max_length=64)
-    schema_version: str = "notation-artifact-1.0"
+    schema_version: str = "notation-artifact-1.1"
     archive_id: str = Field(min_length=64, max_length=64)
     source_index_sha256: str = Field(min_length=64, max_length=64)
     page_number: int = Field(ge=1)
@@ -213,6 +364,7 @@ class NotationArtifact(BaseModel):
     source_token_ids: tuple[str, ...] = ()
     source_references: tuple[NotationSourceReference, ...] = ()
     interpretations: tuple[NotationInterpretation, ...] = ()
+    joint_graph: NotationJointGraph | None = None
     projection: NotationProjection = Field(default_factory=NotationProjection)
     producer_versions: dict[str, str] = Field(default_factory=dict)
     diagnostics: tuple[str, ...] = ()
@@ -228,6 +380,23 @@ class NotationArtifact(BaseModel):
             raise ValueError("notation artifact source observations must be unique")
         if any(item.page_number != self.page_number for item in self.source_references):
             raise ValueError("notation artifact cannot reference another physical page")
+        if self.joint_graph is not None:
+            if (
+                self.joint_graph.archive_id != self.archive_id
+                or self.joint_graph.source_index_sha256 != self.source_index_sha256
+                or self.joint_graph.page_number != self.page_number
+                or self.joint_graph.owner_path != self.owner_path
+                or not set(self.joint_graph.source_token_ids).issubset(self.source_token_ids)
+                or not self.joint_graph.verify_identity()
+            ):
+                raise ValueError("notation artifact joint graph provenance differs from its owner")
+            graph_observation_ids = {
+                observation_id
+                for node in self.joint_graph.nodes
+                for observation_id in node.source_observation_ids
+            }
+            if not graph_observation_ids.issubset(set(observation_ids)):
+                raise ValueError("notation artifact joint graph references unknown source evidence")
         for interpretation in self.interpretations:
             if not set(interpretation.source_token_ids).issubset(self.source_token_ids):
                 raise ValueError("notation interpretation references an unknown artifact token")
