@@ -1,0 +1,307 @@
+# ChatGPT Failure for Equation Building — Remediation Plan
+
+**Review date:** 2026-12-17  
+**Repository:** `balajit/learning_platform`  
+**Branch:** `feat/dev_canonical_model_impl_p4`  
+**Reviewed HEAD:** `b1eae7dc3bc61f281e3d74b1445fe55dd3783c5f`  
+**Disposition:** REMEDIATION PLAN — DESIGN/DOCUMENTATION WORK ONLY; NO EQUATION IMPLEMENTATION CLAIMED
+
+## 1. Purpose and accountability
+
+This review records defects and design inconsistencies found in the mathematical, chemistry and physics equation-building work. It is intended to prevent another cycle in which code is added, tests fail, and the underlying architecture is only reconsidered afterward.
+
+The immediate objective is to correct the existing design and implementation plan before adding new equation functionality. Each item below is a separately reviewable work item. For every item, the execution sequence is:
+
+1. inspect the exact current source, tests, design and prior review evidence;
+2. state verified facts separately from hypotheses;
+3. update the authoritative solution design and canonical assessment documents;
+4. perform an adversarial review of the proposed correction;
+5. correct contradictions, missing cases and unsupported claims found by that review;
+6. commit that item separately;
+7. verify the commit and the documentation diff before moving to the next item.
+
+This document is the consolidated issue inventory and dependency order. It is not evidence that the fixes have been implemented or qualified.
+
+No new equation functionality, new parser, new helper class, or compatibility layer is authorized by this documentation plan. In particular, **do not create a second chemistry helper**. The existing `chemistry_profile.py` is part of the legacy document-emission path; it is not the authoritative chemistry recognizer for Pipeline V1 and must not be copied wholesale into V1.
+
+## 2. Review basis and verified current state
+
+### 2.1 Repository paths
+
+Two materially different equation-processing paths exist:
+
+- The legacy document-emission path uses `math_helper.py` and `math_reconstruction.py`; `emit.py` attaches chemistry metadata afterward by calling `chemistry_profile.py`.
+- Pipeline V1 notation recognition uses `notation_grammar.py`, `notation_earley.py`, a lexical-token lattice, an Earley chart and a shared packed parse forest (SPPF), followed by bounded SPPF-to-AST materialization.
+
+Part 24 already states that the legacy modules are not evidence of the V1 execution path and are not an authorization to transplant the legacy parser into V1. This separation must remain explicit while the designs are reconciled. The target must not quietly grow into two competing production equation pipelines.
+
+### 2.2 Exact failed CI evidence
+
+The reviewed HEAD `b1eae7dc3bc61f281e3d74b1445fe55dd3783c5f` has a completed failed push workflow:
+
+- Workflow: **M2 Parser Focused CI**
+- Run: [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548)
+- Job: `154701903985`
+- Result: **3 failed, 86 passed, 1 warning**
+
+The three failures are:
+
+1. `test_integral_application_composes_bounds_body_and_differential`
+   - Public result reports `max_parse_alternatives=64`.
+   - Materialization diagnostics: 151 packed nodes expanded, 3,053 derivation combinations examined, 64 AST alternatives emitted, 588 observed truncation witnesses.
+   - High-work contributors include `sd05.calculus.differential_term.v1`, `sd05.expression.juxtaposition.standard.v1`, `sd05.expression.juxtaposition.v1`, `sd05.operator.large.postfix.v1`, and `sd05.expression.subscript_candidate.v1`.
+
+2. `test_chemical_reaction_composes_coefficients_atom_counts_and_phase_markers`
+   - Reports `max_materialization_combinations=20000`.
+   - Diagnostics: 121 packed nodes expanded, 20,000 combinations examined, 64 AST alternatives emitted, 3,543 truncation witnesses.
+   - Production counts include `sd05.relation.binary.v1`: 11,400 combinations; `sd05.content.relation.v1`: 3,595; `sd05.chemistry.reaction_arrow.v1`: 147.
+   - The expected phase-marker composition is absent from the public alternatives.
+
+3. `test_reaction_arrow_composes_chemical_species_candidates`
+   - Reports `max_materialization_combinations=20000`.
+   - Diagnostics: 111 packed nodes expanded, 20,000 combinations examined, 64 AST alternatives emitted, 5,649 truncation witnesses.
+   - Production counts include `sd05.relation.binary.v1`: 7,400 combinations; `sd05.content.relation.v1`: 5,611; `sd05.chemistry.reaction_arrow.v1`: 77.
+   - The expected reaction-side composition is absent from public alternatives.
+
+These observations establish two different failures. The integral case reaches the public 64-alternative cap. The chemistry cases exhaust the 20,000-combination intermediate materialization budget. They must not be conflated, and neither is fixed by increasing a limit.
+
+The production counts establish that generic relation derivations consume substantial materialization work in the chemistry parses. They do not, by themselves, prove the complete causal chain for every missing chemistry alternative. The correction must compare raw forest, packed alternatives, expanded nodes, root selection, structural filtering, deduplication and public result separately.
+
+### 2.3 Source-level facts
+
+The following are directly visible in the reviewed source at this HEAD:
+
+- `notation_grammar.py` classifies supported reaction-arrow tokens as both generic `relation` and `reaction_arrow` terminals.
+- `notation_earley.py` has both generic relation productions and a dedicated `ChemicalReaction` production. This creates competing grammar routes for reaction arrows.
+- The chemistry production catalogue contains overlapping/repeated shapes for coefficients, phases, derivative ratios, arrays and other families. Their equivalence and necessity have not been reconciled into one production inventory.
+- `materialize_sd05_earley_result()` expands child derivation options using Cartesian products, with round-robin advancement and a global 20,000-combination budget. It separately applies a 64-alternative public cap. Its tree signature includes production ID, so production-distinct but structurally equivalent trees are not necessarily collapsed.
+- The final maximal-span filter removes strict token-span subsets. It must be checked for preservation of distinct families, profiles and owner-relevant alternatives.
+- `chemistry_profile.py` has its own `_ELEMENTS` vocabulary; `notation_grammar.py` has a second `_ELEMENT_SYMBOLS` vocabulary. The legacy math helper also has a shared symbol registry, including reaction-arrow metadata, but that registry is not a periodic-table model.
+- The legacy `emit.py` reconstructs a generic equation first and then attaches chemistry metadata. That post-hoc metadata does not guide the generic parse.
+- The legacy chemistry reaction parser splits participants using `re.split(r"\\s+\\+\\s+", side)`; plus signs without whitespace on both sides are not recognized as participant separators by that routine.
+- The legacy chemistry parser returns formula counts and reaction participants; it does not represent molecular bonding or establish chemical identity beyond the supported formula syntax.
+- The legacy physics profile records observed hints (units, vector/tensor notation, uncertainty and relation presence). It is not a physical-meaning or physics-law validator.
+- The V1 `physics_style.composition` production currently wraps a `Relation`; a guard requires quantity/unit, vector-calculus or calculus family evidence. This is a configured pattern candidate, not a semantic physics interpretation.
+- The legacy renderer has a bounded command allowlist, brace checks, environment pairing checks and MathML XML validation. Its MathML projection is a limited generic-node subset. These legacy checks do not qualify a V1 notation renderer.
+- Part 28's semantic notation oracle is not approved. The 44 generated cases have no accepted semantic parse; the F-01 adjudication ledger remains incomplete. The 2026-12-16 owner record explicitly keeps M2-03 open and records several fixture corrections/reconciliations as unresolved.
+- The current focused parser tests are not corpus qualification and do not establish all four owner contexts (standalone, paragraph, list/worked step, table cell).
+
+### 2.4 Previously reported findings that must be reconciled, not blindly reopened
+
+The 2026-11-30 reviews recorded EQ-R13 through EQ-R19. Current source/tests indicate that some specific defects have since been corrected:
+
+- Empty formula groups are rejected by the current formula parser.
+- Formula multipliers and hydrate-component coefficients reject zero and out-of-range values.
+- The legacy production classifier has tests for several no-digit formula/ion forms.
+- The legacy LaTeX environment scanner now explicitly rejects malformed `\\begin`/`\\end` command forms.
+
+These changes do not close the broader V1 design or qualification gaps. The historical review records must remain intact; current status should be reconciled in the relevant design/implementation records using exact source and CI evidence. Do not copy historical OPEN statuses forward without checking current code, and do not mark an issue resolved solely because a unit test exists.
+
+## 3. Consolidated issue inventory and dependency order
+
+### EQB-01 — Grammar admits competing generic and domain-specific interpretations
+
+**Priority:** P0  
+**Verified:** Reaction arrows are admitted as generic relation and chemistry reaction terminals; both generic relation and chemistry reaction productions can compete. The grammar catalogue contains overlapping productions.  
+**Not yet proven:** Which individual duplicate/competing derivations are semantically redundant, and the exact point each required chemistry root is lost.
+
+**Required correction:**
+- Define one explicit terminal-role policy for reaction arrows. A token may retain multiple roles only where the source/domain evidence genuinely licenses competing interpretations.
+- Prevent generic relation productions from needlessly competing with an established chemistry reaction candidate.
+- Inventory every production by left-hand side, terminal sequence, evidence prerequisite, family/profile and intended observable structure.
+- Merge or remove duplicate productions only after proving they represent the same behavior; do not remove valid mathematical alternatives.
+- Keep generic algebra, physics-pattern and chemistry interpretations distinct when genuinely ambiguous.
+
+**Acceptance:** Each admitted production has a unique, documented behavior and matched positive, negative, ambiguous and incomplete tests. A reaction arrow with a structurally supported chemical reaction is not forced through generic relation expansion merely because the glyph is also a relation symbol. Ordinary mathematical arrows/relations remain supported.
+
+### EQB-02 — SPPF-to-public-result materialization is combinatorial and lossy
+
+**Priority:** P0  
+**Verified:** The materializer enumerates Cartesian products of child derivations, uses a global 20,000-combination budget and a separate 64-public-alternative cap, and deduplicates using production-sensitive tree signatures. The latest focused CI fails one public-cap integral case and two intermediate-work chemistry cases.
+
+**Required correction:**
+- Specify the public ambiguity contract before changing the algorithm: what must be retained, what may be packed, and how omitted alternatives are represented.
+- Prefer operating on the packed forest and semantic/structural equivalence classes rather than eagerly materializing every Cartesian combination.
+- Define structural equivalence independently of incidental production IDs while preserving genuinely different family, profile, source-span and evidence interpretations.
+- Make root selection and maximal-span filtering preserve distinct supported family/profile interpretations.
+- Keep parser work, forest size, materialization work and public result size as separate budgets with distinct outcomes.
+- When a bound prevents complete enumeration, expose an explicit incomplete/limit outcome and account for omitted source/derivation coverage. Do not return a complete-looking result.
+- Do not raise 20,000 or 64 as a substitute for removing redundant derivations.
+
+**Acceptance:** The three failing regressions pass for a demonstrated algorithmic reason; raw forest, projected alternatives and omission accounting agree; all limits remain deterministic and independently observable. No required alternative is silently starved by earlier generic derivations.
+
+### EQB-03 — Chemistry lacks one authoritative domain vocabulary and source-sequence composition
+
+**Priority:** P0  
+**Verified:** The periodic-table symbol set is duplicated between legacy chemistry parsing and V1 grammar segmentation. V1 chemistry rules operate over grammar tokens and lexical candidates; the legacy chemistry parser is a separate string-based post-processor. The legacy reaction participant splitter assumes whitespace around plus signs.
+
+**Required correction:**
+- Do not create `chemistry_helper.py` or another parallel chemistry parser.
+- Define one authoritative, versioned periodic-table element vocabulary for the V1 chemistry recognizer, with exact case-sensitive symbols and element identity metadata only where required by demonstrated use.
+- Build formula composition from source-addressed token sequences: element symbols, explicit adjacency, group delimiters, script attachments, isotope/charge evidence, coefficients and phase markers.
+- Use explicit formula/group composition rules rather than greedy arbitrary segmentation of ordinary words.
+- Compose reaction sides from recognized species and source-supported participant separators; do not make whitespace the semantic separator.
+- Preserve source token IDs and exact source intervals for every element, count, group, charge, coefficient, phase, arrow and condition.
+- Keep syntactic formula recognition separate from chemical validation. Atom/charge balance is a separate optional validation result; no balancing, correction, bond inference or molecular property inference is in scope.
+- Reconcile the legacy `chemistry_profile.py` and legacy emitter separately. Do not import that module into V1 merely to reuse code; either retain it as a clearly legacy consumer or retire it as part of a separately justified path consolidation.
+
+**Acceptance:** Formula and reaction composition is deterministic, case-sensitive, source-addressed and evidence-gated; no duplicate element vocabulary remains in active V1 recognition; compact and spaced participant separators behave according to explicit source-token rules; malformed/incomplete/ambiguous cases remain unresolved.
+
+### EQB-04 — Physics recognition is a pattern label, not a semantic physics model
+
+**Priority:** P1  
+**Verified:** Legacy physics metadata consists of unit/vector/tensor/uncertainty/relation hints. V1's physics-style production wraps a relation and is guarded by other family evidence. The designs already prohibit inferring physical meaning from symbols alone.
+
+**Required correction:**
+- Define the exact syntax patterns that qualify as physics-style notation candidates (quantities/units, vector operators, derivatives, uncertainty and configured relations).
+- Preserve the ordinary mathematical parse alongside a physics-pattern alternative when both are licensed.
+- Do not label a formula as a physics equation solely because it contains a familiar letter or unit-like glyph.
+- Do not infer that F means force, m means mass, a means acceleration, or that a relation expresses a physical law without a separately authorized, evidence-backed semantic layer.
+- Make unit tokenization case-sensitive and distinguish unit symbols from identifiers and prose.
+
+**Acceptance:** Positive, negative and ambiguous tests establish only the configured syntax pattern; generic algebra alternatives remain available; no physical correctness or variable meaning is asserted.
+
+### EQB-05 — Mathematical and calculus productions are not yet a coherent, qualified grammar
+
+**Priority:** P0  
+**Verified:** The integral public-result case hits the 64-alternative cap; the grammar includes overlapping calculus routes and function/juxtaposition productions. The prior fix that separated intermediate and public caps failed CI. The parser design already selects Earley/SPPF; parser selection should not be reopened without new measurements.
+
+**Required correction:**
+- Inventory arithmetic, algebra, relations, functions, implicit multiplication, division, scripts, fractions, radicals, matrices, vectors, calculus and large operators as explicit productions with defined precedence/associativity and source-evidence prerequisites.
+- Remove zero-width/recursive and duplicate paths only where equivalence is established.
+- Treat calculus bounds, integrand/body and differential as explicit attached components; do not let a generic differential term stand in for a complete integral application.
+- Preserve competing convention profiles only where the source/convention genuinely supports them.
+- Ensure a full-span calculus derivation composes through the intended `Content` root and survives public materialization.
+- Keep the selected Earley/SPPF architecture and the existing 20,000-step chart bound unless new measured evidence justifies a change.
+
+**Acceptance:** The integral regression passes at forest, Content-wrapper and public-result levels; representative math-family tests pass; no arbitrary profile multiplication or resource-limit increase is used to manufacture success.
+
+### EQB-06 — Script and geometry evidence must constrain domain composition
+
+**Priority:** P0  
+**Verified:** Chemistry atom-count, charge and isotope productions carry SD-06 prerequisites. SD-07 owns neutral geometry evidence and candidate-bound structural relations. Part 24 requires an acyclic dependency direction and prohibits feeding downstream geometry interpretation back into the same SD-05 pass.
+
+**Required correction:**
+- Define the exact source-addressed evidence contract for superscript/subscript attachment, base ownership, isotope position, atom counts, charge scope, fraction/radical/matrix/vector structures and operator limits.
+- Distinguish native typographic flags from semantic script roles.
+- A script candidate cannot become a chemical count/charge/isotope solely because it is raised or lowered.
+- A geometry candidate cannot become a fraction bar, radical, vector accent or chemical relation solely from proximity.
+- Preserve unresolved and competing attachments; ensure every source atom remains accounted for.
+- Keep SD-05/06/07 processing acyclic: SD-05 consumes neutral SD-06/SD-07 evidence; SD-07 candidate-bound structures do not feed back into the same SD-05 recognition pass.
+
+**Acceptance:** Each domain production requiring script/geometry evidence has an explicit prerequisite, source references and positive/negative/ambiguous tests. Missing evidence yields partial/ambiguous/insufficient-evidence, never a guessed complete structure.
+
+### EQB-07 — Legacy and V1 responsibilities and canonical output are not fully reconciled
+
+**Priority:** P1  
+**Verified:** The legacy emitter attaches chemistry metadata after generic reconstruction. V1 has a distinct Earley path and a lightweight equation payload; Part 24 documents that the legacy path is not the V1 execution path. Stage 4_M must cover standalone, paragraph, list/worked-step and table-cell owners using one representation.
+
+**Required correction:**
+- State which path is authoritative for the current V1 stage and prevent legacy code from being described as V1 implementation evidence.
+- Specify the smallest canonical notation result required by current Stage 4_M: source token identity, structural nodes/relationships, source intervals, family-pattern labels, alternatives, recognition status, evidence prerequisites, accounting and renderer projection status.
+- Preserve existing CanonicalDocument origin/composite identity and source ownership rules.
+- Define context adapters for the four owner contexts without creating four parsers.
+- Plan legacy cleanup only after consumer inventory and migration/compatibility requirements are known. Do not introduce adapters, duplicate APIs or compatibility shims speculatively.
+
+**Acceptance:** A single V1 notation result can be consumed in all four owner contexts without losing source identity or content ordering; the legacy/V1 boundary is explicit; no unsupported claim of end-to-end integration remains.
+
+### EQB-08 — Rendering and unsupported-construct status must not overstate reconstruction
+
+**Priority:** P1  
+**Verified:** Legacy LaTeX validation has a command allowlist and environment pairing checks; MathML projection supports only a subset of generic AST node types. Those legacy checks do not qualify V1 rendering.
+
+**Required correction:**
+- Keep recognition, structural reconstruction, serialization and renderer validation as separate outcomes.
+- Define a versioned, bounded renderer command/environment allowlist for any V1 projection that is actually required.
+- Reject malformed commands/environments and unsupported constructs explicitly; do not treat a non-empty LaTeX string or successful typesetting as proof of structural correctness.
+- MathML/LaTeX projection must fail closed for unsupported subtrees rather than inserting placeholders or silently dropping children.
+- Preserve original source content and report rendering unavailable when faithful projection cannot be produced.
+- Do not expand renderer scope beyond the current Stage 4_M acceptance requirement.
+
+**Acceptance:** Positive, negative, malformed and unsupported projection tests assert both output and status; no unsafe command is accepted; no renderer success upgrades recognition or source completeness.
+
+### EQB-09 — Semantic oracle and end-to-end qualification are incomplete
+
+**Priority:** P0  
+**Verified:** M2-03 remains open. The 44 generated cases do not contain approved semantic parses; owner adjudication of the original 22 cases records seven reported issues and fifteen working cases, but several expected corrections remain unspecified. Four owner contexts and held-out/matched controls are not qualified. The latest focused parser CI is failing.
+
+**Required correction:**
+- Reconcile the source-oracle generator, expected results, owner findings and F-01 CSV without silently resolving contradictory outcomes.
+- Correct fixture defects only in a new versioned fixture set; preserve original fixtures and historical expected results.
+- Obtain independent semantic adjudication with reviewer, date, rationale, competing interpretations, source references and explicit disposition.
+- Build matched positive, negative, ambiguous and malformed/incomplete cases for each admitted production and applicable owner context/evidence profile.
+- Keep held-out cases out of rule tuning.
+- Qualify source token/glyph correspondence and owner paths.
+- Add workflow tests from representative source PDFs through P1/P2 capture, V1 recognition, canonical output, persistence/reload and downstream consumption where those are in the approved stage scope.
+- Report precision/recall, accepted correctness, ambiguity, partial/unsupported outcomes and omissions separately. Do not claim general support from unit-test counts.
+
+**Acceptance:** M2-03 is accepted only with an independently adjudicated oracle, matched/held-out matrix, exact source correspondence and all required owner-context evidence. Focused unit CI and generated-source inventories are not substitutes.
+
+## 4. Execution sequence and document ownership
+
+The work is intentionally split into commits so each correction can be reviewed and reverted independently.
+
+| Order | Item | Authoritative solution documents to update | Canonical assessment documents to update |
+|---:|---|---|---|
+| 1 | EQB-01 grammar role/production inventory | `ideas/solutions/sd-05-mathematical-content-recognition.md`; `ideas/solutions/latex-symbol-vocabulary-and-equation-reconstruction-solution-bank-20261207.md` | Parts 24, 28, 29, 30 |
+| 2 | EQB-02 SPPF materialization and public ambiguity contract | SD-05 | Parts 28, 29, 30 |
+| 3 | EQB-03 chemistry domain model and formula/reaction composition | SD-05; LaTeX/symbol solution bank | Parts 12, 24, 28, 30 |
+| 4 | EQB-04 physics/quantity syntax boundaries | SD-05; LaTeX/symbol solution bank | Parts 12, 24, 28 |
+| 5 | EQB-05 mathematics/calculus grammar coherence | SD-05; SD-07 | Parts 12, 24, 28, 30 |
+| 6 | EQB-06 script/geometry evidence contract | `ideas/solutions/sd-06-subscript-and-superscript-reconstruction.md`; `ideas/solutions/sd-07-mathematical-expression-structure.md`; SD-05 | Parts 12, 24, 28 |
+| 7 | EQB-07 V1 canonical representation and legacy boundary | SD-05; `ideas/solutions/sd-08-inline-mathematics-and-prose-interleaving.md`; `ideas/solutions/sd-09-display-mathematics-and-equation-layout.md`; SD-21; SD-22 | Parts 12, 24, 29 and relevant Canonical Document Contract sections |
+| 8 | EQB-08 renderer/projection outcomes | SD-05; SD-09; LaTeX/symbol solution bank | Parts 12, 24, 29 |
+| 9 | EQB-09 oracle, fixtures and end-to-end qualification | SD-05; SD-20; SD-21; SD-22 | Parts 24, 26, 27, 28, 29, 30 and the M2-03 adjudication record |
+
+Only materially affected documents should be edited. Historical reviews and adjudication records remain immutable evidence; current design/status documents should link to them and state the present disposition.
+
+## 5. Adversarial review checklist required for every item
+
+Before committing an item, challenge the proposed update against all applicable questions:
+
+1. Does it describe the exact current code path, rather than a historical or legacy path?
+2. Does it distinguish observed failure from a root-cause hypothesis?
+3. Does it preserve valid mathematical, physics and chemistry alternatives?
+4. Does it avoid using domain plausibility as source evidence?
+5. Does it define what happens for malformed, incomplete, unsupported and ambiguous inputs?
+6. Does it preserve source identity, source intervals, ownership and complete accounting?
+7. Does it keep parser, materializer, renderer and canonical integration outcomes distinct?
+8. Does it preserve explicit resource limits and report incomplete results honestly?
+9. Does it introduce duplicate registries, parsers, APIs, models or compatibility layers?
+10. Does it conflict with SD-05–SD-09, Part 24, Part 28, Part 30, the Canonical Document Contract or project scope discipline?
+11. Are positive, negative, ambiguous, malformed and end-to-end tests specified at the correct boundaries?
+12. Are status claims supported by exact source, test and CI evidence at the reviewed HEAD?
+
+Any finding from this review must be corrected in the same item before its commit. If a decision depends on evidence not yet available, record the unresolved decision and its next evidence-gathering action; do not invent a design answer.
+
+## 6. Scope decisions
+
+### Required now
+
+- Correct the demonstrated grammar and materialization failures.
+- Consolidate chemistry domain knowledge and define source-sequence composition.
+- Make mathematics, chemistry and physics syntax boundaries explicit.
+- Preserve evidence, alternatives, ownership and honest limit outcomes.
+- Reconcile legacy and V1 responsibilities.
+- Establish the qualification gates required before claiming support.
+
+### Extensibility seam
+
+- Versioned domain vocabularies and grammar profiles where the current supported notation families require them.
+- A typed, source-addressed notation result that can be consumed by the four existing Stage 4_M owner contexts.
+
+### Deferred
+
+- Chemical bond-line/skeletal structure recognition, molecular identity/property inference, reaction mechanisms and automatic reaction balancing.
+- Physical-law interpretation, variable-meaning inference and equation solving.
+- Symbolic algebra, simplification, proof checking and dimensional correctness.
+- Learned/ML graph parsing or scoring until a deterministic, independently measured baseline exists.
+- New chemistry helper modules or parallel parser implementations.
+
+## 7. Completion rule
+
+This review plan is complete as a plan only after all nine items have been updated, adversarially reviewed, corrected and committed individually. That does not mean the underlying code issues are fixed.
+
+Implementation and feature closure remain blocked until the relevant approved design gates are satisfied, the code is changed in separately authorized implementation work, focused CI is green at the exact final HEAD, and required source/corpus/end-to-end qualification is complete.
+
+**Current overall status: PARTIAL / REMEDIATION NOT STARTED.** The repository has documented and reproducible failures; this plan records the required correction sequence. No code fix or feature qualification is claimed.
