@@ -374,12 +374,37 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
                 "page_number": item.page_number,
             } for item in page_map.observations]
             source_page = source_case["pages"][page_number - 1]
+            generated_elements = {
+                item.element_id: item
+                for item in generated_case.pages[page_number - 1].elements
+            }
+            for source_element in source_page["elements"]:
+                source_element["generator_render_status"] = generated_elements[
+                    source_element["source_element_id"]
+                ].status
             bind_source_elements_to_p2(
                 source_page["elements"],
                 observed_records,
                 archive_id=archive.archive_id,
                 source_index_sha256=source_index.index_sha256,
             )
+            if generated_case.case_id == "mixed_math_table_layout":
+                bound_by_id = {
+                    item["source_element_id"]: item for item in source_page["elements"]
+                }
+                for source_id in ("overlap-box", "diagram-node", "diagram-connector", "tiny-image"):
+                    assert bound_by_id[source_id]["p1_p2_binding"]["status"] == "observed"
+                assert bound_by_id["tiny-image"]["p1_p2_binding"]["locator_granularity"] == "image_occurrence_destination_rectangle"
+                assert bound_by_id["intentional-overflow"]["pdf_render_disposition"] == "expected_not_rendered_due_to_textbox_overflow"
+            if generated_case.case_id == "chemistry_formula":
+                reaction = next(item for item in source_page["elements"] if item["source_element_id"] == "chemical-reaction")
+                assert reaction["p1_p2_binding"]["status"] == "observed"
+                assert reaction["p1_p2_binding"]["locator_granularity"] == "ordered_text_spans_and_run_baselines"
+            if generated_case.case_id == "footnote_ambiguous":
+                marker = next(item for item in source_page["elements"] if item["source_element_id"] == "footnote-marker")
+                assert source_case["expected_outcome"] == "ambiguous"
+                assert marker["p1_p2_binding"]["status"] == "observed"
+                assert marker.get("semantic_attachment") is None
             bound_pages.append(source_page)
 
         bound_elements = [

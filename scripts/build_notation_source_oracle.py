@@ -896,6 +896,23 @@ def bind_source_elements_to_p2(
                 else "No glyph has a character-value and origin-position match."
             )
             granularity = "p2_character_with_nested_path_and_origin" if status == "observed" else "unresolved"
+        elif kind == "textbox" and element.get("generator_render_status") == "textbox_overflow":
+            candidates = [
+                item for item in observations
+                if item.get("kind") == "text_span" and item.get("text") == source_text
+            ]
+            if not candidates:
+                status = "absent"
+                reason = (
+                    "The PDF generator returned textbox_overflow and emitted no complete source-text span; "
+                    "absence is an expected generator outcome, not a P2 extraction loss."
+                )
+                granularity = "generator_outcome_expected_non_emission"
+                element["pdf_render_disposition"] = "expected_not_rendered_due_to_textbox_overflow"
+            else:
+                status = "ambiguous"
+                reason = "The generator reported textbox_overflow but a complete source-text span is present; reconcile generator and PDF outcomes."
+                granularity = "unresolved"
         elif kind == "inline_text":
             runs = generation_input.get("runs", [])
             ordered_spans = sorted(

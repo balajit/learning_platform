@@ -106,9 +106,10 @@ def test_source_oracle_preserves_generator_input_without_semantic_guessing() -> 
     inline = cases["chemistry_formula"]["pages"][0]["elements"][0]
     assert inline["source_element_kind"] == "inline_text"
     assert inline["source_atom_inventory"]["source_segment_count"] == len(inline["authoritative_generation_input"]["runs"])
-    assert inline["source_atom_inventory"]["source_atom_count"] == sum(
-        len(run["text"]) for run in inline["authoritative_generation_input"]["runs"]
-    )
+    assert inline["source_atom_inventory"]["source_atom_count"] == len(inline["tokens"])
+    assert sum(
+        segment["source_length_codepoints"] for segment in inline["source_atom_inventory"]["source_segments"]
+    ) == sum(len(run["text"]) for run in inline["authoritative_generation_input"]["runs"])
     assert all(segment["coverage_status"] == "complete" for segment in inline["source_atom_inventory"]["source_segments"])
 
     malformed = cases["malformed_incomplete_and_unknown"]["pages"][0]["elements"]
@@ -464,6 +465,25 @@ def test_text_binding_rejects_substring_and_duplicate_span_matches() -> None:
 
 
 
+
+
+
+
+def test_textbox_overflow_is_accounted_as_expected_non_emission() -> None:
+    element = {
+        "source_element_id": "overflow",
+        "source_element_kind": "textbox",
+        "source_text": "too much text",
+        "tokens": [{"token_id": "t1", "start": 0, "end": 13}],
+        "generator_render_status": "textbox_overflow",
+        "authoritative_generation_input": {"kind": "textbox", "text": "too much text", "rect": [0,0,5,5]},
+    }
+    result = bind_source_elements_to_p2(
+        [element], [], archive_id="archive", source_index_sha256="index",
+    )
+    assert result[0]["status"] == "absent"
+    assert element["pdf_render_disposition"] == "expected_not_rendered_due_to_textbox_overflow"
+    assert "expected generator outcome" in result[0]["reason"]
 
 
 def test_repeated_complete_text_spans_are_disambiguated_by_generator_baseline() -> None:
