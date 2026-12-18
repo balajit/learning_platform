@@ -102,7 +102,7 @@ class NotationToken(BaseModel):
     text: str = Field(min_length=1)
     alternatives: tuple[NotationLexicalAlternative, ...] = Field(min_length=1)
     script_position_evidence_ids: tuple[str, ...] = ()
-    script_position_measurement_status: Literal["unavailable", "unqualified"] = "unavailable"
+    script_position_measurement_status: Literal["unavailable", "unqualified", "qualified"] = "unavailable"
 
     @model_validator(mode="after")
     def validate_token(self) -> NotationToken:
@@ -112,6 +112,8 @@ class NotationToken(BaseModel):
             raise ValueError("notation token source-observation references must be unique")
         if len(set(self.script_position_evidence_ids)) != len(self.script_position_evidence_ids):
             raise ValueError("notation token script-position evidence references must be unique")
+        if self.script_position_measurement_status == "qualified" and not self.script_position_evidence_ids:
+            raise ValueError("qualified script-position token requires source evidence references")
         if len({item.kind for item in self.alternatives}) != len(self.alternatives):
             raise ValueError("notation token lexical alternatives must be unique by kind")
         if self.source_order_end < self.source_order_start:
@@ -1018,9 +1020,14 @@ def build_notation_candidate_set(
                     if item.observation_id in script_position_by_id
                 ),
                 script_position_measurement_status=(
-                    "unqualified" if any(
+                    "unavailable" if not any(
                         item.observation_id in script_position_by_id for item in observations
-                    ) else "unavailable"
+                    ) else "qualified" if all(
+                        item.observation_id in script_position_by_id
+                        and script_position_by_id[item.observation_id].position_classification_status == "qualified"
+                        and script_position_by_id[item.observation_id].measurement_uncertainty_status == "bounded"
+                        for item in observations
+                    ) else "unqualified"
                 ),
             )
             line_tokens.append(token)
