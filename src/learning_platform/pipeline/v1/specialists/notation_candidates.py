@@ -157,6 +157,16 @@ class NotationCandidate(BaseModel):
     lexical_operand_candidate_token_ids: tuple[str, ...] = ()
     parse_alternatives: tuple[dict[str, object], ...] = ()
     parse_forest_nodes: tuple[dict[str, object], ...] = ()
+    grammar_root_node_id: str | None = None
+    grammar_root_node_ids: tuple[str, ...] = ()
+    grammar_partial_token_ids: tuple[str, ...] = ()
+    grammar_forest_only_token_ids: tuple[str, ...] = ()
+    grammar_projection_outcome: Literal["complete", "limited", "not_requested", "unavailable"] = "complete"
+    grammar_projection_limit_name: str | None = None
+    grammar_projection_limit_value: int | None = Field(default=None, ge=1)
+    partial_projection_limit_exceeded: bool = False
+    partial_projection_limit_name: str | None = None
+    partial_projection_limit_value: int | None = Field(default=None, ge=1)
     family_labels: tuple[str, ...] = ()
     structural_prerequisites: tuple[str, ...] = ()
     grammar_version: str = GRAMMAR_VERSION
@@ -196,9 +206,9 @@ class NotationCandidate(BaseModel):
         )
         if self.outcome == "recognized" and (
             not has_grammar_evidence or self.unconsumed_token_ids
-            or not self.parse_alternatives
+            or self.grammar_root_node_id is None
         ):
-            raise ValueError("recognized notation candidates require complete compositional token coverage")
+            raise ValueError("recognized notation candidates require a complete packed root and source coverage")
         if len(set(self.structural_prerequisites)) != len(self.structural_prerequisites):
             raise ValueError("notation structural prerequisites must be unique")
         if len(set(self.family_labels)) != len(self.family_labels):
@@ -209,6 +219,23 @@ class NotationCandidate(BaseModel):
         if len(forest_node_ids) != len(set(forest_node_ids)):
             raise ValueError("packed parse forest node identities must be unique")
         known_forest_nodes = set(forest_node_ids)
+        if len(set(self.grammar_root_node_ids)) != len(self.grammar_root_node_ids):
+            raise ValueError("packed grammar root references must be unique")
+        if not set(self.grammar_root_node_ids).issubset(known_forest_nodes):
+            raise ValueError("packed grammar roots must exist in the serialized forest")
+        if self.grammar_root_node_id is not None and (
+            self.grammar_root_node_id not in self.grammar_root_node_ids
+        ):
+            raise ValueError("complete grammar root must be included in root references")
+        if not set(self.grammar_partial_token_ids).issubset(self.token_ids):
+            raise ValueError("partial-root tokens must reference candidate tokens")
+        if not set(self.grammar_forest_only_token_ids).issubset(self.token_ids):
+            raise ValueError("forest-only tokens must reference candidate tokens")
+        if self.grammar_projection_outcome == "limited" and (
+            self.grammar_projection_limit_name is None
+            or self.grammar_projection_limit_value is None
+        ):
+            raise ValueError("limited grammar projection must retain its exact limit")
         for node in self.parse_forest_nodes:
             child_ids = {
                 str(child_id)
@@ -217,8 +244,8 @@ class NotationCandidate(BaseModel):
             }
             if not child_ids.issubset(known_forest_nodes):
                 raise ValueError("packed parse forest contains an unknown child node")
-            if not set(cast(list[str], node.get("token_ids", []))).issubset(self.grammar_evidence_token_ids):
-                raise ValueError("packed parse forest nodes must reference grammar evidence tokens")
+            if not set(cast(list[str], node.get("token_ids", []))).issubset(self.token_ids):
+                raise ValueError("packed parse forest nodes must reference candidate source tokens")
         for alternative in self.parse_alternatives:
             alternative_token_ids = set(cast(list[str], alternative.get("token_ids", [])))
             if not alternative_token_ids.issubset(self.grammar_evidence_token_ids):
