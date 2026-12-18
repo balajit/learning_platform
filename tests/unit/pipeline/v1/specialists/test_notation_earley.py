@@ -635,6 +635,37 @@ def test_sd05_grammar_production_ids_are_unique_and_metadata_is_explicit() -> No
     assert len(production_ids) == len(set(production_ids))
     assert all(item.node_kind and item.family and item.profile_id for item in SD05_GRAMMAR_PRODUCTIONS)
 
+    structural_signatures = [
+        (
+            item.lhs,
+            item.rhs,
+            item.node_kind,
+            item.family,
+            item.profile_id,
+            tuple(
+                (key, value) for key, value in item.attributes
+                if key != "production_aliases"
+            ),
+        )
+        for item in SD05_GRAMMAR_PRODUCTIONS
+    ]
+    assert len(structural_signatures) == len(set(structural_signatures))
+    aliases = {
+        value
+        for item in SD05_GRAMMAR_PRODUCTIONS
+        for key, value in item.attributes
+        if key == "production_aliases"
+    }
+    assert {
+        "sd05.calculus.derivative_ratio.identifier.v2",
+        "sd05.calculus.derivative_ratio.expanded.v3",
+        "sd05.array.separated_entries.evidence.contract.v1",
+        "sd05.array.separated_entries.bracket.evidence.contract.v1",
+        "sd05.expression.indexed_radical.evidence.v1",
+        "sd05.sets_logic.quantifier.application.v1",
+        "sd05.system.comma_separated_relations.unbraced.evidence.contract.v1",
+    }.issubset(aliases)
+
 
 def test_public_parser_uses_earley_forest_and_preserves_ambiguity() -> None:
     tokens = (
