@@ -51,3 +51,27 @@ The corrected candidate has a distinct case ID to preserve the v1/equation-suite
 - The footnote attachment remains unresolved. The mixed-layout P1/P2 gaps remain engineering work. No owner is to be asked to repeat the visual inspection already recorded.
 
 **Disposition:** the seven owner-reviewed fixture visuals are closed as visual activities. Continue with source correspondence, independent semantic adjudication, canonical owner paths, matched/held-out evaluation and joint end-to-end qualification without reopening visual review.
+
+
+## 5. Current-head source-correlation result — CI run #1840
+
+**Run:** [#1840](https://github.com/balajit/learning_platform/actions/runs/50313823063)  
+**Tested commit:** `1906bc17ea6af862eb14014b6df4a69eb0371c2c`  
+**Source-corpus job:** failed; **13 passed, 1 failed**.  
+**Focused M2 parser job:** passed.  
+**Artifact:** [M2-03 source correspondence](https://github.com/balajit/learning_platform/actions/runs/50313823063/artifacts/17235505372), ZIP SHA-256 `42f53123738cf0698af671bb9045e2a4f1c3c74f47c3c60ec7fad41ded001a40`.
+
+The v2 candidate PDFs were regenerated from the current suite. The corrected algebra candidate PDF is SHA-256 `a16b865453ef3538a8835258bab64eeada2c8bba968d65f77660a52205234890`; its automated PDF-geometry assertion passed in the source-corpus test. The three earlier v2 candidates also bound fully to P1/P2:
+
+| Candidate | P1/P2 result |
+|---|---|
+| `fraction_competing_bars` | supported; 4/4 source elements observed |
+| `vector_arrow_ambiguous` | supported; 5/5 source elements observed |
+| `chemistry_charge_script` | supported; 4/4 source elements observed |
+| `algebra_powers_and_precedence_v2` | partial; 2 observed, 2 ambiguous |
+
+The sole failing test is `test_m2_03_v2_candidate_suite_binds_to_p1_p2_without_semantic_claims`. The two algebra superscript elements (`v_power`, `u_power`) each have the complete generator source string `2`, but the P2 capture contains multiple spans equal to that string. The current binder correctly reports both matches as **ambiguous** rather than selecting one by text equality. This is a source-addressing ambiguity, not a PDF-rendering or superscript-placement failure. Do not weaken the assertion, pick the first matching span, or treat the geometry assertion as proof of source identity.
+
+**Next engineering work:** inspect the source-element binding contract and P2 observation geometry/address fields; add a deterministic, source-derived disambiguation rule using qualified positional/structural evidence where available; retain ambiguity where evidence cannot distinguish candidates. Add a focused positive/negative test for repeated identical glyph strings, then rerun the full v2 source-correlation test. Keep the corrected algebra visual geometry assertion and the three already-supported v2 candidates intact.
+
+This run does not grant semantic adjudication, canonical owner paths, family/production coverage, held-out evaluation or joint M2/M3 qualification. Visual construction remains closed; the source-correlation gate remains open.
