@@ -520,13 +520,16 @@ def _geometry_root_identity_pairs(
         alternatives = enumerate(request.parse_alternatives)
     else:
         alternatives = enumerate(
-            {"root_node_id": root_id, "root": {}} 
+            {"root_node_id": root_id, "root": {}}
             for root_id in request.grammar_root_node_ids
         )
     for alternative_index, alternative in alternatives:
         if not isinstance(alternative, Mapping):
             continue
-        if request.parse_alternatives and not isinstance(alternative.get("root"), Mapping):
+        if (
+            request.parse_alternatives
+            and not isinstance(alternative.get("root"), Mapping)
+        ):
             continue
         parser_root_id = _geometry_parser_root_id(
             request, alternative_index, alternative
@@ -1097,7 +1100,9 @@ def _build_joint_graph(
             for alternative in request.parse_alternatives
             for production_id in alternative.get("production_ids", ())
         }))
-        for stable_root_id, parser_root_id in _geometry_root_identity_pairs(request):
+        for stable_root_id, parser_root_id in _geometry_root_identity_pairs(
+            request
+        ):
             if len(nodes_by_id) >= MAX_JOINT_GRAPH_NODES:
                 resource_limited = True
                 unprocessed.append(request.geometry_candidate_id)
@@ -1189,7 +1194,9 @@ def _build_joint_graph(
                 continue
             if not set(request.token_ids).issubset(geometry_tokens):
                 continue
-            for stable_root_id, _parser_root_id in _geometry_root_identity_pairs(request):
+            for stable_root_id, _parser_root_id in _geometry_root_identity_pairs(
+                request
+            ):
                 request_node_id = request_grammar_nodes.get(
                     (request.request_id, stable_root_id)
                 )
