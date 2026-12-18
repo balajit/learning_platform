@@ -739,16 +739,40 @@ def test_source_oracle_allows_pending_adjudication_only_when_explicitly_requeste
 
 
 
-def test_ai_semantic_disagreement_is_preserved_without_blocking_source_oracle() -> None:
+def test_ai_semantic_disagreement_is_preserved_without_blocking_source_oracle(
+    tmp_path: Path,
+) -> None:
     adjudication_path = _EQUATIONS / "m2-03-independent-ai-semantic-adjudication.json"
+
+    # Create a deliberate disagreement in an isolated copy of the
+    # expected-outcomes fixture. Do not modify the authoritative fixture.
+    expected_results = json.loads(
+        (_ADVERSARIAL / "expected_results.json").read_text(encoding="utf-8")
+    )
+    quantity_expected = next(
+        case for case in expected_results["cases"]
+        if case["case_id"] == "quantity_unit"
+    )
+    quantity_expected["expected_outcome"] = "recognized"
+
+    conflicting_outcomes_path = tmp_path / "expected_results.json"
+    conflicting_outcomes_path.write_text(
+        json.dumps(expected_results, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
     oracle = build_oracle(
         _ADVERSARIAL / "controlled_suite.json",
-        _ADVERSARIAL / "expected_results.json",
+        conflicting_outcomes_path,
         _EQUATIONS / "generated_equation_suite.json",
         _EQUATIONS / "equation_corpus.tex",
         semantic_adjudication_path=adjudication_path,
     )
-    quantity = next(case for case in oracle["cases"] if case["case_id"] == "quantity_unit")
+
+    quantity = next(
+        case for case in oracle["cases"]
+        if case["case_id"] == "quantity_unit"
+    )
 
     assert quantity["expected_outcome"] == "recognized"
     assert quantity["ai_semantic_adjudication"]["disposition"] == "recognized_with_profile"
@@ -758,5 +782,8 @@ def test_ai_semantic_disagreement_is_preserved_without_blocking_source_oracle() 
         "ai_semantic_disposition_candidate": "recognized_with_profile",
         "production_acceptance": False,
     }
-    assert quantity["expected_outcome_provenance"]["source_path"].endswith("expected_results.json")
+    assert quantity["expected_outcome_provenance"]["source_path"].endswith(
+        "expected_results.json"
+    )
     assert quantity["ai_semantic_adjudication"]["production_acceptance"] is False
+
