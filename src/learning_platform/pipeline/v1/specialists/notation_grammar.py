@@ -421,8 +421,16 @@ def parse_notation_tokens_earley(
             limit_name="max_lexical_alternatives",
             limit_value=max_lexical_alternatives,
         )
+    grammar_productions = (
+        SD05_GRAMMAR_PRODUCTIONS
+        if allow_physics_patterns
+        else tuple(
+            production for production in SD05_GRAMMAR_PRODUCTIONS
+            if production.family != "physics_style_pattern"
+        )
+    )
     parser = BoundedEarleyParser(
-        SD05_GRAMMAR_PRODUCTIONS,
+        grammar_productions,
         max_steps=max_steps,
         # Chart/SPPF storage bounds are independent from the public AST
         # projection budget. Each limit has its own unit and disposition.
