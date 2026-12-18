@@ -164,15 +164,17 @@ def parse_formula(source: str) -> ChemistryFormula:
     value = str(source or "").strip()
     original = value
     try:
-        # Native PDF text often inserts spaces between glyph runs in one
-        # formula (for example, "H 2 O (l)"). Keep the original source above,
-        # but normalize only inside this bounded formula grammar.
-        value = re.sub(r"\\s+", " ", value).replace("−", "-").strip()
+        # Native PDF text can insert spaces between glyph runs in one formula.
+        # Normalize only for parsing; retain the exact original in the result.
+        value = re.sub(r"\s+", " ", value).replace("−", "-").strip()
         phase_match = _PHASE_RE.search(value)
         phase = phase_match.group(1).lower() if phase_match else None
         if phase_match:
             value = value[: phase_match.start()].strip()
-        spaced_charge = re.search(r"\\s+([0-9]+)\\s*([+-])$", value)
+
+        # A separated magnitude/sign (e.g. "C 2 O 4 2-") is a charge suffix,
+        # not a final atom-count multiplier.
+        spaced_charge = re.search(r"\s+([0-9]+)\s*([+-])$", value)
         if spaced_charge:
             charge = int(spaced_charge.group(1)) * (
                 1 if spaced_charge.group(2) == "+" else -1
@@ -180,6 +182,7 @@ def parse_formula(source: str) -> ChemistryFormula:
             value = value[: spaced_charge.start()].strip()
         else:
             charge = None
+
         charge_match = _CHARGE_RE.search(value) if charge is None else None
         if charge_match:
             superscript_magnitude = charge_match.group(3)
@@ -210,20 +213,25 @@ def parse_formula(source: str) -> ChemistryFormula:
         else:
             ascii_charge = re.search(r"([A-Z][a-z]?)([0-9]+)([+-])$", value)
             if ascii_charge and ascii_charge.group(1) in _ELEMENTS:
-                charge = int(ascii_charge.group(2)) * (1 if ascii_charge.group(3) == "+" else -1)
+                charge = int(ascii_charge.group(2)) * (
+                    1 if ascii_charge.group(3) == "+" else -1
+                )
                 value = value[: ascii_charge.start() + len(ascii_charge.group(1))]
+
+        # Join only formula-internal glyph boundaries. Whitespace around
+        # participants is handled by parse_reaction before this function.
+        value = value.strip()
+        value = re.sub(r"^([0-9]+)\s+(?=[A-Z])", r"\1", value)
+        value = re.sub(r"(?<=[A-Za-z)\]])\s+(?=[0-9])", "", value)
+        value = re.sub(r"(?<=[0-9])\s+(?=[A-Z])", "", value)
+        value = re.sub(r"(?<=[A-Za-z])\s+(?=[A-Z])", "", value)
+        value = re.sub(r"\s*([·.])\s*", r"\1", value)
         coefficient_match = _COEFFICIENT_RE.match(value)
         coefficient = int(coefficient_match.group(1)) if coefficient_match else 1
         if coefficient <= 0 or coefficient > _MAX_COUNT:
             raise ChemistryParseError("coefficient-out-of-range")
         if coefficient_match:
             value = value[coefficient_match.end() :]
-        value = value.strip()
-        value = re.sub(r"^([0-9]+)\\s+(?=[A-Z])", r"\\1", value)
-        value = re.sub(r"(?<=[A-Za-z)\\]])\\s+(?=[0-9])", "", value)
-        value = re.sub(r"(?<=[0-9])\\s+(?=[A-Z])", "", value)
-        value = re.sub(r"(?<=[A-Za-z])\\s+(?=[A-Z])", "", value)
-        value = re.sub(r"\\s*([·.])\\s*", r"\\1", value)
         value = value.translate(_SUBSCRIPT_TRANSLATION)
         hydrates = tuple(re.split(r"[·.]", value))
         if not hydrates or any(not part for part in hydrates):
@@ -252,7 +260,7 @@ def parse_formula(source: str) -> ChemistryFormula:
             parsed_part = _FormulaParser(part).sequence()
             if not parsed_part:
                 raise ChemistryParseError("empty-hydrate-component")
-            total.update({key: value * hydrate_coefficient for key, value in parsed_part.items()})
+            total.update({key: count * hydrate_coefficient for key, count in parsed_part.items()})
         return ChemistryFormula(
             source=original,
             status="parsed",
