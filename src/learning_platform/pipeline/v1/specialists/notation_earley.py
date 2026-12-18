@@ -128,7 +128,10 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.expression.radical.v1", "Radical", ("@radical", "Expression"), "radical_candidate", "radicals"),
     GrammarProduction("sd05.expression.indexed_radical.v1", "Radical", ("@script", "@radical", "Expression"), "indexed_radical_candidate", "radicals", "standard", (("structural_prerequisite", "sd06.script_attachment+sd07.radical_scope"), ("production_aliases", "sd05.expression.indexed_radical.evidence.v1"))),
     GrammarProduction("sd05.function.power_application.v1", "Primary", ("@identifier", "@power", "@number", "@open_paren", "Expression", "@close_paren"), "function_power_application_candidate", "functions", "function_power_parenthesis"),
-    GrammarProduction("sd05.physics_style.composition.v1", "Content", ("Relation",), "physics_style_pattern_candidate", "physics_style_pattern", "physics_style_patterns"),
+    GrammarProduction("sd05.content.physics_style_pattern.v1", "Content", ("PhysicsPattern",), "physics_style_pattern_candidate", "physics_style_pattern", "physics_style_patterns"),
+    GrammarProduction("sd05.physics_style.quantity_relation.v1", "PhysicsPattern", ("Relation",), "physics_quantity_relation_candidate", "physics_style_pattern", "quantity_bearing_relation"),
+    GrammarProduction("sd05.physics_style.F_ma.v1", "PhysicsPattern", ("@physics_force_symbol", "@equality", "@physics_ma_identifier"), "physics_fma_template_candidate", "physics_style_pattern", "physics_template_F_ma"),
+    GrammarProduction("sd05.physics_style.v_squared_relation.v1", "PhysicsPattern", ("@physics_velocity", "@script", "@equality", "@physics_initial_velocity", "@script", "@additive", "@number", "@physics_as_identifier"), "physics_v_squared_template_candidate", "physics_style_pattern", "physics_template_v2_u2_2as"),
 
     GrammarProduction("sd05.content.equation.v1", "Content", ("Equation",), "equation_candidate", "relation"),
     GrammarProduction("sd05.content.definition.v1", "Content", ("Definition",), "definition_candidate", "relation"),
