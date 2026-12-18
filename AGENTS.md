@@ -88,6 +88,28 @@ Failure recovery MUST protect existing valid content. Broad exception handling t
 
 An internal processing failure does not automatically mean the source is incorrect or that the learner needs a warning. Warnings should be contextual, useful, and limited to uncertainty that could materially affect understanding.
 
+
+### 1.5 Evidence-led interpretation, soft rules, and best-supported rendering
+
+The platform MUST follow this principle:
+
+> **Evidence establishes what the system can know. Rules guide what it should infer. Rendering communicates the best-supported interpretation without overstating certainty.**
+
+The system should help the learner as accurately as the available evidence allows. It is an evidence-driven learning system, not a courtroom that demands proof of every interpretation before it can provide useful content.
+
+Apply these rules across extraction, reconstruction, interpretation, validation, code review, and rendering:
+
+1. Preserve observed source content and evidence, including when interpretation is incomplete.
+2. Represent uncertainty at the narrowest applicable level. Uncertainty about semantic role MUST NOT erase a separately supported geometric placement or structural attachment.
+3. Use rules, heuristics, grammar, and context to contribute evidence, confidence, and ranking. Do not turn uncertain interpretive guidance into a hard rejection rule without a demonstrated correctness or safety need.
+4. Prefer progressive, best-supported representations over all-or-nothing interpretation. When placement or attachment is sufficiently supported but semantic meaning is not, preserve the supported structure and leave the semantic role unresolved.
+5. Rendering SHOULD communicate the best-supported interpretation, degrade gracefully when evidence is weaker, and never claim more certainty than the evidence warrants.
+6. Preserve original source evidence, canonical interpretation, and display representation as distinct concerns. Improving the display MUST NOT silently alter or discard the source.
+
+Hard validation remains appropriate for genuine data-integrity invariants, provenance consistency, security boundaries, and system safety. Do not confuse those invariants with a demand for certainty about inherently ambiguous content. Missing evidence is not proof of absence; uncertainty is not invalidity; an unresolved semantic interpretation is not a reason to discard useful structural knowledge.
+
+When proposing a hard validation, exception, or rejection path for interpretive content, agents MUST explain the concrete invariant it protects, the learner-visible consequence it prevents, and why a softer evidence-weighted representation is insufficient. Prefer the least restrictive behavior that preserves integrity and communicates uncertainty honestly.
+
 ### 1.5 Educational engineering decision rule
 
 When making processing and architecture decisions, ask:
