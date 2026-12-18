@@ -250,6 +250,18 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
         and item.script_position_measurement_status == "unqualified"
     }
     assert geometry_marked_token_ids
+    geometry_marked_tokens = [
+        item for item in candidate_set.tokens
+        if item.token_id in geometry_marked_token_ids
+    ]
+    assert all(
+        any(alternative.kind == "number_candidate" for alternative in item.alternatives)
+        and not any(
+            alternative.kind == "script_character_candidate"
+            for alternative in item.alternatives
+        )
+        for item in geometry_marked_tokens
+    )
     overlapping_interpretations = [
         interpretation
         for artifact in result.artifacts
