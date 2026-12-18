@@ -326,4 +326,4 @@ Implementation and feature closure remain blocked until the relevant approved de
 
 ### EQB-04 open acceptance decision
 
-The approved PHY-01 matrix and current test disagree about F=ma. The matrix permits both generic algebra and a physics-style pattern alternative; the current test expects generic algebra only. This cannot be resolved by code tuning. The exact syntax template and false-positive controls require an explicit owner decision before changing either acceptance source.
+The approved PHY-01 matrix permits F=ma to have both generic algebra and a physics-style pattern alternative; the current test chooses generic algebra only. This is an acceptance ambiguity, not a code-tuning problem. The exact syntax template and false-positive controls require an explicit owner decision before changing either acceptance source.
