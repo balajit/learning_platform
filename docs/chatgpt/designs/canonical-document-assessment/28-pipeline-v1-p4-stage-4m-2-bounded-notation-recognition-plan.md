@@ -1328,7 +1328,7 @@ This addendum records implementation present in the branch after the M2 contract
 
 - `0494d02c3bfb91f754b492a6364aa5f1733ead12` — serializable P3 notation-stage output and page/facet accounting.
 - `6d1a904b65f6102dd2467da2680b0b4546b3793d` — exact P2 character selection for lexical subspans.
-- `990c9524e74193c7fac8225af0a35097b459b5b5`, with follow-ups `2af819bfdceb17624a8a6ff9d7180bf1cf475f95`, `e6b6a988cf9dad5b9e77c504ee9ca7aeadaa5b6e`, `4bec8f322fb4643796e1cc11e15fd51a216651a6`, `abe874af3b0dbef050a629ad0587ea41656d768d`, and `44c1243e626f8718b963152fe43ae63ce8565816` — immutable packed-forest contracts and round-trip/source-boundary regressions.
+- `990c9524e74193c7fac8225af0a35097b459b5b5`, with follow-ups `2af819bfdceb17624a8a6ff9d7180bf1cf475f95`, `e6b6a988cf9dad5b9e77c504ee9ca7aeadaa5b6e`, `4bec8f322fb4643796e1cc11e15fd51a216651a6`, `abe874af3b0dbef050a629ad0587ea41656d768d`, `44c1243e626f8718b963152fe43ae63ce8565816`, and `121f43733a7ee4ddd8fe9700d2de0c7cdff1c320` — immutable packed-forest contracts, required exact node intervals, lexical-subspan width validation, and round-trip/source-boundary regressions.
 
 ### Focused qualification required
 
@@ -1341,4 +1341,9 @@ uv run pytest -q tests/unit/pipeline/v1/specialists/test_notation_claims.py
 ```
 
 The tests are authored but are not reported green in this addendum. The optional F=ma and v² pattern behavior remains a bounded syntax-candidate contract; it does not authorize semantic physics acceptance. M2-03 human semantic adjudication and the joint M2/M3 vertical slice remain separate open gates.
+### Additional current-source verification
+
+- Chemistry nested-group and group-multiplier productions are present, alongside formula composition, isotope/charge/phase handling and context-qualified reaction-arrow roles. The corresponding grammar tests include `test_nested_chemistry_formula_groups_and_group_multiplier_are_compositional` and the reaction composition/arrow regressions.
+- Calculus grammar now has explicit IntegralOperator, IntegralBounds, IntegralBody and DifferentialAttachment productions. Complete roots are projected before partial roots; structural alternatives are deduplicated before parent Cartesian expansion; partial-root projection limits are tracked separately; duplicate derivative production IDs are retained as provenance aliases on the consolidated production.
+- These are source-level implementation facts. Run the notation grammar/Earley tests before treating the corresponding qualification as closed.
 
