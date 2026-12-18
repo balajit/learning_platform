@@ -36,6 +36,7 @@ from learning_platform.pipeline.v1.inventory.source_observation_index import (
 from learning_platform.pipeline.v1.specialists.notation_candidates import (
     NotationCandidate,
     NotationCandidateSet,
+    NotationTerminalDisposition,
 )
 from learning_platform.pipeline.v1.specialists.registry import (
     SpecialistDescriptor,
@@ -334,7 +335,7 @@ class NotationClaimStageResult:
     page_number: int
     claim_set: ClaimSet
     evidence_index: ClaimEvidenceIndex
-    terminal_dispositions: tuple[object, ...]
+    terminal_dispositions: tuple[NotationTerminalDisposition, ...]
     source_text_observation_ids: tuple[str, ...]
     unconsumed_observation_ids: tuple[str, ...]
     page_facet_coverage: tuple[FacetCoverage, ...]
