@@ -549,17 +549,6 @@ class MathReconstructionResult:
             raise ValueError(f"unsupported math reconstruction status: {self.status!r}")
         if self.rendering_status not in _RENDERING_STATUS_VALUES:
             raise ValueError(f"unsupported rendering status: {self.rendering_status!r}")
-        if (
-            self.status
-            in {
-                MathReconstructionStatus.UNSUPPORTED.value,
-                MathReconstructionStatus.UNRESOLVED.value,
-                MathReconstructionStatus.PRESERVED_UNRESOLVED.value,
-                MathReconstructionStatus.EXTRACTION_FAILURE.value,
-            }
-            and self.rendering_status == "rendered"
-        ):
-            raise ValueError("non-success reconstruction cannot be rendered-success")
         object.__setattr__(self, "warnings", _ordered_unique(self.warnings))
         object.__setattr__(
             self, "unsupported_constructs", _ordered_unique(self.unsupported_constructs)
@@ -672,10 +661,8 @@ def reconstruct_equation(
             MathReconstructionStatus.UNSUPPORTED.value,
         }:
             requested_status = MathReconstructionStatus.PRESERVED_UNRESOLVED.value
-    resource_rejected = False
     resource_findings = _resource_findings(token_tuple, node, "", resource_limits)
     if resource_findings:
-        resource_rejected = True
         diagnostics = (*diagnostics, *resource_findings)
         node = None
         if requested_status not in {
@@ -694,47 +681,30 @@ def reconstruct_equation(
             }:
                 requested_status = MathReconstructionStatus.PRESERVED_UNRESOLVED.value
 
+    # Reconstruction, projection validation, and render admission are separate
+    # outcomes. A rejected LaTeX projection must not erase a valid expression
+    # tree or downgrade its reconstruction status.
     rendered_latex = node.to_latex() if node is not None else ""
-    renderer_validation = validate_latex_projection(rendered_latex)
     mathml_projection = project_mathml(node)
     mathml_validation = validate_mathml_projection(mathml_projection)
-    if renderer_validation["status"] != "valid" and node is not None:
-        diagnostics = (*diagnostics, *renderer_validation["diagnostics"])
-        node = None
-        rendered_latex = ""
-        mathml_projection = None
-        mathml_validation = validate_mathml_projection(None)
-        if requested_status not in {
-            MathReconstructionStatus.EXTRACTION_FAILURE.value,
-            MathReconstructionStatus.UNSUPPORTED.value,
-        }:
-            requested_status = MathReconstructionStatus.PRESERVED_UNRESOLVED.value
-    render_findings = _resource_findings(token_tuple, node, rendered_latex, resource_limits)
-    if render_findings:
-        resource_rejected = True
-        diagnostics = (*diagnostics, *render_findings)
-        node = None
-        rendered_latex = ""
-        mathml_projection = None
-        mathml_validation = validate_mathml_projection(None)
-        renderer_validation = {
-            "status": "invalid",
-            "diagnostics": list(render_findings),
-        }
-        if requested_status not in {
-            MathReconstructionStatus.EXTRACTION_FAILURE.value,
-            MathReconstructionStatus.UNSUPPORTED.value,
-        }:
-            requested_status = MathReconstructionStatus.PRESERVED_UNRESOLVED.value
-
-    if resource_rejected:
-        renderer_validation = {
-            "status": "invalid",
-            "diagnostics": list(resource_findings or render_findings),
-        }
-        mathml_projection = None
-        mathml_validation = validate_mathml_projection(None)
-    elif node is None and renderer_validation["status"] == "valid":
+    rendering_status = "unavailable"
+    if node is not None and rendered_latex:
+        renderer_validation = validate_latex_projection(rendered_latex)
+        if renderer_validation["status"] != "valid":
+            diagnostics = (*diagnostics, *renderer_validation["diagnostics"])
+            rendered_latex = ""
+            rendering_status = "invalid_output"
+        else:
+            render_findings = _resource_findings(
+                token_tuple, node, rendered_latex, resource_limits
+            )
+            if render_findings:
+                diagnostics = (*diagnostics, *render_findings)
+                rendered_latex = ""
+                rendering_status = "invalid_output"
+            else:
+                rendering_status = "rendered"
+    else:
         renderer_validation = {"status": "unavailable", "diagnostics": []}
 
     represented_indexes: tuple[int, ...] = ()
@@ -823,9 +793,7 @@ def reconstruct_equation(
         renderer_validation=renderer_validation,
         mathml_projection=mathml_projection,
         mathml_validation=mathml_validation,
-        rendering_status=(
-            "rendered" if node is not None and bool(rendered_latex) else "unavailable"
-        ),
+        rendering_status=rendering_status,
     )
 
 
