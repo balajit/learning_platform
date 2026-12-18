@@ -504,6 +504,10 @@ def _lexical_alternatives(text: str) -> tuple[NotationLexicalAlternative, ...]:
 def _character_class(char: str) -> str:
     if char.isspace():
         return "whitespace"
+    # Keep the degree sign with the following C so °C is one compound unit
+    # token even when the PDF provider reports separate character observations.
+    if char == "°":
+        return "letter"
     category = unicodedata.category(char)
     if category == "Nd":
         return "number"
