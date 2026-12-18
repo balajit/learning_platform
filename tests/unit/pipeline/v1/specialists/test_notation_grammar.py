@@ -875,6 +875,25 @@ def test_integral_application_composes_bounds_body_and_differential() -> None:
     assert any("sd06.sd07.operator_limits" in str(parse_alternative_dict(item)) for item in result.alternatives)
 
 
+def test_indefinite_integral_uses_explicit_operator_body_and_differential_components() -> None:
+    result = parse_notation_tokens(_tokens(
+        _operator("integral", "∫"),
+        _identifier("body", "x"),
+        ("differential", "dx", "differential_candidate"),
+    ))
+
+    indefinite = [
+        item for item in result.alternatives
+        if "sd05.calculus.integral_application.indefinite.v1" in item.production_ids
+    ]
+    assert indefinite, repr(_forest_productions(result))
+    assert {
+        "integral_operator_candidate",
+        "integral_body_candidate",
+        "differential_attachment_candidate",
+    }.issubset({child.kind for child in indefinite[0].root.children})
+
+
 def test_integral_bounds_are_pattern_only_until_neutral_script_evidence() -> None:
     tokens = _tokens(
         _operator("integral", "∫"), _operator("subscript", "_"),
