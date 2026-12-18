@@ -664,6 +664,7 @@ def test_sd05_grammar_production_ids_are_unique_and_metadata_is_explicit() -> No
         "sd05.expression.indexed_radical.evidence.v1",
         "sd05.sets_logic.quantifier.application.v1",
         "sd05.system.comma_separated_relations.unbraced.evidence.contract.v1",
+        "sd05.expression.unary.power_precedence.v1",
     }.issubset(aliases)
 
 
