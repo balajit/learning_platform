@@ -93,6 +93,7 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.function.application.adjacent_factor.v1", "AdjacentPrimary", ("@function_name", "@identifier_adjacent"), "function_application", "functions"),
     GrammarProduction("sd05.quantity.numeric_unit.v1", "Quantity", ("@number", "@unit"), "quantity_candidate", "quantities_units", "unit_vocabulary"),
     GrammarProduction("sd05.quantity.numeric_unit_expression.v1", "Quantity", ("@number", "UnitExpression"), "quantity_candidate", "quantities_units", "unit_vocabulary"),
+    GrammarProduction("sd05.quantity.measured_value_uncertainty.v1", "Quantity", ("@number", "@plusminus", "@number", "UnitExpression"), "measured_value_uncertainty_candidate", "quantities_units", "unit_vocabulary"),
     GrammarProduction("sd05.quantity.unit_atom.v1", "UnitExpression", ("@unit",), "unit", "quantities_units", "unit_vocabulary"),
     GrammarProduction("sd05.quantity.unit_product.v1", "UnitExpression", ("UnitExpression", "@multiplicative", "@unit"), "unit_product_candidate", "quantities_units", "unit_vocabulary"),
     GrammarProduction("sd05.quantity.unit_power.v1", "UnitExpression", ("UnitExpression", "@power", "@number"), "unit_power_candidate", "quantities_units", "unit_vocabulary"),
