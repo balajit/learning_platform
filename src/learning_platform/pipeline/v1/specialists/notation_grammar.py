@@ -665,6 +665,7 @@ def materialize_sd05_earley_result(
     *,
     max_alternatives: int = MAX_PARSE_ALTERNATIVES,
     max_nesting_depth: int = MAX_NESTING_DEPTH,
+    allow_single_atom_operands: bool = False,
 ) -> GrammarResult:
     """Materialize bounded AST alternatives while retaining the SPPF as source."""
     forest_by_id = {node.node_id: node for node in result.forest_nodes}
@@ -937,10 +938,18 @@ def materialize_sd05_earley_result(
             token_ids = ordered_ids(_flatten_tokens(root))
             if not token_ids:
                 continue
+            structural_prefixes = _SD05_STRUCTURAL_PRODUCTION_PREFIXES
+            if allow_single_atom_operands:
+                structural_prefixes = (
+                    *structural_prefixes,
+                    "sd05.primary.number.",
+                    "sd05.primary.unit.",
+                    "sd05.lexical.identifier_alternative.",
+                )
             if not any(
                 production_id.startswith(prefix)
                 for production_id in production_ids
-                for prefix in _SD05_STRUCTURAL_PRODUCTION_PREFIXES
+                for prefix in structural_prefixes
             ):
                 continue
             if (
@@ -951,7 +960,8 @@ def materialize_sd05_earley_result(
             ):
                 continue
             if (
-                "sd05.lexical.identifier_alternative.v1" in production_ids
+                not allow_single_atom_operands
+                and "sd05.lexical.identifier_alternative.v1" in production_ids
                 and len(token_ids) == 1
             ):
                 lexical_token = token_by_id.get(token_ids[0])
@@ -1259,6 +1269,7 @@ def parse_notation_tokens(
     source_tokens: Iterable[object],
     *,
     allow_physics_patterns: bool = False,
+    allow_single_atom_operands: bool = False,
     max_alternatives: int = MAX_PARSE_ALTERNATIVES,
     max_nesting_depth: int = MAX_NESTING_DEPTH,
     max_production_steps: int = MAX_PRODUCTION_STEPS,
@@ -1341,6 +1352,7 @@ def parse_notation_tokens(
         token_tuple,
         max_alternatives=max_alternatives,
         max_nesting_depth=max_nesting_depth,
+        allow_single_atom_operands=allow_single_atom_operands,
     )
 
 def parse_alternative_dict(alternative: ParseAlternative) -> dict[str, object]:
