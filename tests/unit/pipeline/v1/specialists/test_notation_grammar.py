@@ -714,6 +714,14 @@ def test_derivative_ratio_and_vector_calculus_productions() -> None:
         "sd05.calculus.derivative_ratio.v1" in item.production_ids
         for item in derivative.alternatives
     )
+    assert any(
+        "sd05.calculus.derivative_ratio.identifier.v2" in item.production_ids
+        for item in derivative.alternatives
+    )
+    assert any(
+        "sd05.calculus.derivative_ratio.expanded.v3" in item.production_ids
+        for item in derivative.alternatives
+    )
 
     vector = parse_notation_tokens(_tokens(
         _operator("nabla", "∇"), _operator("dot", "·"),
