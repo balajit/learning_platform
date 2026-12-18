@@ -257,6 +257,30 @@ class NotationCandidate(BaseModel):
                 self.grammar_evidence_token_ids
             ):
                 raise ValueError("complete-root source coverage must match grammar evidence")
+        forest_by_id = {
+            str(item.get("node_id", "")): item for item in self.parse_forest_nodes
+        }
+        complete_tokens = set(self.grammar_evidence_token_ids)
+        partial_root_tokens = {
+            token_id
+            for root_id in self.grammar_partial_root_node_ids
+            for token_id in cast(list[str], forest_by_id[root_id].get("token_ids", []))
+        } - complete_tokens
+        all_forest_tokens = {
+            token_id
+            for node in self.parse_forest_nodes
+            for token_id in cast(list[str], node.get("token_ids", []))
+        }
+        forest_only_tokens = all_forest_tokens - complete_tokens - partial_root_tokens
+        uncovered_tokens = (
+            set(self.token_ids) - complete_tokens - partial_root_tokens - forest_only_tokens
+        )
+        if partial_root_tokens != set(self.grammar_partial_token_ids):
+            raise ValueError("partial-root token coverage must match partial root references")
+        if forest_only_tokens != set(self.grammar_forest_only_token_ids):
+            raise ValueError("forest-only token coverage must match packed forest contents")
+        if uncovered_tokens != set(self.unconsumed_token_ids):
+            raise ValueError("uncovered token coverage must match source tokens without forest evidence")
         if self.partial_projection_limit_exceeded and (
             self.partial_projection_limit_name is None
             or self.partial_projection_limit_value is None
