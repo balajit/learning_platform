@@ -9,9 +9,10 @@ import hashlib
 import json
 import unicodedata
 from collections import defaultdict
+from collections.abc import Mapping
 from typing import Literal, cast
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
     PageSpatialMap,
@@ -127,6 +128,77 @@ class NotationToken(BaseModel):
         return self
 
 
+
+class NotationPackedForestAlternative(BaseModel):
+    """Immutable derivation edge in the source-addressed packed parse forest."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    production_id: str = Field(min_length=1)
+    child_node_ids: tuple[str, ...] = ()
+    profile_id: str = Field(default="standard", min_length=1)
+    node_kind: str | None = None
+    family: str | None = None
+    attributes: tuple[tuple[str, str], ...] = ()
+
+    @field_validator("attributes", mode="before")
+    @classmethod
+    def freeze_attributes(cls, value: object) -> object:
+        if isinstance(value, Mapping):
+            return tuple(sorted((str(key), str(item)) for key, item in value.items()))
+        return value
+
+    @model_validator(mode="after")
+    def validate_alternative(self) -> NotationPackedForestAlternative:
+        if len(set(self.child_node_ids)) != len(self.child_node_ids):
+            raise ValueError("packed forest derivation child references must be unique")
+        keys = [key for key, _ in self.attributes]
+        if len(keys) != len(set(keys)):
+            raise ValueError("packed forest derivation attributes must have unique keys")
+        return self
+
+
+class NotationPackedForestNode(BaseModel):
+    """Immutable packed-forest node retaining interval, terminal and lexical evidence."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    node_id: str = Field(min_length=1)
+    kind: str = Field(min_length=1)
+    start: int | None = Field(default=None, ge=0)
+    end: int | None = Field(default=None, ge=0)
+    terminal_kind: str | None = None
+    attributes: tuple[tuple[str, str], ...] = ()
+    token_ids: tuple[str, ...] = ()
+    alternatives: tuple[NotationPackedForestAlternative, ...] = ()
+
+    @field_validator("attributes", mode="before")
+    @classmethod
+    def freeze_attributes(cls, value: object) -> object:
+        if isinstance(value, Mapping):
+            return tuple(sorted((str(key), str(item)) for key, item in value.items()))
+        return value
+
+    @model_validator(mode="after")
+    def validate_forest_node(self) -> NotationPackedForestNode:
+        if (self.start is None) != (self.end is None):
+            raise ValueError("packed forest nodes must retain both interval boundaries")
+        if self.start is not None and self.end is not None and self.end <= self.start:
+            raise ValueError("packed forest node intervals must be non-empty and forward")
+        if len(set(self.token_ids)) != len(self.token_ids):
+            raise ValueError("packed forest node token references must be unique")
+        keys = [key for key, _ in self.attributes]
+        if len(keys) != len(set(keys)):
+            raise ValueError("packed forest node attributes must have unique keys")
+        signatures = [
+            (item.production_id, item.profile_id, item.child_node_ids, item.attributes)
+            for item in self.alternatives
+        ]
+        if len(signatures) != len(set(signatures)):
+            raise ValueError("packed forest node derivations must be unique")
+        return self
+
+
 class NotationCandidate(BaseModel):
     """A bounded owner-line candidate with source-backed grammar evidence."""
 
@@ -155,7 +227,7 @@ class NotationCandidate(BaseModel):
     unconsumed_token_ids: tuple[str, ...] = ()
     lexical_operand_candidate_token_ids: tuple[str, ...] = ()
     parse_alternatives: tuple[dict[str, object], ...] = ()
-    parse_forest_nodes: tuple[dict[str, object], ...] = ()
+    parse_forest_nodes: tuple[NotationPackedForestNode, ...] = ()
     grammar_root_node_id: str | None = None
     grammar_root_node_ids: tuple[str, ...] = ()
     grammar_partial_root_node_ids: tuple[str, ...] = ()
@@ -229,9 +301,7 @@ class NotationCandidate(BaseModel):
             raise ValueError("notation structural prerequisites must be unique")
         if len(set(self.family_labels)) != len(self.family_labels):
             raise ValueError("notation family labels must be unique")
-        forest_node_ids = [
-            str(item.get("node_id", "")) for item in self.parse_forest_nodes
-        ]
+        forest_node_ids = [item.node_id for item in self.parse_forest_nodes]
         if len(forest_node_ids) != len(set(forest_node_ids)):
             raise ValueError("packed parse forest node identities must be unique")
         known_forest_nodes = set(forest_node_ids)
@@ -255,22 +325,18 @@ class NotationCandidate(BaseModel):
         for root_node_id in self.grammar_root_node_ids:
             root = next(
                 item for item in self.parse_forest_nodes
-                if str(item.get("node_id", "")) == root_node_id
+                if item.node_id == root_node_id
             )
             if not isinstance(root.get("start"), int) or not isinstance(root.get("end"), int):
                 raise ValueError("packed grammar roots must retain exact source boundaries")
         if self.grammar_root_node_id is not None:
             complete_root = next(
                 item for item in self.parse_forest_nodes
-                if str(item.get("node_id", "")) == self.grammar_root_node_id
+                if item.node_id == self.grammar_root_node_id
             )
-            if set(cast(list[str], complete_root.get("token_ids", []))) != set(
-                self.grammar_evidence_token_ids
-            ):
+            if set(complete_root.token_ids) != set(self.grammar_evidence_token_ids):
                 raise ValueError("complete-root source coverage must match grammar evidence")
-        forest_by_id = {
-            str(item.get("node_id", "")): item for item in self.parse_forest_nodes
-        }
+        forest_by_id = {item.node_id: item for item in self.parse_forest_nodes}
         complete_tokens = set(self.grammar_evidence_token_ids)
         partial_root_tokens = {
             token_id
@@ -280,7 +346,7 @@ class NotationCandidate(BaseModel):
         all_forest_tokens = {
             token_id
             for node in self.parse_forest_nodes
-            for token_id in cast(list[str], node.get("token_ids", []))
+            for token_id in node.token_ids
         }
         forest_only_tokens = all_forest_tokens - complete_tokens - partial_root_tokens
         if partial_root_tokens != set(self.grammar_partial_token_ids):
@@ -307,13 +373,13 @@ class NotationCandidate(BaseModel):
             raise ValueError("limited grammar projection must retain its exact limit")
         for node in self.parse_forest_nodes:
             child_ids = {
-                str(child_id)
-                for alternative in cast(list[dict[str, object]], node.get("alternatives", []))
-                for child_id in cast(list[str], alternative.get("child_node_ids", []))
+                child_id
+                for alternative in node.alternatives
+                for child_id in alternative.child_node_ids
             }
             if not child_ids.issubset(known_forest_nodes):
                 raise ValueError("packed parse forest contains an unknown child node")
-            if not set(cast(list[str], node.get("token_ids", []))).issubset(self.token_ids):
+            if not set(node.token_ids).issubset(self.token_ids):
                 raise ValueError("packed parse forest nodes must reference candidate source tokens")
         for alternative in self.parse_alternatives:
             alternative_token_ids = set(cast(list[str], alternative.get("token_ids", [])))
@@ -1322,7 +1388,10 @@ def build_notation_candidate_set(
             unconsumed_token_ids=unconsumed_token_ids,
             lexical_operand_candidate_token_ids=lexical_operand_candidate_token_ids,
             parse_alternatives=parse_alternatives,
-            parse_forest_nodes=parse_forest_nodes,
+            parse_forest_nodes=tuple(
+                NotationPackedForestNode.model_validate(item)
+                for item in parse_forest_nodes
+            ),
             grammar_root_node_id=complete_root_node_id,
             grammar_root_node_ids=root_node_ids,
             grammar_partial_root_node_ids=partial_root_ids,

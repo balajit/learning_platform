@@ -1,8 +1,15 @@
 from __future__ import annotations
 
 import pytest
+from pydantic import ValidationError
 
-from learning_platform.pipeline.v1.specialists.notation_candidates import NotationCandidate
+from learning_platform.pipeline.v1.specialists.notation_candidates import (
+    NotationCandidate,
+    NotationCandidateSet,
+    NotationLexicalAlternative,
+    NotationTerminalDisposition,
+    NotationToken,
+)
 from learning_platform.pipeline.v1.specialists.notation_relationships import NotationOwnerReference
 
 
@@ -79,3 +86,101 @@ def test_partial_root_is_not_promoted_to_complete_grammar_evidence() -> None:
     assert candidate.grammar_partial_root_node_ids == ("root",)
     assert candidate.grammar_partial_token_ids == ("token",)
     assert candidate.grammar_evidence_token_ids == ()
+
+def test_candidate_set_round_trip_preserves_immutable_source_addressed_forest() -> None:
+    token_id = "b" * 64
+    observation_id = "c" * 64
+    candidate = _candidate(
+        token_ids=(token_id,),
+        source_observation_ids=(observation_id,),
+        grammar_evidence_token_ids=(token_id,),
+        parse_forest_nodes=(
+            {
+                "node_id": "root",
+                "kind": "Content",
+                "start": 0,
+                "end": 1,
+                "terminal_kind": None,
+                "attributes": {},
+                "token_ids": [token_id],
+                "alternatives": [
+                    {
+                        "production_id": "sd05.content.expression.v1",
+                        "child_node_ids": ["terminal"],
+                        "attributes": {"family": "algebra"},
+                    }
+                ],
+            },
+            {
+                "node_id": "terminal",
+                "kind": "@identifier",
+                "start": 0,
+                "end": 1,
+                "terminal_kind": "identifier",
+                "attributes": {
+                    "lexical_subspan": "0:2",
+                    "source_order": "0,0,0,0",
+                    "text": "Na",
+                },
+                "token_ids": [token_id],
+                "alternatives": [],
+            },
+        ),
+    )
+    token = NotationToken(
+        token_id=token_id,
+        page_number=1,
+        owner_path=candidate.owner_path,
+        source_address_ids=("span-address",),
+        source_observation_ids=(observation_id,),
+        source_order_start=(0, 0, 0, 0),
+        source_order_end=(0, 0, 0, 0),
+        source_range_address_id="span-address",
+        source_range_start=0,
+        source_range_end=4,
+        text="NaCl",
+        alternatives=(
+            NotationLexicalAlternative(
+                kind="chemical_symbol_sequence_candidate",
+                rule_id="test.chemical-symbol-sequence",
+            ),
+        ),
+    )
+    terminal = NotationTerminalDisposition(
+        terminal_unit_id=candidate.candidate_id,
+        disposition="recognized",
+        token_ids=(token_id,),
+        source_observation_ids=(observation_id,),
+        reason="complete packed root covers the source token",
+    )
+    candidate_set = NotationCandidateSet(
+        candidate_set_id="d" * 64,
+        archive_id="e" * 64,
+        source_index_sha256="f" * 64,
+        relationship_graph_id="1" * 64,
+        page_number=1,
+        tokens=(token,),
+        candidates=(candidate,),
+        terminal_dispositions=(terminal,),
+        source_text_observation_ids=(observation_id,),
+    )
+
+    restored = NotationCandidateSet.model_validate_json(
+        candidate_set.model_dump_json()
+    )
+
+    assert restored == candidate_set
+    restored_terminal = next(
+        node for node in restored.candidates[0].parse_forest_nodes
+        if node.node_id == "terminal"
+    )
+    assert restored_terminal.start == 0
+    assert restored_terminal.end == 1
+    assert dict(restored_terminal.attributes) == {
+        "lexical_subspan": "0:2",
+        "source_order": "0,0,0,0",
+        "text": "Na",
+    }
+    with pytest.raises(ValidationError):
+        restored_terminal.attributes = ()
+
