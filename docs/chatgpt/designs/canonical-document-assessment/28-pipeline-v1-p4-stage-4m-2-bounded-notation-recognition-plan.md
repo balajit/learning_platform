@@ -688,7 +688,7 @@ At minimum, independently adjudicate examples corresponding to SD-05 §9/§11:
 - ∫₀¹ sin(x²) dx and Σᵢ₌₁ⁿ i² — nested function/calculus and bounded operators.
 - r(t) = (x(t), y(t), z(t))ᵀ — function application and array/column structure.
 - H₂O, NaCl, NH₄⁺, isotope forms and 2H₂ + O₂ → 2H₂O — chemical tokens, counts, charge, coefficients, arrows and phases.
-- F=ma — generic algebra and physics-style pattern alternatives without physical interpretation.
+- F=ma — generic algebra is required; a physics-style pattern alternative remains pending the explicit syntax-template and negative-control decision. No physical interpretation is inferred.
 
 These are oracle targets, not claims that production code currently recognizes them. Exact source rendering and evidence must be adjudicated; LaTeX strings alone are not PDF oracles.
 
@@ -1077,7 +1077,7 @@ No new helper, parser fork or chemistry semantic inference is authorized. The cu
 3. Add a measured-value/uncertainty composition that attaches the unit to the complete measured value while retaining generic plus-minus arithmetic.
 4. Replace the broad physics-style relation/family gate with explicit configured syntax-pattern rules. A calculus family alone is not sufficient.
 5. Keep generic algebra as an alternative and make all physics-style labels non-semantic.
-6. Resolve the F=ma matrix/test discrepancy and define the v²=u²+2as pattern expectation before changing tests or code.
+6. Resolve the F=ma matrix/test acceptance ambiguity and define the v²=u²+2as pattern expectation before changing tests or code.
 
 ### Legacy metadata boundary
 
