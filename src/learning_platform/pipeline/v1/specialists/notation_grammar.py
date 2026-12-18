@@ -628,6 +628,11 @@ _EARLEY_TERMINAL_NODE_KINDS = {
     "large_operator": "large_operator_candidate",
     "radical": "radical_operator",
     "reaction_arrow": "reaction_arrow_candidate",
+    "physics_force_symbol": "identifier",
+    "physics_ma_identifier": "identifier",
+    "physics_velocity": "identifier",
+    "physics_initial_velocity": "identifier",
+    "physics_as_identifier": "identifier",
     "set_operator": "set_operator_candidate",
     "nabla": "vector_operator",
     "vector_operator": "vector_operator",
@@ -770,7 +775,7 @@ def materialize_sd05_earley_result(
             packed_alternatives = tuple(sorted(
                 packed_alternatives,
                 key=lambda item: (
-                    0 if item.family in {"calculus", "chemical_reaction"} else 1,
+                    0 if item.family in {"calculus", "chemical_reaction", "physics_style_pattern"} else 1,
                     item.production_id,
                     item.child_node_ids,
                 ),
@@ -914,9 +919,9 @@ def materialize_sd05_earley_result(
             ):
                 continue
             if (
-                "sd05.physics_style.composition.v1" in production_ids
+                "sd05.physics_style.quantity_relation.v1" in production_ids
                 and not set(_families(root)).intersection({
-                    "quantities_units", "vector_calculus", "calculus",
+                    "quantities_units", "vector_calculus",
                 })
             ):
                 continue
