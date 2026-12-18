@@ -125,9 +125,9 @@ The work packages below are the complete proposed M.2 activity set. They are ord
 - Define how unit and chemical-symbol vocabularies are versioned and reviewed; do not use an unbounded heuristic symbol registry.
 - Explicitly mark unsupported or unqualified families. Preserve future extension points without claiming current support.
 
-**Deliverable:** complete versioned family/construct × grammar × evidence × owner-context × oracle-requirement matrix, explicit convention-profile requirements, vocabulary governance and M2-to-M3 responsibility contract (see §§14.8–14.14).
+**Deliverable:** complete versioned family/construct × grammar × evidence × owner-context × oracle-requirement matrix, explicit convention-profile requirements, vocabulary governance and joint M2/M3 delivery-responsibility contract (see §§14.8–14.14).
 
-**Exit:** every family and construct in Part 24/SD-05 is mapped to grammar responsibilities, required evidence, downstream structural dependencies, owner-context coverage, expected outcomes and independent oracle requirements. No production can be reported as recognized unless its production and evidence prerequisites are named. **M2-02 is complete as a blueprint; M2-03 remains a separate gate.**
+**Exit:** every family and construct in Part 24/SD-05 is mapped to grammar responsibilities, required evidence, joint structural-resolution prerequisites, owner-context coverage, expected outcomes and independent oracle requirements. No production can be reported as recognized unless its production and evidence prerequisites are named. **M2-02 is complete as a blueprint; M2-03 remains a separate gate.**
 
 ### M2-03 — Author independent recognition oracles and adversarial controls
 
@@ -286,7 +286,7 @@ The work packages below are the complete proposed M.2 activity set. They are ord
 | Gate | Activities | Required decision/evidence before proceeding |
 |---|---|---|
 | **G0 — Baseline freeze** | M2-01 | Exact current code/test inventory and gaps. |
-| **G1a — Scope/evidence blueprint freeze** | M2-02 | Complete family/construct, evidence, convention, owner-context and M2-to-M3 matrix in §§14.8–14.14. |
+| **G1a — Scope/evidence blueprint freeze** | M2-02 | Complete family/construct, evidence, convention, owner-context and joint M2/M3 responsibility matrix in §§14.8–14.14. |
 | **G1b — Independent oracle freeze** | M2-03 | Owner-approved adjudication ledger and independent positive/negative/ambiguous/malformed/adversarial oracle derived from the frozen matrix. |
 | **G2 — Lexical contract** | M2-04 | Exact source ranges, lexical alternatives, provenance and replay. |
 | **G3 — Grammar/parser** | M2-05, M2-06 | Explicit conventions and evidence-driven parser decision. |
@@ -731,7 +731,7 @@ The joint notation artifact is handed to M.4/M.5 owner composition and M.6 displ
 
 ### 14.15 M2-02 closure decision
 
-The M2-02 scope matrix is now defined by §§14.8–14.14. It covers the complete family inventory in Part 24 and SD-05, SD-06/SD-07 evidence prerequisites, M2/M3/M4/M5/M6 boundaries, four owner contexts, compositional/adversarial oracle requirements, convention cases, outcome semantics, measurement dimensions and M2-to-M3 hand-off.
+The M2-02 joint scope matrix is now defined by §§14.8–14.14. It covers the complete family inventory in Part 24 and SD-05, SD-06/SD-07 evidence prerequisites, M2/M3/M4/M5/M6 boundaries, four owner contexts, compositional/adversarial oracle requirements, convention cases, outcome semantics, measurement dimensions and M2-to-M3 hand-off.
 
 **M2-02 disposition: complete as a scope/evidence/oracle blueprint.** This does not mean M2-03 oracle artifacts have been authored, any family has passed recognition qualification, the parser has been selected, or production implementation is complete. Those remain separate gates and require independent evidence.
 
@@ -1141,6 +1141,8 @@ The current materializer also expands Cartesian products without intermediate st
 Required tests: complete-root selection before partial roots; partial-root cap cannot set complete-root limit; explicit integral components and source intervals; standalone differential term remains valid for its own span; exact duplicate derivative productions merge without losing provenance; function/identifier and convention alternatives remain where genuinely distinct. Keep the 20,000 materialization and 64 public projection limits unchanged.
 
 ## 19.14 Superseded script/geometry evidence snapshot — EQB-06 (2026-12-18)
+
+**Status: historical wording only; superseded by EQB-07 §19.15.**
 
 Historical snapshot only: the original EQB-06 wording treated M2 as consuming SD-06 and SD-07 Phase 1 evidence before a downstream Phase 2 structure pass. That one-way dependency is superseded by §19.15. The enduring rule is that a typographic/geometric observation alone is not a semantic notation role.
 
