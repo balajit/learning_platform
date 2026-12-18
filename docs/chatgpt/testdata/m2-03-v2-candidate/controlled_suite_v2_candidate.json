@@ -239,6 +239,34 @@
           ]
         }
       ]
+    },
+    {
+      "case_id": "partially_off_page_text_v2",
+      "description": "A source text span crosses the right crop-box edge; the visible prefix must be bound exactly and the clipped remainder accounted for.",
+      "pages": [
+        {
+          "width": 300,
+          "height": 220,
+          "rotation": 90,
+          "cropbox": [
+            0,
+            0,
+            280,
+            200
+          ],
+          "elements": [
+            {
+              "element_id": "clipped-text",
+              "kind": "text",
+              "text": "edge",
+              "x": 275,
+              "y": 195,
+              "fontsize": 12,
+              "font": "helv"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

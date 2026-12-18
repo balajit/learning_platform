@@ -557,6 +557,15 @@
       "expected_structure": "v² = u² + 2as with each exponent attached to its intended base",
       "human_domain_review_required": false,
       "rationale": "The corrected source coordinates and PDF geometry assertions establish both exponent placements."
+    },
+    {
+      "case_id": "partially_off_page_text_v2",
+      "candidate_version": "v2",
+      "disposition": "partial",
+      "notation_family": "capture_geometry_control",
+      "expected_structure": "the visible prefix 'e' maps to source range [0,1]; source range [1,4] is explicitly outside the crop box and is not fabricated as observed",
+      "human_domain_review_required": false,
+      "rationale": "The PDF crop box and generator baseline determine the visible prefix; P2 span and character observations bind that prefix exactly."
     }
   ],
   "production_acceptance": false,

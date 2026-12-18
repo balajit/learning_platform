@@ -615,7 +615,7 @@
       "case_id": "quantity_unit",
       "notation_family": "quantity-unit",
       "owner_context": "standalone",
-      "expected_outcome": "recognized",
+      "expected_outcome": "recognized_with_profile",
       "expected_expression": "v=12 m/s",
       "pair_id": "unit-controls",
       "adversarial_role": "positive",

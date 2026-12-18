@@ -807,6 +807,92 @@ def bind_source_elements_to_p2(
             status = "partial" if candidates else "unavailable"
             reason = "Imported page is linked at page scope; source-to-character correspondence is not inferred."
             granularity = "page"
+        elif source_text is not None and element.get("pdf_clipping_expected"):
+            crop_box = element.get("page_crop_box_pdf")
+            expected_x, expected_y = generation_input.get("x"), generation_input.get("y")
+            candidates = []
+            visible_text = ""
+            visible_characters: list[dict[str, Any]] = []
+            if crop_box is not None and expected_x is not None and expected_y is not None:
+                for span in observations:
+                    if span.get("kind") != "text_span":
+                        continue
+                    candidate_text = span.get("text") or ""
+                    bounds = span.get("bounds")
+                    if (
+                        not candidate_text
+                        or len(candidate_text) >= len(source_text)
+                        or not source_text.startswith(candidate_text)
+                        or not isinstance(bounds, (list, tuple))
+                        or len(bounds) != 4
+                        or not (float(bounds[0]) <= float(crop_box[2]) < float(bounds[2]))
+                        or not (float(bounds[1]) < float(crop_box[3]) and float(bounds[3]) > float(crop_box[1]))
+                    ):
+                        continue
+                    characters = sorted(
+                        (
+                            item for item in observations
+                            if item.get("kind") == "text_character"
+                            and item.get("source_address_id") == span.get("source_address_id")
+                            and item.get("origin") is not None
+                        ),
+                        key=lambda item: tuple(item.get("source_order", ())),
+                    )
+                    character_text = "".join(item.get("text") or "" for item in characters)
+                    first = characters[0] if characters else None
+                    if (
+                        character_text == candidate_text
+                        and first is not None
+                        and abs(float(first["origin"][0]) - float(expected_x)) <= 0.25
+                        and abs(float(first["origin"][1]) - float(expected_y)) <= 0.25
+                    ):
+                        candidates.append(span)
+                        visible_text = candidate_text
+                        visible_characters = characters
+            status = "partial" if len(candidates) == 1 else "ambiguous" if candidates else "absent"
+            reason = (
+                "The visible P2 prefix is an exact source prefix at the generator baseline and crosses the declared crop-box edge; the remaining source characters are outside the captured page."
+                if status == "partial"
+                else "More than one clipped P2 prefix satisfies the source and crop-box constraints."
+                if status == "ambiguous"
+                else "No exact source-prefix observation crosses the declared crop-box edge at the generator baseline."
+            )
+            granularity = (
+                "visible_prefix_text_span_character_positions_and_crop_box"
+                if status == "partial" else "unresolved"
+            )
+            if status == "partial":
+                element["pdf_render_disposition"] = "partially_visible_due_to_cropbox"
+                for token in element.get("tokens", []):
+                    token_start, token_end = token["start"], token["end"]
+                    observed_start = max(token_start, 0)
+                    observed_end = min(token_end, len(visible_text))
+                    if observed_start >= observed_end:
+                        continue
+                    character_refs = [{
+                        "observation_id": item["observation_id"],
+                        "kind": item["kind"],
+                        "p2_identity_key": item["p2_identity_key"],
+                        "evidence_location": item["evidence_location"],
+                        "nested_path": item["nested_path"],
+                        "source_address_id": item["source_address_id"],
+                        "page_number": item.get("page_number"),
+                        "source_order": item.get("source_order", []),
+                    } for item in visible_characters[observed_start:observed_end]]
+                    token_bindings.append({
+                        "token_id": token["token_id"],
+                        "status": (
+                            "partially_observed_at_exact_character_positions"
+                            if observed_end < token_end else "observed_at_exact_character_positions"
+                        ),
+                        "observation_refs": character_refs,
+                        "source_range": [observed_start, observed_end],
+                        "source_token_range": [token_start, token_end],
+                        "unobserved_source_range": [observed_end, token_end] if observed_end < token_end else None,
+                        "offset_unit": "unicode_codepoint",
+                        "matched_surface": source_text[observed_start:observed_end],
+                        "locator_granularity": granularity,
+                    })
         elif source_text is not None and not (
             kind == "textbox" and element.get("generator_render_status") == "textbox_overflow"
         ):

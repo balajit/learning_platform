@@ -71,6 +71,33 @@ def _assert_matrix_brackets_enclose_both_rows(pdf_path: Path) -> None:
         document.close()
 
 
+
+
+def _assert_partial_off_page_text_v2_pdf_layout(pdf_path: Path) -> None:
+    document = pymupdf.open(pdf_path)
+    try:
+        page = document[0]
+        assert page.rotation == 90
+        assert tuple(round(value, 2) for value in page.cropbox) == (0.0, 0.0, 280.0, 200.0)
+        spans = [
+            span
+            for block in page.get_text("dict")["blocks"]
+            if block.get("type") == 0
+            for line in block.get("lines", [])
+            for span in line.get("spans", [])
+        ]
+        visible = next(span for span in spans if span["text"] == "e")
+        assert page.get_text().strip() == "e"
+        assert abs(visible["origin"][0] - 275.0) <= 0.25
+        assert abs(visible["origin"][1] - 195.0) <= 0.25
+        assert visible["bbox"][0] < 280.0 < visible["bbox"][2]
+        font = pymupdf.Font("helv")
+        next_character_x = 275.0 + font.text_length("e", fontsize=12)
+        assert next_character_x > 280.0
+    finally:
+        document.close()
+
+
 def _assert_algebra_powers_v2_pdf_layout(pdf_path: Path) -> None:
     """Assert source-derived superscript placement in the generated v2 PDF."""
     document = pymupdf.open(pdf_path)
@@ -1053,6 +1080,8 @@ def test_m2_03_v2_candidate_suite_binds_to_p1_p2_without_semantic_claims(
         pdf_path = candidate_pdf_dir / generated_case.pdf_path
         if generated_case.case_id == "algebra_powers_and_precedence_v2":
             _assert_algebra_powers_v2_pdf_layout(pdf_path)
+        if generated_case.case_id == "partially_off_page_text_v2":
+            _assert_partial_off_page_text_v2_pdf_layout(pdf_path)
         assert pdf_path.is_file(), f"CI-generated candidate PDF is missing: {pdf_path}"
         pdf_sha256 = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
         assert pdf_sha256 == generated_case.pdf_sha256, (
@@ -1085,6 +1114,10 @@ def test_m2_03_v2_candidate_suite_binds_to_p1_p2_without_semantic_claims(
         for page_number, source_page in enumerate(source_case["pages"], start=1):
             page_map = build_page_spatial_map(archive, source_index, page_number)
             assert page_map.page_status == "captured"
+            if generated_case.case_id == "partially_off_page_text_v2":
+                clipped = next(item for item in source_page["elements"] if item["source_element_id"] == "clipped-text")
+                clipped["pdf_clipping_expected"] = True
+                clipped["page_crop_box_pdf"] = list(page_map.page_frame.crop_box_pdf)
             observed_records = [{
                 "observation_id": item.observation_id,
                 "kind": item.kind,
@@ -1172,6 +1205,14 @@ def test_m2_03_v2_candidate_suite_binds_to_p1_p2_without_semantic_claims(
     )
     assert len(candidate_source_cases) == len(candidate_ids)
     assert all(
-        case["render_validation"]["status"] == "supported"
+        case["render_validation"]["status"] in {"supported", "partial"}
         for case in candidate_source_cases
     )
+    clipped_case = next(case for case in candidate_source_cases if case["case_id"] == "partially_off_page_text_v2")
+    clipped_element = clipped_case["pages"][0]["elements"][0]
+    assert clipped_case["render_validation"]["status"] == "partial"
+    assert clipped_element["p1_p2_binding"]["status"] == "partial"
+    assert clipped_element["pdf_render_disposition"] == "partially_visible_due_to_cropbox"
+    assert clipped_element["token_bindings"][0]["status"] == "partially_observed_at_exact_character_positions"
+    assert clipped_element["token_bindings"][0]["source_range"] == [0, 1]
+    assert clipped_element["token_bindings"][0]["unobserved_source_range"] == [1, 4]
