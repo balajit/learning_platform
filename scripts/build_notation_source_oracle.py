@@ -698,7 +698,9 @@ def bind_source_elements_to_p2(
             status = "partial" if candidates else "unavailable"
             reason = "Imported page is linked at page scope; source-to-character correspondence is not inferred."
             granularity = "page"
-        elif source_text is not None:
+        elif source_text is not None and not (
+            kind == "textbox" and element.get("generator_render_status") == "textbox_overflow"
+        ):
             candidates = [
                 item for item in observations
                 if item.get("kind") == "text_span" and item.get("text") == source_text

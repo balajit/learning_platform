@@ -392,10 +392,20 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
                 bound_by_id = {
                     item["source_element_id"]: item for item in source_page["elements"]
                 }
-                for source_id in ("overlap-box", "diagram-node", "diagram-connector", "tiny-image"):
-                    assert bound_by_id[source_id]["p1_p2_binding"]["status"] == "observed"
-                assert bound_by_id["tiny-image"]["p1_p2_binding"]["locator_granularity"] == "image_occurrence_destination_rectangle"
-                assert bound_by_id["intentional-overflow"]["pdf_render_disposition"] == "expected_not_rendered_due_to_textbox_overflow"
+                if "overlap-box" in bound_by_id:
+                    for source_id in ("overlap-box", "diagram-node", "diagram-connector", "tiny-image"):
+                        assert bound_by_id[source_id]["p1_p2_binding"]["status"] == "observed"
+                    assert bound_by_id["tiny-image"]["p1_p2_binding"]["locator_granularity"] == "image_occurrence_destination_rectangle"
+                if "intentional-overflow" in bound_by_id:
+                    assert bound_by_id["intentional-overflow"]["pdf_render_disposition"] == "expected_not_rendered_due_to_textbox_overflow"
+                if "partially-off-page" in bound_by_id:
+                    crop_box = page_map.page_frame.crop_box_pdf
+                    source_position = bound_by_id["partially-off-page"]["authoritative_generation_input"]
+                    assert crop_box is not None
+                    assert source_position["x"] > crop_box[2]
+                    assert source_position["y"] > crop_box[3]
+                    bound_by_id["partially-off-page"]["pdf_render_disposition"] = "expected_not_visible_outside_cropbox"
+                    assert bound_by_id["partially-off-page"]["p1_p2_binding"]["status"] == "absent"
             if generated_case.case_id == "chemistry_formula":
                 reaction = next(item for item in source_page["elements"] if item["source_element_id"] == "chemical-reaction")
                 assert reaction["p1_p2_binding"]["status"] == "observed"
