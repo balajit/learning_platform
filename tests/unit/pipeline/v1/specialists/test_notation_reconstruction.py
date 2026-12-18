@@ -68,9 +68,16 @@ def test_joint_reconstruction_emits_source_addressed_typed_equation_artifacts(
             item.source_observation_id in observation_ids
             and item.p2_identity_key
             and item.archive_path
-            and item.source_range is not None
+            and (
+                item.source_range is None
+                or item.source_address_id == item.source_range.source_address_id
+            )
             for item in artifact.source_references
         )
+        assert artifact.joint_graph is not None
+        assert artifact.joint_graph.verify_identity()
+        assert any(node.kind == "source_token" for node in artifact.joint_graph.nodes)
+        assert any(node.kind == "grammar_root" for node in artifact.joint_graph.nodes)
         payload = equation_payload_from_notation_artifact(
             artifact, display=True, label="source equation"
         )
@@ -146,6 +153,31 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
 
     assert resolution.script_attachment_candidates
     assert result.geometry_seeded_parse_requests
+    assert all(
+        request.component_role in {
+            "source", "target", "base", "script", "numerator", "denominator",
+            "row_member", "attachment", "component", "evidence",
+        }
+        for request in result.geometry_seeded_parse_requests
+    )
+    assert any(
+        node.kind == "geometry_candidate"
+        for artifact in result.artifacts
+        if artifact.joint_graph is not None
+        for node in artifact.joint_graph.nodes
+    )
+    assert any(
+        edge.kind == "geometry_parse_overlap" and edge.disposition == "unknown"
+        for artifact in result.artifacts
+        if artifact.joint_graph is not None
+        for edge in artifact.joint_graph.edges
+    )
+    assert not any(
+        node.kind == "resolved_structure" and node.geometry_kind == "script_attachment"
+        for artifact in result.artifacts
+        if artifact.joint_graph is not None
+        for node in artifact.joint_graph.nodes
+    )
     gated_interpretations = [
         interpretation
         for artifact in result.artifacts
@@ -190,14 +222,18 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
         candidate,
         spatial_map=spatial_map,
         candidate_set=candidate_set,
+        relationship_graph=graph,
         resolution_result=resolution,
         extra_requests=(),
+        unprocessed_candidate_ids=result.unprocessed_geometry_candidate_ids,
     )
     with_subrange_request = _make_artifact(
         candidate,
         spatial_map=spatial_map,
         candidate_set=candidate_set,
+        relationship_graph=graph,
         resolution_result=resolution,
         extra_requests=(request,),
+        unprocessed_candidate_ids=result.unprocessed_geometry_candidate_ids,
     )
     assert with_subrange_request.interpretations == without_request.interpretations
