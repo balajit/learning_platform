@@ -13,6 +13,11 @@ import hashlib
 import json
 import unicodedata
 
+from learning_platform.pipeline.scientific_symbol_registry import (
+    ELEMENT_SYMBOLS,
+    REACTION_ARROW_SYMBOLS,
+)
+
 from .notation_earley import (
     BoundedEarleyParser,
     EarleyDiagnostics,
@@ -61,19 +66,7 @@ _SET_LOGIC = frozenset({
     "⊊", "⊋", "∋", "∌", "∪", "∩", "∧", "∨", "¬", "⇒", "⇔", "∖",
 })
 
-_ELEMENT_SYMBOLS = frozenset({
-    "H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne", "Na", "Mg",
-    "Al", "Si", "P", "S", "Cl", "Ar", "K", "Ca", "Sc", "Ti", "V", "Cr",
-    "Mn", "Fe", "Co", "Ni", "Cu", "Zn", "Ga", "Ge", "As", "Se", "Br",
-    "Kr", "Rb", "Sr", "Y", "Zr", "Nb", "Mo", "Tc", "Ru", "Rh", "Pd",
-    "Ag", "Cd", "In", "Sn", "Sb", "Te", "I", "Xe", "Cs", "Ba", "La",
-    "Ce", "Pr", "Nd", "Pm", "Sm", "Eu", "Gd", "Tb", "Dy", "Ho", "Er",
-    "Tm", "Yb", "Lu", "Hf", "Ta", "W", "Re", "Os", "Ir", "Pt", "Au",
-    "Hg", "Tl", "Pb", "Bi", "Po", "At", "Rn", "Fr", "Ra", "Ac", "Th",
-    "Pa", "U", "Np", "Pu", "Am", "Cm", "Bk", "Cf", "Es", "Fm", "Md",
-    "No", "Lr", "Rf", "Db", "Sg", "Bh", "Hs", "Mt", "Ds", "Rg", "Cn",
-    "Nh", "Fl", "Mc", "Lv", "Ts", "Og",
-})
+_ELEMENT_SYMBOLS = ELEMENT_SYMBOLS
 
 
 @dataclass(frozen=True)
@@ -179,7 +172,7 @@ def _sd05_terminal_kinds(token: GrammarToken) -> tuple[str, ...]:
         terminals.add("large_operator")
     if text in {"√", "∛", "∜"}:
         terminals.add("radical")
-    if text in {"→", "->", "⇌", "⟶"}:
+    if text in REACTION_ARROW_SYMBOLS:
         terminals.add("reaction_arrow")
     if text in _SET_INTERSECTION or text in {"∪", "∧", "∨", "¬", "⇒", "⇔"}:
         terminals.add("set_operator")
@@ -1139,7 +1132,7 @@ class _Parser:
                     elif operator.text in {"^", "**"} and "quantities_units" in child_families:
                         family = "quantities_units"
                         production = "sd05.quantity.unit_power.v1"
-                    if operator.text in {"→", "↔", "⇌", "->", "<->", "=>"} and "chemical_formula" in child_families:
+                    if operator.text in REACTION_ARROW_SYMBOLS and "chemical_formula" in child_families:
                         family = "chemical_reaction"
                         production = "sd05.chemistry.reaction_arrow.v1"
                     elif operator.text in _ADDITIVE | _MULTIPLICATIVE and "chemical_formula" in child_families:
