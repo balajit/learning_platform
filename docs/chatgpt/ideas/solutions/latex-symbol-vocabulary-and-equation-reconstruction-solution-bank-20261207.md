@@ -633,7 +633,7 @@ Add physical quantities, SI units, vectors/tensors, differential operators, bra-
 
 ### 9.3 Chemistry profile
 
-Add case-sensitive element-symbol candidates from one authoritative periodic-table registry; ordered formula sequences; nested groups and group multipliers; atom counts; hydrate components and multipliers; isotope/charge attachment scope; stoichiometric coefficients; phases; participant separators; reaction/equilibrium arrows from one shared candidate registry; and geometry-attached reaction conditions. The profile contributes productions to the shared grammar; it does not create a separate parser. Formula composition preserves a source-addressed tree and does not infer bonds, valence, molecular identity or reaction correctness.
+Add case-sensitive element-symbol candidates from one authoritative periodic-table registry; ordered formula sequences; nested groups and group multipliers; atom counts; isotope/charge attachment scope; stoichiometric coefficients; phases; participant separators; reaction/equilibrium arrows from one shared candidate registry; and geometry-attached reaction conditions. The profile contributes productions to the shared grammar; it does not create a separate parser. Formula composition preserves a source-addressed tree and does not infer bonds, valence, molecular identity or reaction correctness.
 
 ### 9.4 Engineering profile
 

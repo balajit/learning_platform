@@ -660,7 +660,7 @@ The minimum structural model is:
 - **FormulaGroup:** matched parentheses or brackets containing a nested FormulaSequence, with an optional group multiplier attached to the closing delimiter.
 - **IsotopeAttachment:** mass/atomic-number notation attached to the correct element/group scope.
 - **ChargeAttachment:** charge magnitude/sign attached to its evidenced element, group or complete species scope.
-- **ChemicalFormula:** the sequence plus any hydrate components and source-backed isotope/charge annotations.
+- **ChemicalFormula:** the sequence plus source-backed isotope/charge annotations.
 - **ChemicalSpecies:** a formula plus an optional leading stoichiometric coefficient and phase marker.
 
 Atom counts aggregated by element are a derived view for optional balance validation; they do not replace the ordered formula tree. A chemical formula tree does not establish molecular bonds, connectivity, valence or chemical identity.
@@ -670,7 +670,7 @@ Keep these numeric roles distinct:
 - group multiplier after a closing group;
 - leading stoichiometric coefficient before a complete species.
 
-A number may not be assigned to one of these roles merely because it is adjacent. Script/base attachment and source position must support the role. A leading coefficient belongs to a species; a multiplier after a hydrate separator belongs to that hydrate component.
+A number may not be assigned to one of these roles merely because it is adjacent. Script/base attachment and source position must support the role. A leading coefficient belongs to a complete species.
 
 ### 17.5 Deterministic composition algorithm
 
@@ -680,9 +680,9 @@ A number may not be assigned to one of these roles merely because it is adjacent
 4. **Attach atom counts.** Attach a subscript count to its exact element base only when SD-06 establishes the script/base relationship or a separately qualified explicit textual convention applies. Keep unpositioned digits as unresolved/ambiguous candidates.
 5. **Attach isotope and charge.** Preserve the exact superscript/subscript/charge token and its base scope. Do not infer isotope mass, atomic number or charge from a nearby number/sign without the required attachment evidence. Baseline ASCII charge forms and superscript Unicode forms are distinct lexical patterns; a plus sign between species is not a charge.
 6. **Compose the species.** A leading stoichiometric coefficient attaches to the complete formula sequence. A phase marker attaches to the complete species only when the configured phase syntax is complete.
-8. **Compose reaction sides.** A reaction side is an ordered sequence of complete chemical species separated by a configured participant-separator role. The plus glyph may also be mathematical addition or an ionic charge; classify it from the complete neighboring species and attachment evidence, not whitespace.
-9. **Compose the reaction.** A reaction requires a configured reaction-arrow candidate and supported reaction-side compositions on both sides. Preserve arrow identity, participants, coefficients, phases and source order. Conditions/catalysts attach to the arrow only when SD-07 geometry/ownership evidence establishes that relationship.
-10. **Validate separately.** Optional atom/charge balance is a separate validation result. Never balance, correct or rewrite the source reaction.
+7. **Compose reaction sides.** A reaction side is an ordered sequence of complete chemical species separated by a configured participant-separator role. The plus glyph may also be mathematical addition or an ionic charge; classify it from the complete neighboring species and attachment evidence, not whitespace.
+8. **Compose the reaction.** A reaction requires a configured reaction-arrow candidate and supported reaction-side compositions on both sides. Preserve arrow identity, participants, coefficients, phases and source order. Conditions/catalysts attach to the arrow only when SD-07 geometry/ownership evidence establishes that relationship.
+9. **Validate separately.** Optional atom/charge balance is a separate validation result. Never balance, correct or rewrite the source reaction.
 
 ### 17.6 Legacy implementation boundary and verified gaps
 

@@ -1029,14 +1029,13 @@ In particular, do not translate max_alternatives_per_state or max_alternatives_p
 
 Do not create a new chemistry helper/parser. V1 consumes a neutral, versioned, data-only registry containing the 118 element records and reaction-arrow candidate glyphs. The registry should expose exact symbol and atomic number (canonical name may be display metadata); do not add speculative valence, oxidation-state or bonding properties. The V1 parser must not import legacy chemistry_profile.py or math_helper.py to obtain parser behavior. Extract only shared data into a neutral registry used by both paths if the legacy path remains supported.
 
-The formula representation is an ordered source-addressed tree: FormulaSequence, ElementUnit, FormulaGroup, HydrateComponent, isotope/charge attachments and ChemicalSpecies. Aggregated element counts are derived data. No bond, valence, molecular identity or reaction mechanism is inferred.
+The formula representation required now is an ordered source-addressed tree: FormulaSequence, ElementUnit, FormulaGroup, isotope/charge attachments and ChemicalSpecies. Aggregated element counts are derived data. No bond, valence, molecular identity or reaction mechanism is inferred.
 
 ### Required composition algorithm
 
 1. Preserve the whole source token and emit element-symbol subspan candidates only for complete case-sensitive registry segmentations. Retain identifier/prose alternatives and exact half-open subspan/source lineage. Compose adjacent formula units only across contiguous source intervals or explicitly qualified chemistry-formatting adjacency; never bridge ordinary prose whitespace.
 2. Parse FormulaSequence in source order. Use a delimiter stack for nested parenthesis/bracket groups; reject empty/mismatched/unclosed groups.
 3. Attach atom counts to element bases and group multipliers to closing groups only with SD-06 evidence or an explicitly qualified textual convention.
-4. Parse hydrate separators as contextual chemistry roles. Attach a following component multiplier to that hydrate component, not to the entire species.
 5. Keep isotope/charge attachment scope explicit. A plus sign may be a charge or a reaction participant separator; do not decide from whitespace.
 6. Attach a leading stoichiometric coefficient and phase marker to the complete species.
 7. Compose reaction sides from ordered complete species and a distinct participant-separator role. A configured reaction-arrow candidate plus complete species on both sides is required for a reaction.
@@ -1047,7 +1046,7 @@ The data registry must be the only periodic-table and reaction-arrow vocabulary 
 
 ### Required qualification
 
-Add V1 tests for nested groups, hydrate components, atom/group/hydrate/species multiplier distinctions, isotope/charge scope, all configured reaction arrows, compact and spaced participant separators, ordinary-word collisions, source subspan persistence through packed-forest serialization and geometry-attached conditions. Test both the raw forest and the public candidate. Add independently adjudicated source-PDF cases before claiming support.
+Add V1 tests for nested groups, atom/group/species coefficient distinctions, isotope/charge scope, all configured reaction arrows, compact and spaced participant separators, ordinary-word collisions, source subspan persistence through packed-forest serialization and geometry-attached conditions. Test both the raw forest and the public candidate. Add independently adjudicated source-PDF cases before claiming support.
 
 No new helper, parser fork or chemistry semantic inference is authorized. The current legacy chemistry_profile.py remains separate until consumer inventory and a migration decision are complete.
 

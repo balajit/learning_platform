@@ -124,7 +124,7 @@ The grammar is one shared CFG. Families add productions; they do not run as sequ
 - `Primary`, `GroupedExpression`, `UnaryExpression`, `BinaryExpression`, `NaryExpression`;
 - `FunctionApplication`, `OperatorApplication`, `IndexedExpression`, `DecoratedExpression`;
 - `Quantity`, `UnitExpression`, `SetExpression`, `LogicalExpression`;
-- `ChemicalSpecies`, `ChemicalFormula`, `FormulaSequence`, `FormulaUnit`, `FormulaGroup`, `HydrateComponent`, `ReactionSide`, `ChemicalReaction`;
+- `ChemicalSpecies`, `ChemicalFormula`, `FormulaSequence`, `FormulaUnit`, `FormulaGroup`, `ReactionSide`, `ChemicalReaction`;
 - `ArrayCandidate`, `SystemCandidate`, `BoundedOperatorCandidate`.
 
 Precedence and associativity are grammar configuration, not hidden parser implementation order. Profiles may represent genuinely distinct notation conventions. The parser returns competing roots when more than one configured interpretation is licensed. Profiles must not be multiplied indiscriminately to manufacture alternatives.
@@ -743,7 +743,7 @@ The primary formula representation is an ordered source-backed tree. Aggregate e
 
 ### 12.17 Chemistry domain vocabulary and formula composition — 2026-12-17
 
-The current V1 grammar has no nested ChemicalFormula group productions and no hydrate-component production. The legacy chemistry_profile.py can parse nested groups and hydrates, but it is called by the legacy emitter after generic reconstruction, returns aggregated element counts rather than a source-addressed formula tree, and is not the V1 recognizer. Do not import it into V1 or create chemistry_helper.py.
+The current V1 grammar has no nested ChemicalFormula group productions. The legacy chemistry_profile.py can parse nested groups and hydrates, but it is called by the legacy emitter after generic reconstruction, returns aggregated element counts rather than a source-addressed formula tree, and is not the V1 recognizer. Do not import it into V1 or create chemistry_helper.py. Hydrate-component parsing and baseline ASCII charge forms are deliberately deferred because they are not required by the current M2-02 family matrix.
 
 The current element-symbol vocabulary is duplicated: chemistry_profile.py has _ELEMENTS and notation_grammar.py has _ELEMENT_SYMBOLS. The legacy math helper's symbol registry marks a broader set of reaction-arrow candidates than the hardcoded V1 Earley terminal set. The private precedence-parser branch in notation_grammar.py has a third, different hardcoded set, including <-> and =>, which are not in the legacy reaction-arrow registry. Replace these copies with one neutral, versioned data-only registry for the 118 element records and reaction-arrow candidate glyphs. V1 must not depend on the legacy parser module to access this data.
 

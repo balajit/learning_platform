@@ -2069,13 +2069,13 @@ Include exact-source tests for:
 - Co versus CO, NaCl and ordinary-word collisions such as In/As;
 - H₂O, Ca(OH)₂ and nested groups;
 - NH₄⁺, SO₄²⁻ and isotope notation;
-- leading species coefficients versus element/group/hydrate multipliers;
+- leading species coefficients versus element atom counts and group multipliers;
 - compact and spaced reaction participant separators;
 - every configured reaction-arrow glyph, preserving mathematical mapping alternatives;
 - phase markers and geometry-attached reaction conditions;
 - empty/malformed groups, invalid elements, zero/out-of-range multipliers, incomplete sides and ambiguous charge/separator signs.
 
-Every accepted element/group/count/charge/isotope/hydrate/species node must retain source token IDs, exact half-open subspans, source order and structural parent. Add independently adjudicated PDF examples; synthetic token tests do not establish production chemistry recognition.
+Every accepted element/group/count/charge/isotope/species node must retain source token IDs, exact half-open subspans, source order and structural parent. Add independently adjudicated PDF examples; synthetic token tests do not establish production chemistry recognition.
 
 
 ### 27.6 Explicit deferrals
