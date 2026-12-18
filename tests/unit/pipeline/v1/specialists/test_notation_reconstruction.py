@@ -88,6 +88,7 @@ def test_joint_reconstruction_emits_source_addressed_typed_equation_artifacts(
         assert restored.label == "source equation"
         legacy_artifact_payload = artifact.model_dump(mode="json")
         legacy_artifact_payload.pop("joint_graph", None)
+        legacy_artifact_payload.pop("geometry_parse_roots", None)
         legacy_artifact_payload["schema_version"] = "notation-artifact-1.0"
         legacy_artifact = NotationArtifact.model_validate(legacy_artifact_payload)
         assert legacy_artifact.joint_graph is None
