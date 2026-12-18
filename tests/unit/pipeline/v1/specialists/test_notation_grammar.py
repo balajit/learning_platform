@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from learning_platform.pipeline.v1.specialists.notation_candidates import _lexical_alternatives
 from learning_platform.pipeline.v1.specialists.notation_grammar import (
     GRAMMAR_VERSION,
+    packed_parse_node_dict,
     parse_alternative_dict,
     parse_notation_tokens,
 )
@@ -354,6 +355,12 @@ def test_chemical_symbol_segmentation_is_case_sensitive_and_ambiguous() -> None:
     }
     assert {"0:2", "2:4"}.issubset(lexical_subspans)
     assert all(node.start is not None and node.end is not None for node in element_terminals)
+    serialized = [packed_parse_node_dict(node) for node in element_terminals]
+    assert {
+        dict(item["attributes"]).get("lexical_subspan")
+        for item in serialized
+    } >= {"0:2", "2:4"}
+    assert all(item["start"] is not None and item["end"] is not None for item in serialized)
 
 
 def test_element_symbol_word_collision_is_not_forced_to_chemistry() -> None:
