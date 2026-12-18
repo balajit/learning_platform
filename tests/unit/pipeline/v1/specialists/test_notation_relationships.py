@@ -313,7 +313,7 @@ def _retype_single_owner(
             page_number=page_number,
             sequence=0,
             child_ids=children,
-            payload=EquationPayload(plain_text=""),
+            payload=EquationPayload(plain_text="", display=True),
             source_addresses=list(owner.source_addresses),
         )
         roots = [owner.id]
