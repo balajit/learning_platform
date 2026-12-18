@@ -683,7 +683,7 @@ Enforce the isolation invariant: processing output must be identical whether the
 
 This fixture is a controlled corpus source, not a replacement for independently adjudicated real-PDF pages. Its TeX reference is an oracle for structural comparison only; it does not establish that every visible PDF construct is recoverable from the captured evidence. Preserve unsupported/ambiguous outcomes honestly.
 
-### 9.9 M2-03 semantic-oracle readiness and current disposition
+### 9.8 M2-03 semantic-oracle readiness and current disposition
 
 The current 44-case evidence set is not an approved semantic oracle:
 
@@ -700,7 +700,7 @@ The seven owner-reported issue cases are: mixed_math_table_layout (failure detai
 
 **M2-03 remains open.** Close it only after independent qualified human adjudication, resolution/versioning of the seven owner issues, current-head P1/P2 correspondence, exact canonical owner paths for claimed contexts, matched production × owner × evidence-profile controls, held-out evaluation and end-to-end tests through the joint solver and canonical serialization/reload. Part 26/27 M0/M1 records remain unchanged: they qualify upstream capture/source evidence, not semantic notation accuracy.
 
-### 9.8 Certification metrics
+### 9.9 Certification metrics
 
 Report by notation family and owner context:
 - structurally recognized coverage;
