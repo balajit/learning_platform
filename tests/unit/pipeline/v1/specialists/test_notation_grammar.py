@@ -344,6 +344,16 @@ def test_chemical_symbol_segmentation_is_case_sensitive_and_ambiguous() -> None:
     )
     assert not result.unconsumed_token_ids
     assert all(item.family_labels for item in result.alternatives)
+    element_terminals = [
+        node for node in result.forest_nodes
+        if node.terminal_kind == "chemical_element_adjacent"
+    ]
+    lexical_subspans = {
+        dict(node.attributes).get("lexical_subspan")
+        for node in element_terminals
+    }
+    assert {"0:2", "2:4"}.issubset(lexical_subspans)
+    assert all(node.start is not None and node.end is not None for node in element_terminals)
 
 
 def test_element_symbol_word_collision_is_not_forced_to_chemistry() -> None:
