@@ -194,8 +194,15 @@ class NotationCandidate(BaseModel):
             raise ValueError("notation grammar evidence must reference candidate tokens")
         if not set(self.unconsumed_token_ids).issubset(self.token_ids):
             raise ValueError("unconsumed notation tokens must reference candidate tokens")
-        if set(self.grammar_evidence_token_ids) & set(self.unconsumed_token_ids):
-            raise ValueError("grammar evidence and unconsumed token references must be disjoint")
+        coverage_categories = (
+            set(self.grammar_evidence_token_ids),
+            set(self.grammar_partial_token_ids),
+            set(self.grammar_forest_only_token_ids),
+            set(self.unconsumed_token_ids),
+        )
+        for index, category in enumerate(coverage_categories):
+            if any(category & other for other in coverage_categories[index + 1:]):
+                raise ValueError("complete, partial, forest-only and uncovered token sets must be disjoint")
         if not set(self.lexical_operand_candidate_token_ids).issubset(self.token_ids):
             raise ValueError("lexical operand candidates must reference candidate tokens")
         has_grammar_evidence = bool(
