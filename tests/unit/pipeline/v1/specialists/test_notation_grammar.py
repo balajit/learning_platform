@@ -19,18 +19,37 @@ def _walk_for_test(node):
 
 def _tokens(*items: tuple[str, str, str]) -> tuple[SimpleNamespace, ...]:
     """Build source-addressed token stand-ins: (id, text, lexical kind)."""
-    return tuple(
-        SimpleNamespace(
+    tokens: list[SimpleNamespace] = []
+    pending_space = False
+    for index, (token_id, text, kind) in enumerate(items):
+        if kind == "whitespace" or text.isspace():
+            pending_space = True
+        else:
+            token_kinds = (
+                (kind, "identifier_candidate")
+                if kind in {
+                    "unit_candidate", "differential_candidate",
+                    "chemical_element_candidate", "chemical_symbol_sequence_candidate",
+                }
+                else (kind,)
+            )
+            tokens.append(SimpleNamespace(
+                token_id=token_id,
+                text=text,
+                alternatives=tuple(SimpleNamespace(kind=item) for item in token_kinds),
+                source_order_start=(0, 0, index),
+                gap_before=pending_space,
+            ))
+            pending_space = False
+            continue
+        tokens.append(SimpleNamespace(
             token_id=token_id,
             text=text,
-            alternatives=tuple(
-                SimpleNamespace(kind=item)
-                for item in ((kind, "identifier_candidate") if kind in {"unit_candidate", "differential_candidate", "chemical_element_candidate", "chemical_symbol_sequence_candidate"} else (kind,))
-            ),
+            alternatives=(SimpleNamespace(kind="whitespace"),),
             source_order_start=(0, 0, index),
-        )
-        for index, (token_id, text, kind) in enumerate(items)
-    )
+            gap_before=False,
+        ))
+    return tuple(tokens)
 
 
 def _identifier(token_id: str, text: str) -> tuple[str, str, str]:
