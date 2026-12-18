@@ -49,7 +49,7 @@ jobs:
       - name: Install LaTeX toolchain for the six-page imported corpus
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends texlive-latex-extra
+          sudo apt-get install -y --no-install-recommends texlive-latex-extra poppler-utils
       - name: Build deterministic six-page equation corpus
         working-directory: tests/fixtures/notation_recognition_oracle
         env:
@@ -64,6 +64,14 @@ jobs:
           enable-cache: true
       - name: Install locked project and development dependencies
         run: uv sync --locked --group dev
+      - name: Generate v1 and imported-equation PDFs for visual review
+        run: |
+          uv run python scripts/generate_notation_test_pdfs.py \
+            --input tests/fixtures/notation_pdf_generator/controlled_suite.json \
+            --output-dir artifacts/m2-03/m0-v1-pdfs
+          uv run python scripts/generate_notation_test_pdfs.py \
+            --input tests/fixtures/notation_recognition_oracle/generated_equation_suite.json \
+            --output-dir artifacts/m2-03/equation-pdfs
       - name: Run source-oracle and current-head P1/P2 corpus qualification
         env:
           LP_NOTATION_ADVERSARIAL_SOURCE_ORACLE_PATH: artifacts/m2-03/adversarial_source_oracle.json
@@ -79,5 +87,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: m2-03-source-correspondence-${{ github.sha }}
-          path: artifacts/m2-03/
+          path: |
+            artifacts/m2-03/
+            tests/fixtures/notation_recognition_oracle/equation_corpus.pdf
           if-no-files-found: warn
