@@ -168,8 +168,8 @@ class NotationPackedForestNode(BaseModel):
 
     node_id: str = Field(min_length=1)
     kind: str = Field(min_length=1)
-    start: int | None = Field(default=None, ge=0)
-    end: int | None = Field(default=None, ge=0)
+    start: int = Field(ge=0)
+    end: int = Field(ge=1)
     terminal_kind: str | None = None
     attributes: tuple[tuple[str, str], ...] = ()
     token_ids: tuple[str, ...] = ()
@@ -190,10 +190,25 @@ class NotationPackedForestNode(BaseModel):
 
     @model_validator(mode="after")
     def validate_forest_node(self) -> NotationPackedForestNode:
-        if (self.start is None) != (self.end is None):
-            raise ValueError("packed forest nodes must retain both interval boundaries")
-        if self.start is not None and self.end is not None and self.end <= self.start:
+        if self.end <= self.start:
             raise ValueError("packed forest node intervals must be non-empty and forward")
+        attributes = dict(self.attributes)
+        lexical_subspan = attributes.get("lexical_subspan")
+        if lexical_subspan is not None:
+            try:
+                subspan_start_text, subspan_end_text = lexical_subspan.split(":", 1)
+                subspan_start = int(subspan_start_text)
+                subspan_end = int(subspan_end_text)
+            except (TypeError, ValueError) as error:
+                raise ValueError("packed forest lexical subspan must be a half-open integer range") from error
+            if (
+                subspan_start < 0
+                or subspan_end <= subspan_start
+                or subspan_end - subspan_start != self.end - self.start
+            ):
+                raise ValueError("packed forest lexical subspan width must match its exact node interval")
+            if len(attributes.get("text", "")) != self.end - self.start:
+                raise ValueError("packed forest terminal text must match its exact node interval")
         if len(set(self.token_ids)) != len(self.token_ids):
             raise ValueError("packed forest node token references must be unique")
         keys = [key for key, _ in self.attributes]
