@@ -1036,11 +1036,11 @@ The formula representation required now is an ordered source-addressed tree: For
 1. Preserve the whole source token and emit element-symbol subspan candidates only for complete case-sensitive registry segmentations. Retain identifier/prose alternatives and exact half-open subspan/source lineage. Compose adjacent formula units only across contiguous source intervals or explicitly qualified chemistry-formatting adjacency; never bridge ordinary prose whitespace.
 2. Parse FormulaSequence in source order. Use a delimiter stack for nested parenthesis/bracket groups; reject empty/mismatched/unclosed groups.
 3. Attach atom counts to element bases and group multipliers to closing groups only with SD-06 evidence or an explicitly qualified textual convention.
-5. Keep isotope/charge attachment scope explicit. A plus sign may be a charge or a reaction participant separator; do not decide from whitespace.
-6. Attach a leading stoichiometric coefficient and phase marker to the complete species.
-7. Compose reaction sides from ordered complete species and a distinct participant-separator role. A configured reaction-arrow candidate plus complete species on both sides is required for a reaction.
-8. Attach conditions/catalysts only when SD-07 geometry and ownership evidence establish their relationship to the arrow.
-9. Compute atom/charge balance only as a separate validation result. Never auto-balance or rewrite source.
+4. Keep isotope/charge attachment scope explicit. A plus sign may be a charge or a reaction participant separator; do not decide from whitespace.
+5. Attach a leading stoichiometric coefficient and phase marker to the complete species.
+6. Compose reaction sides from ordered complete species and a distinct participant-separator role. A configured reaction-arrow candidate plus complete species on both sides is required for a reaction.
+7. Attach conditions/catalysts only when SD-07 geometry and ownership evidence establish their relationship to the arrow.
+8. Compute atom/charge balance only as a separate validation result. Never auto-balance or rewrite source.
 
 The data registry must be the only periodic-table and reaction-arrow vocabulary authority. A glyph registry hit is a candidate role, not a complete reaction interpretation.
 

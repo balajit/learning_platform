@@ -252,7 +252,7 @@ The mhchem ecosystem illustrates notation patterns that a general math-only gram
 - Precipitates, gas evolution, and reaction annotations.
 - Ionic and half-reactions.
 
-A chemical formula is an ordered composition tree, not just a word with subscripts or a flat element-count map. The tree preserves element units, nested parenthesis/bracket groups, group multipliers, isotope/charge attachment scope, phase and source intervals. For example, Ca(OH)₂ differs structurally from CaOH₂, and a charge on a whole complex ion differs from a charge on an individual atom. A leading stoichiometric coefficient, element atom count, group multiplier and hydrate-component multiplier are separate roles.
+A chemical formula is an ordered composition tree, not just a word with subscripts or a flat element-count map. The tree preserves element units, nested parenthesis/bracket groups, group multipliers, isotope/charge attachment scope, phase and source intervals. For example, Ca(OH)₂ differs structurally from CaOH₂, and a charge on a whole complex ion differs from a charge on an individual atom. A leading stoichiometric coefficient, element atom count and group multiplier are separate roles. Hydrate-component multipliers are a legacy-supported extension and remain deferred from the current V1 M2 scope.
 
 ### 4.16 Units, quantities, and measurement notation
 

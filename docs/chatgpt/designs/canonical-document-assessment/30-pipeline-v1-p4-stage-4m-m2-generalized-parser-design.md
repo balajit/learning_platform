@@ -139,7 +139,7 @@ A production may be syntactically recognizable but not structurally established.
 - evidence owner and producer/version references;
 - output family label and production ID.
 
-A missing prerequisite yields a pattern/partial candidate with the missing evidence identified; it must not be silently promoted to structurally recognized. SD-05 must not fabricate geometry or script-position evidence. Chemistry atom counts, group multipliers, isotope/charge attachments and hydrate/species multipliers declare the exact base/scope. Scripted atom/group/isotope/charge attachments require SD-06 evidence; baseline hydrate/species coefficients require explicit separator/boundary and source-order evidence rather than a fabricated script attachment.
+A missing prerequisite yields a pattern/partial candidate with the missing evidence identified; it must not be silently promoted to structurally recognized. SD-05 must not fabricate geometry or script-position evidence. Chemistry atom counts, group multipliers and isotope/charge attachments declare the exact base/scope. Scripted atom/group/isotope/charge attachments require SD-06 evidence; a baseline species coefficient requires explicit species-boundary and source-order evidence rather than a fabricated script attachment.
 
 ### 4.4 Earley chart and packed forest
 
