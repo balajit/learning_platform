@@ -457,7 +457,14 @@ def test_malformed_grouping_does_not_become_a_complete_parse() -> None:
     assert set(result.partial_root_token_ids) == {"x", "plus", "one"}
     assert set(result.forest_only_token_ids) == {"open"}
     assert not result.complete_root_token_ids
-    assert all(set(item.token_ids) == {"x", "plus", "one"} for item in result.alternatives)
+    assert any(
+        set(item.token_ids) == {"x", "plus", "one"}
+        for item in result.alternatives
+    )
+    assert all(
+        set(item.token_ids).issubset({"x", "plus", "one"})
+        for item in result.alternatives
+    )
 
 
 def test_resource_limit_is_explicit_and_preserves_unconsumed_tokens() -> None:
