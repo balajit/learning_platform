@@ -722,9 +722,13 @@ def test_earley_integral_waits_for_differential_term_after_body() -> None:
         for node in result.forest_nodes
     }
 
+    assert ("IntegralOperator", 0, 1) in symbols
+    assert ("IntegralBounds", 1, 5) in symbols
+    assert ("IntegralBody", 5, 6) in symbols
     assert ("DifferentialAtom", 6, 8) in symbols
-    assert ("DifferentialTerm", 5, 8) in symbols
+    assert ("DifferentialAttachment", 6, 8) in symbols
     assert ("CalculusExpression", 0, 8) in symbols
+    assert ("DifferentialTerm", 5, 8) not in symbols
     assert not result.limit_exceeded
 
 
@@ -776,7 +780,12 @@ def test_earley_integral_context_accepts_composed_function_differential_body() -
 
     assert result.root_node_id == f"symbol:CalculusExpression:0:{input_size}"
     assert any(
-        node.symbol == "DifferentialTerm" and node.start == 5 and node.end == input_size
+        node.symbol == "IntegralBody" and node.start == 5 and node.end == input_size - 2
+        for node in result.forest_nodes
+    )
+    assert any(
+        node.symbol == "DifferentialAttachment"
+        and node.start == input_size - 2 and node.end == input_size
         for node in result.forest_nodes
     )
     assert not result.limit_exceeded
