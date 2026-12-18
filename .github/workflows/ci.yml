@@ -35,6 +35,7 @@ jobs:
             tests/unit/pipeline/v1/specialists/test_notation_earley.py \
             tests/unit/pipeline/v1/specialists/test_notation_composition_contract.py \
             tests/unit/pipeline/v1/specialists/test_notation_candidate_contract.py \
+            tests/unit/pipeline/v1/specialists/test_notation_relationships.py \
             tests/unit/pipeline/v1/specialists/test_notation_reconstruction.py \
             tests/unit/test_scientific_symbol_registry.py \
             tests/unit/test_chemistry_profile.py \
