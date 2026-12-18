@@ -429,6 +429,10 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
             (("H2 + O2 -> H2O", 14),),
             (("The speed v = d/t is observed.", 12),),
             ((r"\input{secrets}", 14),),
+            (("NaCl -> Na+ + Cl-", 14),),
+            (("CO -> NO", 14),),
+            (("C -> O", 14),),
+            (("x -> y", 14),),
         )
         for page_spec in page_specs:
             page = document.new_page(width=400, height=220)
@@ -490,6 +494,8 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
     assert any("x = y + 1" in text for text in scientific_text)
     assert any("The speed v = d/t is observed." in text for text in scientific_text)
     assert any(r"\input{secrets}" in text for text in scientific_text)
+    for source_text in ("NaCl -> Na+ + Cl-", "CO -> NO", "C -> O", "x -> y"):
+        assert any(source_text in text for text in scientific_text), source_text
     reaction_nodes = [
         node
         for node in equation_nodes
@@ -499,6 +505,18 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
     reaction_profile = reaction_nodes[0]["metadata"]["math_reconstruction"]["chemistry_profile"]
     assert reaction_profile["kind"] == "reaction"
     assert reaction_profile["validation"]["status"] == "valid"
+    assert "reaction-arrow" in reaction_nodes[0]["metadata"]["math_reconstruction"]["domain_evidence"]
+
+    ionic_nodes = [
+        node
+        for node in equation_nodes
+        if "NaCl -> Na+ + Cl-" in node.get("content", {}).get("latex", "")
+    ]
+    assert ionic_nodes
+    ionic_profile = ionic_nodes[0]["metadata"]["math_reconstruction"]
+    assert ionic_profile["domain_classification"] == "chemistry_reaction"
+    assert ionic_profile["chemistry_profile"]["reaction"]["status"] == "parsed"
+    assert ionic_profile["chemistry_profile"]["validation"]["status"] == "valid"
     unbalanced_nodes = [
         node
         for node in equation_nodes
@@ -509,6 +527,21 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
         "chemistry_profile"
     ]
     assert unbalanced_profile["validation"]["status"] == "invalid"
+
+    ambiguous_arrow_nodes = [
+        node
+        for node in equation_nodes
+        if any(
+            source_text in node.get("content", {}).get("latex", "")
+            for source_text in ("CO -> NO", "C -> O", "x -> y")
+        )
+    ]
+    assert len(ambiguous_arrow_nodes) == 3
+    for node in ambiguous_arrow_nodes:
+        reconstruction = node["metadata"]["math_reconstruction"]
+        assert reconstruction["domain_classification"] == "unknown_scientific_expression"
+        assert reconstruction["chemistry_profile"] is None
+
     graph_nodes = [node for node in node_dicts if "problem_solution" in node.get("metadata", {})]
     assert graph_nodes
     graph = graph_nodes[0]["metadata"]["problem_solution"]
@@ -542,7 +575,7 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
             if reference in original_by_id
         )
     )
-    for original in reaction_nodes + unbalanced_nodes:
+    for original in reaction_nodes + unbalanced_nodes + ionic_nodes + ambiguous_arrow_nodes:
         reloaded_node = reloaded_by_id[str(original["id"])]
         original_reconstruction = original["metadata"]["math_reconstruction"]
         reloaded_reconstruction = reloaded_node.metadata["math_reconstruction"]
@@ -553,6 +586,14 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
         assert (
             reloaded_reconstruction["source_references"]
             == (original_reconstruction["source_references"])
+        )
+        assert (
+            reloaded_reconstruction["domain_classification"]
+            == original_reconstruction["domain_classification"]
+        )
+        assert (
+            reloaded_reconstruction["chemistry_profile"]
+            == original_reconstruction["chemistry_profile"]
         )
         assert (
             reloaded_node.source.metadata["extraction_source_references"]
@@ -569,6 +610,6 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
         )
         for reloaded_node in reloaded.nodes
     )
-    assert len(archive_reload.evidence.pages) == 5
+    assert len(archive_reload.evidence.pages) == 9
     assert archive_reload.evidence.pages[0].page_number == 1
     assert archive_reload.evidence.document_id == "native-equation"
