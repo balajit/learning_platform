@@ -14,7 +14,7 @@ import os
 import platform
 import time
 from collections.abc import Mapping, Sequence
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from threading import Event, Thread
 from typing import Any
@@ -305,6 +305,10 @@ def _run_mode(
     chunk_size: int,
     flags: int,
 ) -> dict[str, Any]:
+    if mode == "thread":
+        raise ValueError(
+            "PyMuPDF does not support multithreaded use; record this mode as skipped"
+        )
     with pymupdf.open(str(source_path)) as document:
         page_count = len(document)
     if mode == "sequential":
@@ -332,8 +336,7 @@ def _run_mode(
         elif mode == "in-process":
             results = [_capture_chunk(arguments[0])] if arguments else []
         else:
-            executor_type = ThreadPoolExecutor if mode == "thread" else ProcessPoolExecutor
-            with executor_type(max_workers=workers) as executor:
+            with ProcessPoolExecutor(max_workers=workers) as executor:
                 pending = set()
                 iterator = iter(arguments)
                 queue_limit = max(workers, workers * 2)
@@ -464,6 +467,18 @@ def main() -> int:
                 continue
             for workers in worker_counts:
                 for chunk_size in chunk_sizes:
+                    if mode == "thread":
+                        measurements.append({
+                            "mode": "thread",
+                            "workers": workers,
+                            "page_chunk_size": chunk_size,
+                            "status": "skipped_unsupported_by_pymupdf",
+                            "reason": (
+                                "PyMuPDF does not support multithreaded use; "
+                                "no concurrent PyMuPDF calls were executed."
+                            ),
+                        })
+                        continue
                     measurements.append(_run_mode(
                         path,
                         mode=mode,
