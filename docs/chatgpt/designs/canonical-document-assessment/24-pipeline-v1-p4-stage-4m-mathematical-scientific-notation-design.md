@@ -2052,7 +2052,7 @@ Aggregated element counts are a derived view for optional validation, not the pr
 
 ### 27.3 Formula and reaction composition
 
-Use a deterministic stack for nested groups. Empty, mismatched and unclosed groups are unresolved. A multiplier must attach to the exact element/group/component it follows; atom count, group multiplier, hydrate multiplier and leading species coefficient are separate roles. Script roles require SD-06 attachment evidence or an explicitly qualified textual convention.
+Use a deterministic stack for nested groups. Formula units may be concatenated only across contiguous source intervals or an explicitly qualified chemistry-formatting adjacency; do not bridge ordinary prose whitespace. Empty, mismatched and unclosed groups are unresolved. A multiplier must attach to the exact element/group/component it follows; atom count, group multiplier, hydrate multiplier and leading species coefficient are separate roles. Script roles require SD-06 attachment evidence or an explicitly qualified textual convention.
 
 Hydrate separators (for example, middle dot) are contextual candidates, not generic multiplication. A leading coefficient belongs to the complete species; a coefficient after a hydrate separator belongs to that hydrate component. Isotope/charge attachments retain exact base scope. Phase markers attach to complete species.
 

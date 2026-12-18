@@ -258,7 +258,7 @@ The work is intentionally split into commits so each correction can be reviewed 
 | 8 | EQB-08 renderer/projection outcomes | SD-05; SD-09; LaTeX/symbol solution bank | Parts 12, 24, 29 |
 | 9 | EQB-09 oracle, fixtures and end-to-end qualification | SD-05; SD-20; SD-21; SD-22 | Parts 24, 26, 27, 28, 29, 30 and the M2-03 adjudication record |
 
-Only materially affected documents should be edited. Historical reviews and adjudication records remain immutable evidence; current design/status documents should link to them and state the present disposition.
+Only materially affected documents should be edited. The repository has no docs/chatgpt/ideas/designs directory; the existing solution-design documents are under docs/chatgpt/ideas/solutions, so updates follow that established layout rather than inventing a parallel folder. Historical reviews and adjudication records remain immutable evidence; current design/status documents should link to them and state the present disposition.
 
 ## 5. Adversarial review checklist required for every item
 

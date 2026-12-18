@@ -717,6 +717,8 @@ Chemistry is a family extension of the shared grammar, not a separate parser. Th
 
 The target formula productions are:
 
+FormulaSequence concatenation requires contiguous source intervals or an explicitly qualified chemistry-formatting adjacency. Do not bridge ordinary prose whitespace or join separated identifiers merely because each token is an element symbol.
+
 - FormulaSequence := FormulaUnit | FormulaSequence FormulaUnit
 - FormulaUnit := ElementUnit | FormulaGroup
 - ElementUnit := ElementSymbol [AtomCount]

@@ -1020,7 +1020,7 @@ In particular, do not translate max_alternatives_per_state or max_alternatives_p
 - Legacy chemistry_profile.py has a case-sensitive element set and a recursive formula parser that supports nested groups, multipliers, isotopes, charges, phases and hydrate components. It returns aggregated element counts and hydrate source strings rather than a source-addressed formula tree.
 - The legacy reaction parser obtains reaction-arrow glyphs from math_helper.reaction_arrows(), but splits reaction participants with whitespace around plus. Its source references are reaction-level and are copied to every participant.
 - V1 notation_grammar.py maintains a second element-symbol set and a greedy case-sensitive complete-token segmentation. It creates subspan lattice edges with the original token ID and lexical_subspan/source-order attributes.
-- V1's reaction-arrow terminal set is hardcoded to a subset of the legacy shared candidate registry.
+- V1's Earley reaction-arrow terminal set is hardcoded to a subset of the legacy shared candidate registry; the private precedence-parser branch in notation_grammar.py has a third set that also includes unregistered generic arrows such as <-> and =>.
 - V1 Earley productions cover element/sequence candidates, formula concatenation, atom-count, isotope, script-charge, phase, coefficient, reaction-side composition and reaction arrows. They do not include nested ChemicalFormula groups or hydrate components. There is no distinct hydrate-separator production, explicit baseline ASCII charge production or geometry-attached reaction-condition/catalyst production.
 - V1 reaction-side composition currently reuses the generic additive terminal for plus separators.
 - The packed forest projection retains token IDs but drops terminal-node attributes, including lexical_subspan, unless they survive in a materialized AST terminal node. This is insufficient for source-addressed element segmentation when AST projection is limited.
@@ -1033,7 +1033,7 @@ The formula representation is an ordered source-addressed tree: FormulaSequence,
 
 ### Required composition algorithm
 
-1. Preserve the whole source token and emit element-symbol subspan candidates only for complete case-sensitive registry segmentations. Retain identifier/prose alternatives and exact half-open subspan/source lineage.
+1. Preserve the whole source token and emit element-symbol subspan candidates only for complete case-sensitive registry segmentations. Retain identifier/prose alternatives and exact half-open subspan/source lineage. Compose adjacent formula units only across contiguous source intervals or explicitly qualified chemistry-formatting adjacency; never bridge ordinary prose whitespace.
 2. Parse FormulaSequence in source order. Use a delimiter stack for nested parenthesis/bracket groups; reject empty/mismatched/unclosed groups.
 3. Attach atom counts to element bases and group multipliers to closing groups only with SD-06 evidence or an explicitly qualified textual convention.
 4. Parse hydrate separators as contextual chemistry roles. Attach a following component multiplier to that hydrate component, not to the entire species.
