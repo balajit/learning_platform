@@ -1256,7 +1256,7 @@ This green focused regression supersedes the historical 86/88-passed failure sna
 - `docs/chatgpt/reviews/f01-semantic-notation-adjudication-records.csv` still has 44 rows with all adjudication fields blank. The seven owner decisions are not 44-case human adjudication.
 - The AI review JSON contains recommendations, not human/domain approval.
 - The source oracle retains `canonical_owner_path: null` for all 44 cases; expected-context labels do not prove actual owner paths.
-- `tests/fixtures/notation_recognition_oracle/equation_corpus.tex` defines six imported-LaTeX pages, but `tests/fixtures/notation_recognition_oracle/equation_corpus.pdf` is absent from the branch tree. The separate two-page `docs/chatgpt/testdata/latex.pdf` is not a substitute.
+- `tests/fixtures/notation_recognition_oracle/equation_corpus.pdf` is not tracked, but CI now builds it deterministically from the exact committed `equation_corpus.tex` (fixed `SOURCE_DATE_EPOCH`), verifies six pages, generates the 22-case equation PDF suite and uploads the PDF as an artifact. Run #1822 recorded source TeX SHA-256 `4e4f0825d1b931f02afc13a7aa161995ff886ba2e61aed4d418335fd8a4086da` and imported PDF SHA-256 `1a177b82b65d9daba13a29065bde4a60b8234ff07e66428e9701323c452f7b47`. All six imported pages have P1/P2 page-scope locators; the ledger explicitly does not infer source-to-character correspondence. The separate two-page `docs/chatgpt/testdata/latex.pdf` remains unrelated and is not a substitute.
 - The source-oracle/P1/P2 correspondence and all six imported-LaTeX pages therefore still require current-HEAD capture/replay and exact source-address verification.
 
 **P0 execution sequence (no gate waiver):**
@@ -1270,3 +1270,21 @@ This green focused regression supersedes the historical 86/88-passed failure sna
 8. Run the joint PDF → P1/P2 → source binding → lexical/grammar → geometry-seeded parse → joint solver → canonical notation artifact → owner composition → serialize/reload qualification. Report each layer independently.
 
 **Current disposition:** M2 parser architecture selected and the focused parser/grammar/chemistry/composition regression set is green. M2-03 remains OPEN; M2 is not corpus-qualified; Stage 4_M remains PARTIAL. A parser-focused CI pass is not semantic-oracle, source-correspondence, owner-context or joint end-to-end qualification.
+## 19.18 Current-head P1/P2 execution result — run #1822 (2026-12-18)
+
+[Run #1822](https://github.com/balajit/learning_platform/actions/runs/50236411196) used branch commit `4c5fd569b885f25b26966b34b6c71a2f5541a800`. The parser job passed (121 tests). The new M2-03 source-corpus job successfully installed LaTeX, built the six-page PDF, generated all 22 M0 PDFs and all 22 equation-suite PDFs, and uploaded the capture artifacts. The P1/P2 test summary was **11 passed, 1 failed**; the failure is the adversarial evidence-ledger assertion at `tests/integration/test_notation_pdf_generator_e2e.py:437`: 79 evidence rows contain 75 unique observation IDs. The assertion failed before the expected-source-identity comparison, so M0 current-head correspondence is not yet fully requalified.
+
+**Current M0 source-binding inventory (22 cases):** 15 `supported`, 6 `partial`, 1 `unresolved`. This is source evidence only, not semantic acceptance. The seven owner-reviewed cases now have these observed source-binding dispositions:
+- `mixed_math_table_layout`: partial; 20 observed, 3 absent and 3 unsupported. The exact gaps are `overlap-box` (no matching rect component), `diagram-node` (circle unsupported), `diagram-connector` (polyline unsupported), `tiny-image` (image unsupported), `intentional-overflow` (no complete text span), and `partially-off-page` (no complete text span). This localizes P1/P2 binding gaps; it does not determine the intended semantic/layout disposition.
+- `fraction_competing_bars`: P1/P2 source binding is supported, but the rendered v1 PDF visibly contains one bar, not competing bars. It remains an invalid v1 fixture for its declared test purpose.
+- `footnote_ambiguous`: P1/P2 source binding is supported; the intended semantic interpretation remains unresolved.
+- `chemistry_formula`: unresolved at source binding because `inline_text` has no exact binding rule. The rendered reaction alone still does not identify the owner-specified visual defect.
+- `matrix_ambiguous`: P1/P2 source binding is supported; the owner has rejected the v1 enclosure, so source binding does not rehabilitate the fixture.
+- `vector_arrow_ambiguous`: partial because the arrow is represented as an unsupported `polyline` source element.
+- `chemistry_charge_script`: partial; the `iron-charge` glyph binding is absent and `sulfate-charge` glyph binding is ambiguous despite the visually rendered `Fe³⁺ + SO₄²⁻` form.
+
+**Equation-suite source locator inventory (22 cases):** 12 cases are `supported`, 10 are `partial`. The 16 generated-equation cases include 12 supported and 4 partial; all six imported-LaTeX pages are page-scope partial by design. Each imported page retains its exact TeX source range and source SHA-256, and each has a current P1/P2 archive/index identity. No source-to-character mapping is claimed for the imported pages.
+
+**Canonical ownership and semantic truth remain open:** all 44 source-oracle records still carry `pending_independent_review`; canonical owner paths are not available from the P1 baseline mapper. The source-corpus run does not close human adjudication, owner-path qualification, matched/held-out coverage or the joint M2/M3 path.
+
+**Next source-accounting action:** preserve the failing 79-row evidence ledger on the next run and determine whether repeated observation IDs represent one P2 observation satisfying multiple source-evidence selectors or a genuine duplicate locator. Do not weaken the invariant or rewrite the expected baseline until the duplicate rows, P2 identity keys, nested paths and selectors are inspected. Then rerun the full expected-source-evidence and archive/index identity comparisons.

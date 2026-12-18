@@ -880,3 +880,10 @@ The authoritative 2026-12-18 owner decision record classifies five original v1 f
 - **Joint M2/M3 and full Stage 4_M end-to-end qualification:** open.
 
 Do not raise resource limits or reopen the parser architecture based on the historical failures alone. Reopen implementation only if a new reproducible regression or current evidence demonstrates a correctness, determinism, performance or bound-accounting defect. A focused parser CI pass is not a semantic corpus qualification.
+## 16. P0-2 source-corpus boundary — run #1822 (2026-12-18)
+
+Run [#1822](https://github.com/balajit/learning_platform/actions/runs/50236411196) reconfirmed the parser-focused job at 121 passed. The separate M2-03 job built the six-page TeX corpus and ran current-head P1/P2 source-capture tests. Its imported-LaTeX locator test passed; the six imported pages are linked at page scope only, with no source-to-character mapping inferred. The equation suite reports 12 supported and 10 partial source-binding cases.
+
+The M0 source-evidence test failed at the evidence-ledger uniqueness assertion (79 rows, 75 unique observation IDs), before expected-source-evidence and archive/index identity comparisons. This is a P1/P2 evidence-ledger qualification issue, not evidence that Earley/SPPF recognition failed. The next run exports the full evidence ledger so shared selector matches can be distinguished from duplicate P2 locators.
+
+The five invalid v1 fixtures and two open owner dispositions remain as specified by the 2026-12-18 owner decision record. Semantic adjudication, canonical owner paths, held-out coverage and joint M2/M3 qualification remain open. Do not reopen the selected parser architecture on the basis of this source-binding failure.

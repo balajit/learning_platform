@@ -205,3 +205,19 @@ The F-01 44-row CSV remains blank. The six-page `equation_corpus.pdf` is still a
 Focused parser CI run [#1811](https://github.com/balajit/learning_platform/actions/runs/50233339871) completed successfully with 121 passed across seven parser/grammar/chemistry/composition modules. It did not run source-oracle or PDF-corpus integration tests and does not change this M2-03 disposition.
 
 **M2-03 remains OPEN.** This addendum changes status reporting only; it does not approve semantic parses, populate human adjudication fields, or grant corpus acceptance.
+## 9. Current-head P1/P2 evidence — run #1822 (2026-12-18)
+
+Run [#1822](https://github.com/balajit/learning_platform/actions/runs/50236411196) successfully built the six-page `equation_corpus.pdf` from the committed TeX source, generated 22 M0 and 22 equation-suite PDFs, and uploaded the current-head source artifacts. The imported-LaTeX P1/P2 locator test passed at page scope; the six source pages retain exact TeX ranges and source SHA-256 `4e4f0825d1b931f02afc13a7aa161995ff886ba2e61aed4d418335fd8a4086da`. It does not infer character-level TeX-to-PDF correspondence.
+
+The M0 P1/P2 integration test failed at the evidence-ledger uniqueness assertion: 79 rows, 75 unique observation IDs. The failure occurred before expected-source-evidence and archive/index identity comparison. The source oracle artifact was still written. Its case-level binding summary is 15 supported, 6 partial and 1 unresolved across 22 cases. The next run exports the raw per-selector evidence ledger for duplicate analysis.
+
+The 22-case equation source locator inventory is 12 supported and 10 partial. All 44 semantic adjudication records remain pending independent review, and canonical owner paths are unavailable from the P1 baseline mapper.
+
+Case-level P1/P2 gaps now visible in the current artifact:
+- `mixed_math_table_layout`: rect absent; circle, polyline and image unsupported; overflow and off-page text have no complete P2 text-span match.
+- `chemistry_formula`: `inline_text` unsupported.
+- `vector_arrow_ambiguous`: polyline unsupported.
+- `chemistry_charge_script`: iron-charge glyph absent; sulfate-charge glyph ambiguous.
+- `fraction_competing_bars`, `footnote_ambiguous` and `matrix_ambiguous` have source bindings, but their owner-declared fixture/semantic dispositions remain unchanged.
+
+This is a current-head source-binding diagnostic only. It does not grant semantic acceptance, owner-path qualification or M2-03 closure.

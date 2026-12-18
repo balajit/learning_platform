@@ -75,6 +75,7 @@ jobs:
       - name: Run source-oracle and current-head P1/P2 corpus qualification
         env:
           LP_NOTATION_ADVERSARIAL_SOURCE_ORACLE_PATH: artifacts/m2-03/adversarial_source_oracle.json
+          LP_NOTATION_EVIDENCE_LEDGER_PATH: artifacts/m2-03/adversarial_evidence_ledger.json
           LP_NOTATION_EQUATION_SOURCE_LEDGER_PATH: artifacts/m2-03/equation_source_locator_inventory.json
         run: |
           mkdir -p artifacts/m2-03
