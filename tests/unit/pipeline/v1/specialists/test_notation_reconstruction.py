@@ -118,10 +118,7 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
     document_source.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
 
     archive, spatial_map = _capture_spatial_map(source, tmp_path)
-    document = _retype_single_owner(
-        _document_with_owners(archive, one_owner=True),
-        ElementType.EQUATION,
-    )
+    document = _document_with_owners(archive, one_owner=True)
 
     graph, candidate_set, resolution, result = _reconstruct(
         spatial_map, document
