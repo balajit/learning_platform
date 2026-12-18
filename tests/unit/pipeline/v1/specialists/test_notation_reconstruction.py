@@ -51,6 +51,7 @@ def test_joint_reconstruction_emits_source_addressed_typed_equation_artifacts(
     document = _retype_single_owner(
         _document_with_owners(archive, one_owner=True),
         ElementType.EQUATION,
+        display_equation=True,
     )
 
     graph, candidate_set, resolution, result = _reconstruct(
