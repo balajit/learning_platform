@@ -28,7 +28,7 @@ Use framework-provided math structure first. Apply the algorithms below only to 
 - Optional `get_texttrace()` and bboxlog sequence evidence for selected glyph/visibility ambiguities.
 - Page coordinate context from PD-00.
 
-All text and drawing components remain separate source observations. Geometry comparisons use a local writing-direction basis and normalized distances.
+All text and drawing components remain separate source observations. Geometry comparisons use a local writing-direction basis and preserve raw measurements and declared frame/precision. Normalized distances are diagnostic features only; they are not acceptance thresholds, candidate rankings or proof of structural membership.
 
 ## 2. Common structural reconstruction method
 
@@ -52,7 +52,7 @@ This graph is an algorithmic working structure, not a new canonical AST. Preserv
 1. Preserve text nodes as source character/token observations with their original geometry; do not label operators, delimiters or mathematical roles in this candidate-agnostic phase.
 2. From drawing nodes, classify geometric primitives only: horizontal/vertical strokes, line segments, curves, closed paths, rectangles/quads and arrow-like path shapes.
 3. Retain path paint properties and sequence numbers. Exclude or flag paths that are invisible, clipped, covered, or part of page furniture where evidence permits.
-4. Normalize primitive dimensions against local character height and local text/graphic cluster scale.
+4. Record primitive dimensions and, where useful, ratios to local character height/text-cluster scale as derived diagnostics. Such ratios do not establish primitive identity or membership and must not be converted into corpus-fitted acceptance cutoffs.
 5. Preserve SD-06 positional relations as neutral raised/lowered/base-attachment facts; do not assign exponent, index, fraction, radical, vector or chemical roles in this phase.
 
 ### 2.3 Apply structure detectors in dependency order
@@ -117,13 +117,13 @@ Use extracted text order and geometry to retain left-to-right (or writing-direct
 ### 2.4 Candidate conflict resolution
 
 1. Run local detectors and retain all candidates with their exact source references, predicates, measurements and unresolved states.
-2. Resolve only by explicit hard constraints: source/owner scope, source-component exclusivity, source order, declared detector prerequisites, supported containment/nesting and explicit rule precedence. Do not prefer a candidate because it is nearer, uses fewer components, has a larger normalized score or appears more mathematically plausible.
+2. Resolve only by explicit hard constraints: source/owner scope; source-component exclusivity within one selected interpretation (while allowing a parent structure to reference its nested child and preserving competing interpretations as separate alternatives); source order; declared detector prerequisites; supported containment/nesting; and explicit rule precedence. Do not prefer a candidate because it is nearer, uses fewer components, has a larger normalized score or appears more mathematically plausible.
 3. Do not allow one undifferentiated drawing path to become two incompatible structural marks. A path may contribute to separate structures only when distinct path items/subsegments are individually source-addressed and the ownership rule permits it.
 4. Permit nested structures only when source-backed containment and component membership are consistent; a derived enclosing bbox is a result, not proof.
 5. If multiple candidate relations satisfy all declared constraints, preserve the competing relation set and emit unresolved/ambiguous status rather than choosing one.
 6. Preserve the original ordered component inventory, accepted relations, rejected candidates with reasons, unresolved alternatives and unconsumed source references.
 
-No universal thresholds are specified. Calibrate ratios, tolerances and score margins on labelled examples across font sizes, rotations and document styles.
+No universal thresholds, corpus-fitted tolerances or score margins are authorized. Labelled examples may expose counterexamples and qualify explicitly declared detector mechanics; they must not be used to tune a general-purpose geometric cutoff. Use exact source-supported predicates and measurement precision. A numeric tolerance is permitted only when its applicable provider/measurement uncertainty contract is independently documented; otherwise preserve the relation as unresolved. Normalized ratios remain diagnostic and are not a ranking score.
 
 ## 3. Output contract
 
