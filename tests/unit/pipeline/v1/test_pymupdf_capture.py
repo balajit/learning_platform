@@ -1119,8 +1119,10 @@ def test_capture_qualification_records_pinned_runtime_and_required_provider_api(
     profile = create_pymupdf_capture_profile(_limits())
 
     assert runtime.python_version.startswith("3.13.")
-    assert runtime.pymupdf_version.startswith("2.2")
-    assert runtime.mupdf_version
+    # uv.lock pins the PyMuPDF binding; qualify the exact MuPDF engine bundled
+    # by that pinned distribution rather than accepting any non-empty version.
+    assert runtime.pymupdf_version == "2.2"
+    assert runtime.mupdf_version == "1.28.6"
     assert profile.profile_version == "6"
     assert profile.execution_mode == "sequential"
 
