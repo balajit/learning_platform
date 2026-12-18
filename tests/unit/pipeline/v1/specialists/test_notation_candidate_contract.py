@@ -62,3 +62,20 @@ def test_source_coverage_categories_must_be_disjoint() -> None:
         _candidate(
             grammar_partial_token_ids=("token",),
         )
+
+
+def test_partial_root_is_not_promoted_to_complete_grammar_evidence() -> None:
+    candidate = _candidate(
+        outcome="partially_recognized",
+        grammar_evidence_token_ids=(),
+        grammar_root_node_id=None,
+        grammar_root_node_ids=("root",),
+        grammar_partial_root_node_ids=("root",),
+        grammar_partial_token_ids=("token",),
+        grammar_projection_outcome="complete",
+    )
+
+    assert candidate.grammar_root_node_id is None
+    assert candidate.grammar_partial_root_node_ids == ("root",)
+    assert candidate.grammar_partial_token_ids == ("token",)
+    assert candidate.grammar_evidence_token_ids == ()
