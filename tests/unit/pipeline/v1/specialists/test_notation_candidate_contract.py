@@ -91,6 +91,7 @@ def test_partial_root_is_not_promoted_to_complete_grammar_evidence() -> None:
     assert candidate.grammar_partial_token_ids == ("token",)
     assert candidate.grammar_evidence_token_ids == ()
 
+
 def test_candidate_set_round_trip_preserves_immutable_source_addressed_forest() -> None:
     token_id = "b" * 64
     observation_id = "c" * 64

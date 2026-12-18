@@ -200,7 +200,7 @@ class NotationPackedForestNode(BaseModel):
         if len(keys) != len(set(keys)):
             raise ValueError("packed forest node attributes must have unique keys")
         signatures = [
-            (item.production_id, item.profile_id, item.child_node_ids, item.attributes)
+            (item.production_id, item.child_node_ids, item.attributes)
             for item in self.alternatives
         ]
         if len(signatures) != len(set(signatures)):
