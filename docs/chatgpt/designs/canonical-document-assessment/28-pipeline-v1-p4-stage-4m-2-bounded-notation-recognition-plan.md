@@ -381,11 +381,13 @@ M.2 may be declared complete only when:
 
 ## 12. Recommended next engineering action
 
-**M2-01 and M2-02 are complete** in §§13–15 below. Proceed to **M2-03 — independent recognition oracles and adversarial controls** for the frozen text-line arithmetic scope. Do not begin parser expansion or structural recognition until each admitted production has matched positive, negative, ambiguous and incomplete controls.
+> **Historical planning snapshot:** this section predates the generalized Earley/SPPF implementation and the 2026-12-18 owner/CI reconciliation. Its statements that parser selection and production implementation are pending are not current. Use §§14.6–14.7 and §19.17 for the selected parser, latest focused CI evidence and present P0 execution order. M2-03 remains the next qualification gate; parser selection is not pending.
+
+**Historical recommendation:** M2-01 and M2-02 were complete in the original planning baseline. The next planned work was M2-03 independent recognition oracles and adversarial controls for the then-frozen text-line arithmetic scope.
 
 ---
 
-**Disposition:** M.2 activity plan documented. No M.2 production implementation, parser selection, recognition accuracy or new CI result is claimed by this document.
+**Historical disposition at the original planning baseline:** M.2 activity plan documented. No M.2 production implementation, parser selection, recognition accuracy or new CI result was claimed at that time.
 
 
 ---
