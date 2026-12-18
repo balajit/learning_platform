@@ -638,6 +638,9 @@ def _expected_element_bounds(element: dict[str, Any]) -> list[float] | None:
     elif kind == "polyline":
         points = element.get("points")
     elif kind == "rect":
+        rect = element.get("rect")
+        if isinstance(rect, (list, tuple)) and len(rect) == 4:
+            return [float(value) for value in rect]
         x, y, width, height = element.get("x"), element.get("y"), element.get("width"), element.get("height")
         return [float(x), float(y), float(x + width), float(y + height)] if None not in (x, y, width, height) else None
     elif kind == "circle":
@@ -898,6 +901,126 @@ def bind_source_elements_to_p2(
                 else "No provider primitive satisfies type, bounds and coordinate-frame constraints."
             )
             granularity = "typed_drawing_component_position" if status == "observed" else "unresolved"
+        elif kind == "polyline":
+            points = generation_input.get("points", [])
+            expected_segments = list(zip(points, points[1:]))
+            component_observations = [
+                item for item in observations
+                if item.get("kind") == "drawing_component"
+                and item.get("attributes", {}).get("provider_component_kind") == "l"
+                and item.get("coordinate_space") == "mupdf-top-left-y-down-unrotated"
+            ]
+            matched: list[dict[str, Any]] = []
+            complete = bool(expected_segments)
+            for start_point, end_point in expected_segments:
+                segment_matches = []
+                for item in component_observations:
+                    actual = item.get("attributes", {}).get("provider_component_points")
+                    if not isinstance(actual, list) or len(actual) != 2:
+                        continue
+                    forward = all(
+                        abs(float(actual[0][axis]) - float(start_point[axis])) <= 0.01
+                        and abs(float(actual[1][axis]) - float(end_point[axis])) <= 0.01
+                        for axis in (0, 1)
+                    )
+                    reverse = all(
+                        abs(float(actual[1][axis]) - float(start_point[axis])) <= 0.01
+                        and abs(float(actual[0][axis]) - float(end_point[axis])) <= 0.01
+                        for axis in (0, 1)
+                    )
+                    if forward or reverse:
+                        segment_matches.append(item)
+                if len(segment_matches) != 1:
+                    complete = False
+                else:
+                    matched.append(segment_matches[0])
+            candidates = matched
+            if complete and len({item["observation_id"] for item in matched}) == len(expected_segments):
+                status = "observed"
+                reason = "Every ordered source polyline segment has one exact provider line-component endpoint match."
+                granularity = "ordered_provider_line_components_and_endpoints"
+            elif matched:
+                status = "ambiguous"
+                reason = "One or more source polyline segments have missing or non-unique provider component matches."
+                granularity = "unresolved"
+            else:
+                status = "absent"
+                reason = "No complete provider line-component correspondence exists for the source polyline."
+                granularity = "unresolved"
+        elif kind == "circle":
+            center = generation_input.get("center")
+            radius = generation_input.get("radius")
+            kappa = 0.5522847498307936
+            expected_curves: list[list[list[float]]] = []
+            if center is not None and radius is not None:
+                cx, cy = float(center[0]), float(center[1])
+                r = float(radius)
+                k = kappa * r
+                expected_curves = [
+                    [[cx-r,cy],[cx-r,cy+k],[cx-k,cy+r],[cx,cy+r]],
+                    [[cx,cy+r],[cx+k,cy+r],[cx+r,cy+k],[cx+r,cy]],
+                    [[cx+r,cy],[cx+r,cy-k],[cx+k,cy-r],[cx,cy-r]],
+                    [[cx,cy-r],[cx-k,cy-r],[cx-r,cy-k],[cx-r,cy]],
+                ]
+            component_observations = [
+                item for item in observations
+                if item.get("kind") == "drawing_component"
+                and item.get("attributes", {}).get("provider_component_kind") == "c"
+                and item.get("coordinate_space") == "mupdf-top-left-y-down-unrotated"
+            ]
+            matched = []
+            complete = bool(expected_curves)
+            for expected_curve in expected_curves:
+                curve_matches = []
+                for item in component_observations:
+                    actual = item.get("attributes", {}).get("provider_component_points")
+                    if not isinstance(actual, list) or len(actual) != 4:
+                        continue
+                    forward = all(
+                        abs(float(actual[i][axis]) - float(expected_curve[i][axis])) <= 0.02
+                        for i in range(4) for axis in (0, 1)
+                    )
+                    reverse = all(
+                        abs(float(actual[3-i][axis]) - float(expected_curve[i][axis])) <= 0.02
+                        for i in range(4) for axis in (0, 1)
+                    )
+                    if forward or reverse:
+                        curve_matches.append(item)
+                if len(curve_matches) != 1:
+                    complete = False
+                else:
+                    matched.append(curve_matches[0])
+            candidates = matched
+            if complete and len({item["observation_id"] for item in matched}) == 4:
+                status = "observed"
+                reason = "All four source-derived cubic circle arcs match unique provider curve control points."
+                granularity = "four_provider_cubic_curves_and_control_points"
+            elif matched:
+                status = "ambiguous"
+                reason = "The source circle has incomplete or non-unique provider curve correspondence."
+                granularity = "unresolved"
+            else:
+                status = "absent"
+                reason = "No source-derived provider cubic curve correspondence exists for the circle."
+                granularity = "unresolved"
+        elif kind == "image":
+            expected_bounds = _expected_element_bounds(generation_input)
+            candidates = [
+                item for item in observations
+                if item.get("kind") == "image_occurrence"
+                and expected_bounds is not None
+                and _bounds_match(expected_bounds, item.get("bounds"), tolerance=0.01)
+                and item.get("coordinate_space") == "mupdf-top-left-y-down-unrotated"
+            ]
+            status = "observed" if len(candidates) == 1 else ("ambiguous" if candidates else "absent")
+            reason = (
+                "One archived image occurrence has the exact generator destination rectangle and coordinate frame; image content is not inferred."
+                if len(candidates) == 1
+                else "Multiple image occurrences share the generator destination rectangle."
+                if candidates
+                else "No archived image occurrence has the generator destination rectangle and coordinate frame."
+            )
+            granularity = "image_occurrence_destination_rectangle" if status == "observed" else "unresolved"
         else:
             candidates = []
             status = "unsupported"

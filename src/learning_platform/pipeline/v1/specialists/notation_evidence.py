@@ -239,6 +239,24 @@ def _origin(value: object) -> tuple[float, float] | None:
     return (x, y)
 
 
+def _drawing_component_points(component: object) -> list[list[float]] | None:
+    """Expose provider-native line/curve control points in the captured frame."""
+    if not isinstance(component, Sequence) or isinstance(component, (str, bytes)):
+        return None
+    if not component or not isinstance(component[0], str):
+        return None
+    if component[0] == "l":
+        raw_points = component[1:3]
+    elif component[0] == "c":
+        raw_points = component[1:5]
+    else:
+        return None
+    points = [_origin(point) for point in raw_points]
+    if len(points) != len(raw_points) or any(point is None for point in points):
+        return None
+    return [[point[0], point[1]] for point in points if point is not None]
+
+
 def _drawing_component_bounds(
     component: object,
 ) -> tuple[float, float, float, float] | None:
@@ -638,6 +656,10 @@ def build_page_spatial_map(
                             ),
                             attributes={
                                 "provider_component_kind": component_kind,
+                                **(
+                                    {"provider_component_points": _drawing_component_points(component)}
+                                    if _drawing_component_points(component) is not None else {}
+                                ),
                                 "bounds_basis": (
                                     "control_point_envelope"
                                     if component_kind == "c"
