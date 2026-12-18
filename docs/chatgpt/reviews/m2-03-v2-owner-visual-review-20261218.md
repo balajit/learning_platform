@@ -50,13 +50,15 @@ Do not interpret the packet as asking for a general review of the whole page or 
 
 **V1 defect being corrected:** the sulfate `4` must be a subscript; the v2 candidate also splits the charge characters into individually source-addressable glyphs.
 
-**Decision requested on this page:** confirm only whether the rendered placement is visually correct: `3+` raised relative to `Fe`; `4` lowered relative to `SO`; and `2-` raised relative to `SO₄`.
+**Observed visual disposition (recorded 2026-12-18):** the sulfate `4` is already rendered as a subscript relative to `SO`. **SUBSCRIPT PLACEMENT CONFIRMED.** This is a visual observation, not a chemistry-semantic or parser qualification.
+
+**Still awaiting visual disposition:** whether `3+` is correctly raised relative to `Fe`, and whether `2-` is correctly raised relative to `SO₄`. The review question is limited to those two superscript placements; do not ask the owner to re-confirm the subscript `4`.
 
 **Do not adjudicate here:** chemical validity, oxidation state, charge balance, reaction semantics, or parser correctness. This is a visual script-placement and source-addressability review.
 
-**Current status:** pending owner visual confirmation. No approval is inferred from the two decisions recorded on pages 1 and 2.
+**Current status:** partially visually reviewed — subscript `4` confirmed; the two charge superscript placements remain open.
 
-**Remaining work:** after visual confirmation, verify each glyph's P1/P2 binding and qualify superscript/subscript attachment independently.
+**Remaining work:** verify each glyph's P1/P2 binding and qualify superscript/subscript attachment independently.
 
 ## Consolidated disposition
 
@@ -64,7 +66,7 @@ Do not interpret the packet as asking for a general review of the whole page or 
 |---|---|---|---|
 | `fraction_competing_bars` | Accepted as visual correction | Two distinct bars are visibly present | Primitive binding; boundary selection; recognition; owner context |
 | `vector_arrow_ambiguous` | Accepted as visual correction | Arrow accent now looks like a vector | Primitive/glyph binding; attachment to `v`; recognition; owner context |
-| `chemistry_charge_script` | Pending owner visual confirmation | No new approval recorded | Confirm raised/lowered placement; glyph binding; attachment; semantic qualification |
+| `chemistry_charge_script` | Partially visually reviewed | Sulfate `4` is a subscript; confirmed | Confirm `3+` and `2-` superscript placements; glyph binding; attachment; semantic qualification |
 
 ## Qualification boundary
 
