@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from xml.etree import ElementTree
 
+from learning_platform.pipeline.scientific_symbol_registry import LEGACY_UNIT_SYMBOLS
+
 from learning_platform.pipeline.document.math_helper import (
     MathNode,
     MathToken,
@@ -37,31 +39,7 @@ class MathReconstructionStatus(StrEnum):
 
 _STATUS_VALUES = frozenset(status.value for status in MathReconstructionStatus)
 _RENDERING_STATUS_VALUES = frozenset({"rendered", "unavailable", "invalid_output"})
-_PHYSICS_UNITS = frozenset(
-    {
-        "A",
-        "Hz",
-        "J",
-        "K",
-        "N",
-        "Pa",
-        "V",
-        "W",
-        "cd",
-        "g",
-        "h",
-        "kg",
-        "m",
-        "min",
-        "mol",
-        "rad",
-        "s",
-        "sr",
-        "T",
-        "Ω",
-        "μm",
-    }
-)
+_PHYSICS_UNITS = LEGACY_UNIT_SYMBOLS
 
 
 def _unknown_symbol_diagnostics(tokens: tuple[MathToken, ...]) -> tuple[str, ...]:
