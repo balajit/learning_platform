@@ -17,8 +17,10 @@ from dataclasses import replace
 
 from learning_platform.pipeline.document import math_helper as _math_helper
 from learning_platform.pipeline.document.chemistry_profile import (
+    formula_semantic_evidence,
     parse_formula,
     parse_reaction,
+    reaction_semantic_evidence,
     validate_reaction,
 )
 from learning_platform.pipeline.document.inferred_grid import (
@@ -3105,22 +3107,21 @@ def _math_reconstruction_result(ln):
         source_text = str(getattr(ln, "text", "") or "")
         chemistry_profile = None
         chemistry_classification = None
+        semantic_evidence: tuple[str, ...] = ()
         if any(arrow in source_text for arrow in _math_helper.reaction_arrows()):
             reaction = parse_reaction(source_text)
-            chemistry_profile = {
-                "kind": "reaction",
-                "reaction": reaction.to_dict(),
-                "validation": validate_reaction(reaction).to_dict(),
-            }
-            chemistry_classification = "chemistry_reaction"
+            semantic_evidence = reaction_semantic_evidence(reaction)
+            if semantic_evidence:
+                chemistry_profile = {
+                    "kind": "reaction",
+                    "reaction": reaction.to_dict(),
+                    "validation": validate_reaction(reaction).to_dict(),
+                }
+                chemistry_classification = "chemistry_reaction"
         else:
             formula = parse_formula(source_text)
-            if formula.status == "parsed" and (
-                (len(formula.elements) > 1 and any(char.islower() for char in source_text))
-                or formula.charge is not None
-                or formula.phase is not None
-                or any(char.isdigit() for char in source_text)
-            ):
+            semantic_evidence = formula_semantic_evidence(formula)
+            if semantic_evidence:
                 chemistry_profile = {"kind": "formula", "formula": formula.to_dict()}
                 chemistry_classification = "chemistry_formula"
         if chemistry_profile is not None:
@@ -3128,7 +3129,7 @@ def _math_reconstruction_result(ln):
                 result,
                 chemistry_profile=chemistry_profile,
                 domain_classification=chemistry_classification,
-                domain_evidence=(*result.domain_evidence, chemistry_classification),
+                domain_evidence=(*result.domain_evidence, *semantic_evidence),
             )
         payload = result.to_dict()
         try:
