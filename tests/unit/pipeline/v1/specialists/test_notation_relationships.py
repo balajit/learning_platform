@@ -338,7 +338,11 @@ def _retype_single_owner(
     else:
         raise ValueError(f"unsupported test owner type: {owner_type}")
 
-    removed_ids = {owner.id, *children} if owner_type is ElementType.EQUATION else {owner.id}
+    removed_ids = (
+        {owner.id, *children}
+        if owner_type is ElementType.EQUATION
+        else {owner.id}
+    )
     existing = [item for item in document.nodes if item.id not in removed_ids]
     data = document.model_dump(mode="python")
     data["nodes"] = [*inserted, *existing]
