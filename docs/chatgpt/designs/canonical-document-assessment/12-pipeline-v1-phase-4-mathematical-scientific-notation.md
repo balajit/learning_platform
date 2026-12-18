@@ -274,16 +274,16 @@ For each candidate line/run:
 1. use line direction to establish a local writing-direction basis;
 2. project origins and bboxes onto along-line and normal axes;
 3. establish local baseline clusters from ordinary-sized neighboring characters;
-4. normalize displacement and size by local character height/font size;
-5. retain original coordinates; projected features are derived evidence only.
+4. retain raw displacement, character height and any normalized ratios as separately identified derived measurements; do not treat a ratio as a classification threshold;
+5. retain original coordinates, coordinate-frame/transform identity and derivation method/version; projected features are derived evidence only.
 
 Text trace may help investigate discrepancies but is not assumed to correspond one-to-one with rawdict characters or to carry the TextPage superscript flag.
 
 ### 6.2 Position classification and base attachment
 
-Emit neutral position candidates: native superscript typography, raised, lowered, baseline or unresolved. Use calibrated, versioned rules over displacement, size, adjacency, overlap, source order, span boundaries and local baseline context.
+Keep native TextPage superscript flags, measured geometric position, neutral base attachment and SD-05 notation role as four independent claims. Emit a geometric raised/lowered/baseline classification only when the baseline reference and measurement uncertainty are justified by a source/provider contract. Do not introduce universal point/percentage/font-ratio thresholds or tune a cutoff against a finite PDF corpus. If the baseline or uncertainty bound is unavailable, preserve raw geometry and return unresolved position.
 
-Attach to a base only when one candidate is supported by the deterministic rule profile. Permit multi-character base groups and nested scripts when geometry supports them. If multiple bases are plausible, retain alternatives and do not choose.
+Generate base candidates only from candidate-agnostic source order, local line/baseline grouping, explicit grouping and measured attachment relations within hard source boundaries; SD-06 must not depend on SD-05 region/structure classification. Attach only when an explicit versioned predicate leaves exactly one supported base. Do not rank by nearest distance, font-size similarity or score. Permit multi-character base groups and nested scripts only when their exact source membership is supported; otherwise retain alternatives and abstain.
 
 Do not attach across intervening prose, hard boundaries or unrelated regions. Rotated/vertical text requires direction-aware projection; abstain when direction/baseline is unreliable.
 
@@ -313,7 +313,7 @@ Image/vector script-like marks remain graphical evidence; no character relations
 - **Vector arrows/accents:** distinguish accent placement above a symbol from directional arrows between terms; retain path evidence when ambiguous.
 - **Operator sequencing:** preserve source/writing-direction order and adjacency. Do not perform algebraic precedence resolution or symbolic evaluation in SD-07.
 
-No universal geometric thresholds are prescribed. Calibrate by font size, rotation, writing direction and document style; retain measured features and rule-profile versions.
+No universal geometric thresholds or corpus-fitted score margins are prescribed. Use the declared coordinate frame and raw measured features. A numeric tolerance may be used only when its measurement precision/uncertainty is supplied by an explicit source/provider contract and its applicability is recorded; otherwise abstain from the affected relation. Retain raw values, derived values, rule-profile versions and unresolved alternatives.
 
 ### 7.3 Explicit structural limits
 
@@ -765,8 +765,8 @@ Measure precision/recall and false attachment/grouping rates by notation family 
 - Initial grammar production inventory and explicit identifier/unit/element-symbol convention profiles.
 - Precedence/associativity profiles and their versioning.
 - Maximum candidate/token/depth/alternative/time/memory limits.
-- Neutral SD-06 attachment contract and baseline calibration corpus.
-- SD-07 neutral geometry and candidate-bound structure contracts, detector order and thresholds.
+- Neutral SD-06 source/coordinate/baseline and measurement-uncertainty contract, including explicit abstention when no defensible error bound exists; a corpus may expose counterexamples but must not be used to invent a universal cutoff.
+- SD-07 neutral geometry and candidate-bound structure contracts, including hard structural predicates, source-frame/precision provenance and explicit unresolved behavior; no proximity-only or corpus-fitted score threshold.
 - Typed V1 expression graph vs typed expression records; canonical mixed-content representation.
 - Derived LaTeX/MathML generation policy and renderer fidelity requirements.
 - Chemistry tokenization boundaries and exact initial scope for formula/reaction notation.

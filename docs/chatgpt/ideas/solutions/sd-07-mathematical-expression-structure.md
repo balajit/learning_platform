@@ -43,7 +43,7 @@ Create a temporary evidence graph in two phases:
 - **Nodes:** text atoms/runs, script runs, drawing primitives, image regions, and framework-supplied components.
 - **Node attributes:** source reference, type (text/path/image), raw content, bbox, direction, baseline, size, font context, paint sequence and evidence status.
 - **Edges:** ordered-before, above/below, overlaps, horizontally/vertically aligned, contains, enclosed-by, adjacent-to, and possible-base-of.
-- **Edge attributes:** measured geometry, normalized distance, source sequence evidence, producer and rule-profile version. Do not use an opaque aggregate confidence score.
+- **Edge attributes:** exact source-node references, raw measured geometry, declared coordinate frame/transform, source-sequence evidence, provider precision where known, derivation method, producer/version and rule-profile version. A normalized distance may be retained as a derived diagnostic but is not a semantic score or acceptance predicate by itself. Do not use an opaque aggregate confidence score.
 
 This graph is an algorithmic working structure, not a new canonical AST. Preserve observations independently of inferred edges.
 
@@ -64,9 +64,9 @@ Run detectors from local/simple to enclosing/compound structures. A detector may
 1. Find a horizontal stroke/path, or a horizontal text glyph known to be a fraction separator, within the candidate-bound graph.
 2. Identify text/component clusters above and below the stroke whose horizontal projections overlap the stroke interval.
 3. Require at least one plausible numerator component above and one denominator component below; compare their horizontal centers and distances to the stroke.
-4. Evaluate alignment, vertical separation, overlap, stroke length relative to cluster width, and delimiter bounds using a versioned deterministic rule profile with calibrated limits; retain each measured value.
-5. Reject candidates that violate required structural predicates or match configured negative patterns such as table rules, underlines, paragraph separators, or page decoration (for example, a stroke extends across unrelated text/columns or aligns with repeated table rules).
-6. Emit a fraction relation only when exactly one numerator/denominator assignment satisfies the acceptance rules. Otherwise retain a `possible_fraction_bar` and all competing components.
+4. Evaluate the declared structural predicates (alignment/overlap, operand extent, vertical ordering, source/owner scope, delimiter constraints and path visibility where captured) and retain every raw measurement with its frame and precision. Do not introduce corpus-fitted distance bands, universal epsilon values or score margins. A numeric tolerance is admissible only when its source/provider measurement contract and uncertainty are explicit and independently justified; otherwise the affected comparison is unresolved.
+5. Reject only candidates that violate a declared hard prerequisite or a source-backed negative constraint, such as a stroke proven to be a repeated table rule or an underline owned by unrelated prose. A long stroke or proximity observation alone is not a rejection/acceptance oracle.
+6. Emit an accepted fraction relation only when exactly one numerator/denominator assignment satisfies all declared prerequisites. Otherwise retain the possible separator, every supported operand assignment and the unresolved reason.
 
 Nested fractions are resolved bottom-up: establish the most local fraction candidates first, then allow their resulting groups to participate as numerator/denominator components of larger candidates.
 
@@ -116,16 +116,20 @@ Use extracted text order and geometry to retain left-to-right (or writing-direct
 
 ### 2.4 Candidate conflict resolution
 
-1. Run local detectors and retain all candidates with evidence.
-2. Prefer a candidate that uses fewer conflicting components and has stronger normalized geometric support.
-3. Do not allow one drawing path to become two incompatible structural marks unless the source geometry demonstrably contains distinct segments.
-4. Permit nested structures only when bounding/containment relationships are consistent.
-5. If multiple candidate relations satisfy the configured rules and cannot be distinguished by explicit precedence rules, emit an unresolved relation set rather than choosing one.
-6. Preserve the original ordered component list alongside all accepted derived relations.
+1. Run local detectors and retain all candidates with their exact source references, predicates, measurements and unresolved states.
+2. Resolve only by explicit hard constraints: source/owner scope, source-component exclusivity, source order, declared detector prerequisites, supported containment/nesting and explicit rule precedence. Do not prefer a candidate because it is nearer, uses fewer components, has a larger normalized score or appears more mathematically plausible.
+3. Do not allow one undifferentiated drawing path to become two incompatible structural marks. A path may contribute to separate structures only when distinct path items/subsegments are individually source-addressed and the ownership rule permits it.
+4. Permit nested structures only when source-backed containment and component membership are consistent; a derived enclosing bbox is a result, not proof.
+5. If multiple candidate relations satisfy all declared constraints, preserve the competing relation set and emit unresolved/ambiguous status rather than choosing one.
+6. Preserve the original ordered component inventory, accepted relations, rejected candidates with reasons, unresolved alternatives and unconsumed source references.
 
 No universal thresholds are specified. Calibrate ratios, tolerances and score margins on labelled examples across font sizes, rotations and document styles.
 
 ## 3. Output contract
+
+Every Phase 1 node and edge must resolve to the sealed P1 archive/P2 index through an exact source locator (including nested path where applicable). Preserve original observation identity and modality; do not synthesize a character, path segment or image component. Every derived relation records its endpoints, raw measurements, coordinate frame/transform, method/producer version, applicable uncertainty/precision, rule predicate and evidence status. If coordinate frames are incompatible or a required transform is absent, emit no accepted relation for that comparison and retain an explicit unresolved/unavailable record.
+
+Phase 1 output must also reconcile its declared in-scope source inventory: each source observation is represented as a graph node, explicitly excluded with a reason, or recorded unavailable/failed under the capture contract. Candidate edges do not consume or reassign source observations. Phase 2 structure relations retain the SD-05 candidate reference, exact component references, accepted/rejected alternatives and decision predicates; they do not replace the Phase 1 graph or source inventory.
 
 **Phase 1 — candidate-agnostic evidence output:** record source primitive references, primitive classifications (stroke, curve, enclosure, arrow-like path, text/image component), measured geometry, coordinate frame, paint/sequence evidence, local cluster membership, and detector/version. Relations must remain neutral (for example, above/below, overlaps, aligned, enclosed-by); do not emit fraction/radical/vector/matrix/chemical-role labels in this phase. This is the only SD-07 output SD-05 may consume.
 

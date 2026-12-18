@@ -3,7 +3,7 @@
 **Review date:** 2026-12-18  
 **Repository:** `balajit/learning_platform`  
 **Branch:** `feat/dev_canonical_model_impl_p4`  
-**Reviewed HEAD:** `d1b5c091b61bd3841addb9bfb774b50c1376a876`  
+**Reviewed HEAD:** `307caa1ca44c115e2d96c5bf4b3d850c8033f548`  
 **Disposition:** REMEDIATION PLAN — DESIGN/DOCUMENTATION WORK ONLY; NO EQUATION IMPLEMENTATION CLAIMED
 
 ## 1. Purpose and accountability
@@ -335,9 +335,11 @@ Implementation and feature closure remain blocked until the relevant approved de
 | 2026-12-18 | EQB-04 — current-HEAD CI reconciliation at `d1b5c091` | Confirmed the latest branch HEAD includes the EQB-04 design reconciliation commit and preserves the preceding EQB-05 calculus/root-selection commits. Updated the reviewed-HEAD pointer. | Latest focused workflow `50196585849` ran on this exact HEAD and completed with failure. The workflow API confirms job failure but does not expose the pytest summary in the retrieved job metadata. The last completed run with an available exact test summary remains source-identical run `50195847000` (3 failed, 86 passed, 1 warning); no code or tests changed in the intervening documentation commits. Do not infer that the latest run's test counts or failure identities are independently confirmed until its test log is inspected. EQB-04 implementation and F=ma/v² owner acceptance remain open. |
 | 2026-12-17 | EQB-05 — calculus grammar and bounded root materialization | Updated SD-05, the calculus solution bank, and Parts 12, 24, 28 and 30; verified the complete-root/partial-root selection and cap-scoping defect, missing explicit integral component nodes, duplicate derivative productions and structural-dedup gaps; the exact root span that triggers the cap still needs diagnostics. | No parser code changed. P4-M2-07 remains open; latest completed focused CI run `50195847000` confirms 3 failed / 86 passed. The 20,000 and 64 limits were not increased. |
 
-**Current overall status: PARTIAL / DESIGN REMEDIATION IN PROGRESS; CODE REMEDIATION NOT STARTED.** EQB-01 through EQB-05 design updates are committed. EQB-04's quantity/pattern contracts are now adversarially reconciled, but implementation and the F=ma/v² owner acceptance remain open. EQB-06 through EQB-09 remain to be reviewed and updated. No code fix or feature qualification is claimed.
+**Current overall status: PARTIAL / DESIGN REMEDIATION IN PROGRESS; CODE REMEDIATION NOT STARTED.** EQB-01 through EQB-06 design updates are committed. EQB-04's quantity/pattern contracts are now adversarially reconciled, but implementation and the F=ma/v² owner acceptance remain open. EQB-06's neutral script/geometry contracts are now explicit; the M1-B 0.5 measurement remains unqualified and does not authorize semantic script roles. EQB-07 through EQB-09 remain to be reviewed and updated. No code fix or feature qualification is claimed.
 
 
 ### EQB-04 open acceptance decision
 
 The approved PHY-01 matrix permits F=ma to have both generic algebra and a physics-style pattern alternative; the current test chooses generic algebra only. This is an acceptance ambiguity, not a code-tuning problem. The exact syntax template and false-positive controls require an explicit owner decision before changing either acceptance source.
+
+| 2026-12-18 | EQB-06 — script-position and geometry evidence contract | Updated SD-05/06/07 and Parts 12/24/28. Adversarial review removed SD-06's dependency on SD-05 region references, separated native flags from measured position/attachment/semantic role, prohibited corpus-fitted thresholds and nearest-neighbor scoring, required exact P2 source locators/frame/uncertainty provenance, and strengthened SD-07 hard-constraint/abstention and source-accounting rules. Clarified that the deferred M1-B 0.5 measurement remains unqualified. | Documentation-only change; no code or tests changed. This item does not claim new M1-B/M1-C qualification. EQB-07 through EQB-09 remain open. |

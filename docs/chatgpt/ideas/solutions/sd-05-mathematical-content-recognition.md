@@ -885,3 +885,34 @@ Preserve convention profiles at the node where they apply. Do not summarize a tr
 - The existing 20,000 materialization-combination bound and 64 public projection bound remain unchanged until measured evidence supports a separate decision.
 
 **Acceptance:** the full-span integral survives the public Content projection with correct component roles; partial roots cannot create a false complete-result limit; duplicate derivations are structurally deduplicated without collapsing real convention alternatives; and the selected Earley/SPPF architecture remains bounded.
+
+## 20. Script-position and geometry evidence prerequisites — 2026-12-18 (EQB-06)
+
+SD-05 consumes neutral evidence; it does not reconstruct that evidence and does not infer a role from a typographic or geometric cue alone.
+
+### 20.1 Script evidence consumed by grammar
+
+A script-bearing production may consume an SD-06 attachment only when the attachment resolves to exact source-backed script and base identities (including every member of a multi-character base group), has declared coordinate-frame/baseline provenance, and is not marked unresolved or contradictory. The production retains the attachment evidence reference and its own production/profile identity.
+
+Keep these claims independent:
+
+1. the native TextPage superscript flag, with its original span-level scope;
+2. measured geometric position (raised, lowered, baseline or unresolved);
+3. neutral attachment to a base atom/group (one or more candidates, or unresolved);
+4. the notation role assigned by this specific SD-05 production.
+
+A native flag may coexist with unresolved geometry or attachment. A raised/lowered candidate may exist without a unique base. Neither condition licenses exponent, index, atom-count, charge or isotope interpretation. The production's syntax and its other required evidence determine whether a role candidate is available; retain competing roles where the source does not decide.
+
+### 20.2 Geometry evidence consumed by grammar
+
+SD-05 may consume only SD-07 Phase 1 neutral primitives and relations, with source references, compatible coordinate frame, raw measurements, derivation method/version and explicit evidence status. Examples include a measured stroke, enclosure, arrow-like path, above/below relation, overlap, alignment or containment candidate.
+
+Phase 1 evidence must not contain fraction, radical, vector, matrix, chemical-bond or other notation-role labels. SD-05 may use neutral evidence to support a candidate region or grammar prerequisite, but may not treat proximity, line-of-sight, font/style, a bounding envelope or one geometric measurement as proof of notation membership.
+
+SD-07 Phase 2 is downstream of SD-05. Its accepted/rejected/unresolved component relations may not feed back into the same recognition pass. If Phase 2 exposes a missing candidate boundary, request a separately versioned recognition pass; do not mutate the original result or create an implicit feedback loop.
+
+### 20.3 Failure and accounting behavior
+
+If the required source facet, coordinate transform, baseline reference, measurement uncertainty, attachment, primitive or relation is absent, incompatible, ambiguous or outside the configured capability, preserve the original source atoms and evidence references and emit the narrowest justified pattern-only, partial, ambiguous, insufficient-evidence or unavailable outcome. Do not substitute a horizontal coordinate assumption, infer a missing transform, rank by nearest distance, or silently drop an unconsumed component.
+
+Every production that consumes SD-06/SD-07 evidence must declare the exact prerequisite type and evidence state it requires. Tests include positive, negative, ambiguous and missing-evidence cases, and assert both the emitted alternative and abstention reason. No SD-05 production may promote an unqualified M1-B measurement or use SD-07 Phase 2 output as an input.

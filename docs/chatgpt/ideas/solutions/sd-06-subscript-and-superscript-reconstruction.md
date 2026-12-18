@@ -66,13 +66,13 @@ Do not introduce a universal point/percentage threshold or tune one against a fi
 For each raised/lowered run:
 
 1. Search within the same logical text line/local baseline cluster and established source boundaries for plausible base atoms immediately preceding the run in writing order. This pass is candidate-agnostic and must not depend on SD-05 mathematical/scientific classification.
-2. Compare candidates using projected horizontal gap, vertical overlap/attachment, distance, source order and shared SD-05 region/structure references.
-3. Attach only when a versioned deterministic rule profile leaves one supported base candidate; if multiple candidates satisfy the rules, retain the alternatives without selecting one.
+2. Evaluate candidates using source order, same-line/local-baseline membership, explicit grouping, along-line adjacency, projected overlap/attachment geometry and hard source boundaries. Gap and distance are recorded measurements, not ranking scores. This pass is candidate-agnostic: it must not require SD-05 region/structure references or any mathematical/scientific classification.
+3. Attach only when an explicit, versioned structural predicate leaves exactly one supported base candidate. Do not rank candidates by nearest distance, font-size similarity or an aggregate score. If multiple candidates satisfy the predicates, retain all candidates and leave the attachment unresolved.
 4. Permit attachment to a multi-character base group when the run is positioned relative to the group rather than one character.
 5. Do not attach across intervening prose, a strong token boundary, or a different unrelated region.
 6. If two bases are comparably plausible, retain an unattached script candidate with alternatives.
 
-The output relationship records `base_ref`, `script_ref`, `position=superscript|subscript`, measured geometry, supporting evidence references, rule-profile version and whether the typographic position was native or geometrically derived. Do not emit an opaque aggregate confidence score.
+The output is a source-addressed evidence record, not a semantic script node. It records: (a) exact P2-resolvable script reference; (b) exact base reference or the complete ordered member references for each candidate base group; (c) native TextPage superscript flag and its span reference as a separate optional observation; (d) geometric position state (raised_candidate, lowered_candidate, baseline or unresolved_position) separately from the native flag; (e) original origins/bboxes and derived local-axis measurements; (f) page/coordinate-frame and transform references; (g) baseline-reference hypothesis, method/version and its source-supported measurement-uncertainty bound/provenance, or an explicit unavailable reason; (h) all supported attachment alternatives and the predicate that accepted or rejected each; and (i) rule-profile version and abstention reason. Do not overload a single position field to mean both native typography and measured geometry, and do not emit an opaque aggregate confidence score.
 
 ### 2.4 Distinguish position from role
 
@@ -106,9 +106,11 @@ Preserve source text, character/span references, original geometry and native fl
 3. inferred attachment to a base;
 4. semantic or notation-family role assigned by a supported SD-05 production.
 
-These are four different claims and may have different evidence states. SD-06 emits positional and attachment evidence only; SD-05 assigns a notation-family role when a configured production matches.
+These are four different claims and may have different evidence states. A native superscript flag may be present while geometric position is unresolved; geometric position may be known while base attachment is unresolved; attachment may be known while notation role remains ambiguous. SD-06 emits the first three claims only, with independent provenance. SD-05 assigns a notation-family role only when a configured production's complete prerequisites are met.
 
 ## 5. Validation
+
+The position classifier must not use a universal point, percentage, font-size-ratio or corpus-fitted cutoff. A geometric raised/lowered/baseline result is permitted only when the applicable baseline reference and measurement-error bound are justified by the capture/provider contract or another independently documented measurement contract. If that uncertainty is unavailable, preserve raw displacement and return unresolved_position. A finite fixture corpus is for finding counterexamples and qualifying declared mechanics, not for inventing a threshold claimed to generalize.
 
 | Test | Required result |
 |---|---|

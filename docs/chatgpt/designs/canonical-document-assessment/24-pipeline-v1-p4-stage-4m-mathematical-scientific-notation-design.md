@@ -313,12 +313,12 @@ The current P1 path has RAWDICT, span, drawing, text-trace and bbox-log evidence
 For each candidate line/run:
 - Establish a local writing-direction basis from line direction/wmode.
 - Project character origins and bboxes into along-line and normal axes.
-- Preserve provider-declared line/span grouping and baseline facts where available. The prototype should first test whether these source groupings and explicit geometric relationships are sufficient; avoid beginning with font-size thresholds or size-similarity rules. If baseline evidence remains inconclusive, retain it as unknown/unresolved.
-- Preserve native TextPage superscript span flags exactly; do not claim a native subscript flag where none is provided.
-- Record native position flags, source order, coordinate frame, original origins/bboxes and any derived geometric relations without converting measurements into semantic roles.
-- Identify all base atom/group candidates justified by explicit source grouping, source relationships or declared structural constraints within the same owner and source boundary. Do not rank candidates by distance, size similarity or a numeric score.
-- Attach only when an explicit, versioned structural rule is satisfied and exactly one candidate remains supported by the evidence. If zero or multiple candidates remain, preserve the position evidence and all supported alternatives as unattached/unresolved.
-- Record normalized displacement, font-size ratios and baseline-distance measurements when useful for analysis. Avoid treating any one of these measurements as sufficient proof of attachment or semantic role; evaluate candidate approaches against annotated cases before adopting them.
+- Preserve provider-declared line/span grouping and baseline facts where available. Test whether those source groupings and explicit geometric relationships are sufficient before introducing derived baseline hypotheses. A largest-font or dominant-origin group is a hypothesis, not a source-declared baseline.
+- Preserve native TextPage superscript span flags exactly; do not claim a native subscript flag where none is provided. Text-trace flags are not TextPage superscript flags.
+- Record source order, original origins/bboxes, coordinate-frame and transform references, raw local displacement, derived projections, method/version and the source of every baseline hypothesis. Keep native flag, measured position, attachment and semantic role independent.
+- Classify raised/lowered/baseline only when the baseline reference and measurement-error bound are defensible under an explicit source/provider contract. Do not use universal point/percentage/font-ratio cutoffs or tune a threshold on the finite corpus. If no defensible bound exists, preserve measurements and mark geometric position unresolved.
+- Generate all plausible base atom/group candidates from candidate-agnostic source grouping, writing order and declared structural constraints within the same hard owner/source boundaries. Do not depend on SD-05 candidates and do not rank by nearest distance, size similarity or numeric score.
+- Attach only when an explicit versioned predicate leaves exactly one supported candidate. Otherwise retain all supported alternatives and abstain. Record exact P2-resolvable base/script references and all member references for a multi-character base.
 
 Position, attachment and semantic role are separate. Raised text may be an exponent, footnote, ordinal, charge or isotope; lowered text may be an index or chemical atom count. SD-06 does not choose among these meanings.
 
@@ -1802,9 +1802,9 @@ M1-D is a decision gate, not a presumption that P1 must change. The preferred ou
 6. Semantic interpretation (exponent, subscript, footnote, ordinal, unit power, charge, isotope, etc.), explicitly outside M.1.
 
 **Execution tasks.**
-1. Establish the source fields and frame preconditions from M1-A. No measurement should proceed as if coordinates were comparable when frame compatibility is unknown.
-2. For each line/span, derive the local writing-direction basis only from supported captured direction/wmode facts. Preserve raw coordinates and record derived projections separately.
-3. Validate the baseline/reference construction used by the current implementation. If a baseline cannot be established from source evidence, return an explicit unresolved outcome.
+1. Establish the source fields and frame preconditions from M1-A. No measurement should proceed as if coordinates were comparable when frame compatibility is unknown. Preserve exact P2 locators and nested source paths for each character/span.
+2. For each line/span, derive the local writing-direction basis only from supported captured direction/wmode facts. Preserve raw coordinates, frame/transform identity and derived projections separately.
+3. Validate the baseline/reference construction used by the current implementation and record whether the baseline is provider-declared or a derived hypothesis. A largest-font/dominant-origin baseline is not ground truth. Classify geometric position only if a defensible measurement-error bound is available from the source/provider contract; otherwise retain raw displacement and return unresolved position.
 4. Test horizontal writing, non-horizontal/rotated text, vertical writing and mixed-font/size lines. Include bidirectional ordering and multi-character base groups.
 5. Include negative controls where raised text is a footnote, ordinal, annotation or superscripted unit and where visual proximity does not establish attachment.
 6. Include ambiguous/multiple possible bases and missing/contradictory direction or baseline. Confirm that the system preserves geometry and abstains rather than falling back to horizontal assumptions.
@@ -1830,10 +1830,11 @@ M1-D is a decision gate, not a presumption that P1 must change. The preferred ou
 - Deterministic replay assertions tied to the M1-A archive/P2 identities.
 
 **Acceptance criteria.**
-- Raw source geometry is preserved; derived values are separately identified and reproducible.
+- Raw source geometry, exact P2 identities, coordinate frame/transform and derived values are separately retained and reproducible.
 - Local direction/wmode is used where available; unsupported or contradictory evidence leads to unresolved status.
-- Native span flags, geometric measurements and attachment candidates are distinct.
-- Candidate attachment resolves to exact P2 identities, including every member of a multi-character base.
+- Native span flags, measured geometric position, base attachment and semantic role remain four independent claims.
+- Geometric position is classified only with a source/provider-supported measurement-error bound; no universal or corpus-fitted threshold is accepted. Missing uncertainty causes abstention.
+- Candidate attachment resolves only under an explicit predicate and to exact P2 identities, including every member of a multi-character base; competing bases remain alternatives.
 - Negative controls demonstrate that footnotes, ordinals and raised units are not semantically promoted.
 - No semantic script-role labels are emitted by the M.1 output.
 
@@ -1965,7 +1966,7 @@ M.0 is closed under Parts 25–26. M.1 is closed for its bounded source and neut
 
 The current slice is **Stage 4_M.2 — Bounded Notation Recognition**, whose complete activity plan is Part 28. M.2 reuses the existing V1 notation evidence, relationship, candidate and resolver modules. The bounded Earley/SPPF parser architecture is selected in Part 30 and the public entry point is migrated, but the current focused parser workflow is failing and the grammar/materialization implementation is not closed. The supported-family/evidence matrix and independent recognition oracle remain required qualification gates.
 
-M.1's deferred `0.5` baseline-reference measurement remains explicitly unqualified and is not an M.2 acceptance dependency. M.2 must not promote neutral script-position candidates into semantic exponent/subscript/charge/isotope roles on the basis of that deferred measurement.
+M.1's deferred `0.5` baseline-reference measurement remains explicitly unqualified and is not an M.2 acceptance dependency. The M.1 bounded closure does not qualify that numeric measurement or authorize a geometric raised/lowered classification from it. M.2 must not promote neutral script-position candidates into semantic exponent/subscript/charge/isotope roles on the basis of that deferred measurement. Where a production requires geometric position or attachment and the source-supported uncertainty contract is unavailable, M.2 retains the pattern/partial/ambiguous/insufficient-evidence outcome rather than guessing.
 
 M.2 is limited to a source-addressed recognition artifact and its qualification. Partial-span owner composition, SD-08 prose interleaving, SD-09 display grouping/alignment/labels, rendering/fallback, complete four-owner certification and Stage 4_T textbook mixed-content certification remain separate gates. Part 28 is the current execution plan where it refines the earlier high-level sequence in this design.
 
