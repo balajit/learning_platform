@@ -651,13 +651,16 @@ def test_sd05_grammar_production_ids_are_unique_and_metadata_is_explicit() -> No
     ]
     assert len(structural_signatures) == len(set(structural_signatures))
     aliases = {
-        value
+        alias
         for item in SD05_GRAMMAR_PRODUCTIONS
         for key, value in item.attributes
         if key == "production_aliases"
+        for alias in value.split(",")
+        if alias
     }
     assert {
         "sd05.calculus.derivative_ratio.identifier.v2",
+        "sd05.calculus.derivative_ratio.identifier.v1",
         "sd05.calculus.derivative_ratio.expanded.v3",
         "sd05.chemistry.reaction_side.coefficient.v1",
         "sd05.chemistry.reaction_side.phase.v1",
