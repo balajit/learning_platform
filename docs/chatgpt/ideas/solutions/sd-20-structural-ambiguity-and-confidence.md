@@ -681,7 +681,7 @@ The current design's qualitative evidence levels and abstention rules remain unc
 
 The design now explicitly prevents API-name counting, candidate-to-fact promotion, false negative evidence from empty API results, and conflation of resource inventories with visible occurrences. The review does not claim that every listed API has been exercised against the complete source corpus; that remains version-pinned qualification work.
 
-## 17. Independent adjudication authority for notation — EQB-09
+## 18. Independent adjudication authority for notation — EQB-09
 
 AI-generated readings, confidence estimates and self-adjudication are review aids, not independent semantic ground truth. An AI review may identify alternatives and likely defects, but it cannot fill the human reviewer/approval fields or close an independent-oracle gate.
 
