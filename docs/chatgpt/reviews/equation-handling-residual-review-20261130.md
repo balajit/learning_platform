@@ -272,3 +272,43 @@ All remediation must preserve:
 The branch has materially improved, and several original findings are addressed. EQ-R13 through EQ-R17 remain high-severity blockers. EQ-R18 and EQ-R19 must also be closed or explicitly accepted with documented rationale before final feature closure.
 
 This report is a review artifact and does not authorize implementation, test execution, commits, pushes, migrations, dependency changes, or branch operations. Owner approval is required for the residual remediation work.
+
+
+## EQB-09 — Independent semantic adjudication and end-to-end qualification (2026-12-18)
+
+**Implementation HEAD:** `6e8a2a53754acf5485a21bac8f9cfa04e48c045f`  
+**Focused CI:** M2 Parser Focused CI run `1811` — **passed** (run ID `50233339871`).
+
+### Independent semantic adjudication
+
+The expected dispositions are curated separately from parser output in `tests/unit/test_equation_production_integration.py::test_independent_semantic_adjudication_matrix`. The matrix includes compact notation and text-derived examples from the M6 ADHU equation-variation fixture.
+
+The adjudication boundary is:
+
+- A successful formula parse is necessary but not sufficient for chemistry classification.
+- Formula evidence includes explicit charge, phase, isotope, a multi-letter element symbol in a multi-element compound, a subscript pattern across multiple elements, or hydrate components.
+- A reaction arrow is not sufficient: arrows also express mappings and other mathematical relations. A reaction classification requires the arrow plus chemistry-specific evidence from at least one participant.
+- Ambiguous identifiers and abstract species remain `unknown_scientific_expression`; the parser does not force a domain label merely because a formula grammar can tokenize the text.
+- Native PDF spacing between coefficient, element, subscript, and group glyphs is normalized only for parsing. The original formula string remains in the parse result. Whitespace between adjacent element symbols is not silently joined.
+
+Positive adjudication cases include balanced molecular and ionic reactions, phase annotations, no-digit ionic notation, and spaced source forms such as `2 CH 4 (g) ⇌ C 2 H 2 (g) + 3 H 2 (g)`, `CaF 2 (s) ⇌ Ca 2+ (aq) + 2 F - (aq)`, and `AgCl(s) ⇌ Ag + (aq) + Cl - (aq)`.
+
+Negative/ambiguous cases include `CO`, `Na`, `O2`, `H2`, `C2`, `CO -> NO`, `C -> O`, `x -> y`, and the abstract reaction `aA + bB ⇌ cC + dD`. These remain generic unless additional source evidence establishes their domain meaning.
+
+### End-to-end qualification
+
+`tests/unit/test_equation_production_integration.py::test_native_pdf_public_path_reaches_canonical_reload` creates a controlled native PDF with PyMuPDF and exercises:
+
+1. Native page extraction and page-evidence capture.
+2. Layout-to-canonical-node emission and page/unit construction.
+3. CanonicalDocument JSON serialization and reload.
+4. Extraction archive write and reload.
+5. Verification that chemistry classification, reaction balance status, source references, domain evidence, worked-problem graph references, ordinary equations, inline prose, and unsupported source text survive the round trip.
+
+The test distinguishes balanced reactions from unbalanced source reactions without auto-balancing or source correction, and verifies that ambiguous mathematical arrows do not acquire chemistry profiles.
+
+Direct parser qualification in `tests/unit/test_chemistry_profile.py` covers spaced coefficients, subscripts, nested groups, phase labels, and separated ionic charges, including a guard that `C O` is not silently converted into `CO`.
+
+### Disposition and limits
+
+**EQB-09 implementation and repository-local focused qualification: COMPLETE.** The result is bounded to the repository's native-PDF-to-canonical/archive path and the curated semantic adjudication set. It is not a claim that every record in the 1,986-entry M6 text fixture or every one of the 247 source PDFs has received independent semantic review. Nor does this run establish downstream database/API/frontend/renderer consumer qualification. Those remain separate integration gates; the known M6 deterministic-regeneration discrepancy remains open.
