@@ -120,10 +120,12 @@ These changes do not close the broader V1 design or qualification gaps. The hist
 **Verified:** The materializer enumerates Cartesian products of child derivations, uses a global 20,000-combination budget and a separate 64-public-alternative cap, and deduplicates using production-sensitive tree signatures. The latest focused CI fails one public-cap integral case and two intermediate-work chemistry cases.
 
 **Required correction:**
-- Specify the public ambiguity contract before changing the algorithm: what must be retained, what may be packed, and how omitted alternatives are represented.
-- Prefer operating on the packed forest and semantic/structural equivalence classes rather than eagerly materializing every Cartesian combination.
-- Define structural equivalence independently of incidental production IDs while preserving genuinely different family, profile, source-span and evidence interpretations.
-- Make root selection and maximal-span filtering preserve distinct supported family/profile interpretations.
+- Specify the public ambiguity contract before changing the algorithm: preserve source-addressed complete/partial root references and the packed forest independently of AST projection; define how omitted projections are represented.
+- Make the SPPF the authoritative result. Discover roots and their packed alternatives without eagerly materializing child Cartesian products.
+- Define structural equivalence independently of incidental production IDs while preserving genuinely different family, profile, source-span and evidence interpretations; retain production IDs as derivation provenance.
+- Preserve exact forest-node boundaries and complete/partial root references. Do not remove candidates globally by strict token-ID set inclusion.
+- Apply the public AST projection cap after root-level structural deduplication, not before later root filtering.
+- Derive candidate grammar evidence and source accounting from packed roots/forest coverage, not solely from materialized AST alternatives.
 - Keep parser work, forest size, materialization work and public result size as separate budgets with distinct outcomes.
 - When a bound prevents complete enumeration, expose an explicit incomplete/limit outcome and account for omitted source/derivation coverage. Do not return a complete-looking result.
 - Do not raise 20,000 or 64 as a substitute for removing redundant derivations.
@@ -244,7 +246,7 @@ The work is intentionally split into commits so each correction can be reviewed 
 | Order | Item | Authoritative solution documents to update | Canonical assessment documents to update |
 |---:|---|---|---|
 | 1 | EQB-01 grammar role/production inventory | `ideas/solutions/sd-05-mathematical-content-recognition.md`; `ideas/solutions/latex-symbol-vocabulary-and-equation-reconstruction-solution-bank-20261207.md` | Parts 24, 28, 29, 30 |
-| 2 | EQB-02 SPPF materialization and public ambiguity contract | SD-05 | Parts 28, 29, 30 |
+| 2 | EQB-02 SPPF materialization and public ambiguity contract | SD-05 | Parts 24, 28, 29, 30 |
 | 3 | EQB-05 mathematics/calculus grammar coherence | SD-05; SD-07 | Parts 12, 24, 28, 30 |
 | 4 | EQB-03 chemistry domain model and formula/reaction composition | SD-05; LaTeX/symbol solution bank | Parts 12, 24, 28, 30 |
 | 5 | EQB-04 physics/quantity syntax boundaries | SD-05; LaTeX/symbol solution bank | Parts 12, 24, 28 |

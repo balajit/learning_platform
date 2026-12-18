@@ -444,7 +444,7 @@ A step is not complete because code exists or a happy-path example passes. Compl
 2. The parser decision is no longer pending: use the selected bounded Earley/SPPF architecture in Part 30. Do not reopen parser selection without new measured evidence that justifies doing so.
 3. Close the current integral regression by restoring the intended `Content -> CalculusExpression` wrapper while retaining the full-span calculus derivation and the existing 20,000-step bound. Part 30 §12.7 defines separate assertions for SPPF grammar reachability, Content composition and public materialization.
 4. After the correction, run all three focused parser modules: `test_notation_grammar.py`, `test_notation_earley.py` and `test_notation_composition_contract.py`. A passing single integral test is not evidence that the generalized parser is stable.
-5. Review bounded SPPF-to-public-result materialization independently. Every supported alternative must be exposed or explicitly reported as omitted due to a named bound; absence from the public result must not be mistaken for absence from the grammar forest.
+5. Treat the SPPF and source-addressed root references as the authoritative recognition result. Preserve exact root intervals, token coverage and complete/partial status independently of fully expanded ASTs. Materialized AST alternatives are a bounded derived view; their absence must not be mistaken for absence of a grammar root. Review structural deduplication, root filtering and projection limits separately.
 6. Reconcile Part 30's issue tracker against exact test, commit and CI evidence before reporting the parser implementation gate.
 7. Do not accept Step 3 structures merely because Step 2 produced a parse. Do not introduce new owner boundaries during Step 4; consume the established canonical hierarchy and Stage 4_T cell-owner contract. Do not certify Stage 4_M from isolated synthetic examples or aggregate metrics alone.
 
@@ -564,3 +564,14 @@ The M2 grammar work must distinguish observed source glyphs from candidate termi
 Before expanding grammar coverage, inventory each production by its left/right structure, lexical roles, family/profile, evidence prerequisites, source/owner scope, completeness behavior and observable output. Reconcile equivalent productions; production IDs alone do not justify separate alternatives. Do not merge distinct conventions or evidence-gated interpretations.
 
 The latest run [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548) reports **86 passed, 3 failed**. The integral public-alternative cap and two chemistry intermediate-materialization failures remain open. Production-level counts identify substantial generic relation work in the chemistry cases, but the first stage at which each expected chemistry derivation is lost still requires a raw-forest-to-public-result trace. Step 2 remains incomplete; no support or qualification status is upgraded.
+
+
+### 17.8 SPPF-first result and materialization correction — 2026-12-17
+
+The parser must preserve completed and partial root references directly from the Earley result, with exact source boundaries and token coverage. The packed forest remains authoritative. Fully expanded AST trees are optional, bounded projections for consumers that need them; they must not be the only representation of recognized roots.
+
+The current implementation enumerates Cartesian products of child derivations, includes production IDs in structural signatures, applies the public alternative cap before final root-span filtering, and removes strict token-ID subsets globally. The projected forest record also loses explicit source boundaries. These behaviors can spend work on derivations that are later discarded and can hide roots/partial candidates from the public candidate contract.
+
+The corrected design uses SPPF-first root indexing, packed/structural deduplication, exact interval-based root selection and on-demand AST projection. Production IDs remain provenance; structural equivalence includes node kind, source interval, ordered token IDs, child structure, family/profile and evidence attributes. The candidate artifact must retain root references and forest coverage independently of AST projection, with distinct chart, forest, materialization and public-projection outcomes.
+
+The latest focused run [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548) remains **3 failed, 86 passed**. The integral public cap and two chemistry materialization failures are open. Step 2 remains incomplete and unqualified.

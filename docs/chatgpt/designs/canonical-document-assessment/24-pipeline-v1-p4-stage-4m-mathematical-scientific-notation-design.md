@@ -428,7 +428,7 @@ Exact class names and field schemas are Stage 4_M.0 design decisions. The contra
 - explicit parent/operand/child relations and source-order sequence;
 - source references and measured geometry for each node/component;
 - coordinate frame and provenance for every derived geometric relation;
-- alternative graph roots or packed parse alternatives;
+- source-addressed packed root references (exact start/end boundaries, token coverage and complete/partial disposition) and packed parse alternatives;
 - accepted/rejected/unresolved relation decisions, explicit rule ID/version and evidence;
 - deterministic IDs and complete transformation lineage.
 
@@ -1077,7 +1077,7 @@ Alphabetic runs must not be split into variables, units or element symbols merel
 
 The grammar inventory is compositional and may be qualified incrementally. It must cover the notation families named in §5; adding a family does not authorize a separate domain parser. Domain profiles may constrain vocabulary and productions but share the same token, expression and alternative contracts.
 
-The parser interface is parser-neutral. Earley/shared-packed-forest, GLR/GLL or another generalized strategy must be compared before selecting an implementation. The comparison must measure ambiguity preservation, deterministic replay, nested-expression behavior, provenance retention, bounded worst-case work and explicit limit outcomes. M.0 does not select a parser algorithm.
+The selected parser is bounded Earley over the lexical-token lattice with an SPPF, as recorded in Part 30. The SPPF is the authoritative ambiguity representation. Root references and exact source intervals must be retained independently of any fully expanded AST projection. The AST projection is bounded and derived; it must not determine whether a root exists or whether its source tokens were recognized. Parser selection is closed unless new measured evidence justifies reconsideration.
 
 The resolver is global and constraint-aware. It must preserve candidate and rejected relationships, enforce source-component exclusivity and hard page/owner scope, and accept a structure only when its declared preconditions are supported. Proximity, font size, paint order, alignment or LOS alone never proves semantic structure. Failure to find a grammar match is not proof that content is prose.
 
@@ -2010,3 +2010,18 @@ Required cases include a conventional reaction, compact and spaced participant s
 ### 25.5 Implementation and qualification status
 
 The latest focused run on the current branch is [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548): 86 passed and 3 failed. The two chemistry failures exhaust the intermediate materialization budget; their diagnostics attribute substantial work to generic relation productions. This is evidence of competing work, not proof that terminal-role overlap alone explains the missing roots. The raw-forest-to-public-result trace remains required. No grammar correction or qualification is claimed by this design amendment.
+
+
+---
+
+## 26. M.2 SPPF root preservation and AST projection contract — 2026-12-17
+
+The parser's primary output is the packed forest plus source-addressed root references, not a Cartesian expansion of every derivation into AST trees. A root reference records its packed node ID, exact source start/end boundaries, ordered token coverage, family/profile alternatives and complete/partial status. The complete root is tied to the exact requested input interval; other roots remain partial candidates with their own spans.
+
+The bounded AST representation is a derived view for consumers that need a fully expanded tree. It has its own work and public-output limits. Reaching a projection limit must not erase a root already present in the SPPF or make its tokens appear absent from grammar recognition. The candidate artifact must persist root references and the forest independently of projected ASTs; grammar evidence and source accounting must not be derived solely from materialized alternatives.
+
+Structural deduplication is based on node kind, exact interval, ordered token IDs, child structure, family/profile and meaning-bearing evidence attributes. Production IDs are retained as derivation provenance but do not by themselves make equivalent structures distinct. Distinct profiles, family interpretations, prerequisites or source coverage remain distinct alternatives.
+
+Do not globally remove every candidate whose token-ID set is a strict subset of another. Use exact source intervals and grammar root roles to distinguish nested expression children from independent partial candidates. Apply public AST projection caps only after root-level structural deduplication. Report chart limits, forest limits, root counts, materialization work and projected-output limits independently.
+
+The current implementation violates these boundaries: it expands child-option Cartesian products before root filtering, uses production ID in its tree signature, applies the public cap before maximal-span filtering, drops explicit forest boundaries in the projected node record, and exposes root IDs only through materialized alternatives. The current focused run [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548) remains 3 failed / 86 passed. This is a design correction, not a claim that the implementation is fixed.

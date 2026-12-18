@@ -212,7 +212,7 @@ Each parser input atom/token candidate must retain:
 3. **Seed grammar recognition.** Start from configured mathematical token/production patterns and explicit framework markers. A seed opens a parse attempt; it does not establish that the region is mathematical.
 4. **Expand productions.** Match productions over compatible token intervals. Check required operands, delimiters, attachment evidence and structural constraints.
 5. **Compose recursively.** Permit a production's operands to contain any other supported expression production, including productions from different notation families.
-6. **Retain competing parses.** Store distinct valid parse roots and their supporting evidence. Share common substructures in a packed parse forest rather than duplicating entire trees.
+6. **Retain competing parses.** The SPPF is the authoritative representation of grammar alternatives. Emit root references (root node, exact source boundaries, token coverage and complete/partial disposition) directly from the forest without expanding every child-derivation Cartesian product. Keep common substructures packed. A fully expanded AST is a bounded derived projection, not the source of truth for which roots the grammar recognized.
 7. **Apply source constraints.** Reject only parses that contradict hard source boundaries or required structural evidence. Soft geometric or typographic observations may support or weaken a candidate but must not silently override source content.
 8. **Adjudicate recognition status.** Classify the candidate according to the evidence states in Section 6. Do not collapse ambiguity to a single tree.
 9. **Map to source intervals.** Map each parse node and candidate region back to original source atoms, characters, spans and graphic references.
@@ -220,9 +220,9 @@ Each parser input atom/token candidate must retain:
 
 ### 5.3 Resource bounds
 
-The parser must have explicit limits for input atoms/tokens per region, nesting depth, lexical alternatives, parse alternatives per interval, production expansions and total work/time. Limits are configuration, not silent implementation cut-offs.
+The parser must have explicit and separately reported limits for input atoms/tokens per region, lexical edges, nesting depth, chart states/steps, packed alternatives per node, forest size, root candidates, AST projection work and projected alternatives. Do not reuse one limit for different units of work.
 
-If a limit is reached, emit an explicit state such as LIMIT_EXCEEDED or PARTIALLY_RECOGNIZED, include the affected interval and limit, and preserve the remaining source observations. Never silently truncate alternatives and report a complete recognition result.
+Root discovery and preservation must not require AST Cartesian-product expansion. The root-reference/forest result and the optional AST projection have separate completion outcomes. A projection limit must not erase a root already present in the forest or make it appear that the grammar did not recognize that root. If a bound is reached, include the exact limit name/value, affected source interval, completed work and unprocessed references. Never silently truncate alternatives and report a complete projection.
 
 ## 6. Evidence adjudication and outcomes
 
@@ -381,7 +381,9 @@ Each emitted candidate includes:
 
 - Ordered source interval and original source atom references.
 - Candidate lexical identities and alternatives.
-- Zero or more parse roots, including packed alternatives where applicable.
+- Source-addressed parse-root references, including exact start/end boundaries, token coverage, complete/partial status and references to packed alternatives.
+- The packed parse forest as the authoritative ambiguity representation.
+- Zero or more bounded AST projections, with projection completion/limit status distinct from recognition status.
 - Recognition outcome and typed supporting/contradicting/missing evidence.
 - References to positional and geometry-derived observations.
 - Explicit unresolved/unassigned atoms and reasons.
@@ -551,3 +553,62 @@ For each case, assert the exact source token IDs and intervals, the expected lex
 The source currently admits supported reaction arrows as both generic relation and reaction-arrow terminals, and the grammar contains both generic relation and dedicated chemical-reaction productions. The latest focused CI run on the reviewed branch fails three tests, including two chemistry materialization failures. The per-production counts show substantial generic relation expansion during those chemistry parses, but they do not yet identify every point at which a required chemistry derivation is lost.
 
 The next implementation must first isolate the earliest missing boundary—lexical role generation, Earley forest construction, root selection, materialization, structural filtering, deduplication or public-cap enforcement. Do not claim that terminal-role competition is the sole root cause until this trace is complete.
+
+
+## 16. SPPF-first root preservation and bounded AST projection — 2026-12-17 (EQB-02)
+
+### 16.1 Verified current defect
+
+The current materializer recursively expands each packed child node to a tuple of AST options and enumerates the Cartesian product of those options. It stores the expanded combinations at intermediate nodes, then builds full trees. This work is performed before root-level filtering and public deduplication. The implementation therefore pays for combinations that may later be discarded.
+
+The current tree signature includes production ID, so structurally equivalent trees produced by different rule IDs can remain distinct. The public alternative cap is checked before the final strict-subset/maximal-span filter. That filter compares token-ID sets and can discard a smaller root without proving that it is merely a duplicate representation of the same expression. The materializer also converts the SPPF into PackedParseNode records without preserving the forest node's explicit start/end boundaries.
+
+The Earley result already contains a complete root reference and a set of root-node IDs. The current GrammarResult does not preserve those root IDs independently; it exposes root IDs only through successfully materialized ParseAlternative objects. The candidate builder derives grammar production IDs and grammar-evidence token IDs from those materialized alternatives, while its candidate validation requires every serialized forest node to be covered by those evidence token IDs. A projection limit can therefore make the persisted forest/root evidence contract incomplete or internally inconsistent. This must be tested and corrected.
+
+### 16.2 Target representation
+
+Keep the existing SPPF as the authoritative grammar result. The minimum result contract must preserve:
+
+- All packed forest nodes and their exact source start/end boundaries.
+- The complete start-symbol root reference, when present.
+- All other root-symbol references with their exact intervals and complete/partial disposition.
+- Token IDs covered by each root reference, in source order.
+- Packed production alternatives and their child-node references, family/profile metadata and evidence prerequisites.
+- Earley/chart limit outcome independently from AST-projection limit outcome.
+- Any unconsumed/unresolved source tokens and their reason.
+
+The V1 candidate artifact must persist root references independently of the optional AST projection. Its grammar evidence and source-token accounting must be derived from the retained root references/forest, not solely from materialized ParseAlternative trees. Preserve ParseAlternative as a bounded compatibility/inspection projection only where a consumer needs a fully expanded tree. It must not be the only evidence that a parse root exists.
+
+This is an in-development V1 contract correction. Part 30 records that no production V1 parser artifacts are persisted; update the in-development schema and its dependents together. Do not add legacy fallbacks or silently reinterpret previously serialized data.
+
+### 16.3 Required algorithm
+
+1. **Parse into the forest.** Run bounded Earley and retain the full SPPF, root IDs, chart diagnostics and exact limit state.
+2. **Index roots without expansion.** For each start-symbol node, retain its explicit source interval and packed alternatives. Identify the full-input root by exact start/end boundaries. Keep partial roots with their own intervals; do not infer maximality from token-ID set inclusion.
+3. **Classify root alternatives from packed metadata.** Read root production, family, profile and evidence metadata from packed alternatives and their reachable forest nodes. Do not enumerate the Cartesian product of child alternatives to discover root existence.
+4. **Deduplicate at the packed/structural level.** Use a canonical structural signature containing node kind, exact source interval, ordered source token IDs, child structure/references, family, profile and meaning-bearing attributes/evidence. Production IDs remain derivation provenance, not semantic identity. If two production IDs encode the same structural interpretation and prerequisites, retain one structural alternative with both derivation IDs as provenance. Keep alternatives separate when family, profile, evidence prerequisite, source coverage or structure differs.
+5. **Select root spans explicitly.** A complete root is complete only when it covers the exact requested input interval. Partial roots remain partial candidates. Do not globally delete every root whose token-ID set is a strict subset of another root; nested expressions belong in their parent tree, while independently useful partial candidates must remain available with explicit status.
+6. **Expose packed root references first.** Return root references and the forest before requesting AST materialization. Root discovery must not consume the AST-combination budget.
+7. **Project ASTs on demand.** When a consumer needs a fully expanded tree, materialize only the selected root/structural alternative under a separate projection budget. Use deterministic fair scheduling across genuinely distinct root families/profiles, and stop as soon as the requested projection contract is met. Do not pre-expand every child option for every forest node.
+8. **Apply public projection limits last.** Deduplicate and classify complete root-level structural alternatives before applying the per-span public AST projection cap. A public cap is not an intermediate-node cap. A projection limit must report the omitted projection scope and preserve the packed root references.
+9. **Account independently.** Report chart work, forest nodes/packed alternatives, root candidates, structural deduplication, AST combinations, ASTs emitted, and projection omissions as separate measures. Keep parser-limit and projection-limit fields distinct.
+
+No heuristic priority may silently choose one family/profile over another. If the budget cannot produce the requested AST projection, return the packed root and an explicit projection-limit outcome rather than a complete-looking partial tree.
+
+### 16.4 Required regression and adversarial tests
+
+- More than 64 child derivation combinations but one structurally distinct complete root: root preservation succeeds without a public-alternative limit.
+- More than 64 genuinely distinct root interpretations over one span: packed roots remain complete; the AST projection reports its public cap explicitly.
+- Equivalent structures under different production IDs: one structural alternative is emitted with all derivation provenance retained.
+- Same tree shape with different family, convention profile or evidence prerequisite: alternatives remain distinct.
+- Full-span integral with bounds, body and differential: full Content root reference survives independently of AST projection.
+- Full-span chemical reaction with coefficients, atom-count attachments and phase marker: reaction root reference and packed component derivations survive independently of AST projection.
+- A required chemistry/calculus alternative placed late in deterministic packed order: it is not starved merely because unrelated alternatives were eagerly expanded first.
+- Full and partial roots with overlapping or nested token coverage: no valid partial root is dropped by set-subset filtering.
+- Forest nodes containing tokens not represented in any AST projection: candidate serialization/validation still preserves those nodes and accounts for the source tokens.
+- Chart limit, forest-size limit, nesting limit, materialization-work limit and public-projection limit each produce distinct diagnostics and deterministic replay.
+- Repeated runs with identical source, grammar, profile and bounds produce byte-equivalent root references, packed forest and projected AST ordering.
+
+### 16.5 Acceptance and current status
+
+The integral failure and the two chemistry failures in CI run [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548) remain open. The integral reaches the 64 public-alternative cap; the chemistry cases reach the 20,000 intermediate-combination budget. The current round-robin Cartesian-product implementation is not accepted as the final algorithm. No code correction or qualification is claimed by this design amendment.

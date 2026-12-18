@@ -145,15 +145,16 @@ A missing prerequisite yields a pattern/partial candidate with the missing evide
 
 Use Earley prediction, scanning and completion over lattice edges. A chart state is keyed by production ID, dot position, origin boundary and current boundary. The chart deduplicates equivalent states while retaining packed derivation references. The SPPF is keyed by grammar symbol and complete source interval; a packed alternative records production ID, child-node IDs, terminal token IDs and evidence attributes.
 
-The forest is the primary parse representation. Materialized `ParseNode` trees are bounded projections for existing consumers/tests, not the authoritative ambiguity store. Distinct derivations that share the same symbol and interval share a forest node. Distinct lexical interpretations remain distinct packed alternatives.
+The forest is the primary parse representation. Materialized ParseNode trees are bounded projections for consumers/tests, not the authoritative ambiguity store. Distinct derivations that share the same symbol and interval share a forest node. Distinct lexical interpretations remain distinct packed alternatives. Root references are emitted from the forest without expanding child-derivation Cartesian products.
 
 The parser must preserve:
-- full source span in every forest-node key;
+- full source start/end boundaries and token coverage in every forest-node/root reference;
 - deterministic source-order token IDs;
-- root-node IDs in root alternatives;
+- the complete start-symbol root and all partial root-node references independently of AST materialization;
 - script-position evidence IDs and measurement status;
-- production IDs, family labels, profile/version metadata;
-- all limit information and unconsumed source tokens.
+- production IDs as derivation provenance, plus family/profile/version and meaning-bearing evidence metadata;
+- all limit information and unconsumed/unresolved source tokens;
+- a separate outcome for grammar/forest completion and bounded AST-projection completion.
 
 ### 4.5 Recognition outcomes
 
@@ -161,9 +162,11 @@ Parsing and evidence adjudication remain separate. A successful grammar derivati
 
 ## 5. Resource and correctness invariants
 
-- Maximum region tokens, lexical edges per interval, nesting depth, chart states/steps, packed alternatives per interval and returned roots are explicit configuration.
+- Maximum region tokens, lexical edges per interval, nesting depth, chart states/steps, packed alternatives per interval, forest nodes, root references, AST-projection work and returned AST projections are explicit configuration.
+- Root indexing must not require expansion of child Cartesian products.
 - Every bound is checked before unbounded allocation/expansion.
-- If a bound is hit, return `limit_exceeded=true`, the exact limit name/value and affected source interval; preserve the unconsumed tokens.
+- If a bound is hit, return the exact limit name/value and affected source interval; preserve all roots already present in the forest and all unprocessed source references.
+- Chart/forest limits, AST materialization-work limits and public AST-projection limits are distinct. Do not map per-state/per-node Earley limits to the public parse-alternative limit.
 - No silent alternative truncation followed by a complete status.
 - No parse crosses an established page, column, block, paragraph/table-cell or other hard owner boundary.
 - Every input token is either covered by exactly one top-level emitted segment or listed as unconsumed/unresolved. Nested parse nodes may share child token references through the tree.
@@ -187,7 +190,7 @@ No production V1 data or persisted parser artifacts exist. Follow the repository
 
 1. Add this design and record the explicit Earley decision.
 2. Implement the token-lattice and bounded Earley/SPPF engine behind `parse_notation_tokens`.
-3. Retain the public dataclasses/result serialization where sound; remove Pratt profiles as the authoritative engine.
+3. Retain the source-addressed SPPF/root references as the authoritative result; keep fully expanded AST alternatives as a bounded derived projection. Update the in-development result/candidate schema together so root references and forest coverage survive projection limits; remove Pratt profiles as the authoritative engine.
 4. Convert existing grammar tests to assert derivations/forest semantics, then add ambiguity, evidence, accounting, boundary and limit adversarial tests.
 5. Update notation grammar version, parser version and M2 progress documents.
 6. Add a parser-only CI path for this task; keep unrelated pipeline jobs out of the focused push run. PR-wide validation can remain separately available.
@@ -643,3 +646,55 @@ These diagnostics confirm that generic relation derivations consume substantial 
 7. Assert the behavior at raw-forest and public-result boundaries for chemical reactions, mappings, genuinely ambiguous arrows, reversible arrows, graphic accents and malformed/incomplete sides.
 
 The Earley/SPPF architecture remains selected. This correction does not authorize replacing the parser or increasing resource limits. P4-M2-07 and the chemistry materialization failures remain open; M2 implementation and corpus qualification remain separate gates.
+
+
+### 12.16 SPPF-first root preservation and bounded AST projection — 2026-12-17
+
+#### Verified current behavior
+
+The current materialize_sd05_earley_result() recursively calls expand() for each child and enumerates product(*child_options). It stores the expanded combinations at each intermediate node. It then computes a tree signature containing production_id, applies the public cap per token span, and only afterward removes strict token-ID subsets. Thus:
+- child Cartesian products are enumerated before root filtering and structural deduplication;
+- production-distinct but structurally equivalent trees can remain separate;
+- the public cap can be consumed by candidates later removed by maximal-span filtering;
+- a global strict-subset token-ID filter can remove a valid partial root without proving semantic redundancy;
+- PackedParseNode projection drops the forest node's explicit start/end boundaries;
+- GrammarResult does not retain EarleyParseResult.root_node_ids independently of materialized ParseAlternative.root_node_id;
+- NotationCandidate derives grammar production IDs and grammar-evidence token IDs from materialized alternatives, while its validation requires every serialized forest node's token IDs to be covered by those evidence IDs.
+
+The last condition creates a source-level contract risk when the forest contains nodes/tokens that are not represented in the bounded AST projection. A regression must exercise that condition rather than assuming it cannot occur.
+
+#### Target result contract
+
+The in-development result must preserve the SPPF, exact forest-node boundaries, the complete start-symbol root and all partial root references independently of AST projection. A root reference contains the root node ID, exact start/end source boundaries, ordered token coverage and complete/partial status. Packed root alternatives carry production provenance, family/profile and evidence prerequisites.
+
+The V1 candidate artifact persists these root references and the packed forest. Candidate grammar evidence, family/profile inventory and source-token accounting are derived from root references/forest coverage. A fully expanded ParseAlternative is an optional bounded projection. A projection limit cannot erase the root or make its source tokens disappear from the recognition record.
+
+#### Target algorithm
+
+1. Run bounded Earley and retain the SPPF and all root IDs.
+2. Convert forest nodes without dropping exact start/end boundaries.
+3. Index complete and partial roots by exact source interval and ordered token coverage; do not materialize child combinations to discover roots.
+4. Read family/profile/prerequisite alternatives from packed root and descendant metadata.
+5. Deduplicate packed structures by a canonical signature of node kind, exact interval, ordered token IDs, child structure, family/profile and meaning-bearing evidence attributes. Keep production IDs as provenance. Merge only equivalent structures with identical prerequisites and output behavior.
+6. Retain distinct profiles, families, evidence prerequisites and source coverage. Do not globally discard strict token-ID subsets; represent nested expressions through parent-child edges and preserve independent partial roots.
+7. Materialize an AST only when requested by a consumer, and only for the selected root/structural alternatives under a separate deterministic work budget.
+8. Apply the public AST projection cap after root-level structural deduplication. Preserve all packed roots when the AST projection is limited.
+9. Report chart steps, chart states, forest nodes/packed alternatives, root counts, structural deduplication, AST combinations, ASTs emitted and omitted projections separately. Preserve the exact parser and projection limit names/values.
+
+No scheduling heuristic may silently discard a family/profile. If the projection budget cannot produce the requested tree, return the packed root and an explicit projection-limit outcome.
+
+#### Required tests
+
+- Full-span integral and reaction roots exist independently of AST projection.
+- More than 64 child combinations do not by themselves trigger the public AST alternative cap.
+- More than 64 distinct public AST interpretations trigger the public projection limit while preserving the packed roots.
+- Structurally equivalent trees with different production IDs deduplicate and retain all derivation provenance.
+- Different profiles/families/evidence prerequisites remain separate.
+- Partial/nested roots with overlapping token coverage survive exact interval selection.
+- Forest-only source tokens remain serializable and valid in NotationCandidate when no AST projection covers them.
+- Earley per-state/per-node alternative limits, chart/forest limits, materialization-work limits and public AST-projection limits have distinct outcomes.
+- Deterministic replay yields identical root references, packed forest and bounded AST ordering.
+
+#### Current disposition
+
+Focused CI run [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548) remains **3 failed, 86 passed**. The current 20,000-combination Cartesian-product policy is not accepted as the final materialization algorithm. P4-M2-07 and the chemistry projection failures remain open; M2 corpus qualification is separate and open.

@@ -214,6 +214,10 @@ The work packages below are the complete proposed M.2 activity set. They are ord
 
 - Define explicit limits for page observations, tokens, token length, candidate count, grammar depth, parse alternatives, graph nodes/edges, matrix dimensions where admitted, resolver work, time and memory.
 - Ensure limit-exceeded outcomes preserve references to all unprocessed units and do not return a misleading partial-success status.
+- Preserve complete/partial SPPF root references and exact source intervals independently of AST materialization. Candidate grammar evidence and source accounting must not depend only on materialized trees.
+- Treat the SPPF as authoritative. AST trees are bounded projections; do not eagerly enumerate child Cartesian products to discover roots.
+- Separate chart/forest limits, root discovery, AST materialization work and public projected-alternative limits. Apply the public projection cap only after root-level structural deduplication.
+- Define structural equivalence independently of incidental production IDs while retaining production IDs as derivation provenance. Preserve family, profile, evidence and source-coverage differences.
 - Make output identity depend on archive/source-index identity, exact owner/source references and producer/rule/profile versions. Document which changes intentionally alter IDs.
 - Verify repeated runs against the same sealed archive and versions produce byte-equivalent normalized outputs and identical identities.
 - Ensure malformed fonts/glyphs, unknown Unicode, malformed grammar, cyclic/nested constructs and parser exceptions fail closed per candidate without aborting unrelated valid page work.
@@ -920,3 +924,39 @@ Required changes to the M2 work package:
 6. Assert raw forest and public-result behavior for reaction, mapping, ambiguous arrow, reversible arrow, graphic-arrow and incomplete-side cases.
 
 The selected Earley/SPPF architecture remains in force. This item does not reopen parser selection or authorize a parser rewrite. The materialization failures are tracked separately in Part 30 and the consolidated equation-building remediation review.
+
+
+## 19.9 SPPF-first root preservation and bounded AST projection — 2026-12-17
+
+### Verified implementation gap
+
+The current materializer expands every child node into AST-option tuples, enumerates their Cartesian product, and stores fully expanded intermediate trees before it filters and deduplicates complete roots. Its structural signature includes production ID. It applies the public 64-alternative cap before its final maximal-span filter, which removes strict token-ID subsets without proving that they are redundant. The projected forest-node record also drops the Earley node's explicit start/end boundaries.
+
+The Earley result already provides root-node IDs, but the materialized GrammarResult does not retain them independently. The candidate builder derives grammar production IDs and evidence token IDs from materialized alternatives; the candidate model then requires every serialized forest node to be covered by those derived evidence IDs. A materialization limit can therefore leave forest/root evidence without a complete candidate representation. This contract must be corrected and tested.
+
+### Required target algorithm
+
+1. Keep the Earley SPPF authoritative and preserve all packed nodes, exact start/end boundaries, packed alternatives, family/profile/evidence attributes and child references.
+2. Preserve the complete start-symbol root and all partial root references independently of AST projection. Each reference includes the root node ID, exact source interval, ordered token coverage and complete/partial status.
+3. Discover and classify roots from packed metadata without expanding the Cartesian product of child derivations.
+4. Deduplicate at the packed/structural level. Structural identity includes node kind, exact interval, ordered token IDs, child structure, family/profile and meaning-bearing evidence attributes. Production IDs remain provenance; they are not alone a semantic distinction.
+5. Keep distinct family/profile/evidence/source-coverage alternatives. Merge only demonstrably equivalent structures and retain all derivation provenance.
+6. Do not remove roots globally by strict token-ID set inclusion. Use exact source intervals and root roles; retain independent partial candidates with explicit outcomes.
+7. Materialize fully expanded AST trees only when required by a consumer, under a separate deterministic projection-work budget. A projection limit must not erase an SPPF root.
+8. Apply the public per-span AST projection cap after root-level structural deduplication. Keep chart, forest, root, projection-work and projected-output limit outcomes separate.
+9. Derive candidate grammar evidence and source accounting from root references/forest coverage, not solely from materialized ParseAlternative trees. Persist forest-only tokens even when no complete AST projection is available.
+
+### Required regressions
+
+- Full-span integral and full-span chemical reaction roots survive independently of AST expansion.
+- More than 64 intermediate child combinations do not by themselves trigger the public 64-root projection cap.
+- More than 64 genuinely distinct public projections trigger only the public projection limit and preserve the packed roots.
+- Equivalent trees with different production IDs deduplicate structurally while retaining provenance.
+- Different family/profile/evidence interpretations remain separate.
+- Nested and partial root intervals are not discarded by token-set subset heuristics.
+- A forest node containing tokens absent from all materialized ASTs can still be serialized and validated in the candidate artifact.
+- Every parser/materializer limit reports its own name/value and unprocessed scope.
+
+### Current disposition
+
+The latest focused run [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548) remains **3 failed, 86 passed**. The first separated-budget implementation is not accepted. No materializer fix or M2 qualification is claimed.
