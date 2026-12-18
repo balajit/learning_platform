@@ -134,7 +134,7 @@ ELEMENT_SYMBOLS = frozenset({
 # Unit profiles preserve legacy behavior while allowing the V1 notation
 # recognizer to admit its broader, versioned vocabulary.
 UNIT_REGISTRY_VERSION = "1.3"
-LEGACY_UNIT_SYMBOLS = frozenset({
+LEGACY_UNIT_SYMBOLS = (
     "A",
     "Hz",
     "J",
@@ -156,7 +156,7 @@ LEGACY_UNIT_SYMBOLS = frozenset({
     "T",
     "Ω",
     "μm",
-})
+)
 V1_UNIT_SYMBOLS = frozenset({
     "A",
     "Hz",
