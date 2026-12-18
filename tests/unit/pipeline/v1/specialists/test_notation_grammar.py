@@ -453,6 +453,8 @@ def test_malformed_grouping_does_not_become_a_complete_parse() -> None:
 
     assert result.alternatives
     assert set(result.unconsumed_token_ids) == {"open"}
+    assert set(result.partial_root_token_ids) == {"x", "plus", "one"}
+    assert not result.complete_root_token_ids
     assert all(set(item.token_ids) == {"x", "plus", "one"} for item in result.alternatives)
 
 
@@ -1246,6 +1248,7 @@ def test_complete_sppf_root_and_source_coverage_survive_limited_ast_projection()
     assert complete_root.start == 0
     assert complete_root.end is not None and complete_root.end > complete_root.start
     assert not result.unconsumed_token_ids
+    assert result.complete_root_token_ids == ("nacl",)
     assert result.forest_nodes
     assert all(node.start is not None and node.end is not None for node in result.forest_nodes)
     assert result.limit_exceeded
