@@ -27,7 +27,8 @@ jobs:
           enable-cache: true
       - name: Install locked project and development dependencies
         run: uv sync --locked --group dev
-      - name: Run only M2 parser grammar, engine and composition tests
+      # EQB-01–05 regressions: grammar roles, SPPF projection, calculus, chemistry.
+      - name: Run M2 parser, grammar, chemistry and composition regressions
         run: |
           uv run pytest \
             tests/unit/pipeline/v1/specialists/test_notation_grammar.py \
