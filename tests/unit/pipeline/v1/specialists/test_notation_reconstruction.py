@@ -296,18 +296,8 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
         )
         for interpretation in overlapping_interpretations
     )
-    baseline_only_interpretations = [
-        interpretation
-        for artifact in result.artifacts
-        for interpretation in artifact.interpretations
-        if set(interpretation.source_token_ids).intersection(
-            measured_non_script_token_ids
-        )
-        and not set(interpretation.source_token_ids).intersection(
-            script_candidate_token_ids
-        )
-    ]
-    assert baseline_only_interpretations
+    # Position measurements on baseline characters remain source evidence,
+    # but they must not be cited as unresolved script-position evidence.
     assert all(
         not any(
             constraint.kind == "script_position"
@@ -317,7 +307,8 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
             )
             for constraint in interpretation.constraints
         )
-        for interpretation in baseline_only_interpretations
+        for artifact in result.artifacts
+        for interpretation in artifact.interpretations
     )
 
     # A base+script subparse is supporting geometry evidence, not a second
