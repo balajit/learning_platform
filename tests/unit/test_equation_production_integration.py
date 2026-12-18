@@ -502,7 +502,15 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
     def emitted_text(node: dict) -> str:
         content = node.get("content", {})
         if content.get("type") == "equation":
-            return str(content.get("latex") or "")
+            reconstruction = (node.get("metadata", {}).get("math_reconstruction") or {})
+            return "\\n".join(
+                value
+                for value in (
+                    str(content.get("latex") or ""),
+                    str(reconstruction.get("fallback_text") or ""),
+                )
+                if value
+            )
         text = content.get("text", {})
         if isinstance(text, dict):
             return "".join(str(run.get("text", "")) for run in text.get("runs", ()))
@@ -534,7 +542,7 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
     reaction_nodes = [
         node
         for node in equation_nodes
-        if "2H2 + O2 -> 2H2O" in node.get("content", {}).get("latex", "")
+        if "2H2 + O2 -> 2H2O" in emitted_text(node)
     ]
     assert reaction_nodes
     reaction_profile = reaction_nodes[0]["metadata"]["math_reconstruction"]["chemistry_profile"]
@@ -545,7 +553,7 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
     ionic_nodes = [
         node
         for node in equation_nodes
-        if "NaCl -> Na+ + Cl-" in node.get("content", {}).get("latex", "")
+        if "NaCl -> Na+ + Cl-" in emitted_text(node)
     ]
     assert ionic_nodes
     ionic_profile = ionic_nodes[0]["metadata"]["math_reconstruction"]
@@ -555,7 +563,7 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
     unbalanced_nodes = [
         node
         for node in equation_nodes
-        if "H2 + O2 -> H2O" in node.get("content", {}).get("latex", "")
+        if "H2 + O2 -> H2O" in emitted_text(node)
     ]
     assert unbalanced_nodes
     unbalanced_profile = unbalanced_nodes[0]["metadata"]["math_reconstruction"][
@@ -567,7 +575,7 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
         node
         for node in equation_nodes
         if any(
-            source_text in node.get("content", {}).get("latex", "")
+            source_text in emitted_text(node)
             for source_text in ("aA + bB ⇌ cC + dD", "CO -> NO", "C -> O", "x -> y")
         )
     ]
