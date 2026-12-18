@@ -1135,8 +1135,15 @@ def build_notation_candidate_set(
             item.token_id for item in line_tokens
             if not item.text.isspace() and item.token_id not in accounted_token_ids
         )
+        prerequisite_alternatives = (
+            tuple(
+                item for item in parse_alternatives
+                if item.get("root_node_id") == complete_root_node_id
+            )
+            if complete_root_node_id is not None else parse_alternatives
+        )
         structural_prerequisites = tuple(sorted(set(forest_prerequisites).union({
-            prerequisite for item in parse_alternatives
+            prerequisite for item in prerequisite_alternatives
             for prerequisite in _collect_structural_prerequisites(item)
         })))
         has_structural_prerequisite = bool(structural_prerequisites)
