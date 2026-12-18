@@ -130,15 +130,12 @@ class NotationToken(BaseModel):
 
 
 class NotationPackedForestAlternative(BaseModel):
-    """Immutable derivation edge in the source-addressed packed parse forest."""
+    """Immutable derivation edge retaining production, profile and family metadata."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     production_id: str = Field(min_length=1)
     child_node_ids: tuple[str, ...] = ()
-    profile_id: str = Field(default="standard", min_length=1)
-    node_kind: str | None = None
-    family: str | None = None
     attributes: tuple[tuple[str, str], ...] = ()
 
     @field_validator("attributes", mode="before")

@@ -39,7 +39,11 @@ def _candidate(**overrides: object) -> NotationCandidate:
                     {
                         "production_id": "sd05.content.expression.v1",
                         "child_node_ids": [],
-                        "attributes": {"family": "algebra"},
+                        "attributes": {
+                            "profile_id": "standard",
+                            "node_kind": "expression",
+                            "family": "algebra",
+                        },
                     }
                 ],
             },
@@ -180,6 +184,15 @@ def test_candidate_set_round_trip_preserves_immutable_source_addressed_forest() 
         "lexical_subspan": "0:2",
         "source_order": "0,0,0,0",
         "text": "Na",
+    }
+    root = next(
+        node for node in restored.candidates[0].parse_forest_nodes
+        if node.node_id == "root"
+    )
+    assert dict(root.alternatives[0].attributes) == {
+        "profile_id": "standard",
+        "node_kind": "expression",
+        "family": "algebra",
     }
     with pytest.raises(ValidationError):
         restored_terminal.attributes = ()
