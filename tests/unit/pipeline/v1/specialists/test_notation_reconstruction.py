@@ -149,14 +149,36 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
         spatial_map, document
     )
 
+    script_candidate_token_ids = {
+        token_id
+        for attachment in resolution.script_attachment_candidates
+        for token_id in attachment.script_token_ids
+    }
+    assert len(script_candidate_token_ids) >= 2
     script_tokens = [
-        item for item in candidate_set.tokens if item.script_position_evidence_ids
+        item for item in candidate_set.tokens
+        if item.token_id in script_candidate_token_ids
     ]
-    assert len(script_tokens) >= 2
     assert all(
-        item.script_position_measurement_status == "unqualified"
+        item.script_position_evidence_ids
+        and item.script_position_measurement_status == "unqualified"
         for item in script_tokens
     )
+    assert all(
+        any(alternative.kind == "number_candidate" for alternative in item.alternatives)
+        and not any(
+            alternative.kind == "script_character_candidate"
+            for alternative in item.alternatives
+        )
+        for item in script_tokens
+    )
+    measured_non_script_token_ids = {
+        item.token_id
+        for item in candidate_set.tokens
+        if item.script_position_evidence_ids
+        and item.token_id not in script_candidate_token_ids
+    }
+    assert measured_non_script_token_ids
     assert graph.script_positions
     assert all(
         item.measurement_uncertainty_status == "unavailable"
@@ -243,31 +265,12 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
         if artifact.joint_graph is not None
         for node in artifact.joint_graph.nodes
     )
-    geometry_marked_token_ids = {
-        item.token_id
-        for item in candidate_set.tokens
-        if item.script_position_evidence_ids
-        and item.script_position_measurement_status == "unqualified"
-    }
-    assert geometry_marked_token_ids
-    geometry_marked_tokens = [
-        item for item in candidate_set.tokens
-        if item.token_id in geometry_marked_token_ids
-    ]
-    assert all(
-        any(alternative.kind == "number_candidate" for alternative in item.alternatives)
-        and not any(
-            alternative.kind == "script_character_candidate"
-            for alternative in item.alternatives
-        )
-        for item in geometry_marked_tokens
-    )
     overlapping_interpretations = [
         interpretation
         for artifact in result.artifacts
         for interpretation in artifact.interpretations
         if set(interpretation.source_token_ids).intersection(
-            geometry_marked_token_ids
+            script_candidate_token_ids
         )
     ]
     assert overlapping_interpretations
@@ -276,7 +279,7 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
         and any(
             constraint.kind == "script_position"
             and constraint.disposition == "unknown"
-            and geometry_marked_token_ids.intersection(
+            and script_candidate_token_ids.intersection(
                 constraint.evidence_ids
             )
             for constraint in interpretation.constraints
@@ -292,6 +295,29 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
             for constraint in interpretation.constraints
         )
         for interpretation in overlapping_interpretations
+    )
+    baseline_only_interpretations = [
+        interpretation
+        for artifact in result.artifacts
+        for interpretation in artifact.interpretations
+        if set(interpretation.source_token_ids).intersection(
+            measured_non_script_token_ids
+        )
+        and not set(interpretation.source_token_ids).intersection(
+            script_candidate_token_ids
+        )
+    ]
+    assert baseline_only_interpretations
+    assert all(
+        not any(
+            constraint.kind == "script_position"
+            and constraint.disposition == "unknown"
+            and measured_non_script_token_ids.intersection(
+                constraint.evidence_ids
+            )
+            for constraint in interpretation.constraints
+        )
+        for interpretation in baseline_only_interpretations
     )
 
     # A base+script subparse is supporting geometry evidence, not a second
