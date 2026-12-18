@@ -129,7 +129,7 @@ These changes do not close the broader V1 design or qualification gaps. The hist
 - Keep recognition outcome separate from AST projection outcome. A complete packed root can remain recognized when its optional AST projection is limited; consumers that require an AST must check projection completion.
 - Validate packed forest token references against the candidate source token set and validate root/forest coverage separately; do not require every forest token to appear in a materialized AST.
 - Preserve distinct Earley per-state/per-node, forest-size, materialization-work and public AST-projection limit names/values.
-- Keep parser work, forest size, materialization work and public result size as separate budgets with distinct outcomes.
+- Keep chart work, per-state/per-node packed alternatives, forest size, root discovery, AST materialization work and public AST projection size as separately configured budgets with distinct outcomes. The current max_alternatives argument couples the Earley per-state/per-node caps to the public AST cap, and Earley limit names are mapped to max_parse_alternatives; both behaviors must be corrected.
 - When a bound prevents complete enumeration, expose an explicit incomplete/limit outcome and account for omitted source/derivation coverage. Do not return a complete-looking result.
 - Do not raise 20,000 or 64 as a substitute for removing redundant derivations.
 

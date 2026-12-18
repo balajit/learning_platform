@@ -987,7 +987,7 @@ Recognition outcome and AST projection outcome are separate:
 - An AST materialization-work or public AST-projection limit must not erase a complete root or reclassify its source tokens as unconsumed.
 - An aggregate limit flag may be retained for convenience, but exact parser/forest and projection limit names/values must remain separate.
 
-The current candidate model requires a non-empty materialized ParseAlternative for outcome=recognized and derives ambiguity, completeness, production IDs and evidence-token IDs from those alternatives. The target contract must remove that accidental coupling. A complete root reference and its source coverage are the recognition evidence; the AST projection is a separate consumer view.
+The current candidate model requires a non-empty materialized ParseAlternative for outcome=recognized and derives ambiguity, completeness, production IDs and evidence-token IDs from those alternatives. The target contract must remove that accidental coupling. The same max_alternatives argument is also used to derive Earley per-state/per-node bounds, so parser storage and public AST projection limits are not independently configurable today. A complete root reference and its source coverage are the recognition evidence; the AST projection is a separate consumer view.
 
 ### Distinct limit units
 

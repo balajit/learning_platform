@@ -291,10 +291,7 @@ superseded by this run.
    profile/family alternative survives AST materialization. Every fix for
    P4-M2-01 through P4-M2-06 and P4-M2-08 through P4-M2-12 must assert both
    representations.
-3. **Calculus grammar ambiguity is a separate defect.** The integral
-   composition test reaches `max_steps=20000`. Raising that limit is not an
-   acceptable fix. Simplify recursive/overlapping productions first, and
-   measure chart steps and packed alternatives.
+3. **The current integral failure is a public AST-projection failure, not an Earley chart-step failure.** In run 50166184548, the integral case examined 3,053 materialization combinations, emitted 64 AST alternatives and recorded 588 truncation witnesses; earley_limit_name was absent. Do not describe this run as max_steps exhaustion. Investigate redundant/competing root projections and structural deduplication while preserving the existing chart-step bound.
 4. **Multi-start parsing shares one global work budget.** The adapter starts
    at every lexical edge start while the Earley parser charges all candidate
    starts against one `max_steps` budget. This may amplify work on mixed
@@ -683,7 +680,7 @@ The candidate contract must stop requiring a non-empty materialized ParseAlterna
 6. Retain distinct profiles, families, evidence prerequisites and source coverage. Do not globally discard strict token-ID subsets; represent nested expressions through parent-child edges and preserve independent partial roots.
 7. Materialize an AST only when requested by a consumer, and only for the selected root/structural alternatives under a separate deterministic work budget.
 8. Apply the public AST projection cap after root-level structural deduplication. Preserve all packed roots when the AST projection is limited.
-9. Report chart steps, chart states, packed alternatives per state/node, forest nodes, root counts, structural deduplication, AST combinations, ASTs emitted and omitted projections separately. Preserve the exact parser and projection limit names/values. Do not normalize max_alternatives_per_state or max_alternatives_per_node into the public max_parse_alternatives limit.
+9. Report chart steps, chart states, packed alternatives per state/node, forest nodes, root counts, structural deduplication, AST combinations, ASTs emitted and omitted projections separately. Configure chart/state/node/forest limits independently from the AST projection cap; do not derive one from another. Preserve the exact parser and projection limit names/values. Do not normalize max_alternatives_per_state or max_alternatives_per_node into the public max_parse_alternatives limit.
 
 No scheduling heuristic may silently discard a family/profile. If the projection budget cannot produce the requested tree, return the packed root and an explicit projection-limit outcome.
 
@@ -711,4 +708,4 @@ The current V1 candidate builder derives grammar production IDs, family labels, 
 
 The target candidate derives recognition metadata from complete/partial root references and packed alternatives. Preserve four distinct source-token dispositions: covered by a complete root; covered only by a partial root; present only in packed substructure; and not covered by any grammar/forest node. Validate forest token references against the candidate's source tokens, not against the subset covered by projected ASTs.
 
-The current materializer also maps Earley max_alternatives_per_state and max_alternatives_per_node failures to max_parse_alternatives. This is incorrect because packed-forest storage limits and public AST projection limits have different units. Preserve their exact limit names/values. The public projection cap is not a substitute for chart/forest bounds.
+The current materializer also maps Earley max_alternatives_per_state and max_alternatives_per_node failures to max_parse_alternatives. This is incorrect because packed-forest storage limits and public AST projection limits have different units. Preserve their exact limit names/values. The public projection cap is not a substitute for chart/forest bounds. The same max_alternatives argument currently controls the public AST cap and is used to derive Earley state/node caps (max(32, max_alternatives) and max(64, max_alternatives * 2)); these must become independently named configuration values rather than coupled limits.
