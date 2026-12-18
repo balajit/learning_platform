@@ -281,6 +281,53 @@ class NotationExpressionNode(BaseModel):
         return self
 
 
+class NotationGeometryParseRoot(BaseModel):
+    """Typed parse tree for one exact geometry-seeded text component interval."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    parse_root_id: str = Field(min_length=64, max_length=64)
+    request_id: str = Field(min_length=64, max_length=64)
+    geometry_candidate_id: str = Field(min_length=64, max_length=64)
+    geometry_kind: str = Field(min_length=1)
+    component_role: str = Field(min_length=1)
+    grammar_root_node_id: str = Field(min_length=64, max_length=64)
+    expression_root_node_id: str = Field(min_length=64, max_length=64)
+    status: Literal["candidate", "unresolved", "resource_limit_exceeded"]
+    source_token_ids: tuple[str, ...] = Field(min_length=1)
+    source_references: tuple[NotationSourceReference, ...] = Field(min_length=1)
+    grammar_production_ids: tuple[str, ...] = ()
+    family_labels: tuple[str, ...] = ()
+    nodes: tuple[NotationExpressionNode, ...] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_geometry_parse_root(self) -> NotationGeometryParseRoot:
+        node_ids = [item.node_id for item in self.nodes]
+        if len(node_ids) != len(set(node_ids)):
+            raise ValueError("geometry parse root expression node IDs must be unique")
+        if self.expression_root_node_id not in set(node_ids):
+            raise ValueError("geometry parse root must reference its expression root node")
+        if len(set(self.source_token_ids)) != len(self.source_token_ids):
+            raise ValueError("geometry parse root source token IDs must be unique")
+        if any(
+            not set(item.source_token_ids).issubset(self.source_token_ids)
+            for item in self.nodes
+        ):
+            raise ValueError("geometry parse root nodes must remain within the component token interval")
+        if any(
+            child_id not in set(node_ids)
+            for item in self.nodes
+            for child_id in item.child_node_ids
+        ):
+            raise ValueError("geometry parse root child references must resolve within its tree")
+        observation_ids = [
+            item.source_observation_id for item in self.source_references
+        ]
+        if len(observation_ids) != len(set(observation_ids)):
+            raise ValueError("geometry parse root source references must be unique")
+        return self
+
+
 class NotationInterpretation(BaseModel):
     """One source-backed interpretation; competing readings remain separate."""
 
@@ -354,7 +401,7 @@ class NotationArtifact(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     artifact_id: str = Field(min_length=64, max_length=64)
-    schema_version: str = "notation-artifact-1.1"
+    schema_version: str = "notation-artifact-1.2"
     archive_id: str = Field(min_length=64, max_length=64)
     source_index_sha256: str = Field(min_length=64, max_length=64)
     page_number: int = Field(ge=1)
@@ -364,6 +411,7 @@ class NotationArtifact(BaseModel):
     source_token_ids: tuple[str, ...] = ()
     source_references: tuple[NotationSourceReference, ...] = ()
     interpretations: tuple[NotationInterpretation, ...] = ()
+    geometry_parse_roots: tuple[NotationGeometryParseRoot, ...] = ()
     joint_graph: NotationJointGraph | None = None
     projection: NotationProjection = Field(default_factory=NotationProjection)
     producer_versions: dict[str, str] = Field(default_factory=dict)
@@ -397,6 +445,27 @@ class NotationArtifact(BaseModel):
             }
             if not graph_observation_ids.issubset(set(observation_ids)):
                 raise ValueError("notation artifact joint graph references unknown source evidence")
+        graph_request_ids = {
+            request_id
+            for node in self.joint_graph.nodes
+            for request_id in node.parse_request_ids
+        } if self.joint_graph is not None else set()
+        graph_grammar_root_ids = {
+            root_id
+            for node in self.joint_graph.nodes
+            for root_id in node.grammar_root_node_ids
+        } if self.joint_graph is not None else set()
+        for parse_root in self.geometry_parse_roots:
+            if (
+                not set(parse_root.source_token_ids).issubset(self.source_token_ids)
+                or not {
+                    item.source_observation_id
+                    for item in parse_root.source_references
+                }.issubset(set(observation_ids))
+                or parse_root.request_id not in graph_request_ids
+                or parse_root.grammar_root_node_id not in graph_grammar_root_ids
+            ):
+                raise ValueError("notation artifact geometry parse root is not linked to its joint graph and source")
         for interpretation in self.interpretations:
             if not set(interpretation.source_token_ids).issubset(self.source_token_ids):
                 raise ValueError("notation interpretation references an unknown artifact token")
