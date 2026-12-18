@@ -612,7 +612,7 @@ def test_spaced_prose_words_are_not_implicitly_multiplied() -> None:
         + result.unconsumed_token_ids
     ) == {"the", "value", "is"}
     assert not any(
-        alternative.production_id.startswith("sd05.expression.multiplicative")
+        alternative.production_id.startswith("sd05.expression.juxtaposition")
         for node in result.forest_nodes
         for alternative in node.alternatives
     )
