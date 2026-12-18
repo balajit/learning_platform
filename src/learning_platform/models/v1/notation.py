@@ -428,6 +428,9 @@ class NotationArtifact(BaseModel):
             raise ValueError("notation artifact source observations must be unique")
         if any(item.page_number != self.page_number for item in self.source_references):
             raise ValueError("notation artifact cannot reference another physical page")
+        parse_root_ids = [item.parse_root_id for item in self.geometry_parse_roots]
+        if len(parse_root_ids) != len(set(parse_root_ids)):
+            raise ValueError("notation artifact geometry parse-root identities must be unique")
         if self.joint_graph is not None:
             if (
                 self.joint_graph.archive_id != self.archive_id
