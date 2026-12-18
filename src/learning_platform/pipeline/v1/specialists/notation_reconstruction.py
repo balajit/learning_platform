@@ -1471,8 +1471,13 @@ def reconstruct_notation_jointly(
     request_tuple = tuple(sorted(requests, key=lambda item: item.request_id))
     artifacts = tuple(
         _make_artifact(
-            candidate, spatial_map=spatial_map, candidate_set=candidate_set,
-            resolution_result=resolution_result, extra_requests=request_tuple,
+            candidate,
+            spatial_map=spatial_map,
+            candidate_set=candidate_set,
+            relationship_graph=relationship_graph,
+            resolution_result=resolution_result,
+            extra_requests=request_tuple,
+            unprocessed_candidate_ids=tuple(sorted(set(unprocessed))),
         )
         for candidate in sorted(candidate_set.candidates, key=lambda item: item.candidate_id)
     )
@@ -1486,7 +1491,10 @@ def reconstruct_notation_jointly(
         "artifacts": [item.artifact_id for item in artifacts],
         "requests": [item.request_id for item in request_tuple],
         "unprocessed": sorted(set(unprocessed)),
-        "limited": limited,
+        "limited": limited or any(
+            item.joint_graph is not None and item.joint_graph.resource_limit_exceeded
+            for item in artifacts
+        ),
         "rule_version": RECONSTRUCTION_RULE_VERSION,
     }
     return JointNotationReconstructionResult(
@@ -1500,7 +1508,12 @@ def reconstruct_notation_jointly(
         artifacts=artifacts,
         geometry_seeded_parse_requests=request_tuple,
         unprocessed_geometry_candidate_ids=tuple(sorted(set(unprocessed))),
-        resource_limit_exceeded=limited,
+        resource_limit_exceeded=(
+            limited or any(
+                item.joint_graph is not None and item.joint_graph.resource_limit_exceeded
+                for item in artifacts
+            )
+        ),
     )
 
 
