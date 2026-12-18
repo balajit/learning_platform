@@ -191,6 +191,15 @@ class NotationCandidate(BaseModel):
             raise ValueError("notation grammar production references must be unique")
         if len(set(self.grammar_evidence_token_ids)) != len(self.grammar_evidence_token_ids):
             raise ValueError("notation grammar evidence token references must be unique")
+        if len(set(self.unconsumed_token_ids)) != len(self.unconsumed_token_ids):
+            raise ValueError("uncovered notation token references must be unique")
+        if len(set(self.grammar_partial_token_ids)) != len(self.grammar_partial_token_ids):
+            raise ValueError("partial-root token references must be unique")
+        if len(set(self.grammar_forest_only_token_ids)) != len(self.grammar_forest_only_token_ids):
+            raise ValueError("forest-only token references must be unique")
+        if len(set(self.grammar_partial_root_node_ids)) != len(self.grammar_partial_root_node_ids):
+            raise ValueError("partial grammar root references must be unique")
+
         if not set(self.grammar_evidence_token_ids).issubset(self.token_ids):
             raise ValueError("notation grammar evidence must reference candidate tokens")
         if not set(self.unconsumed_token_ids).issubset(self.token_ids):
