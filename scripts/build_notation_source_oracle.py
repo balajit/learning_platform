@@ -691,6 +691,7 @@ def bind_source_elements_to_p2(
             # span to disambiguate. Text equality alone is never sufficient.
             expected_x = generation_input.get("x")
             expected_y = generation_input.get("y")
+            position_qualified = False
             if len(candidates) > 1 and expected_x is not None and expected_y is not None:
                 position_matches: list[dict[str, Any]] = []
                 for candidate in candidates:
@@ -714,10 +715,11 @@ def bind_source_elements_to_p2(
                         position_matches.append(candidate)
                 if position_matches:
                     candidates = position_matches
+                    position_qualified = len(position_matches) == 1
             status = "observed" if len(candidates) == 1 else ("ambiguous" if candidates else "absent")
             reason = (
                 "One complete P2 text span matches the source string and the generator's exact baseline position."
-                if len(candidates) == 1 and expected_x is not None and expected_y is not None
+                if len(candidates) == 1 and position_qualified
                 else "Exactly one P2 text span equals the complete generator source string."
                 if len(candidates) == 1
                 else "Multiple P2 spans equal the complete generator source string and position evidence does not uniquely distinguish them."
@@ -726,7 +728,7 @@ def bind_source_elements_to_p2(
             )
             granularity = (
                 "exact_text_span_and_first_character_baseline"
-                if status == "observed" and expected_x is not None and expected_y is not None
+                if status == "observed" and position_qualified
                 else "exact_text_span_codepoint_range" if status == "observed" else "unresolved"
             )
             if status == "observed":
