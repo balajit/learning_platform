@@ -5,7 +5,6 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import learning_platform.pipeline.document.math_reconstruction as math_reconstruction_module
-
 from learning_platform.models.book import BookContentBlock
 from learning_platform.models.document import Equation
 from learning_platform.pipeline.document.markers import is_display_math_line
