@@ -291,7 +291,7 @@ superseded by this run.
    profile/family alternative survives AST materialization. Every fix for
    P4-M2-01 through P4-M2-06 and P4-M2-08 through P4-M2-12 must assert both
    representations.
-3. **The current integral failure is a partial-root/public-projection accounting defect, not an Earley chart-step failure.** In run 50166184548, the integral case examined 3,053 materialization combinations, emitted 64 AST alternatives and recorded 588 truncation witnesses; earley_limit_name was absent. The first reported alternative is a partial differential_term_candidate. EarleyParseResult.root_node_id is the complete root, but materialize_sd05_earley_result() iterates root_node_ids, which include shorter Content spans sorted before the complete root. A partial span reaches its 64-alternative cap and sets the global limit flag; strict-subset filtering happens afterward. Do not describe this run as max_steps exhaustion. Project the complete root first and give partial roots separate accounting.
+3. **The current integral failure is a partial-root/public-projection accounting defect, not an Earley chart-step failure.** In run 50166184548, the integral case examined 3,053 materialization combinations, emitted 64 AST alternatives and recorded 588 truncation witnesses; earley_limit_name was absent. The first reported alternative is a differential_term_candidate; the current assertion does not print its exact root interval. EarleyParseResult.root_node_id is the complete root, but materialize_sd05_earley_result() iterates root_node_ids, which include shorter Content spans sorted before the complete root. A partial span reaches its 64-alternative cap and sets the global limit flag; strict-subset filtering happens afterward. Do not describe this run as max_steps exhaustion. Project the complete root first and give partial roots separate accounting.
 4. **Multi-start parsing shares one global work budget.** The adapter starts
    at every lexical edge start while the Earley parser charges all candidate
    starts against one `max_steps` budget. This may amplify work on mixed
@@ -670,7 +670,7 @@ The candidate contract must stop requiring a non-empty materialized ParseAlterna
 
 1. Run bounded Earley and retain the SPPF, root_node_id and root_node_ids.
 2. Convert forest nodes without dropping exact start/end boundaries.
-3. Select root_node_id as the primary complete root when it covers the exact requested interval. Keep root_node_ids as the partial-root inventory; do not process their default ascending-span order as the public result. If no complete root exists, process partial roots by descending coverage and mark them partial.
+3. Partition root_node_ids by exact source interval. Process all roots covering the exact requested interval first; retain root_node_id as the complete-root anchor but do not discard other full-span roots. Process partial roots separately and mark them partial. Do not use the default ascending-span order for public selection. Within full-span roots, preserve domain-specific calculus/reaction roots alongside generic alternatives and report which root/production reaches the cap. If no complete root exists, process partial roots by descending coverage and mark them partial.
 4. Read family/profile/prerequisite alternatives from packed root and descendant metadata.
 5. Deduplicate packed structures by a canonical signature of node kind, exact interval, ordered token IDs, child structure, family/profile and meaning-bearing evidence attributes. Keep production IDs as provenance. Merge only equivalent structures with identical prerequisites and output behavior.
 6. Retain distinct profiles, families, evidence prerequisites and source coverage. Do not globally discard strict token-ID subsets; represent nested expressions through parent-child edges and preserve independent partial roots.
@@ -684,6 +684,7 @@ No scheduling heuristic may silently discard a family/profile. If the projection
 
 - Full-span integral and reaction roots exist independently of AST projection.
 - More than 64 alternatives on a partial Content root do not set limit_exceeded for the complete root.
+- More than 64 generic full-span alternatives do not silently starve a later calculus-specific full-span root; the diagnostic identifies the exact root/production that reaches the cap.
 - A complete root is selected from root_node_id before partial root_node_ids; root enumeration order cannot change the complete result.
 - More than 64 child combinations do not by themselves trigger the public AST alternative cap.
 - More than 64 distinct public AST interpretations trigger the public projection limit while preserving the packed roots.
@@ -826,7 +827,7 @@ The target IntegralApplication links distinct components:
 - DifferentialAttachment: differential symbol and variable/variable expression.
 - IntegralApplication: parent linking operator, optional bounds, body and differential attachment.
 
-The current complete-root selection defect is verified. The Earley call passes stop_after_full_span=True, but the Earley result still contains partial Content roots in root_node_ids. The complete root is root_node_id. The materializer ignores root_node_id and iterates root_node_ids, whose shorter spans precede the complete root. It applies the 64-alternative cap per token span and sets one global limit flag when any span reaches the cap; strict-subset filtering occurs later. The integral failure's first candidate is a partial differential_term_candidate. Project the complete root first and give partial roots separate status/limit accounting.
+The current complete-root selection defect is verified. The Earley call passes stop_after_full_span=True, but the Earley result still contains partial Content roots in root_node_ids. The complete root is root_node_id. The materializer ignores root_node_id and iterates root_node_ids, whose shorter spans precede the complete root. It applies the 64-alternative cap per token span and sets one global limit flag when any span reaches the cap; strict-subset filtering occurs later. The integral failure's first candidate is a differential_term_candidate; the current assertion does not print its exact root interval. Project the complete root first and give partial roots separate status/limit accounting.
 
 The materializer also enumerates child Cartesian products without intermediate deduplication. Its tree signature includes production_id but omits attributes. Exact duplicate derivative productions exist: derivative_ratio.identifier.v1/v2 and derivative_ratio.expanded.v1/v3. Consolidate only these verified identical definitions, retaining all production IDs as provenance. Structural identity includes node kind, exact source interval, ordered token IDs, child structure, family/profile assignments and meaning-bearing attributes. Preserve genuinely distinct function/identifier and convention alternatives.
 
