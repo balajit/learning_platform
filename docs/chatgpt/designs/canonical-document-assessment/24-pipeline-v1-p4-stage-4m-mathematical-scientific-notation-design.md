@@ -717,7 +717,7 @@ A non-empty LaTeX/MathML string proves only that a projection was produced. Synt
 - Treat projection failure and renderer failure as separate outcomes, neither of which invalidates source-backed recognition by itself.
 - Do not persist generated output as source evidence.
 
-### 10.4 Projection and renderer status schema / compatibility
+### 10.3 Projection and renderer status schema / compatibility
 
 Use separate status dimensions in the versioned notation artifact:
 
@@ -745,7 +745,7 @@ The renderer result must carry renderer ID/version, configuration digest, output
 - Render-pin tests are explicitly projection-string regression tests. ReviewerRenderService PDF/PNG tests are reviewer text-summary rendering tests, not math-renderer tests.
 - Resource tests distinguish projection input length from actual renderer time, memory and output-size limits.
 
-### 10.3 Determinism and limits
+### 10.4 Determinism and limits
 
 Version and record token/atom caps, expression depth, node count, alternative count, production expansion, matrix dimensions, projection input size and (only when invoked) renderer time/memory/output budgets. Reaching a projection or renderer bound must produce its own explicit status and preserve all source atoms. Never silently truncate parse alternatives and claim completion.
 
@@ -787,7 +787,7 @@ No persistence, API, Book, StudyPlan or downstream learning-intelligence integra
 5. Source atom/token identity and deterministic derived-ID scheme within the existing lineage contract.
 6. Exact P1 profile facets/options required for the selected first corpus.
 7. Page-map inventory and region-hypothesis rules; LOS/non-LOS candidate-edge definitions, occlusion handling, coordinate-frame/provider-precision assumptions, global resolver constraints, SLT/alternative representation and source fixtures. Use the prototype to compare candidate approaches; document any thresholding, scoring or learned-parser experiment, its rationale and measured failure modes before deciding whether it belongs in a later implementation.
-8. Renderer and fallback contract, including safe allowlist.
+8. Whether an actual math renderer is in the approved Stage 4_M profile; if yes, its exact version/configuration, safe execution model, output artifact contract and source-comparison oracle. Projection and syntax-validation contracts are defined in §10.
 9. Real-PDF corpus and independent adjudication ownership.
 10. Capability thresholds and certification evidence by notation family and owner context.
 
