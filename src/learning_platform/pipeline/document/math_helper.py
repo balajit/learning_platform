@@ -22,15 +22,15 @@ with hand-built tokens. It is the single equation renderer.
 
 from __future__ import annotations
 
-from learning_platform.pipeline.scientific_symbol_registry import (
-    LEGACY_UNIT_SYMBOLS,
-    REACTION_ARROW_SYMBOLS,
-)
-
 import json
 import re
 import unicodedata
 from dataclasses import dataclass, field
+
+from learning_platform.pipeline.scientific_symbol_registry import (
+    LEGACY_UNIT_SYMBOLS,
+    REACTION_ARROW_SYMBOLS,
+)
 
 from learning_platform.pipeline.document.profile import (
     DEGENERATE_MED_SIZE_PT,
