@@ -142,7 +142,7 @@ Stage 4_M must:
 
 **Mathematics:** recognize configured notation syntax and its source-supported structure. Do not claim theorem validity or evaluate the expression.
 
-**Physics:** recognize configured patterns involving quantities, units, vectors, derivatives, integrals, operators, relations and uncertainty notation. A pattern such as `F=ma` may be a mathematical relation and a physics-style pattern; its physical meaning is not proven by those characters alone.
+**Physics:** recognize explicit syntax-pattern alternatives involving quantities/units, vectors, derivatives, operators, relations and attached uncertainty. Preserve generic algebra. A pattern such as `F=ma` may be both generic algebra and a physics-style pattern only if the exact syntax template and negative controls are approved; its physical meaning is not proven by those characters alone.
 
 **Chemistry:** recognize case-sensitive element-symbol candidates, formula groups, atom-count scripts, charges/isotopes, coefficients, species separators, reaction arrows, phases and supported arrow conditions. Ordinary words that resemble element symbols remain ambiguous without sufficient source structure.
 
@@ -479,7 +479,8 @@ A successful render never upgrades recognition or reconstruction status.
 
 The canonical notation model should preserve notation syntax, not introduce semantic physics/chemistry ontology prematurely. For example:
 - A vector accent is a notation relation, not proof that the symbol denotes velocity.
-- A quantity/unit pair is a syntactic relation, not dimensional validation.
+- A Quantity is a measured value plus configured UnitExpression; supported tolerance/uncertainty attaches to the measured value. It is a syntax structure, not dimensional validation or unit conversion.
+- Physics-style labels are explicit syntax-pattern alternatives alongside generic algebra, not a semantic physics model.
 - A formula's element-symbol candidates and subscripts do not establish chemical identity or molecular properties.
 - A reaction's participants and arrow are source-backed notation, not a balanced reaction or mechanism.
 - A worked example may be represented as an ordered source-backed sequence of prompt, prose, equation/substitution/result steps only where the enclosing source structure establishes those relationships. Do not invent a solution graph from nearby equations.
@@ -2083,3 +2084,68 @@ Every accepted element/group/count/charge/isotope/species node must retain sourc
 Hydrate-component composition and baseline ASCII charge forms are not part of the current M2-02 CHEM-01 oracle matrix. The legacy chemistry_profile.py supports them, but that is not sufficient reason to expand the V1 grammar before a production V1 consumer or independently adjudicated source example requires parity. Preserve the source tokens and report an unsupported/ambiguous outcome; do not add placeholder productions or model fields now.
 
 Reconsider hydrate components or baseline ASCII charge forms only when an owner-approved parity requirement or an independently adjudicated V1 source example demonstrates the need. If triggered, design the relevant syntax, evidence and tests as a separate scoped change.
+
+
+---
+
+## 28. Quantity/unit and physics-style pattern contract — 2026-12-17
+
+### 28.1 Verified current implementation
+
+- math_helper.py has 21 MathSymbolSpec unit entries. math_reconstruction.py duplicates the same 21 symbols in _PHYSICS_UNITS.
+- notation_candidates.py has a separate 44-symbol _V1_UNIT_SYMBOLS set, versioned as 1.2 in lexical alternative rule IDs.
+- The V1 set does not include °C although QTY-01 explicitly includes 20 °C. The lexicalizer admits unit candidates only in its all-letter branch; degree-sign tokens and contiguous split ° + C observations do not become a compound unit candidate.
+- notation_earley.py has Quantity := number UnitExpression and UnitExpression productions for unit atoms, products, quotients, powers and juxtaposition. It has no measured-value uncertainty/tolerance production for 1.2 ± 0.1 m.
+- Superscript unit powers require SD-06/M3 evidence; explicit caret powers are handled by linear grammar.
+- The V1 physics-style production wraps Relation; notation_candidates.py retains it when the parse contains any quantities_units, vector_calculus or calculus family. This is not an explicit pattern catalog and can over-label calculus-only relations.
+- Legacy PhysicsExpressionProfile is a set of descriptive hints. Its unit_bearing flag checks a token from _PHYSICS_UNITS after a token containing a digit; uncertainty checks for any plus-minus glyph; equation_group is set to "relation" for any relation node. domain_classification remains unknown_scientific_expression.
+- M2-02 PHY-01 lists F=ma as potentially both generic algebra and physics-style syntax. The current V1 test asserts F=ma is generic-only. This is an unresolved acceptance mismatch.
+
+### 28.2 Unit vocabulary design
+
+Use one neutral, versioned, data-only unit registry with explicit legacy and V1 support profiles. Preserve the 21-symbol legacy set and the current 44-symbol V1 set without silently broadening legacy behavior. Keep the vocabulary finite; do not claim complete SI coverage or add dimensions/conversions. The existing V1 lexical rule ID carries the unit vocabulary version; preserve this versioned evidence and increment it when the admitted set changes.
+
+Add °C as a V1 compound-unit symbol because it is explicitly required by QTY-01. Recognize it as one token or as contiguous degree-sign and C observations, preserving the individual symbol/unit/identifier alternatives and exact source intervals. Do not add °F or other temperature aliases without an admitted source case.
+
+Unit symbols remain candidates. Symbols such as m, s, A and C may be variables or units. Prefix forms are explicit entries in the finite registry; no arbitrary prefix expansion is inferred.
+
+### 28.3 Quantity composition
+
+The existing Quantity := number UnitExpression production handles simple values. Add a measured-value form for supported tolerance/uncertainty:
+
+- MeasuredValue := Number | Number PlusMinus Number
+- Quantity := MeasuredValue UnitExpression
+
+The unit attaches to the complete measured value, including its tolerance. Preserve the generic arithmetic interpretation of plus-minus. Do not interpret a free-standing plus-minus glyph as measurement uncertainty. UnitExpression supports configured unit atoms, products, quotients, juxtaposition and powers; superscript powers require SD-06/M3 attachment.
+
+No dimensional analysis, unit conversion, significant-figure correction or physical validation is implied.
+
+### 28.4 Physics-style syntax patterns
+
+Use explicit configured pattern rules rather than a generic Relation wrapper gated by any one descendant family. The initial patterns may include:
+- relation with a complete Quantity candidate;
+- relation with explicit vector/tensor notation, subject to M3 decoration attachment;
+- configured differential/operator relation with the required quantity/vector context;
+- relation with a MeasuredValue carrying attached uncertainty;
+- approved algebraic templates from PHY-01, if their syntax and false-positive controls are adjudicated.
+
+Always retain the ordinary relation/algebra candidate. A physics-style pattern is an additional label and does not identify a physical law, variable role, force, motion, field or correctness.
+
+The F=ma matrix/test conflict remains open: PHY-01 says it may be both generic algebra and physics-style syntax, while the current test expects generic-only. Do not change the test or matrix silently. Adjudicate the exact syntax template and matched negative controls before implementation. The same applies to v²=u²+2as, which is listed in the matrix but lacks a focused test.
+
+### 28.5 Legacy physics hints
+
+Keep PhysicsExpressionProfile as legacy descriptive metadata. Its unit_bearing, vector_hint, tensor_hint, uncertainty and equation_group values are observations/hints only. In particular, equation_group="relation" is not a physics classification, and the presence of a plus-minus glyph is not an attached tolerance. These hints must not set domain_classification or select a V1 physics-style candidate.
+
+### 28.6 Required tests
+
+- Registry reconciliation: 21 legacy symbols, 44 current V1 symbols, explicit consumer availability and version identity.
+- 20 °C as one token and as contiguous split tokens; retain degree and C alternatives.
+- 12 m/s, 5 kg·m/s, 9.8 m/s² and 1.2 ± 0.1 m; script powers remain M3-gated.
+- m/s/A/C as variable versus unit alternatives.
+- Quantity uncertainty attaches the unit to the complete measured value while preserving generic plus-minus arithmetic.
+- Generic calculus relations do not automatically receive a physics-style label.
+- Physics-style pattern candidates coexist with generic algebra.
+- F=ma and v²=u²+2as are tested only after the matrix/test acceptance is adjudicated.
+- Prose and non-equation owner contexts do not become physics-style equation candidates.
+- Legacy PhysicsExpressionProfile false-positive controls do not alter domain_classification.

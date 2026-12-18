@@ -155,10 +155,13 @@ These changes do not close the broader V1 design or qualification gaps. The hist
 ### EQB-04 — Physics recognition is a pattern label, not a semantic physics model
 
 **Priority:** P1  
-**Verified:** Legacy physics metadata consists of unit/vector/tensor/uncertainty/relation hints. V1's physics-style production wraps a relation and is guarded by other family evidence. The designs already prohibit inferring physical meaning from symbols alone.
+**Verified:** Legacy PhysicsExpressionProfile contains observed unit/vector/tensor/uncertainty/relation hints and leaves domain_classification unknown. Its unit-bearing heuristic uses a separate 21-symbol set and a preceding digit; its uncertainty flag detects any plus-minus glyph; equation_group means any relation. V1 has three inconsistent unit vocabularies: the 21-symbol MathSymbolSpec unit entries, the duplicate 21-symbol _PHYSICS_UNITS set, and a separate 44-symbol V1 set (version 1.2). V1 omits °C although QTY-01 includes 20 °C, and the lexicalizer only emits unit candidates from an all-letter token branch. V1 Quantity accepts Number + UnitExpression but has no measured-value uncertainty/tolerance production. Its physics_style production wraps Relation and is retained for any quantities_units/vector_calculus/calculus family, not an explicit pattern catalog. The PHY-01 matrix permits F=ma as generic plus physics-style, while the current test expects generic-only.
 
 **Required correction:**
-- Define the exact syntax patterns that qualify as physics-style notation candidates (quantities/units, vector operators, derivatives, uncertainty and configured relations).
+- Define the exact syntax patterns that qualify as physics-style notation candidates (complete quantities/units, vector/tensor notation, configured derivatives/operators and attached uncertainty); a calculus family alone is insufficient.
+- Consolidate the 21-symbol legacy and 44-symbol V1 unit vocabularies into one versioned data registry with explicit consumer profiles; add QTY-01's °C compound unit candidate.
+- Add measured-value uncertainty/tolerance composition for 1.2 ± 0.1 m, preserving generic arithmetic alternatives.
+- Resolve the PHY-01 F=ma matrix/test conflict and v²=u²+2as pattern expectation before implementation.
 - Preserve the ordinary mathematical parse alongside a physics-pattern alternative when both are licensed.
 - Do not label a formula as a physics equation solely because it contains a familiar letter or unit-like glyph.
 - Do not infer that F means force, m means mass, a means acceleration, or that a relation expresses a physical law without a separately authorized, evidence-backed semantic layer.
@@ -318,3 +321,8 @@ Implementation and feature closure remain blocked until the relevant approved de
 | 2026-12-17 | EQB-03 — chemistry vocabulary and formula/reaction composition | Updated SD-05, the symbol solution bank and Parts 12, 24, 28 and 30; adversarial corrections committed for arrow-registry disagreement, legacy/V1 boundaries, missing required V1 formula groups, reaction separators and source-subspan provenance; hydrate components and baseline ASCII charge forms were explicitly deferred outside the current M2-02 scope. | No chemistry code changed; P4-M2-10 and P4-M2-12 are reopened by focused CI run 50166184548. |
 
 **Current overall status: PARTIAL / DESIGN REMEDIATION IN PROGRESS; CODE REMEDIATION NOT STARTED.** EQB-01, EQB-02 and EQB-03 design updates are committed. EQB-04 through EQB-09 remain to be reviewed and updated. No code fix or feature qualification is claimed.
+
+
+### EQB-04 open acceptance decision
+
+The approved PHY-01 matrix and current test disagree about F=ma. The matrix permits both generic algebra and a physics-style pattern alternative; the current test expects generic algebra only. This cannot be resolved by code tuning. The exact syntax template and false-positive controls require an explicit owner decision before changing either acceptance source.

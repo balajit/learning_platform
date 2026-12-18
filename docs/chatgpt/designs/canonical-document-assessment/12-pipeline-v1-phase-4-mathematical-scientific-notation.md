@@ -463,7 +463,9 @@ Reuse the existing V1 node/relationship/mixed-content model where it genuinely f
 
 ### 10.4 Physics and chemistry model constraints
 
-- A quantity and unit may be represented as a syntactic quantity/unit relation; no dimensional validation is implied.
+- A quantity is a measured value plus a configured unit expression; supported tolerance/uncertainty attaches to the measured value. No dimensional validation or unit conversion is implied.
+- Unit symbols come from one finite, versioned, data-only registry with explicit legacy/V1 support profiles; unit-versus-variable alternatives remain.
+- Physics-style patterns are explicit syntax-pattern candidates alongside generic algebra. They do not identify physical laws, variable roles or physical meaning.
 - A vector/decorated identifier may preserve its notation structure; no physical vector meaning is implied.
 - A chemical formula is an ordered, source-addressed composition tree: element symbols, nested parenthesis/bracket groups, atom counts, group multipliers, isotope/charge attachment scope and phase. Aggregate element counts are derived validation data, not a replacement for the tree.
 - One neutral, versioned data registry owns the 118 exact element symbols and reaction-arrow candidate glyphs. It is shared by V1 and any retained legacy consumer; V1 does not import the legacy chemistry parser. No chemistry_helper parser/class is introduced.
@@ -814,3 +816,15 @@ This document is a design deliverable only. It does not authorize production cod
 - `src/learning_platform/pipeline/document/extraction/models.py`
 
 **Status note:** This deliverable changes design documentation only. It does not create Pipeline V1 production modules, model code, mapper code, tests, migrations, persistence/API contracts or runtime configuration.
+
+
+#### Physics and quantity recognition algorithm
+
+1. Lexicalize exact unit symbols from the versioned registry while retaining identifier/symbol alternatives. Multi-character symbols such as °C must preserve one-token or contiguous multi-token source spans.
+2. Compose UnitExpression from configured unit atoms, products, quotients, juxtaposition and powers. Superscript powers require SD-06/M3 attachment evidence.
+3. Compose Quantity from a measured value and UnitExpression. A supported plus-minus tolerance attaches to the measured value; preserve generic arithmetic alternatives.
+4. Compose physics-style candidates only through explicit syntax-pattern rules over recognized quantities, vector/tensor notation, configured derivatives/operators and attached uncertainty. Do not treat any relation or calculus-family label as sufficient by itself.
+5. Always retain the generic mathematical relation. A physics-style pattern is an additional syntax label, not semantic interpretation.
+6. Keep the legacy PhysicsExpressionProfile as descriptive hints; it does not change domain_classification.
+
+No dimensional analysis, unit conversion, law matching, variable-role inference or scientific correctness check is performed.

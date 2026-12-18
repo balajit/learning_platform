@@ -232,7 +232,7 @@ These environments illustrate layout semantics: alignment points, line breaks, e
 
 ### 4.14 Physics notation
 
-Physics-oriented collections often include vectors and tensors, derivatives and differentials, partial derivatives, bra-ket notation, commutators and anti-commutators, expectation values, norms, differential operators, and vector calculus.
+Physics-oriented collections often include vectors and tensors, derivatives and differentials, partial derivatives, bra-ket notation, commutators and anti-commutators, expectation values, norms, differential operators, vector calculus, quantity/unit relations and measurement uncertainty. The recognizer emits syntax-pattern alternatives only; it does not identify physical laws or assign physical meaning to variables.
 
 Visible examples include ⟨ψ|, |ψ⟩, ⟨A⟩, [A,B], ∇·E, ∇×B, d/dt, and second partial derivatives.
 
@@ -260,7 +260,7 @@ The siunitx family provides useful patterns for number plus unit, SI base/derive
 
 Examples include 9.81 m s⁻², 3.0 × 10⁸ m/s, 25 °C, and 12.4 ± 0.2 V.
 
-Preserve the distinction between a variable and a unit, and between a unit symbol and an ordinary word. The space between value and unit, upright unit typography, exponent attachment, prefix, and uncertainty are meaningful.
+Preserve the distinction between a variable and a unit, and between a unit symbol and an ordinary word. The space between value and unit, upright unit typography, exponent attachment, prefix, and uncertainty are meaningful. Compound symbols such as °C must be admitted as exact unit candidates even when tokenized as a degree-sign token followed by C; retain the separate symbol/identifier alternatives. The finite V1 unit vocabulary is versioned and is not a complete SI registry.
 
 ### 4.17 Engineering and applied mathematics
 
@@ -629,7 +629,7 @@ Emphasize operators, relations, sets, functions, scripts, fractions, roots, matr
 
 ### 9.2 Physics profile
 
-Add physical quantities, SI units, vectors/tensors, differential operators, bra-ket notation, state variables, subscripts for components, and common field notation. Do not assume every bold variable is a vector or every Greek symbol has a universal physics meaning.
+Add source-supported quantity/unit syntax, vectors/tensors, differential operators, bra-ket notation, state variables, subscripts for components, uncertainty notation and configured physics-style patterns. The profile contributes syntax candidates, not a physical semantic model. Do not assume every bold variable is a vector or every Greek symbol has a universal physics meaning; do not infer physical laws, variable roles, dimensional validity or scientific correctness.
 
 ### 9.3 Chemistry profile
 
@@ -645,7 +645,7 @@ Add random variables, distributions, expectation, variance, conditional probabil
 
 ### 9.6 Profile governance
 
-Profiles should be additive and evidence-driven. A profile may add vocabulary entries and aliases, define likely domain-specific roles, add candidate grammar patterns, supply contextual phrases and negative examples, and add validation fixtures.
+Profiles should be additive and evidence-driven. A profile may add vocabulary entries and aliases, define likely domain-specific roles, add candidate grammar patterns, supply contextual phrases and negative examples, and add validation fixtures. Physics-style labels must be explicit syntax-pattern alternatives that coexist with generic algebra; a broad relation/family match is not sufficient to infer physical meaning.
 
 A profile must not silently override observed source glyphs, change the core source-evidence model, or force a semantic interpretation when evidence is ambiguous. Domain profiles contribute lexical-role candidates and productions to the shared grammar; they do not create parallel top-level parsers or duplicate a terminal merely to obtain another production ID.
 
@@ -852,3 +852,12 @@ The periodic table and reaction-arrow glyphs are shared data, not parser impleme
 Build formulae from source-addressed element subspans and a nested composition tree. Do not reduce the primary representation to aggregate element counts. Formula groups, atom counts, group multipliers, isotope/charge scope, species coefficients and phases are distinct structural roles. Reaction sides are ordered species sequences separated by a configured separator; whitespace is not the semantic separator. A plus glyph remains ambiguous between participant separation, addition and charge until surrounding structure and attachment evidence resolve it.
 
 The existing chemistry_profile.py is a legacy consumer. Its formula/count and reaction validation behavior is not proof that V1 supports nested formula groups or source-addressed composition. Hydrate components and baseline ASCII charge forms remain deferred from the current V1 M2 scope until an adjudicated source example or approved parity requirement justifies them. No new chemistry helper class/module is required.
+
+
+### 9.9 Quantity and physics-pattern governance
+
+Use one versioned data-only unit vocabulary with explicit legacy and V1 projections. Preserve the current legacy unit set while V1 admits its larger finite set. Do not add dimensional metadata, conversion logic or an unbounded SI-prefix generator. Include compound symbols such as °C only when the approved notation matrix or an adjudicated source requires them; preserve token alternatives and source intervals.
+
+Represent a quantity as a measured value plus a configured unit expression. A tolerance/uncertainty marker must attach to the measured value; a free-standing plus-minus glyph is not measurement semantics. Products, quotients and powers describe unit syntax only.
+
+Physics-style pattern labels coexist with ordinary algebra. Define explicit syntax patterns and negative controls; do not classify every relation containing calculus as physics. If the same source expression can be generic algebra and a physics-style pattern, preserve both candidates. No physical meaning, dimensional validity, law matching or correctness is inferred.

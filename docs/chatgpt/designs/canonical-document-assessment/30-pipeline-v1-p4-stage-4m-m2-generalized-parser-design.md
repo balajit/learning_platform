@@ -759,3 +759,43 @@ Required tests include Co versus CO, NaCl subspan lineage, In/As prose collision
 #### Chemistry deferrals
 
 Hydrate-component parsing and baseline ASCII charge forms are legacy capabilities, but they are not required by the current M2-02 CHEM-01/02 matrix. They are deliberately deferred from V1. The legacy chemistry_profile.py and its tests remain unchanged. Reconsider only when a production V1 consumer, owner-approved legacy-parity requirement or independently adjudicated V1 source example demonstrates the need. Until then, preserve such input as unsupported/ambiguous rather than introducing speculative productions or fields.
+
+
+### 4.2.2 Quantity and physics-style pattern productions
+
+The target quantity grammar is:
+
+- MeasuredValue := Number | Number PlusMinus Number
+- Quantity := MeasuredValue UnitExpression
+- UnitExpression := Unit | UnitExpression UnitProduct Unit | UnitExpression UnitQuotient UnitExpression | UnitExpression UnitPower Number | UnitExpression UnitAdjacency Unit
+
+These productions preserve the generic arithmetic parse of plus-minus and all variable/unit alternatives. The unit attaches to the complete MeasuredValue, not only the central number. Superscript unit powers require SD-06/M3 attachment evidence; explicit caret powers may be parsed linearly.
+
+The unit vocabulary is one neutral, versioned, data-only registry with explicit legacy and V1 support profiles. It preserves the legacy 21-symbol set and the current finite V1 44-symbol set without broadening legacy behavior. The V1 lexical rule ID already carries the unit vocabulary version; keep it. Add °C as a V1 compound unit symbol required by QTY-01. The lexicalizer must recognize °C as a single token and as contiguous degree-sign/C observations, preserving exact source intervals and separate symbol/identifier alternatives. Do not add a complete SI registry, arbitrary prefix expansion, dimensions or conversions.
+
+Physics-style patterns are syntax-only alternatives. Do not create a PhysicsEquation model. Define explicit pattern rules over complete Quantity candidates, explicit vector/tensor notation, configured differential/operator structures and attached uncertainty. A calculus family label alone is not sufficient. Always retain generic algebra/relation candidates.
+
+The M2-02 PHY-01 matrix and current test disagree on F=ma: the matrix allows a generic and physics-style alternative, while the test expects generic-only. Keep this open until the exact syntax template and negative controls are approved. Do not infer variable meanings or physical laws to force the pattern.
+
+### 12.18 Quantity/unit and physics-style qualification — 2026-12-17
+
+The current implementation has three inconsistent unit vocabularies: the legacy MathSymbolSpec registry has 21 unit symbols; math_reconstruction._PHYSICS_UNITS duplicates those 21; V1 notation_candidates.py has 44 symbols under version 1.2. The V1 set omits °C, despite QTY-01's 20 °C example. Its lexicalizer emits unit candidates only from the all-letter branch, so degree-sign tokens are not recognized as a compound unit.
+
+V1 Quantity productions accept a number plus UnitExpression. UnitExpression supports unit atoms, products, quotients, powers and juxtaposition. There is no measured-value uncertainty/tolerance production for 1.2 ± 0.1 m. Superscript unit powers remain subject to SD-06/M3.
+
+The current physics_style.composition production wraps Relation and is retained if any descendant has quantities_units, vector_calculus or calculus family evidence. Replace this broad gate with explicit syntax patterns; calculus-only relations must not automatically receive a physics-style label. The generic relation always remains.
+
+The legacy PhysicsExpressionProfile is descriptive hints only: unit_bearing checks a prior digit token against a small unit set; uncertainty detects any plus-minus glyph; equation_group means any relation; vector/tensor are notation hints. MathReconstructionResult.domain_classification remains unknown_scientific_expression. Do not turn these hints into a physics semantic model.
+
+Add tests for registry reconciliation, °C one-token/split-token recognition, quantity uncertainty, unit alternatives, generic calculus controls, explicit vector/tensor and derivative patterns, prose controls, and preservation of generic algebra. Resolve the F=ma matrix/test conflict and v²=u²+2as expectation before implementation.
+
+### 12.19 Additional open qualification items
+
+| ID | Evidence | Required correction | Status |
+|---|---|---|---|
+| P4-M2-14 | QTY-01 includes 20 °C; V1 unit set omits °C and lexicalization only admits all-letter unit tokens. | Add compound °C unit candidate, including contiguous split-token source spans; preserve alternatives and increment unit vocabulary version. | OPEN — M2 scope gap |
+| P4-M2-15 | QTY-01 includes 1.2 ± 0.1 m; V1 Quantity only accepts Number + UnitExpression. | Add MeasuredValue uncertainty/tolerance composition and preserve generic plus-minus arithmetic. | OPEN — M2 scope gap |
+| P4-M2-16 | PHY-01 permits F=ma as generic plus physics-style pattern; current test expects generic-only. | Adjudicate exact syntax template and negative controls before changing matrix/test/code. | OPEN — acceptance conflict |
+| P4-M2-17 | Legacy 21-symbol unit set is duplicated in MathSymbolSpec and _PHYSICS_UNITS; V1 uses a separate 44-symbol set. | Establish one versioned data registry with explicit legacy/V1 support profiles. | OPEN — vocabulary consolidation |
+| P4-M2-18 | Physics-style candidate is Relation plus any quantities_units/vector_calculus/calculus family. | Replace broad family gate with explicit pattern catalog; calculus-only relation is not sufficient. | OPEN — pattern precision |
+
