@@ -136,6 +136,8 @@ def _sd05_terminal_kinds(token: GrammarToken) -> tuple[str, ...]:
         terminals.add("angle_prefix")
     if text in _ADDITIVE:
         terminals.add("additive")
+    if text == "+":
+        terminals.add("participant_separator")
     if text in _MULTIPLICATIVE:
         terminals.add("multiplicative")
     if text in {"/", "÷"}:
@@ -190,6 +192,45 @@ def _sd05_terminal_kinds(token: GrammarToken) -> tuple[str, ...]:
     return tuple(sorted(terminals))
 
 
+def _has_chemical_species_hint(token: GrammarToken) -> bool:
+    kinds = set(token.kinds)
+    return bool(
+        kinds.intersection({"chemical_element_candidate", "chemical_symbol_sequence_candidate"})
+        or (
+            "identifier_candidate" in kinds
+            and (
+                token.text in _ELEMENT_SYMBOLS
+                or _segment_element_symbols(token.text) is not None
+            )
+        )
+    )
+
+
+def _chemical_arrow_context(
+    tokens: Sequence[GrammarToken],
+    arrow_index: int,
+) -> bool:
+    """Require chemical-species lexical evidence on both sides of an arrow.
+
+    This is a terminal-role disambiguation hint only. It does not assert a
+    reaction; the complete ReactionSide grammar must still parse both sides.
+    """
+    def side_has_species(indices: Iterable[int]) -> bool:
+        for index in indices:
+            token = tokens[index]
+            if token.text in REACTION_ARROW_SYMBOLS or token.text in {"=", "≡", "≈"}:
+                break
+            if token.text == "+":
+                break
+            if _has_chemical_species_hint(token):
+                return True
+        return False
+
+    left = side_has_species(range(arrow_index - 1, max(-1, arrow_index - 12), -1))
+    right = side_has_species(range(arrow_index + 1, min(len(tokens), arrow_index + 12)))
+    return left and right
+
+
 def build_sd05_token_lattice(
     tokens: Sequence[GrammarToken],
 ) -> tuple[TokenLatticeEdge, ...]:
@@ -201,7 +242,7 @@ def build_sd05_token_lattice(
     """
     edges: list[TokenLatticeEdge] = []
     position = 0
-    for token in tokens:
+    for token_index, token in enumerate(tokens):
         if len(token.text) > MAX_TOKEN_TEXT_LENGTH:
             raise ValueError(
                 f"token {token.token_id!r} exceeds the text-length limit"
@@ -209,6 +250,14 @@ def build_sd05_token_lattice(
         width = max(1, len(token.text))
         end = position + width
         kinds = _sd05_terminal_kinds(token)
+        if (
+            token.text in REACTION_ARROW_SYMBOLS
+            and _chemical_arrow_context(tokens, token_index)
+        ):
+            # A source-supported chemical context licenses the dedicated
+            # reaction-arrow role. Avoid manufacturing a generic Relation
+            # derivation from the same glyph; non-chemical arrows retain it.
+            kinds = tuple(kind for kind in kinds if kind != "relation")
         if kinds:
             if len(kinds) > MAX_LEXICAL_ALTERNATIVES:
                 raise ValueError(
@@ -513,6 +562,7 @@ _EARLEY_TERMINAL_NODE_KINDS = {
     "script": "script_character_candidate",
     "relation": "operator",
     "additive": "operator",
+    "participant_separator": "operator",
     "multiplicative": "operator",
     "division": "operator",
     "power": "operator",
