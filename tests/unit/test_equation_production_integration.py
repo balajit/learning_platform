@@ -59,6 +59,18 @@ def test_independent_semantic_adjudication_matrix() -> None:
         ("2H2 + O2 -> 2H2O", "chemistry_reaction", "subscripted molecular participants"),
         ("NaCl -> Na+ + Cl-", "chemistry_reaction", "salt and ionic products"),
         ("H+ + OH- -> H2O", "chemistry_reaction", "explicit ionic charges"),
+        (
+            "2 CH 4 (g) ⇌ C 2 H 2 (g) + 3 H 2 (g)",
+            "chemistry_reaction",
+            "source-corpus molecular formula with spaced glyph runs",
+        ),
+        (
+            "CaF 2 (s) ⇌ Ca 2+ (aq) + 2 F - (aq)",
+            "chemistry_reaction",
+            "source-corpus ionic reaction with spaced charges and phases",
+        ),
+        ("N 2 + 3H 2 ⇌ 2NH 3", "chemistry_reaction", "source-corpus spaced molecular formula"),
+        ("aA + bB ⇌ cC + dD", "unknown_scientific_expression", "abstract species are not element formulas"),
         ("NaCl", "chemistry_formula", "multi-letter element symbols in a compound"),
         ("Na+", "chemistry_formula", "explicit ionic charge"),
         ("H2O", "chemistry_formula", "multi-element subscripted formula"),
@@ -433,6 +445,10 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
             (("The speed v = d/t is observed.", 12),),
             ((r"\input{secrets}", 14),),
             (("NaCl -> Na+ + Cl-", 14),),
+            (("2 CH 4 (g) ⇌ C 2 H 2 (g) + 3 H 2 (g)", 14),),
+            (("CaF 2 (s) ⇌ Ca 2+ (aq) + 2 F - (aq)", 14),),
+            (("N 2 + 3H 2 ⇌ 2NH 3", 14),),
+            (("aA + bB ⇌ cC + dD", 14),),
             (("CO -> NO", 14),),
             (("C -> O", 14),),
             (("x -> y", 14),),
@@ -497,7 +513,16 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
     assert any("x = y + 1" in text for text in scientific_text)
     assert any("The speed v = d/t is observed." in text for text in scientific_text)
     assert any(r"\input{secrets}" in text for text in scientific_text)
-    for source_text in ("NaCl -> Na+ + Cl-", "CO -> NO", "C -> O", "x -> y"):
+    for source_text in (
+        "NaCl -> Na+ + Cl-",
+        "2 CH 4 (g) ⇌ C 2 H 2 (g) + 3 H 2 (g)",
+        "CaF 2 (s) ⇌ Ca 2+ (aq) + 2 F - (aq)",
+        "N 2 + 3H 2 ⇌ 2NH 3",
+        "aA + bB ⇌ cC + dD",
+        "CO -> NO",
+        "C -> O",
+        "x -> y",
+    ):
         assert any(source_text in text for text in scientific_text), source_text
     reaction_nodes = [
         node
@@ -536,10 +561,10 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
         for node in equation_nodes
         if any(
             source_text in node.get("content", {}).get("latex", "")
-            for source_text in ("CO -> NO", "C -> O", "x -> y")
+            for source_text in ("aA + bB ⇌ cC + dD", "CO -> NO", "C -> O", "x -> y")
         )
     ]
-    assert len(ambiguous_arrow_nodes) == 3
+    assert len(ambiguous_arrow_nodes) == 4
     for node in ambiguous_arrow_nodes:
         reconstruction = node["metadata"]["math_reconstruction"]
         assert reconstruction["domain_classification"] == "unknown_scientific_expression"
@@ -613,6 +638,6 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
         )
         for reloaded_node in reloaded.nodes
     )
-    assert len(archive_reload.evidence.pages) == 9
+    assert len(archive_reload.evidence.pages) == 13
     assert archive_reload.evidence.pages[0].page_number == 1
     assert archive_reload.evidence.document_id == "native-equation"
