@@ -3,7 +3,7 @@
 **Review date:** 2026-12-18  
 **Repository:** `balajit/learning_platform`  
 **Branch:** `feat/dev_canonical_model_impl_p4`  
-**Reviewed HEAD:** `68805adeaee0212f1ae1fc244014c126de0bf21a`  
+**Reviewed HEAD:** `4f58881bb6193a0d51db4d47ce549dec725c1755`  
 **Disposition:** REMEDIATION PLAN — DESIGN/DOCUMENTATION WORK ONLY; NO EQUATION IMPLEMENTATION CLAIMED
 
 ## 1. Purpose and accountability
@@ -246,37 +246,72 @@ These changes do not close the broader V1 design or qualification gaps. The hist
 - The same notation artifact is consumed in standalone, paragraph, list-item and table-cell contexts without four parsers.
 - The legacy/V1 boundary remains explicit; no claim of V1 integration is based on legacy code or string-only EquationPayload tests.
 
-### EQB-08 — Rendering and unsupported-construct status must not overstate reconstruction
+### EQB-08 — Projection and actual rendering are conflated
 
-**Priority:** P1  
-**Verified:** Legacy LaTeX validation has a command allowlist and environment pairing checks; MathML projection supports only a subset of generic AST node types. Those legacy checks do not qualify V1 rendering.
+**Priority:** P1
 
-**Required correction:**
-- Keep recognition, structural reconstruction, serialization and renderer validation as separate outcomes.
-- Define a versioned, bounded renderer command/environment allowlist for any V1 projection that is actually required.
-- Reject malformed commands/environments and unsupported constructs explicitly; do not treat a non-empty LaTeX string or successful typesetting as proof of structural correctness.
-- MathML/LaTeX projection must fail closed for unsupported subtrees rather than inserting placeholders or silently dropping children.
-- Preserve original source content and report rendering unavailable when faithful projection cannot be produced.
-- Do not expand renderer scope beyond the current Stage 4_M acceptance requirement.
+**Verified current implementation:**
+- Legacy math reconstruction builds a MathNode and serializes it with MathNode.to_latex; it does not invoke a math typesetting renderer in that path.
+- validate_latex_projection is a non-executing command/environment/braces allowlist check. It is syntax validation, not renderer validation.
+- validate_mathml_projection checks XML well-formedness; it does not establish full MathML semantic conformance or actual rendering.
+- project_mathml supports a bounded subset and returns no projection when a required child is unsupported; this fail-closed behavior is correct and must be preserved.
+- MathReconstructionResult currently sets rendering_status=rendered when a node and non-empty LaTeX string exist. Tests assert that value even though no math renderer ran.
+- renderer_version=math-helper-v1 identifies parser/projection code, not a renderer. max_render_input currently bounds serialized LaTeX length, not a renderer input.
+- ReviewerRenderService creates reviewer PDF/PNG text summaries; it is not a mathematical typesetting renderer. Render-pin tests compare LaTeX strings, not visual output.
+- V1 EquationPayload carries latex, mathml, plain_text, display and label strings; it has no independent projection/render status and is not an actual render artifact.
 
-**Acceptance:** Positive, negative, malformed and unsupported projection tests assert both output and status; no unsafe command is accepted; no renderer success upgrades recognition or source completeness.
-
-### EQB-09 — Semantic oracle and end-to-end qualification are incomplete
-
-**Priority:** P0  
-**Verified:** M2-03 remains open. The 44 generated cases do not contain approved semantic parses; owner adjudication of the original 22 cases records seven reported issues and fifteen working cases, but several expected corrections remain unspecified. Four owner contexts and held-out/matched controls are not qualified. The latest focused parser CI is failing.
+**Root cause:** serialization, syntax validation and rendering are collapsed into one status. A non-empty projection is reported as rendered, while the actual renderer is absent. The same naming leaks into resource limits and version metadata.
 
 **Required correction:**
-- Reconcile the source-oracle generator, expected results, owner findings and F-01 CSV without silently resolving contradictory outcomes.
-- Correct fixture defects only in a new versioned fixture set; preserve original fixtures and historical expected results.
-- Obtain independent semantic adjudication with reviewer, date, rationale, competing interpretations, source references and explicit disposition.
-- Build matched positive, negative, ambiguous and malformed/incomplete cases for each admitted production and applicable owner context/evidence profile.
-- Keep held-out cases out of rule tuning.
-- Qualify source token/glyph correspondence and owner paths.
-- Add workflow tests from representative source PDFs through P1/P2 capture, V1 recognition, canonical output, persistence/reload and downstream consumption where those are in the approved stage scope.
-- Report precision/recall, accepted correctness, ambiguity, partial/unsupported outcomes and omissions separately. Do not claim general support from unit-test counts.
+- Separate recognition, structural reconstruction, LaTeX projection, LaTeX syntax validation, MathML projection, MathML XML validation, actual renderer status and source-fallback availability.
+- Report rendered only when a named renderer produces a verified output artifact with renderer/configuration version, media type and output digest/reference. Otherwise report not-requested/unavailable/failed.
+- Rename/add explicit projection fields; treat renderer_validation as a deprecated alias for LaTeX syntax validation, renderer_version=math-helper-v1 as projection-generator version, and max_render_input as projection-input limit. Preserve compatibility through a versioned transition.
+- Keep MathML fail-closed for unsupported nested children; never insert placeholders or silently omit children.
+- Keep renderer optional unless an approved Stage 4_M profile requires it. Do not add renderer scope merely to make a status field green.
+- Keep ReviewerRenderService and LaTeX string pins explicitly separate from math typesetting/visual oracle evidence.
 
-**Acceptance:** M2-03 is accepted only with an independently adjudicated oracle, matched/held-out matrix, exact source correspondence and all required owner-context evidence. Focused unit CI and generated-source inventories are not substitutes.
+**Acceptance:** tests distinguish projection availability from actual rendering; no renderer success without a verified output artifact; malformed/disallowed commands and unsupported subtrees fail closed; recognition/structure remain valid when projection or rendering is unavailable; renderer failure does not downgrade source-backed reconstruction. Documentation updated in SD-05, SD-09, the symbol solution bank, Parts 12/24/29. No code or tests changed.
+
+### EQB-09 — Independent semantic oracle and end-to-end qualification remain open
+
+**Priority:** P0
+
+**Verified current evidence:**
+- The corpus has 44 cases: 22 original M0 controlled cases, 16 additional generated equations and 6 imported-LaTeX cases.
+- The current source-oracle builder deliberately emits parse_status=not_produced, an empty semantic tree and adjudication=pending_independent_review. Its tests cover source/token accounting and P1/P2 capture, not semantic parser correctness or end-to-end V1 owner composition.
+- expected_results.json v1.2 has 22 draft outcomes (13 recognized, 4 non-notation, 2 recognized-with-profile, 2 ambiguous, 1 capture-smoke-only). They are proposals, not approved semantic parses.
+- The F-01 CSV has 44 rows and no completed adjudication fields.
+- The AI self-adjudication JSON has 44 recommendations and production_acceptance=not_granted. Its adjudicator is ChatGPT GPT-6; it is not independent human/domain approval.
+- The M0 owner record reports 7 issue cases and 15 working cases. The 15 are owner-reported working, not case-level approved semantic truth.
+- canonical_owner_path is null for all 44 cases. Context labels such as standalone/paragraph/list_item/table_cell are generation/expected metadata, not proof of actual canonical ownership.
+- Six imported-LaTeX pages lack the expected equation_corpus.pdf in the recorded review; the separate two-page latex.pdf fixture is not a substitute.
+- The current source/fixture blobs match the artifact hashes listed in the historical M2-03 adjudication record. Its reviewed HEAD (4d56be5) is not the current branch HEAD, so the record remains historical rather than a fresh current-HEAD adjudication.
+- The independent_review.json and source-addressed review report are AI review artifacts; the JSON explicitly records human_or_domain_expert_approval=not_obtained.
+- The current source oracle and its tests do not produce approved semantic parses or qualify the four canonical owner contexts.
+
+**Seven owner-reported issue cases:**
+1. mixed_math_table_layout — reported failure; exact failed stage/assertion/output not supplied.
+2. fraction_competing_bars — checked-in fixture is a single-bar 35/4 fraction, not the reported competing-bars adversary.
+3. footnote_ambiguous — expected_results says non-notation while the review packet says ambiguous; owner says input is clear but result ambiguous.
+4. chemistry_formula — owner says input is wrong but cites the same textual reaction; exact visual correction is unspecified.
+5. matrix_ambiguous — matrix enclosure is wrong in the input.
+6. vector_arrow_ambiguous — arrow is too large/misplaced to be a vector accent; owner wants a small arrow just above v.
+7. chemistry_charge_script — the 4 in SO4 must be visibly subscripted.
+
+**Root cause:** the repository has useful source-generation, token identity and P1/P2 correspondence scaffolding, plus AI recommendations and owner findings, but no independently adjudicated semantic ground truth. Fixture defects, unresolved owner expectations, absent owner paths and missing held-out/matched coverage make recognition accuracy unmeasurable. A parser test pass or complete source inventory cannot substitute for semantic oracle approval.
+
+**Required correction:**
+- Preserve v1 PDFs, suites, expected_results and source hashes. Correct fixtures only in a new versioned suite/PDF revision with owner sign-off.
+- Capture the exact mixed_math_table_layout failure before assigning a root cause; reconcile footnote_ambiguous; obtain precise corrected visual source for fraction_competing_bars, chemistry_formula, matrix_ambiguous, vector_arrow_ambiguous and chemistry_charge_script.
+- Restore/generate the six imported-LaTeX PDF pages from their exact TeX source, verify page mapping and run P1/P2 capture; do not substitute latex.pdf.
+- Obtain qualified independent human semantic adjudication for all 44 cases from rendered page/crop plus source evidence. Require a second reviewer for ambiguous/disputed cases. Store AI recommendations separately; do not fill human approval fields with AI.
+- Complete F-01 rows with reviewer/date, reading, alternatives, evidence/rationale, limitations, confidence and disposition.
+- Rebuild current-head P1/P2 correspondence with exact token/glyph/path locators, archive/index hashes and canonical_owner_path. Keep ambiguous/unavailable mappings unresolved.
+- Build matched positive/negative/ambiguous/malformed controls by production × owner context × evidence profile; split held-out data by source document/template.
+- Add end-to-end tests from PDF capture through P1/P2, lexical/grammar hypotheses, geometry-seeded parse requests, joint solver, canonical notation artifact, owner composition and serialize/reload.
+- Report semantic precision/recall, ambiguity correctness, false forced-resolution rate, component membership, source/token coverage, owner-boundary leakage, unresolved rate, deterministic replay and each resource-limit outcome separately. Do not invent thresholds before the adjudicated corpus is representative.
+
+**Acceptance:** M2-03 remains open until independent human adjudication, owner fixture corrections, current-head source correspondence, exact owner paths, matched/held-out coverage and joint end-to-end qualification are complete. Part 26/27 remain unchanged because they qualify upstream M0/M1 capture/source evidence, not semantic notation accuracy. The historical M2-03 adjudication record, M0 owner record, AI self-adjudication and prior AI independent-review artifacts remain immutable. No new notation-family functionality or production-acceptance claim should be built on the current source inventory alone. Documentation updated in SD-05/20/21/22 and Parts 24/28/29/30; no source code or tests changed.
 
 ## 4. Execution sequence and document ownership
 
@@ -358,8 +393,10 @@ Implementation and feature closure remain blocked until the relevant approved de
 | 2026-12-17 | EQB-05 — calculus grammar and bounded root materialization | Updated SD-05, the calculus solution bank, and Parts 12, 24, 28 and 30; verified the complete-root/partial-root selection and cap-scoping defect, missing explicit integral component nodes, duplicate derivative productions and structural-dedup gaps; the exact root span that triggers the cap still needs diagnostics. | No parser code changed. P4-M2-07 remains open; latest completed focused CI run `50195847000` confirms 3 failed / 86 passed. The 20,000 and 64 limits were not increased. |
 | 2026-12-18 | EQB-06 — script-position evidence and attachment constraints | Updated SD-05/06/07 and Parts 12/24/28. Final attachment is now jointly resolved from raw geometry, source order and grammar role constraints; the unqualified 0.5 heuristic is not an acceptance oracle but does not suppress other measured geometry. | Documentation-only change; no code/tests changed or M1-B/M1-C qualification claimed. EQB-07 was expanded to correct the broader parse/geometry boundary. |
 | 2026-12-18 | EQB-07 — joint syntax–geometry reconstruction and canonical notation artifact | Reworked SD-05–SD-09, SD-21/22, Parts 12/24/28/29/30 and Canonical Document Contract §§5/7/8/10. Verified that the current resolver gates fraction geometry on pre-existing grammar candidates and uses fixed local overlap/gap constants; current EquationPayload remains a string projection. The corrected design specifies geometry-seeded operand-group parse requests, bounded Earley/SPPF over ordered text intervals, a graph-level joint constraint solver, global structural resolution, packed alternatives, candidate/constraint provenance, canonical artifact boundary and source-vs-hypothesis accounting. Part 28's M2 plan and Part 30's parser contract now agree that Earley is not a graph parser; the joint solver binds SPPF roots to geometric components. Adversarial review removed duplicate SD-08 text, reconciled the M2/M3 family matrix and historical EQB-06 wording, aligned phase slices and qualified local geometric predicates without universal thresholds. | Documentation-only; no parser/model/tests changed. Existing V1 implementation remains sequential and does not implement the target. Legacy/V1 remain separate. Commits: `8750d19`, `7a18899`, `fdaa751`, `47d0b5f`, `d4faacf`, `1d0f04b`, `46cb148`, `9b77dd4`, `149ff52`, `56178a4`, `68805ad`. EQB-08/09 remain open. |
+| 2026-12-18 | EQB-08 — projection and actual renderer status | Updated SD-05/SD-09, the LaTeX/symbol solution bank and Parts 12/24/29. Verified the legacy MathReconstructionResult reports rendered from a non-empty LaTeX projection without invoking a math renderer; LaTeX allowlist and MathML XML checks are validations, not rendering. Clarified ReviewerRenderService is text-summary PDF/PNG and render pins are LaTeX string comparisons. Added independent projection/validation/renderer/source-fallback statuses and compatibility migration. | Documentation-only; no code/tests changed. Current status-field defect and tests asserting rendered remain open for implementation. Commits: df6d527, 474d40b, 811a9c7. |
+| 2026-12-18 | EQB-09 — M2-03 semantic oracle and end-to-end qualification | Updated SD-05/20/21/22 and Parts 24/28/29/30. Verified 44 cases (22 M0 controls, 16 generated, 6 imported LaTeX); source-oracle output has parse_status=not_produced and pending_independent_review; expected_results v1.2 is draft; F-01 CSV has 44 blank rows; AI self-adjudication is not human approval; canonical_owner_path is null for all 44; six imported PDF pages are unavailable in the recorded review; seven owner issue cases remain. Added versioned fixture-correction and human-adjudication gates, matched/held-out matrix and full joint end-to-end plan. Part26/27 and historical adjudication records left unchanged because they are upstream/historical evidence. | Documentation-only; no code/tests or fixtures changed. M2-03 remains open; no production acceptance. Commits: 0ba2e10, 480df82, 4f58881. |
 
-**Current overall status: PARTIAL / DESIGN REMEDIATION IN PROGRESS; CODE REMEDIATION NOT STARTED.** EQB-01 through EQB-07 design updates are committed. EQB-04 implementation and the F=ma/v² owner acceptance remain open. EQB-06 raw script geometry remains useful evidence, while the unqualified M1-B 0.5 heuristic cannot authorize a classification. EQB-07's joint syntax–geometry target is now documented, but V1 code integration, typed artifact persistence and end-to-end qualification remain open. EQB-08/09 remain to be reviewed. No code fix or feature qualification is claimed.
+**Current overall status: PARTIAL / DESIGN REMEDIATION IN PROGRESS; CODE REMEDIATION NOT STARTED.** EQB-01 through EQB-09 design/documentation updates are committed. EQB-04 implementation and F=ma/v² owner acceptance remain open. EQB-06 raw script geometry remains useful evidence, while the unqualified M1-B 0.5 heuristic cannot authorize a classification. EQB-07 joint syntax–geometry code integration and typed artifact persistence remain open. EQB-08 status-contract code correction remains open; no actual math renderer is required unless approved. EQB-09 M2-03 remains open pending independent human oracle, fixture corrections, exact owner paths and held-out/end-to-end qualification. No code fix or feature qualification is claimed.
 
 
 ### EQB-04 open acceptance decision
