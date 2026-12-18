@@ -22,6 +22,8 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
     NotationRelationshipGraph,
     notation_owner_key,
 )
+from learning_platform.pipeline.scientific_symbol_registry import V1_UNIT_SYMBOLS, UNIT_REGISTRY_VERSION
+
 from learning_platform.pipeline.v1.specialists.notation_grammar import (
     CONVENTION_PROFILE_VERSION,
     GRAMMAR_VERSION,
@@ -60,7 +62,7 @@ LexicalKind = Literal[
 
 _OPERATOR_CHARS = frozenset("=+-−×÷*/·^_<>≤≥≈≠∝→↔⇌∑∫√∏∂∇!:")
 _DELIMITER_CHARS = frozenset("()[]{}")
-UNIT_VOCABULARY_VERSION = "1.2"
+UNIT_VOCABULARY_VERSION = "1.3"
 # Deliberately bounded V1 lexical vocabulary. This is not a complete SI
 # registry; new unit conventions require an explicit versioned extension.
 _V1_DIFFERENTIAL_TOKENS = frozenset({
@@ -68,12 +70,7 @@ _V1_DIFFERENTIAL_TOKENS = frozenset({
     "dθ", "dτ", "dρ", "dℓ", "dA", "dV", "dS", "dT", "dP", "dQ",
 })
 
-_V1_UNIT_SYMBOLS = frozenset({
-    "A", "Hz", "J", "K", "N", "Pa", "V", "W", "cd", "g", "h",
-    "kg", "m", "min", "mol", "rad", "s", "sr", "T", "Ω", "μm", "cm",
-    "mm", "km", "nm", "μs", "ms", "MHz", "kPa", "mA", "mV", "μF",
-    "L", "mL", "eV", "C", "F", "H", "Wb", "lm", "lx", "Bq", "Gy", "Sv",
-})
+_V1_UNIT_SYMBOLS = V1_UNIT_SYMBOLS
 
 
 class NotationLexicalAlternative(BaseModel):
