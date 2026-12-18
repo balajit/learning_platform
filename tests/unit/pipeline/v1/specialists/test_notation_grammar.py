@@ -977,6 +977,60 @@ def test_reaction_arrow_composes_chemical_species_candidates() -> None:
     )
 
 
+def test_nested_chemistry_formula_groups_and_group_multiplier_are_compositional() -> None:
+    result = parse_notation_tokens(_tokens(
+        ("calcium", "Ca", "chemical_element_candidate"),
+        _delimiter("open", "("),
+        ("oxygen", "O", "chemical_element_candidate"),
+        ("hydrogen", "H", "chemical_element_candidate"),
+        _delimiter("close", ")"),
+        _number("group_count", "2"),
+    ))
+
+    productions = {
+        production
+        for item in result.alternatives
+        for production in item.production_ids
+    }
+    assert "sd05.chemistry.formula_group.parenthesis.v1" in productions
+    assert "sd05.chemistry.formula_group.multiplier.v1" in productions
+    assert "sd06.chemical_group_multiplier_attachment" in str([
+        parse_alternative_dict(item) for item in result.alternatives
+    ])
+
+
+def test_chemical_reaction_arrow_uses_domain_role_without_generic_relation_expansion() -> None:
+    result = parse_notation_tokens(_tokens(
+        ("left_h", "H", "chemical_element_candidate"),
+        _number("left_count", "2"),
+        _operator("arrow", "->"),
+        ("right_h", "H", "chemical_element_candidate"),
+        _number("right_count", "2"),
+    ))
+
+    assert any(
+        "sd05.chemistry.reaction_arrow.v1" in item.production_ids
+        for item in result.alternatives
+    )
+    assert not any(
+        "sd05.relation.binary.v1" in item.production_ids
+        for item in result.alternatives
+    )
+
+
+def test_non_chemical_arrow_remains_a_generic_relation() -> None:
+    result = parse_notation_tokens(_tokens(
+        _identifier("source", "x"),
+        _operator("arrow", "→"),
+        _identifier("target", "y"),
+    ))
+
+    assert any(
+        "sd05.relation.binary.v1" in item.production_ids
+        for item in result.alternatives
+    )
+
+
 def test_parse_alternative_limit_is_explicit_not_silently_truncated() -> None:
     result = parse_notation_tokens(
         _tokens(_identifier("nacl", "NaCl")),
