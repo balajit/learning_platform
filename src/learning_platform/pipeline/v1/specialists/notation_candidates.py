@@ -248,8 +248,8 @@ class NotationCandidate(BaseModel):
                 raise ValueError("packed parse forest nodes must reference candidate source tokens")
         for alternative in self.parse_alternatives:
             alternative_token_ids = set(cast(list[str], alternative.get("token_ids", [])))
-            if not alternative_token_ids.issubset(self.grammar_evidence_token_ids):
-                raise ValueError("parse alternatives must reference grammar evidence tokens")
+            if not alternative_token_ids.issubset(self.token_ids):
+                raise ValueError("parse alternatives must reference candidate source tokens")
             if str(alternative.get("root_node_id", "")) not in known_forest_nodes:
                 raise ValueError("parse alternative root must exist in its packed parse forest")
         if self.outcome in {"pattern_only", "ambiguous", "partially_recognized", "unsupported"} and not (
