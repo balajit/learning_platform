@@ -671,7 +671,6 @@ The candidate contract must stop requiring a non-empty materialized ParseAlterna
 1. Run bounded Earley and retain the SPPF, root_node_id and root_node_ids.
 2. Convert forest nodes without dropping exact start/end boundaries.
 3. Select root_node_id as the primary complete root when it covers the exact requested interval. Keep root_node_ids as the partial-root inventory; do not process their default ascending-span order as the public result. If no complete root exists, process partial roots by descending coverage and mark them partial.
-4. Index complete and partial roots by exact source interval and ordered token coverage; do not materialize child combinations to discover roots.
 4. Read family/profile/prerequisite alternatives from packed root and descendant metadata.
 5. Deduplicate packed structures by a canonical signature of node kind, exact interval, ordered token IDs, child structure, family/profile and meaning-bearing evidence attributes. Keep production IDs as provenance. Merge only equivalent structures with identical prerequisites and output behavior.
 6. Retain distinct profiles, families, evidence prerequisites and source coverage. Do not globally discard strict token-ID subsets; represent nested expressions through parent-child edges and preserve independent partial roots.
@@ -814,3 +813,21 @@ Definite integrals carry the supported lower and upper bounds. Indefinite integr
 
 Keep function-name/identifier ambiguity and genuine precedence alternatives. Do not evaluate or simplify integrals. Higher-order and mixed derivative productions preserve d/partial identity and order. Exact duplicate derivative production pairs must be consolidated only after equality of LHS, RHS, node kind, family, profile, attributes and prerequisites is verified; retain all historical production IDs as provenance.
 
+
+
+### 12.20 Calculus root and integral structure — 2026-12-17
+
+The current integral grammar has a bounded form whose children are the integral terminal, lower marker/bound, upper marker/bound and DifferentialTerm. DifferentialTerm contains an Expression plus DifferentialAtom. It also has an unbounded form and a standalone Content -> DifferentialTerm route. The standalone route is valid when the requested source region is exactly a differential term; inside a full integral it is a partial root/substructure.
+
+The target IntegralApplication links distinct components:
+- IntegralOperator: exact operator token and identity.
+- IntegralBounds: optional lower and upper bounds with exact attachment evidence and source intervals.
+- IntegralBody: the integrand expression.
+- DifferentialAttachment: differential symbol and variable/variable expression.
+- IntegralApplication: parent linking operator, optional bounds, body and differential attachment.
+
+The current complete-root selection defect is verified. The Earley call passes stop_after_full_span=True, but the Earley result still contains partial Content roots in root_node_ids. The complete root is root_node_id. The materializer ignores root_node_id and iterates root_node_ids, whose shorter spans precede the complete root. It applies the 64-alternative cap per token span and sets one global limit flag when any span reaches the cap; strict-subset filtering occurs later. The integral failure's first candidate is a partial differential_term_candidate. Project the complete root first and give partial roots separate status/limit accounting.
+
+The materializer also enumerates child Cartesian products without intermediate deduplication. Its tree signature includes production_id but omits attributes. Exact duplicate derivative productions exist: derivative_ratio.identifier.v1/v2 and derivative_ratio.expanded.v1/v3. Consolidate only these verified identical definitions, retaining all production IDs as provenance. Structural identity includes node kind, exact source interval, ordered token IDs, child structure, family/profile assignments and meaning-bearing attributes. Preserve genuinely distinct function/identifier and convention alternatives.
+
+The latest focused CI run 50166184548 remains 3 failed / 86 passed. The integral case reaches max_parse_alternatives after 3,053 derivation combinations; the Earley chart limit is not reached. The two chemistry failures separately reach the 20,000 materialization-combination budget and require their own trace. Do not increase either limit or replace Earley/SPPF.

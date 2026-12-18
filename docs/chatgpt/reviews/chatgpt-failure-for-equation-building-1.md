@@ -169,21 +169,30 @@ These changes do not close the broader V1 design or qualification gaps. The hist
 
 **Acceptance:** Positive, negative and ambiguous tests establish only the configured syntax pattern; generic algebra alternatives remain available; no physical correctness or variable meaning is asserted.
 
-### EQB-05 — Mathematical and calculus productions are not yet a coherent, qualified grammar
+### EQB-05 — Calculus grammar and bounded root materialization are not coherent or qualified
 
-**Priority:** P0  
-**Verified:** The integral public-result case hits the 64-alternative cap; the grammar includes overlapping calculus routes and function/juxtaposition productions. The prior fix that separated intermediate and public caps failed CI. The parser design already selects Earley/SPPF; parser selection should not be reopened without new measurements.
+**Priority:** P0
+
+**Verified current behavior:**
+- The public parser call passes stop_after_full_span=True. EarleyParseResult exposes root_node_id for the complete start-symbol root and root_node_ids for all Content roots, including partial spans. The latter are ordered by start/end, so shorter roots precede the complete root.
+- materialize_sd05_earley_result() ignores root_node_id and loops over root_node_ids. It applies the 64-alternative cap per token-ID span and sets one global public_alternative_limit flag when any span reaches the cap. The final strict-subset token-ID filter runs afterward.
+- CI run 50166184548: 86 passed, 3 failed. The integral case examined 3,053 derivation combinations, emitted 64 AST alternatives and recorded 588 truncation witnesses; no Earley chart limit was reached. The first returned candidate in the failure is a partial differential_term_candidate. A partial span therefore sets limit_exceeded even though it is later removed by the subset filter.
+- The current grammar has Content -> DifferentialTerm and Content -> CalculusExpression routes. The bounded integral production is flat: operator, lower marker/bound, upper marker/bound and DifferentialTerm. DifferentialTerm contains Expression plus DifferentialAtom; it does not expose separate IntegralBody and DifferentialAttachment nodes.
+- The materializer enumerates child Cartesian products without intermediate structural deduplication. Its tree signature includes production_id but omits node attributes. Exact duplicate derivative productions are present: derivative_ratio.identifier.v1/v2 and derivative_ratio.expanded.v1/v3 have identical sides, node kind, family, profile and attributes.
+- ParseAlternative.profile_id is selected as the first non-standard profile found in the tree. GrammarResult does not preserve root references independently of AST projection, and PackedParseNode omits explicit start/end boundaries.
+- The two chemistry failures in the same run separately reach the 20,000 materialization-combination budget, with substantial generic relation production work. Their missing phase/reaction structures need their own raw-forest trace; do not assume the integral root-selection defect is their only cause.
 
 **Required correction:**
-- Inventory arithmetic, algebra, relations, functions, implicit multiplication, division, scripts, fractions, radicals, matrices, vectors, calculus and large operators as explicit productions with defined precedence/associativity and source-evidence prerequisites.
-- Remove zero-width/recursive and duplicate paths only where equivalence is established.
-- Treat calculus bounds, integrand/body and differential as explicit attached components; do not let a generic differential term stand in for a complete integral application.
-- Preserve competing convention profiles only where the source/convention genuinely supports them.
-- Ensure a full-span calculus derivation composes through the intended `Content` root and survives public materialization.
-- Keep the selected Earley/SPPF architecture and the existing 20,000-step chart bound unless new measured evidence justifies a change.
+1. Project the complete root_node_id first. Keep root_node_ids as partial-root inventory. Partial roots must have explicit status and separate limit accounting; a partial-span cap cannot set the complete parse's limit flag.
+2. Apply the public cap after complete/partial root selection, structural deduplication and candidate classification. Do not use a global token-ID subset filter as a substitute for exact root intervals.
+3. Preserve complete/partial root references and exact forest-node boundaries independently of AST projection. Recognition evidence must not depend on a non-empty materialized ParseAlternative.
+4. Represent an integral as IntegralOperator + optional IntegralBounds + IntegralBody + DifferentialAttachment, with exact source intervals and attachment evidence. A standalone DifferentialTerm is complete only when it covers the requested source region; inside a full integral it is a partial substructure.
+5. Deduplicate intermediate structural options before Cartesian expansion. Structural identity includes node kind, exact interval, ordered token IDs, child structure, family/profile assignments and meaning-bearing attributes. Production IDs are provenance and are merged for equivalent structures.
+6. Consolidate only the two verified duplicate derivative-production pairs; retain production IDs as provenance. Preserve genuinely distinct function/identifier, precedence and convention alternatives.
+7. Preserve convention profiles at the node where they apply. Do not reduce a mixed-profile tree to only the first non-standard profile or cross-product unrelated profile choices.
+8. Keep the selected Earley/SPPF architecture and existing 20,000 materialization and 64 public projection limits. Separate chart, forest, materialization and public projection limit outcomes; do not increase limits to mask root-selection or deduplication defects.
 
-**Acceptance:** The integral regression passes at forest, Content-wrapper and public-result levels; representative math-family tests pass; no arbitrary profile multiplication or resource-limit increase is used to manufacture success.
-
+**Acceptance:** The complete integral root survives forest, Content-wrapper and public-result checks; partial roots cannot trigger a false complete-result limit; bounds, body and differential are distinct source-addressed components; exact duplicate productions do not multiply structures; genuine convention alternatives remain; and the 20,000/64 bounds remain unchanged. The chemistry failures are separately traced and qualified.
 ### EQB-06 — Script and geometry evidence must constrain domain composition
 
 **Priority:** P0  
@@ -318,10 +327,11 @@ Implementation and feature closure remain blocked until the relevant approved de
 |---|---|---|---|
 | 2026-12-17 | EQB-01 — grammar terminal roles and production inventory | Updated SD-05, symbol solution bank and Parts 24, 28, 29 and 30; adversarial corrections committed. | No parser code changed; the three focused CI failures remain. |
 | 2026-12-17 | EQB-02 — SPPF materialization and public ambiguity contract | Updated SD-05 and Parts 24, 28, 29 and 30; adversarial corrections committed, including recognition/projection separation and independent limit units. | No materializer code changed; the three focused CI failures remain. |
-| 2026-12-17 | EQB-03 — chemistry vocabulary and formula/reaction composition | Updated SD-05, the symbol solution bank and Parts 12, 24, 28 and 30; adversarial corrections committed for arrow-registry disagreement, legacy/V1 boundaries, missing required V1 formula groups, reaction separators and source-subspan provenance; hydrate components and baseline ASCII charge forms were explicitly deferred outside the current M2-02 scope. | No chemistry code changed; P4-M2-10 and P4-M2-12 are reopened by focused CI run 50166184548. |
+| 2026-12-17 | EQB-03 — chemistry vocabulary and formula/reaction composition | Updated SD-05, the symbol solution bank and Parts 12, 24, 28 and 30; adversarial corrections committed for arrow-registry disagreement, legacy/V1 boundaries, missing required V1 formula groups, reaction separators and source-subspan provenance; hydrate components and baseline ASCII charge forms were explicitly deferred outside the current M2-02 scope. The stale Part 28 §18.3 sentence that incorrectly put hydrate productions in M2 scope was corrected during EQB-05 review. | No chemistry code changed; P4-M2-10 and P4-M2-12 are reopened by focused CI run 50166184548. |
 | 2026-12-17 | EQB-04 — quantity/unit composition and physics-style patterns | Updated SD-05, the symbol solution bank and Parts 12, 24, 28 and 30; recorded the 21/44-symbol unit-vocabulary split, missing °C and measured-value tolerance productions, broad physics-style family gate, and F=ma matrix/test acceptance ambiguity. | No physics/unit code changed. P4-M2-14 through P4-M2-18 are open; the owner decision for F=ma remains outstanding. |
+| 2026-12-17 | EQB-05 — calculus grammar and bounded root materialization | Updated SD-05, the calculus solution bank, and Parts 12, 24, 28 and 30; verified the complete-root/partial-root selection defect, public-cap false limit from partial roots, missing explicit integral component nodes, duplicate derivative productions and structural-dedup gaps. | No parser code changed. P4-M2-07 remains open; focused CI run 50166184548 remains 3 failed / 86 passed. The 20,000 and 64 limits were not increased. |
 
-**Current overall status: PARTIAL / DESIGN REMEDIATION IN PROGRESS; CODE REMEDIATION NOT STARTED.** EQB-01 through EQB-04 design updates are committed. EQB-05 through EQB-09 remain to be reviewed and updated. No code fix or feature qualification is claimed.
+**Current overall status: PARTIAL / DESIGN REMEDIATION IN PROGRESS; CODE REMEDIATION NOT STARTED.** EQB-01 through EQB-05 design updates are committed. EQB-06 through EQB-09 remain to be reviewed and updated. No code fix or feature qualification is claimed.
 
 
 ### EQB-04 open acceptance decision
