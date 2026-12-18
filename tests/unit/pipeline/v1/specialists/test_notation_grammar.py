@@ -809,14 +809,15 @@ def test_sd05_mixed_family_reference_expressions_compose_without_semantic_claims
 
 
 def test_integral_application_composes_bounds_body_and_differential() -> None:
-    result = parse_notation_tokens(_tokens(
+    tokens = _tokens(
         _operator("integral", "∫"), _operator("lower", "_"),
         _number("zero", "0"), _operator("upper", "^"), _number("one", "1"),
         _identifier("sin", "sin"), _delimiter("open", "("),
         _identifier("x", "x"), _operator("power", "^"), _number("two", "2"),
         _delimiter("close", ")"),
         ("dx", "dx", "differential_candidate"),
-    ))
+    )
+    result = parse_notation_tokens(tokens)
     expected_token_ids = {
         "integral", "lower", "zero", "upper", "one", "sin",
         "open", "x", "power", "two", "close", "dx",
@@ -874,6 +875,14 @@ def test_integral_application_composes_bounds_body_and_differential() -> None:
     }.issubset(component_kinds)
     assert any("sd05.calculus.differential_atom.v1" in item.production_ids for item in result.alternatives)
     assert any("sd06.sd07.operator_limits" in str(parse_alternative_dict(item)) for item in result.alternatives)
+
+    capped = parse_notation_tokens(tokens, max_alternatives=1)
+    assert capped.limit_exceeded
+    assert any(
+        item.root.production_id == "sd05.calculus.integral_application.v1"
+        and set(item.token_ids) == expected_token_ids
+        for item in capped.alternatives
+    )
 
 
 def test_indefinite_integral_uses_explicit_operator_body_and_differential_components() -> None:
