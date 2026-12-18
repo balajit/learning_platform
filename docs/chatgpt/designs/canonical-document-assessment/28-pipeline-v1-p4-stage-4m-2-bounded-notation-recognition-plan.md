@@ -1347,3 +1347,42 @@ The tests are authored but are not reported green in this addendum. The optional
 - Calculus grammar now has explicit IntegralOperator, IntegralBounds, IntegralBody and DifferentialAttachment productions. Complete roots are projected before partial roots; structural alternatives are deduplicated before parent Cartesian expansion; partial-root projection limits are tracked separately; duplicate derivative production IDs are retained as provenance aliases on the consolidated production.
 - These are source-level implementation facts. Run the notation grammar/Earley tests before treating the corresponding qualification as closed.
 
+## 19.22 CI qualification record — 2026-12-18
+
+Branch: `feat/dev_canonical_model_impl_p4`  
+Commit tested: `8f2f6a3cd60aaf7b52993367b5f9ffbcbba2d130`  
+Workflow: `M2 Parser Focused CI`, run `50363901838`  
+Run URL: https://github.com/balajit/learning_platform/actions/runs/50363901838  
+Overall conclusion: **failure**. Neither the M2 parser gate nor the M2-03 source-corpus gate is qualified at this commit.
+
+### Job 1 — M2 generalized parser focused tests
+
+- Result: **failed** — 1 failed, 122 passed.
+- Failing test: `tests/unit/pipeline/v1/specialists/test_notation_candidate_contract.py::test_candidate_set_round_trip_preserves_immutable_source_addressed_forest`.
+- Failure: the round-trip assertion expects derivation attributes `profile_id=standard` and `node_kind=expression`, but the fixture supplies only `family=algebra`. This is a test-fixture/contract mismatch in the newly added regression. It does not demonstrate a parser grammar failure, but the contract gate remains red until corrected.
+- The job also reports the existing FastMCP/MCP SDK import compatibility warning; this is not the failure cause.
+
+### Job 2 — M2-03 source corpus and P1/P2 correspondence
+
+- Result: **failed** — 2 failed, 19 passed.
+- `test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_mapping`: `NameError: all_source_outputs_accounted is not defined`.
+- `test_latex_equation_corpus_exports_p1_p2_source_locator_inventory`: `NameError: bound_elements is not defined`.
+- Source inspection confirms stale/mismatched local variable names in the integration test: one path computes `element_bindings` but later references `bound_elements`; another references render-accounting values that are not defined in that test's scope. Correct the test's accounting from the actual binding results, not by introducing placeholder booleans or weakening assertions.
+- The workflow successfully generated the deterministic six-page equation corpus and the three PDF suites; artifact upload also succeeded. Those setup successes do not qualify the failed source-correspondence tests.
+
+### Capture qualification scope
+
+The repository currently has one workflow file, `.github/workflows/ci.yml`, named `M2 Parser Focused CI`. It runs the parser suite and M2-03 source-corpus/P1-P2 integration tests. It does **not** run the full dedicated capture qualification set (including the pinned PyMuPDF behavior and representative-PDF qualification commands). Therefore there is no CI result at this head that closes the standalone Capture qualification gate. The M2-03 integration failures also prevent treating its partial P1/P2 coverage as qualified.
+
+### Gate disposition
+
+| Gate | CI evidence at `8f2f6a3` | Disposition |
+|---|---|---|
+| Capture qualification | No dedicated capture qualification job; M2-03 P1/P2 integration job failed | **Open** |
+| M2 parser contracts | 122 passed, 1 failed | **Open** |
+| M2-03 source corpus / P1-P2 correspondence | 19 passed, 2 failed | **Open** |
+| Performance/resource qualification | Capture gate not passed | **Blocked** |
+| Joint M2/M3 vertical slice | M2 gate not passed | **Blocked** |
+
+Do not start or accept performance/resource budgets until capture qualification passes. Do not advance the joint M2/M3 vertical slice until the M2 parser and source-corpus gates pass.
+
