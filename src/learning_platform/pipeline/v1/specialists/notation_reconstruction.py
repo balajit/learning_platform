@@ -19,6 +19,7 @@ from learning_platform.models.v1.notation import (
     NotationConstraint,
     NotationExpressionNode,
     NotationInterpretation,
+    NotationGeometryParseRoot,
     NotationJointGraph,
     NotationJointGraphEdge,
     NotationJointGraphNode,
@@ -486,6 +487,93 @@ def _make_interpretation(
         syntax_labels=families,
         constraints=constraints,
     )
+
+
+def _build_geometry_parse_roots(
+    geometry_requests: Sequence[GeometrySeededParseRequest],
+    *,
+    candidate_tokens: Sequence[NotationToken],
+    references_by_token: Mapping[str, tuple[NotationSourceReference, ...]],
+    represented_request_ids: set[str],
+) -> tuple[NotationGeometryParseRoot, ...]:
+    tokens_by_id = {item.token_id: item for item in candidate_tokens}
+    roots: list[NotationGeometryParseRoot] = []
+    for request in geometry_requests:
+        if (
+            request.request_id not in represented_request_ids
+            or request.outcome != "parsed"
+            or not set(request.token_ids).issubset(tokens_by_id)
+        ):
+            continue
+        for alternative_index, alternative in enumerate(request.parse_alternatives):
+            raw_root = alternative.get("root")
+            if not isinstance(raw_root, Mapping):
+                continue
+            raw_token_ids = alternative.get("token_ids", request.token_ids)
+            alternative_token_ids = tuple(
+                str(item) for item in raw_token_ids
+                if str(item) in tokens_by_id
+            ) if isinstance(raw_token_ids, (list, tuple)) else request.token_ids
+            if not alternative_token_ids:
+                continue
+            grammar_root_node_id = (
+                str(alternative.get("root_node_id"))
+                if alternative.get("root_node_id")
+                else (
+                    request.grammar_root_node_ids[alternative_index]
+                    if alternative_index < len(request.grammar_root_node_ids)
+                    else ""
+                )
+            )
+            if not grammar_root_node_id:
+                continue
+            seed = _digest({
+                "request_id": request.request_id,
+                "alternative_index": alternative_index,
+                "root": raw_root,
+                "token_ids": list(alternative_token_ids),
+            })
+            expression_root_id, nodes = _node_tree(
+                raw_root,
+                seed=seed,
+                tokens_by_id=tokens_by_id,
+                references_by_token=references_by_token,
+            )
+            references = tuple({
+                item.source_observation_id: item
+                for token_id in alternative_token_ids
+                for item in references_by_token.get(token_id, ())
+            }[key] for key in sorted({
+                item.source_observation_id
+                for token_id in alternative_token_ids
+                for item in references_by_token.get(token_id, ())
+            }))
+            production_ids = alternative.get("production_ids", [])
+            family_labels = alternative.get("family_labels", [])
+            roots.append(NotationGeometryParseRoot(
+                parse_root_id=_digest({
+                    "request_id": request.request_id,
+                    "grammar_root_node_id": grammar_root_node_id,
+                    "expression_root_node_id": expression_root_id,
+                }),
+                request_id=request.request_id,
+                geometry_candidate_id=request.geometry_candidate_id,
+                geometry_kind=request.geometry_kind,
+                component_role=request.component_role,
+                grammar_root_node_id=grammar_root_node_id,
+                expression_root_node_id=expression_root_id,
+                status="candidate",
+                source_token_ids=alternative_token_ids,
+                source_references=references,
+                grammar_production_ids=tuple(
+                    str(item) for item in production_ids
+                ) if isinstance(production_ids, (list, tuple)) else (),
+                family_labels=tuple(
+                    str(item) for item in family_labels
+                ) if isinstance(family_labels, (list, tuple)) else (),
+                nodes=nodes,
+            ))
+    return tuple(sorted(roots, key=lambda item: item.parse_root_id))
 
 
 def _build_joint_graph(
