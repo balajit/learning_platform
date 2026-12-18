@@ -467,11 +467,11 @@ The following entries are reusable design patterns, not implementation prescript
 
 **Evidence:** operator glyph family, upper/lower attachments, nearby differential, integrand, and spatial alignment.
 
-**Solution direction:** identify the operator first, then associate upper/lower limits and operand scope. For integrals, identify differential terms without assuming the final dx is always part of the integrand's ordinary text sequence. For sums/products, preserve the lower condition and upper bound as separate attachments.
+**Solution direction:** identify the operator first, then compose explicit components: IntegralOperator, optional IntegralBounds, IntegralBody and DifferentialAttachment. For definite integrals, lower/upper bounds attach to the operator; for indefinite integrals, bounds are absent. The body and differential remain separate even when adjacent. A suffix differential term may be a valid standalone candidate for its own source region, but inside a full integral it is a partial substructure, not a competing complete Content root. For sums/products, preserve the lower condition, upper bound and operand as separate attachments.
 
 **Failure cases:** inline versus display style, multiple integrals, contour integrals, limits placed beside operators, and limits that are explanatory annotations.
 
-**Preservation:** retain operator, limits, integrand/operand, and differential as distinct linked components.
+**Preservation:** retain operator, optional bounds, integrand/operand, differential attachment, exact source intervals and partial/complete root status as distinct linked components.
 
 ### SB-06 — Distinguish derivative forms
 
@@ -479,7 +479,7 @@ The following entries are reusable design patterns, not implementation prescript
 
 **Evidence:** fraction composition, d/partial/nabla glyphs, scripts, dot accents, variable tokens, and surrounding domain context.
 
-**Solution direction:** recognize notation shape before inferring derivative order or variable. Keep numerator and denominator structure; preserve whether the source uses d, partial, a prime, dot, or nabla. Treat derivative order as an explicit structural property only when supported by the source.
+**Solution direction:** recognize notation shape before inferring derivative order or variable. Keep numerator and denominator structure; preserve whether the source uses d, partial, a prime, dot, or nabla. Treat derivative order as an explicit structural property only when supported by the source. Consolidate exact duplicate grammar productions only when left/right sides, node kind, family, profile, attributes and prerequisites are identical; retain production IDs as provenance.
 
 **Failure cases:** ordinary fractions containing d, the letter d as a variable, dot accents used for other meanings, and prime notation for labels.
 

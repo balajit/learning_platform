@@ -559,11 +559,11 @@ The next implementation must first isolate the earliest missing boundary—lexic
 
 ### 16.1 Verified current defect
 
-The current materializer recursively expands each packed child node to a tuple of AST options and enumerates the Cartesian product of those options. It stores the expanded combinations at intermediate nodes, then builds full trees. This work is performed before root-level filtering and public deduplication. The implementation therefore pays for combinations that may later be discarded.
+The current materializer recursively expands each packed child node to a tuple of AST options and enumerates the Cartesian product of those options. It stores the expanded combinations at intermediate nodes, then builds full trees. This work is performed before root-level filtering and public deduplication. The implementation therefore pays for combinations that may later be discarded. It does not deduplicate intermediate ParseNode options before taking the Cartesian product.
 
-The current tree signature includes production ID, so structurally equivalent trees produced by different rule IDs can remain distinct. The public alternative cap is checked before the final strict-subset/maximal-span filter. That filter compares token-ID sets and can discard a smaller root without proving that it is merely a duplicate representation of the same expression. The materializer also converts the SPPF into PackedParseNode records without preserving the forest node's explicit start/end boundaries.
+The current tree signature includes production ID and excludes node attributes, so structurally equivalent trees produced by different rule IDs can remain distinct while meaning-bearing attribute differences may be ignored. The public alternative cap is checked before the final strict-subset/maximal-span filter. The cap is counted per token-ID span, but any span reaching it sets the global public_alternative_limit flag. A partial root can therefore trigger limit_exceeded even though the final strict-subset filter later removes that partial alternative. That filter compares token-ID sets and can discard a smaller root without proving that it is merely a duplicate representation of the same expression. The materializer also converts the SPPF into PackedParseNode records without preserving the forest node's explicit start/end boundaries.
 
-The Earley result already contains a complete root reference and a set of root-node IDs. The current GrammarResult does not preserve those root IDs independently; it exposes root IDs only through successfully materialized ParseAlternative objects. The candidate builder derives grammar production IDs and grammar-evidence token IDs from those materialized alternatives, while its candidate validation requires every serialized forest node to be covered by those evidence token IDs. A projection limit can therefore make the persisted forest/root evidence contract incomplete or internally inconsistent. This must be tested and corrected.
+The Earley result already contains a complete root reference in root_node_id and a set of root-node IDs in root_node_ids. The latter includes partial Content spans and is ordered by the forest-node ordering (start, then end), so shorter roots precede the complete root. The current GrammarResult does not preserve those root IDs independently; it exposes root IDs only through successfully materialized ParseAlternative objects. The public materializer iterates root_node_ids rather than using root_node_id as the primary complete root. The candidate builder derives grammar production IDs and grammar-evidence token IDs from those materialized alternatives, while its candidate validation requires every serialized forest node to be covered by those evidence token IDs. A projection limit can therefore make the persisted forest/root evidence contract incomplete or internally inconsistent. This must be tested and corrected.
 
 ### 16.2 Target representation
 
@@ -583,14 +583,14 @@ This is an in-development V1 contract correction. Part 30 records that no produc
 
 ### 16.3 Required algorithm
 
-1. **Parse into the forest.** Run bounded Earley and retain the full SPPF, root IDs, chart diagnostics and exact limit state.
-2. **Index roots without expansion.** For each start-symbol node, retain its explicit source interval and packed alternatives. Identify the full-input root by exact start/end boundaries. Keep partial roots with their own intervals; do not infer maximality from token-ID set inclusion.
+1. **Parse into the forest.** Run bounded Earley and retain the full SPPF, root IDs, chart diagnostics and exact limit state. The parser currently passes stop_after_full_span=True; this stops later start positions after a full-span root is found but does not remove shorter Content roots already present in the forest.
+2. **Index roots without expansion.** Preserve result.root_node_id as the primary complete root when it covers the exact requested input interval. Preserve result.root_node_ids as the inventory of all Content roots, including partial spans. The current implementation sorts these by start/end ascending and materializes them in that order; do not use this order for public selection. Materialize the complete root first. Process partial roots only as separately marked partial evidence or as fallback when no complete root exists.
 3. **Classify root alternatives from packed metadata.** Read root production, family, profile and evidence metadata from packed alternatives and their reachable forest nodes. Do not enumerate the Cartesian product of child alternatives to discover root existence.
 4. **Deduplicate at the packed/structural level.** Use a canonical structural signature containing node kind, exact source interval, ordered source token IDs, child structure/references, family, profile and meaning-bearing attributes/evidence. Production IDs remain derivation provenance, not semantic identity. If two production IDs encode the same structural interpretation and prerequisites, retain one structural alternative with both derivation IDs as provenance. Keep alternatives separate when family, profile, evidence prerequisite, source coverage or structure differs.
-5. **Select root spans explicitly.** A complete root is complete only when it covers the exact requested input interval. Partial roots remain partial candidates. Do not globally delete every root whose token-ID set is a strict subset of another root; nested expressions belong in their parent tree, while independently useful partial candidates must remain available with explicit status.
+5. **Select root spans explicitly.** A complete root is complete only when it covers the exact requested input interval. The public complete-parse result is projected from result.root_node_id, not from every root_node_id. Partial roots remain separately marked partial candidates and have separate projection accounting. A partial-span cap must not set the complete parse's limit_exceeded flag. If no complete root exists, process partial roots in descending source coverage and report partial status. Do not globally delete every root whose token-ID set is a strict subset of another root; nested expressions belong in their parent tree, while independently useful partial candidates remain available with explicit status.
 6. **Expose packed root references first.** Return root references and the forest before requesting AST materialization. Root discovery must not consume the AST-combination budget.
 7. **Project ASTs on demand.** When a consumer needs a fully expanded tree, materialize only the selected root/structural alternative under a separate projection budget. Use deterministic fair scheduling across genuinely distinct root families/profiles, and stop as soon as the requested projection contract is met. Do not pre-expand every child option for every forest node.
-8. **Apply public projection limits last.** Deduplicate and classify complete root-level structural alternatives before applying the per-span public AST projection cap. A public cap is not an intermediate-node cap. A projection limit must report the omitted projection scope and preserve the packed root references.
+8. **Apply public projection limits last.** First select complete versus partial roots, then structurally deduplicate and classify alternatives for each selected root, then apply the per-root public AST projection cap. A partial root's cap is reported separately and cannot set the complete root's limit status. A public cap is not an intermediate-node cap. A projection limit must report the omitted projection scope and preserve packed root references.
 9. **Account independently.** Report chart work, forest nodes/packed alternatives, root candidates, structural deduplication, AST combinations, ASTs emitted, and projection omissions as separate measures. Keep parser-limit and projection-limit fields distinct.
 
 No heuristic priority may silently choose one family/profile over another. If the budget cannot produce the requested AST projection, return the packed root and an explicit projection-limit outcome rather than a complete-looking partial tree.
@@ -601,7 +601,9 @@ No heuristic priority may silently choose one family/profile over another. If th
 - More than 64 genuinely distinct root interpretations over one span: packed roots remain complete; the AST projection reports its public cap explicitly.
 - Equivalent structures under different production IDs: one structural alternative is emitted with all derivation provenance retained.
 - Same tree shape with different family, convention profile or evidence prerequisite: alternatives remain distinct.
-- Full-span integral with bounds, body and differential: full Content root reference survives independently of AST projection.
+- Full-span integral with bounds, body and differential: the complete root_node_id is projected before partial Content roots; partial differential-term roots do not set the complete parse's limit flag.
+- More than 64 alternatives on a partial root, later omitted from the complete result, do not cause limit_exceeded for the complete root.
+- Reordering root_node_ids does not change complete-root selection or public alternatives.
 - Full-span chemical reaction with coefficients, atom-count attachments and phase marker: reaction root reference and packed component derivations survive independently of AST projection.
 - A required chemistry/calculus alternative placed late in deterministic packed order: it is not starved merely because unrelated alternatives were eagerly expanded first.
 - Full and partial roots with overlapping or nested token coverage: no valid partial root is dropped by set-subset filtering.
@@ -611,7 +613,7 @@ No heuristic priority may silently choose one family/profile over another. If th
 
 ### 16.5 Acceptance and current status
 
-The integral failure and the two chemistry failures in CI run [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548) remain open. The integral reaches the 64 public-alternative cap; the chemistry cases reach the 20,000 intermediate-combination budget. The current round-robin Cartesian-product implementation is not accepted as the final algorithm. No code correction or qualification is claimed by this design amendment.
+The integral failure and the two chemistry failures in CI run [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548) remain open. The integral reaches the 64 public-alternative cap after 3,053 derivation combinations and records 588 truncation witnesses; the Earley chart limit is not reached. The first public candidate in the failure output is a partial differential_term_candidate. The verified path is: result.root_node_id identifies the full-span root; result.root_node_ids also contains shorter Content roots sorted before it; the materializer iterates all root_node_ids; a partial span reaches its 64-per-span cap and sets a global limit flag; the final subset filter runs afterward and removes partial alternatives without clearing that flag. The two chemistry cases separately reach the 20,000 intermediate-combination budget, with substantial generic relation production work; their missing phase/reaction structures still require a raw-forest-to-public trace. The current round-robin Cartesian-product implementation is not accepted as the final algorithm. No code correction or qualification is claimed by this design amendment.
 
 
 ## 17. Chemistry formula and reaction composition — 2026-12-17 (EQB-03)
@@ -798,3 +800,76 @@ The legacy profile should consume the shared unit vocabulary's legacy projection
 - Legacy PhysicsExpressionProfile tests cover false-positive controls for a variable named m after a number, unrelated plus-minus notation, and ordinary relations. Its flags never change domain_classification.
 
 **Acceptance:** one versioned unit vocabulary with explicit legacy/V1 projections; correct source-addressed Quantity and uncertainty composition; exact °C support; explicit physics-style syntax patterns; generic algebra retained; and no physical semantic model or dimensional inference.
+
+
+## 19. Calculus composition and complete-root projection — 2026-12-17 (EQB-05)
+
+### 19.1 Verified calculus grammar
+
+The current Earley grammar includes:
+- Content -> CalculusExpression for a calculus expression;
+- Content -> DifferentialTerm for a standalone differential term;
+- Content -> LargeOperatorApplication and Expression -> LargeOperatorApplication for generic large-operator interpretations;
+- CalculusExpression -> integral + lower marker + Expression + upper marker + Expression + DifferentialTerm for a bounded integral;
+- CalculusExpression -> integral + Expression + differential for an unbounded form;
+- DifferentialTerm -> Expression + DifferentialAtom.
+
+The bounded-integral production is flat: lower and upper bounds are Expression children, while the integrand and differential are combined inside a DifferentialTerm child. There are no explicit IntegralBounds, IntegralBody or DifferentialAttachment nodes. A standalone DifferentialTerm is valid for a source region that consists only of a differential term, but inside a full integral it is a partial Content root, not the complete equation.
+
+The grammar also contains exact duplicate derivative productions:
+- sd05.calculus.derivative_ratio.identifier.v1 and sd05.calculus.derivative_ratio.identifier.v2;
+- sd05.calculus.derivative_ratio.expanded.v1 and sd05.calculus.derivative_ratio.expanded.v3.
+
+Each pair has the same left/right sides, node kind, family, profile and attributes. These are confirmed duplicate definitions. Consolidate only after preserving any required historical production-ID provenance. Do not remove other overlapping productions merely because their surface strings look similar.
+
+### 19.2 Verified full-span root-selection defect
+
+The parser is called with stop_after_full_span=True. EarleyParseResult exposes root_node_id for the complete start-symbol root and root_node_ids for all start-symbol roots, including shorter Content spans. Forest nodes are ordered by start/end, so shorter roots precede the full-span root.
+
+materialize_sd05_earley_result() ignores root_node_id and loops over root_node_ids. It applies max_alternatives per token-ID span and sets one global public_alternative_limit flag when any span reaches the cap. It then removes strict-subset token-ID alternatives only after the cap has been applied.
+
+The latest integral failure confirms the consequence: the first reported alternative is a partial differential_term_candidate; a partial span reaches the 64-alternative cap and sets GrammarResult.limit_exceeded even though partial alternatives are later removed by the subset filter. The complete integral must be selected and projected from root_node_id first. Partial roots must have separate status and limit accounting.
+
+### 19.3 Target calculus structure
+
+Represent an integral as explicit linked components:
+
+- IntegralOperator: exact source operator token and identity.
+- IntegralBounds: optional lower and upper bound components, each with exact attachment evidence and source interval.
+- IntegralBody: the integrand expression, separate from the differential.
+- DifferentialAttachment: differential symbol and variable/variable expression, with exact source interval and lexical alternatives.
+- IntegralApplication: parent structure linking operator, bounds, body and differential attachment.
+
+For an indefinite integral, bounds are absent; for a definite integral, both bounds are required unless the source explicitly supports an incomplete/partial state. The differential must attach to the integral application, not be inferred from nearby text. The body and differential remain separate components even when their source tokens are adjacent.
+
+Keep standalone DifferentialTerm recognition for source regions that genuinely consist of a differential term. When a full-span integral root exists, the suffix DifferentialTerm is not a competing complete Content result; retain it only as a partial root/substructure with explicit coverage.
+
+Do not evaluate or simplify integrals. Preserve function-name versus identifier ambiguity, exponent/precedence alternatives and source-backed bound attachment. Higher-order/mixed derivatives retain d/partial identity and order; do not normalize distinct derivative forms into one.
+
+### 19.4 Materialization and convention-profile correction
+
+The materializer currently:
+- expands child options with product(*child_options) and does not deduplicate intermediate ParseNode options before the product;
+- uses a tree signature containing production_id, kind, token_ids and child signatures, but not attributes;
+- chooses one ParseAlternative.profile_id as the first non-standard profile found in the tree;
+- caps alternatives per token span before final strict-subset filtering;
+- iterates partial root references before the full-span root.
+
+The target identity includes node kind, exact source interval, ordered token IDs, normalized meaning-bearing attributes, family, profile assignment at the node, evidence prerequisites and child structure. Production IDs are provenance. Equivalent productions can merge into one structural alternative with all production IDs retained. Different profiles, families, prerequisites or structures remain separate.
+
+Preserve convention profiles at the node where they apply. Do not summarize a tree containing multiple scoped profiles by only the first non-standard profile. Do not enumerate a Cartesian product of unrelated convention profiles across every expression node. Retain a competing profile only for a construct whose grammar convention actually changes the interpretation; when the source does not resolve the convention, keep an explicit unresolved alternative rather than silently choosing.
+
+### 19.5 Required tests and acceptance
+
+- The complete integral root is projected before partial Content roots.
+- Partial differential-term roots do not set the complete parse's max_parse_alternatives/limit_exceeded status.
+- The 64-alternative cap is applied after complete-root selection and structural deduplication; partial-root accounting is separate.
+- The complete definite-integral structure contains operator, lower bound, upper bound, body and differential attachment as separate source-addressed components.
+- The indefinite-integral form preserves body and differential without inventing bounds.
+- Standalone differential terms remain recognized when they cover the requested source interval.
+- Exact duplicate derivative productions are consolidated without losing production provenance.
+- Function-name/identifier ambiguity and genuinely distinct precedence/convention alternatives remain.
+- No intermediate Cartesian expansion or public cap increase is used to manufacture a passing result.
+- The existing 20,000 materialization-combination bound and 64 public projection bound remain unchanged until measured evidence supports a separate decision.
+
+**Acceptance:** the full-span integral survives the public Content projection with correct component roles; partial roots cannot create a false complete-result limit; duplicate derivations are structurally deduplicated without collapsing real convention alternatives; and the selected Earley/SPPF architecture remains bounded.

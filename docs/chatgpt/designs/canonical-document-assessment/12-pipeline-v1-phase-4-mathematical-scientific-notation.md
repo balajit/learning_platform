@@ -828,3 +828,16 @@ This document is a design deliverable only. It does not authorize production cod
 6. Keep the legacy PhysicsExpressionProfile as descriptive hints; it does not change domain_classification.
 
 No dimensional analysis, unit conversion, law matching, variable-role inference or scientific correctness check is performed.
+
+
+### 10.6 Calculus composition and bounded parse projection
+
+Represent definite and indefinite integrals compositionally. An IntegralApplication links an IntegralOperator, optional IntegralBounds, IntegralBody and DifferentialAttachment. Lower and upper bounds are separate source-addressed attachments; the integrand is separate from the differential symbol and variable. An indefinite integral has no bounds. Do not evaluate or simplify the expression.
+
+A DifferentialTerm may be a complete notation region when the requested source region is exactly that term. When it is only the suffix of a full integral, it is a partial root/substructure and must not be projected as a competing complete Content result.
+
+The Earley result's complete root reference is the primary public parse root. Other Content roots are partial intervals. Materialize the complete root first; partial roots are preserved separately and use separate projection/limit accounting. A partial span reaching its alternative cap must not set the complete parse's limit status. Apply public AST limits after root selection and structural deduplication.
+
+Structural identity includes node kind, exact interval, ordered source token IDs, child structure, family/profile assignment and meaning-bearing attributes. Production IDs are derivation provenance, not semantic identity. Preserve exact duplicate-production provenance when equivalent structures are merged. Preserve genuinely different convention profiles at the node where each applies.
+
+The Earley/SPPF forest remains authoritative. AST materialization is a bounded projection; a projection limit cannot erase a complete root or its source-token coverage. Do not increase the existing parser, materialization or public-projection limits to compensate for incorrect root selection or duplicate derivations.
