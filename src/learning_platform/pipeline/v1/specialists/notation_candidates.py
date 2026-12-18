@@ -499,6 +499,10 @@ def _lexical_alternatives(text: str) -> tuple[NotationLexicalAlternative, ...]:
         kinds = ("number_candidate",)
     elif all(_is_script_character(char) for char in text):
         kinds = ("script_character_candidate",)
+    elif text in _V1_UNIT_SYMBOLS and not all(
+        unicodedata.category(char).startswith("L") for char in text
+    ):
+        kinds = ("unit_candidate",)
     elif all(unicodedata.category(char).startswith("L") for char in text):
         unit_alternative = (
             ("unit_candidate",) if text in _V1_UNIT_SYMBOLS else ()
