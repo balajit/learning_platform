@@ -139,6 +139,8 @@ def _sd05_terminal_kinds(token: GrammarToken) -> tuple[str, ...]:
         terminals.add("angle_prefix")
     if text in _ADDITIVE:
         terminals.add("additive")
+    if text == "±":
+        terminals.add("plusminus")
     if text == "+":
         terminals.add("participant_separator")
     if text in _MULTIPLICATIVE:
@@ -574,6 +576,7 @@ _EARLEY_TERMINAL_NODE_KINDS = {
     "script": "script_character_candidate",
     "relation": "operator",
     "additive": "operator",
+    "plusminus": "operator",
     "participant_separator": "operator",
     "multiplicative": "operator",
     "division": "operator",
