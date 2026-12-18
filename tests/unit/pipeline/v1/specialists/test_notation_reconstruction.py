@@ -347,6 +347,12 @@ def test_geometry_first_fraction_bar_seeds_operand_parses_and_typed_roots(
         "numerator", "denominator",
     }
     assert all(
+        len(root.grammar_root_node_id) == 64
+        and root.parser_forest_root_id
+        and root.grammar_root_node_id != root.parser_forest_root_id
+        for root in roots
+    )
+    assert all(
         root.request_id in {item.request_id for item in fraction_requests}
         for root in roots
     )
