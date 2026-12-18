@@ -62,6 +62,13 @@ def test_spaced_native_formula_glyphs_preserve_source_and_parse() -> None:
     assert phosphate.phase == "s"
 
 
+def test_whitespace_between_element_symbols_is_not_silently_joined() -> None:
+    formula = parse_formula("C O")
+
+    assert formula.status == "unresolved"
+    assert formula.source == "C O"
+
+
 def test_spaced_native_reaction_examples_parse_and_validate() -> None:
     examples = (
         "2 CH 4 (g) ⇌ C 2 H 2 (g) + 3 H 2 (g)",
