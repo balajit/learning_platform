@@ -531,6 +531,8 @@ def _candidate_id(
     unconsumed_token_ids: tuple[str, ...] = (),
     failure_code: str | None = None,
     structural_prerequisites: tuple[str, ...] = (),
+    grammar_root_node_id: str | None = None,
+    grammar_root_node_ids: tuple[str, ...] = (),
 ) -> str:
     return _digest({
         "archive_id": spatial_map.archive_id,
@@ -542,6 +544,8 @@ def _candidate_id(
         "grammar_evidence_token_ids": grammar_evidence_token_ids,
         "parse_alternatives": parse_alternatives,
         "parse_forest_nodes": parse_forest_nodes,
+        "grammar_root_node_id": grammar_root_node_id,
+        "grammar_root_node_ids": grammar_root_node_ids,
         "outcome": outcome,
         "unconsumed_token_ids": unconsumed_token_ids,
         "failure_code": failure_code,
@@ -796,6 +800,53 @@ def _collect_structural_prerequisites(
     return tuple(sorted(found))
 
 
+def _forest_inventory(
+    forest_nodes: tuple[dict[str, object], ...],
+    root_node_ids: tuple[str, ...],
+) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
+    """Collect grammar provenance from packed roots without expanding AST trees."""
+    by_id = {
+        str(node.get("node_id", "")): node
+        for node in forest_nodes
+    }
+    pending = list(root_node_ids)
+    visited: set[str] = set()
+    productions: set[str] = set()
+    families: set[str] = set()
+    prerequisites: set[str] = set()
+    while pending:
+        node_id = pending.pop()
+        if node_id in visited:
+            continue
+        visited.add(node_id)
+        node = by_id.get(node_id)
+        if node is None:
+            continue
+        for alternative in cast(list[dict[str, object]], node.get("alternatives", [])):
+            production_id = str(alternative.get("production_id", ""))
+            if production_id:
+                productions.add(production_id)
+            attributes = cast(dict[str, object], alternative.get("attributes", {}))
+            family = attributes.get("family")
+            if isinstance(family, str) and family:
+                families.add(family)
+            aliases = attributes.get("production_aliases")
+            if isinstance(aliases, str):
+                productions.update(value for value in aliases.split(",") if value)
+            prerequisite = attributes.get("structural_prerequisite")
+            if isinstance(prerequisite, str) and prerequisite:
+                prerequisites.add(prerequisite)
+            pending.extend(
+                str(child_id)
+                for child_id in cast(list[str], alternative.get("child_node_ids", []))
+            )
+    return (
+        tuple(sorted(productions)),
+        tuple(sorted(families)),
+        tuple(sorted(prerequisites)),
+    )
+
+
 def build_notation_candidate_set(
     spatial_map: PageSpatialMap,
     relationship_graph: NotationRelationshipGraph,
@@ -987,13 +1038,32 @@ def build_notation_candidate_set(
         parse_forest_nodes = tuple(
             packed_parse_node_dict(item) for item in grammar_result.forest_nodes
         )
-        grammar_production_ids = tuple(sorted({
-            production_id for item in grammar_result.alternatives
-            for production_id in item.production_ids
-        }))
-        grammar_evidence_set = {
-            token_id for item in grammar_result.alternatives for token_id in item.token_ids
+        root_node_ids = grammar_result.root_node_ids
+        complete_root_node_id = grammar_result.root_node_id
+        forest_by_id = {
+            str(item.get("node_id", "")): item for item in parse_forest_nodes
         }
+        complete_root = (
+            forest_by_id.get(complete_root_node_id)
+            if complete_root_node_id is not None else None
+        )
+        if complete_root is not None:
+            grammar_production_ids, family_labels, forest_prerequisites = _forest_inventory(
+                parse_forest_nodes, (complete_root_node_id,)
+            )
+            grammar_evidence_set = set(cast(list[str], complete_root.get("token_ids", [])))
+        else:
+            grammar_production_ids = tuple(sorted({
+                production_id for item in grammar_result.alternatives
+                for production_id in item.production_ids
+            }))
+            family_labels = tuple(sorted({
+                family for item in grammar_result.alternatives for family in item.family_labels
+            }))
+            forest_prerequisites = ()
+            grammar_evidence_set = {
+                token_id for item in grammar_result.alternatives for token_id in item.token_ids
+            }
         grammar_evidence_token_ids = tuple(
             item.token_id for item in line_tokens if item.token_id in grammar_evidence_set
         )
@@ -1002,18 +1072,39 @@ def build_notation_candidate_set(
             item.token_id for item in line_tokens
             if not item.text.isspace() and item.token_id not in grammar_evidence_ids
         )
-        family_labels = tuple(sorted({
-            family for item in grammar_result.alternatives for family in item.family_labels
-        }))
-        structural_prerequisites = tuple(sorted({
+        partial_root_ids = tuple(
+            node_id for node_id in root_node_ids if node_id != complete_root_node_id
+        )
+        partial_token_ids = {
+            token_id
+            for node_id in partial_root_ids
+            for token_id in cast(list[str], forest_by_id.get(node_id, {}).get("token_ids", []))
+        } - grammar_evidence_ids
+        all_forest_token_ids = {
+            token_id
+            for node in parse_forest_nodes
+            for token_id in cast(list[str], node.get("token_ids", []))
+        }
+        forest_only_token_ids = all_forest_token_ids - grammar_evidence_ids - partial_token_ids
+        grammar_partial_token_ids = tuple(
+            item.token_id for item in line_tokens if item.token_id in partial_token_ids
+        )
+        grammar_forest_only_token_ids = tuple(
+            item.token_id for item in line_tokens if item.token_id in forest_only_token_ids
+        )
+        structural_prerequisites = tuple(sorted(set(forest_prerequisites).union({
             prerequisite for item in parse_alternatives
             for prerequisite in _collect_structural_prerequisites(item)
-        }))
+        })))
         has_structural_prerequisite = bool(structural_prerequisites)
         parse_spans = {
             frozenset(cast(list[str], item["token_ids"]))
             for item in parse_alternatives
         }
+        complete_root_alternative_count = (
+            len(cast(list[dict[str, object]], complete_root.get("alternatives", [])))
+            if complete_root is not None else 0
+        )
         ambiguous_parse = any(
             left.intersection(right)
             for left in parse_spans for right in parse_spans if left != right
@@ -1023,7 +1114,7 @@ def build_notation_candidate_set(
                 if frozenset(cast(list[str], item["token_ids"])) == span
             ) > 1
             for span in parse_spans
-        )
+        ) or complete_root_alternative_count > 1
         # A single isolated lexical atom is not a complete mathematical
         # expression. Preserve it as a neutral operand candidate so M3 can
         # combine independently sourced numerator/bar/denominator evidence.
@@ -1040,11 +1131,15 @@ def build_notation_candidate_set(
         )
         if grammar_failure_code is not None:
             outcome = "failed"
-        elif grammar_result.limit_exceeded:
+        elif grammar_result.earley_limit_name is not None:
             outcome = "resource_limit_exceeded"
         elif ambiguous_parse:
             outcome = "ambiguous"
-        elif complete_grammar_coverage and len(parse_spans) == 1 and not has_structural_prerequisite:
+        elif (
+            complete_root is not None
+            and complete_grammar_coverage
+            and not has_structural_prerequisite
+        ):
             outcome = "recognized"
         elif parse_alternatives and (unconsumed_token_ids or len(parse_spans) > 1):
             outcome = "partially_recognized"
@@ -1065,6 +1160,8 @@ def build_notation_candidate_set(
                 unconsumed_token_ids,
                 grammar_failure_code,
                 structural_prerequisites,
+                complete_root_node_id,
+                root_node_ids,
             ),
             page_number=spatial_map.page_number,
             owner_path=owner_path,
@@ -1083,12 +1180,43 @@ def build_notation_candidate_set(
             lexical_operand_candidate_token_ids=lexical_operand_candidate_token_ids,
             parse_alternatives=parse_alternatives,
             parse_forest_nodes=parse_forest_nodes,
+            grammar_root_node_id=complete_root_node_id,
+            grammar_root_node_ids=root_node_ids,
+            grammar_partial_token_ids=grammar_partial_token_ids,
+            grammar_forest_only_token_ids=grammar_forest_only_token_ids,
+            grammar_projection_outcome=(
+                "limited" if (
+                    grammar_result.limit_name in {
+                        "max_parse_alternatives", "max_materialization_combinations",
+                        "max_nesting_depth",
+                    } or grammar_result.partial_projection_limit_exceeded
+                ) else "complete"
+            ),
+            grammar_projection_limit_name=(
+                grammar_result.limit_name
+                if grammar_result.limit_name in {
+                    "max_parse_alternatives", "max_materialization_combinations",
+                    "max_nesting_depth",
+                }
+                else grammar_result.partial_projection_limit_name
+            ),
+            grammar_projection_limit_value=(
+                grammar_result.limit_value
+                if grammar_result.limit_name in {
+                    "max_parse_alternatives", "max_materialization_combinations",
+                    "max_nesting_depth",
+                }
+                else grammar_result.partial_projection_limit_value
+            ),
+            partial_projection_limit_exceeded=grammar_result.partial_projection_limit_exceeded,
+            partial_projection_limit_name=grammar_result.partial_projection_limit_name,
+            partial_projection_limit_value=grammar_result.partial_projection_limit_value,
             family_labels=family_labels,
             structural_prerequisites=structural_prerequisites,
             grammar_steps=grammar_result.steps,
-            grammar_limit_exceeded=grammar_result.limit_exceeded,
-            grammar_limit_name=grammar_result.limit_name,
-            grammar_limit_value=grammar_result.limit_value,
+            grammar_limit_exceeded=grammar_result.earley_limit_name is not None,
+            grammar_limit_name=grammar_result.earley_limit_name,
+            grammar_limit_value=grammar_result.earley_limit_value,
             failure_code=grammar_failure_code,
             diagnostics=(
                 f"notation grammar failed closed: {grammar_failure_code}",
