@@ -540,7 +540,7 @@ Status vocabulary:
 | RAD-01 Radicals | Radical token, optional index, radicand expression and nested radical productions. | Radical glyph/path identity plus M3-supported radicand scope and index attachment. | Radical glyph alone is not a complete radical; no nearest-text inference. | √x, √(a+b), indexed/nested radical; controls: checkmark/decoration and incomplete radicand. |
 | SCR-01 Scripts, accents and primes | Raised/lowered runs, primes, accents, multi-character bases, nested scripts and candidate base alternatives. | SD-06 neutral position/attachment facts; M3 resolves candidate-bound base and compound structure. M1-B 0.5 is unqualified and not an acceptance threshold. | Position does not identify exponent, index, footnote, ordinal, charge, isotope or atom count. Preserve unattached alternatives. | x², x_i, x_i², f′(x), NH₄⁺, isotope forms; controls: footnotes, ordinal suffixes, raised prose and ambiguous bases. |
 | CAL-01 Derivatives | Ordinary/partial derivative operators, Leibniz forms/ratios, higher/mixed derivatives, differential terms and nested applications. | Linear tokens/grammar; stacked numerator/denominator or scripts require M3. | Syntax only; no calculus evaluation or inferred variable meaning. Preserve d/∂ identity and order. | dy/dx, d²x/dt², ∂f/∂x, d/dt(mv); controls: prose d, missing differential and stacked-fraction ambiguity. |
-| CAL-02 Integrals | Integral operators, integrand, differential term, lower/upper limits, multiple/nested and configured contour/surface/volume variants. | Operator identity and linear scope; vertically placed limits require M3. | Do not attach nearby limits/differentials by proximity; no integration/evaluation. | ∫a dx, ∫₀ᵗa(τ)dτ, nested integral; controls: detached limit, missing integrand/differential. |
+| CAL-02 Integrals | IntegralApplication = operator + optional bounds + body + differential attachment; configured multiple/nested and contour/surface/volume forms. | Operator identity and linear scope; vertically placed limits require M3. | Do not attach nearby limits/differentials by proximity; no integration/evaluation. A suffix DifferentialTerm is partial when contained in a full integral. | ∫a dx, ∫₀ᵗa(τ)dτ, nested integral; controls: detached limit, missing integrand/differential. |
 | CAL-03 Limits, sums, products and sequences | Limit operator/approach expression; sum/product operators, bounds, index, body, separators and ellipsis. | Linear grammar plus M3 operator-limit attachment where vertically placed. | Do not infer a sequence from arbitrary values or attach unrelated nearby text as a bound. | lim x→0, Σᵢ₌₁ⁿi², ∏; controls: sigma as identifier and detached bounds. |
 | VEC-01 Vectors/vector calculus | Vector-decorated identifiers; dot/cross products; gradient, divergence, curl, Laplacian and nested operator applications. | Textual operators may parse; accent/arrow attachment requires M3 source-supported component relation. | Arrow path is not automatically a vector accent; no physical vector meaning inferred. | ∇·F, ∇×(∇×A), v×B; controls: diagram arrows and accent/base ambiguity. |
 | MAT-01 Matrices, arrays and determinants | Array/matrix expression, row/column/cell separators, determinant notation, vector/matrix operands, indexed entries and nested cell expressions. | M3 establishes delimiters/enclosure, row/column membership and complete cell set; no invented empty cells. | Preserve malformed/ragged/ambiguous arrays; do not infer dimensions from proximity or aligned prose. | A x=b, det(A−λI)=0, column vector; controls: aligned prose, table cells, missing separator/incomplete row. |
@@ -790,7 +790,7 @@ Added `tests/unit/pipeline/v1/specialists/test_notation_grammar.py` for recursiv
 
 ### 18.3 Explicit remaining M2 gaps
 
-This is a meaningful grammar expansion and the selected bounded Earley/SPPF parser is now implemented on the public recognition path, but it is not qualified. Further required work includes higher-order/mixed derivatives, piecewise/conditional constructs, bounded-operator/sequence coverage, physics-pattern coverage, and chemistry nested formula groups, complete reaction-arrow vocabulary, compact participant separators, isotope/superscript-charge scope, geometry-attached reaction conditions and exact source-subspan preservation. The V1 chemistry grammar currently lacks nested formula-group and hydrate productions even though those are in the approved family scope; the legacy chemistry_profile.py parser is not evidence of V1 support. Also required: complete lexical convention profiles; family × owner-context oracle coverage; exact source-range/lineage reconciliation against all M1/P2 source atoms; page/facet unavailable and out-of-scope terminal accounting; P3 claim-builder invocation in the V1 stage orchestration; and V1 stage integration/reload tests. Array syntax is only a candidate until SD-07 Phase 1/Phase 2 evidence establishes structure; matrices are not accepted by M2 from commas or alignment alone.
+This is a meaningful grammar expansion and the selected bounded Earley/SPPF parser is now implemented on the public recognition path, but it is not qualified. Further required work includes higher-order/mixed derivatives, piecewise/conditional constructs, bounded-operator/sequence coverage, physics-pattern coverage, and chemistry nested formula groups, complete reaction-arrow vocabulary, compact participant separators, isotope/superscript-charge scope, geometry-attached reaction conditions and exact source-subspan preservation. The V1 chemistry grammar currently lacks required nested formula-group productions; hydrate components are legacy-supported but explicitly deferred outside the current M2-02 scope. The legacy chemistry_profile.py parser is not evidence of V1 support. Also required: complete lexical convention profiles; family × owner-context oracle coverage; exact source-range/lineage reconciliation against all M1/P2 source atoms; page/facet unavailable and out-of-scope terminal accounting; P3 claim-builder invocation in the V1 stage orchestration; and V1 stage integration/reload tests. Array syntax is only a candidate until SD-07 Phase 1/Phase 2 evidence establishes structure; matrices are not accepted by M2 from commas or alignment alone.
 
 SD-06 remains a neutral positional-evidence provider: unqualified script measurements cannot establish exponent, subscript, charge or isotope roles. SD-07 Phase 1 remains the only geometry evidence M2 may consume; SD-07 Phase 2 remains downstream M3. SD-08 prose interleaving and SD-09 display grouping/alignment/labels remain M4/M6 responsibilities and are not implemented here.
 
@@ -1082,3 +1082,39 @@ No new helper, parser fork or chemistry semantic inference is authorized. The cu
 ### Legacy metadata boundary
 
 The legacy PhysicsExpressionProfile is not a physics model. unit_bearing is a unit-token-near-number hint, uncertainty is a glyph-presence hint, equation_group is merely relation presence, and vector/tensor flags are notation hints. These values do not establish a physical quantity, law, dimensional validity or correctness. They must not be promoted into V1 semantic classification.
+
+
+## 19.13 Calculus composition and complete-root materialization — 2026-12-17
+
+### Verified current behavior
+
+- The Earley parser is called with stop_after_full_span=True. EarleyParseResult exposes root_node_id for the full-span root and root_node_ids for all Content roots, including partial spans.
+- Forest nodes are ordered by start/end; root_node_ids therefore places shorter Content spans before the full-span root.
+- materialize_sd05_earley_result() loops root_node_ids, not root_node_id. It applies the 64-alternative cap per token-ID span and sets one global public_alternative_limit flag when any span reaches the cap. It removes strict-subset token-ID alternatives only after the cap.
+- The latest integral failure in CI run 50166184548 reports max_parse_alternatives=64 after 3,053 derivation combinations, with 588 truncation witnesses and no Earley chart limit. The first result alternative is a partial differential_term_candidate. A partial span can therefore set limit_exceeded even though the final subset filter later removes it.
+- The calculus grammar has Content -> DifferentialTerm and Content -> CalculusExpression. The bounded integral production is a flat sequence of operator, lower marker/bound, upper marker/bound and DifferentialTerm. DifferentialTerm contains an Expression and DifferentialAtom; there are no explicit IntegralBounds, IntegralBody or DifferentialAttachment nodes.
+- notation_earley.py contains exact duplicate derivative productions: derivative_ratio.identifier.v1/v2 and derivative_ratio.expanded.v1/v3 have identical sides, node kind, family, profile and attributes.
+- The materializer enumerates child Cartesian products without intermediate structural deduplication. Its tree signature includes production_id but omits node attributes.
+
+### Required corrections
+
+1. Project the complete root_node_id first. Preserve root_node_ids as partial-root inventory; do not let partial-root caps set the complete parse limit status.
+2. Apply the public cap after complete/partial root selection, structural deduplication and candidate classification. Partial roots use separate status/limit accounting.
+3. Replace global token-ID subset filtering with exact source-interval and root-role handling.
+4. Model IntegralOperator, optional IntegralBounds, IntegralBody and DifferentialAttachment as distinct linked components.
+5. Retain standalone DifferentialTerm recognition only when it covers the requested source region; inside a full integral it is a partial substructure.
+6. Consolidate the two exact duplicate derivative-production pairs while retaining production IDs as provenance.
+7. Deduplicate intermediate structural options before Cartesian expansion; structural identity includes exact intervals, token order, node kind, family/profile assignments, meaning-bearing attributes and children.
+8. Preserve per-node convention profiles. Do not reduce a mixed-profile tree to only the first non-standard profile or cross-product unrelated convention choices.
+9. Keep 20,000 materialization combinations and 64 public alternatives unchanged until the corrected algorithm is measured.
+
+### Required qualification
+
+- Full-span integral root survives forest, Content wrapper and public result.
+- Partial differential-term roots do not set the complete parse's limit flag.
+- Bound, body and differential components have exact source intervals and attachment evidence.
+- Duplicate derivative productions do not multiply structural alternatives.
+- Function/identifier and convention alternatives remain when genuinely distinct.
+- A standalone differential term remains valid for its own full source span.
+- Chemistry root and phase-marker failures are traced independently; do not assume the integral root-selection defect is their only cause.
+

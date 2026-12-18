@@ -2011,7 +2011,7 @@ Required cases include a conventional reaction, compact and spaced participant s
 
 ### 25.5 Implementation and qualification status
 
-The latest focused run on the current branch is [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548): 86 passed and 3 failed. The two chemistry failures exhaust the intermediate materialization budget; their diagnostics attribute substantial work to generic relation productions. This is evidence of competing work, not proof that terminal-role overlap alone explains the missing roots. The raw-forest-to-public-result trace remains required. No grammar correction or qualification is claimed by this design amendment.
+The latest focused run on the current branch is [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548): 86 passed and 3 failed. The integral failure reaches the 64-alternative public cap after 3,053 derivation combinations; the Earley chart limit is not reached. The failing result begins with a partial differential_term_candidate. The parser has a complete root_node_id and partial root_node_ids, but the materializer loops all root_node_ids in ascending span order; a partial span reaches its 64-per-span cap and sets a global limit flag before the final subset filter removes partial alternatives. stop_after_full_span=True does not remove those partial roots from the forest. The two chemistry failures separately exhaust the 20,000 intermediate materialization budget, with substantial generic relation production work. This is evidence of competing work, not proof that terminal-role overlap alone explains the missing chemistry roots. No grammar correction or qualification is claimed by this design amendment.
 
 
 ---
@@ -2026,7 +2026,7 @@ Structural deduplication is based on node kind, exact interval, ordered token ID
 
 Do not globally remove every candidate whose token-ID set is a strict subset of another. Use exact source intervals and grammar root roles to distinguish nested expression children from independent partial candidates. Apply public AST projection caps only after root-level structural deduplication. Report chart limits, forest limits, root counts, materialization work and projected-output limits independently.
 
-The current implementation violates these boundaries: it expands child-option Cartesian products before root filtering, uses production ID in its tree signature, applies the public cap before maximal-span filtering, drops explicit forest boundaries in the projected node record, and exposes root IDs only through materialized alternatives. The current focused run [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548) remains 3 failed / 86 passed. This is a design correction, not a claim that the implementation is fixed.
+The current implementation violates these boundaries: it expands child-option Cartesian products without intermediate structural deduplication; it ignores the complete result.root_node_id and iterates all result.root_node_ids, including partial Content spans; it applies the per-span public cap before strict-subset filtering and sets one global limit flag when any partial span reaches the cap; it uses production ID in its tree signature while omitting node attributes; it drops explicit forest boundaries in PackedParseNode; and it exposes root IDs only through materialized alternatives. The first alternative in the failing integral result is a partial differential_term_candidate. The current focused run [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548) remains 3 failed / 86 passed. This is a design correction, not a claim that the implementation is fixed.
 
 
 ---
@@ -2149,3 +2149,43 @@ Keep PhysicsExpressionProfile as legacy descriptive metadata. Its unit_bearing, 
 - F=ma and v²=u²+2as are tested only after the matrix/test acceptance is adjudicated.
 - Prose and non-equation owner contexts do not become physics-style equation candidates.
 - Legacy PhysicsExpressionProfile false-positive controls do not alter domain_classification.
+
+
+---
+
+## 29. Calculus composition and complete-root projection — 2026-12-17
+
+The current calculus grammar has a bounded-integral production whose children are the integral terminal, lower marker, lower-bound Expression, upper marker, upper-bound Expression and DifferentialTerm. DifferentialTerm itself contains Expression plus DifferentialAtom. There are also unbounded-integral, incomplete-large-operator and standalone Content -> DifferentialTerm routes. These routes are not all equivalent: a standalone differential term is valid for its own source region, but it is a partial root when it is only the suffix of a full integral.
+
+The target IntegralApplication has explicit linked components:
+- IntegralOperator: exact operator token and identity.
+- IntegralBounds: optional lower and upper bound components with source-supported attachment.
+- IntegralBody: the integrand expression.
+- DifferentialAttachment: differential symbol and variable/variable expression.
+- IntegralApplication: parent linking the preceding components.
+
+The body and differential are separate even when adjacent. Definite integrals require the supported lower/upper bounds; indefinite integrals have no bounds. Do not evaluate or simplify integrals. Preserve function-name/identifier and genuine precedence alternatives.
+
+### Complete-root selection defect
+
+The Earley parser is called with stop_after_full_span=True, and EarleyParseResult exposes root_node_id for the complete root plus root_node_ids for all Content roots. The latter includes partial spans and is ordered by start/end, so shorter spans precede the complete root. materialize_sd05_earley_result() loops root_node_ids rather than projecting root_node_id first.
+
+The materializer counts alternatives per token span but sets one global public_alternative_limit flag when any span reaches 64. It applies the strict-subset token-ID filter only after this cap. A partial differential-term root can therefore trigger GrammarResult.limit_exceeded even though that partial alternative is later removed. The first candidate in the latest integral failure is a partial differential_term_candidate. The complete root must be the primary public result; partial roots must be retained separately with their own status and limit accounting.
+
+### Structural deduplication defect
+
+The current materializer enumerates child Cartesian products without deduplicating intermediate ParseNode options. Its tree signature includes production_id but excludes node attributes. Exact duplicate derivative productions are present in notation_earley.py: identifier.v1/v2 and expanded.v1/v3 have identical left/right sides, node kind, family, profile and attributes. Merge only those proven-equivalent definitions, retain all production IDs as provenance, and preserve genuinely distinct profiles/evidence/structures.
+
+### Required tests
+
+- Full-span integral root is projected first; partial roots cannot set its limit flag.
+- Partial roots remain available with exact source intervals and partial status when needed.
+- Complete and partial root ordering is deterministic and independent of root_node_ids enumeration order.
+- Integral operator, optional bounds, body and differential attachment remain separate source-addressed components.
+- Exact duplicate derivative productions merge structurally while preserving production provenance.
+- Different function/identifier, precedence and convention interpretations remain when genuinely distinct.
+- The public cap is applied after root selection and structural deduplication; no cap increase.
+- A standalone differential term remains a complete candidate only when it covers the requested source interval.
+- Existing 20,000 materialization and 64 public projection limits remain unchanged.
+
+No integration/evaluation, variable-meaning inference or calculus correctness claim is added.
