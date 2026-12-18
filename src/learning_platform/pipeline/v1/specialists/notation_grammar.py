@@ -965,7 +965,7 @@ def materialize_sd05_earley_result(
                 for key, value in node.attributes
                 if key == "profile_id" and value != "standard"
             }))
-            profile_id = profile_ids[0] if profile_ids else "standard"
+            profile_id = profile_ids[0] if len(profile_ids) == 1 else "mixed" if profile_ids else "standard"
             key = (profile_id, tree_signature(root))
             if key in seen:
                 continue
