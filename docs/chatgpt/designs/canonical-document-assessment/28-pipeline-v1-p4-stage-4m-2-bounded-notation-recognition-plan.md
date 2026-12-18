@@ -6,7 +6,7 @@
 **Scope:** Bounded, source-backed recognition of mathematical and scientific notation inside already established page and canonical-owner scopes  
 **Governing design:** [Part 24 — Stage 4_M design](24-pipeline-v1-p4-stage-4m-mathematical-scientific-notation-design.md)  
 **Predecessors:** [Part 25 — M.0 contract decisions](25-pipeline-v1-p4-stage-4m-m0-contract-decisions.md), [Part 26 — M.0 qualification progress](26-pipeline-v1-p4-stage-4m-m0-qualification-progress.md), [Part 27 — M.1 source-neutral evidence qualification](27-pipeline-v1-p4-stage-4m-m1-source-neutral-evidence-qualification-progress.md)  
-**Primary solution contracts:** SD-05 notation recognition, consuming SD-06 neutral script evidence and SD-07 Phase 1/Phase 2 relationship evidence
+**Primary solution contracts:** SD-05 lexical/grammar hypotheses, SD-06 neutral script measurements/candidates, SD-07 page-wide neutral geometry and structural hypotheses, resolved together in the Part 24 joint syntax–geometry solver
 
 ---
 
@@ -16,7 +16,7 @@ Stage 4_M is the complete mathematical/scientific notation handling capability f
 
 **M.2 owns bounded compositional notation recognition:** converting existing P1/P2-backed observations and M.1-qualified neutral evidence into deterministic, source-addressed notation regions, lexical alternatives, grammar productions, parse alternatives and explicit recognition outcomes. “Bounded” means explicit source/evidence boundaries, grammar/profile versions, ambiguity preservation, deterministic resource limits and complete accounting. It does not mean arbitrarily omitting the notation families already required by the governing design.
 
-The Stage 4_M delivery sequence then completes candidate-bound geometric structures and global resolution (M.3 / SD-06 and SD-07 Phase 2), inline prose/notation interleaving in paragraph and list owners (M.4 / SD-08), table-cell composition (M.5 / SD-08 plus the accepted Stage 4_T cell-owner contract), and display-equation layout, rendering and corpus certification (M.6 / SD-09). These are distinct work packages with dependency boundaries, not capabilities removed from Stage 4_M.
+The Stage 4_M delivery sequence first qualifies neutral source evidence (M.1), then builds a joint grammar/geometry reconstruction vertical slice across M.2/M.3. M.2 establishes geometry-seeded operand-group parse requests and the shared solver; M.3 expands structural families and hardens global resolution in that same algorithm. M.4/M.5 compose the resulting artifact into paragraph/list/table owners, and M.6 handles display layout, rendering and corpus certification. M.2/M.3 are separate delivery gates, not separate inference systems.
 
 Stage 4_M is not a symbolic algebra, equation-solving, correctness-validation, OCR/vision or chemical bond-line interpretation system. Those explicit non-goals in Part 24 remain. Within its intended syntax/handling remit, however, the notation families and source contexts in SD-05–SD-09 remain the target. The objective is faithful, evidence-backed handling with explicit ambiguity/unsupported outcomes—not a narrow green check for a few easy patterns.
 
@@ -174,27 +174,29 @@ The work packages below are the complete proposed M.2 activity set. They are ord
 - Evaluate a conventional parser, generalized parser or packed-alternative approach only as candidates; no algorithm is preselected by this plan.
 - Use SymPy/Lark as a differential oracle only for its accepted subset. Its current matrix/chemistry failures and slash-chain convention mismatch are known constraints, not reasons to force it into production.
 - Compare supported-family correctness, ambiguity preservation, false positives, source provenance, exact accounting, nested expressions, deterministic replay, complexity, maintainability and explicit limit behavior.
-- Keep geometry-based relationship resolution separate from grammar parsing; do not make the parser infer missing source components.
+- Keep neutral geometry evidence production separate from the Earley text parser, but integrate both in one joint solver. Earley parses ordered text-token intervals; geometry may seed operand groups/parse requests, and grammar roots constrain geometric membership. Do not make a linear parser infer missing source components or force non-contiguous paths into character tokens.
 - Record the chosen implementation and why rejected alternatives are not used. If the deterministic baseline remains best for the bounded scope, retain it and state the unsupported cases.
 
 **Deliverable:** parser-strategy comparison report, decision record, dependency/license review if a new dependency is proposed.
 
 **Exit:** a reproducible comparison exists and the production parser strategy is explicitly selected or explicitly deferred with a safe bounded baseline.
 
-### M2-07 — Expand structural recognition and global constraint resolution
+### M2-07 — Joint grammar/geometry structural recognition and global resolution
 
-- Reuse M1-qualified page spatial maps and neutral relationship candidates; do not treat proximity, line-of-sight, paint order, font size or a single measurement as proof.
-- Implement only the admitted structural productions: e.g. complete fractions, supported radicals, explicit delimiters/grouping, arithmetic operator/operand relationships and any admitted matrix/array or domain-specific form.
-- Preserve candidate graph edges separately from accepted/rejected/ambiguous decisions.
-- Resolve competing structures globally within the validated page and canonical owner. Enforce component exclusivity, grammar compatibility, source order/writing direction, delimiter nesting, explicit enclosure and complete required component membership.
-- Preserve incompatible supported alternatives as a bounded forest/packed representation or equivalent typed alternatives; do not force one tree.
-- Keep SD-06 neutral script candidates distinct from accepted semantic script attachments. The deferred M1-B `0.5` measurement cannot be used as an acceptance threshold.
-- Do not cross page identity or hard canonical owner boundaries. Region/column hypotheses remain spatial context, not mathematical owners.
-- Record rule ID/version, required and observed components, evidence references, rejected alternatives and reason for every material decision.
+- Reuse the M1-qualified page spatial map, neutral script/geometry candidates and the existing bounded Earley/SPPF text parser.
+- Generate geometric structural candidates independently of completed grammar parses. A possible fraction separator, radical path, script/base relation, vector accent or matrix grouping may seed ordered operand-group parse requests.
+- Keep Earley responsible for ordered text-token streams/intervals. The joint solver binds returned SPPF roots to source-addressed geometric components; do not model arbitrary path/image edges as linear tokens.
+- Expose grammar role slots and operand boundaries to the joint solver. Use them to constrain component membership, separator/radicand/script scope and source ranges.
+- Resolve globally within hard page/owner/frame boundaries. Preserve nested structures and packed competing alternatives; do not apply blanket component exclusivity across separate interpretations.
+- Use local normalized geometry and versioned structural predicates where useful, qualified on independent positive/negative/ambiguous cases. No proximity, LOS, paint order, font size, single ratio or score alone establishes membership.
+- Preserve candidate graph edges separately from accepted/rejected/ambiguous/unresolved decisions.
+- Keep SD-06 native flags, measured position, attachment candidates and semantic roles separate; do not use the unqualified M1-B 0.5 heuristic as an acceptance threshold.
+- Record rule ID/version, required and observed components, parser roots, geometry edges, supporting/contradicting evidence, rejected alternatives and reasons for every material decision.
+- Bound parser-interval requests, chart/forest work, geometric edges, constraint agenda, branching, iterations, time and memory independently; account for unprocessed work.
 
-**Deliverable:** deterministic source-addressed structural hypotheses and resolver decisions, including ambiguity/abstention.
+**Deliverable:** deterministic source-addressed joint grammar/geometry hypotheses and global-resolution decisions, including ambiguity/abstention and exact source accounting.
 
-**Exit:** positive structures satisfy all declared preconditions; every negative/ambiguous control remains rejected or unresolved as expected; no accepted structure depends on an unqualified geometric heuristic.
+**Exit:** geometry can seed a candidate before a complete text parse; grammar can constrain geometric scope/membership; both directions are covered by tests; positive structures satisfy all declared prerequisites; ambiguous structures remain packed alternatives; no accepted structure depends on an unqualified geometric heuristic.
 
 ### M2-08 — Recognition dispositions, P3 evidence and terminal accounting
 
@@ -293,7 +295,7 @@ The work packages below are the complete proposed M.2 activity set. They are ord
 | **G6 — Context and end-to-end** | M2-10, M2-11, M2-12 | Four-owner recognition, generated/real-PDF qualification and V1 integration. |
 | **G7 — Closure** | M2-13 | Exact evidence, scope, limitations and hand-off recorded. |
 
-Do not start G3 by selecting a parser before G1 freezes the supported productions and oracle. Do not promote G4 geometry candidates before G2/G3 evidence and grammar requirements are clear. Do not declare G6 passed from unit tests alone.
+Do not start G3 by selecting a parser before G1 freezes the supported productions and oracle. Generate neutral geometry candidates alongside G2/G3 lexical and grammar work; geometry-seeded parse requests are an explicit path, not something postponed until grammar is complete. Do not accept a structure until the joint solver has both required evidence classes. Do not declare G6 passed from unit tests alone.
 
 ## 7. Testing and validation strategy
 
@@ -450,7 +452,7 @@ The scope authority is:
 1. **Part 24** — Stage 4_M goals, architecture, processing order, target contract, delivery sequence, notation-family coverage, owner-context matrix, adversarial cases and certification criteria.
 2. **SD-05** — compositional mathematical/scientific notation recognition.
 3. **SD-06** — neutral subscript/superscript position and attachment evidence, consumed without circular semantic classification.
-4. **SD-07** — page-wide neutral spatial/relationship evidence and candidate-bound structural reconstruction with global constraint resolution.
+4. **SD-07** — page-wide neutral spatial/relationship evidence and structural hypotheses that participate with SD-05 grammar in joint global resolution.
 5. **SD-08** — exact inline mathematical/prose interleaving within existing logical owners.
 6. **SD-09** — display-equation placement, line grouping, alignment, labels, continuation and derivation relationships.
 
@@ -465,7 +467,7 @@ Boundedness is an engineering and evidence-integrity property, not a reduction o
 - one versioned compositional grammar with explicit lexical vocabularies, aliases, identifier/unit conventions, notation-family productions and precedence/associativity profiles;
 - source-backed candidate regions and exact P1/P2 observation, source-range, page and full-owner provenance;
 - SD-06 neutral script facts consumed without assuming unqualified measurement or assigning semantic roles from position alone;
-- SD-07 neutral geometry/relationship evidence followed by candidate-bound structures and deterministic global constraint resolution; no proximity-only acceptance or independent nearest-neighbor decisions;
+- SD-07 neutral geometry/relationship evidence and geometry-seeded structural hypotheses resolved jointly with SD-05 grammar; no proximity-only acceptance or independent nearest-neighbor decisions;
 - bounded generalized parsing that retains competing valid parses/packed shared substructure rather than forcing one parse;
 - explicit ambiguity, partial, unsupported, insufficient-evidence and resource-limit outcomes;
 - complete source-atom and terminal-unit accounting, including every unprocessed unit after a resource limit;
@@ -478,13 +480,13 @@ The deferred M1-B `0.5` measurement remains unqualified. It cannot be used as a 
 
 | Stage 4_M work package | Governing contract | Required capability | Boundary |
 |---|---|---|---|
-| M.2 — notation recognition | SD-05, consuming SD-06 neutral facts and SD-07 Phase 1 neutral evidence | Compositional lexical/syntactic recognition for the complete configured notation-family remit; versioned conventions; bounded parse alternatives; typed recognition outcomes and exact provenance | Does not perform SD-07 Phase 2 geometric structure adjudication, owner-sequence replacement or display grouping. |
-| M.3 — candidate-bound expression geometry | SD-06 and SD-07 Phase 2 | Scripts, fractions, radicals, delimiters, arrays/matrices, large-operator limits, vector accents and other supported compound structures; global consistency resolution over the page-wide candidate graph | Accept only complete, source-supported component membership; retain competing structures and abstain. |
+| M.2 — joint notation foundation | SD-05, SD-06, SD-07 and Part 24 §4.4 | Source-addressed lexical/grammar hypotheses, geometry-seeded operand-group parse requests, shared candidate graph, grammar role slots and the initial bounded joint solver | Earley remains the ordered-text parser; the graph solver performs spatial composition. No owner-sequence replacement or display grouping. |
+| M.3 — structural-family expansion and global-resolution hardening | Same SD-05/06/07 joint solver | Extend fractions, scripts, radicals, delimiters, arrays/matrices, large-operator limits, vector accents, nested structures and configured chemistry/physics forms; qualify global consistency, alternatives and abstention | Not a downstream geometry pass. It extends and qualifies the same joint inference algorithm. |
 | M.4 — paragraph/list composition | SD-08 | Inline math/prose/graphic interleaving, exact source interval replacement, punctuation/whitespace ownership, wrapped expressions and worked-example order | Reuse paragraph and list-item owners; no new sentence tree or owner invention. |
 | M.5 — table-cell composition | SD-08 plus accepted Stage 4_T cell-owner contract | Same notation and interleaving model inside cells, including mixed prose, quantities, multi-line expressions and chemical species | No cross-cell/row/table leakage; this does not certify all table topology. |
 | M.6 — display layout, rendering and certification | SD-09 plus Part 24 rendering/corpus contract | Inline/display distinction, display-region grouping, line continuation vs derivation vs independent equations, alignment, labels, rendering/source fallback and full corpus qualification | Display placement does not upgrade recognition; rendering does not upgrade recognition or reconstruction. |
 
-This is a dependency-aware delivery sequence, not a set of exclusions from the overall Stage 4_M scope. Each work package must be implemented and qualified before the corresponding Stage 4_M capability is reported complete.
+M.2 and M.3 are separate delivery/acceptance gates within one joint inference system. The boundary is implementation maturity and family coverage, not a one-way data hand-off from completed grammar to later geometry.
 
 ### 14.5 M2-02 deliverable — complete recognition/evidence matrix
 
@@ -493,7 +495,7 @@ M2-02 is not complete until the recognition matrix maps **every** notation famil
 - the grammar production(s) and version;
 - lexical alternatives and identifier/unit/symbol conventions;
 - required P1/P2 observations and neutral SD-06/SD-07 evidence;
-- structural dependencies on SD-07 Phase 2, where applicable;
+- joint grammar/geometry prerequisites and component-membership constraints, where applicable;
 - precedence/associativity and writing-direction conventions;
 - parse alternatives and ambiguity behavior;
 - positive, negative, ambiguous, malformed/incomplete and adversarial oracle cases;
@@ -510,7 +512,7 @@ M2-03's independent oracle work must therefore be planned against this complete 
 
 **Decision completion is not empirical qualification.** M2-06's architecture selection is complete. Implementation correctness remains open while the integral `Content` wrapper regression fails; performance/resource qualification, derivation preservation, bounded public materialization, independent parser-oracle comparison and corpus/owner-context qualification remain separate evidence gates.
 
-The global structural resolver follows SD-07/Part 24: deterministic, evidence/constraint-driven resolution over the complete candidate graph, with source-component exclusivity, source order/writing direction, grammar compatibility, nesting/containment, owner boundaries and complete structural preconditions. Do not introduce a learned edge-scoring model as a shortcut; any later learned approach must beat a qualified deterministic baseline on independent held-out cases while preserving evidence and alternatives.
+The global structural resolver follows Part 24 §4.4: deterministic, evidence/constraint-driven resolution over the shared grammar/geometry candidate graph. It binds Earley SPPF roots for ordered operand groups to geometric component candidates; applies source/owner/frame, source-order, grammar-role, nesting/containment and structural predicates; and preserves globally consistent packed alternatives. Do not introduce a learned edge-scoring model as a shortcut; any later learned approach must beat a qualified deterministic baseline on independent held-out cases while preserving evidence and alternatives.
 
 ### 14.7 M2-02 and M2-06 decision status
 
@@ -523,12 +525,12 @@ The global structural resolver follows SD-07/Part 24: deterministic, evidence/co
 This is the M2-02 scope baseline. It translates the complete family inventory in Part 24 §9.3 and SD-05 §§3–4, 8–11 into recognition responsibilities and explicit evidence dependencies. Rows are composable grammar contributions to one grammar, not independent recognizers or execution tiers.
 
 Status vocabulary:
-- **M2 grammar responsibility:** tokenize, retain lexical alternatives, recognize configured syntax/production candidates, preserve source intervals and competing parses.
-- **M3 structural dependency:** grammar may identify a structural candidate, but acceptance of the corresponding two-dimensional relationship requires SD-07 Phase 2 component membership and global resolution.
-- **Evidence-gated:** the family remains in scope, but a source-dependent role cannot be accepted until its named evidence prerequisite is qualified. Until then emit the strongest justified pattern/partial/ambiguous/insufficient-evidence outcome.
+- **Grammar responsibility:** tokenize and parse ordered text intervals, retain lexical alternatives, expose SPPF roots, operand boundaries and typed role slots.
+- **Joint structural resolution:** geometry may seed candidate operand groups and parse intervals; the joint solver binds their SPPF roots to geometric components and resolves membership/roles globally. This is not a later M3-only inference stage.
+- **Evidence-gated:** the family remains in scope, but a source-dependent role cannot be accepted until its named grammar and geometric prerequisites are qualified. Until then emit the strongest justified pattern/partial/ambiguous/insufficient-evidence outcome.
 - **Configured extension:** a versioned production is admitted only after its vocabulary, conventions, evidence contract and independent oracle are added. This is not a claim of arbitrary-notation support.
 
-| ID / family | M2 lexical and grammar productions | Evidence and M3 dependency | Required restraint | Oracle examples and controls |
+| ID / family | Text lexical/grammar productions | Geometry-seeded candidates and joint-resolution requirements | Required restraint | Oracle examples and controls |
 |---|---|---|---|---|
 | LEX-01 Numeric atoms | Integer, decimal, signed/scientific-notation lexical candidates; decimal separator and exponent-marker conventions; sign may remain a separate operator. | RAWDICT character identity/order/ranges and exact capture configuration; script exponent attachment is separate. | Do not normalize spelling, infer a missing decimal point or fold unary sign into a number outside the configured convention. | 12, 0.25, 3.2×10⁻⁴; controls: 1,000 locale ambiguity, 1. sentence punctuation, incomplete 1e, similar glyphs. |
 | LEX-02 Identifiers and named symbols | Whole identifier runs; configured Latin/Greek identities and aliases; multi-character identifiers; split alternatives only under declared conventions. | Character Unicode/glyph identity, span/source order; typography is context only. | Never split xy merely because multiplication is plausible. Italic, Greek, digits or capitalization alone do not prove mathematical use. | x, θ, v₀; controls: prose in/As, italic prose, xy as identifier versus product. |
@@ -554,7 +556,7 @@ Status vocabulary:
 | ENG-01 Engineering/statistics | Configured productions for explicitly admitted engineering/statistics symbols and patterns, estimators, distributions, uncertainty and domain relations. | Each addition requires named vocabulary, grammar, evidence contract, owner cases and independent oracle. | No catch-all or promise to parse every discipline; no statistical inference or engineering validation. | Cases selected/adjudicated in M2-03; controls: symbol reuse in prose and unconfigured domain tokens. |
 | MAL-01 Malformed/unsupported | Open expressions, unmatched delimiters, missing operands, unknown glyphs/operators, malformed formulae, unsupported constructs and partial intervals. | Preserve every known atom and missing/unavailable evidence state; image-only content remains a graphic reference. | Failure to match is not proof of prose. Never repair into a plausible expression or silently discard. | Truncated fraction, unmatched (, unknown glyph, incomplete integral, image-only equation, unsupported array and malformed chemical token. |
 
-This matrix distinguishes lexical/syntactic recognition from structural acceptance. A linear textual fraction can be parsed by grammar; a visually stacked fraction remains a candidate until M3 establishes the bar and operand membership. A script group can be recognized as raised/lowered while its base attachment and semantic role remain unresolved.
+This matrix distinguishes text parsing from joint structural acceptance without making them separate inference systems. A linear textual fraction can be parsed by grammar; a visually stacked fraction can be seeded by the bar and above/below operand groups, then its ordered operand groups are parsed and bound by the joint solver. A script group can be generated from geometry, parsed as an ordered text interval and attached only when grammar role and geometry support the same base. Missing or competing evidence remains explicit.
 
 ### 14.9 Lexical, grammar and convention-profile contract
 
@@ -604,16 +606,16 @@ Lexical vocabulary, identifier conventions, grammar productions, precedence/asso
 | Dict/span/line metadata | Grouping, typography, direction/wmode, font/size/flags and source context. | Italic, font, size, color or superscript flag alone does not establish notation or role. |
 | PD-02/03 reading sequence | Logical ordering within established owner. | sort=True, coordinate order or paint order is not authoritative reading order. |
 | Text trace / bbox-log | Targeted glyph, overpaint, visibility and extraction discrepancy diagnostics. | Not one-to-one with RAWDICT; never join by array index; paint order is not reading order. |
-| SD-06 neutral script facts | Exact P2 script/base locators; span-scoped native TextPage flag; raw origins/bboxes; declared coordinate frame/transform; local writing-direction basis; baseline hypothesis and provenance; raw/derived displacement; source-supported measurement uncertainty; all neutral base-group candidates and attachment alternatives; rule-profile version and abstention reason. | No semantic role from a native flag or position alone. No horizontal fallback, arbitrary point/percentage/font-ratio cutoff, corpus-fitted threshold, nearest-neighbor ranking or SD-05-dependent attachment. If baseline/uncertainty/coordinate contract is unavailable, preserve raw facts and abstain. M1-B 0.5 remains unqualified. |
+| SD-06 neutral script facts | Exact P2 script/base locators; span-scoped native TextPage flag; raw origins/bboxes; coordinate frame/transform; local writing-direction basis; baseline/reference hypothesis and provenance; raw/derived displacement; available provider precision; all candidate base groups and attachment alternatives. | No semantic role from a native flag or position alone. Do not use unqualified M1-B 0.5 or nearest-neighbor ranking as acceptance oracles. Direct coordinate relations remain candidate evidence even without a statistical uncertainty bound; precision-sensitive comparisons remain unresolved. Final attachment/role is joint with grammar. |
 | SD-07 Phase 1 map/graph | Candidate-agnostic, P2-resolvable text/path/image nodes and neutral relations with exact endpoints, raw measurements, compatible coordinate frame/transform, precision/uncertainty, producer/method version, LOS and non-LOS/intervening-observation evidence, and explicit inventory accounting. | No fraction/radical/vector/matrix/chemical labels; no proximity/LOS/envelope-only acceptance; no incompatible-frame comparison; no silent omission of observations. |
-| SD-07 Phase 2 | Candidate-bound M3 structure relations with SD-05 candidate references, exact component P2 locators, accepted/rejected/unresolved alternatives and decision predicates. | Downstream only; no cyclic feedback into the same M2 pass and no replacement of the original neutral graph/source inventory. |
+| SD-07 structural candidates + SD-05 grammar roots | Source-addressed geometric component/group candidates, geometry-seeded ordered operand-group parse requests, Earley SPPF roots, grammar role slots, constraints, global decisions and packed alternatives. | Joint solver only: geometry may seed parsing; grammar roots constrain geometric membership; neither evidence class alone forces a semantic role. Preserve the neutral graph/source inventory and every rejected/unresolved candidate. |
 | Owner/page/layout context | Exact page and hard owner bounds; region/column remain spatial context. | Do not invent owners or make region/column hypotheses hard owners. |
 | Explicit framework marker | May support EXPLICITLY_IDENTIFIED only if producer, semantics and provenance are verified. | Do not imply PyMuPDF supplies a general math AST/recognizer. |
 | Image/unknown glyph | Preserve graphic/glyph identity and emit unresolved/unsupported/insufficient evidence. | No OCR/vision or text synthesis from captions or geometry. |
 
 Outcome semantics:
 - **EXPLICITLY_IDENTIFIED:** traceable source/framework marker explicitly identifies mathematical content.
-- **STRUCTURALLY_RECOGNIZED:** supported grammar parse and all evidence required at the M2 boundary are established; this does not imply M3 graphical membership acceptance.
+- **STRUCTURALLY_RECOGNIZED:** supported grammar parse and all required geometric/source component relationships are jointly established for the production; a renderer or text-only parse cannot upgrade an unresolved structure.
 - **PATTERN_ONLY:** lexical/grammar pattern exists but required structural evidence or membership is not established.
 - **PARTIALLY_RECOGNIZED:** only part of interval is supported or a limit prevented completion; retain recognized and unresolved intervals.
 - **AMBIGUOUS:** multiple supported lexical identities, parses, region boundaries or structural hypotheses remain.
@@ -713,13 +715,19 @@ Report by family × production × owner context × evidence profile × expected 
 
 A family is not certified from one positive, a renderer's output, aggregate accuracy or a test in another owner context. A family/context/profile cell is not certified until its independent oracle is sufficient and threshold approved. If evidence is insufficient, report counts/failure taxonomy and leave it unqualified.
 
-### 14.14 M2-to-M3 hand-off and non-circularity
+### 14.14 Joint M2/M3 inference and downstream hand-off
 
-M2 emits recognition candidates, not final geometric expression trees or canonical owner composition. Its typed hand-off to M3 contains: bounded candidate identity and exact owner/page refs; ordered source atoms/tokens/lexical alternatives/ranges; grammar matches and parse roots/packed alternatives/family labels; each production's structural prerequisites and neutral SD-06/SD-07 Phase 1 refs; source-supported component candidates and unresolved membership hypotheses; disposition/reason/contradictory or missing evidence/unassigned atoms; vocabulary, identifier, grammar, precedence, parser and schema versions; resource limits, work consumed, limit state and all unprocessed references.
+M2 and M3 are not sequential inference systems. The joint algorithm runs a bounded agenda over independent lexical/grammar hypotheses and neutral geometric/structural candidates. Geometry can seed ordered operand-group parse requests; Earley parses those text intervals and returns SPPF roots; the graph solver binds roots to geometric components through grammar role slots and source-addressed constraints. Parse-root boundaries constrain geometry; geometric groups can expose parse candidates that a flattened owner-line parse misses.
 
-M3 may use SD-07 Phase 2 to accept/reject/retain fractions, radicals, delimiters, scripts, arrays/matrices, large-operator limits, vector accents and other compound structures. Its decisions do not feed back into the same M2 parse. If downstream structure shows the candidate region was incomplete, request a new explicitly versioned recognition pass; do not mutate the emitted artifact or create a hidden cycle.
+The shared artifact contains: source/page/owner references; ordered text-token streams and geometry-seeded parse requests; lexical alternatives; complete/partial Earley roots and SPPF provenance; neutral geometric primitives/relations; structural candidates; grammar role slots; accepted/rejected/unresolved constraints; packed joint structures; all rule/profile versions; resource limits and unprocessed work; and separate source-observation versus derived-hypothesis accounting.
 
-M2 does not perform SD-08 partial-span replacement, paragraph/list/cell sequence composition, SD-09 display grouping/alignment/labels, rendering, canonical Equation projection or Stage 4_T table certification. It preserves the exact references and boundaries those stages require.
+The joint solver is deterministic and bounded. It applies hard source/page/owner/frame/grammar constraints, versioned geometric predicates and global nesting/component rules. It preserves multiple globally consistent alternatives and returns incomplete status on a declared bound. It does not call SD-05 recursively, and no finalized M3 result is fed into a second M2 parse. A new explicitly versioned recognition run is required if a downstream owner/layout stage identifies a missing source boundary.
+
+M.2/M.3 acceptance gates divide implementation maturity: M.2 establishes the shared graph/forest interface and a small end-to-end joint vertical slice; M.3 expands structural families and qualifies global conflict resolution. They do not divide grammar from geometry.
+
+The joint notation artifact is handed to M.4/M.5 owner composition and M.6 display/rendering. Those stages preserve exact source membership and consume the same artifact; they do not parse or invent internal expression structure independently.
+
+
 
 ### 14.15 M2-02 closure decision
 
@@ -792,7 +800,7 @@ Added `tests/unit/pipeline/v1/specialists/test_notation_grammar.py` for recursiv
 
 This is a meaningful grammar expansion and the selected bounded Earley/SPPF parser is now implemented on the public recognition path, but it is not qualified. Further required work includes higher-order/mixed derivatives, piecewise/conditional constructs, bounded-operator/sequence coverage, physics-pattern coverage, and chemistry nested formula groups, complete reaction-arrow vocabulary, compact participant separators, isotope/superscript-charge scope, geometry-attached reaction conditions and exact source-subspan preservation. The V1 chemistry grammar currently lacks required nested formula-group productions; hydrate components are legacy-supported but explicitly deferred outside the current M2-02 scope. The legacy chemistry_profile.py parser is not evidence of V1 support. Also required: complete lexical convention profiles; family × owner-context oracle coverage; exact source-range/lineage reconciliation against all M1/P2 source atoms; page/facet unavailable and out-of-scope terminal accounting; P3 claim-builder invocation in the V1 stage orchestration; and V1 stage integration/reload tests. Array syntax is only a candidate until SD-07 Phase 1/Phase 2 evidence establishes structure; matrices are not accepted by M2 from commas or alignment alone.
 
-SD-06 remains a neutral positional-evidence provider: unqualified script measurements cannot establish exponent, subscript, charge or isotope roles. SD-07 Phase 1 remains the only geometry evidence M2 may consume; SD-07 Phase 2 remains downstream M3. SD-08 prose interleaving and SD-09 display grouping/alignment/labels remain M4/M6 responsibilities and are not implemented here.
+SD-06 remains a neutral positional-evidence provider: raw geometric relations and candidate attachments may seed the joint solver, but unqualified measurements cannot independently establish exponent, subscript, charge or isotope roles. SD-07 Phase 1 produces neutral page geometry; structural hypotheses from SD-07 participate with SD-05 grammar in the same bounded solver. M.2/M.3 are implementation slices of that joint algorithm, not separate inference passes. SD-08 prose interleaving and SD-09 display grouping/alignment/labels remain M4/M6 responsibilities and are not implemented here.
 
 **Current disposition:** M2 grammar capability has expanded substantially, but M2 remains **in progress and unqualified**. Step 2 and Step 3 remain open until their independent exit gates, current-HEAD CI, corpus and owner-context evidence pass.
 
@@ -1145,3 +1153,40 @@ M2 consumes neutral SD-06 and SD-07 Phase 1 evidence; it does not recreate eithe
 **Non-circularity and output.** SD-07 Phase 2 is downstream M3 and cannot feed the same M2 pass. If it reveals an incomplete candidate boundary, a new explicitly versioned recognition pass is required. Every M2 production declares the SD-06/SD-07 evidence types and states it requires; missing evidence yields pattern-only, partial, ambiguous, insufficient-evidence or unavailable status with source atoms and alternatives retained.
 
 **Adversarial tests.** Include native superscript footnotes/ordinals, superscripted units, geometric scripts with no native flag, mixed/rotated/vertical/bidirectional writing, multi-character and competing bases, missing/contradictory baseline or frame, unavailable uncertainty, table rules/underlines/minus signs, clipped/covered paths, blocked LOS, misleading visible LOS, and relations crossing region/column hypotheses while remaining inside hard owner boundaries. Assert exact source locators, all alternatives, rejected predicates, abstention reason and complete inventory accounting.
+
+## 19.15 Joint syntax–geometry reconstruction architecture — EQB-07 (2026-12-18)
+
+This section supersedes earlier Part 28 statements that make M2 a grammar-only recognizer and M3 a downstream geometry-only resolver, including the prior §1 delivery paragraph, §5 M2-06/M2-07 language, §14.3–§14.14, §18.3 and §19.14 geometry-consumption statements.
+
+**Verified current implementation gap.** The existing resolver consumes an already-built grammar candidate set and geometry graph; fraction resolution currently requires a grammar candidate to exist, so geometry cannot seed the candidate. The current text-token lattice does not represent path/image components as first-class linear tokens. Fraction acceptance relies on fixed local overlap/gap constants. EquationPayload remains a string projection, not the joint source-addressed notation artifact. No V1 code or tests were changed by this design correction.
+
+**Target parser/graph boundary.**
+- Earley/SPPF remains the parser for ordered text-token streams and source-addressed text intervals. It is not a general two-dimensional graph parser.
+- Geometry can propose candidate notation regions and ordered operand groups before a complete parse exists. The joint solver submits bounded parse requests for those groups and receives exact SPPF roots.
+- The graph solver binds those roots to source-addressed geometric candidates through explicit role slots and constraints. Fraction candidates bind a separator plus numerator/denominator roots; script candidates bind base/script roots plus attachment evidence; matrix candidates bind cell roots plus row/column relations.
+- Parse-root boundaries constrain geometry; geometry-seeded groups expose parse candidates that a flattened owner-line scan may miss. Image-only/unknown glyph groups remain geometry-backed partial candidates with unresolved lexical identity.
+- Local normalized measurements and versioned geometric predicates may be used when independently qualified on positive, negative and ambiguous cases. No universal threshold, nearest-neighbor choice, proximity, LOS or single score alone establishes membership.
+
+**Joint algorithm.**
+1. Freeze the immutable source inventory; create stable owner-scoped text sequences and a page spatial index.
+2. Generate neutral geometry primitives and structural candidates independently of grammar completion.
+3. Generate ordinary owner/line parse requests and geometry-seeded ordered operand-group requests; deduplicate by source-member sequence and grammar/profile version.
+4. Run bounded Earley/SPPF for each text interval and retain complete/partial roots.
+5. Convert roots into grammar role slots and bind them to geometric component candidates.
+6. Propagate hard source/page/owner/frame/grammar constraints and evaluate versioned geometric/syntactic predicates.
+7. Resolve globally with deterministic propagation and bounded branching. Preserve nested/competing structures as packed alternatives.
+8. Accept only when declared prerequisites hold and the selected interpretation is unique under the versioned policy; otherwise preserve ambiguity/partial state.
+9. Stop at explicit parser-query, chart, forest, geometry-edge, agenda, branch, iteration, time or memory bounds with separate unprocessed-work accounting.
+
+**Required two-way tests/ablations.**
+- Geometry seeds a stacked-fraction candidate and operand parse intervals before a complete text parse exists.
+- Grammar parse roots constrain which bars/operand groups can be accepted as a fraction.
+- Geometry seeds a script/base candidate; grammar role constraints distinguish exponent/index/charge/isotope/footnote alternatives.
+- Removing geometry prevents acceptance of a structure that requires spatial evidence while preserving text parses.
+- Removing grammar leaves geometric candidates visible but prevents unsupported notation roles.
+- Disabling geometry-seeded parse requests loses a demonstrably recoverable candidate.
+- Minus sign, underline, table rule, blocked/misleading LOS, nested fraction, competing bases, multi-character scripts, owner boundaries and image-only/unknown-glyph controls remain explicit.
+
+**M2/M3 boundary:** M2 builds the shared graph/forest interface and initial joint vertical slice. M3 expands structural families and hardens global resolution in the same algorithm. Neither stage consumes a finalized output from the other as a separate inference pass. M4/M5/M6 consume the joint artifact for owner composition/display/rendering.
+
+**Canonical boundary:** one typed source-addressed notation interpretation artifact is referenced by the existing canonical Equation/notation element. Preserve grammar roots, geometric candidates, constraints, packed structures, source lineage, versions, independent status dimensions and resource-limit outcomes. Do not create a second canonical tree or claim the existing EquationPayload implements this contract.
