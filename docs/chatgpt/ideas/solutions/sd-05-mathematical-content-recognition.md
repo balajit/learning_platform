@@ -44,16 +44,20 @@ The recognizer consumes source-preserving observations, not flattened page text:
 
 Rawdict is the primary source for extracted character sequences. Dict/span observations provide grouping and typography context. Text trace is a targeted diagnostic source for character/glyph discrepancies, paint order and visibility; it is not assumed to correspond one-to-one with rawdict characters. Drawings and images remain separate graphical observations and are never fabricated into text characters.
 
-### 2.2 Dependency direction
+### 2.2 Evidence production and joint interpretation
 
-The interfaces between solution designs must be acyclic:
+The dependency graph is acyclic at the level of evidence ownership, but notation interpretation is a joint syntax–geometry analysis, not a one-way sequence in which a completed text parse is later decorated with geometry.
 
-- **SD-06** may provide neutral positional facts such as a character being raised/lowered relative to a candidate base. SD-05 consumes those facts as possible syntactic attachments. SD-06 must not require SD-05 to decide that positional fact.
-- **SD-07** may provide geometry-derived primitive/relationship observations, such as a bar, enclosure, radical-like path or arrow-like path, without asserting a mathematical role. SD-05 consumes those observations as possible notation structure. SD-07's evidence-producing phase must not require an SD-05 mathematical classification.
-- SD-05 emits candidate mathematical/scientific notation regions and parse alternatives. Later expression-structure processing may consume those candidates, but its output is not fed back into the same SD-05 recognition pass.
-- SD-08 consumes ordered mixed prose/notation candidates. SD-09 consumes recognized notation candidates and layout evidence for display grouping.
+Independent evidence producers:
+- SD-06 preserves native typography flags, local writing-direction measurements, baseline hypotheses and neutral script/base-attachment candidates. It does not assign exponent, index, charge, isotope or atom-count meaning.
+- SD-07 Phase 1 builds the page-wide source-observation map, neutral geometric primitives and candidate spatial relations. It may propose a horizontal separator, enclosure, arrow-like path, above/below relation or aligned group before any mathematical parse exists; it does not label these with mathematical roles.
+- SD-05 supplies lexical alternatives, text-sequence grammar productions and provisional parse roots/role slots. It does not assume every expression component is a text token or that a complete linear parse is sufficient for a two-dimensional expression.
 
-This separates evidence production from evidence composition and prevents circular dependencies. If an upstream structural observation is unavailable, SD-05 records the missing evidence; it does not recreate that subsystem's work.
+A bounded joint notation co-analysis consumes all three evidence sets. Grammar productions may request geometric components and operand relationships; geometric candidates may seed or extend notation hypotheses, constrain lexical alternatives and satisfy grammar role slots. The solver retains a shared source-addressed candidate graph and packed parse/structure alternatives. It iterates deterministic constraint propagation and bounded global resolution until no new candidate or constraint is produced, a stable alternative set is reached, or an explicit resource bound is reached.
+
+This is not a cyclic call chain between specialists. Evidence producers remain independent and immutable; the joint solver owns the exchange of hypotheses. Every candidate, constraint, rejection and iteration is versioned and traceable. A result from a later owner/layout stage is not fed back into this solver. If the solver reaches a limit, it preserves the current forest/graph and reports incomplete resolution rather than presenting a complete-looking expression.
+
+SD-08 consumes the jointly resolved notation artifact and inserts it into the established owner sequence. SD-09 evaluates display placement and line relationships against that artifact plus page-layout evidence. Neither creates a second parser or changes notation source membership.
 
 ## 3. Recognition model
 
@@ -259,30 +263,37 @@ A recognized family label (for example, algebraic expression, physics-style nota
 
 ## 7. Candidate-region boundaries and source preservation
 
-A mathematical/scientific candidate may occur inside prose, adjacent to prose, or across a structured expression containing multiple notation families. Region detection must therefore derive from parse intervals and source boundaries, not from a sentence-level semantic classifier.
+A notation region is a revisable hypothesis over source observations, not necessarily one contiguous text interval or one visual line. It may be seeded by a grammar parse, a geometric primitive/relationship pattern, an explicit framework marker, or a combination. The joint solver expands, narrows, splits or merges candidate regions only when source-backed lexical, grammatical and geometric constraints support the change.
 
-A region contains the complete source-supported notation unit, not merely the token that triggered recognition. Depending on the matched productions, membership may include identifiers, element symbols, numbers, coefficients, operators, relation/reaction arrows, delimiters, function names, scripts, fraction/radical/matrix components, vector accents, differential terms, units, phase markers, charges, isotope markers and attached reaction conditions. Text and graphical components are both eligible when an upstream evidence producer establishes their structural relationship. Equation numbers/labels remain separate linked layout elements unless source structure explicitly makes them part of the expression.
+A region contains the complete source-supported notation unit. Membership may include text characters, glyph observations, numbers, operators, delimiters, script runs, paths, image-backed components, fraction separators, radical signs, matrix boundaries, vector accents, differential terms, units, phases, charges, isotope markers and spatially displaced conditions. Non-contiguous components remain linked by explicit source-addressed relationships; do not widen a text interval across unrelated prose to make them appear contiguous.
 
-Region boundaries are the smallest source interval or explicitly linked set of source components that contains all required components of the recognized production. Do not absorb neighboring prose, punctuation, captions, labels or annotations merely because they are nearby. A condition above a reaction arrow may be a linked component of the reaction region without being contiguous in reading order; preserve that relationship explicitly rather than widening the text interval to swallow unrelated content. When competing parses imply different region boundaries, retain both alternatives.
+For each joint parse/structure alternative:
+1. retain exact text-token and non-text observation references;
+2. preserve original source order and geometry independently;
+3. record candidate component/role assignments and the grammar production or geometric predicate that supports each;
+4. compute the smallest text interval plus explicit non-contiguous component set that contains the alternative;
+5. preserve punctuation, whitespace and intervening source observations unless a separate ownership rule assigns them;
+6. retain competing alternatives when their boundaries or component membership differ.
 
-For each complete or partial parse:
+A parse interval is not the complete notation boundary when geometry contributes a bar, accent, enclosure, image or displaced script. Conversely, a geometric envelope is not proof that everything inside it belongs to the expression.
 
-1. Map its token interval to the original source atoms.
-2. Resolve atom references to characters, spans and any contributing structural observations.
-3. Determine the smallest source interval supported by the parse.
-4. Retain whitespace and punctuation as separate observations until explicit boundary/ownership rules assign them.
-5. Compare overlapping candidate intervals; retain alternatives where parses imply different boundaries.
-6. Emit ordered segments and nested parse structure without rewriting source text.
-
-**Accounting invariant:** every input source atom is either assigned to exactly one emitted source segment or explicitly listed as unassigned/unresolved. No atom may be silently dropped or duplicated. Nested parse nodes may reference the same source atoms through their parent-child structure; this is not duplicate segment ownership.
+**Accounting invariant:** every source observation remains in the immutable source inventory and receives its independent terminal disposition. A source atom may be referenced by nested parse/structure nodes without becoming multiply owned in the enclosing mixed-content sequence. Every candidate graph edge and parse/structure alternative also receives an explicit accepted, rejected, unresolved or unprocessed-at-limit disposition; candidate-edge counts are not substituted for source-atom accounting.
 
 ## 8. Linear, multi-line and two-dimensional notation
 
-- Parse linear notation from ordered token candidates.
-- Parse each line independently unless an established structural observation connects lines.
-- Multi-line systems, derivations, chemical reactions with line-broken species/conditions, and aligned equations require explicit line/group relationships; SD-09 owns display grouping and alignment.
-- Fractions, radicals, matrices, integral limits, vector arrows and other two-dimensional constructs require neutral geometry observations from SD-07 Phase 1 (for example, measured bars, enclosures, arrow-like paths and above/below or containment relations). SD-05 may use those facts to support region recognition but must not assign graphical structure roles or reconstruct them from flattened text/proximity alone; SD-07 Phase 2 performs candidate-bound structural reconstruction.
-- If graphical structure is missing or ambiguous, preserve the affected expression as partial, ambiguous or insufficiently evidenced. If only SD-07 Phase 2 can establish a required mathematical relationship, SD-05 must not promote the candidate beyond the outcome justified by its own grammar and Phase 1 neutral geometry evidence; Phase 2 remains downstream and does not feed back into the same recognition pass.
+The recognizer handles a source-addressed observation graph with an ordered text-token lattice, not a flattened string alone.
+
+- Linear notation uses source order, lexical alternatives and grammar productions.
+- Multi-line and two-dimensional notation uses page-wide geometry candidates and explicit cross-line/component relationships. Line boundaries are evidence, not automatic parse boundaries.
+- A fraction hypothesis may be seeded by a horizontal stroke with plausible content above and below before either operand is fully parsed. The grammar then determines whether those components can fill numerator and denominator roles; syntax can also constrain which geometric candidates are relevant.
+- A radical, delimiter, matrix, large-operator limit, vector accent or chemical condition may be a non-text component. The joint solver links it to text operands only when both structural geometry and grammar role requirements are satisfied.
+- Script attachment candidates are informed by source geometry and logical order; the grammar distinguishes exponent, index, charge, isotope and atom-count alternatives. Neither a native superscript flag nor a raised/lowered observation alone chooses the role.
+- Competing structures remain in the packed joint forest. A complete linear parse may coexist with unresolved geometric structure; do not promote it to a complete two-dimensional expression when required components remain unresolved.
+- If geometry is unavailable, preserve the best justified linear parse and mark the missing structural capability. If lexical identity is unavailable but geometric organization is visible, preserve the geometry-backed candidate and its unresolved symbol identity rather than discarding it.
+
+The neutral SD-07 Phase 1 graph remains candidate-agnostic. Mathematical roles are assigned only in the joint syntax–geometry solver, never by the neutral geometry producer alone.
+
+## 9. Mixed-domain composition example
 
 ## 9. Mixed-domain composition example
 
@@ -385,12 +396,12 @@ Each emitted candidate includes:
 - The packed parse forest as the authoritative ambiguity representation.
 - Zero or more bounded AST projections, with projection completion/limit status distinct from recognition status.
 - Recognition outcome and typed supporting/contradicting/missing evidence.
-- References to positional and geometry-derived observations.
+- References to neutral positional observations, geometric primitives/relations, grammar-to-geometry constraints and global resolution decisions.
 - Explicit unresolved/unassigned atoms and reasons.
 - Grammar, vocabulary, convention-profile, parser and observation versions.
 - Resource-limit state, if applicable.
 
-The output is a recognition/evidence structure, not a normalized mathematical expression string and not a semantic expression model.
+The output is a source-addressed joint recognition/structure evidence artifact, not a normalized mathematical expression string and not a semantic physics/chemistry model. It preserves the packed grammar forest and geometric candidate graph together; AST/SLT projections are bounded derived views.
 
 ## 13. Remaining design decisions
 
@@ -399,7 +410,7 @@ The output is a recognition/evidence structure, not a normalized mathematical ex
 3. **Precedence profiles:** define and version explicit precedence/associativity conventions, including the adversarial cases listed above.
 4. **Grammar coverage:** establish an initial supported production set and add notation families incrementally without changing the compositional architecture.
 5. **Alternative limits:** determine practical bounds through prototype measurements; reaching a bound must remain explicit.
-6. **Upstream evidence contracts:** define the minimal stable neutral attachment and geometry-observation records required from SD-06/SD-07. Their absence must not create a circular dependency or trigger duplicate reconstruction in SD-05.
+6. **Joint co-analysis contract:** define the shared source-addressed candidate graph, grammar role slots, geometric candidate relations, constraint propagation, packed alternatives, deterministic solver bounds and explicit incomplete outcomes. SD-06/SD-07 remain independent evidence producers; neither is required to finalize mathematical structure before the joint solver runs.
 
 The parser architecture is selected, but that decision does not establish that the current grammar or SPPF-to-public-result projection is correct. Grammar productions, resource limits and supported behavior require explicit evidence and implementation qualification.
 
