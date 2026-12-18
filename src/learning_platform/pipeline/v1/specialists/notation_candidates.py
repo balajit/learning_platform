@@ -1080,17 +1080,23 @@ def build_notation_candidate_set(
             )
             grammar_evidence_set = set(cast(list[str], complete_root.get("token_ids", [])))
         else:
-            grammar_production_ids = tuple(sorted({
-                production_id for item in grammar_result.alternatives
-                for production_id in item.production_ids
-            }))
-            family_labels = tuple(sorted({
-                family for item in grammar_result.alternatives for family in item.family_labels
-            }))
-            forest_prerequisites = ()
-            grammar_evidence_set = {
-                token_id for item in grammar_result.alternatives for token_id in item.token_ids
-            }
+            if root_node_ids:
+                grammar_production_ids, family_labels, forest_prerequisites = _forest_inventory(
+                    parse_forest_nodes, root_node_ids
+                )
+            else:
+                grammar_production_ids = tuple(sorted({
+                    production_id for item in grammar_result.alternatives
+                    for production_id in item.production_ids
+                }))
+                family_labels = tuple(sorted({
+                    family for item in grammar_result.alternatives
+                    for family in item.family_labels
+                }))
+                forest_prerequisites = ()
+            # Partial roots and packed substructure are not complete grammar
+            # evidence. They are accounted for separately below.
+            grammar_evidence_set = set()
         grammar_evidence_token_ids = tuple(
             item.token_id for item in line_tokens if item.token_id in grammar_evidence_set
         )
@@ -1191,7 +1197,10 @@ def build_notation_candidate_set(
             and not has_structural_prerequisite
         ):
             outcome = "recognized"
-        elif parse_alternatives and (unconsumed_token_ids or len(parse_spans) > 1):
+        elif (
+            (parse_alternatives or root_node_ids)
+            and (unconsumed_token_ids or len(parse_spans) > 1 or complete_root is None)
+        ):
             outcome = "partially_recognized"
         elif parse_alternatives or grammar_production_ids or has_operator or lexical_operand_candidate_token_ids:
             outcome = "pattern_only"
