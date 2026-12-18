@@ -825,6 +825,7 @@ def _build_joint_graph(
         )
 
     geometry_node_ids: list[str] = []
+    geometry_node_to_candidate_id: dict[str, str] = {}
     unprocessed = list(unprocessed_candidate_ids)
     resource_limited = False
     geometry_specs.sort(key=lambda item: (
@@ -866,6 +867,7 @@ def _build_joint_graph(
             grammar_root_node_ids=grammar_root_ids,
         )
         geometry_node_ids.append(node_id)
+        geometry_node_to_candidate_id[node_id] = candidate_id
         for token_id in spec["source_token_ids"]:  # type: ignore[union-attr]
             token_node_id = token_node_ids.get(str(token_id))
             if token_node_id is not None:
@@ -940,8 +942,8 @@ def _build_joint_graph(
                 "shared source tokens identify a candidate interaction, not a semantic role assignment",
             )
         for request in geometry_requests:
-            if request.geometry_candidate_id != str(
-                geometry_node_to_candidate_id(geometry_node_id, geometry_node)
+            if request.geometry_candidate_id != geometry_node_to_candidate_id.get(
+                geometry_node_id
             ):
                 continue
             if not set(request.token_ids).issubset(candidate_token_ids):
