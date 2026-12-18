@@ -159,6 +159,8 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
         item for item in candidate_set.tokens
         if item.token_id in script_candidate_token_ids
     ]
+    assert {item.token_id for item in script_tokens} == script_candidate_token_ids
+    assert {item.text for item in script_tokens} == {"2"}
     assert all(
         item.script_position_evidence_ids
         and item.script_position_measurement_status == "unqualified"
