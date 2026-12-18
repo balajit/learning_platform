@@ -427,6 +427,21 @@ def test_unit_vocabulary_remains_an_alternative_not_a_forced_identity() -> None:
     assert any("sd05.expression.juxtaposition.v1" in item.production_ids for item in result.alternatives)
 
 
+def test_degree_celsius_is_a_compound_unit_lexical_candidate() -> None:
+    alternatives = _lexical_alternatives("°C")
+    assert any(item.kind == "unit_candidate" for item in alternatives)
+
+    result = parse_notation_tokens(_tokens(
+        _number("temperature", "20"),
+        ("celsius", "°C", "unit_candidate"),
+    ))
+    assert any(
+        "sd05.quantity.numeric_unit.v1" in item.production_ids
+        or "sd05.quantity.numeric_unit_expression.v1" in item.production_ids
+        for item in result.alternatives
+    )
+
+
 def test_malformed_grouping_does_not_become_a_complete_parse() -> None:
     tokens = _tokens(
         _delimiter("open", "("),
