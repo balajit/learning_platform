@@ -1283,7 +1283,9 @@ def _geometry_seed_specs(
                 for observation_id in observation_ids
                 for token_id in observation_to_tokens.get(observation_id, ())
             )),
-            key=lambda token_id: tokens_by_id[token_id].source_order_start,
+            key=lambda token_id: (
+                tokens_by_id[token_id].source_order_start, token_id
+            ),
         ))
         if (
             not selected_token_ids
