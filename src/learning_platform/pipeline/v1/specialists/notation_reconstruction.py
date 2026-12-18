@@ -539,13 +539,22 @@ def _build_geometry_parse_roots(
                 tokens_by_id=tokens_by_id,
                 references_by_token=references_by_token,
             )
+            node_token_ids = {
+                token_id for node in nodes for token_id in node.source_token_ids
+            }
+            if not node_token_ids.issubset(request.token_ids):
+                continue
+            component_token_ids = tuple(
+                token_id for token_id in request.token_ids
+                if token_id in set(alternative_token_ids).union(node_token_ids)
+            )
             references = tuple({
                 item.source_observation_id: item
-                for token_id in alternative_token_ids
+                for token_id in component_token_ids
                 for item in references_by_token.get(token_id, ())
             }[key] for key in sorted({
                 item.source_observation_id
-                for token_id in alternative_token_ids
+                for token_id in component_token_ids
                 for item in references_by_token.get(token_id, ())
             }))
             production_ids = alternative.get("production_ids", [])
@@ -563,7 +572,7 @@ def _build_geometry_parse_roots(
                 grammar_root_node_id=grammar_root_node_id,
                 expression_root_node_id=expression_root_id,
                 status="candidate",
-                source_token_ids=alternative_token_ids,
+                source_token_ids=component_token_ids,
                 source_references=references,
                 grammar_production_ids=tuple(
                     str(item) for item in production_ids
