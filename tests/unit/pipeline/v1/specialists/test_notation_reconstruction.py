@@ -48,11 +48,25 @@ def test_joint_reconstruction_emits_source_addressed_typed_equation_artifacts(
     tmp_path: Path,
 ) -> None:
     archive, spatial_map = _captured_map(tmp_path)
+    paragraph_document = _document_with_owners(archive, one_owner=True)
+    original_source_address_ids = {
+        address.stable_id
+        for node in paragraph_document.nodes
+        if node.type is ElementType.TEXT_SEGMENT
+        for address in node.source_addresses
+    }
     document = _retype_single_owner(
-        _document_with_owners(archive, one_owner=True),
+        paragraph_document,
         ElementType.EQUATION,
         display_equation=True,
     )
+    equation_owner = next(
+        node for node in document.nodes if node.type is ElementType.EQUATION
+    )
+    assert equation_owner.child_ids == []
+    assert {
+        address.stable_id for address in equation_owner.source_addresses
+    } == original_source_address_ids
 
     graph, candidate_set, resolution, result = _reconstruct(
         spatial_map, document
