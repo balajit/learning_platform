@@ -688,7 +688,7 @@ def _build_joint_graph(
         )
         add_geometry_spec(
             relation.candidate_id,
-            f"owner_relationship:{relation.relationship_kind}",
+            "owner_relationship_candidate",
             "candidate",
             observation_ids,
             token_ids,
@@ -714,7 +714,7 @@ def _build_joint_graph(
         )
         add_geometry_spec(
             relation.candidate_id,
-            f"page_geometry:{relation.relationship_kind}",
+            "page_geometry_candidate",
             "candidate",
             observation_ids,
             token_ids,
@@ -811,12 +811,12 @@ def _build_joint_graph(
             *decision.evidence_observation_ids,
         )
         add_geometry_spec(
-            decision.candidate_id,
+            decision.decision_id,
             f"decision:{decision.structure_kind}",
             decision.disposition,
             decision_observations,
             decision_tokens,
-            (decision.candidate_id, *decision.candidate_edge_ids),
+            (decision.decision_id, *decision.candidate_edge_ids),
             "decision",
             decision,
         )
@@ -840,14 +840,7 @@ def _build_joint_graph(
         geometry_kind = str(spec["geometry_kind"])
         relevant_requests = tuple(
             item for item in request_by_candidate.get(candidate_id, ())
-            if item.geometry_kind in {
-                geometry_kind,
-                geometry_kind.removeprefix("resolved_"),
-                geometry_kind.removeprefix("page_geometry:"),
-                "owner_relationship_candidate",
-                "script_attachment_candidate",
-                "row_hypothesis",
-            }
+            if item.geometry_kind == geometry_kind
         )
         request_ids = tuple(item.request_id for item in relevant_requests)
         grammar_root_ids = tuple(
