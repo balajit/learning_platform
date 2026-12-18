@@ -292,6 +292,7 @@ class NotationGeometryParseRoot(BaseModel):
     geometry_kind: str = Field(min_length=1)
     component_role: str = Field(min_length=1)
     grammar_root_node_id: str = Field(min_length=64, max_length=64)
+    parser_forest_root_id: str | None = Field(default=None, min_length=1)
     expression_root_node_id: str = Field(min_length=64, max_length=64)
     status: Literal["candidate", "unresolved", "resource_limit_exceeded"]
     source_token_ids: tuple[str, ...] = Field(min_length=1)
