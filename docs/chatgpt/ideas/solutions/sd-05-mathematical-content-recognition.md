@@ -395,7 +395,8 @@ Each emitted candidate includes:
 - Candidate lexical identities and alternatives.
 - Source-addressed parse-root references, including exact start/end boundaries, token coverage, complete/partial status and references to packed alternatives.
 - The packed parse forest as the authoritative ambiguity representation.
-- Zero or more bounded AST projections, with projection completion/limit status distinct from recognition status.
+- Zero or more bounded AST/LaTeX/MathML projections, with projection completion/limit status distinct from recognition and structural status.
+- Actual renderer status/output reference only when an approved renderer is invoked; a non-empty LaTeX string is not a rendered artifact.
 - Recognition outcome and typed supporting/contradicting/missing evidence.
 - References to neutral positional observations, geometric primitives/relations, grammar-to-geometry constraints and global resolution decisions.
 - Explicit unresolved/unassigned atoms and reasons.
@@ -506,6 +507,32 @@ The coordinate/evidence flow is:
 
 This preserves the acyclic boundary: SD-05 may consume SD-07 Phase 1 facts, but it must not consume SD-07 Phase 2 conclusions from the same recognition pass. Geometry can support or qualify a grammar candidate; it cannot create a mathematical candidate from proximity, font styling, a drawing or an image bbox alone. If the evidence does not settle token identity, candidate extent or notation role, retain the applicable ambiguity or insufficient-evidence outcome.
 
+
+## 14.7 Projection and rendering are separate outcomes — EQB-08
+
+A LaTeX string is a serialization/projection, not proof that a renderer ran. A MathML string is a bounded projection, not proof of full MathML coverage. Keep these claims separate:
+
+- recognition status: what source notation/grammar was established;
+- structural status: what grammar/geometry relationships were accepted, partial, ambiguous or unresolved;
+- LaTeX projection status and syntax-validation result;
+- MathML projection status and XML/supported-subset validation result;
+- actual renderer status, renderer/configuration version and output artifact reference;
+- source-render fallback availability and source-crop reference.
+
+The current legacy math-reconstruction code generates LaTeX with MathNode.to_latex, runs validate_latex_projection (a non-executing command/environment/braces allowlist), and emits a limited MathML subset. It does not invoke a math typesetting renderer in that path. Nevertheless, MathReconstructionResult currently sets rendering_status to rendered when a node and non-empty LaTeX string exist, and tests assert that value. This is a status-contract defect: projection availability is being reported as rendering success.
+
+Correct the contract before relying on the field:
+- Treat validate_latex_projection as syntax/allowlist validation, not renderer validation.
+- Treat validate_mathml_projection as XML well-formedness validation, not full MathML semantic or renderer validation.
+- Rename or add explicit projection fields; retain legacy aliases only as deprecated compatibility fields. Do not break existing serialized consumers without a versioned transition.
+- rendering_status may be rendered only after an actual renderer produces a non-empty output artifact under a recorded renderer/configuration. Otherwise it is unavailable/not_requested/failed as applicable.
+- renderer_version must identify an actual renderer. math-helper-v1 is a parser/projection implementation version, not a renderer version.
+- max_render_input currently limits the serialized LaTeX string length; name and report it as a projection-input limit unless a real renderer consumes it.
+- Keep projection failure independent from recognition: a valid source-backed structure can remain recognized when LaTeX/MathML projection is unsupported. Keep renderer failure independent from source reconstruction.
+- Unsupported AST subtrees must fail closed. The existing MathML projector returns None when a child is unsupported; preserve that behavior and test nested unsupported children. Never insert placeholders or silently omit children.
+- The reviewer PDF/PNG service renders a text summary with a standard font; it is not a mathematical typesetting renderer. Render-pin tests compare LaTeX strings and are behavior locks, not visual ground truth.
+
+No renderer is required merely to complete notation recognition or canonical structure. Add one only if an approved Stage 4_M presentation requirement names the renderer, output formats, version/configuration, security model and source-comparison oracle.
 
 ## 15. Grammar terminal roles and production identity — 2026-12-17 (EQB-01)
 

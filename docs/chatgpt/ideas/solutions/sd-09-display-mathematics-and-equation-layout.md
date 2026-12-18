@@ -226,7 +226,7 @@ These labels describe SD-09 relationship outcomes; they do not assert mathematic
 
 Preserve equation region, ordered line refs, component refs, original geometry, alignment anchors, equation label refs, and each relationship adjudication from §6.1, including its establishing evidence, corroborating/contradicting observations, owner context, alternatives and unresolved status. Do not emit an opaque aggregate confidence score. Keep each line's original source identity. Derived groupings and relationships never replace the underlying equation candidates or source lines.
 
-The result must distinguish equation detection, line grouping, alignment, numbering and continuation; evidence supporting one does not automatically establish the others.
+The result must distinguish equation detection, line grouping, alignment, numbering and continuation; evidence supporting one does not automatically establish the others. It must also keep notation recognition, structural reconstruction, LaTeX/MathML projection, actual math rendering and source fallback as separate outcomes. Display placement does not upgrade any of them.
 
 ## 8. Validation
 
@@ -274,7 +274,7 @@ Repository dependency is `pymupdf>=1.28.0`; confirm the resolved version before 
 
 ### 11.1 Separate display placement from recognition outcome
 
-Display placement and mathematical recognition are independent claims. A source region can be visibly laid out as display notation while its symbols or structure remain ambiguous, unsupported or image-backed. Conversely, a structurally recognized expression may be inline.
+Display placement and mathematical recognition are independent claims. A source region can be visibly laid out as display notation while its symbols or structure remain ambiguous, unsupported or image-backed. Conversely, a structurally recognized expression may be inline. Display placement is also independent of serialization and actual rendering: a display candidate may have no faithful LaTeX/MathML projection or no approved renderer, while retaining a valid source-backed layout result.
 
 Retain the current high-evidence rules for promoting a region to a recognized display equation, but also permit an unresolved display-layout candidate when geometry/source layout supports separate presentation and SD-05 reports PATTERN_ONLY, AMBIGUOUS, PARTIALLY_RECOGNIZED, UNSUPPORTED or INSUFFICIENT_EVIDENCE. This candidate records placement only; it must not upgrade the notation-recognition outcome or assert that the content is a valid equation.
 

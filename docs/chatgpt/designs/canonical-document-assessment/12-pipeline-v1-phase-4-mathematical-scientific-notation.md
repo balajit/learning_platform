@@ -583,11 +583,12 @@ Phase 4 must not begin until Phase 1 source capture is qualified, Phase 2/3 inte
 
 - Emit typed V1 notation content and linked structure/layout records.
 - Reconcile all text/graphic atoms and source references.
-- Validate serialization/reload and student-facing inline/display rendering.
+- Validate canonical serialization/reload and source-linked LaTeX/MathML projection outcomes.
+- Treat actual math rendering as optional/profile-scoped; if no renderer is invoked, report rendering unavailable rather than rendered.
 - Qualify supported mathematical, physics and chemistry profiles against reviewed PDFs.
 - Certify only explicitly tested capability coverage.
 
-**Exit:** V1 is the sole canonical output; notation source coverage is accounted for and rendering/fallback gates pass for the declared profile.
+**Exit:** V1 is the sole canonical output; notation source coverage is accounted for; projection, actual rendering and source-fallback outcomes are separately reported for the declared profile. Recognition does not depend on renderer success.
 
 ---
 
@@ -599,6 +600,9 @@ Phase 4 must not begin until Phase 1 source capture is qualified, Phase 2/3 inte
 - Stable IDs for source atoms, candidate tokens, parse nodes, structural relations and layout groups.
 - Parse alternatives survive serialization/reload without reordering.
 - Derived LaTeX/MathML cannot replace source references.
+- Projection availability/validation is distinct from actual renderer invocation and output.
+- Unsupported MathML subtrees fail closed; no placeholders or silently omitted children.
+- A text-summary PDF/PNG renderer is not accepted as a math-typesetting renderer.
 - Source atoms are assigned exactly once or explicitly marked unresolved/unassigned/out-of-scope.
 - Relationship targets resolve; no cyclic dependency or dangling expression/owner references.
 - Grammar, vocabulary, convention, parser, detector and source profile versions are recorded.

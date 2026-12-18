@@ -836,7 +836,24 @@ The following sources inform the vocabulary and API boundaries. Their support is
 
 ---
 
-## 16. Conclusion
+## 16. Projection, renderer compatibility and source fidelity — EQB-08
+
+The repository's current legacy reconstruction path does not invoke KaTeX, MathJax or a TeX engine. It serializes a parsed MathNode to LaTeX, validates the generated command/environment syntax against a bounded allowlist, and optionally projects a supported AST subset to MathML. The MathML projector fails closed when a subtree is unsupported. These are projection/validation capabilities, not actual mathematical rendering.
+
+The ReviewerRenderService creates reviewer PDF/PNG artifacts from a text summary; equation LaTeX is inserted as text. It must not be cited as proof that a math renderer supports or faithfully typesets the notation. Render-pin fixtures compare expected LaTeX strings and node counts; they are regression behavior locks, not independent visual ground truth.
+
+For any future actual renderer:
+- name the renderer and exact version/configuration, package/extensions and macro policy;
+- keep the conceptual symbol/grammar vocabulary independent of renderer support;
+- validate commands/environments before rendering and reject arbitrary author macros or shell execution;
+- bound input size, nesting, node count, render time and memory;
+- retain the original source and structured notation when projection/rendering is unavailable;
+- keep recognition, structure, projection, renderer and source-fallback outcomes separate;
+- compare rendered output with independently adjudicated source crops where an approved archive profile supplies them.
+
+A renderer-specific unsupported command is a projection/renderer limitation, not proof that the source notation is unknown. Conversely, successful rendering is not proof that source recognition, component membership or mathematical correctness is right. Do not add renderer scope to Stage 4_M unless a concrete presentation requirement and visual oracle are approved.
+
+## 17. Conclusion
 
 Mathematical and scientific reconstruction is not a character-recognition problem with a few extra symbols. It is a layered interpretation problem involving glyph identity, typography, geometry, composition, domain notation, reading order, and document relationships.
 

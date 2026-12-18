@@ -557,12 +557,14 @@ The same expression graph and notation profile are used in each context. Only th
 ### Stage 4_M.6 — Display layout, rendering and corpus certification
 
 - Qualify SD-09 display placement, line grouping, alignment, labels and local derivation/system relationships.
-- Validate derived LaTeX/MathML and student-facing rendering against source renderings.
+- Validate bounded LaTeX/MathML projections and their independent status; do not call syntax/XML validation rendering.
+- Invoke an actual math renderer only if the approved capability profile requires it; record renderer/version/configuration and output artifact. Otherwise rendering_status is unavailable/not_requested.
+- Compare actual rendered output with independently adjudicated source crops only when an approved P1 archive profile supplies them.
 - Use source-render fallback for unsupported, image-only, unknown-glyph or structurally unresolved content only when an approved P1 archive profile supplies the required raster/crop; otherwise retain source references and record fallback as unavailable.
 - Run archive/reload, B graph validation, P3 evidence checks, reconciliation and deterministic replay.
 - Certify a named grammar/profile and capability matrix across standalone, paragraph, list and table-cell contexts.
 
-**Exit:** Stage 4_M certification names exact supported notation families, owners, corpus, renderer and known unsupported limits. No broad claim of universal math support.
+**Exit:** Stage 4_M certification names exact supported notation families, owners, corpus, projection capabilities, any actually invoked renderer/version and known unsupported limits. If no math renderer is in the approved profile, record it as not requested/unavailable; do not make renderer success a recognition gate. No broad claim of universal math support.
 
 ## 8. Stage 4_T table certification dependency
 
@@ -703,20 +705,21 @@ Aggregate accuracy alone is insufficient. A capability may be certified only for
 
 LaTeX is a useful notation vocabulary and output format, not the source truth. The original PDF generally does not expose author commands/macros. Preserve the original glyph/text and geometry separately from any normalized LaTeX/MathML serialization.
 
-A renderer success proves only that the derived string can be rendered under the recorded renderer/configuration. It does not prove correct source recognition, mathematical validity or visual fidelity. Rendering acceptance compares source crop, structured projection and fallback behavior when a source crop is available from an approved archived capture facet. The current P1 profile does not establish a page-raster/crop fallback; until a separately approved and versioned extension is qualified, record fallback as unavailable and do not reopen the PDF.
+A non-empty LaTeX/MathML string proves only that a projection was produced. Syntax/allowlist validation and XML well-formedness are not renderer execution. An actual renderer success proves only that the derived string was rendered under the recorded renderer/configuration; it does not prove correct source recognition, mathematical validity or visual fidelity. The current legacy math-reconstruction path does not invoke an actual math renderer: it serializes MathNode to LaTeX, validates syntax/allowlist, and emits a bounded MathML subset. Its rendering_status currently reports rendered from non-empty LaTeX, which is incorrect and must be corrected to separate projection status from actual renderer status. The ReviewerRenderService produces text-summary PDF/PNG artifacts, not mathematical typesetting. The current P1 profile does not establish a page-raster/crop fallback; until a separately approved and versioned extension is qualified, record fallback as unavailable and do not reopen the PDF.
 
 ### 10.2 Safe renderer contract
 
-- Use a bounded, allowlisted rendering vocabulary and explicit renderer version/configuration.
+- Treat LaTeX command/environment allowlist checks as non-executing syntax validation, not rendering.
+- If an actual renderer is approved, use a bounded, allowlisted command/environment vocabulary and explicit renderer version/configuration.
 - Do not execute arbitrary author-provided TeX macros or shell-based TeX compilation in the extraction path.
-- Sanitize or reject unsupported commands as derived projection failures while retaining source content.
-- Bound input length, nesting, node count, matrix dimensions and render time/memory.
-- Treat renderer failure as a rendering outcome, not a reconstruction failure if source-backed structure remains valid.
+- Reject unsupported projection commands/subtrees while retaining source content; MathML projection returns unavailable when any required child is unsupported.
+- Bound projection input length, nesting, node count and matrix dimensions separately from actual renderer time/memory/output size.
+- Treat projection failure and renderer failure as separate outcomes, neither of which invalidates source-backed recognition by itself.
 - Do not persist generated output as source evidence.
 
 ### 10.3 Determinism and limits
 
-Version and record token/atom caps, expression depth, node count, alternative count, production expansion, matrix dimensions, renderer input size and execution budgets. Reaching a bound must produce an explicit partial/limit-exceeded result and preserve all remaining source atoms. Never silently truncate parse alternatives and claim completion.
+Version and record token/atom caps, expression depth, node count, alternative count, production expansion, matrix dimensions, projection input size and (only when invoked) renderer time/memory/output budgets. Reaching a projection or renderer bound must produce its own explicit status and preserve all source atoms. Never silently truncate parse alternatives and claim completion.
 
 ## 11. Risks, alternatives and trade-offs
 

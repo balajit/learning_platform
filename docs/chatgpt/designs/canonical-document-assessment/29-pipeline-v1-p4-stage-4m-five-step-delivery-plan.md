@@ -310,15 +310,17 @@ Alignment and proximity may corroborate a relationship but cannot alone establis
 
 **Rendering and source fallback**
 
-- Derive the approved student-facing representation (for example, LaTeX/MathML where specified).
-- Compare derived rendering with source rendering/evidence.
+- Derive the approved student-facing serialization/projection (for example, LaTeX/MathML where specified), with projection status distinct from recognition/structure status.
+- Invoke a math typesetting renderer only if required by the approved capability profile; a LaTeX string or syntax validator is not a rendered artifact.
+- Compare actual rendered output with source rendering/evidence only when an approved source crop and named renderer are available.
 - Preserve unsupported glyphs and image-backed notation.
 - Use source-render fallback only where the approved archive profile contains the required source raster/crop.
-- Do not let successful rendering upgrade an ambiguous or unsupported recognition/geometry result.
+- Do not let successful serialization or rendering upgrade an ambiguous or unsupported recognition/geometry result.
+- If no math renderer is in scope, report rendering as unavailable/not requested; the display-layout and notation-recognition outcomes remain independently valid.
 
 **Full qualification**
 
-Run the declared controlled and adjudicated real-PDF corpus, including positive, negative, ambiguous, malformed and adversarial cases across all applicable owner contexts. Validate archive/reload, canonical B graph, P3 evidence and source reconciliation, deterministic replay, resource bounds, rendering comparison and fallback behavior.
+Run the declared controlled and adjudicated real-PDF corpus, including positive, negative, ambiguous, malformed and adversarial cases across all applicable owner contexts. Validate archive/reload, canonical B graph, P3 evidence and source reconciliation, deterministic replay, projection/resource bounds and, only where a renderer is approved, renderer comparison and fallback behavior.
 
 Report by family/construct and owner context. An aggregate score alone is insufficient.
 
