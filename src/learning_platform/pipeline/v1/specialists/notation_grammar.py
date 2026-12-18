@@ -436,6 +436,10 @@ class PackedParseNode:
     kind: str
     token_ids: tuple[str, ...]
     alternatives: tuple[PackedParseAlternative, ...]
+    start: int | None = None
+    end: int | None = None
+    terminal_kind: str | None = None
+    attributes: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -874,6 +878,10 @@ def materialize_sd05_earley_result(
                 )
                 for alternative in node.alternatives
             ), key=lambda item: (item.production_id, item.child_node_ids, item.attributes))),
+            start=node.start,
+            end=node.end,
+            terminal_kind=node.terminal_kind,
+            attributes=tuple(sorted(node.attributes)),
         )
         for node in result.forest_nodes
     )
@@ -1696,6 +1704,10 @@ def packed_parse_node_dict(node: PackedParseNode) -> dict[str, object]:
     return {
         "node_id": node.node_id,
         "kind": node.kind,
+        "start": node.start,
+        "end": node.end,
+        "terminal_kind": node.terminal_kind,
+        "attributes": dict(node.attributes),
         "token_ids": list(node.token_ids),
         "alternatives": [
             {
