@@ -11,6 +11,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from learning_platform.models.v1.notation import NotationArtifact
+
 
 class ElementType(StrEnum):
     """Semantic and structural roles available in a canonical document."""
@@ -70,6 +72,8 @@ class EquationPayload(BaseModel):
     plain_text: str | None = None
     display: bool = False
     label: str | None = None
+    # Additive, optional field: older Equation payloads remain deserializable.
+    notation_artifact: NotationArtifact | None = None
 
 
 class TablePayload(BaseModel):
