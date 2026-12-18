@@ -976,15 +976,16 @@ def _make_artifact(
     *,
     spatial_map: PageSpatialMap,
     candidate_set: NotationCandidateSet,
+    relationship_graph: NotationRelationshipGraph,
     resolution_result: NotationResolutionResult,
     extra_requests: Sequence[GeometrySeededParseRequest],
+    unprocessed_candidate_ids: Sequence[str],
 ) -> NotationArtifact:
     observations_by_id = {
         item.observation_id: item for item in spatial_map.observations
     }
     tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
     candidate_tokens = candidate_tokens_for(candidate, tokens_by_id)
-    source_references = _source_references(candidate_tokens, observations_by_id)
     references_by_token = {
         token.token_id: _source_references((token,), observations_by_id)
         for token in candidate_tokens
@@ -1042,6 +1043,26 @@ def _make_artifact(
         status = interpretations[0].status
     else:
         status = candidate.outcome
+    joint_graph = _build_joint_graph(
+        candidate,
+        candidate_tokens=candidate_tokens,
+        candidate_set=candidate_set,
+        relationship_graph=relationship_graph,
+        resolution_result=resolution_result,
+        interpretations=interpretations,
+        geometry_requests=extra_requests,
+        unprocessed_candidate_ids=unprocessed_candidate_ids,
+    )
+    graph_observation_ids = tuple(
+        observation_id
+        for node in joint_graph.nodes
+        for observation_id in node.source_observation_ids
+    )
+    source_references = _source_references(
+        candidate_tokens,
+        observations_by_id,
+        additional_observation_ids=graph_observation_ids,
+    )
     source_text = "".join(item.text for item in candidate_tokens)
     artifact_payload = {
         "archive_id": spatial_map.archive_id,
@@ -1058,6 +1079,7 @@ def _make_artifact(
         "interpretations": [
             item.model_dump(mode="json") for item in interpretations
         ],
+        "joint_graph": joint_graph.model_dump(mode="json"),
         "status": status,
         "rule_version": RECONSTRUCTION_RULE_VERSION,
     }
@@ -1073,6 +1095,7 @@ def _make_artifact(
         source_token_ids=candidate.token_ids,
         source_references=source_references,
         interpretations=interpretations,
+        joint_graph=joint_graph,
         projection=NotationProjection(
             status="succeeded" if source_text else "not_requested",
             plain_text=source_text or None,
@@ -1085,6 +1108,7 @@ def _make_artifact(
             "parser": candidate.parser_version,
             "relationship": relationship_version(spatial_map, candidate_set),
             "resolver": resolution_result.rule_version,
+            "joint_graph": RECONSTRUCTION_RULE_VERSION,
         },
         diagnostics=tuple(candidate.diagnostics),
     )
