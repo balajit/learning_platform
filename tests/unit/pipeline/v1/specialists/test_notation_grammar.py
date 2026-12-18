@@ -927,6 +927,37 @@ def test_physics_style_pattern_is_only_a_configured_syntax_alternative() -> None
     )
 
 
+def test_measured_value_uncertainty_attaches_unit_to_complete_value() -> None:
+    measured = parse_notation_tokens(_tokens(
+        _number("central_value", "1.2"),
+        _operator("uncertainty", "±"),
+        _number("tolerance", "0.1"),
+        ("meter", "m", "unit_candidate"),
+    ))
+    assert any(
+        "sd05.quantity.measured_value_uncertainty.v1" in item.production_ids
+        for item in measured.alternatives
+    )
+    assert any(
+        "sd05.expression.additive.binary.v1" in item.production_ids
+        for item in measured.alternatives
+    )
+
+    arithmetic = parse_notation_tokens(_tokens(
+        _number("left", "1.2"),
+        _operator("uncertainty", "±"),
+        _number("right", "0.1"),
+    ))
+    assert any(
+        "sd05.expression.additive.binary.v1" in item.production_ids
+        for item in arithmetic.alternatives
+    )
+    assert not any(
+        "sd05.quantity.measured_value_uncertainty.v1" in item.production_ids
+        for item in arithmetic.alternatives
+    )
+
+
 def test_unit_products_and_quotients_compose_without_dimensional_claims() -> None:
     tokens = _tokens(
         _number("twelve", "12"), ("kg", "kg", "unit_candidate"),
