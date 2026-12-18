@@ -32,6 +32,7 @@ from learning_platform.pipeline.v1.specialists.notation_candidates import (
     NotationCandidate,
     NotationCandidateSet,
     NotationToken,
+    TOKEN_RULE_VERSION,
 )
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
     PageSpatialMap,
@@ -472,10 +473,17 @@ def _make_interpretation(
         else "physics" if any("physics" in item for item in families)
         else "mathematics" if families else "unspecified"
     )
+    raw_production_ids = alternative.get("production_ids", [])
+    grammar_production_ids = tuple(
+        str(item) for item in raw_production_ids
+    ) if isinstance(raw_production_ids, (list, tuple)) else ()
     root_node_ids = (root_id,)
     return NotationInterpretation(
         interpretation_id=_digest({
-            "seed": seed, "status": status, "root_node_ids": list(root_node_ids),
+            "seed": seed,
+            "status": status,
+            "root_node_ids": list(root_node_ids),
+            "grammar_production_ids": list(grammar_production_ids),
         }),
         alternative_group_id=candidate.candidate_id,
         status=status,  # type: ignore[arg-type]
@@ -485,6 +493,7 @@ def _make_interpretation(
         source_token_ids=token_ids,
         source_references=tuple(unique_references[key] for key in sorted(unique_references)),
         syntax_labels=families,
+        grammar_production_ids=grammar_production_ids,
         constraints=constraints,
     )
 
@@ -1363,7 +1372,7 @@ def _make_artifact(
         producer_versions={
             "reconstruction": RECONSTRUCTION_RULE_VERSION,
             "candidate": candidate.rule_version,
-            "token": next((item.rule_version for item in candidate_tokens), "unknown"),
+            "token": TOKEN_RULE_VERSION,
             "grammar": candidate.grammar_version,
             "parser": candidate.parser_version,
             "relationship": relationship_version(spatial_map, candidate_set),
