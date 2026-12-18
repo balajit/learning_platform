@@ -12,7 +12,7 @@ from collections import defaultdict
 from collections.abc import Mapping
 from typing import Literal, cast
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
     PageSpatialMap,
@@ -148,6 +148,12 @@ class NotationPackedForestAlternative(BaseModel):
             return tuple(sorted((str(key), str(item)) for key, item in value.items()))
         return value
 
+    @field_serializer("attributes")
+    def serialize_attributes(
+        self, value: tuple[tuple[str, str], ...]
+    ) -> dict[str, str]:
+        return dict(value)
+
     @model_validator(mode="after")
     def validate_alternative(self) -> NotationPackedForestAlternative:
         if len(set(self.child_node_ids)) != len(self.child_node_ids):
@@ -178,6 +184,12 @@ class NotationPackedForestNode(BaseModel):
         if isinstance(value, Mapping):
             return tuple(sorted((str(key), str(item)) for key, item in value.items()))
         return value
+
+    @field_serializer("attributes")
+    def serialize_attributes(
+        self, value: tuple[tuple[str, str], ...]
+    ) -> dict[str, str]:
+        return dict(value)
 
     @model_validator(mode="after")
     def validate_forest_node(self) -> NotationPackedForestNode:
