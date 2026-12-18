@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from scripts.build_notation_source_oracle import (
     bind_source_elements_to_p2,
     build_oracle,
@@ -448,3 +450,36 @@ def test_text_binding_rejects_substring_and_duplicate_span_matches() -> None:
         archive_id="a", source_index_sha256="i",
     )
     assert duplicate[0]["status"] == "ambiguous"
+
+
+def test_source_oracle_allows_pending_adjudication_only_when_explicitly_requested(tmp_path: Path) -> None:
+    candidate_suite = (
+        Path(__file__).resolve().parents[2]
+        / "docs" / "chatgpt" / "testdata" / "m2-03-v2-candidate"
+        / "controlled_suite_v2_candidate.json"
+    )
+    outcomes_path = tmp_path / "pending-outcomes.json"
+    outcomes_path.write_text(
+        json.dumps({"schema_version": "1.0", "suite_id": "pending-probe", "cases": []}),
+        encoding="utf-8",
+    )
+    equation_suite = _EQUATIONS / "generated_equation_suite.json"
+    latex_source = _EQUATIONS / "equation_corpus.tex"
+
+    with pytest.raises(ValueError, match="Every adversarial generated PDF requires an explicit expected outcome"):
+        build_oracle(candidate_suite, outcomes_path, equation_suite, latex_source)
+
+    oracle = build_oracle(
+        candidate_suite,
+        outcomes_path,
+        equation_suite,
+        latex_source,
+        allow_pending_adjudication=True,
+    )
+    candidate_ids = {"fraction_competing_bars", "vector_arrow_ambiguous", "chemistry_charge_script"}
+    cases = [case for case in oracle["cases"] if case["case_id"] in candidate_ids]
+    assert {case["case_id"] for case in cases} == candidate_ids
+    assert all(case["expected_outcome"] == "pending_independent_adjudication" for case in cases)
+    assert all(case["expected_outcome_provenance"] is None for case in cases)
+    assert all(case["expected_disposition_provenance"] == "generation_source_only" for case in cases)
+    assert all(case["adjudication"]["status"] == "pending_independent_review" for case in cases)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -34,6 +35,11 @@ _ORACLE_PATH = _FIXTURE_ROOT / "expected_results.json"
 _EXPECTED_SOURCE_EVIDENCE_PATH = _FIXTURE_ROOT / "expected_source_evidence.json.gz"
 _EXPECTED_SOURCE_IDENTITY_PATH = _FIXTURE_ROOT / "expected_source_identity.json"
 _REAL_PDF_PATH = Path(__file__).resolve().parents[1] / "unit" / "fixtures" / "pdfs" / "AP_Physics_1_Review2.pdf"
+_V2_CANDIDATE_SUITE_PATH = (
+    Path(__file__).resolve().parents[2]
+    / "docs" / "chatgpt" / "testdata" / "m2-03-v2-candidate"
+    / "controlled_suite_v2_candidate.json"
+)
 
 # These five v1 fixtures were explicitly invalidated by the owner decision record
 # (docs/chatgpt/reviews/eqb-04-eqb-09-owner-decision-proposal-20261218.md).
@@ -882,3 +888,168 @@ def test_committed_two_page_latex_pdf_captures_exact_page_character_evidence(
         assert all(item.source_address_id for item in characters)
         assert all(item.locator.nested_path for item in characters)
         assert all(item.locator.p2_identity_key[0] == "source" for item in characters)
+
+
+@pytest.mark.integration
+@pytest.mark.e2e
+def test_m2_03_v2_candidate_suite_binds_to_p1_p2_without_semantic_claims(
+    tmp_path: Path,
+) -> None:
+    candidate_suite = json.loads(_V2_CANDIDATE_SUITE_PATH.read_text(encoding="utf-8"))
+    candidate_ids = {item["case_id"] for item in candidate_suite["cases"]}
+    pending_outcomes_path = tmp_path / "v2-candidate-pending-outcomes.json"
+    pending_outcomes_path.write_text(
+        json.dumps({
+            "schema_version": "1.0",
+            "suite_id": candidate_suite["suite_id"],
+            "cases": [],
+        }, ensure_ascii=False, sort_keys=True, indent=2) + "\\n",
+        encoding="utf-8",
+    )
+    equation_suite_path = (
+        Path(__file__).resolve().parents[1]
+        / "fixtures" / "notation_recognition_oracle" / "generated_equation_suite.json"
+    )
+    source_oracle = build_oracle(
+        _V2_CANDIDATE_SUITE_PATH,
+        pending_outcomes_path,
+        equation_suite_path,
+        equation_suite_path.with_name("equation_corpus.tex"),
+        allow_pending_adjudication=True,
+    )
+    source_oracle_by_id = {
+        item["case_id"]: item for item in source_oracle["cases"]
+        if item["case_id"] in candidate_ids
+    }
+    assert set(source_oracle_by_id) == candidate_ids
+
+    generated = generate_suite(_V2_CANDIDATE_SUITE_PATH, tmp_path / "candidate-meta")
+    candidate_pdf_dir = Path(os.environ.get(
+        "LP_NOTATION_V2_CANDIDATE_PDF_DIR",
+        str(tmp_path / "v2-candidate-pdfs"),
+    ))
+    candidate_source_cases = []
+    for generated_case in generated.cases:
+        pdf_path = candidate_pdf_dir / generated_case.pdf_path
+        assert pdf_path.is_file(), f"CI-generated candidate PDF is missing: {pdf_path}"
+        pdf_sha256 = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
+        assert pdf_sha256 == generated_case.pdf_sha256, (
+            f"{generated_case.case_id} candidate PDF differs from deterministic generation"
+        )
+        limits = _limits()
+        admitted = admit_source(
+            pdf_path,
+            staging_directory=tmp_path / f"v2-admitted-{generated_case.case_id}",
+            limits=limits,
+        )
+        capture_run = capture_pdf_to_archive(
+            admitted,
+            profile=create_pymupdf_capture_profile(limits),
+            archive_directory=tmp_path / f"v2-archive-{generated_case.case_id}",
+        )
+        archive = load_capture_archive(capture_run.archive_path)
+        source_index = build_source_observation_index(archive)
+        mapped = map_capture_observations(
+            ArchiveToMapperAdapter().to_mapper_input(archive)
+        )
+        assert mapped.document.metadata.extraction is not None
+        assert mapped.document.metadata.extraction.archive_id == archive.archive_id
+        assert mapped.mapping_report.archive_id == archive.archive_id
+
+        source_case = source_oracle_by_id[generated_case.case_id]
+        assert source_case["expected_outcome"] == "pending_independent_adjudication"
+        assert source_case["expected_outcome_provenance"] is None
+        bound_pages = []
+        for page_number, source_page in enumerate(source_case["pages"], start=1):
+            page_map = build_page_spatial_map(archive, source_index, page_number)
+            assert page_map.page_status == "captured"
+            observed_records = [{
+                "observation_id": item.observation_id,
+                "kind": item.kind,
+                "text": item.text,
+                "bounds": item.bounds,
+                "origin": item.origin,
+                "source_order": list(item.source_order),
+                "attributes": item.attributes,
+                "coordinate_space": item.coordinate_space,
+                "source_address_id": item.source_address_id,
+                "p2_identity_key": list(item.locator.p2_identity_key),
+                "evidence_location": (
+                    item.locator.evidence_location.model_dump(mode="json")
+                    if item.locator.evidence_location is not None else None
+                ),
+                "nested_path": list(item.locator.nested_path),
+                "page_number": item.page_number,
+            } for item in page_map.observations]
+            bind_source_elements_to_p2(
+                source_page["elements"],
+                observed_records,
+                archive_id=archive.archive_id,
+                source_index_sha256=source_index.index_sha256,
+            )
+            bound_pages.append(source_page)
+
+        bound_elements = [
+            element for page in bound_pages for element in page["elements"]
+        ]
+        binding_statuses = [
+            element["p1_p2_binding"]["status"] for element in bound_elements
+        ]
+        binding_counts = {
+            status: binding_statuses.count(status)
+            for status in sorted(set(binding_statuses))
+        }
+        discrepancies = [
+            {
+                "source_element_id": element["source_element_id"],
+                "status": element["p1_p2_binding"]["status"],
+                "reason": element["p1_p2_binding"]["reason"],
+            }
+            for element in bound_elements
+            if element["p1_p2_binding"]["status"] != "observed"
+        ]
+        candidate_source_cases.append({
+            "case_id": generated_case.case_id,
+            "source_pdf_sha256": pdf_sha256,
+            "generation_suite_sha256": source_case["generation_suite_sha256"],
+            "archive_id": archive.archive_id,
+            "source_index_sha256": source_index.index_sha256,
+            "capture_profile": archive.manifest.profile.model_dump(mode="json"),
+            "runtime": archive.manifest.runtime.model_dump(mode="json"),
+            "render_validation": {
+                "status": "supported" if binding_statuses and all(
+                    status == "observed" for status in binding_statuses
+                ) else "partial" if any(
+                    status in {"observed", "partial"} for status in binding_statuses
+                ) else "unresolved",
+                "support_basis": "source-element-to-P1/P2-observation-correspondence",
+                "recognition_accuracy_claimed": False,
+                "semantic_adjudication": "not_performed",
+                "source_element_count": len(bound_elements),
+                "binding_status_counts": binding_counts,
+                "discrepancies": discrepancies,
+            },
+            "pages": bound_pages,
+        })
+
+    candidate_oracle = {
+        "schema_version": "1.0",
+        "suite_id": generated.suite_id,
+        "oracle_basis": "source-addressing-only; no semantic expected outcomes",
+        "semantic_adjudication": "not_performed",
+        "cases": candidate_source_cases,
+    }
+    oracle_path = Path(os.environ.get(
+        "LP_NOTATION_V2_CANDIDATE_SOURCE_ORACLE_PATH",
+        str(tmp_path / "v2_candidate_source_oracle.json"),
+    ))
+    oracle_path.parent.mkdir(parents=True, exist_ok=True)
+    oracle_path.write_text(
+        json.dumps(candidate_oracle, ensure_ascii=False, sort_keys=True, indent=2) + "\\n",
+        encoding="utf-8",
+    )
+    assert len(candidate_source_cases) == len(candidate_ids)
+    assert all(
+        case["render_validation"]["status"] == "supported"
+        for case in candidate_source_cases
+    )

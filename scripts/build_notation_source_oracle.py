@@ -379,6 +379,8 @@ def build_oracle(
     adversarial_outcomes_path: Path,
     equation_suite_path: Path,
     latex_source_path: Path,
+    *,
+    allow_pending_adjudication: bool = False,
 ) -> dict[str, Any]:
     adversarial = _load_json(adversarial_suite_path)
     outcomes = _load_json(adversarial_outcomes_path)
@@ -395,7 +397,7 @@ def build_oracle(
     }
     adversarial_case_ids = {item["case_id"] for item in adversarial["cases"]}
     missing_outcomes = adversarial_case_ids - set(outcome_by_id)
-    if missing_outcomes:
+    if missing_outcomes and not allow_pending_adjudication:
         raise ValueError(
             "Every adversarial generated PDF requires an explicit expected outcome: "
             + ", ".join(sorted(missing_outcomes))
@@ -479,7 +481,9 @@ def build_oracle(
                 "generation_source_case": case,
                 "expected_outcome": outcome.get(
                     "expected_outcome",
-                    "pending_independent_adjudication" if suite_kind == "equation" else "missing_expected_outcome",
+                    "pending_independent_adjudication"
+                    if suite_kind == "equation" or allow_pending_adjudication
+                    else "missing_expected_outcome",
                 ),
                 "expected_notation_family": outcome.get("notation_family"),
                 "expected_owner_context": (
