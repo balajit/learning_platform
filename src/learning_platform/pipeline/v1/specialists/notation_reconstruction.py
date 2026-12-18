@@ -873,95 +873,93 @@ def reconstruct_notation_jointly(
     unprocessed: list[str] = []
     limited = False
     tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
-    for geometry_candidate in sorted(
-        resolution_result.script_attachment_candidates,
-        key=lambda item: item.candidate_id,
+    for seed in _geometry_seed_specs(
+        relationship_graph, candidate_set, resolution_result
     ):
-        if not geometry_candidate.base_candidates:
-            unprocessed.append(geometry_candidate.candidate_id)
+        candidate_id = str(seed["candidate_id"])
+        geometry_kind = str(seed["geometry_kind"])
+        component_role = str(seed["component_role"])
+        owner_path = tuple(seed["owner_path"])
+        token_ids = tuple(seed["token_ids"])
+        source_observation_ids = tuple(seed["source_observation_ids"])
+        if len(requests) >= max_geometry_seeded_parse_requests or (
+            len(token_ids) > max_geometry_seeded_parse_tokens
+        ):
+            limited = True
+            unprocessed.append(candidate_id)
             continue
-        for base in geometry_candidate.base_candidates:
-            token_ids = tuple(sorted(
-                set((*base.token_ids, *geometry_candidate.script_token_ids)),
-                key=lambda token_id: (
-                    tokens_by_id[token_id].source_order_start
-                    if token_id in tokens_by_id else ()
+        selected = tuple(tokens_by_id[item] for item in token_ids)
+        if any(
+            _owner_key(item.owner_path) != _owner_key(owner_path)
+            for item in selected
+        ):
+            unprocessed.append(candidate_id)
+            continue
+        request_identity = {
+            "geometry_candidate_id": candidate_id,
+            "geometry_kind": geometry_kind,
+            "component_role": component_role,
+            "source_observation_ids": list(source_observation_ids),
+            "token_ids": list(token_ids),
+            "grammar_version": GRAMMAR_VERSION,
+            "parser_version": PARSER_VERSION,
+            "rule_version": RECONSTRUCTION_RULE_VERSION,
+        }
+        try:
+            grammar = parse_notation_tokens(
+                selected,
+                allow_physics_patterns=(
+                    bool(owner_path)
+                    and owner_path[-1].element_type == "equation"
+                ),
+            )
+            alternatives = tuple(
+                parse_alternative_dict(item) for item in grammar.alternatives
+            )
+            outcome = (
+                "resource_limit_exceeded" if grammar.limit_exceeded
+                else "parsed" if alternatives else "no_match"
+            )
+            requests.append(GeometrySeededParseRequest(
+                request_id=_digest(request_identity),
+                geometry_candidate_id=candidate_id,
+                owner_path=owner_path,
+                token_ids=token_ids,
+                outcome=outcome,  # type: ignore[arg-type]
+                parse_alternatives=alternatives,
+                grammar_root_node_ids=tuple(
+                    item.root_node_id for item in grammar.alternatives
+                    if item.root_node_id
+                ),
+                grammar_limit_name=grammar.limit_name,
+                grammar_limit_value=grammar.limit_value,
+                component_role=component_role,  # type: ignore[arg-type]
+                geometry_kind=geometry_kind,
+                source_observation_ids=source_observation_ids,
+                reason=(
+                    f"bounded parser stopped at {grammar.limit_name}"
+                    if grammar.limit_exceeded
+                    else f"shared SD-05 grammar parsed geometry component {geometry_kind}/{component_role}"
+                    if alternatives
+                    else f"geometry component {geometry_kind}/{component_role} has no complete grammar alternative"
                 ),
             ))
-            if not token_ids or any(item not in tokens_by_id for item in token_ids):
-                unprocessed.append(geometry_candidate.candidate_id)
-                continue
-            if len(requests) >= max_geometry_seeded_parse_requests or (
-                len(token_ids) > max_geometry_seeded_parse_tokens
-            ):
-                limited = True
-                unprocessed.append(geometry_candidate.candidate_id)
-                continue
-            selected = tuple(tokens_by_id[item] for item in token_ids)
-            if any(
-                _owner_key(item.owner_path) != _owner_key(geometry_candidate.owner_path)
-                for item in selected
-            ):
-                unprocessed.append(geometry_candidate.candidate_id)
-                continue
-            try:
-                grammar = parse_notation_tokens(
-                    selected,
-                    allow_physics_patterns=(
-                        geometry_candidate.owner_path[-1].element_type == "equation"
-                    ),
-                )
-                alternatives = tuple(
-                    parse_alternative_dict(item) for item in grammar.alternatives
-                )
-                outcome = (
-                    "resource_limit_exceeded" if grammar.limit_exceeded
-                    else "parsed" if alternatives else "no_match"
-                )
-                requests.append(GeometrySeededParseRequest(
-                    request_id=_digest({
-                        "geometry_candidate_id": geometry_candidate.candidate_id,
-                        "base_candidate_id": base.candidate_id,
-                        "token_ids": list(token_ids),
-                        "grammar_version": GRAMMAR_VERSION,
-                        "parser_version": PARSER_VERSION,
-                        "rule_version": RECONSTRUCTION_RULE_VERSION,
-                    }),
-                    geometry_candidate_id=geometry_candidate.candidate_id,
-                    owner_path=geometry_candidate.owner_path,
-                    token_ids=token_ids,
-                    outcome=outcome,  # type: ignore[arg-type]
-                    parse_alternatives=alternatives,
-                    grammar_root_node_ids=tuple(
-                        item.root_node_id for item in grammar.alternatives
-                        if item.root_node_id
-                    ),
-                    grammar_limit_name=grammar.limit_name,
-                    grammar_limit_value=grammar.limit_value,
-                    reason=(
-                        f"bounded parser stopped at {grammar.limit_name}"
-                        if grammar.limit_exceeded
-                        else "shared SD-05 grammar parsed a geometry-seeded base/script interval"
-                        if alternatives
-                        else "geometry-seeded interval has no complete grammar alternative"
-                    ),
-                ))
-                limited = limited or grammar.limit_exceeded
-            except Exception as error:
-                requests.append(GeometrySeededParseRequest(
-                    request_id=_digest({
-                        "geometry_candidate_id": geometry_candidate.candidate_id,
-                        "base_candidate_id": base.candidate_id,
-                        "token_ids": list(token_ids),
-                        "error": type(error).__name__,
-                        "rule_version": RECONSTRUCTION_RULE_VERSION,
-                    }),
-                    geometry_candidate_id=geometry_candidate.candidate_id,
-                    owner_path=geometry_candidate.owner_path,
-                    token_ids=token_ids,
-                    outcome="unavailable",
-                    reason=f"geometry-seeded parse unavailable: {type(error).__name__}",
-                ))
+            limited = limited or grammar.limit_exceeded
+        except Exception as error:
+            requests.append(GeometrySeededParseRequest(
+                request_id=_digest({
+                    **request_identity,
+                    "error": type(error).__name__,
+                }),
+                geometry_candidate_id=candidate_id,
+                owner_path=owner_path,
+                token_ids=token_ids,
+                outcome="unavailable",
+                component_role=component_role,  # type: ignore[arg-type]
+                geometry_kind=geometry_kind,
+                source_observation_ids=source_observation_ids,
+                reason=f"geometry component parse unavailable: {type(error).__name__}",
+            ))
 
     request_tuple = tuple(sorted(requests, key=lambda item: item.request_id))
     artifacts = tuple(
