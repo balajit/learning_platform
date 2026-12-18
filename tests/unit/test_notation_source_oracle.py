@@ -452,6 +452,76 @@ def test_text_binding_rejects_substring_and_duplicate_span_matches() -> None:
     assert duplicate[0]["status"] == "ambiguous"
 
 
+
+
+
+def test_repeated_complete_text_spans_are_disambiguated_by_generator_baseline() -> None:
+    element = {
+        "source_element_id": "raised-two",
+        "source_element_kind": "text",
+        "source_text": "2",
+        "tokens": [{"token_id": "t1", "start": 0, "end": 1}],
+        "authoritative_generation_input": {
+            "kind": "text", "text": "2", "x": 201, "y": 304, "fontsize": 15,
+        },
+    }
+    common = {
+        "kind": "text_span",
+        "text": "2",
+        "evidence_location": {"role": "identity", "section": "mapper_input", "path": ["span"]},
+        "nested_path": [],
+        "page_number": 1,
+    }
+    observations = [
+        dict(common, observation_id="span-at-wrong-position", p2_identity_key=["source", "span-a"], source_address_id="span-a"),
+        dict(common, observation_id="span-at-source-position", p2_identity_key=["source", "span-b"], source_address_id="span-b"),
+        {
+            "observation_id": "char-a", "kind": "text_character", "text": "2",
+            "p2_identity_key": ["source", "span-a"],
+            "evidence_location": {"role": "supporting", "section": "page_observations", "path": ["a"]},
+            "nested_path": ["chars", 0], "source_address_id": "span-a",
+            "source_order": [0, 0, 0, 0], "origin": [247, 304], "page_number": 1,
+        },
+        {
+            "observation_id": "char-b", "kind": "text_character", "text": "2",
+            "p2_identity_key": ["source", "span-b"],
+            "evidence_location": {"role": "supporting", "section": "page_observations", "path": ["b"]},
+            "nested_path": ["chars", 0], "source_address_id": "span-b",
+            "source_order": [0, 0, 1, 0], "origin": [201, 304], "page_number": 1,
+        },
+    ]
+    result = bind_source_elements_to_p2(
+        [element], observations, archive_id="archive", source_index_sha256="index",
+    )
+    assert result[0]["status"] == "observed"
+    assert result[0]["observation_refs"][0]["source_address_id"] == "span-b"
+    assert element["p1_p2_binding"]["locator_granularity"] == "exact_text_span_and_first_character_baseline"
+    assert element["token_bindings"][0]["observation_refs"][0]["observation_id"] == "char-b"
+
+
+def test_repeated_complete_text_spans_remain_ambiguous_without_position_evidence() -> None:
+    element = {
+        "source_element_id": "raised-two",
+        "source_element_kind": "text",
+        "source_text": "2",
+        "tokens": [{"token_id": "t1", "start": 0, "end": 1}],
+    }
+    common = {
+        "kind": "text_span", "text": "2",
+        "evidence_location": {"role": "identity", "section": "mapper_input", "path": ["span"]},
+        "nested_path": [], "page_number": 1,
+    }
+    observations = [
+        dict(common, observation_id="span-a", p2_identity_key=["source", "a"], source_address_id="a"),
+        dict(common, observation_id="span-b", p2_identity_key=["source", "b"], source_address_id="b"),
+    ]
+    result = bind_source_elements_to_p2(
+        [element], observations, archive_id="archive", source_index_sha256="index",
+    )
+    assert result[0]["status"] == "ambiguous"
+    assert len(result[0]["observation_refs"]) == 2
+
+
 def test_source_oracle_allows_pending_adjudication_only_when_explicitly_requested(tmp_path: Path) -> None:
     candidate_suite = (
         Path(__file__).resolve().parents[2]

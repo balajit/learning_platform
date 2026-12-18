@@ -685,15 +685,50 @@ def bind_source_elements_to_p2(
                 item for item in observations
                 if item.get("kind") == "text_span" and item.get("text") == source_text
             ]
+            # Controlled generator text is emitted at an explicit baseline
+            # (x, y). When identical strings occur more than once, use the
+            # first RAWDICT character's native origin within that exact P2
+            # span to disambiguate. Text equality alone is never sufficient.
+            expected_x = generation_input.get("x")
+            expected_y = generation_input.get("y")
+            if len(candidates) > 1 and expected_x is not None and expected_y is not None:
+                position_matches: list[dict[str, Any]] = []
+                for candidate in candidates:
+                    address_id = candidate.get("source_address_id")
+                    characters = sorted(
+                        (
+                            item for item in observations
+                            if item.get("kind") == "text_character"
+                            and item.get("source_address_id") == address_id
+                            and item.get("origin") is not None
+                        ),
+                        key=lambda item: tuple(item.get("source_order", ())),
+                    )
+                    first_character = characters[0] if characters else None
+                    if first_character is None:
+                        continue
+                    if (
+                        abs(float(first_character["origin"][0]) - float(expected_x)) <= 0.25
+                        and abs(float(first_character["origin"][1]) - float(expected_y)) <= 0.25
+                    ):
+                        position_matches.append(candidate)
+                if position_matches:
+                    candidates = position_matches
             status = "observed" if len(candidates) == 1 else ("ambiguous" if candidates else "absent")
             reason = (
-                "Exactly one P2 text span equals the complete generator source string."
+                "One complete P2 text span matches the source string and the generator's exact baseline position."
+                if len(candidates) == 1 and expected_x is not None and expected_y is not None
+                else "Exactly one P2 text span equals the complete generator source string."
                 if len(candidates) == 1
-                else "Multiple P2 spans equal the complete generator source string."
+                else "Multiple P2 spans equal the complete generator source string and position evidence does not uniquely distinguish them."
                 if candidates
                 else "No P2 text span equals the complete generator source string; substring matches are not accepted."
             )
-            granularity = "exact_text_span_codepoint_range" if status == "observed" else "unresolved"
+            granularity = (
+                "exact_text_span_and_first_character_baseline"
+                if status == "observed" and expected_x is not None and expected_y is not None
+                else "exact_text_span_codepoint_range" if status == "observed" else "unresolved"
+            )
             if status == "observed":
                 span_ref = candidates[0]
                 span_characters = sorted(
