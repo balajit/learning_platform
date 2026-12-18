@@ -973,7 +973,7 @@ def test_m2_03_v2_candidate_suite_binds_to_p1_p2_without_semantic_claims(
     candidate_source_cases = []
     for generated_case in generated.cases:
         pdf_path = candidate_pdf_dir / generated_case.pdf_path
-        if generated_case.case_id == "algebra_powers_and_precedence":
+        if generated_case.case_id == "algebra_powers_and_precedence_v2":
             _assert_algebra_powers_v2_pdf_layout(pdf_path)
         assert pdf_path.is_file(), f"CI-generated candidate PDF is missing: {pdf_path}"
         pdf_sha256 = hashlib.sha256(pdf_path.read_bytes()).hexdigest()

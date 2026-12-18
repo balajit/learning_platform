@@ -199,8 +199,8 @@
       ]
     },
     {
-      "case_id": "algebra_powers_and_precedence",
-      "description": "V2 candidate: source-addressed raised 2 glyphs are positioned at the upper-right of v and u, rendering v² = u² + 2as. This corrects the v1 source-coordinate defect; it is a visual/source-correspondence candidate, not semantic adjudication.",
+      "case_id": "algebra_powers_and_precedence_v2",
+      "description": "V2 candidate derived from v1 `algebra_powers_and_precedence`: source-addressed raised 2 glyphs are positioned at the upper-right of v and u, rendering v² = u² + 2as. This corrects the v1 source-coordinate defect; it is a visual/source-correspondence candidate, not semantic adjudication.",
       "pages": [
         {
           "elements": [
