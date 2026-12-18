@@ -581,19 +581,19 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
         reloaded_reconstruction = reloaded_node.metadata["math_reconstruction"]
         assert (
             reloaded_reconstruction["chemistry_profile"]
-            == (original_reconstruction["chemistry_profile"])
+            == original_reconstruction["chemistry_profile"]
         )
         assert (
             reloaded_reconstruction["source_references"]
-            == (original_reconstruction["source_references"])
+            == original_reconstruction["source_references"]
         )
         assert (
             reloaded_reconstruction["domain_classification"]
             == original_reconstruction["domain_classification"]
         )
         assert (
-            reloaded_reconstruction["chemistry_profile"]
-            == original_reconstruction["chemistry_profile"]
+            reloaded_reconstruction["domain_evidence"]
+            == original_reconstruction["domain_evidence"]
         )
         assert (
             reloaded_node.source.metadata["extraction_source_references"]
