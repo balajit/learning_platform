@@ -661,15 +661,17 @@ The current materialize_sd05_earley_result() recursively calls expand() for each
 - GrammarResult does not retain EarleyParseResult.root_node_ids independently of materialized ParseAlternative.root_node_id;
 - NotationCandidate derives grammar production IDs, family labels, ambiguity, completeness and grammar-evidence token IDs from materialized alternatives, while its validation requires every serialized forest node's token IDs to be covered by those evidence IDs. Its recognized outcome also currently requires a non-empty materialized AST alternative. These conditions make AST projection an unintended prerequisite for preserving/recognizing a packed root.
 
-The last condition creates a source-level contract risk when the forest contains nodes/tokens that are not represented in the bounded AST projection. A regression must exercise that condition rather than assuming it cannot occur.
+The last condition creates a source-level contract risk when the forest contains nodes/tokens that are not represented in the bounded AST projection. In addition, the current candidate builder derives its grammar evidence, ambiguity and complete-coverage outcome from materialized alternatives; the target must derive those facts from packed root references. A regression must exercise forest-only and root-only coverage rather than assuming the current invariant cannot be violated.
 
 #### Target result contract
 
 The in-development result must preserve the SPPF, exact forest-node boundaries, the complete start-symbol root and all partial root references independently of AST projection. A root reference contains the root node ID, exact start/end source boundaries, ordered token coverage and complete/partial status. Packed root alternatives carry production provenance, family/profile and evidence prerequisites.
 
-The V1 candidate artifact persists these root references and the packed forest. Candidate grammar production IDs, family/profile inventory, ambiguity, completeness, evidence-token IDs and source-token accounting are derived from root references/forest coverage. A fully expanded ParseAlternative is an optional bounded projection. A projection limit cannot erase the root or make its source tokens disappear from the recognition record.
+The V1 candidate artifact persists these root references and the packed forest. Candidate grammar production IDs, family/profile inventory, ambiguity, completeness, evidence-token IDs and source-token accounting are derived from root references/forest coverage. A complete root reference is sufficient recognition evidence even when no expanded AST is requested or available. A fully expanded ParseAlternative is an optional bounded projection. A projection limit cannot erase the root or make its source tokens disappear from the recognition record.
 
 Recognition and projection have separate outcomes. Recognition is determined from chart/forest completion, complete/partial root coverage and required evidence. Projection is not-requested, complete, limited or unavailable. A complete root may remain recognized when its optional AST projection is limited; any downstream consumer that requires the expanded tree must honor the projection limit. The aggregate limit flag may remain for convenience, but it cannot replace the separate parser/forest and projection limit names/values.
+
+The candidate contract must stop requiring a non-empty materialized ParseAlternative for outcome=recognized. A complete root reference and its exact source coverage are the recognition evidence; ParseAlternative is only a bounded projection. Validate packed forest token IDs against the candidate's source token set, then validate complete-root, partial-root and forest-only coverage separately. Do not require every forest node's tokens to appear in a projected AST.
 
 #### Target algorithm
 
@@ -681,7 +683,7 @@ Recognition and projection have separate outcomes. Recognition is determined fro
 6. Retain distinct profiles, families, evidence prerequisites and source coverage. Do not globally discard strict token-ID subsets; represent nested expressions through parent-child edges and preserve independent partial roots.
 7. Materialize an AST only when requested by a consumer, and only for the selected root/structural alternatives under a separate deterministic work budget.
 8. Apply the public AST projection cap after root-level structural deduplication. Preserve all packed roots when the AST projection is limited.
-9. Report chart steps, chart states, forest nodes/packed alternatives, root counts, structural deduplication, AST combinations, ASTs emitted and omitted projections separately. Preserve the exact parser and projection limit names/values.
+9. Report chart steps, chart states, packed alternatives per state/node, forest nodes, root counts, structural deduplication, AST combinations, ASTs emitted and omitted projections separately. Preserve the exact parser and projection limit names/values. Do not normalize max_alternatives_per_state or max_alternatives_per_node into the public max_parse_alternatives limit.
 
 No scheduling heuristic may silently discard a family/profile. If the projection budget cannot produce the requested tree, return the packed root and an explicit projection-limit outcome.
 
@@ -701,3 +703,12 @@ No scheduling heuristic may silently discard a family/profile. If the projection
 #### Current disposition
 
 Focused CI run [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548) remains **3 failed, 86 passed**. The current 20,000-combination Cartesian-product policy is not accepted as the final materialization algorithm. P4-M2-07 and the chemistry projection failures remain open; M2 corpus qualification is separate and open.
+
+
+#### Candidate accounting and limit-name correction
+
+The current V1 candidate builder derives grammar production IDs, family labels, parse ambiguity, complete grammar coverage and grammar-evidence token IDs from the materialized alternatives. Its model validator requires every serialized forest node's token IDs to be a subset of grammar-evidence token IDs, and a recognized candidate must contain a materialized alternative. These constraints couple recognition to AST projection.
+
+The target candidate derives recognition metadata from complete/partial root references and packed alternatives. Preserve four distinct source-token dispositions: covered by a complete root; covered only by a partial root; present only in packed substructure; and not covered by any grammar/forest node. Validate forest token references against the candidate's source tokens, not against the subset covered by projected ASTs.
+
+The current materializer also maps Earley max_alternatives_per_state and max_alternatives_per_node failures to max_parse_alternatives. This is incorrect because packed-forest storage limits and public AST projection limits have different units. Preserve their exact limit names/values. The public projection cap is not a substitute for chart/forest bounds.

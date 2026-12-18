@@ -575,3 +575,6 @@ The current implementation enumerates Cartesian products of child derivations, i
 The corrected design uses SPPF-first root indexing, packed/structural deduplication, exact interval-based root selection and on-demand AST projection. Production IDs remain provenance; structural equivalence includes node kind, source interval, ordered token IDs, child structure, family/profile and evidence attributes. The candidate artifact must retain root references and forest coverage independently of AST projection, with distinct chart, forest, materialization and public-projection outcomes.
 
 The latest focused run [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548) remains **3 failed, 86 passed**. The integral public cap and two chemistry materialization failures are open. Step 2 remains incomplete and unqualified.
+
+
+The Step 2 result contract separates recognition from projection. A complete packed root with exact source coverage remains a recognition result even when a fully expanded AST is not requested or its projection limit is reached. The candidate artifact must preserve root references, forest nodes and forest-only token coverage; it must not require a non-empty AST tuple to represent a recognized grammar root. Parser/forest and AST-projection limits retain distinct names and values.

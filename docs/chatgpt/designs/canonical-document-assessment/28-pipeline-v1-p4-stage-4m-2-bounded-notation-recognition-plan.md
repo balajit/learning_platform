@@ -960,3 +960,52 @@ The Earley result already provides root-node IDs, but the materialized GrammarRe
 ### Current disposition
 
 The latest focused run [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548) remains **3 failed, 86 passed**. The first separated-budget implementation is not accepted. No materializer fix or M2 qualification is claimed.
+
+
+## 19.10 Recognition result versus AST projection contract — 2026-12-17
+
+The M2 result contract must not make successful AST expansion a prerequisite for preserving a grammar recognition result.
+
+### Required result fields and derivation rules
+
+- Preserve both the complete Earley start-symbol root (when one covers the requested input interval) and all partial start-symbol root references.
+- Each root reference carries its packed node ID, exact source start/end boundaries, ordered source token IDs, family/profile alternatives and complete/partial disposition.
+- Preserve exact start/end boundaries on every serialized packed forest node. Token-ID sets alone are not an interval contract.
+- Preserve packed alternatives, child-node references, production provenance and evidence prerequisites even when no AST projection is produced.
+- Derive grammar production IDs, family labels, profiles, ambiguity, complete coverage and grammar-evidence token IDs from root references and reachable packed alternatives—not only from materialized ParseAlternative trees.
+- Keep source accounting distinct: tokens covered by complete roots, tokens covered only by partial roots, tokens present only in packed substructure, and tokens with no grammar/forest coverage must be distinguishable.
+- A serialized forest node may reference any token in the candidate's source token set. It need not be covered by a materialized AST alternative. Root coverage and forest coverage are validated separately.
+
+### Independent outcomes
+
+Recognition outcome and AST projection outcome are separate:
+
+- Recognition is determined by chart/forest completion, exact root interval, token coverage and required evidence.
+- AST projection is one of not-requested, complete, limited or unavailable.
+- A complete root may remain recognized when an optional AST projection is limited. A consumer that requires the expanded AST must explicitly require projection=complete.
+- A chart/forest limit may leave recognition partial or resource-limited while preserving roots already constructed.
+- An AST materialization-work or public AST-projection limit must not erase a complete root or reclassify its source tokens as unconsumed.
+- An aggregate limit flag may be retained for convenience, but exact parser/forest and projection limit names/values must remain separate.
+
+The current candidate model requires a non-empty materialized ParseAlternative for outcome=recognized and derives ambiguity, completeness, production IDs and evidence-token IDs from those alternatives. The target contract must remove that accidental coupling. A complete root reference and its source coverage are the recognition evidence; the AST projection is a separate consumer view.
+
+### Distinct limit units
+
+Do not conflate:
+- Earley chart steps/states;
+- packed alternatives per chart state;
+- packed alternatives per forest node;
+- forest node count;
+- root-reference count;
+- AST derivation combinations examined;
+- AST projections emitted per source interval.
+
+In particular, do not translate max_alternatives_per_state or max_alternatives_per_node into max_parse_alternatives. Preserve the actual limit name and value. The public AST projection cap is applied only after root-level structural deduplication; it does not cap the packed root references.
+
+### Required candidate-model regressions
+
+- A complete root with no AST projection is still represented as a recognized grammar candidate with projection=not-requested or limited.
+- A chart/forest limit and an AST projection limit produce different recognition/projection outcomes.
+- Every packed forest node references only source candidate tokens, while root/evidence coverage is validated independently of projected AST coverage.
+- A token present only in a partial root or packed substructure is not silently classified as either fully recognized or wholly unconsumed.
+- A candidate with more than 64 packed alternatives preserves all root references while reporting the bounded AST projection result separately.

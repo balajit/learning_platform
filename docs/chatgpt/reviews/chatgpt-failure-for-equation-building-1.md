@@ -125,7 +125,10 @@ These changes do not close the broader V1 design or qualification gaps. The hist
 - Define structural equivalence independently of incidental production IDs while preserving genuinely different family, profile, source-span and evidence interpretations; retain production IDs as derivation provenance.
 - Preserve exact forest-node boundaries and complete/partial root references. Do not remove candidates globally by strict token-ID set inclusion.
 - Apply the public AST projection cap after root-level structural deduplication, not before later root filtering.
-- Derive candidate grammar evidence and source accounting from packed roots/forest coverage, not solely from materialized AST alternatives.
+- Derive candidate grammar production IDs, family/profile labels, ambiguity, completeness, evidence and source accounting from packed roots/forest coverage, not solely from materialized AST alternatives.
+- Keep recognition outcome separate from AST projection outcome. A complete packed root can remain recognized when its optional AST projection is limited; consumers that require an AST must check projection completion.
+- Validate packed forest token references against the candidate source token set and validate root/forest coverage separately; do not require every forest token to appear in a materialized AST.
+- Preserve distinct Earley per-state/per-node, forest-size, materialization-work and public AST-projection limit names/values.
 - Keep parser work, forest size, materialization work and public result size as separate budgets with distinct outcomes.
 - When a bound prevents complete enumeration, expose an explicit incomplete/limit outcome and account for omitted source/derivation coverage. Do not return a complete-looking result.
 - Do not raise 20,000 or 64 as a substitute for removing redundant derivations.
