@@ -252,7 +252,7 @@ Keep native TextPage superscript flags, measured geometric position, base-attach
 
 Do not attach across intervening prose, hard boundaries or unrelated regions. Rotated/vertical text requires direction-aware projection; abstain when direction/baseline is unreliable.
 
-### 6.3 Semantic roles belong to SD-05
+### 6.3 Semantic roles require joint syntax–geometry resolution
 
 SD-06 emits neutral position and attachment candidates only. The joint grammar–geometry solver may assign exponent, index, chemical atom count, ionic charge or isotope roles when both source geometry and a supported production establish the relationship. A footnote, citation marker or ordinal suffix remains an alternative unless the joint evidence distinguishes it.
 
@@ -531,31 +531,35 @@ Phase 4 must not begin until Phase 1 source capture is qualified, Phase 2/3 inte
 
 **Exit:** model can represent inline/display math, physics notation, chemical formulae/reactions, ambiguity, partial structures and source-backed alternatives without opaque metadata or source-text loss.
 
-### Phase 4.1 — Neutral evidence vertical slice (SD-06 + SD-07 Phase 1)
+### Phase 4.1 — Neutral source-evidence vertical slice (SD-06 + SD-07 Phase 1)
 
 - Qualify character/span/line/direction/font/geometry and drawing capture.
-- Implement local baseline groups and neutral script-position/base candidates.
-- Implement neutral geometry graph for bars, enclosures, strokes, arrows and alignments.
-- Validate rotated, vertical, mixed-font and negative cases.
+- Implement local baseline/reference hypotheses and neutral script/base candidate relations.
+- Implement the page-wide neutral geometry graph for strokes, enclosures, arrows, alignments, above/below relations and candidate operand groups.
+- Preserve coordinate frames, raw measurements, source identity and candidate alternatives.
+- Validate rotated, vertical, mixed-font, clipped/occluded and negative cases.
 
-**Exit:** all outputs are neutral measured facts; no notation roles are inferred at this stage.
+**Exit:** all outputs are source-addressed neutral evidence/candidates; no final notation role or expression structure is accepted in this slice.
 
-### Phase 4.2 — Bounded notation recognition (SD-05)
+### Phase 4.2 — Joint notation grammar/geometry vertical slice (SD-05 + SD-07)
 
-- Prototype generalized parser options (Earley-style vs GLR-style).
-- Define initial compositional grammar and versioned lexical/convention profiles.
-- Add mathematical, physics-style, quantity/unit and chemical formula/reaction productions.
-- Preserve parse alternatives, ambiguity, unsupported tokens and resource-limit outcomes.
+- Keep bounded Earley/SPPF as the ordered text-token parser; define parse requests over owner/geometry-proposed ordered text intervals.
+- Generate lexical/grammar roots and geometric component/operand-group candidates independently from the same immutable source inventory.
+- Implement the shared candidate graph, grammar role slots, source-addressed geometric constraints and deterministic bounded agenda.
+- Prove both directions of influence: geometry seeds operand groups and parse intervals; grammar roots constrain geometric membership/scope.
+- Preserve packed alternatives, partial/ambiguous outcomes, independent parser/graph/solver limits and exact source accounting.
 
-**Exit:** deterministic, bounded parse alternatives with exact source atom provenance; no semantic/correctness claims.
+**Exit:** a stacked fraction and one script case are jointly reconstructed from source-addressed geometry plus grammar roots. A missing evidence class remains explicit; no complete-looking structure is fabricated.
 
-### Phase 4.3 — Candidate-bound expression structures (SD-07 Phase 2)
+### Phase 4.3 — Structural-family expansion and global-resolution hardening
 
-- Implement fraction/radical/delimiter/matrix/limit/vector-accent detectors.
-- Preserve component membership, measured geometry, alternatives and rejected candidates.
-- Add table-rule, underline, prose, diagram and chemical-negative controls.
+- Extend the same joint solver to radicals, delimiters, matrices/arrays, operator limits, vector accents, nested structures and configured chemistry/physics notation.
+- Define each structure's text roles, geometric component roles, owner/frame prerequisites, exclusions, nesting/reuse rules and incomplete/ambiguous behavior.
+- Resolve overlapping candidates globally; preserve packed alternatives when multiple assignments remain consistent.
+- Add table-rule, underline, paragraph-rule, diagram-arrow, clipping, occlusion, ordinary-text, multi-line and cross-column negative controls.
+- Validate candidate generation, parser interval selection, constraint propagation, final membership and source accounting separately.
 
-**Exit:** every accepted structure has source-backed components; ambiguous structures remain unresolved.
+**Exit:** accepted structures satisfy both grammar and geometry prerequisites and are globally consistent; unsupported/ambiguous cases remain explicit alternatives or abstentions.
 
 ### Phase 4.4 — Inline mixed-content reconstruction (SD-08)
 
