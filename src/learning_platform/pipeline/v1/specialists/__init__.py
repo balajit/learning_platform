@@ -61,6 +61,11 @@ from learning_platform.pipeline.v1.specialists.registry import (
     SpecialistRegistry,
     SpecialistRunner,
 )
+from learning_platform.pipeline.v1.specialists.notation_claims import (
+    NotationClaimStageInput,
+    NotationClaimStageResult,
+    register_notation_claim_stage,
+)
 from learning_platform.pipeline.v1.specialists.tables import (
     TableCellCompleteness,
     TableCellSlot,
@@ -103,6 +108,9 @@ __all__ = [
     "SpecialistRunner",
     "SpecialistStatus",
     "TransformationRecord",
+    "NotationClaimStageInput",
+    "NotationClaimStageResult",
+    "register_notation_claim_stage",
 ]
 
 __all__ += [

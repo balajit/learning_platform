@@ -4,8 +4,10 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
-from typing import cast
+from typing import Literal, cast
 from uuid import UUID, uuid5
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from learning_platform.pipeline.v1.capture.archive import CaptureArchive
 from learning_platform.pipeline.v1.contracts.claim_contracts import (
@@ -44,6 +46,14 @@ from learning_platform.pipeline.v1.specialists.registry import (
 )
 
 _NAMESPACE = UUID("6dba4db6-53bd-5d31-97d7-cd03db4a3c12")
+
+
+def _page_facet_coverage_digest(coverage: tuple[FacetCoverage, ...]) -> str:
+    payload = [item.model_dump(mode="json") for item in coverage]
+    canonical = json.dumps(
+        payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+    ).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
 
 
 def _claim_id(archive_id: str, page_number: int, candidate_id: str) -> UUID:
@@ -325,20 +335,74 @@ class NotationClaimStageInput:
     candidate_set: NotationCandidateSet
 
 
-@dataclass(frozen=True, slots=True)
-class NotationClaimStageResult:
-    """P3 claim output plus the page/facet and source-token accounting it consumed."""
+class NotationClaimStageResult(BaseModel):
+    """Serializable P3 output with verifiable page/facet and source-token accounting."""
 
-    archive_id: str
-    source_index_sha256: str
-    candidate_set_id: str
-    page_number: int
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    schema_version: Literal["1.0"] = "1.0"
+    archive_id: str = Field(min_length=64, max_length=64)
+    source_index_sha256: str = Field(min_length=64, max_length=64)
+    candidate_set_id: str = Field(min_length=64, max_length=64)
+    page_number: int = Field(ge=1)
     claim_set: ClaimSet
     evidence_index: ClaimEvidenceIndex
     terminal_dispositions: tuple[NotationTerminalDisposition, ...]
     source_text_observation_ids: tuple[str, ...]
+    tokenized_source_observation_ids: tuple[str, ...]
     unconsumed_observation_ids: tuple[str, ...]
     page_facet_coverage: tuple[FacetCoverage, ...]
+    page_facet_coverage_sha256: str = Field(min_length=64, max_length=64)
+
+    @model_validator(mode="after")
+    def validate_stage_result(self) -> NotationClaimStageResult:
+        if self.evidence_index.archive_id != self.archive_id:
+            raise ValueError("P3 evidence index belongs to another capture archive")
+        if self.evidence_index.source_observation_index_sha256 != self.source_index_sha256:
+            raise ValueError("P3 evidence index belongs to another source-observation index")
+
+        claim_ids = [str(item.claim_id) for item in self.claim_set.claims]
+        if len(claim_ids) != len(set(claim_ids)):
+            raise ValueError("P3 notation stage contains duplicate claim identities")
+        terminal_ids = [item.terminal_unit_id for item in self.terminal_dispositions]
+        if len(terminal_ids) != len(set(terminal_ids)):
+            raise ValueError("P3 notation stage contains duplicate terminal units")
+        if len(claim_ids) != len(terminal_ids):
+            raise ValueError("P3 notation stage must emit one claim per terminal candidate")
+        tokenized_ids = set(self.tokenized_source_observation_ids)
+        source_ids = set(self.source_text_observation_ids)
+        unconsumed_ids = set(self.unconsumed_observation_ids)
+        if len(tokenized_ids) != len(self.tokenized_source_observation_ids):
+            raise ValueError("P3 tokenized source observation IDs must be unique")
+        if len(source_ids) != len(self.source_text_observation_ids):
+            raise ValueError("P3 source text observation inventory must be unique")
+        if len(unconsumed_ids) != len(self.unconsumed_observation_ids):
+            raise ValueError("P3 unconsumed source observation IDs must be unique")
+        if tokenized_ids.intersection(unconsumed_ids):
+            raise ValueError("P3 tokenized and unconsumed source observations must be disjoint")
+        if tokenized_ids.union(unconsumed_ids) != source_ids:
+            raise ValueError("P3 tokenized and unconsumed observations must exactly cover source text")
+        if any(
+            not set(item.source_observation_ids).issubset(tokenized_ids)
+            for item in self.terminal_dispositions
+        ):
+            raise ValueError("P3 terminal disposition references an unknown tokenized observation")
+
+        facet_keys = [
+            (item.scope_kind, item.page_number, item.facet_name)
+            for item in self.page_facet_coverage
+        ]
+        if len(facet_keys) != len(set(facet_keys)):
+            raise ValueError("P3 page/facet coverage contains duplicate scope entries")
+        if any(
+            item.scope_kind == "page" and item.page_number != self.page_number
+            for item in self.page_facet_coverage
+        ):
+            raise ValueError("P3 page/facet coverage crosses the candidate page boundary")
+        expected_coverage_digest = _page_facet_coverage_digest(self.page_facet_coverage)
+        if self.page_facet_coverage_sha256 != expected_coverage_digest:
+            raise ValueError("P3 page/facet coverage digest does not match its contents")
+        return self
 
 
 def run_notation_claim_stage(inputs: object) -> NotationClaimStageResult:
@@ -355,11 +419,19 @@ def run_notation_claim_stage(inputs: object) -> NotationClaimStageResult:
     }
     if len(expected_claim_ids) != len(inputs.candidate_set.candidates):
         raise ValueError("P3 notation claims must account for every M2 candidate exactly once")
-    page_coverage = tuple(
-        item for item in inputs.source_index.coverage
-        if item.scope_kind == "document"
-        or item.page_number == inputs.candidate_set.page_number
-    )
+    page_coverage = tuple(sorted(
+        (
+            item for item in inputs.source_index.coverage
+            if item.scope_kind == "document"
+            or item.page_number == inputs.candidate_set.page_number
+        ),
+        key=lambda item: (item.scope_kind, item.page_number or 0, item.facet_name),
+    ))
+    tokenized_source_observation_ids = tuple(sorted({
+        source_id
+        for token in inputs.candidate_set.tokens
+        for source_id in token.source_observation_ids
+    }))
     return NotationClaimStageResult(
         archive_id=inputs.archive.archive_id,
         source_index_sha256=inputs.source_index.index_sha256,
@@ -369,8 +441,10 @@ def run_notation_claim_stage(inputs: object) -> NotationClaimStageResult:
         evidence_index=evidence_index,
         terminal_dispositions=inputs.candidate_set.terminal_dispositions,
         source_text_observation_ids=inputs.candidate_set.source_text_observation_ids,
+        tokenized_source_observation_ids=tokenized_source_observation_ids,
         unconsumed_observation_ids=inputs.candidate_set.unconsumed_observation_ids,
         page_facet_coverage=page_coverage,
+        page_facet_coverage_sha256=_page_facet_coverage_digest(page_coverage),
     )
 
 
