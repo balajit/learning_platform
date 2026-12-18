@@ -19,6 +19,7 @@ NotationArtifactStatus = Literal[
     "unsupported",
     "resource_limit_exceeded",
     "unavailable",
+    "excluded_by_scope",
     "failed",
 ]
 
