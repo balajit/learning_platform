@@ -17,6 +17,14 @@ The current canonical-document design baseline is maintained under [`docs/chatgp
 
 Project-wide engineering guidance is in [`AGENTS.md`](AGENTS.md) and [`docs/architecture/design-evolution-and-scope-discipline.md`](docs/architecture/design-evolution-and-scope-discipline.md).
 
+## Evidence-Led Interpretation and Rendering
+
+**Evidence establishes what the system can know. Rules guide what it should infer. Rendering communicates the best-supported interpretation without overstating certainty.**
+
+The platform should help the learner as accurately as the available evidence allows. Preserve observed source content and distinguish uncertainty at the correct level: uncertainty about semantic meaning must not erase a well-supported geometric or structural relationship. Rules and heuristics should guide best-effort interpretation and improve presentation, not impose unnecessary proof burdens or reject useful, imperfectly understood content.
+
+Keep hard invariants for genuine data integrity, provenance, security, and system safety. Treat interpretive rules as evidence-weighted guidance where the underlying facts are uncertain. Preserve source evidence, canonical interpretation, and display representation independently so rendering can improve without rewriting the source. See [AGENTS.md](AGENTS.md) and the [design evolution and scope discipline](docs/architecture/design-evolution-and-scope-discipline.md) for the engineering rules.
+
 ## Architecture Entry Points
 
 - LP app factory: `src/learning_platform/api/app.py`
