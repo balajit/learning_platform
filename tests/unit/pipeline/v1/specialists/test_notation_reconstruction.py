@@ -184,6 +184,20 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
         for request in result.geometry_seeded_parse_requests
     }
     assert all(root.request_id in requests_by_id for root in geometry_roots)
+    graph_root_ids = {
+        root_id
+        for artifact in result.artifacts
+        if artifact.joint_graph is not None
+        for node in artifact.joint_graph.nodes
+        if node.kind == "grammar_root"
+        for root_id in node.grammar_root_node_ids
+    }
+    assert all(root.grammar_root_node_id in graph_root_ids for root in geometry_roots)
+    assert all(
+        root.parser_forest_root_id not in graph_root_ids
+        for root in geometry_roots
+        if root.parser_forest_root_id is not None
+    )
     assert all(
         set(root.source_token_ids).issubset(
             set(requests_by_id[root.request_id].token_ids)
