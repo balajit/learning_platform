@@ -344,6 +344,7 @@ class NotationInterpretation(BaseModel):
     source_token_ids: tuple[str, ...] = ()
     source_references: tuple[NotationSourceReference, ...] = ()
     syntax_labels: tuple[str, ...] = ()
+    grammar_production_ids: tuple[str, ...] = ()
     constraints: tuple[NotationConstraint, ...] = ()
     diagnostics: tuple[str, ...] = ()
 
@@ -362,6 +363,8 @@ class NotationInterpretation(BaseModel):
                 raise ValueError("notation expression references an unknown source token")
         if len(set(self.source_token_ids)) != len(self.source_token_ids):
             raise ValueError("notation interpretation source tokens must be unique")
+        if len(set(self.grammar_production_ids)) != len(self.grammar_production_ids):
+            raise ValueError("notation interpretation grammar production references must be unique")
         if len({item.constraint_id for item in self.constraints}) != len(self.constraints):
             raise ValueError("notation interpretation constraints must be unique")
         if self.status == "recognized" and not self.root_node_ids:
