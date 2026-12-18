@@ -325,10 +325,10 @@
       "case_id": "footnote_ambiguous",
       "notation_family": "footnote-marker",
       "owner_context": "paragraph",
-      "expected_outcome": "non_notation",
+      "expected_outcome": "ambiguous",
       "expected_expression": null,
       "pair_id": "script-footnote-controls",
-      "adversarial_role": "negative",
+      "adversarial_role": "ambiguous",
       "pages": [
         {
           "page_number": 1,

@@ -49,6 +49,9 @@ def test_source_oracle_accounts_for_every_generated_pdf_case() -> None:
     assert len(adversarial_cases) == len(adversarial_suite["cases"])
     assert len(equation_cases) == len(equation_suite["cases"])
     assert all(case["expected_outcome"] != "missing_expected_outcome" for case in adversarial_cases)
+    footnote = next(case for case in adversarial_cases if case["case_id"] == "footnote_ambiguous")
+    assert footnote["expected_outcome"] == "ambiguous"
+    assert footnote["generation_source_case"]["case_id"] == "footnote_ambiguous"
     assert all(case["expected_outcome"] == "pending_independent_adjudication" for case in equation_cases)
 
     for case in oracle["cases"]:
@@ -99,6 +102,14 @@ def test_source_oracle_preserves_generator_input_without_semantic_guessing() -> 
         "numerator", "fraction-bar", "denominator"
     ]
     assert fraction[1]["authoritative_generation_input"]["kind"] == "line"
+
+    inline = cases["chemistry_formula"]["pages"][0]["elements"][0]
+    assert inline["source_element_kind"] == "inline_text"
+    assert inline["source_atom_inventory"]["source_segment_count"] == len(inline["authoritative_generation_input"]["runs"])
+    assert inline["source_atom_inventory"]["source_atom_count"] == sum(
+        len(run["text"]) for run in inline["authoritative_generation_input"]["runs"]
+    )
+    assert all(segment["coverage_status"] == "complete" for segment in inline["source_atom_inventory"]["source_segments"])
 
     malformed = cases["malformed_incomplete_and_unknown"]["pages"][0]["elements"]
     assert any(item["source_text"] == "a +" for item in malformed)

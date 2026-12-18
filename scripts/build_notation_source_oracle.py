@@ -652,7 +652,7 @@ def _expected_element_bounds(element: dict[str, Any]) -> list[float] | None:
         points = [element.get("p1"), element.get("p2")]
     elif kind == "polyline":
         points = element.get("points")
-    elif kind == "rect":
+    elif kind in {"rect", "image"}:
         rect = element.get("rect")
         if isinstance(rect, (list, tuple)) and len(rect) == 4:
             return [float(value) for value in rect]
@@ -782,7 +782,7 @@ def bind_source_elements_to_p2(
                     granularity = "exact_text_span_only"
                     reason = "Exact source span matched, but complete ordered P2 character locators were unavailable."
                 else:
-                    granularity = "p2_character_nested_path_and_span_codepoint_range"
+                    token_granularity = "p2_character_nested_path_and_span_codepoint_range"
                     for token in element.get("tokens", []):
                         start, end = token["start"], token["end"]
                         character_refs = [{
@@ -1069,7 +1069,7 @@ def bind_source_elements_to_p2(
                 granularity = "ordered_provider_line_components_and_endpoints"
             elif matched:
                 status = "ambiguous"
-                reason = "One or more source polyline segments have missing or non-unique provider component matches."
+                reason = "The source polyline has incomplete or non-unique provider line-component matches."
                 granularity = "unresolved"
             else:
                 status = "absent"
