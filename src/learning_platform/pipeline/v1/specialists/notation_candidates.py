@@ -461,26 +461,10 @@ class NotationCandidateSet(BaseModel):
                 raise ValueError(
                     "uncovered token coverage must match significant source tokens without forest evidence"
                 )
-            alternative_token_ids = {
-                str(token_id)
-                for alternative in candidate.parse_alternatives
-                if (
-                    candidate.grammar_root_node_id is not None
-                    and alternative.get("root_node_id") == candidate.grammar_root_node_id
-                )
-                for token_id in cast(list[str], alternative.get("token_ids", []))
-            }
-            if alternative_token_ids != set(candidate.grammar_evidence_token_ids):
-                raise ValueError(
-                    "candidate complete-root grammar evidence must equal complete-root parse-alternative token membership"
-                )
-            alternative_production_ids = {
-                str(production_id)
-                for alternative in candidate.parse_alternatives
-                for production_id in cast(list[str], alternative.get("production_ids", []))
-            }
-            if alternative_production_ids != set(candidate.grammar_production_ids):
-                raise ValueError("candidate grammar productions must equal parse-alternative productions")
+            # The packed forest and its classified roots are authoritative for
+            # grammar evidence and production inventory. AST parse alternatives
+            # are bounded projections and may be absent, partial, or capped;
+            # they must not be used to re-derive complete-root coverage here.
             if candidate.outcome == "recognized" and (
                 set(candidate.grammar_evidence_token_ids) != significant_token_ids
             ):
