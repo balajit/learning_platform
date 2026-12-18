@@ -12,6 +12,7 @@ from learning_platform.models.v1.document import (
     SpatialBounds,
 )
 from learning_platform.pipeline.v1.mapper import (
+    BaselineMappingResult,
     CanonicalDocumentMould,
     CapturedPage,
     CapturedTextBlock,
@@ -298,3 +299,37 @@ def test_sealed_mould_loads_are_defensive_and_digest_detects_tampering() -> None
         mapping_report_sha256=sealed.mapping_report_sha256,
     )
     assert not tampered.verify()
+
+def test_mould_invokes_mapper_independently_for_baseline_a_and_pipeline_b() -> None:
+    class RecordingMapper(PdfMapperPmpToCdMapper):
+        def __init__(self) -> None:
+            super().__init__()
+            self.inputs: list[CaptureObservationDocument] = []
+
+        def map_document(
+            self, capture: CaptureObservationDocument
+        ) -> BaselineMappingResult:
+            self.inputs.append(capture)
+            return super().map_document(capture)
+
+    mapper = RecordingMapper()
+    mould = CanonicalDocumentMould(mapper=mapper)
+    capture = _capture()
+
+    sealed_a = mould.create_sealed_baseline(capture)
+    working_b = mould.create_pipeline_document(capture)
+
+    assert len(mapper.inputs) == 2
+    assert mapper.inputs[0] is capture
+    assert mapper.inputs[1] is capture
+    assert mapper.inputs[0] is mapper.inputs[1]
+    assert sealed_a.verify()
+    assert sealed_a.load_document().model_dump(mode="json") == (
+        working_b.document.model_dump(mode="json")
+    )
+    assert sealed_a.load_mapping_report().model_dump(mode="json") == (
+        working_b.mapping_report.model_dump(mode="json")
+    )
+    assert sealed_a.load_document() is not working_b.document
+    assert sealed_a.load_mapping_report() is not working_b.mapping_report
+
