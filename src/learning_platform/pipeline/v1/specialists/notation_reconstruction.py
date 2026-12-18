@@ -841,9 +841,11 @@ def _build_joint_graph(
             continue
         candidate_id = str(spec["candidate_id"])
         geometry_kind = str(spec["geometry_kind"])
+        spec_token_scope = set(spec["source_token_ids"])  # type: ignore[arg-type]
         relevant_requests = tuple(
             item for item in request_by_candidate.get(candidate_id, ())
             if item.geometry_kind == geometry_kind
+            and set(item.token_ids).issubset(spec_token_scope)
         )
         request_ids = tuple(item.request_id for item in relevant_requests)
         grammar_root_ids = tuple(
@@ -946,7 +948,7 @@ def _build_joint_graph(
                 geometry_node_id
             ):
                 continue
-            if not set(request.token_ids).issubset(candidate_token_ids):
+            if not set(request.token_ids).issubset(geometry_tokens):
                 continue
             for root_node_id in request.grammar_root_node_ids:
                 request_node_id = request_grammar_nodes.get(
