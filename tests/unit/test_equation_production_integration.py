@@ -75,7 +75,11 @@ def test_independent_semantic_adjudication_matrix() -> None:
             "chemistry_reaction",
             "source-corpus phase-adjacent ionic charge notation",
         ),
-        ("aA + bB ⇌ cC + dD", "unknown_scientific_expression", "abstract species are not element formulas"),
+        (
+            "aA + bB ⇌ cC + dD",
+            "unknown_scientific_expression",
+            "abstract species are not element formulas",
+        ),
         ("NaCl", "chemistry_formula", "multi-letter element symbols in a compound"),
         ("Na+", "chemistry_formula", "explicit ionic charge"),
         ("H2O", "chemistry_formula", "multi-element subscripted formula"),
@@ -85,8 +89,16 @@ def test_independent_semantic_adjudication_matrix() -> None:
         ("O2", "unknown_scientific_expression", "single-element subscript can be an identifier"),
         ("H2", "unknown_scientific_expression", "single-element subscript can be an identifier"),
         ("C2", "unknown_scientific_expression", "single-element subscript can be an identifier"),
-        ("CO -> NO", "unknown_scientific_expression", "arrow plus uppercase identifiers is ambiguous"),
-        ("C -> O", "unknown_scientific_expression", "element symbols alone do not establish reaction semantics"),
+        (
+            "CO -> NO",
+            "unknown_scientific_expression",
+            "arrow plus uppercase identifiers is ambiguous",
+        ),
+        (
+            "C -> O",
+            "unknown_scientific_expression",
+            "element symbols alone do not establish reaction semantics",
+        ),
         ("x -> y", "unknown_scientific_expression", "ordinary mathematical mapping"),
     )
 
@@ -548,7 +560,10 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
     reaction_profile = reaction_nodes[0]["metadata"]["math_reconstruction"]["chemistry_profile"]
     assert reaction_profile["kind"] == "reaction"
     assert reaction_profile["validation"]["status"] == "valid"
-    assert "reaction-arrow" in reaction_nodes[0]["metadata"]["math_reconstruction"]["domain_evidence"]
+    assert (
+        "reaction-arrow"
+        in reaction_nodes[0]["metadata"]["math_reconstruction"]["domain_evidence"]
+    )
 
     ionic_nodes = [
         node
