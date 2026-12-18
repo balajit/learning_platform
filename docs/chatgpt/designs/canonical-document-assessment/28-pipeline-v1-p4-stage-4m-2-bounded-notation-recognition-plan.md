@@ -1000,7 +1000,7 @@ Do not conflate:
 - AST derivation combinations examined;
 - AST projections emitted per source interval.
 
-In particular, do not translate max_alternatives_per_state or max_alternatives_per_node into max_parse_alternatives. Preserve the actual limit name and value. The public AST projection cap is applied only after root-level structural deduplication; it does not cap the packed root references.
+In particular, do not translate max_alternatives_per_state or max_alternatives_per_node into max_parse_alternatives. Preserve the actual limit name and value. The current parser also derives the Earley per-state/per-node caps from the same max_alternatives argument used for the public AST cap (max(32, value) and max(64, value * 2)); those must become independently named configuration values. The public AST projection cap is applied only after root-level structural deduplication; it does not cap the packed root references.
 
 ### Required candidate-model regressions
 
