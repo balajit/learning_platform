@@ -6,7 +6,7 @@
 
 ## Design status
 
-  Field   Value |
+| Field | Value |
 |---|---|
 | Parent Problem Definition | PD-05 — Mathematical and Scientific Content Recognition |
 | Group | Mathematical and Scientific Notation Reconstruction (PD-05–PD-09) |
@@ -390,7 +390,7 @@ Each emitted candidate includes:
 
 The output is a recognition/evidence structure, not a normalized mathematical expression string and not a semantic expression model.
 
-## 13. Open design decisions
+## 13. Remaining design decisions
 
 1. **Parser implementation:** bounded Earley over the lexical-token lattice with an SPPF is selected by Part 30. Do not reopen parser selection without new measured evidence; GLR remains a measured optimization alternative, not an undecided architecture.
 2. **Identifier conventions:** define configurable lexical rules without arbitrary alphabetic splitting.
