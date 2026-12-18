@@ -432,6 +432,21 @@ def build_oracle(
                             source_text, source_kind=source_kind, token_prefix=prefix,
                             source_segment_id=segment_id,
                         )
+                    if element_kind == "inline_text":
+                        for run_index, run in enumerate(element.get("runs", []), start=1):
+                            segment_id = f"{prefix}inline-run-{run_index}"
+                            run_text = run["text"]
+                            source_segments.append({
+                                "source_segment_id": segment_id,
+                                "segment_kind": "generator_inline_run",
+                                "source_text": run_text,
+                            })
+                            tokens.extend(_tokenize(
+                                run_text,
+                                source_kind="generator_inline_run",
+                                token_prefix=f"{prefix}r{run_index}:",
+                                source_segment_id=segment_id,
+                            ))
                     if element_kind == "glyphs":
                         tokens = []
                         source_segments = []
@@ -881,6 +896,119 @@ def bind_source_elements_to_p2(
                 else "No glyph has a character-value and origin-position match."
             )
             granularity = "p2_character_with_nested_path_and_origin" if status == "observed" else "unresolved"
+        elif kind == "inline_text":
+            runs = generation_input.get("runs", [])
+            ordered_spans = sorted(
+                (
+                    item for item in observations
+                    if item.get("kind") == "text_span"
+                    and item.get("page_number") == element.get("page_number", item.get("page_number"))
+                    and item.get("coordinate_space") == "mupdf-top-left-y-down-unrotated"
+                ),
+                key=lambda item: tuple(item.get("source_order", ())),
+            )
+            # A run is bound only as part of one contiguous, ordered span
+            # sequence in a single captured text block. Repeated run strings
+            # are resolved by sequence position plus the source-declared
+            # baseline-shift pattern, never by text equality alone.
+            text_sequences: list[list[dict[str, Any]]] = []
+            qualified_sequences: list[list[dict[str, Any]]] = []
+            for start_index in range(max(0, len(ordered_spans) - len(runs) + 1)):
+                sequence = ordered_spans[start_index:start_index + len(runs)]
+                if len(sequence) != len(runs):
+                    continue
+                if [item.get("text") for item in sequence] != [run.get("text") for run in runs]:
+                    continue
+                block_paths = [
+                    str(item.get("evidence_location", {}).get("path", "")).split("/spans/")[0]
+                    for item in sequence
+                ]
+                if not block_paths or len(set(block_paths)) != 1:
+                    continue
+                text_sequences.append(sequence)
+                baseline_origins: list[float] = []
+                for span in sequence:
+                    chars = sorted(
+                        (
+                            item for item in observations
+                            if item.get("kind") == "text_character"
+                            and item.get("source_address_id") == span.get("source_address_id")
+                            and item.get("origin") is not None
+                        ),
+                        key=lambda item: tuple(item.get("source_order", ())),
+                    )
+                    if not chars:
+                        baseline_origins = []
+                        break
+                    baseline_origins.append(float(chars[0]["origin"][1]))
+                if len(baseline_origins) != len(runs):
+                    continue
+                base_y = baseline_origins[0]
+                shifts_match = all(
+                    abs(actual_y - (base_y - float(run.get("baseline_shift", 0)))) <= 0.35
+                    for actual_y, run in zip(baseline_origins, runs)
+                )
+                if shifts_match:
+                    qualified_sequences.append(sequence)
+
+            candidates = [item for sequence in qualified_sequences for item in sequence]
+            if len(qualified_sequences) == 1:
+                status = "observed"
+                reason = "Every generator inline run maps to one contiguous ordered P2 span sequence with matching baseline-shift geometry."
+                granularity = "ordered_text_spans_and_run_baselines"
+                sequence = qualified_sequences[0]
+                token_bindings = []
+                segments = element.get("source_atom_inventory", {}).get("source_segments", [])
+                for run_index, (run, span) in enumerate(zip(runs, sequence), start=1):
+                    segment = next(
+                        (item for item in segments if item["source_segment_id"].endswith(f"inline-run-{run_index}")),
+                        None,
+                    )
+                    if segment is None:
+                        continue
+                    chars = sorted(
+                        (
+                            item for item in observations
+                            if item.get("kind") == "text_character"
+                            and item.get("source_address_id") == span.get("source_address_id")
+                        ),
+                        key=lambda item: tuple(item.get("source_order", ())),
+                    )
+                    run_tokens = [
+                        token for token in element.get("tokens", [])
+                        if token.get("source_segment_id") == segment["source_segment_id"]
+                    ]
+                    for token in run_tokens:
+                        start, end = token["start"], token["end"]
+                        refs_for_token = [{
+                            "observation_id": item["observation_id"],
+                            "kind": item["kind"],
+                            "p2_identity_key": item["p2_identity_key"],
+                            "evidence_location": item["evidence_location"],
+                            "nested_path": item["nested_path"],
+                            "source_address_id": item["source_address_id"],
+                            "page_number": item.get("page_number"),
+                            "source_order": item.get("source_order", []),
+                        } for item in chars[start:end]]
+                        token_bindings.append({
+                            "token_id": token["token_id"],
+                            "status": "observed_at_exact_character_positions",
+                            "observation_refs": refs_for_token,
+                            "source_range": [start, end],
+                            "offset_unit": "unicode_codepoint",
+                            "matched_surface": run["text"][start:end],
+                            "source_segment_id": segment["source_segment_id"],
+                            "locator_granularity": granularity,
+                        })
+            elif text_sequences:
+                status = "ambiguous"
+                reason = "Inline run text appears in P2, but ordered span sequence and baseline-shift evidence do not identify one unique source sequence."
+                granularity = "unresolved"
+                candidates = [item for sequence in text_sequences for item in sequence]
+            else:
+                status = "absent"
+                reason = "No contiguous ordered P2 text-span sequence matches every generator inline run."
+                granularity = "unresolved"
         elif kind in {"line", "rect"}:
             expected_bounds = _expected_element_bounds(generation_input)
             provider_kind = {"line": "l", "rect": "re"}[kind]

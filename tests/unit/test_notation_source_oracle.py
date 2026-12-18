@@ -524,6 +524,62 @@ def test_repeated_complete_text_spans_remain_ambiguous_without_position_evidence
 
 
 
+
+def test_inline_text_runs_bind_to_ordered_spans_and_baseline_shifts() -> None:
+    runs = [
+        {"text": "2H"},
+        {"text": "2", "baseline_shift": -3, "fontsize": 10},
+        {"text": " + O"},
+        {"text": "2", "baseline_shift": -3, "fontsize": 10},
+        {"text": " -> 2H"},
+        {"text": "2", "baseline_shift": -3, "fontsize": 10},
+        {"text": "O"},
+    ]
+    element = {
+        "source_element_id": "reaction", "source_element_kind": "inline_text",
+        "source_text": None, "tokens": [], "source_atom_inventory": {"source_segments": []},
+        "authoritative_generation_input": {"kind": "inline_text", "runs": runs},
+    }
+    texts = ["2H", "2", " + O", "2", " -> 2H", "2", "O"]
+    spans = []
+    chars = []
+    x = 29.0
+    for index, value in enumerate(texts):
+        address = f"span-{index}"
+        baseline = 61.6 + (3 if runs[index].get("baseline_shift") == -3 else 0)
+        spans.append({
+            "observation_id": f"span-obs-{index}", "kind": "text_span", "text": value,
+            "p2_identity_key": ["source", address],
+            "evidence_location": {"role": "identity", "section": "mapper_input", "path": [f"/pages/0/text_blocks/0/spans/{index}"]},
+            "nested_path": [], "source_address_id": address, "source_order": [0,0,index],
+            "page_number": 1, "coordinate_space": "mupdf-top-left-y-down-unrotated",
+        })
+        for char_index, char in enumerate(value):
+            chars.append({
+                "observation_id": f"char-{index}-{char_index}", "kind": "text_character", "text": char,
+                "p2_identity_key": ["source", address],
+                "evidence_location": {"role": "supporting", "section": "page_observations", "path": [f"/pages/0/text_blocks/0/spans/{index}/chars/{char_index}"]},
+                "nested_path": ["chars", char_index], "source_address_id": address,
+                "source_order": [0,0,index,char_index], "origin": [x, baseline],
+                "page_number": 1,
+            })
+            x += 5
+        x += 0.1
+
+    # The source inventory is segment-scoped; tokenization is tested separately
+    # by the source-oracle builder test below.
+    element["source_atom_inventory"]["source_segments"] = [
+        {"source_segment_id": f"case:p1:reaction:inline-run-{i}"}
+        for i in range(1, 8)
+    ]
+    status = bind_source_elements_to_p2(
+        [element], [*spans, *chars], archive_id="archive", source_index_sha256="index",
+    )
+    assert status[0]["status"] == "observed"
+    assert len(element["p1_p2_binding"]["observation_refs"]) == 7
+    assert element["p1_p2_binding"]["locator_granularity"] == "ordered_text_spans_and_run_baselines"
+
+
 def test_mixed_layout_geometry_binds_rect_circle_polyline_and_image_occurrence() -> None:
     def observation(
         identifier: str, kind: str, *, provider_kind: str | None = None,
