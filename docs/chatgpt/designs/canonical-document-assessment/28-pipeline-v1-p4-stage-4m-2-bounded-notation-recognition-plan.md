@@ -1386,3 +1386,34 @@ The repository currently has one workflow file, `.github/workflows/ci.yml`, name
 
 Do not start or accept performance/resource budgets until capture qualification passes. Do not advance the joint M2/M3 vertical slice until the M2 parser and source-corpus gates pass.
 
+
+
+## 19.23 Follow-up CI and stale corpus assertion correction — 2026-12-18
+
+Branch: `feat/dev_canonical_model_impl_p4`  
+Qualification commit: `4859bf4f17ec466670b0285e8bface3916f4fbb2`  
+Workflow: `M2 Parser Focused CI`, run `50385847940`  
+Run URL: https://github.com/balajit/learning_platform/actions/runs/50385847940
+
+### Results at the qualification commit
+
+- **M2 generalized parser focused tests: passed.** The prior forest round-trip fixture failure is resolved.
+- **P1 capture qualification: passed.** The dedicated pinned PyMuPDF runtime job passed both the capture/geometry/layout-list/table/M1-A source-facet contract suite and the representative 18-page PDF qualification.
+- **M2-03 source corpus and P1/P2 correspondence: failed.** The earlier two NameError defects are resolved; the job now reports 20 passed and one failed. The remaining failure is a stale test expectation: the test searches the generated equation suite for `mixed_math_table_layout`, but that case is not in the current suite. The actual ledger includes `scripts_accents_and_primes`, whose `x_sub` element is explicitly absent because no complete P2 text span equals that generator source string; substring matching is deliberately not accepted.
+
+### Corrective test commit
+
+- `da7fafb9185a3b5e00f8d502e9c409fa4c1036b6` — replace the obsolete mixed-layout expectation with an exact assertion for the current `scripts_accents_and_primes/x_sub` source-binding disposition. The assertion preserves the expected single absence and its reason rather than weakening source-accounting checks.
+- Follow-up CI run `50386872309` was queued for this commit at the time of this record: https://github.com/balajit/learning_platform/actions/runs/50386872309
+
+### Gate disposition
+
+| Gate | Result | Disposition |
+|---|---|---|
+| P1 capture qualification | Passed on `4859bf4` | **Cleared** |
+| M2 parser contracts | Passed on `4859bf4` | **Cleared** |
+| M2-03 source corpus / P1-P2 correspondence | One stale case-id assertion fixed in `da7fafb`; rerun queued | **Awaiting rerun** |
+| Performance/resource qualification | Capture gate passed; benchmark qualification still outstanding | **Eligible to begin, not yet established** |
+| Joint M2/M3 vertical slice | M2-03 source-corpus gate still awaiting rerun | **Blocked pending green source-corpus CI** |
+
+Do not treat the source-corpus gate as green until run `50386872309` passes. Capture CI success qualifies the capture contract only; it does not establish performance/resource budgets.
