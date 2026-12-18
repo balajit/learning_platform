@@ -19,6 +19,9 @@ from learning_platform.models.v1.notation import (
     NotationConstraint,
     NotationExpressionNode,
     NotationInterpretation,
+    NotationJointGraph,
+    NotationJointGraphEdge,
+    NotationJointGraphNode,
     NotationOwnerReference as CanonicalNotationOwnerReference,
     NotationProjection,
     NotationSourceRange,
@@ -55,6 +58,8 @@ RECONSTRUCTION_PRODUCER = "notation_joint_reconstruction"
 RECONSTRUCTION_RULE_VERSION = "1.0"
 MAX_GEOMETRY_SEEDED_PARSE_REQUESTS = 128
 MAX_GEOMETRY_SEEDED_PARSE_TOKENS = 64
+MAX_JOINT_GRAPH_NODES = 4096
+MAX_JOINT_GRAPH_EDGES = 16_384
 
 
 def _digest(value: object) -> str:
@@ -94,12 +99,20 @@ class GeometrySeededParseRequest(BaseModel):
     grammar_root_node_ids: tuple[str, ...] = ()
     grammar_limit_name: str | None = None
     grammar_limit_value: int | None = Field(default=None, ge=1)
+    component_role: Literal[
+        "source", "target", "base", "script", "numerator", "denominator",
+        "row_member", "attachment", "component", "evidence",
+    ] = "attachment"
+    geometry_kind: str = "script_attachment_candidate"
+    source_observation_ids: tuple[str, ...] = ()
     reason: str = Field(min_length=1)
 
     @model_validator(mode="after")
     def validate_request(self) -> GeometrySeededParseRequest:
         if len(set(self.token_ids)) != len(self.token_ids):
             raise ValueError("geometry-seeded parse request token IDs must be unique")
+        if len(set(self.source_observation_ids)) != len(self.source_observation_ids):
+            raise ValueError("geometry-seeded source observation IDs must be unique")
         if self.outcome == "parsed" and not self.parse_alternatives:
             raise ValueError("parsed geometry-seeded requests require parse alternatives")
         if self.outcome == "resource_limit_exceeded" and not self.grammar_limit_name:
