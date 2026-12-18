@@ -38,8 +38,9 @@ The recognizer consumes source-preserving observations, not flattened page text:
 - Character and span observations, including original Unicode, source references, extraction order, font context and coordinate frame.
 - Text grouping, direction and reading-sequence observations.
 - Explicit operator and delimiter tokens, retaining lexical alternatives where identity is uncertain.
-- Neutral positional-attachment observations, when available.
+- Neutral positional-attachment observations from SD-06, when available.
 - Neutral geometry observations from SD-07 Phase 1 (measured primitives and spatial relations only; no mathematical-role labels).
+- Geometry-seeded structural candidate hypotheses and their source-addressed component relations; these are candidates, not accepted notation roles.
 - Framework-supplied structural markers, with their provenance and limitations retained.
 
 Rawdict is the primary source for extracted character sequences. Dict/span observations provide grouping and typography context. Text trace is a targeted diagnostic source for character/glyph discrepancies, paint order and visibility; it is not assumed to correspond one-to-one with rawdict characters. Drawings and images remain separate graphical observations and are never fabricated into text characters.
@@ -80,7 +81,7 @@ Lexical vocabulary and identifier conventions are explicit, versioned inputs. A 
 
 ### 3.2 Syntactic structure
 
-Parse token candidates using a shared recursive grammar. The grammar describes notation relationships, not domain-specific mathematical meaning.
+Parse token candidates using the shared recursive grammar, while exposing provisional role slots and operand boundaries to the joint syntax–geometry solver. Spatial productions may consume source-addressed geometric candidate components in addition to text-token edges. A text-only parse is not a completed two-dimensional expression when the production requires a bar, radical, script, delimiter, matrix boundary or other spatial component. Geometry may seed a candidate parse before a complete text parse exists. The grammar describes notation relationships, not domain-specific mathematical meaning.
 
 A compact grammar outline is:
 

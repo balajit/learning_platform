@@ -77,7 +77,7 @@ SD-06 does not assign semantic or notation-family roles. It emits only native ty
 
 A native superscript flag or raised geometry alone never establishes exponent, charge or isotope semantics.
 
-SD-05 consumes the neutral position/attachment evidence when parsing configured notation families; SD-07 consumes it when constructing expression structure. SD-06 does not decide whether the enclosing region is mathematical, physical or chemical.
+SD-05 grammar and SD-07 structural hypotheses consume SD-06's neutral measurements in the joint syntax–geometry solver. Geometry proposes possible bases and attachments; grammar constrains eligible operand boundaries and notation roles. SD-06 does not decide whether the enclosing region is mathematical, physical or chemical.
 
 ## 3. Difficult cases
 
@@ -102,7 +102,7 @@ These are four different claims and may have different evidence states. A native
 
 ## 5. Validation
 
-The position classifier must not use a universal point, percentage, font-size-ratio or corpus-fitted cutoff. A geometric raised/lowered/baseline result is permitted only when the applicable baseline reference and measurement-error bound are justified by the capture/provider contract or another independently documented measurement contract. If that uncertainty is unavailable, preserve raw displacement and return unresolved_position. A finite fixture corpus is for finding counterexamples and qualifying declared mechanics, not for inventing a threshold claimed to generalize.
+Do not use a universal point, percentage, font-size-ratio or corpus-fitted cutoff. A source/provider uncertainty bound is useful when available, but is not a prerequisite for preserving or using direct geometric relations. Use the actual coordinate frame, writing direction, baseline/reference hypothesis, raw displacement, source order and geometric topology to generate candidate relations. If the relevant distinction depends on a precision-sensitive tolerance that is not qualified, mark that comparison unresolved; do not suppress all candidate geometry. A finite fixture corpus can expose counterexamples and qualify declared mechanics, not establish a universal threshold.
 
 | Test | Required result |
 |---|---|
@@ -121,7 +121,7 @@ Use controlled positive, negative, ambiguous and incomplete cases to falsify ass
 
 ## 6. Dependencies and ownership
 
-PD-00 owns coordinate transformations; PD-01 owns character identity; PD-03/04 own grouping and geometry; SD-06 detects neutral script-position and base-attachment evidence without requiring SD-05 classification; SD-05 consumes those neutral relations when recognizing notation productions; SD-07 consumes them when reconstructing expression structure; PD-20/21 own ambiguity and provenance.
+PD-00 owns coordinate transformations; PD-01 owns character identity; PD-03/04 own grouping and geometry; SD-06 produces neutral script-position and base-attachment candidates; SD-05 and SD-07 jointly resolve those candidates with grammar roles and expression geometry; PD-20/21 own ambiguity and provenance.
 
 SD-06 owns typographic script-position detection and base attachment. It does not infer the full expression tree.
 

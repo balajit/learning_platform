@@ -21,8 +21,9 @@ Use framework-provided math structure first. Apply the algorithms below only to 
 
 ### Inputs
 
-- Mathematical/scientific candidate regions and matched notation-family productions from SD-05.
-- Character/run geometry and script relations from SD-06.
+- Source-addressed lexical/grammar hypotheses from SD-05, which may be absent or incomplete.
+- Neutral position and script/base attachment candidates from SD-06.
+- Page-wide neutral geometry and structural candidate relations, which may seed notation regions before SD-05 has a complete parse.
 - TextPage `dict`/`rawdict` observations.
 - `get_drawings()`/`get_cdrawings()` path items and paint properties.
 - Optional `get_texttrace()` and bboxlog sequence evidence for selected glyph/visibility ambiguities.
@@ -173,7 +174,7 @@ Measure precision/recall per structure and component attachment error. Validate 
 
 PD-00 coordinate context; PD-01 character identity; PD-04 geometry; PD-05 candidate regions; PD-06 script relationships; PD-13/14 image evidence; PD-17 drawing primitives; PD-20 ambiguity; PD-21 provenance; PD-22 completeness.
 
-SD-07 Phase 1 owns candidate-agnostic geometric evidence; SD-05 owns mathematical/scientific region and notation-family recognition; SD-07 Phase 2 owns candidate-bound structure reconstruction; SD-08/09 own expression placement in prose/display layout. Only Phase 1 evidence may be consumed by SD-05. Phase 2 output is downstream and is not fed back into the same recognition pass. SD-07 does not identify chemical elements or infer chemical meaning.
+SD-07 Phase 1 owns candidate-agnostic geometric evidence. SD-05 owns lexical/grammar hypotheses. SD-07 structural hypotheses and SD-05 grammar hypotheses are peers in the joint syntax–geometry solver; neither is a one-way consumer of the other's finalized output. The solver may use geometry to seed candidate regions and structures, and grammar to constrain component membership and notation roles. SD-08/09 consume the resulting joint notation artifact for owner interleaving and display layout. SD-07 does not identify chemical elements or infer chemical meaning.
 
 ## 7. PyMuPDF references
 
