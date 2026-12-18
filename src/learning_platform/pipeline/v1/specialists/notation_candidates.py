@@ -102,7 +102,7 @@ class NotationToken(BaseModel):
     text: str = Field(min_length=1)
     alternatives: tuple[NotationLexicalAlternative, ...] = Field(min_length=1)
     script_position_evidence_ids: tuple[str, ...] = ()
-    script_position_measurement_status: Literal["unavailable", "unqualified"] = "unavailable"
+    script_position_measurement_status: Literal["unavailable", "unqualified", "qualified"] = "unavailable"
 
     @model_validator(mode="after")
     def validate_token(self) -> NotationToken:
