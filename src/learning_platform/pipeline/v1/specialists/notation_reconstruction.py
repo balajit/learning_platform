@@ -47,6 +47,7 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
 )
 from learning_platform.pipeline.v1.specialists.notation_resolver import (
     NotationResolutionResult,
+    ResolvedNotationStructure,
     RESOLVER_RULE_VERSION,
 )
 
@@ -257,7 +258,8 @@ def _interpretation_status(
     candidate: NotationCandidate,
     alternative: Mapping[str, object],
     tokens_by_id: Mapping[str, NotationToken],
-    geometry_candidate_ids: set[str],
+    neutral_geometry_candidate_ids: set[str],
+    resolved_script_structures: Sequence[ResolvedNotationStructure],
 ) -> tuple[str, tuple[NotationConstraint, ...]]:
     raw_token_ids = alternative.get("token_ids", [])
     token_ids = tuple(
@@ -312,28 +314,54 @@ def _interpretation_status(
                "candidate and source tokens are bound to one physical page")
     constraint("owner_scope", "satisfied", (candidate.candidate_id,),
                "all candidate tokens share the established canonical owner path")
+    if candidate.outcome == "resource_limit_exceeded":
+        return "resource_limit_exceeded", tuple(constraints)
+    if candidate.outcome in {
+        "unsupported", "unavailable", "excluded_by_scope", "failed",
+        "pattern_only", "insufficient_evidence",
+    }:
+        return candidate.outcome, tuple(constraints)
+
     if script_production:
         if unqualified_scripts:
             constraint("script_position", "unknown", unqualified_scripts,
                        "script displacement is retained but position classification is unqualified")
-            constraint("geometry_attachment", "unknown", tuple(sorted(geometry_candidate_ids)),
+            constraint("geometry_attachment", "unknown", tuple(sorted(neutral_geometry_candidate_ids)),
                        "neutral attachment candidates do not establish a qualified base attachment")
             return "insufficient_evidence", tuple(constraints)
+
         constraint("script_position", "satisfied", scripts,
                    "every script token carries qualified position evidence")
-        constraint("geometry_attachment", "satisfied", tuple(sorted(geometry_candidate_ids)),
-                   "the script-dependent production has qualified geometric prerequisites")
+        accepted_by_script = {
+            item.script_token_id: item
+            for item in resolved_script_structures
+            if item.structure_kind == "script_attachment"
+            and item.script_token_id is not None
+            and item.base_token_id in token_ids
+            and item.script_token_id in token_ids
+            and _owner_key(item.owner_path) == _owner_key(candidate.owner_path)
+        }
+        unresolved_scripts = tuple(
+            token_id for token_id in scripts
+            if token_id not in accepted_by_script
+        )
+        if unresolved_scripts:
+            constraint(
+                "geometry_attachment", "unknown",
+                tuple(sorted(neutral_geometry_candidate_ids)),
+                "qualified displacement exists, but no accepted same-owner base/script structure resolves every script token",
+            )
+            return "insufficient_evidence", tuple(constraints)
+        constraint(
+            "geometry_attachment", "satisfied",
+            tuple(sorted(
+                accepted_by_script[token_id].structure_id for token_id in scripts
+            )),
+            "every script token has an accepted, source-addressed same-owner base attachment",
+        )
 
     constraint("grammar_role", "satisfied", token_ids,
                "a bounded grammar alternative supplies the syntax structure")
-    if candidate.outcome == "resource_limit_exceeded":
-        return "resource_limit_exceeded", tuple(constraints)
-    if candidate.outcome in {
-        "unsupported", "unavailable", "excluded_by_scope", "failed"
-    }:
-        return candidate.outcome, tuple(constraints)
-    if candidate.outcome == "pattern_only":
-        return "pattern_only", tuple(constraints)
     if len(token_ids) < len(significant):
         return "partially_recognized", tuple(constraints)
     return "recognized", tuple(constraints)
@@ -354,7 +382,8 @@ def _make_interpretation(
     *,
     tokens_by_id: Mapping[str, NotationToken],
     references_by_token: Mapping[str, tuple[NotationSourceReference, ...]],
-    geometry_candidate_ids: set[str],
+    neutral_geometry_candidate_ids: set[str],
+    resolved_script_structures: Sequence[ResolvedNotationStructure],
     alternative_index: int,
 ) -> NotationInterpretation:
     raw_root = alternative.get("root")
@@ -371,7 +400,8 @@ def _make_interpretation(
         references_by_token=references_by_token,
     )
     status, constraints = _interpretation_status(
-        candidate, alternative, tokens_by_id, geometry_candidate_ids
+        candidate, alternative, tokens_by_id,
+        neutral_geometry_candidate_ids, resolved_script_structures,
     )
     token_ids = tuple(
         str(item) for item in alternative.get("token_ids", [])
@@ -428,17 +458,32 @@ def _make_artifact(
         token.token_id: _source_references((token,), observations_by_id)
         for token in candidate_tokens
     }
-    geometry_ids = {
+    neutral_geometry_ids = {
         item.candidate_id for item in resolution_result.script_attachment_candidates
         if set(item.script_token_ids).intersection(candidate.token_ids)
         or any(set(base.token_ids).intersection(candidate.token_ids) for base in item.base_candidates)
     }
+    resolved_script_structures = tuple(
+        item for item in resolution_result.structures
+        if item.structure_kind == "script_attachment"
+        and item.script_token_id in candidate.token_ids
+        and item.base_token_id in candidate.token_ids
+        and _owner_key(item.owner_path) == _owner_key(candidate.owner_path)
+    )
 
     alternatives: list[Mapping[str, object]] = [
         item for item in candidate.parse_alternatives if isinstance(item, Mapping)
     ]
+    # A geometry-seeded parse over a strict subrange is supporting evidence for
+    # the containing candidate, not a peer interpretation of the whole expression.
+    # Keep it in the reconstruction result; only merge it into an artifact when
+    # the request and candidate have exactly the same source-token scope.
+    candidate_token_scope = set(candidate.token_ids)
     for request in extra_requests:
-        if set(request.token_ids).issubset(set(candidate.token_ids)):
+        if (
+            len(request.token_ids) == len(candidate.token_ids)
+            and set(request.token_ids) == candidate_token_scope
+        ):
             alternatives.extend(
                 item for item in request.parse_alternatives if isinstance(item, Mapping)
             )
@@ -454,7 +499,8 @@ def _make_artifact(
         _make_interpretation(
             candidate, alternative, tokens_by_id=tokens_by_id,
             references_by_token=references_by_token,
-            geometry_candidate_ids=geometry_ids,
+            neutral_geometry_candidate_ids=neutral_geometry_ids,
+            resolved_script_structures=resolved_script_structures,
             alternative_index=index,
         )
         for index, alternative in enumerate(unique_alternatives)
