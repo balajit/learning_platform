@@ -62,7 +62,7 @@ LexicalKind = Literal[
 
 _OPERATOR_CHARS = frozenset("=+-−×÷*/·^_<>≤≥≈≠∝→↔⇌∑∫√∏∂∇!:")
 _DELIMITER_CHARS = frozenset("()[]{}")
-UNIT_VOCABULARY_VERSION = "1.3"
+UNIT_VOCABULARY_VERSION = UNIT_REGISTRY_VERSION
 # Deliberately bounded V1 lexical vocabulary. This is not a complete SI
 # registry; new unit conventions require an explicit versioned extension.
 _V1_DIFFERENTIAL_TOKENS = frozenset({
