@@ -42,37 +42,29 @@ For mixed baselines within one TextPage line, split into local baseline clusters
 
 ### 2.2 Identify script-position candidates
 
-For each character/run, collect:
+For each character/run, preserve independent observations:
+- native TextPage superscript flag and exact span provenance;
+- origin/bbox and raw local along-line/normal-axis measurements;
+- baseline/reference hypothesis, source members and method/version;
+- source order, span/line grouping, font metrics and candidate neighboring components;
+- coordinate frame/transform and provider precision when documented.
 
-- native TextPage superscript flag for its source span;
-- signed displacement from the local baseline;
-- character/span height and font-size ratio to neighboring baseline text;
-- horizontal adjacency/gap to candidate base text;
-- overlap and alignment relative to the base's advance interval;
-- source order and span boundaries;
-- established source boundaries and framework grouping evidence; SD-06 must not depend on SD-05 candidate-region classification.
+A direct measured geometric relation (for example, one run lies above or below a baseline/reference or overlaps a candidate base's advance region) is useful evidence even when the provider does not publish a statistical measurement-error bound. Do not discard such evidence merely because a universal uncertainty number is unavailable. Distinguish the measured relation, the position hypothesis, the attachment hypothesis and the semantic notation role.
 
-Classify a run only when the source-supported reference and its uncertainty make the distinction defensible:
+A position hypothesis is unresolved when the coordinate frame, writing direction or reference is missing/contradictory, or when the measured distinction is not robust at the precision actually available. Do not invent a universal point/percentage/font-ratio cutoff. A source/provider uncertainty bound is valuable when supplied, but its absence is not a reason to suppress raw geometric relations or all attachment candidates.
 
-- `native_superscript_typography` when the TextPage span flag is set; preserve the exact span-level provenance and do not infer a semantic role;
-- `raised_candidate` or `lowered_candidate` only when the measured displacement is outside a defensible, source-supported uncertainty bound for the applicable local baseline reference;
-- `baseline` only when the measured position is within that same defensible bound;
-- `unresolved_position` when the baseline reference, coordinate compatibility, progression or uncertainty is unavailable, ambiguous or contradictory.
+### 2.3 Generate script/base attachment hypotheses
 
-Do not introduce a universal point/percentage threshold or tune one against a finite PDF corpus. A finite set of real, generated or held-out documents can expose counterexamples and qualify specific mechanics; it cannot establish a threshold for arbitrary documents. If the capture/provider contract supplies no defensible measurement-error bound, preserve the raw displacement and abstain from baseline/raised/lowered classification.
+Generate all plausible script/base candidate relations from exact source atoms, local writing direction, baseline/reference hypotheses, logical order, adjacency, overlap and geometric alignment. Candidate generation may be performed without a recognized math region, but final attachment resolution is joint with SD-05 grammar:
+1. SD-06 records source-addressed candidate bases/groups and the measured relations that support each.
+2. SD-05 productions identify which syntactic roles can accept a script and which operand/group boundary is eligible as a base.
+3. The joint resolver intersects grammar role compatibility with geometric/source-order evidence and global component constraints.
+4. A uniquely supported attachment may be accepted even without a native superscript flag, when source geometry and grammar jointly establish it. A native flag alone never suffices.
+5. If multiple bases or roles remain supported, preserve the competing alternatives. If geometry is insufficient, preserve the text parse and unresolved attachment rather than guessing.
 
-### 2.3 Attach candidate script to a base
+Do not rank by nearest distance, font-size similarity or an opaque aggregate score. Local geometry may use explicitly defined, versioned predicates and measured comparisons; parameters must be justified by the coordinate/provider contract and independently validated. If a comparison is sensitive to unavailable precision, keep it unresolved.
 
-For each raised/lowered run:
-
-1. Search within the same logical text line/local baseline cluster and established source boundaries for plausible base atoms immediately preceding the run in writing order. This pass is candidate-agnostic and must not depend on SD-05 mathematical/scientific classification.
-2. Evaluate candidates using source order, same-line/local-baseline membership, explicit grouping, along-line adjacency, projected overlap/attachment geometry and hard source boundaries. Gap and distance are recorded measurements, not ranking scores. This pass is candidate-agnostic: it must not require SD-05 region/structure references or any mathematical/scientific classification.
-3. Attach only when an explicit, versioned structural predicate leaves exactly one supported base candidate. Do not rank candidates by nearest distance, font-size similarity or an aggregate score. If multiple candidates satisfy the predicates, retain all candidates and leave the attachment unresolved.
-4. Permit attachment to a multi-character base group when the run is positioned relative to the group rather than one character.
-5. Do not attach across intervening prose, a strong token boundary, or a different unrelated region.
-6. If two bases are comparably plausible, retain an unattached script candidate with alternatives.
-
-The output is a source-addressed evidence record, not a semantic script node. It records: (a) exact P2-resolvable script reference; (b) exact base reference or the complete ordered member references for each candidate base group; (c) native TextPage superscript flag and its span reference as a separate optional observation; (d) geometric position state (raised_candidate, lowered_candidate, baseline or unresolved_position) separately from the native flag; (e) original origins/bboxes and derived local-axis measurements; (f) page/coordinate-frame and transform references; (g) baseline-reference hypothesis, method/version and its source-supported measurement-uncertainty bound/provenance, or an explicit unavailable reason; (h) all supported attachment alternatives and the predicate that accepted or rejected each; and (i) rule-profile version and abstention reason. Do not overload a single position field to mean both native typography and measured geometry, and do not emit an opaque aggregate confidence score.
+The output remains source-addressed and records exact P2-resolvable script/base references, every member of multi-character base groups, native flag, raw/derived geometry, reference provenance, candidate predicates, grammar constraints, alternatives and abstention reason. It is a joint evidence record, not a semantic script node.
 
 ### 2.4 Distinguish position from role
 
@@ -212,7 +204,7 @@ SD-06 owns the **neutral typographic position and base-attachment observations**
 | Image bounding boxes | Retain as separate image evidence only. An image's extent does not establish script identity or attachment. |
 | Text trace and sequence numbers | Use as targeted diagnostics for glyph identity, visibility and paint sequence. Correlate by documented source/sequence evidence, never by array index; seqno is not logical text order. |
 
-The processing dependency is page frame → character bbox/origin → span typography/metrics → line direction and writing mode → local baseline and script-position candidates → uniquely supported base attachment. The resulting relation remains neutral (raised/lowered and attached-to); SD-05 alone assigns exponent, index, atom-count, charge, isotope or other notation roles through a matching configured production. When the local frame, baseline, progression or base is not established, preserve the measured observation and leave the position/attachment unresolved.
+The evidence dependency is page frame → character bbox/origin → span typography/metrics → local writing direction → measured position and base-attachment hypotheses. Final attachment and notation role are resolved jointly: geometry constrains plausible bases, while grammar constrains admissible roles and operand boundaries. A native flag or geometry alone never assigns exponent/index/charge/isotope/atom-count meaning.
 
 
 ## 9. Measurement validity and arbitrary-document boundary
@@ -221,10 +213,4 @@ The baseline reference is itself an inference unless the source/provider explici
 
 The current P1/P2 capture contract records floating-point geometry but does not declare a coordinate measurement-error bound or precision guarantee. Do not reinterpret the number of decimal places in a captured float as a physical error bound. Do not treat the spread of a selected reference population as measurement uncertainty; it is observed population variation, not instrument error.
 
-Before a geometric position classification is emitted, the implementation must either:
-1. consume an explicit, source-supported uncertainty/precision contract and show that the candidate displacement is distinguishable under that contract; or
-2. abstain from baseline/raised/lowered classification while retaining the raw coordinates, projections, reference hypotheses and neutral alternatives.
-
-A fixed `0.5` coordinate-unit band is not a valid substitute for this contract. Nor can adding real-PDF fixtures or holding out part of a finite corpus make that value universal. Controlled documents remain valuable for counterexamples, regression coverage and verifying specific transform/writing-mode behaviors, not for proving a threshold over arbitrary documents.
-
-This constraint is not permission to silently discard useful geometry. Position measurement, positional classification, base attachment and semantic interpretation remain separate outputs with separate evidence states. An unresolved classification can still retain measured geometry and source-backed attachment alternatives, provided those alternatives are not represented as accepted semantic structure.
+Do not convert floating-point decimal places into a claimed physical error bound, and do not treat population spread as instrument uncertainty. A fixed 0.5 coordinate-unit band is not a valid universal classifier. However, this does not mean all geometry must be unresolved until a provider publishes a statistical error bound: direct source-coordinate relations, valid transforms, writing direction and topological/ordering evidence can still generate and constrain candidates. Use documented provider precision when available; otherwise retain raw measurements and mark only the precision-dependent comparison as unqualified. Joint grammar–geometry resolution may accept a structural attachment when the full source-backed relationship and syntax constraints uniquely support it; if the distinction depends on an unavailable tolerance or conflicting evidence, abstain. Controlled PDFs are useful for counterexamples and regression, not proof of universal thresholds.
