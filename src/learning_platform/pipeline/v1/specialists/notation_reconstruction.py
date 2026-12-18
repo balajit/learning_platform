@@ -252,20 +252,58 @@ def _node_tree(
     token_ids = tuple(
         str(item) for item in token_values if str(item) in tokens_by_id
     )
-    references: list[NotationSourceReference] = []
-    seen_observations: set[str] = set()
-    for token_id in token_ids:
-        for reference in references_by_token.get(token_id, ()):
-            if reference.source_observation_id not in seen_observations:
-                references.append(reference)
-                seen_observations.add(reference.source_observation_id)
-
     raw_attributes = raw_node.get("attributes", {})
     attributes = (
         {str(key): str(value) for key, value in raw_attributes.items()}
         if isinstance(raw_attributes, Mapping) else {}
     )
-    source_text = "".join(tokens_by_id[item].text for item in token_ids)
+
+    # A lexical terminal can represent only a subspan of a larger provider
+    # token (for example, "Na" and "Cl" alternatives inside "NaCl"). Keep
+    # that exact codepoint interval in both its displayed source text and P2
+    # source reference. Parent nodes without a lexical_subspan retain the
+    # complete source-token range.
+    lexical_subspan: tuple[int, int] | None = None
+    raw_subspan = attributes.get("lexical_subspan")
+    if raw_subspan is not None:
+        parts = raw_subspan.split(":")
+        if len(parts) != 2:
+            raise ValueError("notation lexical_subspan must be a start:end pair")
+        try:
+            subspan_start, subspan_end = (int(part) for part in parts)
+        except ValueError as error:
+            raise ValueError("notation lexical_subspan boundaries must be integers") from error
+        if len(token_ids) != 1:
+            raise ValueError("notation lexical_subspan must identify exactly one source token")
+        token = tokens_by_id[token_ids[0]]
+        if not (0 <= subspan_start < subspan_end <= len(token.text)):
+            raise ValueError("notation lexical_subspan must be within its source token")
+        lexical_subspan = (subspan_start, subspan_end)
+
+    references: list[NotationSourceReference] = []
+    seen_observations: set[str] = set()
+    for token_id in token_ids:
+        token = tokens_by_id[token_id]
+        for reference in references_by_token.get(token_id, ()):
+            if reference.source_observation_id in seen_observations:
+                continue
+            if lexical_subspan is not None:
+                start, end = lexical_subspan
+                reference = reference.model_copy(update={
+                    "source_range": NotationSourceRange(
+                        source_address_id=token.source_range_address_id,
+                        start=token.source_range_start + start,
+                        end=token.source_range_start + end,
+                    ),
+                })
+            references.append(reference)
+            seen_observations.add(reference.source_observation_id)
+
+    source_text = "".join(
+        tokens_by_id[item].text[slice(*lexical_subspan)]
+        if lexical_subspan is not None else tokens_by_id[item].text
+        for item in token_ids
+    )
     kind = str(raw_node.get("kind", "expression"))
     node_id = _digest({
         "seed": seed, "path": list(path), "kind": kind,

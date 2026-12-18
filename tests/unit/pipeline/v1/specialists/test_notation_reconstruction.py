@@ -5,13 +5,18 @@ from pathlib import Path
 import pymupdf
 
 from learning_platform.models.v1.document import ElementType, EquationPayload
-from learning_platform.models.v1.notation import NotationArtifact
+from learning_platform.models.v1.notation import (
+    NotationArtifact,
+    NotationSourceRange,
+    NotationSourceReference,
+)
 from learning_platform.pipeline.v1.specialists.notation_candidates import (
     TOKEN_RULE_VERSION,
     build_notation_candidate_set,
 )
 from learning_platform.pipeline.v1.specialists.notation_reconstruction import (
     _make_artifact,
+    _node_tree,
     equation_payload_from_notation_artifact,
     reconstruct_notation_jointly,
 )
@@ -443,4 +448,64 @@ def test_geometry_first_fraction_bar_seeds_operand_parses_and_typed_roots(
         root.parser_forest_root_id not in graph_root_ids
         for root in roots
         if root.parser_forest_root_id is not None
+    )
+
+
+def test_lexical_subspans_keep_exact_source_text_and_p2_ranges() -> None:
+    from types import SimpleNamespace
+
+    token = SimpleNamespace(
+        token_id="token-na-cl",
+        text="NaCl",
+        source_range_address_id="span-address",
+        source_range_start=20,
+    )
+    reference = NotationSourceReference(
+        page_number=1,
+        source_address_id="span-address",
+        source_observation_id="a" * 64,
+        p2_identity_key=("archive", "span-address"),
+        archive_section="mapper_input",
+        archive_path="/pages/0/text_blocks/0/spans/0",
+        archive_role="identity",
+        source_range=NotationSourceRange(
+            source_address_id="span-address", start=20, end=24
+        ),
+    )
+    references = {"token-na-cl": (reference,)}
+    tokens = {"token-na-cl": token}
+
+    na_root, na_nodes = _node_tree(
+        {
+            "kind": "chemical_element",
+            "token_ids": ["token-na-cl"],
+            "attributes": {"lexical_subspan": "0:2"},
+        },
+        seed="a" * 64,
+        tokens_by_id=tokens,
+        references_by_token=references,
+    )
+    cl_root, cl_nodes = _node_tree(
+        {
+            "kind": "chemical_element",
+            "token_ids": ["token-na-cl"],
+            "attributes": {"lexical_subspan": "2:4"},
+        },
+        seed="b" * 64,
+        tokens_by_id=tokens,
+        references_by_token=references,
+    )
+
+    na = next(item for item in na_nodes if item.node_id == na_root)
+    cl = next(item for item in cl_nodes if item.node_id == cl_root)
+    assert na.source_text == "Na"
+    assert cl.source_text == "Cl"
+    assert na.source_references[0].source_range == NotationSourceRange(
+        source_address_id="span-address", start=20, end=22
+    )
+    assert cl.source_references[0].source_range == NotationSourceRange(
+        source_address_id="span-address", start=22, end=24
+    )
+    assert reference.source_range == NotationSourceRange(
+        source_address_id="span-address", start=20, end=24
     )
