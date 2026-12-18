@@ -328,7 +328,7 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
         expected_case = expected_by_id[generated_case.case_id]
         source_case = source_oracle_by_id[generated_case.case_id]
         if generated_case.case_id == "matrix_ambiguous":
-            _assert_matrix_brackets_enclose_both_rows(generated_case.pdf_path)
+            _assert_matrix_brackets_enclose_both_rows(pdf_path)
         bound_pages = []
         for expected_page in expected_case["pages"]:
             page_number = expected_page["page_number"]
