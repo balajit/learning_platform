@@ -70,6 +70,11 @@ def test_independent_semantic_adjudication_matrix() -> None:
             "source-corpus ionic reaction with spaced charges and phases",
         ),
         ("N 2 + 3H 2 ⇌ 2NH 3", "chemistry_reaction", "source-corpus spaced molecular formula"),
+        (
+            "AgCl(s) ⇌ Ag + (aq) + Cl - (aq)",
+            "chemistry_reaction",
+            "source-corpus phase-adjacent ionic charge notation",
+        ),
         ("aA + bB ⇌ cC + dD", "unknown_scientific_expression", "abstract species are not element formulas"),
         ("NaCl", "chemistry_formula", "multi-letter element symbols in a compound"),
         ("Na+", "chemistry_formula", "explicit ionic charge"),
@@ -448,6 +453,7 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
             (("2 CH 4 (g) ⇌ C 2 H 2 (g) + 3 H 2 (g)", 14),),
             (("CaF 2 (s) ⇌ Ca 2+ (aq) + 2 F - (aq)", 14),),
             (("N 2 + 3H 2 ⇌ 2NH 3", 14),),
+            (("AgCl(s) ⇌ Ag + (aq) + Cl - (aq)", 14),),
             (("aA + bB ⇌ cC + dD", 14),),
             (("CO -> NO", 14),),
             (("C -> O", 14),),
@@ -518,6 +524,7 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
         "2 CH 4 (g) ⇌ C 2 H 2 (g) + 3 H 2 (g)",
         "CaF 2 (s) ⇌ Ca 2+ (aq) + 2 F - (aq)",
         "N 2 + 3H 2 ⇌ 2NH 3",
+        "AgCl(s) ⇌ Ag + (aq) + Cl - (aq)",
         "aA + bB ⇌ cC + dD",
         "CO -> NO",
         "C -> O",
@@ -638,6 +645,6 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
         )
         for reloaded_node in reloaded.nodes
     )
-    assert len(archive_reload.evidence.pages) == 13
+    assert len(archive_reload.evidence.pages) == 14
     assert archive_reload.evidence.pages[0].page_number == 1
     assert archive_reload.evidence.document_id == "native-equation"
