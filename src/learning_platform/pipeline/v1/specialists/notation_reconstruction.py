@@ -916,7 +916,9 @@ def _build_joint_graph(
                 source_token_ids=request.token_ids,
                 source_observation_ids=request.source_observation_ids,
                 status=(
-                    "recognized" if request.outcome == "parsed"
+                    "ambiguous"
+                    if request.outcome == "parsed" and len(request.parse_alternatives) > 1
+                    else "recognized" if request.outcome == "parsed"
                     else "resource_limit_exceeded" if request.outcome == "resource_limit_exceeded"
                     else "unresolved"
                 ),
