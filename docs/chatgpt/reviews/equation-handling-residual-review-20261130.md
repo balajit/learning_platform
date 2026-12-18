@@ -271,7 +271,7 @@ All remediation must preserve:
 
 The branch has materially improved, and several original findings are addressed. EQ-R13 through EQ-R17 remain high-severity blockers. EQ-R18 and EQ-R19 must also be closed or explicitly accepted with documented rationale before final feature closure.
 
-This report is a review artifact and does not authorize implementation, test execution, commits, pushes, migrations, dependency changes, or branch operations. Owner approval is required for the residual remediation work.
+This paragraph records the authorization state at the original 2026-11-30 review snapshot. The owner subsequently authorized the bounded EQB-09 follow-up; its implementation and qualification are recorded below. The follow-up does not silently close unrelated residual findings.
 
 
 ## EQB-09 — Independent semantic adjudication and end-to-end qualification (2026-12-18)
