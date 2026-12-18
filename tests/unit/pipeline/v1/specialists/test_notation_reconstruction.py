@@ -3,8 +3,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pymupdf
-import pytest
-
 from learning_platform.models.v1.document import ElementType, EquationPayload
 from learning_platform.pipeline.v1.specialists.notation_candidates import (
     build_notation_candidate_set,
@@ -40,7 +38,7 @@ def _physics_script_pdf(path: Path) -> None:
     document.close()  # type: ignore[no-untyped-call]  # PyMuPDF API typing gap.
 
 
-def _reconstruct(archive, spatial_map, document):
+def _reconstruct(spatial_map, document):
     layout_map = build_page_layout_map(spatial_map)
     graph = build_notation_relationship_graph(
         spatial_map, document, layout_map=layout_map
@@ -62,9 +60,7 @@ def test_joint_reconstruction_emits_source_addressed_typed_equation_artifacts(
         ElementType.EQUATION,
     )
 
-    graph, candidate_set, resolution, result = _reconstruct(
-        archive, spatial_map, document
-    )
+    graph, candidate_set, resolution, result = _reconstruct(spatial_map, document)
 
     assert result.artifacts
     assert result.archive_id == archive.archive_id
