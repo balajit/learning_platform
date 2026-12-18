@@ -52,18 +52,37 @@ def test_native_reconstruction_path_attaches_chemistry_profile() -> None:
     assert result.chemistry_profile["validation"]["status"] == "valid"
 
 
-def test_production_chemistry_classifier_is_conservative_for_no_digit_forms() -> None:
-    chemistry = {"NaCl", "Na+", "Cl-", "H+", "Fe3+", "NH4+", "O2"}
-    ambiguous = {"Na", "Cl", "CO", "Fe", "AB", "x1"}
+def test_independent_semantic_adjudication_matrix() -> None:
+    # Expected dispositions are adjudicated from notation semantics, not
+    # inferred from whether the chemistry grammar happens to accept a string.
+    cases = (
+        ("2H2 + O2 -> 2H2O", "chemistry_reaction", "subscripted molecular participants"),
+        ("NaCl -> Na+ + Cl-", "chemistry_reaction", "salt and ionic products"),
+        ("H+ + OH- -> H2O", "chemistry_reaction", "explicit ionic charges"),
+        ("NaCl", "chemistry_formula", "multi-letter element symbols in a compound"),
+        ("Na+", "chemistry_formula", "explicit ionic charge"),
+        ("H2O", "chemistry_formula", "multi-element subscripted formula"),
+        ("CO", "unknown_scientific_expression", "uppercase identifier is ambiguous"),
+        ("Na", "unknown_scientific_expression", "single element symbol is context-dependent"),
+        ("O2", "unknown_scientific_expression", "single-element subscript can be an identifier"),
+        ("CO -> NO", "unknown_scientific_expression", "arrow plus uppercase identifiers is ambiguous"),
+        ("C -> O", "unknown_scientific_expression", "element symbols alone do not establish reaction semantics"),
+        ("x -> y", "unknown_scientific_expression", "ordinary mathematical mapping"),
+    )
 
-    for source in chemistry:
+    for source, expected, rationale in cases:
         result = _math_reconstruction_result(_line(source))
         assert result is not None, source
-        assert result.domain_classification == "chemistry_formula", source
-    for source in ambiguous:
-        result = _math_reconstruction_result(_line(source))
-        assert result is not None, source
-        assert result.domain_classification == "unknown_scientific_expression", source
+        assert result.domain_classification == expected, (source, rationale)
+        if expected == "chemistry_reaction":
+            assert result.chemistry_profile["kind"] == "reaction", source
+            assert "reaction-arrow" in result.domain_evidence, source
+        elif expected == "chemistry_formula":
+            assert result.chemistry_profile["kind"] == "formula", source
+            assert result.domain_evidence, source
+        else:
+            assert result.chemistry_profile is None, source
+            assert result.domain_classification == "unknown_scientific_expression", source
 
 
 def test_public_emit_path_attaches_chemistry_metadata() -> None:
