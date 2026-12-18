@@ -41,7 +41,7 @@ Earley is selected because M2's hard problem is preserving uncertainty and compo
 
 - Mathematical evaluation, simplification, theorem proving, dimensional validation or scientific truth.
 - Inferring meaning from prose, variable names, font style or domain plausibility.
-- Reconstructing fractions, radicals, matrices, vector accents or other two-dimensional geometry from flattened text. SD-07 owns geometry evidence and reconstruction.
+- Reconstructing fractions, radicals, matrices, vector accents or other two-dimensional geometry from flattened text. Earley owns ordered text parsing; the Part 24 joint solver owns geometry-seeded operand groups and spatial composition with grammar roots.
 - Inferring raised/lowered position or base attachment. SD-06 owns neutral observations; M2 may consume, but not manufacture, those facts.
 - Deciding inline-vs-display placement, equation grouping, equation labels, alignment or derivation relationships. SD-08 and SD-09 own those concerns.
 - Claiming corpus qualification from unit tests or self-adjudicated examples.
@@ -180,7 +180,7 @@ Parsing and evidence adjudication remain separate. A successful grammar derivati
 |---|---|
 | SD-05 | Supplies lexical alternatives and the shared grammar; parser returns competing parses, exact intervals, evidence and accounting. |
 | SD-06 | Supplies neutral raised/lowered and base-attachment observations. Grammar productions may consume those references; they do not infer the observations. |
-| SD-07 | Supplies neutral geometry primitives/relations and later expression-structure results. SD-05 does not reconstruct bars, radicals, matrices or vector accents from flattened text. |
+| SD-07 / joint solver | Supplies neutral geometry primitives/relations and structural candidates. The Part 24 solver binds Earley SPPF roots to source-addressed geometric components; neither grammar nor geometry alone finalizes a spatial structure. |
 | SD-08 | Consumes source-ordered inline candidates and inserts them into mixed prose without reordering or absorbing adjacent prose. It does not change parser boundaries. |
 | SD-09 | Consumes equation candidates and layout evidence; separately decides display placement, line grouping, alignment, labels, continuation and derivation relationships. It must not merge expressions because they share a display region. |
 
@@ -832,3 +832,15 @@ The root-selection defect is verified. The Earley call passes stop_after_full_sp
 The materializer also enumerates child Cartesian products without intermediate deduplication. Its tree signature includes production_id but omits attributes. Exact duplicate derivative productions exist: derivative_ratio.identifier.v1/v2 and derivative_ratio.expanded.v1/v3. Consolidate only these verified identical definitions, retaining all production IDs as provenance. Structural identity includes node kind, exact source interval, ordered token IDs, child structure, family/profile assignments and meaning-bearing attributes. Preserve genuinely distinct function/identifier and convention alternatives.
 
 The latest focused CI run 50166184548 remains 3 failed / 86 passed. The integral case reaches max_parse_alternatives after 3,053 derivation combinations; the Earley chart limit is not reached. The two chemistry failures separately reach the 20,000 materialization-combination budget and require their own trace. Do not increase either limit or replace Earley/SPPF.
+
+## 13. Joint notation graph interface — EQB-07 (2026-12-18)
+
+The Earley/SPPF architecture remains selected for ordered text-token parsing. It is not expanded into a general two-dimensional graph parser. The spatial composition responsibility belongs to the bounded joint solver specified in Part 24 §4.4.
+
+**Input contract:** the parser receives an ordered token stream/interval with exact source references and returns complete/partial SPPF roots, exact boundaries, derivation provenance and independent chart/forest limit outcomes. A geometry-seeded operand group is converted to an ordered source-token interval/sequence and submitted as a bounded parse request. Arbitrary path/image components are never fabricated as text terminals.
+
+**Joint binding contract:** the solver binds parse roots to source-addressed geometry candidates through typed grammar role slots and constraints. Examples: numerator/denominator roots bind to a separator candidate; a base/script pair binds to a measured attachment candidate; matrix-cell roots bind to row/column geometry. Parse-root boundaries constrain geometric scope, while geometric candidates seed parse intervals and may reveal structures absent from a flattened owner-line parse.
+
+**Non-goals of Earley:** it does not compute spatial relationships, classify a bar as fraction/minus/underline, infer script attachment, build matrices from visual alignment, or assign semantic roles from geometry. The graph solver handles those relationships and asks Earley for operand parses as needed.
+
+**Correctness/qualification:** parser correctness (token interval, grammar root, SPPF and resource limits) and joint structure correctness (component membership, geometry constraints, global resolution and ambiguity) are separate test dimensions. Required ablations demonstrate geometry-seeded parsing and grammar-constrained geometry. A text parse alone cannot upgrade a spatial candidate to accepted structure; geometry alone cannot assign a notation role.
