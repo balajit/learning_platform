@@ -605,7 +605,7 @@ def _build_joint_graph(
 
     nodes_by_id: dict[str, NotationJointGraphNode] = {}
     edges_by_id: dict[str, NotationJointGraphEdge] = {}
-    owner_path = canonical_owner(candidate.owner_path)
+    owner_path = _canonical_owner(candidate.owner_path)
 
     def add_node(
         *,
