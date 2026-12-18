@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pymupdf
 
-from learning_platform.models.v1.document import EquationPayload
+from learning_platform.models.v1.document import ElementType, EquationPayload
 from learning_platform.models.v1.notation import NotationArtifact
 from learning_platform.pipeline.v1.specialists.notation_candidates import (
     TOKEN_RULE_VERSION,
@@ -27,6 +27,7 @@ from .test_notation_relationships import (
     _capture_spatial_map,
     _captured_map,
     _document_with_owners,
+    _retype_single_owner,
 )
 
 
@@ -47,7 +48,10 @@ def test_joint_reconstruction_emits_source_addressed_typed_equation_artifacts(
     tmp_path: Path,
 ) -> None:
     archive, spatial_map = _captured_map(tmp_path)
-    document = _document_with_owners(archive, one_owner=True)
+    document = _retype_single_owner(
+        _document_with_owners(archive, one_owner=True),
+        ElementType.EQUATION,
+    )
 
     graph, candidate_set, resolution, result = _reconstruct(
         spatial_map, document
