@@ -27,7 +27,7 @@ jobs:
           enable-cache: true
       - name: Install locked project and development dependencies
         run: uv sync --locked --group dev
-      # EQB-01–05 regressions: SPPF root accounting, grammar, calculus, chemistry, units and physics patterns.
+      # EQB-01–05 regression suite: root-scoped SPPF, grammar, calculus, chemistry, units and physics patterns.
       - name: Run M2 parser, grammar, chemistry and composition regressions
         run: |
           uv run pytest \
