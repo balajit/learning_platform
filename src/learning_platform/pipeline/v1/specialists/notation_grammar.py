@@ -523,6 +523,9 @@ class GrammarResult:
     partial_projection_limit_exceeded: bool = False
     partial_projection_limit_name: str | None = None
     partial_projection_limit_value: int | None = None
+    complete_root_token_ids: tuple[str, ...] = ()
+    partial_root_token_ids: tuple[str, ...] = ()
+    forest_only_token_ids: tuple[str, ...] = ()
 
 
 
@@ -992,6 +995,29 @@ def materialize_sd05_earley_result(
         else {token_id for item in alternatives for token_id in item.token_ids}
     )
     all_token_ids = ordered_ids(token.token_id for token in tokens)
+    complete_root_token_ids = ordered_ids(recognized)
+    partial_root_token_ids = ordered_ids(
+        token_id
+        for root_id in partial_root_ids
+        for token_id in forest_by_id[root_id].token_ids
+        if token_id not in set(complete_root_token_ids)
+    )
+    all_forest_token_ids = {
+        token_id for node in result.forest_nodes for token_id in node.token_ids
+    }
+    forest_only_token_ids = ordered_ids(
+        token_id for token_id in all_forest_token_ids
+        if token_id not in set(complete_root_token_ids)
+        and token_id not in set(partial_root_token_ids)
+    )
+    accounted_token_ids = (
+        set(complete_root_token_ids)
+        | set(partial_root_token_ids)
+        | set(forest_only_token_ids)
+    )
+    unconsumed_token_ids = tuple(
+        token_id for token_id in all_token_ids if token_id not in accounted_token_ids
+    )
     packed_nodes = tuple(
         PackedParseNode(
             node_id=node.node_id,
@@ -1025,9 +1051,7 @@ def materialize_sd05_earley_result(
     )
     return GrammarResult(
         alternatives=tuple(alternatives),
-        unconsumed_token_ids=tuple(
-            token_id for token_id in all_token_ids if token_id not in recognized
-        ),
+        unconsumed_token_ids=unconsumed_token_ids,
         limit_exceeded=limit_exceeded,
         steps=result.steps,
         limit_name=(
@@ -1069,6 +1093,9 @@ def materialize_sd05_earley_result(
         partial_projection_limit_value=(
             max_alternatives if partial_projection_limit else None
         ),
+        complete_root_token_ids=complete_root_token_ids,
+        partial_root_token_ids=partial_root_token_ids,
+        forest_only_token_ids=forest_only_token_ids,
     )
 
 
