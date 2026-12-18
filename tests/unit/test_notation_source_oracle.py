@@ -522,6 +522,101 @@ def test_repeated_complete_text_spans_remain_ambiguous_without_position_evidence
     assert len(result[0]["observation_refs"]) == 2
 
 
+
+
+def test_mixed_layout_geometry_binds_rect_circle_polyline_and_image_occurrence() -> None:
+    def observation(
+        identifier: str, kind: str, *, provider_kind: str | None = None,
+        points: list[list[float]] | None = None,
+        bounds: list[float] | None = None,
+    ) -> dict:
+        attributes = {}
+        if provider_kind is not None:
+            attributes["provider_component_kind"] = provider_kind
+        if points is not None:
+            attributes["provider_component_points"] = points
+        return {
+            "observation_id": identifier,
+            "kind": kind,
+            "text": None,
+            "p2_identity_key": ["source", identifier],
+            "evidence_location": {"role": "identity", "section": "mapper_input", "path": [identifier]},
+            "nested_path": ["payload", "items", 0] if kind == "drawing_component" else [],
+            "source_address_id": identifier,
+            "page_number": 1,
+            "coordinate_space": "mupdf-top-left-y-down-unrotated",
+            "bounds": bounds,
+            "attributes": attributes,
+        }
+
+    rect = {
+        "source_element_id": "rect", "source_element_kind": "rect", "source_text": None,
+        "tokens": [], "authoritative_generation_input": {"kind": "rect", "rect": [26, 170, 118, 220]},
+    }
+    circle = {
+        "source_element_id": "circle", "source_element_kind": "circle", "source_text": None,
+        "tokens": [], "authoritative_generation_input": {"kind": "circle", "center": [185, 205], "radius": 18},
+    }
+    polyline = {
+        "source_element_id": "polyline", "source_element_kind": "polyline", "source_text": None,
+        "tokens": [], "authoritative_generation_input": {"kind": "polyline", "points": [[203, 205], [230, 205], [245, 190]]},
+    }
+    image = {
+        "source_element_id": "image", "source_element_kind": "image", "source_text": None,
+        "tokens": [], "authoritative_generation_input": {"kind": "image", "rect": [350, 175, 370, 195]},
+    }
+
+    k = 0.5522847498307936 * 18
+    curves = [
+        [[167,205],[167,205+k],[185-k,223],[185,223]],
+        [[185,223],[185+k,223],[203,205+k],[203,205]],
+        [[203,205],[203,205-k],[185+k,187],[185,187]],
+        [[185,187],[185-k,187],[167,205-k],[167,205]],
+    ]
+    observations = [
+        observation("rect-observation", "drawing_component", provider_kind="re", bounds=[26,170,118,220]),
+        *[
+            observation(f"circle-{i}", "drawing_component", provider_kind="c", points=curve)
+            for i, curve in enumerate(curves)
+        ],
+        observation("polyline-a", "drawing_component", provider_kind="l", points=[[203,205],[230,205]]),
+        observation("polyline-b", "drawing_component", provider_kind="l", points=[[230,205],[245,190]]),
+        observation("image-occurrence", "image_occurrence", bounds=[350,175,370,195]),
+    ]
+
+    statuses = bind_source_elements_to_p2(
+        [rect, circle, polyline, image], observations,
+        archive_id="archive", source_index_sha256="index",
+    )
+    assert [item["status"] for item in statuses] == ["observed"] * 4
+    assert len(rect["p1_p2_binding"]["observation_refs"]) == 1
+    assert len(circle["p1_p2_binding"]["observation_refs"]) == 4
+    assert len(polyline["p1_p2_binding"]["observation_refs"]) == 2
+    assert len(image["p1_p2_binding"]["observation_refs"]) == 1
+    assert circle["p1_p2_binding"]["locator_granularity"] == "four_provider_cubic_curves_and_control_points"
+    assert polyline["p1_p2_binding"]["locator_granularity"] == "ordered_provider_line_components_and_endpoints"
+    assert image["p1_p2_binding"]["locator_granularity"] == "image_occurrence_destination_rectangle"
+
+
+def test_polyline_binding_does_not_accept_an_incomplete_component_set() -> None:
+    element = {
+        "source_element_id": "polyline", "source_element_kind": "polyline", "source_text": None,
+        "tokens": [], "authoritative_generation_input": {"kind": "polyline", "points": [[0,0],[10,0],[10,10]]},
+    }
+    observation = {
+        "observation_id": "only-first-segment", "kind": "drawing_component",
+        "p2_identity_key": ["source", "one"], "evidence_location": {"role": "identity", "section": "mapper_input", "path": ["one"]},
+        "nested_path": ["payload", "items", 0], "source_address_id": "one", "page_number": 1,
+        "coordinate_space": "mupdf-top-left-y-down-unrotated",
+        "attributes": {"provider_component_kind": "l", "provider_component_points": [[0,0],[10,0]]},
+    }
+    result = bind_source_elements_to_p2(
+        [element], [observation], archive_id="archive", source_index_sha256="index",
+    )
+    assert result[0]["status"] == "ambiguous"
+    assert "incomplete" in result[0]["reason"]
+
+
 def test_source_oracle_allows_pending_adjudication_only_when_explicitly_requested(tmp_path: Path) -> None:
     candidate_suite = (
         Path(__file__).resolve().parents[2]
