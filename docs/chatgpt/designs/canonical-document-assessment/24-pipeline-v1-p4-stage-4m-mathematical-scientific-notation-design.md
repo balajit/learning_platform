@@ -419,7 +419,8 @@ Exact class names and field schemas are Stage 4_M.0 design decisions. The contra
 - original extracted text/glyph references;
 - lexical alternatives and tokenization boundaries;
 - notation-family pattern labels (not semantic claims);
-- recognition outcome and diagnostics;
+- recognition outcome and diagnostics, derived from packed roots/forest evidence;
+- AST projection status (not requested, complete, limited or unavailable), separate from recognition outcome;
 - grammar, vocabulary, convention-profile and parser versions;
 - unresolved/unsupported atoms and reasons.
 

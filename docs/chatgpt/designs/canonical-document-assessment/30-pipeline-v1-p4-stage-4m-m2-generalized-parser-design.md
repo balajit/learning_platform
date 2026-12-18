@@ -1,6 +1,6 @@
 # M2 Parser Architecture and Implementation Design
 
-**Status (implementation update from parent baseline `52dc8049fcb5bc2e75e6072c2fd7f87aedb74ac7`; focused CI pending):** Public `parse_notation_tokens()` is migrated to the bounded Earley/SPPF path. The previous focused run [`50156490687`](https://github.com/balajit/learning_platform/actions/runs/50156490687) reported **82 passed, 1 failed** in integral composition. Source inspection found that Earley completion scanned and charged every chart state at a completed symbol's origin, including states waiting for unrelated symbols. This change indexes waiters by expected nonterminal, preserving deterministic insertion order and the existing 20,000-step bound. The integral test now asserts the work-limit state, full-span forest recognition, the `Content` wrapper edge and public materialization separately. Validation of this change is pending. M2 parser implementation and corpus qualification remain open.  
+**Current implementation status (reviewed 2026-12-17):** Public parse_notation_tokens() is migrated to the bounded Earley/SPPF path. The latest focused run [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548) reports **86 passed, 3 failed**: one integral public-alternative-cap failure and two chemistry materialization failures. The separated 20,000-combination materialization budget is not accepted as the final algorithm. The parser architecture is selected; grammar/materialization correctness and M2 corpus qualification remain open.  
 **Scope:** Stage 4_M M2 parsing only. This design is subordinate to SD-05 through SD-09 and does not redefine their ownership boundaries.
 
 ## 1. Decision summary
@@ -659,7 +659,7 @@ The current materialize_sd05_earley_result() recursively calls expand() for each
 - a global strict-subset token-ID filter can remove a valid partial root without proving semantic redundancy;
 - PackedParseNode projection drops the forest node's explicit start/end boundaries;
 - GrammarResult does not retain EarleyParseResult.root_node_ids independently of materialized ParseAlternative.root_node_id;
-- NotationCandidate derives grammar production IDs and grammar-evidence token IDs from materialized alternatives, while its validation requires every serialized forest node's token IDs to be covered by those evidence IDs.
+- NotationCandidate derives grammar production IDs, family labels, ambiguity, completeness and grammar-evidence token IDs from materialized alternatives, while its validation requires every serialized forest node's token IDs to be covered by those evidence IDs. Its recognized outcome also currently requires a non-empty materialized AST alternative. These conditions make AST projection an unintended prerequisite for preserving/recognizing a packed root.
 
 The last condition creates a source-level contract risk when the forest contains nodes/tokens that are not represented in the bounded AST projection. A regression must exercise that condition rather than assuming it cannot occur.
 
@@ -667,7 +667,9 @@ The last condition creates a source-level contract risk when the forest contains
 
 The in-development result must preserve the SPPF, exact forest-node boundaries, the complete start-symbol root and all partial root references independently of AST projection. A root reference contains the root node ID, exact start/end source boundaries, ordered token coverage and complete/partial status. Packed root alternatives carry production provenance, family/profile and evidence prerequisites.
 
-The V1 candidate artifact persists these root references and the packed forest. Candidate grammar evidence, family/profile inventory and source-token accounting are derived from root references/forest coverage. A fully expanded ParseAlternative is an optional bounded projection. A projection limit cannot erase the root or make its source tokens disappear from the recognition record.
+The V1 candidate artifact persists these root references and the packed forest. Candidate grammar production IDs, family/profile inventory, ambiguity, completeness, evidence-token IDs and source-token accounting are derived from root references/forest coverage. A fully expanded ParseAlternative is an optional bounded projection. A projection limit cannot erase the root or make its source tokens disappear from the recognition record.
+
+Recognition and projection have separate outcomes. Recognition is determined from chart/forest completion, complete/partial root coverage and required evidence. Projection is not-requested, complete, limited or unavailable. A complete root may remain recognized when its optional AST projection is limited; any downstream consumer that requires the expanded tree must honor the projection limit. The aggregate limit flag may remain for convenience, but it cannot replace the separate parser/forest and projection limit names/values.
 
 #### Target algorithm
 
@@ -692,6 +694,7 @@ No scheduling heuristic may silently discard a family/profile. If the projection
 - Different profiles/families/evidence prerequisites remain separate.
 - Partial/nested roots with overlapping token coverage survive exact interval selection.
 - Forest-only source tokens remain serializable and valid in NotationCandidate when no AST projection covers them.
+- A complete packed root with a limited AST projection retains recognition outcome = recognized and projection outcome = limited; a consumer requiring the AST does not treat it as projection-complete.
 - Earley per-state/per-node alternative limits, chart/forest limits, materialization-work limits and public AST-projection limits have distinct outcomes.
 - Deterministic replay yields identical root references, packed forest and bounded AST ordering.
 

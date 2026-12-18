@@ -191,7 +191,7 @@ Where a convention profile does not settle a case, preserve alternative parses. 
 
 ## 5. Parsing algorithm
 
-Use a bounded generalized parsing approach capable of retaining multiple valid parses. An Earley-style or GLR-style parser is a candidate; select the implementation only after a small prototype compares correctness, ambiguity handling, implementation complexity and resource behavior. A Pratt parser may be useful inside productions whose tokenization and precedence are already settled, but it is not sufficient as the sole parser where lexical and syntactic alternatives must be retained.
+Use the selected bounded Earley parser over the lexical-token lattice with an SPPF, as specified in Part 30. The SPPF preserves competing lexical and syntactic derivations; fully expanded AST trees are bounded derived projections. GLR may be reconsidered only if measured production evidence justifies an optimization. A Pratt helper may be used inside a production whose lexical identity and precedence are already settled, but it is not the grammar engine.
 
 ### 5.1 Input record
 
