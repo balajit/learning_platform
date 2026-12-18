@@ -6,11 +6,11 @@ alternatives, never mathematical meaning or graphical structure decisions.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from itertools import product
-import hashlib
-import json
 
 from learning_platform.pipeline.scientific_symbol_registry import (
     ELEMENT_SYMBOLS,
