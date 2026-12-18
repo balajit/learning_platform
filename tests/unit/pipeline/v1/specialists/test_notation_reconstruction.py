@@ -7,6 +7,7 @@ import pymupdf
 from learning_platform.models.v1.document import EquationPayload
 from learning_platform.models.v1.notation import NotationArtifact
 from learning_platform.pipeline.v1.specialists.notation_candidates import (
+    TOKEN_RULE_VERSION,
     build_notation_candidate_set,
 )
 from learning_platform.pipeline.v1.specialists.notation_reconstruction import (
@@ -71,6 +72,11 @@ def test_joint_reconstruction_emits_source_addressed_typed_equation_artifacts(
                 or item.source_address_id == item.source_range.source_address_id
             )
             for item in artifact.source_references
+        )
+        assert artifact.producer_versions["token"] == TOKEN_RULE_VERSION
+        assert any(
+            interpretation.grammar_production_ids
+            for interpretation in artifact.interpretations
         )
         assert artifact.joint_graph is not None
         assert artifact.joint_graph.verify_identity()
