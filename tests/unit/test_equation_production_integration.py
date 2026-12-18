@@ -503,7 +503,7 @@ def test_native_pdf_public_path_reaches_canonical_reload(tmp_path) -> None:
         content = node.get("content", {})
         if content.get("type") == "equation":
             reconstruction = (node.get("metadata", {}).get("math_reconstruction") or {})
-            return "\\n".join(
+            return "\n".join(
                 value
                 for value in (
                     str(content.get("latex") or ""),
