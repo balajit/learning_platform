@@ -1110,3 +1110,34 @@ def test_table_attempts_survive_archive_reload_and_p2_index(tmp_path) -> None:
     resolved = SourceObservationResolver().resolve_entries(loaded, index)
     assert resolved[table_entries[0].identity_key][0] == table_evidence["attempts"]
     assert reconcile_source_observation_index(loaded, index).archive_id == loaded.archive_id
+
+
+
+def test_capture_qualification_records_pinned_runtime_and_required_provider_api() -> None:
+    """Fail fast when CI runs against a different PyMuPDF/MuPDF behavior target."""
+    runtime = pymupdf_runtime()
+    profile = create_pymupdf_capture_profile(_limits())
+
+    assert runtime.python_version.startswith("3.13.")
+    assert runtime.pymupdf_version.startswith("2.2")
+    assert runtime.mupdf_version
+    assert profile.profile_version == "6"
+    assert profile.execution_mode == "sequential"
+
+    required_page_apis = (
+        "get_text", "get_images", "get_drawings", "get_links",
+        "annots", "widgets", "get_texttrace", "get_bboxlog", "find_tables",
+    )
+    missing = [
+        name for name in required_page_apis
+        if not callable(getattr(pymupdf.Page, name, None))
+    ]
+    assert not missing, f"pinned PyMuPDF runtime is missing capture APIs: {missing}"
+
+    required_flags = (
+        "TEXT_PRESERVE_WHITESPACE",
+        "TEXT_PRESERVE_LIGATURES",
+        "TEXT_PRESERVE_IMAGES",
+    )
+    assert profile.text_flags == required_flags
+    assert all(hasattr(pymupdf, name) for name in required_flags)
