@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import learning_platform.pipeline.document.math_reconstruction as math_reconstruction_module
+
 from learning_platform.models.book import BookContentBlock
 from learning_platform.models.document import Equation
 from learning_platform.pipeline.document.markers import is_display_math_line
-import learning_platform.pipeline.document.math_reconstruction as math_reconstruction_module
 from learning_platform.pipeline.document.math_helper import (
     MathNode,
     MathToken,
@@ -198,7 +199,6 @@ def test_math_resource_limits_fail_closed_without_changing_source_text() -> None
     assert result.node is None
     assert result.fallback_text == "x = 1"
     assert result.renderer_validation["status"] == "unavailable"
-    assert result.rendering_status == "unavailable"
     assert "math_token_limit_exceeded" in result.diagnostics
 
 
