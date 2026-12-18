@@ -140,7 +140,7 @@ def _sd05_terminal_kinds(token: GrammarToken) -> tuple[str, ...]:
     if text in _ADDITIVE:
         terminals.add("additive")
     if text == "±":
-        terminals.add("plusminus")
+        terminals.update({"additive", "plusminus"})
     if text == "+":
         terminals.add("participant_separator")
     if text in _MULTIPLICATIVE:
@@ -557,6 +557,7 @@ _SD05_STRUCTURAL_PRODUCTION_PREFIXES = (
     "sd05.expression.function_power.",
     "sd05.function.power_application",
     "sd05.quantity.numeric_unit",
+    "sd05.quantity.measured_value_uncertainty",
     "sd05.quantity.unit_product",
     "sd05.quantity.unit_power",
     "sd05.chemistry.",
