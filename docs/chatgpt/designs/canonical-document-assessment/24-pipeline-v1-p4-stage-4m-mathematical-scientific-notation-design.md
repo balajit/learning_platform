@@ -249,6 +249,48 @@ This is a bounded fixed-point/constraint process, not recursive calls between SD
 
 A learned graph parser may be evaluated later against this deterministic baseline on independently annotated held-out cases. It must preserve alternatives, expose evidence/provenance and obey the same resource/owner invariants.
 
+#### F. Parser/graph interface and candidate records
+
+Keep the responsibilities technically honest:
+
+- The bounded Earley/SPPF parser consumes an ordered text-token stream or a source-addressed ordered token interval. It does not parse arbitrary non-contiguous path/image graph edges as though they were character terminals.
+- Geometry may create an operand-group candidate consisting of an ordered set/sequence of source text observations. The joint solver submits that candidate as a bounded parse request; the parser returns zero, one or more SPPF roots with exact token/source intervals and complete/partial status.
+- The joint solver binds those roots to geometric structures through explicit role slots and constraints. A fraction node references a separator candidate plus numerator/denominator parse roots; a script node references base and script parse roots plus the measured attachment candidate; a matrix references cell parse roots plus row/column relations.
+- Parse roots can constrain geometric extents and component ownership. Geometric candidates can seed parse intervals and expose grammar hypotheses that a flattened owner-line parse would not discover. The two directions are tested independently.
+- If a geometry candidate has no parseable text group (image-only, unknown glyph, unsupported symbol), retain a geometry-backed partial candidate with unresolved lexical identity; do not manufacture a token or discard the spatial structure.
+
+A minimum candidate/constraint record carries:
+- stable ID derived from source references, candidate kind/role, producer and rule/profile version;
+- exact source observation IDs and P2 locators, including nested source paths;
+- page/owner scope, coordinate frame/transform and local writing basis where applicable;
+- source-order interval or ordered source-member list;
+- raw geometry and derived measurements with method/version;
+- candidate kind, possible roles, and evidence status;
+- related parse-root IDs, geometry-edge IDs and grammar role-slot IDs;
+- supporting, contradicting and intervening observations;
+- accepted/rejected/unresolved/unprocessed disposition and reason;
+- deterministic provenance/iteration identity.
+
+A constraint record carries its stable ID, constraint kind, endpoints/role slots, hard-or-soft classification, evidence references, predicate/rule version, disposition and reason. Hard constraints include source identity, page identity, owner boundary, compatible coordinate frame and grammar well-formedness. Geometric relations, local alignment/overlap, LOS/non-LOS and grammar-role compatibility are evaluated by versioned structural predicates; they are not silently promoted to hard constraints without a documented reason.
+
+#### G. Deterministic joint-resolution algorithm and limits
+
+1. Freeze the source inventory and build stable text-order sequences and a spatial index. Never mutate source observations.
+2. Generate neutral geometric primitives and candidate relations page-wide within bounded owner/source scopes. Region hypotheses may overlap and are not hard containers.
+3. Generate ordinary owner/line parse requests plus geometry-seeded operand-group parse requests. Deduplicate requests by stable source-member sequence, grammar/profile version and parser configuration.
+4. Run bounded Earley/SPPF on each ordered token stream; preserve all admitted roots and exact intervals. A parser interval request that reaches a chart/forest bound returns an explicit incomplete result.
+5. Convert grammar roots into role slots and structural candidate hypotheses. Join those with geometric candidate components and record every supporting/contradicting constraint.
+6. Propagate hard constraints first, then evaluate versioned geometric/syntactic predicates. Recompute only affected candidates when a new constraint is added; keep prior hypotheses and decisions as provenance rather than deleting them.
+7. Resolve globally using deterministic constraint propagation followed by bounded branching/search only where necessary. The stable agenda order is based on page, owner, source order and stable candidate IDs, never hash iteration or worker completion order.
+8. Accept a structure only when all declared prerequisites hold and the selected interpretation is unique under the versioned policy. Preserve competing globally consistent structures as packed alternatives. A score/objective may order exploration if independently validated, but cannot force an unsupported tie-break.
+9. Stop at a fixed point or explicit parser-query, chart, forest, candidate-edge, agenda, branch, iteration, wall-time or memory bound. Report each limit separately with unprocessed-work accounting; never collapse all limits into one generic parser failure.
+
+For a fraction, geometry first proposes a separator and above/below operand groups. Earley parses the ordered text in each group. The graph solver binds the roots to numerator and denominator roles, tests separator extent/visibility/alignment and negative controls, then resolves nested/competing bars globally. A minus sign, underline or table rule remains a competing geometric candidate until the combined evidence distinguishes it.
+
+For a script, SD-06 proposes measured position and candidate bases. The parser supplies base/script roots for the relevant ordered token groups. The joint solver tests grammar role compatibility (exponent/index/charge/isotope/atom count), geometric attachment and owner/source constraints. A native superscript flag is one evidence observation, not a role assignment.
+
+Required ablations: removing geometry must prevent acceptance of a structure that requires spatial evidence while preserving its text parse; removing grammar must leave geometric candidates visible but prevent unsupported semantic roles; disabling geometry-seeded parse requests must demonstrably lose at least one otherwise recoverable candidate. These prove the algorithm is actually joint rather than two sequential systems with decorative links.
+
 ### 4.5 Upstream page-layout contract
 
 SD-18 is the upstream producer of the coordinate-based page map and page-level region traversal. Stage 4_M consumes this output as spatial context; it does not require a human-reviewed layout artifact or a trusted review registry.
@@ -324,19 +366,6 @@ The interleaving unit is the existing logical owner, not a visual line. Within a
 - never cross page identity or established hard owner boundaries such as paragraph, list item, table cell, caption or another explicit canonical content owner.
 
 The same interleaving contract is reused for paragraph, list-item and table-cell owners. It is not a new sentence tree or generic recursive content framework.
-
-### 5.6 SD-08 — inline interleaving
-
-The interleaving unit is the existing logical owner, not a visual line. Within an owner, walk the established source sequence once:
-- emit prose/source atoms unchanged;
-- replace only the exact consumed interval with a notation reference;
-- keep punctuation and whitespace ownership explicit;
-- keep units with quantities;
-- preserve non-contiguous graphical/script components as linked source references;
-- preserve unresolved candidate intervals as unresolved segments;
-- never cross page identity or established hard owner boundaries such as paragraph, list item, table cell, caption or another explicit canonical content owner.
-
-The same interleaving contract is reused for paragraph, list-item and table-cell owners. It is not a new sentence tree and not a new generic recursive content framework.
 
 ### 5.7 SD-09 — display layout
 
@@ -424,6 +453,21 @@ A successful render never upgrades recognition or reconstruction status.
 - every expression/structure/layout relation points to source evidence and producer/version;
 - explicit capture, recognition, structure, interleaving, display, render and reconciliation outcomes;
 - capability/profile-relative coverage.
+
+### 6.2.1 Minimum joint artifact boundary
+
+The notation artifact must keep the following components addressable separately while linking them by stable IDs:
+
+1. **Source view:** immutable source observation references and owner/page scope.
+2. **Lexical view:** token alternatives, exact character/source intervals and ordered parse-request streams.
+3. **Grammar view:** Earley/SPPF roots, exact intervals, derivation provenance, role slots and parser-limit status.
+4. **Geometry view:** primitive observations, region hypotheses, spatial candidate edges, raw measurements, transforms, local basis and visibility/intervening evidence.
+5. **Constraint view:** grammar-to-geometry bindings, hard/soft constraints, supporting/contradicting evidence, decision predicates and solver iteration provenance.
+6. **Structure view:** accepted structure nodes and packed competing alternatives with exact component membership and nesting.
+7. **Accounting view:** one source-observation disposition per source atom plus separate dispositions for every derived candidate, constraint and bounded work item.
+8. **Projection view:** optional LaTeX/MathML/rendering outputs and their independent producer/status.
+
+The graph/forest is one interpretation artifact referenced by the existing canonical notation element. Do not copy all graph nodes into the CanonicalDocument content hierarchy. Do not persist only a selected tree when the evidence supports competing alternatives. A consumer may request a bounded selected projection, but the source-addressed candidate/constraint record remains authoritative for audit and reprocessing.
 
 ### 6.3 Do not over-model semantics
 
