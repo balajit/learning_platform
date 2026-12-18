@@ -421,6 +421,7 @@ class ParseAlternative:
     token_ids: tuple[str, ...]
     family_labels: tuple[str, ...]
     root_node_id: str = ""
+    profile_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -472,6 +473,11 @@ class GrammarResult:
     materialization_diagnostics: MaterializationDiagnostics = MaterializationDiagnostics()
     earley_limit_name: str | None = None
     earley_limit_value: int | None = None
+    root_node_id: str | None = None
+    root_node_ids: tuple[str, ...] = ()
+    partial_projection_limit_exceeded: bool = False
+    partial_projection_limit_name: str | None = None
+    partial_projection_limit_value: int | None = None
 
 
 
@@ -621,6 +627,7 @@ def materialize_sd05_earley_result(
     materialization_depth_limit = False
     materialization_work_limit = False
     public_alternative_limit = False
+    partial_projection_limit = False
     materialization_totals = {
         "packed_nodes_expanded": 0,
         "derivation_combinations_examined": 0,
@@ -687,7 +694,19 @@ def materialize_sd05_earley_result(
         # only after complete root candidates have been filtered/deduplicated.
         # Round-robin advancement gives each packed derivation a fair chance.
         pending_combinations: list[tuple[object, object]] = []
-        for packed in node.alternatives:
+        packed_alternatives = tuple(node.alternatives)
+        if node.symbol == "Content":
+            # Keep the intended domain-specific complete interpretation ahead
+            # of broad generic wrappers, without discarding those alternatives.
+            packed_alternatives = tuple(sorted(
+                packed_alternatives,
+                key=lambda item: (
+                    0 if item.family in {"calculus", "chemical_reaction"} else 1,
+                    item.production_id,
+                    item.child_node_ids,
+                ),
+            ))
+        for packed in packed_alternatives:
             child_options = [expand(child_id, depth + 1) for child_id in packed.child_node_ids]
             if any(not options for options in child_options):
                 continue
@@ -795,7 +814,18 @@ def materialize_sd05_earley_result(
     alternatives: list[ParseAlternative] = []
     alternatives_by_span: dict[tuple[str, ...], int] = {}
     seen: set[tuple[str, tuple[object, ...]]] = set()
-    for root_node_id in result.root_node_ids:
+    complete_root_ids = (
+        (result.root_node_id,)
+        if result.root_node_id is not None and result.root_node_id in forest_by_id
+        else ()
+    )
+    partial_root_ids = tuple(
+        root_id for root_id in result.root_node_ids
+        if root_id not in set(complete_root_ids)
+    )
+    # Full-span roots are projected first. Partial roots remain in the packed
+    # forest/root inventory and cannot consume the complete-root AST cap.
+    for root_node_id in (*complete_root_ids, *partial_root_ids):
         for root in expand(root_node_id, 0):
             production_ids = _productions(root)
             token_ids = ordered_ids(_flatten_tokens(root))
@@ -837,7 +867,10 @@ def materialize_sd05_earley_result(
             span_count = alternatives_by_span.get(token_ids, 0)
             if span_count >= max_alternatives:
                 record_materialization("alternatives_truncated", root.production_id)
-                public_alternative_limit = True
+                if root_node_id in complete_root_ids:
+                    public_alternative_limit = True
+                else:
+                    partial_projection_limit = True
                 continue
             alternatives_by_span[token_ids] = span_count + 1
             alternatives.append(ParseAlternative(
@@ -930,6 +963,15 @@ def materialize_sd05_earley_result(
         ),
         earley_limit_name=result.limit_name,
         earley_limit_value=result.limit_value,
+        root_node_id=result.root_node_id,
+        root_node_ids=result.root_node_ids,
+        partial_projection_limit_exceeded=partial_projection_limit,
+        partial_projection_limit_name=(
+            "max_partial_parse_alternatives" if partial_projection_limit else None
+        ),
+        partial_projection_limit_value=(
+            max_alternatives if partial_projection_limit else None
+        ),
     )
 
 
@@ -1636,7 +1678,15 @@ def _flatten_tokens(node: ParseNode) -> tuple[str, ...]:
 
 
 def _productions(node: ParseNode) -> tuple[str, ...]:
-    return tuple(sorted({item.production_id for item in _walk(node)}))
+    found: set[str] = set()
+    for item in _walk(node):
+        found.add(item.production_id)
+        attributes = dict(item.attributes)
+        for key in ("production_aliases", "production_provenance_ids"):
+            found.update(
+                value for value in attributes.get(key, "").split(",") if value
+            )
+    return tuple(sorted(found))
 
 
 def _families(node: ParseNode) -> tuple[str, ...]:
@@ -1821,6 +1871,7 @@ def parse_alternative_dict(alternative: ParseAlternative) -> dict[str, object]:
     """Return the stable serialization shape used by the M2 artifact."""
     return {
         "profile_id": alternative.profile_id,
+        "profile_ids": list(alternative.profile_ids),
         "root": _node_dict(alternative.root),
         "production_ids": list(alternative.production_ids),
         "token_ids": list(alternative.token_ids),
