@@ -525,7 +525,7 @@ def _build_geometry_parse_roots(
             ) if isinstance(raw_token_ids, (list, tuple)) else request.token_ids
             if not alternative_token_ids:
                 continue
-            grammar_root_node_id = (
+            parser_forest_root_id = (
                 str(alternative.get("root_node_id"))
                 if alternative.get("root_node_id")
                 else (
@@ -534,8 +534,14 @@ def _build_geometry_parse_roots(
                     else ""
                 )
             )
-            if not grammar_root_node_id:
+            if not parser_forest_root_id:
                 continue
+            # Earley SPPF IDs are parser-local labels (for example,
+            # symbol:Content:0:7), not stable artifact identities.
+            grammar_root_node_id = _digest({
+                "request_id": request.request_id,
+                "parser_forest_root_id": parser_forest_root_id,
+            })
             seed = _digest({
                 "request_id": request.request_id,
                 "alternative_index": alternative_index,
@@ -572,6 +578,7 @@ def _build_geometry_parse_roots(
                 parse_root_id=_digest({
                     "request_id": request.request_id,
                     "grammar_root_node_id": grammar_root_node_id,
+                    "parser_forest_root_id": parser_forest_root_id,
                     "expression_root_node_id": expression_root_id,
                 }),
                 request_id=request.request_id,
@@ -579,6 +586,7 @@ def _build_geometry_parse_roots(
                 geometry_kind=request.geometry_kind,
                 component_role=request.component_role,
                 grammar_root_node_id=grammar_root_node_id,
+                parser_forest_root_id=parser_forest_root_id,
                 expression_root_node_id=expression_root_id,
                 status="candidate",
                 source_token_ids=component_token_ids,
@@ -1834,6 +1842,9 @@ def reconstruct_notation_jointly(
             "grammar_version": GRAMMAR_VERSION,
             "parser_version": PARSER_VERSION,
             "rule_version": RECONSTRUCTION_RULE_VERSION,
+            "allow_single_atom_operands": component_role in {
+                "numerator", "denominator",
+            },
         }
         try:
             grammar = parse_notation_tokens(
@@ -1842,6 +1853,9 @@ def reconstruct_notation_jointly(
                     bool(owner_path)
                     and owner_path[-1].element_type == "equation"
                 ),
+                allow_single_atom_operands=component_role in {
+                    "numerator", "denominator",
+                },
             )
             alternatives = tuple(
                 parse_alternative_dict(item) for item in grammar.alternatives
