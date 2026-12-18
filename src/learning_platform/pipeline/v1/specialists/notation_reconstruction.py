@@ -508,7 +508,6 @@ def _build_joint_graph(
 
     nodes_by_id: dict[str, NotationJointGraphNode] = {}
     edges_by_id: dict[str, NotationJointGraphEdge] = {}
-    geometry_node_metadata: dict[str, tuple[str, object | None]] = {}
     owner_path = canonical_owner(candidate.owner_path)
 
     def add_node(
@@ -723,14 +722,6 @@ def _build_joint_graph(
             None,
         )
 
-    def observations_for_tokens(token_ids: Sequence[str]) -> tuple[str, ...]:
-        return tuple(sorted({
-            observation_id
-            for token_id in token_ids
-            if token_id in tokens_by_id
-            for observation_id in tokens_by_id[token_id].source_observation_ids
-        }))
-
     owner_by_observation = {
         item.observation_id: item for item in relationship_graph.owner_attributions
     }
@@ -919,6 +910,10 @@ def _build_joint_graph(
             for production_id in alternative.get("production_ids", ())
         }))
         for root_node_id in request.grammar_root_node_ids:
+            if len(nodes_by_id) >= MAX_JOINT_GRAPH_NODES:
+                resource_limited = True
+                unprocessed.append(request.geometry_candidate_id)
+                break
             grammar_node_id = add_node(
                 kind="grammar_root",
                 identity={
