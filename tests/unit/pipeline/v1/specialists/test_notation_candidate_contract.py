@@ -60,7 +60,7 @@ def test_complete_packed_root_can_recognize_without_materialized_ast() -> None:
 def test_source_coverage_categories_must_be_disjoint() -> None:
     with pytest.raises(ValueError, match="must be disjoint"):
         _candidate(
-            grammar_partial_token_ids=("token",),
+            unconsumed_token_ids=("token",),
         )
 
 
