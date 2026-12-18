@@ -903,7 +903,7 @@ def test_m2_03_v2_candidate_suite_binds_to_p1_p2_without_semantic_claims(
             "schema_version": "1.0",
             "suite_id": candidate_suite["suite_id"],
             "cases": [],
-        }, ensure_ascii=False, sort_keys=True, indent=2) + "\\n",
+        }, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
         encoding="utf-8",
     )
     equation_suite_path = (
@@ -1045,7 +1045,7 @@ def test_m2_03_v2_candidate_suite_binds_to_p1_p2_without_semantic_claims(
     ))
     oracle_path.parent.mkdir(parents=True, exist_ok=True)
     oracle_path.write_text(
-        json.dumps(candidate_oracle, ensure_ascii=False, sort_keys=True, indent=2) + "\\n",
+        json.dumps(candidate_oracle, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
         encoding="utf-8",
     )
     assert len(candidate_source_cases) == len(candidate_ids)
