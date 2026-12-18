@@ -45,6 +45,16 @@ Begin by understanding the actual repository and the specific problem I bring yo
 
 This directory contains working assessments, architecture designs, reviews, and implementation handoffs. Project-wide engineering guidance is maintained in the parent documentation tree and repository instructions.
 
+## Evidence-led interpretation and rendering
+
+Apply this principle in architecture decisions, implementation, and code reviews:
+
+> **Evidence establishes what the system can know. Rules guide what it should infer. Rendering communicates the best-supported interpretation without overstating certainty.**
+
+The platform should help the learner as accurately as the available evidence allows. Keep uncertainty local to the claim that is uncertain: unresolved semantic meaning must not erase supported geometric placement or structural attachment. Rules and heuristics should guide evidence-weighted, best-effort interpretation rather than create unnecessary hard rejection gates. Reserve hard invariants for data integrity, provenance, security, and system safety. Preserve source observations, canonical interpretation, and display representation independently.
+
+See [Design Evolution and Scope Discipline](../architecture/design-evolution-and-scope-discipline.md) for the detailed decision rules and [Repository instructions](../../AGENTS.md) for mandatory agent behavior.
+
 ## Current architecture baseline
 
 - [Canonical Document Contract v1](designs/canonical-document-contract-v1.md) — normative proposed contract for document identity, hierarchy, typed content, relationships, provenance, source disposition, certification, snapshots, Book consumption, and API projection. **Design-only; implementation requires separate approval.**
