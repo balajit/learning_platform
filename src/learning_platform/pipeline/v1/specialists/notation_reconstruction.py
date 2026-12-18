@@ -766,6 +766,18 @@ def _build_joint_graph(
     for attachment in resolution_result.script_attachment_candidates:
         if _owner_key(attachment.owner_path) != _owner_key(candidate.owner_path):
             continue
+        if not attachment.base_candidates:
+            add_geometry_spec(
+                attachment.candidate_id,
+                "script_attachment_candidate",
+                "unresolved",
+                attachment.script_observation_ids,
+                attachment.script_token_ids,
+                (attachment.candidate_id, *attachment.candidate_edge_ids),
+                "script_without_base",
+                attachment,
+            )
+            continue
         for base in attachment.base_candidates:
             observation_ids = (*base.source_observation_ids, *attachment.script_observation_ids)
             token_ids = (*base.token_ids, *attachment.script_token_ids)
