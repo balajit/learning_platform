@@ -1280,7 +1280,13 @@ def _geometry_seed_specs(
             )
         ):
             return
-        observation_tuple = tuple(sorted(set(observation_ids)))
+        observation_tuple = tuple(sorted(
+            set(observation_ids).union(
+                observation_id
+                for token_id in selected_token_ids
+                for observation_id in tokens_by_id[token_id].source_observation_ids
+            )
+        ))
         key = (candidate_id, geometry_kind, component_role, selected_token_ids)
         if key in seen:
             return
@@ -1442,8 +1448,7 @@ def _geometry_seed_specs(
         "resolved_fraction": 0,
         "resolved_script_attachment": 0,
         "script_attachment_candidate": 1,
-        "page_above_below": 2,
-        "alignment_edge_proximity": 2,
+        "page_geometry_candidate": 2,
         "owner_relationship_candidate": 3,
         "row_hypothesis": 4,
     }
