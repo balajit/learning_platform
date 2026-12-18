@@ -1539,7 +1539,7 @@ A generated corpus is not automatically representative merely because it is larg
 | Terminal disposition | Internal processing and pipeline validation only |
 | Shared owner composition | Accepted |
 | One notation capability across owner contexts | Accepted |
-| Parser algorithm | Deferred |
+| Parser algorithm | Deferred at M.0; superseded by Part 30, which selects bounded Earley/SPPF. Implementation correctness and qualification remain open. |
 | Mathematical precedence/associativity | Follow standard mathematical conventions; use PEMDAS as a mnemonic, not as a simplistic parser implementation |
 | Global resolution | Accepted |
 | P1/P2 capture authority | Accepted; extensions require a demonstrated evidence gap |
@@ -1560,7 +1560,7 @@ Before M.0 is closed, the following contract points must be reviewed against thi
 - [ ] Confirm terminal disposition is internal processing with pipeline-owned validation.
 - [ ] Confirm shared owner composition and one notation capability across all owner contexts.
 - [ ] Confirm standard mathematical precedence/associativity conventions and the initial edge-case examples.
-- [ ] Record parser strategy as deferred.
+- [x] M.0 parser deferral is historical; Part 30 records the selected bounded Earley/SPPF architecture. Implementation correctness and qualification remain open.
 - [ ] Confirm P1/P2 evidence authority and the capability-gap approval rule.
 - [ ] Resolve the rendering projection policy without promising arbitrary downstream application fidelity.
 - [ ] Keep source-image fallback unavailable until a separately approved capture capability exists.
@@ -2060,7 +2060,7 @@ Reaction sides are ordered lists of complete species. A participant separator su
 
 ### 27.4 Current implementation gap
 
-The V1 grammar currently has element-symbol and sequence candidates, formula concatenation, atom-count, isotope, charge, phase, coefficient, reaction-side and reaction-arrow productions. It has no ChemicalFormula productions for nested formula groups or hydrate components. It also lacks a distinct hydrate-separator production and V1 reaction-condition/catalyst attachment production. The V1 reaction-arrow set is a hardcoded subset of the legacy shared registry. The legacy chemistry_profile.py supports nested groups and hydrates but returns aggregated counts and coarse reaction-level source references; its reaction participant splitter requires whitespace around plus. Those legacy capabilities do not qualify the V1 path.
+The V1 grammar currently has element-symbol and sequence candidates, formula concatenation, atom-count, isotope, charge, phase, coefficient, reaction-side and reaction-arrow productions. It has no ChemicalFormula productions for nested formula groups or hydrate components. It also lacks a distinct hydrate-separator production and V1 reaction-condition/catalyst attachment production. The V1 Earley terminal set and the private precedence-parser branch in notation_grammar.py each hardcode different reaction-arrow sets; both differ from the legacy shared registry. The private branch additionally treats unregistered generic arrows such as <-> and => as reaction arrows. Reconcile active callers against one explicit registry; do not promote every generic relation glyph to a chemical arrow. The legacy chemistry_profile.py supports nested groups and hydrates but returns aggregated counts and coarse reaction-level source references; its reaction participant splitter requires whitespace around plus. Those legacy capabilities do not qualify the V1 path.
 
 V1 element segmentation creates subspan lattice edges that share the original token ID and carry lexical_subspan attributes. The packed candidate representation must retain those terminal-edge attributes and exact boundaries; otherwise the individual element-symbol spans are lost when no expanded AST is available.
 
