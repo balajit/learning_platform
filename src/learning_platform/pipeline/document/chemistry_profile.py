@@ -225,6 +225,7 @@ def parse_formula(source: str) -> ChemistryFormula:
         value = re.sub(r"(?<=[A-Za-z)\]])\s+(?=[0-9])", "", value)
         value = re.sub(r"(?<=[0-9])\s+(?=[A-Z])", "", value)
         value = re.sub(r"(?<=[A-Za-z])\s+(?=[A-Z])", "", value)
+        value = re.sub(r"\s*([()\[\]])\s*", r"\1", value)
         value = re.sub(r"\s*([·.])\s*", r"\1", value)
         coefficient_match = _COEFFICIENT_RE.match(value)
         coefficient = int(coefficient_match.group(1)) if coefficient_match else 1
