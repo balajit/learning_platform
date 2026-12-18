@@ -243,21 +243,30 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
         if artifact.joint_graph is not None
         for node in artifact.joint_graph.nodes
     )
-    gated_interpretations = [
+    geometry_marked_token_ids = {
+        item.token_id
+        for item in candidate_set.tokens
+        if item.script_position_evidence_ids
+        and item.script_position_measurement_status == "unqualified"
+    }
+    assert geometry_marked_token_ids
+    overlapping_interpretations = [
         interpretation
         for artifact in result.artifacts
         for interpretation in artifact.interpretations
-        if any(
-            constraint.kind == "script_position"
-            for constraint in interpretation.constraints
+        if set(interpretation.source_token_ids).intersection(
+            geometry_marked_token_ids
         )
     ]
-    assert gated_interpretations
+    assert overlapping_interpretations
     assert all(
         interpretation.status == "insufficient_evidence"
         and any(
             constraint.kind == "script_position"
             and constraint.disposition == "unknown"
+            and geometry_marked_token_ids.intersection(
+                constraint.evidence_ids
+            )
             for constraint in interpretation.constraints
         )
         and any(
@@ -265,7 +274,12 @@ def test_joint_reconstruction_keeps_unqualified_v_squared_geometry_unresolved(
             and constraint.disposition == "unknown"
             for constraint in interpretation.constraints
         )
-        for interpretation in gated_interpretations
+        and not any(
+            constraint.kind in {"script_position", "geometry_attachment"}
+            and constraint.disposition == "satisfied"
+            for constraint in interpretation.constraints
+        )
+        for interpretation in overlapping_interpretations
     )
 
     # A base+script subparse is supporting geometry evidence, not a second
