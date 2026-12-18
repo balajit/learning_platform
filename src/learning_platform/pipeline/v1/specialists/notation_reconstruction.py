@@ -57,7 +57,7 @@ from learning_platform.pipeline.v1.specialists.notation_resolver import (
 )
 
 RECONSTRUCTION_PRODUCER = "notation_joint_reconstruction"
-RECONSTRUCTION_RULE_VERSION = "1.2"
+RECONSTRUCTION_RULE_VERSION = "1.3"
 MAX_GEOMETRY_SEEDED_PARSE_REQUESTS = 128
 MAX_GEOMETRY_SEEDED_PARSE_TOKENS = 64
 MAX_JOINT_GRAPH_NODES = 4096
@@ -300,6 +300,7 @@ def _interpretation_status(
     alternative: Mapping[str, object],
     tokens_by_id: Mapping[str, NotationToken],
     neutral_geometry_candidate_ids: set[str],
+    geometry_script_token_ids: set[str],
     resolved_script_structures: Sequence[ResolvedNotationStructure],
 ) -> tuple[str, tuple[NotationConstraint, ...]]:
     raw_token_ids = alternative.get("token_ids", [])
@@ -368,7 +369,8 @@ def _interpretation_status(
     # any overlapping grammar interpretation as unresolved constraints.
     geometry_marked_tokens = tuple(
         item for item in selected_tokens
-        if item.script_position_evidence_ids
+        if item.token_id in geometry_script_token_ids
+        and item.script_position_evidence_ids
         and item.script_position_measurement_status == "unqualified"
     )
     if geometry_marked_tokens and not script_production:
@@ -463,6 +465,7 @@ def _make_interpretation(
     tokens_by_id: Mapping[str, NotationToken],
     references_by_token: Mapping[str, tuple[NotationSourceReference, ...]],
     neutral_geometry_candidate_ids: set[str],
+    geometry_script_token_ids: set[str],
     resolved_script_structures: Sequence[ResolvedNotationStructure],
     alternative_index: int,
 ) -> NotationInterpretation:
@@ -481,7 +484,8 @@ def _make_interpretation(
     )
     status, constraints = _interpretation_status(
         candidate, alternative, tokens_by_id,
-        neutral_geometry_candidate_ids, resolved_script_structures,
+        neutral_geometry_candidate_ids, geometry_script_token_ids,
+        resolved_script_structures,
     )
     token_ids = tuple(
         str(item) for item in alternative.get("token_ids", [])
@@ -1342,6 +1346,13 @@ def _make_artifact(
         if set(item.script_token_ids).intersection(candidate.token_ids)
         or any(set(base.token_ids).intersection(candidate.token_ids) for base in item.base_candidates)
     }
+    geometry_script_token_ids = {
+        token_id
+        for item in resolution_result.script_attachment_candidates
+        if _owner_key(item.owner_path) == _owner_key(candidate.owner_path)
+        for token_id in item.script_token_ids
+        if token_id in candidate.token_ids
+    }
     resolved_script_structures = tuple(
         item for item in resolution_result.structures
         if item.structure_kind == "script_attachment"
@@ -1379,6 +1390,7 @@ def _make_artifact(
             candidate, alternative, tokens_by_id=tokens_by_id,
             references_by_token=references_by_token,
             neutral_geometry_candidate_ids=neutral_geometry_ids,
+            geometry_script_token_ids=geometry_script_token_ids,
             resolved_script_structures=resolved_script_structures,
             alternative_index=index,
         )
