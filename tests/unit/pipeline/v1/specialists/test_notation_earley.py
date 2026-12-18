@@ -615,7 +615,7 @@ def test_sd05_materializer_preserves_ambiguous_function_application_trees() -> N
     assert len({item.production_ids for item in applications}) == 2
 
 
-def test_sd05_materializer_filters_unstructured_identifier_roots() -> None:
+def test_sd05_materializer_filters_unstructured_identifier_asts_but_keeps_partial_roots() -> None:
     tokens = (
         GrammarToken("word-a", "alpha", ("identifier_candidate",), source_order=(0,)),
         GrammarToken("word-b", "beta", ("identifier_candidate",), source_order=(1,), gap_before=True),
@@ -627,8 +627,9 @@ def test_sd05_materializer_filters_unstructured_identifier_roots() -> None:
 
     assert result.alternatives == ()
     assert result.unconsumed_token_ids == ()
-    assert result.partial_root_node_ids == ()
-    assert set(result.forest_only_token_ids) == {"word-a", "word-b"}
+    assert len(result.partial_root_node_ids) == 2
+    assert set(result.partial_root_token_ids) == {"word-a", "word-b"}
+    assert result.forest_only_token_ids == ()
 
 
 
