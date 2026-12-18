@@ -723,8 +723,7 @@ FormulaSequence concatenation requires contiguous source intervals or an explici
 - FormulaUnit := ElementUnit | FormulaGroup
 - ElementUnit := ElementSymbol [AtomCount]
 - FormulaGroup := OpenParen FormulaSequence CloseParen [GroupMultiplier] | OpenBracket FormulaSequence CloseBracket [GroupMultiplier]
-- HydrateComponent := HydrateSeparator [HydrateMultiplier] FormulaSequence
-- ChemicalFormula := FormulaSequence [HydrateComponent ...] [Isotope/Charge attachments]
+- ChemicalFormula := FormulaSequence [Isotope/Charge attachments]
 - ChemicalSpecies := [StoichiometricCoefficient] ChemicalFormula [PhaseMarker]
 - ReactionSide := ChemicalSpecies | ReactionSide ParticipantSeparator ChemicalSpecies
 - ChemicalReaction := ReactionSide ReactionArrow ReactionSide
@@ -734,12 +733,11 @@ These are design-level shapes; each terminal/attachment must retain its exact so
 The number roles are not interchangeable:
 - AtomCount attaches to an element.
 - GroupMultiplier attaches to a closing group.
-- HydrateMultiplier attaches to a hydrate component after its separator.
 - StoichiometricCoefficient attaches before a complete species.
 
 A script-like count or charge requires SD-06 base-attachment evidence or an explicitly qualified textual convention. Isotope mass/atomic-number roles retain their own attachment scope. Empty or unmatched groups, invalid symbols, zero/out-of-range multipliers and incomplete formula components remain unresolved.
 
-A hydrate separator such as middle dot is a candidate chemistry role, not generic multiplication. A plus sign between species is a participant-separator role only when complete species compose on both sides; preserve generic addition and ionic-charge alternatives where independently licensed. A reaction-arrow registry entry is a candidate role, not a reaction assertion. Reaction conditions/catalysts attach only with SD-07 geometry/ownership evidence.
+A plus sign between species is a participant-separator role only when complete species compose on both sides; preserve generic addition and supported superscript-charge alternatives where independently licensed. A reaction-arrow registry entry is a candidate role, not a reaction assertion. Reaction conditions/catalysts attach only with SD-07 geometry/ownership evidence.
 
 The primary formula representation is an ordered source-backed tree. Aggregate element counts are derived for optional balance validation; no bonds, valence, molecular identity or reaction mechanism are inferred. Atom/charge balance is a separate validation result and never changes the source formula/reaction.
 
@@ -751,8 +749,13 @@ The current element-symbol vocabulary is duplicated: chemistry_profile.py has _E
 
 V1 tokenization can split a source token such as NaCl into Na and Cl subspan edges. Both edges share the original token ID and carry lexical_subspan/source-order attributes. The current PackedParseNode projection omits terminal-node attributes, so the packed candidate does not preserve the exact per-element subspans when the AST projection is absent. Preserve terminal text, lexical_subspan, source-order and exact start/end boundaries in the packed forest/candidate representation.
 
-The current V1 grammar supports element/sequence candidates, formula concatenation, atom-count, isotope, script-charge, phase, coefficient, reaction-side and reaction-arrow productions. It lacks nested formula groups, group multipliers, hydrate components, a distinct hydrate separator, explicit baseline ASCII charge handling and geometry-attached reaction conditions/catalysts. ReactionSide currently reuses the generic additive terminal; the target design uses a distinct participant-separator role while preserving mathematical addition and ionic-charge alternatives.
+The current V1 grammar supports element/sequence candidates, formula concatenation, atom-count, isotope, script-charge, phase, coefficient, reaction-side and reaction-arrow productions. It lacks nested formula groups, group multipliers and geometry-attached reaction conditions/catalysts. ReactionSide currently reuses the generic additive terminal; the target design uses a distinct participant-separator role while preserving mathematical addition and supported superscript-charge alternatives. Hydrate components and baseline ASCII charge handling are deferred because they are not required by the current M2-02 family matrix.
 
 The legacy reaction participant splitter requires whitespace around plus. V1 must compose from explicit token roles and neighboring complete species. The current V1 ReactionSide production reuses the generic additive terminal, so the participant-separator role must be made explicit without suppressing ordinary mathematical addition. Add compact and spaced reaction regressions. The current V1 reaction-arrow set must match the authoritative registry while retaining the separate generic relation/mapping interpretation specified in EQB-01.
 
-Required tests include Co versus CO, NaCl subspan lineage, In/As prose collisions, H2O, Ca(OH)2, nested groups, CuSO4·5H2O, atom/group/hydrate/species multiplier distinctions, NH4+/SO4²−/Fe³+, isotope scope, all arrow candidates, compact/spaced reaction sides, phases, incomplete/malformed groups, and geometry-supported conditions. Test the packed forest and candidate serialization when no AST projection is materialized.
+Required tests include Co versus CO, NaCl subspan lineage, In/As prose collisions, H2O, Ca(OH)2, nested groups and group multipliers, NH₄⁺/SO₄²⁻, isotope scope, all configured arrow candidates, compact/spaced reaction sides, phases, incomplete/malformed groups, and geometry-supported conditions. Hydrate components and baseline ASCII charge forms remain deferred until an approved source example or parity requirement triggers separate work. Test the packed forest and candidate serialization when no AST projection is materialized.
+
+
+#### Chemistry deferrals
+
+Hydrate-component parsing and baseline ASCII charge forms are legacy capabilities, but they are not required by the current M2-02 CHEM-01/02 matrix. They are deliberately deferred from V1. The legacy chemistry_profile.py and its tests remain unchanged. Reconsider only when a production V1 consumer, owner-approved legacy-parity requirement or independently adjudicated V1 source example demonstrates the need. Until then, preserve such input as unsupported/ambiguous rather than introducing speculative productions or fields.

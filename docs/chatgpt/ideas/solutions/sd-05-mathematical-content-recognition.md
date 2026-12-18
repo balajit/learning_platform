@@ -133,7 +133,7 @@ The following are grammar extensions within one parser. They are not separate re
 | Vector and vector calculus | Vector decoration, gradient, divergence, curl, Laplacian, dot/cross products and nested operator applications |
 | Matrices, arrays and systems | Rows, columns, entries, delimiters, separators and system membership; each entry is recursively parsed by the shared grammar |
 | Quantities and units | Numeric expression plus unit expression; unit products, quotients and powers; recognition does not establish dimensional validity |
-| Chemical formulae and reactions | Case-sensitive element-symbol candidates from one authoritative periodic-table registry; ordered formula sequences, nested formula groups and multipliers, hydrate components, atom-count scripts, isotope/charge attachment, species coefficients, separators, reaction/equilibrium arrows, phase markers and geometry-attached reaction conditions; recognition does not establish chemical validity |
+| Chemical formulae and reactions | Case-sensitive element-symbol candidates from one authoritative periodic-table registry; ordered formula sequences, nested formula groups and multipliers, atom-count scripts, isotope/charge attachment, species coefficients, separators, reaction/equilibrium arrows, phase markers and geometry-attached reaction conditions; recognition does not establish chemical validity |
 | Sets, logic and geometry notation | Membership, set construction, quantifiers, logical operators, implication, angle/segment/parallel/perpendicular and related explicitly configured notation |
 
 The list is extensible. Adding a family adds productions and tests; it must not introduce a parallel top-level classifier or prevent that family's notation from composing with existing productions.
@@ -660,7 +660,6 @@ The minimum structural model is:
 - **FormulaGroup:** matched parentheses or brackets containing a nested FormulaSequence, with an optional group multiplier attached to the closing delimiter.
 - **IsotopeAttachment:** mass/atomic-number notation attached to the correct element/group scope.
 - **ChargeAttachment:** charge magnitude/sign attached to its evidenced element, group or complete species scope.
-- **HydrateComponent:** a hydrate separator, optional component multiplier and nested formula sequence.
 - **ChemicalFormula:** the sequence plus any hydrate components and source-backed isotope/charge annotations.
 - **ChemicalSpecies:** a formula plus an optional leading stoichiometric coefficient and phase marker.
 
@@ -669,7 +668,6 @@ Atom counts aggregated by element are a derived view for optional balance valida
 Keep these numeric roles distinct:
 - element atom count after an element;
 - group multiplier after a closing group;
-- hydrate-component multiplier after a hydrate separator;
 - leading stoichiometric coefficient before a complete species.
 
 A number may not be assigned to one of these roles merely because it is adjacent. Script/base attachment and source position must support the role. A leading coefficient belongs to a species; a multiplier after a hydrate separator belongs to that hydrate component.
@@ -681,8 +679,7 @@ A number may not be assigned to one of these roles merely because it is adjacent
 3. **Build groups with a stack.** On an opening parenthesis/bracket, push a group frame. On its matching close, require a non-empty child sequence, close the frame, and attach any supported group multiplier to that group. Reject empty, mismatched or unclosed groups; do not silently repair them.
 4. **Attach atom counts.** Attach a subscript count to its exact element base only when SD-06 establishes the script/base relationship or a separately qualified explicit textual convention applies. Keep unpositioned digits as unresolved/ambiguous candidates.
 5. **Attach isotope and charge.** Preserve the exact superscript/subscript/charge token and its base scope. Do not infer isotope mass, atomic number or charge from a nearby number/sign without the required attachment evidence. Baseline ASCII charge forms and superscript Unicode forms are distinct lexical patterns; a plus sign between species is not a charge.
-6. **Compose hydrate components.** Recognize configured hydrate separators (for example, middle dot) only between complete formula components. A component multiplier immediately following that separator belongs to the component, not to the whole reaction species. A period or middle dot may also be punctuation or a mathematical operator; retain alternatives unless formula context establishes the hydrate role.
-7. **Compose the species.** A leading stoichiometric coefficient attaches to the complete formula sequence. A phase marker attaches to the complete species only when the configured phase syntax is complete.
+6. **Compose the species.** A leading stoichiometric coefficient attaches to the complete formula sequence. A phase marker attaches to the complete species only when the configured phase syntax is complete.
 8. **Compose reaction sides.** A reaction side is an ordered sequence of complete chemical species separated by a configured participant-separator role. The plus glyph may also be mathematical addition or an ionic charge; classify it from the complete neighboring species and attachment evidence, not whitespace.
 9. **Compose the reaction.** A reaction requires a configured reaction-arrow candidate and supported reaction-side compositions on both sides. Preserve arrow identity, participants, coefficients, phases and source order. Conditions/catalysts attach to the arrow only when SD-07 geometry/ownership evidence establishes that relationship.
 10. **Validate separately.** Optional atom/charge balance is a separate validation result. Never balance, correct or rewrite the source reaction.
@@ -691,15 +688,14 @@ A number may not be assigned to one of these roles merely because it is adjacent
 
 The existing chemistry_profile.py is useful legacy code: its formula parser handles case-sensitive elements, nested parentheses/brackets, multipliers, isotopes, charges, hydrates and phases; its reaction parser recognizes coefficients, reaction arrows, conditions/catalysts and separate balance reporting. It returns aggregated element counts and hydrate source strings rather than a source-addressed formula tree. Its participant splitter uses whitespace around plus signs, and it passes the same reaction-level source-reference tuple to each participant. Those are legacy limitations, not a V1 implementation contract.
 
-The current V1 Earley grammar recognizes element symbols/sequences, atom-count/script-charge/isotope/phase/coefficient candidates, reaction sides and reaction arrows. It does not yet contain ChemicalFormula productions for nested formula groups or hydrate components. The Earley terminal projection and private precedence-parser branch in notation_grammar.py hardcode different reaction-arrow sets, both differing from the legacy shared registry. V1 has no distinct hydrate-separator production, no explicit baseline ASCII charge production, and no production for geometry-attached reaction conditions/catalysts. Its reaction-side separator currently reuses the generic additive terminal. These are open M2 gaps, not supported behavior.
+The current V1 Earley grammar recognizes element symbols/sequences, atom-count/script-charge/isotope/phase/coefficient candidates, reaction sides and reaction arrows. It does not yet contain ChemicalFormula productions for nested formula groups. The Earley terminal projection and private precedence-parser branch in notation_grammar.py hardcode different reaction-arrow sets, both differing from the legacy shared registry. V1 has no production for geometry-attached reaction conditions/catalysts. Its reaction-side separator currently reuses the generic additive terminal. Hydrate components and baseline ASCII charge forms are supported by the legacy parser but are not in the approved M2-02 CHEM-01 oracle matrix; defer them until a V1 source corpus or owner-approved parity requirement demonstrates the need.
 
 ### 17.7 Required tests and acceptance
 
 Positive cases:
 - Co versus CO, NaCl segmentation, H₂O and single-element formula candidates.
 - Ca(OH)₂ and nested groups with group multipliers.
-- CuSO₄·5H₂O and hydrate component multipliers.
-- NH₄⁺, SO₄²⁻, Fe³⁺, Na+ and isotope forms with exact attachment scope.
+- NH₄⁺, SO₄²⁻ and isotope forms with exact attachment scope.
 - 2H₂ + O₂ → 2H₂O with coefficients, participant separators and phases.
 - Compact H2+O2→H2O with the same reaction-side composition as the spaced form.
 - Every configured reaction-arrow candidate glyph, with mapping/relation alternatives preserved where independently licensed.
@@ -716,4 +712,6 @@ Negative and ambiguous controls:
 
 Every assertion checks exact source token IDs, half-open character subspans, formula-tree hierarchy, group/count/charge/isotope/phase attachment, reaction-side membership, arrow identity and unresolved/partial dispositions. Add independently adjudicated source-PDF examples; synthetic token tests alone do not qualify chemistry recognition.
 
-**Acceptance:** one authoritative periodic-table and reaction-arrow vocabulary; source-addressed formula trees with nested groups and hydrates; explicit distinction between all coefficient/count roles; reaction composition independent of whitespace; no chemistry_helper or parallel parser; no chemical semantic inference; and exact preservation of ambiguity and source evidence.
+**Acceptance:** one authoritative periodic-table and reaction-arrow vocabulary; source-addressed formula trees with nested groups; explicit distinction between atom counts, group multipliers and species coefficients; reaction composition independent of whitespace; no chemistry_helper or parallel parser; no chemical semantic inference; and exact preservation of ambiguity and source evidence.
+
+**Deferred:** hydrate-component grammar and baseline ASCII charge forms. The legacy parser supports them, but the current M2-02 family matrix does not require them. Reconsider only when an independently adjudicated V1 source example or an owner-approved legacy-parity requirement demonstrates the need; until then preserve such source as unsupported/ambiguous rather than inventing a V1 interpretation.

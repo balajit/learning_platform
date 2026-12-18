@@ -619,7 +619,7 @@ Pair every positive with negative/ambiguous cases. Initial coverage must include
 - vectors, dot/cross products, gradient/divergence/curl patterns;
 - matrices, determinants, arrays and systems;
 - quantity/unit pairs, powers, uncertainty and significant notation;
-- case-sensitive element symbols from one authoritative periodic-table registry; ordered formula sequences; nested groups and multipliers; atom counts; hydrate components; isotope/charge scope; species coefficients; phases; participant separators; reaction-arrow candidates; and geometry-attached conditions;
+- case-sensitive element symbols from one authoritative periodic-table registry; ordered formula sequences; nested groups and multipliers; atom counts; isotope/charge scope; species coefficients; phases; participant separators; reaction-arrow candidates; and geometry-attached conditions;
 - unsupported/custom glyphs, image-only formulae, clipped/covered marks and malformed expressions.
 
 ### 9.4 Owner-context matrix
@@ -2044,7 +2044,6 @@ Represent a formula as an ordered source-addressed composition tree:
 - FormulaSequence: ordered formula units.
 - ElementUnit: exact element symbol and optional atom-count attachment.
 - FormulaGroup: nested parenthesis/bracket sequence and optional group multiplier.
-- HydrateComponent: configured separator, component multiplier and nested formula sequence.
 - IsotopeAttachment and ChargeAttachment: exact source glyphs and evidenced base scope.
 - ChemicalSpecies: formula, leading stoichiometric coefficient and phase marker.
 
@@ -2052,15 +2051,15 @@ Aggregated element counts are a derived view for optional validation, not the pr
 
 ### 27.3 Formula and reaction composition
 
-Use a deterministic stack for nested groups. Formula units may be concatenated only across contiguous source intervals or an explicitly qualified chemistry-formatting adjacency; do not bridge ordinary prose whitespace. Empty, mismatched and unclosed groups are unresolved. A multiplier must attach to the exact element/group/component it follows; atom count, group multiplier, hydrate multiplier and leading species coefficient are separate roles. Script roles require SD-06 attachment evidence or an explicitly qualified textual convention.
+Use a deterministic stack for nested groups. Formula units may be concatenated only across contiguous source intervals or an explicitly qualified chemistry-formatting adjacency; do not bridge ordinary prose whitespace. Empty, mismatched and unclosed groups are unresolved. A multiplier must attach to the exact element/group/component it follows; atom count, group multiplier and leading species coefficient are separate roles. Script roles require SD-06 attachment evidence or an explicitly qualified textual convention.
 
-Hydrate separators (for example, middle dot) are contextual candidates, not generic multiplication. A leading coefficient belongs to the complete species; a coefficient after a hydrate separator belongs to that hydrate component. Isotope/charge attachments retain exact base scope. Phase markers attach to complete species.
+A leading coefficient belongs to the complete species. Isotope/charge attachments retain exact base scope. Phase markers attach to complete species.
 
 Reaction sides are ordered lists of complete species. A participant separator such as plus is not whitespace-dependent; the same glyph can be mathematical addition or an ionic charge. The grammar composes the participant-separator role only when neighboring species and source structure support it. A reaction requires a configured arrow candidate and complete supported species on both sides. Conditions/catalysts attach to the arrow only with SD-07 geometry/ownership evidence.
 
 ### 27.4 Current implementation gap
 
-The V1 grammar currently has element-symbol and sequence candidates, formula concatenation, atom-count, isotope, script-charge, phase, coefficient, reaction-side and reaction-arrow productions. It has no ChemicalFormula productions for nested formula groups or hydrate components. It also lacks a distinct hydrate-separator production, explicit baseline ASCII charge production, and V1 reaction-condition/catalyst attachment production. ReactionSide currently reuses the generic additive terminal for plus separators. The V1 Earley terminal set and the private precedence-parser branch in notation_grammar.py each hardcode different reaction-arrow sets; both differ from the legacy shared registry. The private branch additionally treats unregistered generic arrows such as <-> and => as reaction arrows. Reconcile active callers against one explicit registry; do not promote every generic relation glyph to a chemical arrow. The legacy chemistry_profile.py supports nested groups and hydrates but returns aggregated counts and coarse reaction-level source references; its reaction participant splitter requires whitespace around plus. Those legacy capabilities do not qualify the V1 path.
+The V1 grammar currently has element-symbol and sequence candidates, formula concatenation, atom-count, isotope, script-charge, phase, coefficient, reaction-side and reaction-arrow productions. It has no ChemicalFormula productions for nested formula groups or V1 reaction-condition/catalyst attachment production. ReactionSide currently reuses the generic additive terminal for plus separators. Hydrate-component and baseline ASCII-charge parity are deferred because they are not required by the current M2-02 family matrix. The V1 Earley terminal set and the private precedence-parser branch in notation_grammar.py each hardcode different reaction-arrow sets; both differ from the legacy shared registry. The private branch additionally treats unregistered generic arrows such as <-> and => as reaction arrows. Reconcile active callers against one explicit registry; do not promote every generic relation glyph to a chemical arrow. The legacy chemistry_profile.py supports nested groups and hydrates but returns aggregated counts and coarse reaction-level source references; its reaction participant splitter requires whitespace around plus. Those legacy capabilities do not qualify the V1 path.
 
 V1 element segmentation creates subspan lattice edges that share the original token ID and carry lexical_subspan attributes. The packed candidate representation must retain those terminal-edge attributes and exact boundaries; otherwise the individual element-symbol spans are lost when no expanded AST is available.
 
@@ -2069,8 +2068,7 @@ V1 element segmentation creates subspan lattice edges that share the original to
 Include exact-source tests for:
 - Co versus CO, NaCl and ordinary-word collisions such as In/As;
 - H₂O, Ca(OH)₂ and nested groups;
-- CuSO₄·5H₂O with hydrate component multiplier;
-- NH₄⁺, SO₄²⁻, Fe³⁺, Na+ and isotope notation;
+- NH₄⁺, SO₄²⁻ and isotope notation;
 - leading species coefficients versus element/group/hydrate multipliers;
 - compact and spaced reaction participant separators;
 - every configured reaction-arrow glyph, preserving mathematical mapping alternatives;
@@ -2078,3 +2076,10 @@ Include exact-source tests for:
 - empty/malformed groups, invalid elements, zero/out-of-range multipliers, incomplete sides and ambiguous charge/separator signs.
 
 Every accepted element/group/count/charge/isotope/hydrate/species node must retain source token IDs, exact half-open subspans, source order and structural parent. Add independently adjudicated PDF examples; synthetic token tests do not establish production chemistry recognition.
+
+
+### 27.6 Explicit deferrals
+
+Hydrate-component composition and baseline ASCII charge forms are not part of the current M2-02 CHEM-01 oracle matrix. The legacy chemistry_profile.py supports them, but that is not sufficient reason to expand the V1 grammar before a production V1 consumer or independently adjudicated source example requires parity. Preserve the source tokens and report an unsupported/ambiguous outcome; do not add placeholder productions or model fields now.
+
+Reconsider hydrate components or baseline ASCII charge forms only when an owner-approved parity requirement or an independently adjudicated V1 source example demonstrates the need. If triggered, design the relevant syntax, evidence and tests as a separate scoped change.
