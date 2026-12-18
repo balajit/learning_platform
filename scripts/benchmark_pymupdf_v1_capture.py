@@ -415,7 +415,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
 
-    flags = int(pymupdf.TEXT_PRESERVE_WHITESPACE) | int(pymupdf.TEXT_PRESERVE_LIGATURES)
+    flags = (\n        int(pymupdf.TEXT_PRESERVE_WHITESPACE)\n        | int(pymupdf.TEXT_PRESERVE_LIGATURES)\n        | int(pymupdf.TEXT_PRESERVE_IMAGES)\n    )
     worker_counts = [int(value) for value in args.worker_counts.split(",")]
     chunk_sizes = [int(value) for value in args.chunk_sizes.split(",")]
     modes = [value.strip() for value in args.modes.split(",") if value.strip()]
