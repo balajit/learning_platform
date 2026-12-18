@@ -806,11 +806,20 @@ def test_integral_application_composes_bounds_body_and_differential() -> None:
 
     # The public result must retain the calculus derivation after transparent
     # Content-wrapper materialization.
-    assert any(
-        item.root.production_id == "sd05.calculus.integral_application.v1"
+    integral_alternatives = [
+        item for item in result.alternatives
+        if item.root.production_id == "sd05.calculus.integral_application.v1"
         and set(item.token_ids) == expected_token_ids
-        for item in result.alternatives
-    ), repr(_forest_productions(result))
+    ]
+    assert integral_alternatives, repr(_forest_productions(result))
+    integral_root = integral_alternatives[0].root
+    component_kinds = {child.kind for child in integral_root.children}
+    assert {
+        "integral_operator_candidate",
+        "integral_bounds_candidate",
+        "integral_body_candidate",
+        "differential_attachment_candidate",
+    }.issubset(component_kinds)
     assert any("sd05.calculus.differential_atom.v1" in item.production_ids for item in result.alternatives)
     assert any("sd06.sd07.operator_limits" in str(parse_alternative_dict(item)) for item in result.alternatives)
 
