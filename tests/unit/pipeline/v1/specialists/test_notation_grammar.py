@@ -1266,6 +1266,12 @@ def test_complete_sppf_root_and_source_coverage_survive_limited_ast_projection()
     complete_root = forest_by_id[result.root_node_id]
     assert complete_root.start == 0
     assert complete_root.end is not None and complete_root.end > complete_root.start
+    assert any(
+        alternative.root.start == complete_root.start
+        and alternative.root.end == complete_root.end
+        for alternative in result.alternatives
+        if alternative.root_node_id == result.root_node_id
+    )
     assert not result.unconsumed_token_ids
     assert result.complete_root_token_ids == ("nacl",)
     assert result.forest_nodes
