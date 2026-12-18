@@ -2131,7 +2131,7 @@ Use explicit configured pattern rules rather than a generic Relation wrapper gat
 
 Always retain the ordinary relation/algebra candidate. A physics-style pattern is an additional label and does not identify a physical law, variable role, force, motion, field or correctness.
 
-The F=ma matrix/test conflict remains open: PHY-01 says it may be both generic algebra and physics-style syntax, while the current test expects generic-only. Do not change the test or matrix silently. Adjudicate the exact syntax template and matched negative controls before implementation. The same applies to v²=u²+2as, which is listed in the matrix but lacks a focused test.
+The F=ma matrix/test acceptance ambiguity remains open: PHY-01 permits both generic algebra and physics-style syntax, while the current test chooses generic-only. Do not change the test or matrix silently. Adjudicate the exact syntax template and matched negative controls before implementation. The same applies to v²=u²+2as, which is listed in the matrix but lacks a focused test.
 
 ### 28.5 Legacy physics hints
 

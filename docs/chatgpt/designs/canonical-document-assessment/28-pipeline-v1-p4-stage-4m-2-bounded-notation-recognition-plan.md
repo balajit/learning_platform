@@ -1068,7 +1068,7 @@ No new helper, parser fork or chemistry semantic inference is authorized. The cu
 - V1 has Quantity := number UnitExpression and UnitExpression atom/product/quotient/power/juxtaposition productions. It has no measured-value uncertainty/tolerance production for 1.2 ± 0.1 m.
 - V1 physics_style.composition wraps Relation and is retained if any child family is quantities_units, vector_calculus or calculus. This is broader than an explicit pattern catalog.
 - The legacy PhysicsExpressionProfile uses weak observed-token hints; domain_classification remains unknown_scientific_expression.
-- The current test expects F=ma to be generic-only, while PHY-01 permits a generic plus physics-style pattern alternative.
+- PHY-01 permits F=ma to be generic plus a physics-style pattern alternative, while the current test chooses generic-only. This is an acceptance ambiguity that needs an explicit pattern/negative-control rule.
 
 ### Required corrections
 

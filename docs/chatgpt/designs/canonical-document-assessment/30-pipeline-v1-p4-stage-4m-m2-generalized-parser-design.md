@@ -327,11 +327,7 @@ For each issue, in order:
 
 ### 12.4 Exit condition
 
-This tracker is complete only when all 13 issues are resolved, the three
-focused modules pass in CI with the existing resource limits, the public
-result exposes the required profiles/families, and the forest-to-AST projection
-has explicit tests for bounded output. A green focused run still does not
-constitute independent M2 corpus qualification.
+This tracker is complete only when all 13 original parser/materialization issues are resolved, P4-M2-14 through P4-M2-18 are implemented and qualified or explicitly deferred with owner approval, the three focused modules pass in CI with the existing resource limits, the public result exposes the required profiles/families, and the forest-to-AST projection has explicit tests for bounded output. A green focused run still does not constitute independent M2 corpus qualification.
 
 
 ## 12.5 Execution continuation — CI failure reproduction and checkout blocker
@@ -529,7 +525,7 @@ Keep separate tests or clearly separate assertions for these layers so a failure
 ### 12.7.3 Current disposition and next validation
 
 - Earley is the selected production parser architecture and the public `parse_notation_tokens()` path is migrated.
-- P4-M2-01 through P4-M2-06 and P4-M2-08 through P4-M2-13 are resolved by the recorded focused CI evidence; P4-M2-07 remains open.
+- Historical status at the time of CI run 50156490687: P4-M2-01 through P4-M2-06 and P4-M2-08 through P4-M2-13 were recorded as resolved, with P4-M2-07 open. This historical summary is superseded by the current tracker in §12.1; P4-M2-10 and P4-M2-12 were reopened after failures in run 50166184548.
 - The implementation change replaces completion-time scans of all chart states with an insertion-ordered index of states waiting for each nonterminal. It does not increase the 20,000-step bound. CI must verify that this removes the premature partial result and retains the full-span wrapper edge.
 - After that correction, rerun all three explicit focused modules: `test_notation_grammar.py`, `test_notation_earley.py`, and `test_notation_composition_contract.py`. Inspect the raw SPPF and public materialized result independently.
 - Review every bounded SPPF-to-public-result projection path. Every omitted alternative must be either represented in the result or explicitly accounted for as omitted because of a named bound; absence from the public result must not be treated as proof that the grammar did not recognize it.

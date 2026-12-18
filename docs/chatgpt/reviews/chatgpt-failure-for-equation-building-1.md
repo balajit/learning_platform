@@ -161,7 +161,7 @@ These changes do not close the broader V1 design or qualification gaps. The hist
 - Define the exact syntax patterns that qualify as physics-style notation candidates (complete quantities/units, vector/tensor notation, configured derivatives/operators and attached uncertainty); a calculus family alone is insufficient.
 - Consolidate the 21-symbol legacy and 44-symbol V1 unit vocabularies into one versioned data registry with explicit consumer profiles; add QTY-01's °C compound unit candidate.
 - Add measured-value uncertainty/tolerance composition for 1.2 ± 0.1 m, preserving generic arithmetic alternatives.
-- Resolve the PHY-01 F=ma matrix/test conflict and v²=u²+2as pattern expectation before implementation.
+- Resolve the PHY-01 F=ma matrix/test acceptance ambiguity and v²=u²+2as pattern expectation before implementation.
 - Preserve the ordinary mathematical parse alongside a physics-pattern alternative when both are licensed.
 - Do not label a formula as a physics equation solely because it contains a familiar letter or unit-like glyph.
 - Do not infer that F means force, m means mass, a means acceleration, or that a relation expresses a physical law without a separately authorized, evidence-backed semantic layer.
@@ -319,8 +319,9 @@ Implementation and feature closure remain blocked until the relevant approved de
 | 2026-12-17 | EQB-01 — grammar terminal roles and production inventory | Updated SD-05, symbol solution bank and Parts 24, 28, 29 and 30; adversarial corrections committed. | No parser code changed; the three focused CI failures remain. |
 | 2026-12-17 | EQB-02 — SPPF materialization and public ambiguity contract | Updated SD-05 and Parts 24, 28, 29 and 30; adversarial corrections committed, including recognition/projection separation and independent limit units. | No materializer code changed; the three focused CI failures remain. |
 | 2026-12-17 | EQB-03 — chemistry vocabulary and formula/reaction composition | Updated SD-05, the symbol solution bank and Parts 12, 24, 28 and 30; adversarial corrections committed for arrow-registry disagreement, legacy/V1 boundaries, missing required V1 formula groups, reaction separators and source-subspan provenance; hydrate components and baseline ASCII charge forms were explicitly deferred outside the current M2-02 scope. | No chemistry code changed; P4-M2-10 and P4-M2-12 are reopened by focused CI run 50166184548. |
+| 2026-12-17 | EQB-04 — quantity/unit composition and physics-style patterns | Updated SD-05, the symbol solution bank and Parts 12, 24, 28 and 30; recorded the 21/44-symbol unit-vocabulary split, missing °C and measured-value tolerance productions, broad physics-style family gate, and F=ma matrix/test acceptance ambiguity. | No physics/unit code changed. P4-M2-14 through P4-M2-18 are open; the owner decision for F=ma remains outstanding. |
 
-**Current overall status: PARTIAL / DESIGN REMEDIATION IN PROGRESS; CODE REMEDIATION NOT STARTED.** EQB-01, EQB-02 and EQB-03 design updates are committed. EQB-04 through EQB-09 remain to be reviewed and updated. No code fix or feature qualification is claimed.
+**Current overall status: PARTIAL / DESIGN REMEDIATION IN PROGRESS; CODE REMEDIATION NOT STARTED.** EQB-01 through EQB-04 design updates are committed. EQB-05 through EQB-09 remain to be reviewed and updated. No code fix or feature qualification is claimed.
 
 
 ### EQB-04 open acceptance decision

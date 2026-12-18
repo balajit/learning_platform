@@ -770,7 +770,7 @@ Replace the broad "relation plus any one family" gate with explicit configured p
 2. Vector/tensor relation: a relation containing explicit vector/tensor notation; decoration/base attachment remains subject to SD-06/M3.
 3. Differential/operator relation: a configured derivative/operator composition with the relation and required quantity/vector context. A calculus family label alone is not sufficient.
 4. Uncertainty relation: a relation containing a MeasuredValue with a supported tolerance attached to its unit-bearing quantity.
-5. Algebraic physics-style templates such as F=ma or v²=u²+2as only after the PHY-01 matrix/test conflict is adjudicated and exact syntactic templates plus negative controls are approved.
+5. Algebraic physics-style templates such as F=ma or v²=u²+2as only after the PHY-01 matrix/test acceptance ambiguity is adjudicated and exact syntactic templates plus negative controls are approved.
 
 Every pattern emits a physics_style_pattern candidate alongside the ordinary relation/algebra candidate. It records the matched pattern ID and source evidence. It does not infer variable roles, physical dimensions, laws, forces, motion, fields or correctness.
 
