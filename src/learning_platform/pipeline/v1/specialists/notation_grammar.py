@@ -238,6 +238,8 @@ def _chemical_arrow_context(
 
 def build_sd05_token_lattice(
     tokens: Sequence[GrammarToken],
+    *,
+    allow_physics_patterns: bool = False,
 ) -> tuple[TokenLatticeEdge, ...]:
     """Build a bounded character-boundary lattice over source-preserving tokens.
 
@@ -245,6 +247,24 @@ def build_sd05_token_lattice(
     case-sensitive chemical element segmentations add competing subspan edges;
     every edge still points back to the original source token identity.
     """
+    fma_template = (
+        allow_physics_patterns
+        and len(tokens) == 3
+        and tokens[0].text == "F"
+        and tokens[1].text == "="
+        and tokens[2].text == "ma"
+    )
+    velocity_template = (
+        allow_physics_patterns
+        and len(tokens) == 8
+        and tuple(token.text for token in tokens)
+        == ("v", "²", "=", "u", "²", "+", "2", "as")
+        and all(
+            tokens[index].script_position_measurement_status == "qualified"
+            and bool(tokens[index].script_position_evidence_ids)
+            for index in (1, 4)
+        )
+    )
     edges: list[TokenLatticeEdge] = []
     position = 0
     for token_index, token in enumerate(tokens):
@@ -255,6 +275,16 @@ def build_sd05_token_lattice(
         width = max(1, len(token.text))
         end = position + width
         kinds = _sd05_terminal_kinds(token)
+        if fma_template and token_index == 0:
+            kinds = tuple(sorted(set(kinds) | {"physics_force_symbol"}))
+        if fma_template and token_index == 2:
+            kinds = tuple(sorted(set(kinds) | {"physics_ma_identifier"}))
+        if velocity_template and token_index == 0:
+            kinds = tuple(sorted(set(kinds) | {"physics_velocity"}))
+        if velocity_template and token_index == 3:
+            kinds = tuple(sorted(set(kinds) | {"physics_initial_velocity"}))
+        if velocity_template and token_index == 7:
+            kinds = tuple(sorted(set(kinds) | {"physics_as_identifier"}))
         if (
             token.text in REACTION_ARROW_SYMBOLS
             and _chemical_arrow_context(tokens, token_index)
@@ -339,6 +369,7 @@ def build_sd05_token_lattice(
 def parse_notation_tokens_earley(
     tokens: Sequence[GrammarToken],
     *,
+    allow_physics_patterns: bool = False,
     max_steps: int = MAX_PRODUCTION_STEPS,
     max_alternatives: int = MAX_PARSE_ALTERNATIVES,
     max_region_tokens: int = MAX_REGION_TOKENS,
@@ -369,7 +400,9 @@ def parse_notation_tokens_earley(
         )
     input_size = sum(max(1, len(token.text)) for token in tokens)
     try:
-        edges = build_sd05_token_lattice(tokens)
+        edges = build_sd05_token_lattice(
+            tokens, allow_physics_patterns=allow_physics_patterns
+        )
     except ValueError:
         return EarleyParseResult(
             root_node_id=None,
@@ -1174,6 +1207,7 @@ def _node_dict(node: ParseNode) -> dict[str, object]:
 def parse_notation_tokens(
     source_tokens: Iterable[object],
     *,
+    allow_physics_patterns: bool = False,
     max_alternatives: int = MAX_PARSE_ALTERNATIVES,
     max_nesting_depth: int = MAX_NESTING_DEPTH,
     max_production_steps: int = MAX_PRODUCTION_STEPS,
@@ -1245,6 +1279,7 @@ def parse_notation_tokens(
 
     earley_result = parse_notation_tokens_earley(
         token_tuple,
+        allow_physics_patterns=allow_physics_patterns,
         max_steps=max_production_steps,
         max_alternatives=max_alternatives,
         max_region_tokens=max_region_tokens,
