@@ -74,6 +74,8 @@ def test_spaced_native_reaction_examples_parse_and_validate() -> None:
         "2 CH 4 (g) ⇌ C 2 H 2 (g) + 3 H 2 (g)",
         "CaF 2 (s) ⇌ Ca 2+ (aq) + 2 F - (aq)",
         "N 2 + 3H 2 ⇌ 2NH 3",
+        "AgCl(s) ⇌ Ag + (aq) + Cl - (aq)",
+        "2 HF(aq) + C 2 O 4 2- (aq) ⇌ 2 F - (aq) + H 2 C 2 O 4 (aq)",
     )
     for source in examples:
         reaction = parse_reaction(source)
