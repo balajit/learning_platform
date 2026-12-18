@@ -326,7 +326,13 @@ def reaction_semantic_evidence(reaction: ChemistryReaction) -> tuple[str, ...]:
 
 
 def _split_participants(side: str) -> tuple[str, ...]:
-    return tuple(part.strip() for part in re.split(r"\s+\+\s+", side) if part.strip())
+    # A spaced plus followed by a phase is an ion charge (for example,
+    # "Ag + (aq)"), not a participant separator.
+    return tuple(
+        part.strip()
+        for part in re.split(r"\s+\+\s+(?!\((?:aq|s|l|g)\))", side, flags=re.IGNORECASE)
+        if part.strip()
+    )
 
 
 def parse_reaction(
