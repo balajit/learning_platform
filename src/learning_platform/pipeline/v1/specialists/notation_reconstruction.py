@@ -878,6 +878,49 @@ def _build_joint_graph(
                     "the geometry candidate explicitly references this source token",
                 )
 
+    request_grammar_nodes: dict[tuple[str, str], str] = {}
+    for request in geometry_requests:
+        if (
+            _owner_key(request.owner_path) != _owner_key(candidate.owner_path)
+            or not set(request.token_ids).issubset(candidate_token_ids)
+        ):
+            continue
+        production_ids = tuple(sorted({
+            str(production_id)
+            for alternative in request.parse_alternatives
+            for production_id in alternative.get("production_ids", ())
+        }))
+        for root_node_id in request.grammar_root_node_ids:
+            grammar_node_id = add_node(
+                kind="grammar_root",
+                identity={
+                    "request_id": request.request_id,
+                    "root_node_id": root_node_id,
+                },
+                source_token_ids=request.token_ids,
+                source_observation_ids=request.source_observation_ids,
+                status=(
+                    "recognized" if request.outcome == "parsed"
+                    else "resource_limit_exceeded" if request.outcome == "resource_limit_exceeded"
+                    else "unresolved"
+                ),
+                role=f"geometry_component:{request.component_role}",
+                evidence_ids=(request.request_id, *production_ids),
+                grammar_root_node_ids=(root_node_id,),
+            )
+            request_grammar_nodes[(request.request_id, root_node_id)] = grammar_node_id
+            for token_id in request.token_ids:
+                token_node_id = token_node_ids.get(token_id)
+                if token_node_id is not None:
+                    add_edge(
+                        grammar_node_id,
+                        token_node_id,
+                        "grammar_token_membership",
+                        "satisfied",
+                        (request.request_id, token_id),
+                        "the geometry-seeded grammar root is source-addressed to this component token",
+                    )
+
     for geometry_node_id in geometry_node_ids:
         geometry_node = nodes_by_id[geometry_node_id]
         geometry_tokens = set(geometry_node.source_token_ids)
@@ -896,6 +939,27 @@ def _build_joint_graph(
                 tuple(sorted(overlap)),
                 "shared source tokens identify a candidate interaction, not a semantic role assignment",
             )
+        for request in geometry_requests:
+            if request.geometry_candidate_id != str(
+                geometry_node_to_candidate_id(geometry_node_id, geometry_node)
+            ):
+                continue
+            if not set(request.token_ids).issubset(candidate_token_ids):
+                continue
+            for root_node_id in request.grammar_root_node_ids:
+                request_node_id = request_grammar_nodes.get(
+                    (request.request_id, root_node_id)
+                )
+                if request_node_id is None:
+                    continue
+                add_edge(
+                    geometry_node_id,
+                    request_node_id,
+                    "geometry_parse_overlap",
+                    "unknown",
+                    (request.request_id, *request.token_ids),
+                    "a bounded geometry component produced a grammar root; role acceptance remains a separate constraint",
+                )
 
     for structure_node_id, structure_object in structure_by_node.items():
         structure = structure_object
