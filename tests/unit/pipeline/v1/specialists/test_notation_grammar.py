@@ -952,7 +952,7 @@ def test_physics_style_patterns_are_exact_optional_and_source_bounded() -> None:
             alternatives=(SimpleNamespace(kind=kind),),
             source_order_start=(0, 0, source_order),
             script_position_evidence_ids=(
-                (f"evidence-{token_id}",) if status == "qualified" else ()
+                (f"evidence-{token_id}",) if status in {"qualified", "unqualified"} else ()
             ),
             script_position_measurement_status=status,
         )
@@ -981,8 +981,9 @@ def test_physics_style_patterns_are_exact_optional_and_source_bounded() -> None:
     )
 
     unqualified_v2 = tuple(
-        script_token(token.token_id, token.text, index, "unqualified")
-        if token.text == "²" else token
+        source_token(
+            token.token_id, token.text, "script_character_candidate", index, "unqualified"
+        ) if token.text == "²" else token
         for index, token in enumerate(qualified_v2)
     )
     suppressed_v2 = parse_notation_tokens(
