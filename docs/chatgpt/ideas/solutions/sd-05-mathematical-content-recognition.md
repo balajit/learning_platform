@@ -519,15 +519,16 @@ A LaTeX string is a serialization/projection, not proof that a renderer ran. A M
 - actual renderer status, renderer/configuration version and output artifact reference;
 - source-render fallback availability and source-crop reference.
 
-The current legacy math-reconstruction code generates LaTeX with MathNode.to_latex, runs validate_latex_projection (a non-executing command/environment/braces allowlist), and emits a limited MathML subset. It does not invoke a math typesetting renderer in that path. Nevertheless, MathReconstructionResult currently sets rendering_status to rendered when a node and non-empty LaTeX string exist, and tests assert that value. This is a status-contract defect: projection availability is being reported as rendering success.
+The current legacy math-reconstruction code generates LaTeX with MathNode.to_latex, runs validate_latex_projection (a non-executing command/environment/braces allowlist), and emits a limited MathML subset. It does not invoke a math typesetting renderer in that path. Nevertheless, MathReconstructionResult currently sets rendering_status to rendered when a node and non-empty LaTeX string exist, and tests assert that value. This is a status-contract defect: projection availability is being reported as rendering success. The V1 EquationPayload is also only a string carrier (latex, mathml, plain_text, display and label); it is not a renderer result or the EQB-07 joint notation artifact.
 
 Correct the contract before relying on the field:
 - Treat validate_latex_projection as syntax/allowlist validation, not renderer validation.
 - Treat validate_mathml_projection as XML well-formedness validation, not full MathML semantic or renderer validation.
 - Rename or add explicit projection fields; retain legacy aliases only as deprecated compatibility fields. Do not break existing serialized consumers without a versioned transition.
-- rendering_status may be rendered only after an actual renderer produces a non-empty output artifact under a recorded renderer/configuration. Otherwise it is unavailable/not_requested/failed as applicable.
-- renderer_version must identify an actual renderer. math-helper-v1 is a parser/projection implementation version, not a renderer version.
-- max_render_input currently limits the serialized LaTeX string length; name and report it as a projection-input limit unless a real renderer consumes it.
+- rendering_status may be rendered only after an actual renderer produces a non-empty output artifact with an artifact reference/digest and recorded renderer/configuration. Otherwise it is not_requested, unavailable or failed as applicable.
+- renderer_version must identify an actual renderer. math-helper-v1 is a parser/projection implementation version; rename it to projection_generator_version and retain the old field only as a deprecated alias during a versioned transition.
+- max_render_input currently limits serialized LaTeX string length; rename it to max_projection_input (or retain a deprecated alias) unless a real renderer consumes it.
+- The existing renderer_validation field is LaTeX syntax/allowlist validation, and mathml_validation is XML well-formedness validation. Rename/add explicit latex_syntax_validation and mathml_xml_validation fields; do not call either renderer validation.
 - Keep projection failure independent from recognition: a valid source-backed structure can remain recognized when LaTeX/MathML projection is unsupported. Keep renderer failure independent from source reconstruction.
 - Unsupported AST subtrees must fail closed. The existing MathML projector returns None when a child is unsupported; preserve that behavior and test nested unsupported children. Never insert placeholders or silently omit children.
 - The reviewer PDF/PNG service renders a text summary with a standard font; it is not a mathematical typesetting renderer. Render-pin tests compare LaTeX strings and are behavior locks, not visual ground truth.

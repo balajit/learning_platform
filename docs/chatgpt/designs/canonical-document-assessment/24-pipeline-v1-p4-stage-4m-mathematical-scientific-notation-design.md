@@ -717,6 +717,34 @@ A non-empty LaTeX/MathML string proves only that a projection was produced. Synt
 - Treat projection failure and renderer failure as separate outcomes, neither of which invalidates source-backed recognition by itself.
 - Do not persist generated output as source evidence.
 
+### 10.4 Projection and renderer status schema / compatibility
+
+Use separate status dimensions in the versioned notation artifact:
+
+| Dimension | Values | What it proves |
+|---|---|---|
+| Recognition | reconstructed, partial, pattern-only, ambiguous, unsupported, extraction-failure | What source notation was identified |
+| Structure | accepted, partial, ambiguous, unresolved, unsupported | Which grammar/geometry component relationships were established |
+| LaTeX projection | available, unavailable, invalid, partial | Whether a bounded LaTeX serialization was produced |
+| LaTeX syntax validation | valid, invalid, not-run | Whether generated syntax passes the command/environment/braces allowlist |
+| MathML projection | available, unavailable, unsupported, partial | Whether the supported MathML subset was produced without dropping required children |
+| MathML XML validation | valid, invalid, not-run | Whether the projection is well-formed XML; not semantic MathML conformance |
+| Actual renderer | rendered, not-requested, unavailable, failed, invalid-output | Whether a named renderer actually produced a verified output artifact |
+| Source fallback | available, unavailable, not-requested | Whether an approved archived source crop/raster is available |
+
+The renderer result must carry renderer ID/version, configuration digest, output media type, output digest/reference and diagnostics. A rendered value without a verified output artifact is invalid. Keep the renderer out of the source-extraction path; any actual renderer is a separately bounded presentation capability.
+
+**Legacy compatibility:** introduce the corrected projection/rendering dimensions under a new evidence schema version. Keep renderer_validation, renderer_version and rendering_status readable as deprecated aliases while consumers migrate. Map the old renderer_validation to LaTeX syntax validation and renderer_version=math-helper-v1 to projection-generator version. Do not map a non-empty LaTeX string to actual rendered success. For old records with no renderer artifact, the corrected renderer status is unavailable/not-requested. No V1 database migration is required if the typed V1 model is still development-only; update producers, consumers and fixtures coherently.
+
+**Required tests:**
+- A reconstructed AST with valid LaTeX projection but no actual renderer has projection=available, syntax=valid and renderer=not-requested/unavailable.
+- Unsupported source glyph or AST node preserves source/fallback text and reports projection unsupported/unavailable; no placeholder or child omission.
+- Unsupported nested MathML child causes the whole required subtree projection to be unavailable.
+- Malformed command/environment, disallowed command and invalid braces fail syntax validation without erasing source evidence.
+- A renderer success requires an output artifact and matching renderer/configuration/digest; a renderer failure does not downgrade valid recognition/structure.
+- Render-pin tests are explicitly projection-string regression tests. ReviewerRenderService PDF/PNG tests are reviewer text-summary rendering tests, not math-renderer tests.
+- Resource tests distinguish projection input length from actual renderer time, memory and output-size limits.
+
 ### 10.3 Determinism and limits
 
 Version and record token/atom caps, expression depth, node count, alternative count, production expansion, matrix dimensions, projection input size and (only when invoked) renderer time/memory/output budgets. Reaching a projection or renderer bound must produce its own explicit status and preserve all source atoms. Never silently truncate parse alternatives and claim completion.
