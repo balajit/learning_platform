@@ -36,6 +36,7 @@ def test_spaced_native_formula_glyphs_preserve_source_and_parse() -> None:
     methane = parse_formula("2 CH 4 (g)")
     oxalate = parse_formula("C 2 O 4 2- (aq)")
     fluoride = parse_formula("2 F − (aq)")
+    phosphate = parse_formula("Ca 3 (PO 4 ) 2 (s)")
 
     assert methane.status == "parsed"
     assert methane.source == "2 CH 4 (g)"
@@ -55,6 +56,10 @@ def test_spaced_native_formula_glyphs_preserve_source_and_parse() -> None:
     assert fluoride.elements == (("F", 1),)
     assert fluoride.charge == -1
     assert fluoride.phase == "aq"
+
+    assert phosphate.status == "parsed"
+    assert phosphate.elements == (("Ca", 3), ("O", 8), ("P", 2))
+    assert phosphate.phase == "s"
 
 
 def test_spaced_native_reaction_examples_parse_and_validate() -> None:
