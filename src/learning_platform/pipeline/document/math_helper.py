@@ -22,7 +22,10 @@ with hand-built tokens. It is the single equation renderer.
 
 from __future__ import annotations
 
-from learning_platform.pipeline.scientific_symbol_registry import REACTION_ARROW_SYMBOLS
+from learning_platform.pipeline.scientific_symbol_registry import (
+    LEGACY_UNIT_SYMBOLS,
+    REACTION_ARROW_SYMBOLS,
+)
 
 import json
 import re
@@ -491,29 +494,7 @@ _SYMBOL_REGISTRY: dict[str, MathSymbolSpec] = {
     },
     **{
         symbol: MathSymbolSpec("unit", parser_role="atom")
-        for symbol in (
-            "A",
-            "Hz",
-            "J",
-            "K",
-            "N",
-            "Pa",
-            "V",
-            "W",
-            "cd",
-            "g",
-            "h",
-            "kg",
-            "m",
-            "min",
-            "mol",
-            "rad",
-            "s",
-            "sr",
-            "T",
-            "Ω",
-            "μm",
-        )
+        for symbol in LEGACY_UNIT_SYMBOLS
     },
     **{symbol: MathSymbolSpec("punct") for symbol in (",", ";", ":")},
     "\u0304": MathSymbolSpec("decoration", parser_role="combining"),
