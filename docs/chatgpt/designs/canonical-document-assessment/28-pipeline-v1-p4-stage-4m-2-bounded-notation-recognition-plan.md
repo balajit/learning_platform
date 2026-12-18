@@ -516,7 +516,7 @@ The global structural resolver follows SD-07/Part 24: deterministic, evidence/co
 
 **M2-02 — COMPLETE.** At the time of the scope correction, M2-02 was reopened because the arithmetic-only matrix had been withdrawn. The completed full family/evidence/oracle blueprint in §§14.8–14.14 closes the scope/evidence design work. This closes the blueprint decision, not the independent-oracle execution or M2 qualification.
 
-**M2-06 — ARCHITECTURE DECISION COMPLETE; EMPIRICAL QUALIFICATION OPEN.** The bounded Earley/SPPF architecture is selected as recorded in §14.6 and Part 30. Do not describe parser selection as pending. Do not describe the parser as qualified: focused CI currently has one integral composition failure, and the broader M2 qualification gates remain open.
+**M2-06 — ARCHITECTURE DECISION COMPLETE; EMPIRICAL QUALIFICATION OPEN.** The bounded Earley/SPPF architecture is selected as recorded in §14.6 and Part 30. Do not describe parser selection as pending. Do not describe the parser as qualified: the latest focused CI run 50166184548 has three failures (one integral public-alternative-cap failure and two chemistry materialization failures), and the broader M2 qualification gates remain open.
 
 ### 14.8 Complete notation-family and construct matrix
 
@@ -788,7 +788,7 @@ Added `tests/unit/pipeline/v1/specialists/test_notation_grammar.py` for recursiv
 
 ### 18.3 Explicit remaining M2 gaps
 
-This is a meaningful grammar expansion, not a generalized parser completion. The current parser is a bounded precedence-profile parser; it does not yet provide an Earley/GLR packed parse forest or exhaustive lexical/syntactic alternative enumeration. Further required work includes differential parser-strategy evaluation against an Earley/GLR baseline (the current Pratt-profile parser plus packed DAG is not a full generalized parser); complete grammar productions for higher-order/mixed derivatives, piecewise/conditional constructs, all bounded-operator/sequence forms, physics-pattern coverage, chemistry charge/isotope/phase/condition syntax and geometry/set-builder cases; complete lexical convention profiles; family × owner-context oracle coverage; exact source-range/lineage reconciliation against all M1/P2 source atoms; page/facet unavailable and out-of-scope terminal accounting; P3 claim-builder invocation in the V1 stage orchestration; and V1 stage integration/reload tests. Array syntax is only a candidate until SD-07 Phase 1/Phase 2 evidence establishes structure; matrices are not accepted by M2 from commas or alignment alone.
+This is a meaningful grammar expansion and the selected bounded Earley/SPPF parser is now implemented on the public recognition path, but it is not qualified. Further required work includes higher-order/mixed derivatives, piecewise/conditional constructs, bounded-operator/sequence coverage, physics-pattern coverage, and chemistry nested formula groups, hydrate components, complete reaction-arrow vocabulary, compact participant separators, baseline/superscript charge distinctions, isotope scope, geometry-attached reaction conditions and exact source-subspan preservation. The V1 chemistry grammar currently lacks nested formula-group and hydrate productions even though those are in the approved family scope; the legacy chemistry_profile.py parser is not evidence of V1 support. Also required: complete lexical convention profiles; family × owner-context oracle coverage; exact source-range/lineage reconciliation against all M1/P2 source atoms; page/facet unavailable and out-of-scope terminal accounting; P3 claim-builder invocation in the V1 stage orchestration; and V1 stage integration/reload tests. Array syntax is only a candidate until SD-07 Phase 1/Phase 2 evidence establishes structure; matrices are not accepted by M2 from commas or alignment alone.
 
 SD-06 remains a neutral positional-evidence provider: unqualified script measurements cannot establish exponent, subscript, charge or isotope roles. SD-07 Phase 1 remains the only geometry evidence M2 may consume; SD-07 Phase 2 remains downstream M3. SD-08 prose interleaving and SD-09 display grouping/alignment/labels remain M4/M6 responsibilities and are not implemented here.
 
@@ -1009,3 +1009,42 @@ In particular, do not translate max_alternatives_per_state or max_alternatives_p
 - Every packed forest node references only source candidate tokens, while root/evidence coverage is validated independently of projected AST coverage.
 - A token present only in a partial root or packed substructure is not silently classified as either fully recognized or wholly unconsumed.
 - A candidate with more than 64 packed alternatives preserves all root references while reporting the bounded AST projection result separately.
+
+
+## 19.11 Chemistry vocabulary and formula/reaction composition — 2026-12-17
+
+### Verified current implementation
+
+- Legacy chemistry_profile.py has a case-sensitive element set and a recursive formula parser that supports nested groups, multipliers, isotopes, charges, phases and hydrate components. It returns aggregated element counts and hydrate source strings rather than a source-addressed formula tree.
+- The legacy reaction parser obtains reaction-arrow glyphs from math_helper.reaction_arrows(), but splits reaction participants with whitespace around plus. Its source references are reaction-level and are copied to every participant.
+- V1 notation_grammar.py maintains a second element-symbol set and a greedy case-sensitive complete-token segmentation. It creates subspan lattice edges with the original token ID and lexical_subspan/source-order attributes.
+- V1's reaction-arrow terminal set is hardcoded to a subset of the legacy shared candidate registry.
+- V1 Earley productions cover element/sequence candidates, formula concatenation, atom-count, isotope, charge, phase, coefficient, reaction-side composition and reaction arrows. They do not include nested ChemicalFormula groups or hydrate components. There is no distinct hydrate-separator production or geometry-attached reaction-condition/catalyst production.
+- V1 reaction-side composition currently reuses the generic additive terminal for plus separators.
+- The packed forest projection retains token IDs but drops terminal-node attributes, including lexical_subspan, unless they survive in a materialized AST terminal node. This is insufficient for source-addressed element segmentation when AST projection is limited.
+
+### Required domain model
+
+Do not create a new chemistry helper/parser. V1 consumes a neutral, versioned, data-only registry containing the 118 element records and reaction-arrow candidate glyphs. The registry should expose exact symbol and atomic number (canonical name may be display metadata); do not add speculative valence, oxidation-state or bonding properties. The V1 parser must not import legacy chemistry_profile.py or math_helper.py to obtain parser behavior. Extract only shared data into a neutral registry used by both paths if the legacy path remains supported.
+
+The formula representation is an ordered source-addressed tree: FormulaSequence, ElementUnit, FormulaGroup, HydrateComponent, isotope/charge attachments and ChemicalSpecies. Aggregated element counts are derived data. No bond, valence, molecular identity or reaction mechanism is inferred.
+
+### Required composition algorithm
+
+1. Preserve the whole source token and emit element-symbol subspan candidates only for complete case-sensitive registry segmentations. Retain identifier/prose alternatives and exact half-open subspan/source lineage.
+2. Parse FormulaSequence in source order. Use a delimiter stack for nested parenthesis/bracket groups; reject empty/mismatched/unclosed groups.
+3. Attach atom counts to element bases and group multipliers to closing groups only with SD-06 evidence or an explicitly qualified textual convention.
+4. Parse hydrate separators as contextual chemistry roles. Attach a following component multiplier to that hydrate component, not to the entire species.
+5. Keep isotope/charge attachment scope explicit. A plus sign may be a charge or a reaction participant separator; do not decide from whitespace.
+6. Attach a leading stoichiometric coefficient and phase marker to the complete species.
+7. Compose reaction sides from ordered complete species and a distinct participant-separator role. A configured reaction-arrow candidate plus complete species on both sides is required for a reaction.
+8. Attach conditions/catalysts only when SD-07 geometry and ownership evidence establish their relationship to the arrow.
+9. Compute atom/charge balance only as a separate validation result. Never auto-balance or rewrite source.
+
+The data registry must be the only periodic-table and reaction-arrow vocabulary authority. A glyph registry hit is a candidate role, not a complete reaction interpretation.
+
+### Required qualification
+
+Add V1 tests for nested groups, hydrate components, atom/group/hydrate/species multiplier distinctions, isotope/charge scope, all configured reaction arrows, compact and spaced participant separators, ordinary-word collisions, source subspan persistence through packed-forest serialization and geometry-attached conditions. Test both the raw forest and the public candidate. Add independently adjudicated source-PDF cases before claiming support.
+
+No new helper, parser fork or chemistry semantic inference is authorized. The current legacy chemistry_profile.py remains separate until consumer inventory and a migration decision are complete.

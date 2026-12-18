@@ -133,12 +133,12 @@ The following are grammar extensions within one parser. They are not separate re
 | Vector and vector calculus | Vector decoration, gradient, divergence, curl, Laplacian, dot/cross products and nested operator applications |
 | Matrices, arrays and systems | Rows, columns, entries, delimiters, separators and system membership; each entry is recursively parsed by the shared grammar |
 | Quantities and units | Numeric expression plus unit expression; unit products, quotients and powers; recognition does not establish dimensional validity |
-| Chemical formulae and reactions | Case-sensitive configured element-symbol tokens, formula groups, atom-count subscripts, isotope/charge notation, stoichiometric coefficients, species separators, reaction/equilibrium arrows, phase markers and geometrically associated arrow conditions; recognition does not establish chemical validity |
+| Chemical formulae and reactions | Case-sensitive element-symbol candidates from one authoritative periodic-table registry; ordered formula sequences, nested formula groups and multipliers, hydrate components, atom-count scripts, isotope/charge attachment, species coefficients, separators, reaction/equilibrium arrows, phase markers and geometry-attached reaction conditions; recognition does not establish chemical validity |
 | Sets, logic and geometry notation | Membership, set construction, quantifiers, logical operators, implication, angle/segment/parallel/perpendicular and related explicitly configured notation |
 
 The list is extensible. Adding a family adds productions and tests; it must not introduce a parallel top-level classifier or prevent that family's notation from composing with existing productions.
 
-Chemical symbol tokenization uses a versioned, case-sensitive element-symbol vocabulary. Do not normalize case, split arbitrary strings to force element matches, or treat a vocabulary match as proof of a chemical formula. Where ordinary text and element-symbol tokenization are both supported by the source (for example, a capitalized word that is also an element symbol), retain the lexical alternatives; without discriminating structural evidence, the result remains `AMBIGUOUS` or `PATTERN_ONLY`. Physics-style notation is likewise a configured notation-family pattern, not a conclusion about physical meaning. An expression such as `F=ma` may be recognized as a mathematical relation, but its physical interpretation cannot be established from those symbols alone.
+Chemical symbol tokenization uses one versioned, case-sensitive periodic-table registry. Do not normalize case, split arbitrary strings to force element matches, or treat a vocabulary match as proof of a chemical formula. A whole source token may produce element-symbol subspan candidates only when its complete text has a valid case-sensitive segmentation; retain the whole-token identifier/prose alternatives. Every element subspan must preserve its half-open character interval and lineage to the original source token. Where ordinary text and element-symbol tokenization are both supported by the source (for example, a capitalized word that is also an element symbol), retain the lexical alternatives; without discriminating structural evidence, the result remains `AMBIGUOUS` or `PATTERN_ONLY`. Physics-style notation is likewise a configured notation-family pattern, not a conclusion about physical meaning. An expression such as `F=ma` may be recognized as a mathematical relation, but its physical interpretation cannot be established from those symbols alone.
 
 ### 4.1 Adjacency and implicit operations
 
@@ -612,3 +612,108 @@ No heuristic priority may silently choose one family/profile over another. If th
 ### 16.5 Acceptance and current status
 
 The integral failure and the two chemistry failures in CI run [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548) remain open. The integral reaches the 64 public-alternative cap; the chemistry cases reach the 20,000 intermediate-combination budget. The current round-robin Cartesian-product implementation is not accepted as the final algorithm. No code correction or qualification is claimed by this design amendment.
+
+
+## 17. Chemistry formula and reaction composition — 2026-12-17 (EQB-03)
+
+### 17.1 Scope and module boundary
+
+Do not create chemistry_helper.py or another chemistry parser. Pipeline V1 uses the shared SD-05 lexical-token lattice and compositional grammar. Chemistry contributes a versioned vocabulary and formula/reaction productions to that grammar; it does not run as a separate sequential parser.
+
+The existing document/pipeline chemistry_profile.py is used by the legacy emitter after generic equation reconstruction. It is not the V1 chemistry recognizer and must not be imported into V1 as a shortcut. It may remain as a legacy consumer while its consumers and migration requirements are reviewed. If it remains in scope, it should consume the same neutral vocabulary data; it must not own a second element list or reaction-arrow list. Do not delete it in this design-only change.
+
+### 17.2 Authoritative domain vocabulary
+
+Use one immutable, versioned, data-only periodic-table registry for the 118 elements. The minimum record is atomic number and exact case-sensitive symbol; a canonical element name may be retained as display metadata. Do not add valence, oxidation-state, bonding or molecular-property data without a separately justified requirement. The registry is data, not a helper class or parser.
+
+The same neutral vocabulary layer owns the configured reaction-arrow glyph set and candidate-role metadata. The legacy math symbol registry currently marks reaction-arrow candidates including →, ⇌, ⇄, ⇋, ↔, ⟷, ⟶ and ->; V1 currently hardcodes a smaller reaction-arrow set. Reconcile this mismatch through shared data, without making V1 depend on the legacy math parser. A glyph in the registry is only a candidate reaction-arrow role; the surrounding grammar still decides whether a reaction interpretation is licensed.
+
+Every registry update is versioned and tested for:
+- exactly one entry for each atomic number 1–118;
+- unique, case-sensitive element symbols;
+- no missing/duplicate symbols between consumers;
+- exact reaction-arrow candidate set and explicit aliases;
+- unchanged behavior for ordinary identifiers, relation arrows and vector/graphic arrows.
+
+### 17.3 Source-addressed element candidates
+
+An element-symbol candidate records:
+- exact observed text and case;
+- element registry identity;
+- original source token ID;
+- half-open character subspan within that token;
+- source-order tuple and token-boundary interval;
+- lexical role and evidence/version provenance.
+
+For a token such as NaCl, the lexical lattice may expose Na and Cl as adjacent element-symbol subspans while retaining the complete NaCl identifier alternative. Both subspans retain the same original token lineage but distinct character intervals. Do not flatten them into one token ID and then lose the boundaries. The packed forest/candidate representation must preserve terminal-edge attributes, including lexical_subspan and source text, even when no AST projection is materialized.
+
+Element vocabulary matching is necessary but not sufficient. A single element symbol or a sequence may also be an identifier, prose word or label. The chemistry formula production is accepted only when the complete source sequence and surrounding evidence satisfy the configured chemistry grammar. Never case-fold or repair a symbol.
+
+### 17.4 Formula composition tree
+
+A recognized formula is an ordered source-backed composition tree, not only a flat element-count dictionary.
+
+The minimum structural model is:
+
+- **FormulaSequence:** ordered formula units with exact source intervals.
+- **ElementUnit:** one registry element symbol, optional atom-count attachment and source subspan.
+- **FormulaGroup:** matched parentheses or brackets containing a nested FormulaSequence, with an optional group multiplier attached to the closing delimiter.
+- **IsotopeAttachment:** mass/atomic-number notation attached to the correct element/group scope.
+- **ChargeAttachment:** charge magnitude/sign attached to its evidenced element, group or complete species scope.
+- **HydrateComponent:** a hydrate separator, optional component multiplier and nested formula sequence.
+- **ChemicalFormula:** the sequence plus any hydrate components and source-backed isotope/charge annotations.
+- **ChemicalSpecies:** a formula plus an optional leading stoichiometric coefficient and phase marker.
+
+Atom counts aggregated by element are a derived view for optional balance validation; they do not replace the ordered formula tree. A chemical formula tree does not establish molecular bonds, connectivity, valence or chemical identity.
+
+Keep these numeric roles distinct:
+- element atom count after an element;
+- group multiplier after a closing group;
+- hydrate-component multiplier after a hydrate separator;
+- leading stoichiometric coefficient before a complete species.
+
+A number may not be assigned to one of these roles merely because it is adjacent. Script/base attachment and source position must support the role. A leading coefficient belongs to a species; a multiplier after a hydrate separator belongs to that hydrate component.
+
+### 17.5 Deterministic composition algorithm
+
+1. **Create lexical candidates.** Preserve the whole source token and create exact element-symbol subspan edges only for a complete case-sensitive segmentation in the registry. Retain identifier/prose alternatives.
+2. **Parse formula units.** Consume adjacent element-symbol candidates and explicit formula delimiters in source order. A formula unit is an element or a nested group.
+3. **Build groups with a stack.** On an opening parenthesis/bracket, push a group frame. On its matching close, require a non-empty child sequence, close the frame, and attach any supported group multiplier to that group. Reject empty, mismatched or unclosed groups; do not silently repair them.
+4. **Attach atom counts.** Attach a subscript count to its exact element base only when SD-06 establishes the script/base relationship or a separately qualified explicit textual convention applies. Keep unpositioned digits as unresolved/ambiguous candidates.
+5. **Attach isotope and charge.** Preserve the exact superscript/subscript/charge token and its base scope. Do not infer isotope mass, atomic number or charge from a nearby number/sign without the required attachment evidence. Baseline ASCII charge forms and superscript Unicode forms are distinct lexical patterns; a plus sign between species is not a charge.
+6. **Compose hydrate components.** Recognize configured hydrate separators (for example, middle dot) only between complete formula components. A component multiplier immediately following that separator belongs to the component, not to the whole reaction species. A period or middle dot may also be punctuation or a mathematical operator; retain alternatives unless formula context establishes the hydrate role.
+7. **Compose the species.** A leading stoichiometric coefficient attaches to the complete formula sequence. A phase marker attaches to the complete species only when the configured phase syntax is complete.
+8. **Compose reaction sides.** A reaction side is an ordered sequence of complete chemical species separated by a configured participant-separator role. The plus glyph may also be mathematical addition or an ionic charge; classify it from the complete neighboring species and attachment evidence, not whitespace.
+9. **Compose the reaction.** A reaction requires a configured reaction-arrow candidate and supported reaction-side compositions on both sides. Preserve arrow identity, participants, coefficients, phases and source order. Conditions/catalysts attach to the arrow only when SD-07 geometry/ownership evidence establishes that relationship.
+10. **Validate separately.** Optional atom/charge balance is a separate validation result. Never balance, correct or rewrite the source reaction.
+
+### 17.6 Legacy implementation boundary and verified gaps
+
+The existing chemistry_profile.py is useful legacy code: its formula parser handles case-sensitive elements, nested parentheses/brackets, multipliers, isotopes, charges, hydrates and phases; its reaction parser recognizes coefficients, reaction arrows, conditions/catalysts and separate balance reporting. It returns aggregated element counts and hydrate source strings rather than a source-addressed formula tree. Its participant splitter uses whitespace around plus signs, and it passes the same reaction-level source-reference tuple to each participant. Those are legacy limitations, not a V1 implementation contract.
+
+The current V1 Earley grammar recognizes element symbols/sequences, atom-count/charge/isotope/phase/coefficient candidates, reaction sides and reaction arrows. It does not yet contain ChemicalFormula productions for nested formula groups or hydrate components. It also uses a hardcoded subset of the legacy reaction-arrow candidate registry, has no distinct hydrate-separator production, and has no V1 production for geometry-attached reaction conditions/catalysts. Its reaction-side separator currently reuses the generic additive terminal. These are open M2 gaps, not supported behavior.
+
+### 17.7 Required tests and acceptance
+
+Positive cases:
+- Co versus CO, NaCl segmentation, H₂O and single-element formula candidates.
+- Ca(OH)₂ and nested groups with group multipliers.
+- CuSO₄·5H₂O and hydrate component multipliers.
+- NH₄⁺, SO₄²⁻, Fe³⁺, Na+ and isotope forms with exact attachment scope.
+- 2H₂ + O₂ → 2H₂O with coefficients, participant separators and phases.
+- Compact H2+O2→H2O with the same reaction-side composition as the spaced form.
+- Every configured reaction-arrow candidate glyph, with mapping/relation alternatives preserved where independently licensed.
+- Geometry-supported arrow conditions/catalysts.
+
+Negative and ambiguous controls:
+- In/As/He and other element-like prose/identifiers.
+- Co/CO capitalization differences.
+- Empty/unclosed/mismatched formula groups and zero/out-of-range multipliers.
+- Unpositioned digits, ambiguous plus signs, standalone dot/period punctuation and dot-product notation.
+- Missing/extra reaction participants, missing arrows and arrows with non-chemical sides.
+- Diagram arrows or nearby annotations without an established reaction attachment.
+- Source tokens split into element subspans but not fully covered by an accepted formula.
+
+Every assertion checks exact source token IDs, half-open character subspans, formula-tree hierarchy, group/count/charge/isotope/phase attachment, reaction-side membership, arrow identity and unresolved/partial dispositions. Add independently adjudicated source-PDF examples; synthetic token tests alone do not qualify chemistry recognition.
+
+**Acceptance:** one authoritative periodic-table and reaction-arrow vocabulary; source-addressed formula trees with nested groups and hydrates; explicit distinction between all coefficient/count roles; reaction composition independent of whitespace; no chemistry_helper or parallel parser; no chemical semantic inference; and exact preservation of ambiguity and source evidence.

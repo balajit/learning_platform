@@ -619,7 +619,7 @@ Pair every positive with negative/ambiguous cases. Initial coverage must include
 - vectors, dot/cross products, gradient/divergence/curl patterns;
 - matrices, determinants, arrays and systems;
 - quantity/unit pairs, powers, uncertainty and significant notation;
-- chemical formulae, atom counts, charges, isotopes, phases, coefficients, reaction arrows and conditions;
+- case-sensitive element symbols from one authoritative periodic-table registry; ordered formula sequences; nested groups and multipliers; atom counts; hydrate components; isotope/charge scope; species coefficients; phases; participant separators; reaction-arrow candidates; and geometry-attached conditions;
 - unsupported/custom glyphs, image-only formulae, clipped/covered marks and malformed expressions.
 
 ### 9.4 Owner-context matrix
@@ -2026,3 +2026,55 @@ Structural deduplication is based on node kind, exact interval, ordered token ID
 Do not globally remove every candidate whose token-ID set is a strict subset of another. Use exact source intervals and grammar root roles to distinguish nested expression children from independent partial candidates. Apply public AST projection caps only after root-level structural deduplication. Report chart limits, forest limits, root counts, materialization work and projected-output limits independently.
 
 The current implementation violates these boundaries: it expands child-option Cartesian products before root filtering, uses production ID in its tree signature, applies the public cap before maximal-span filtering, drops explicit forest boundaries in the projected node record, and exposes root IDs only through materialized alternatives. The current focused run [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548) remains 3 failed / 86 passed. This is a design correction, not a claim that the implementation is fixed.
+
+
+---
+
+## 27. Chemistry formula/reaction composition contract — 2026-12-17
+
+### 27.1 Shared vocabulary, not a second parser
+
+V1 chemistry recognition is a compositional extension of the shared SD-05 token lattice and Earley grammar. Do not create chemistry_helper.py or import the legacy chemistry_profile.py parser into V1. The legacy profile remains a consumer of the older document-emission path until its consumer inventory and migration are separately settled.
+
+Use one neutral, versioned data registry for the 118 exact case-sensitive element symbols and configured reaction-arrow candidate glyphs. The registry is data only; it does not parse formulas or decide chemistry meaning. Any retained legacy consumer and V1 use the same data. The current V1 hardcoded reaction-arrow subset differs from the legacy math symbol registry and must be reconciled.
+
+### 27.2 Formula composition model
+
+Represent a formula as an ordered source-addressed composition tree:
+- FormulaSequence: ordered formula units.
+- ElementUnit: exact element symbol and optional atom-count attachment.
+- FormulaGroup: nested parenthesis/bracket sequence and optional group multiplier.
+- HydrateComponent: configured separator, component multiplier and nested formula sequence.
+- IsotopeAttachment and ChargeAttachment: exact source glyphs and evidenced base scope.
+- ChemicalSpecies: formula, leading stoichiometric coefficient and phase marker.
+
+Aggregated element counts are a derived view for optional validation, not the primary representation. A formula tree does not infer bonds, valence, molecular structure or chemical identity.
+
+### 27.3 Formula and reaction composition
+
+Use a deterministic stack for nested groups. Empty, mismatched and unclosed groups are unresolved. A multiplier must attach to the exact element/group/component it follows; atom count, group multiplier, hydrate multiplier and leading species coefficient are separate roles. Script roles require SD-06 attachment evidence or an explicitly qualified textual convention.
+
+Hydrate separators (for example, middle dot) are contextual candidates, not generic multiplication. A leading coefficient belongs to the complete species; a coefficient after a hydrate separator belongs to that hydrate component. Isotope/charge attachments retain exact base scope. Phase markers attach to complete species.
+
+Reaction sides are ordered lists of complete species. A participant separator such as plus is not whitespace-dependent; the same glyph can be mathematical addition or an ionic charge. The grammar composes the participant-separator role only when neighboring species and source structure support it. A reaction requires a configured arrow candidate and complete supported species on both sides. Conditions/catalysts attach to the arrow only with SD-07 geometry/ownership evidence.
+
+### 27.4 Current implementation gap
+
+The V1 grammar currently has element-symbol and sequence candidates, formula concatenation, atom-count, isotope, charge, phase, coefficient, reaction-side and reaction-arrow productions. It has no ChemicalFormula productions for nested formula groups or hydrate components. It also lacks a distinct hydrate-separator production and V1 reaction-condition/catalyst attachment production. The V1 reaction-arrow set is a hardcoded subset of the legacy shared registry. The legacy chemistry_profile.py supports nested groups and hydrates but returns aggregated counts and coarse reaction-level source references; its reaction participant splitter requires whitespace around plus. Those legacy capabilities do not qualify the V1 path.
+
+V1 element segmentation creates subspan lattice edges that share the original token ID and carry lexical_subspan attributes. The packed candidate representation must retain those terminal-edge attributes and exact boundaries; otherwise the individual element-symbol spans are lost when no expanded AST is available.
+
+### 27.5 Required acceptance cases
+
+Include exact-source tests for:
+- Co versus CO, NaCl and ordinary-word collisions such as In/As;
+- H₂O, Ca(OH)₂ and nested groups;
+- CuSO₄·5H₂O with hydrate component multiplier;
+- NH₄⁺, SO₄²⁻, Fe³⁺, Na+ and isotope notation;
+- leading species coefficients versus element/group/hydrate multipliers;
+- compact and spaced reaction participant separators;
+- every configured reaction-arrow glyph, preserving mathematical mapping alternatives;
+- phase markers and geometry-attached reaction conditions;
+- empty/malformed groups, invalid elements, zero/out-of-range multipliers, incomplete sides and ambiguous charge/separator signs.
+
+Every accepted element/group/count/charge/isotope/hydrate/species node must retain source token IDs, exact half-open subspans, source order and structural parent. Add independently adjudicated PDF examples; synthetic token tests do not establish production chemistry recognition.

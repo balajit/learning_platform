@@ -252,7 +252,7 @@ The mhchem ecosystem illustrates notation patterns that a general math-only gram
 - Precipitates, gas evolution, and reaction annotations.
 - Ionic and half-reactions.
 
-A chemical formula is not just a word with subscripts. Grouping of polyatomic ions, charge attachment, isotope placement, coefficients, and reaction-level relationships are essential. For example, Ca(OH)₂ differs structurally from CaOH₂, and a charge on a whole complex ion differs from a charge on an individual atom.
+A chemical formula is an ordered composition tree, not just a word with subscripts or a flat element-count map. The tree preserves element units, nested parenthesis/bracket groups, group multipliers, hydrate components and multipliers, isotope/charge attachment scope, phase and source intervals. For example, Ca(OH)₂ differs structurally from CaOH₂, and a charge on a whole complex ion differs from a charge on an individual atom. A leading stoichiometric coefficient, element atom count, group multiplier and hydrate-component multiplier are separate roles.
 
 ### 4.16 Units, quantities, and measurement notation
 
@@ -539,7 +539,7 @@ The following entries are reusable design patterns, not implementation prescript
 
 **Evidence:** periodic-table element symbol patterns, digit scripts, parentheses/brackets, superscript charges, reaction arrows, state abbreviations, and nearby chemistry vocabulary.
 
-**Solution direction:** distinguish formula-level grouping from reaction-level composition. Associate subscripts with element/group counts, charges with the appropriate atom/group, coefficients with complete species, and conditions with the arrow. Treat isotope mass/atomic number as separate script roles when geometry supports them.
+**Solution direction:** compose a source-addressed formula tree from exact case-sensitive element-symbol subspans. Use nested group frames for parentheses/brackets; attach group multipliers to the closing group, atom counts to their element base, isotope/charge to the evidenced base scope, and hydrate-component multipliers only after a hydrate separator. Keep the leading stoichiometric coefficient at the species boundary. Compose ordered reaction sides from complete species and explicit participant separators; do not require whitespace around plus. Use one neutral periodic-table/reaction-arrow data registry shared by V1 and any retained legacy consumer. The existing chemistry_profile.py remains a legacy consumer, not a V1 parser; do not create chemistry_helper.py or import the legacy parser into V1. Attach conditions/catalysts only when source geometry/ownership supports the arrow relationship.
 
 **Failure cases:** chemical-looking identifiers, ambiguous element-like letter sequences, malformed OCR, and formulae in tables.
 
@@ -633,7 +633,7 @@ Add physical quantities, SI units, vectors/tensors, differential operators, bra-
 
 ### 9.3 Chemistry profile
 
-Add element symbols, formula grouping, isotopes, charges, reaction arrows, state labels, stoichiometric coefficients, and reaction conditions. Chemical formula grammar must account for nested groups and charge scope.
+Add case-sensitive element-symbol candidates from one authoritative periodic-table registry; ordered formula sequences; nested groups and group multipliers; atom counts; hydrate components and multipliers; isotope/charge attachment scope; stoichiometric coefficients; phases; participant separators; reaction/equilibrium arrows from one shared candidate registry; and geometry-attached reaction conditions. The profile contributes productions to the shared grammar; it does not create a separate parser. Formula composition preserves a source-addressed tree and does not infer bonds, valence, molecular identity or reaction correctness.
 
 ### 9.4 Engineering profile
 
@@ -843,3 +843,12 @@ Mathematical and scientific reconstruction is not a character-recognition proble
 LaTeX offers a rich and practical vocabulary of symbols and compositional patterns. Its greatest value is not that it can be reverse-engineered from a PDF, but that it provides a disciplined way to enumerate notation families and express candidate structures. PyMuPDF supplies valuable observations, but it does not supply the missing mathematical semantics. The reconstruction system must bridge that gap through evidence-backed hypotheses, domain-aware triggers, compositional structure, and explicit uncertainty.
 
 For the learning platform, source fidelity is the governing constraint: preserve what the student was given, preserve the evidence from which the reconstruction was derived, and never silently replace uncertain notation with a plausible but unsupported equation. A faithful, traceable expression that retains ambiguity is more valuable than a polished but invented formula.
+
+
+### 9.8 Chemistry vocabulary and composition governance
+
+The periodic table and reaction-arrow glyphs are shared data, not parser implementations. Keep one versioned registry of the 118 exact element symbols and the configured reaction-arrow candidate glyphs. A data-only registry may be consumed by the V1 grammar and any retained legacy consumer; V1 must not import the legacy chemistry or math parser merely to reuse a constant.
+
+Build formulae from source-addressed element subspans and a nested composition tree. Do not reduce the primary representation to aggregate element counts. Formula groups, atom counts, group multipliers, hydrate multipliers, isotope/charge scope, species coefficients and phases are distinct structural roles. Reaction sides are ordered species sequences separated by a configured separator; whitespace is not the semantic separator. A plus glyph remains ambiguous between participant separation, addition and charge until surrounding structure and attachment evidence resolve it.
+
+The existing chemistry_profile.py is a legacy consumer. Its formula/count and reaction validation behavior is not proof that V1 supports nested formula groups, hydrates or source-addressed composition. No new chemistry helper class/module is required.

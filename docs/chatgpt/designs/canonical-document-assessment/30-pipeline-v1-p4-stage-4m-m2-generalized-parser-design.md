@@ -124,7 +124,7 @@ The grammar is one shared CFG. Families add productions; they do not run as sequ
 - `Primary`, `GroupedExpression`, `UnaryExpression`, `BinaryExpression`, `NaryExpression`;
 - `FunctionApplication`, `OperatorApplication`, `IndexedExpression`, `DecoratedExpression`;
 - `Quantity`, `UnitExpression`, `SetExpression`, `LogicalExpression`;
-- `ChemicalSpecies`, `ChemicalFormula`, `ChemicalReaction`;
+- `ChemicalSpecies`, `ChemicalFormula`, `FormulaSequence`, `FormulaUnit`, `FormulaGroup`, `HydrateComponent`, `ReactionSide`, `ChemicalReaction`;
 - `ArrayCandidate`, `SystemCandidate`, `BoundedOperatorCandidate`.
 
 Precedence and associativity are grammar configuration, not hidden parser implementation order. Profiles may represent genuinely distinct notation conventions. The parser returns competing roots when more than one configured interpretation is licensed. Profiles must not be multiplied indiscriminately to manufacture alternatives.
@@ -139,7 +139,7 @@ A production may be syntactically recognizable but not structurally established.
 - evidence owner and producer/version references;
 - output family label and production ID.
 
-A missing prerequisite yields a pattern/partial candidate with the missing evidence identified; it must not be silently promoted to structurally recognized. SD-05 must not fabricate geometry or script-position evidence.
+A missing prerequisite yields a pattern/partial candidate with the missing evidence identified; it must not be silently promoted to structurally recognized. SD-05 must not fabricate geometry or script-position evidence. Chemistry atom counts, group multipliers, isotope/charge attachments and hydrate/species multipliers declare the exact base/scope and require their corresponding source-position/SD-06 evidence.
 
 ### 4.4 Earley chart and packed forest
 
@@ -709,3 +709,48 @@ The current V1 candidate builder derives grammar production IDs, family labels, 
 The target candidate derives recognition metadata from complete/partial root references and packed alternatives. Preserve four distinct source-token dispositions: covered by a complete root; covered only by a partial root; present only in packed substructure; and not covered by any grammar/forest node. Validate forest token references against the candidate's source tokens, not against the subset covered by projected ASTs.
 
 The current materializer also maps Earley max_alternatives_per_state and max_alternatives_per_node failures to max_parse_alternatives. This is incorrect because packed-forest storage limits and public AST projection limits have different units. Preserve their exact limit names/values. The public projection cap is not a substitute for chart/forest bounds. The same max_alternatives argument currently controls the public AST cap and is used to derive Earley state/node caps (max(32, max_alternatives) and max(64, max_alternatives * 2)); these must become independently named configuration values rather than coupled limits.
+
+
+### 4.2.1 Chemistry formula and reaction productions
+
+Chemistry is a family extension of the shared grammar, not a separate parser. The V1 chemistry grammar must consume source-addressed element-symbol candidates from one neutral, versioned periodic-table registry and preserve the original whole-token interpretation alongside any element-symbol subspan segmentation.
+
+The target formula productions are:
+
+- FormulaSequence := FormulaUnit | FormulaSequence FormulaUnit
+- FormulaUnit := ElementUnit | FormulaGroup
+- ElementUnit := ElementSymbol [AtomCount]
+- FormulaGroup := OpenParen FormulaSequence CloseParen [GroupMultiplier] | OpenBracket FormulaSequence CloseBracket [GroupMultiplier]
+- HydrateComponent := HydrateSeparator [HydrateMultiplier] FormulaSequence
+- ChemicalFormula := FormulaSequence [HydrateComponent ...] [Isotope/Charge attachments]
+- ChemicalSpecies := [StoichiometricCoefficient] ChemicalFormula [PhaseMarker]
+- ReactionSide := ChemicalSpecies | ReactionSide ParticipantSeparator ChemicalSpecies
+- ChemicalReaction := ReactionSide ReactionArrow ReactionSide
+
+These are design-level shapes; each terminal/attachment must retain its exact source interval, token identity and evidence prerequisite. The exact production inventory must avoid duplicate coefficient/phase rules and preserve only rules with distinct syntax, evidence or structural effect.
+
+The number roles are not interchangeable:
+- AtomCount attaches to an element.
+- GroupMultiplier attaches to a closing group.
+- HydrateMultiplier attaches to a hydrate component after its separator.
+- StoichiometricCoefficient attaches before a complete species.
+
+A script-like count or charge requires SD-06 base-attachment evidence or an explicitly qualified textual convention. Isotope mass/atomic-number roles retain their own attachment scope. Empty or unmatched groups, invalid symbols, zero/out-of-range multipliers and incomplete formula components remain unresolved.
+
+A hydrate separator such as middle dot is a candidate chemistry role, not generic multiplication. A plus sign between species is a participant-separator role only when complete species compose on both sides; preserve generic addition and ionic-charge alternatives where independently licensed. A reaction-arrow registry entry is a candidate role, not a reaction assertion. Reaction conditions/catalysts attach only with SD-07 geometry/ownership evidence.
+
+The primary formula representation is an ordered source-backed tree. Aggregate element counts are derived for optional balance validation; no bonds, valence, molecular identity or reaction mechanism are inferred. Atom/charge balance is a separate validation result and never changes the source formula/reaction.
+
+### 12.17 Chemistry domain vocabulary and formula composition — 2026-12-17
+
+The current V1 grammar has no nested ChemicalFormula group productions and no hydrate-component production. The legacy chemistry_profile.py can parse nested groups and hydrates, but it is called by the legacy emitter after generic reconstruction, returns aggregated element counts rather than a source-addressed formula tree, and is not the V1 recognizer. Do not import it into V1 or create chemistry_helper.py.
+
+The current element-symbol vocabulary is duplicated: chemistry_profile.py has _ELEMENTS and notation_grammar.py has _ELEMENT_SYMBOLS. The legacy math helper's symbol registry marks a broader set of reaction-arrow candidates than the hardcoded V1 reaction-arrow terminal set. Replace these copies with one neutral, versioned data-only registry for the 118 element records and reaction-arrow candidate glyphs. V1 must not depend on the legacy parser module to access this data.
+
+V1 tokenization can split a source token such as NaCl into Na and Cl subspan edges. Both edges share the original token ID and carry lexical_subspan/source-order attributes. The current PackedParseNode projection omits terminal-node attributes, so the packed candidate does not preserve the exact per-element subspans when the AST projection is absent. Preserve terminal text, lexical_subspan, source-order and exact start/end boundaries in the packed forest/candidate representation.
+
+The current V1 grammar supports element/sequence candidates, formula concatenation, atom-count, isotope, charge, phase, coefficient, reaction-side and reaction-arrow productions. It lacks nested formula groups, group multipliers, hydrate components, a distinct hydrate separator, explicit baseline-charge handling and geometry-attached reaction conditions/catalysts. ReactionSide currently reuses the generic additive terminal; the target design uses a distinct participant-separator role while preserving mathematical addition and ionic-charge alternatives.
+
+The legacy reaction participant splitter requires whitespace around plus; V1 must instead compose from explicit token roles and neighboring complete species. Add compact and spaced reaction regressions. The current V1 reaction-arrow set must match the authoritative registry while retaining the separate generic relation/mapping interpretation specified in EQB-01.
+
+Required tests include Co versus CO, NaCl subspan lineage, In/As prose collisions, H2O, Ca(OH)2, nested groups, CuSO4·5H2O, atom/group/hydrate/species multiplier distinctions, NH4+/SO4²−/Fe³+, isotope scope, all arrow candidates, compact/spaced reaction sides, phases, incomplete/malformed groups, and geometry-supported conditions. Test the packed forest and candidate serialization when no AST projection is materialized.

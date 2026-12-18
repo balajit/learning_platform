@@ -465,10 +465,24 @@ Reuse the existing V1 node/relationship/mixed-content model where it genuinely f
 
 - A quantity and unit may be represented as a syntactic quantity/unit relation; no dimensional validation is implied.
 - A vector/decorated identifier may preserve its notation structure; no physical vector meaning is implied.
-- A chemical formula graph may represent element-symbol tokens, atom-count scripts, charge/isotope positions and species grouping; no chemical identity/property validation is implied.
-- A reaction representation may preserve coefficients, species, separators, reaction arrow, phase markers and supported conditions; no balancing or mechanism inference is implied.
+- A chemical formula is an ordered, source-addressed composition tree: element symbols, nested parenthesis/bracket groups, atom counts, group multipliers, hydrate components, isotope/charge attachment scope and phase. Aggregate element counts are derived validation data, not a replacement for the tree.
+- One neutral, versioned data registry owns the 118 exact element symbols and reaction-arrow candidate glyphs. It is shared by V1 and any retained legacy consumer; V1 does not import the legacy chemistry parser. No chemistry_helper parser/class is introduced.
+- A reaction representation preserves ordered species on each side, leading stoichiometric coefficients, participant separators, reaction-arrow identity, phases and source-supported conditions/catalysts. A plus sign is not classified by whitespace; it is composed from complete neighboring species and charge/attachment evidence.
+- No chemical bonds, valence, molecular identity, reaction mechanism, balancing or correctness inference is implied.
 - Chemical structural drawings remain Phase 3 graphical observations. A formula parser must not synthesize bond connectivity from nearby strokes.
 - Graphical equations or image-backed notation remain source graphics with explicit unavailable/partial notation recognition, not blank or fabricated equation strings.
+
+#### Chemistry composition algorithm
+
+1. Preserve each exact source token and any complete case-sensitive element-symbol subspans, including half-open character offsets and original token lineage.
+2. Parse formula units in source order. Use a stack for nested groups; reject empty, mismatched and unclosed groups. Attach a multiplier only to the group it follows and only with the required script/position evidence.
+3. Attach atom counts, isotope and charge roles to their evidenced base/scope. Keep unpositioned or ambiguous digits/signs unresolved.
+4. Parse hydrate components after configured hydrate separators; distinguish their multipliers from atom counts and leading species coefficients.
+5. Attach a leading stoichiometric coefficient and phase marker to the complete species.
+6. Compose reaction sides from complete species and explicit participant-separator roles. Compose the reaction only with a configured reaction-arrow candidate and supported species on both sides.
+7. Attach conditions/catalysts to the arrow only with SD-07 geometry/ownership evidence. Keep atom/charge balance as a separate optional validation result.
+
+The legacy chemistry_profile.py has nested formula parsing but is not the V1 implementation. V1 grammar currently lacks nested formula-group and hydrate productions; this remains an implementation gap. Do not claim chemistry support from legacy parser tests.
 
 ### 10.5 Canonical emission rules
 

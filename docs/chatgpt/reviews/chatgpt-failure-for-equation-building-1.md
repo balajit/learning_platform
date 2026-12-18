@@ -138,19 +138,19 @@ These changes do not close the broader V1 design or qualification gaps. The hist
 ### EQB-03 — Chemistry lacks one authoritative domain vocabulary and source-sequence composition
 
 **Priority:** P0  
-**Verified:** The periodic-table symbol set is duplicated between legacy chemistry parsing and V1 grammar segmentation. V1 chemistry rules operate over grammar tokens and lexical candidates; the legacy chemistry parser is a separate string-based post-processor. The legacy reaction participant splitter assumes whitespace around plus signs.
+**Verified:** The periodic-table symbol set is duplicated between legacy chemistry parsing and V1 grammar segmentation. The legacy math symbol registry and V1 grammar also have different reaction-arrow candidate sets. V1 has element/sequence, atom-count, isotope, charge, phase, coefficient, reaction-side and reaction-arrow productions, but no nested ChemicalFormula group or hydrate-component productions. V1 element segmentation creates source subspan edges whose terminal attributes are lost by the packed candidate projection. The legacy chemistry parser is a separate string-based post-processor; it supports nested groups/hydrates but returns aggregate counts rather than a source-addressed formula tree, and its reaction participant splitter assumes whitespace around plus signs.
 
 **Required correction:**
 - Do not create `chemistry_helper.py` or another parallel chemistry parser.
 - Define one authoritative, versioned periodic-table element vocabulary for the V1 chemistry recognizer, with exact case-sensitive symbols and element identity metadata only where required by demonstrated use.
-- Build formula composition from source-addressed token sequences: element symbols, explicit adjacency, group delimiters, script attachments, isotope/charge evidence, coefficients and phase markers.
+- Build a source-addressed formula composition tree from element-symbol subspans, nested groups/multipliers, hydrate components, script attachments, isotope/charge scope, species coefficients and phase markers. Preserve exact subspan boundaries and terminal lexical attributes in the packed forest.
 - Use explicit formula/group composition rules rather than greedy arbitrary segmentation of ordinary words.
-- Compose reaction sides from recognized species and source-supported participant separators; do not make whitespace the semantic separator.
+- Compose reaction sides from recognized species and source-supported participant-separator roles; do not make whitespace the semantic separator. Reconcile the V1 hardcoded arrow set with the shared candidate registry.
 - Preserve source token IDs and exact source intervals for every element, count, group, charge, coefficient, phase, arrow and condition.
 - Keep syntactic formula recognition separate from chemical validation. Atom/charge balance is a separate optional validation result; no balancing, correction, bond inference or molecular property inference is in scope.
 - Reconcile the legacy `chemistry_profile.py` and legacy emitter separately. Do not import that module into V1 merely to reuse code; either retain it as a clearly legacy consumer or retire it as part of a separately justified path consolidation.
 
-**Acceptance:** Formula and reaction composition is deterministic, case-sensitive, source-addressed and evidence-gated. There is one authoritative periodic-table vocabulary for all consumers that remain in scope; if the legacy consumer remains, it must consume that authority rather than maintain a second copy, and it must not be imported as the V1 parser. Compact and spaced participant separators behave according to explicit source-token rules; malformed/incomplete/ambiguous cases remain unresolved.
+**Acceptance:** Formula and reaction composition is deterministic, case-sensitive, source-addressed and evidence-gated. Nested groups, hydrate components and all multiplier/charge/isotope scopes have typed source-backed structure. There is one authoritative periodic-table and reaction-arrow vocabulary for all consumers that remain in scope; the legacy parser is not imported into V1. Compact and spaced participant separators behave according to explicit source-token rules; malformed/incomplete/ambiguous cases remain unresolved.
 
 ### EQB-04 — Physics recognition is a pattern label, not a semantic physics model
 
