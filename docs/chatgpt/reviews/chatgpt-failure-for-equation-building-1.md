@@ -309,4 +309,11 @@ This review plan is complete as a plan only after all nine items have been updat
 
 Implementation and feature closure remain blocked until the relevant approved design gates are satisfied, the code is changed in separately authorized implementation work, focused CI is green at the exact final HEAD, and required source/corpus/end-to-end qualification is complete.
 
-**Current overall status: PARTIAL / REMEDIATION NOT STARTED.** The repository has documented and reproducible failures; this plan records the required correction sequence. No code fix or feature qualification is claimed.
+## 8. Progress log
+
+| Date | Item | Documentation disposition | Code/CI disposition |
+|---|---|---|---|
+| 2026-12-17 | EQB-01 — grammar terminal roles and production inventory | Updated SD-05, symbol solution bank and Parts 24, 28, 29 and 30; adversarial corrections committed. | No parser code changed; the three focused CI failures remain. |
+| 2026-12-17 | EQB-02 — SPPF materialization and public ambiguity contract | Updated SD-05 and Parts 24, 28, 29 and 30; adversarial corrections committed, including recognition/projection separation and independent limit units. | No materializer code changed; the three focused CI failures remain. |
+
+**Current overall status: PARTIAL / DESIGN REMEDIATION IN PROGRESS; CODE REMEDIATION NOT STARTED.** EQB-01 and EQB-02 design updates are committed. EQB-03 through EQB-09 remain to be reviewed and updated. No code fix or feature qualification is claimed.
