@@ -364,16 +364,16 @@ def _interpretation_status(
     }:
         return candidate.outcome, tuple(constraints)
 
-    # Geometry can mark an ordinary lexical token as raised without
-    # establishing that it is a semantic script. Preserve that evidence on
-    # any overlapping grammar interpretation as unresolved constraints.
+    # The resolver can propose a script attachment for an ordinary lexical
+    # token without establishing its semantic role. Preserve that evidence on
+    # overlapping grammar interpretations as unresolved constraints.
     geometry_marked_tokens = tuple(
         item for item in selected_tokens
         if item.token_id in geometry_script_token_ids
         and item.script_position_evidence_ids
         and item.script_position_measurement_status == "unqualified"
     )
-    if geometry_marked_tokens and not script_production:
+    if geometry_marked_tokens:
         geometry_evidence = tuple(sorted({
             evidence_id
             for item in geometry_marked_tokens
