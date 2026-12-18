@@ -327,7 +327,7 @@ class NotationCandidate(BaseModel):
                 item for item in self.parse_forest_nodes
                 if item.node_id == root_node_id
             )
-            if not isinstance(root.get("start"), int) or not isinstance(root.get("end"), int):
+            if root.start is None or root.end is None:
                 raise ValueError("packed grammar roots must retain exact source boundaries")
         if self.grammar_root_node_id is not None:
             complete_root = next(
@@ -341,7 +341,7 @@ class NotationCandidate(BaseModel):
         partial_root_tokens = {
             token_id
             for root_id in self.grammar_partial_root_node_ids
-            for token_id in cast(list[str], forest_by_id[root_id].get("token_ids", []))
+            for token_id in forest_by_id[root_id].token_ids
         } - complete_tokens
         all_forest_tokens = {
             token_id
