@@ -57,7 +57,7 @@ from learning_platform.pipeline.v1.specialists.notation_resolver import (
 )
 
 RECONSTRUCTION_PRODUCER = "notation_joint_reconstruction"
-RECONSTRUCTION_RULE_VERSION = "1.1"
+RECONSTRUCTION_RULE_VERSION = "1.2"
 MAX_GEOMETRY_SEEDED_PARSE_REQUESTS = 128
 MAX_GEOMETRY_SEEDED_PARSE_TOKENS = 64
 MAX_JOINT_GRAPH_NODES = 4096
@@ -362,6 +362,36 @@ def _interpretation_status(
         "pattern_only",
     }:
         return candidate.outcome, tuple(constraints)
+
+    # Geometry can mark an ordinary lexical token as raised without
+    # establishing that it is a semantic script. Preserve that evidence on
+    # any overlapping grammar interpretation as unresolved constraints.
+    geometry_marked_tokens = tuple(
+        item for item in selected_tokens
+        if item.script_position_evidence_ids
+        and item.script_position_measurement_status == "unqualified"
+    )
+    if geometry_marked_tokens and not script_production:
+        geometry_evidence = tuple(sorted({
+            evidence_id
+            for item in geometry_marked_tokens
+            for evidence_id in (
+                item.token_id, *item.script_position_evidence_ids
+            )
+        }))
+        constraint(
+            "script_position",
+            "unknown",
+            geometry_evidence,
+            "source geometry marks one or more ordinary lexical tokens as raised, but position classification is unqualified; no script meaning is assigned",
+        )
+        constraint(
+            "geometry_attachment",
+            "unknown",
+            tuple(sorted(neutral_geometry_candidate_ids)),
+            "raised-token geometry overlaps this interpretation, but no accepted same-owner base attachment establishes a semantic script relationship",
+        )
+        return "insufficient_evidence", tuple(constraints)
 
     if script_production:
         if not scripts:
