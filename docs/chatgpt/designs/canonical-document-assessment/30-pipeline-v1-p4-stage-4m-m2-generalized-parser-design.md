@@ -1,6 +1,6 @@
 # M2 Parser Architecture and Implementation Design
 
-**Current implementation status (reviewed 2026-12-17):** Public parse_notation_tokens() is migrated to the bounded Earley/SPPF path. The latest focused run [50166184548](https://github.com/balajit/learning_platform/actions/runs/50166184548) reports **86 passed, 3 failed**: one integral public-alternative-cap failure and two chemistry materialization failures. The separated 20,000-combination materialization budget is not accepted as the final algorithm. The parser architecture is selected; grammar/materialization correctness and M2 corpus qualification remain open.  
+**Current implementation status (reconciled 2026-12-18):** Public `parse_notation_tokens()` is migrated to the bounded Earley/SPPF path. Focused M2 Parser CI run [#1811](https://github.com/balajit/learning_platform/actions/runs/50233339871), against code/test commit `6e8a2a53754acf5485a21bac8f9cfa04e48c045f`, completed successfully with **121 passed** across the seven parser/grammar/chemistry/composition test modules. This supersedes the historical 86-passed/3-failed snapshot for those tested modules. The run does not execute the source-oracle/P1-P2 corpus integration or six-page imported-LaTeX capture. Earley/SPPF remains selected; M2-03 semantic adjudication, current-head source correspondence, canonical owner paths, held-out coverage and joint M2/M3 end-to-end qualification remain open. M2 is not corpus-qualified.  
 **Scope:** Stage 4_M M2 parsing only. This design is subordinate to SD-05 through SD-09 and does not redefine their ownership boundaries.
 
 ## 1. Decision summary
@@ -854,3 +854,29 @@ The current 44-case source-oracle suite has no approved semantic parse. Its gene
 For a semantic parser case, record the fixture revision, source PDF hash, ordered source atoms/tokens, exact P2 locators, canonical owner path, production IDs/grammar version, expected complete/partial SPPF roots or accepted/ambiguous/unsupported disposition, competing alternatives, rationale and independent human reviewer. Keep AI self-adjudication in a separate non-authoritative field. A case without human approval remains pending, even when a unit test or source-accounting test passes.
 
 The 44-case corpus is a starting seed, not full family qualification. Require matched positive/negative/ambiguous/malformed cases and held-out evaluation by source document/template. The end-to-end qualification path must include PDF capture, source binding, geometry-seeded parse intervals, Earley/SPPF, joint graph resolution, canonical owner composition and serialize/reload. A parser-only CI pass cannot close M2-03.
+
+## 15. Current parser verification and qualification boundary — 2026-12-18
+
+### Focused CI result
+
+Run [M2 Parser Focused CI #1811](https://github.com/balajit/learning_platform/actions/runs/50233339871) completed successfully against commit `6e8a2a53754acf5485a21bac8f9cfa04e48c045f`. The workflow job executed seven test modules and the log reports **121 passed, 1 warning**: notation grammar; Earley parser; notation composition contract; notation candidate contract; notation reconstruction; scientific symbol registry; and chemistry profile.
+
+This is the current focused parser/grammar/chemistry/composition regression result. It supersedes the historical three-failure snapshot in §§12.15–12.16 for the tested modules. Keep the historical traces because they explain the defect and the fix sequence; do not present them as the latest CI state.
+
+### What this run does not establish
+
+The workflow command did not run `tests/unit/test_notation_source_oracle.py` or `tests/integration/test_notation_pdf_generator_e2e.py`. It did not rebuild the 44-case source oracle at current HEAD, run P1/P2 capture for the six imported-LaTeX pages, establish canonical owner paths, or exercise the complete joint graph → canonical owner → serialize/reload path.
+
+The authoritative 2026-12-18 owner decision record classifies five original v1 fixtures as invalid for their declared purposes and leaves `mixed_math_table_layout` and `footnote_ambiguous` open. No fixture or recognizer changes were authorized by that record. Preserve v1 and create separately versioned v2 cases only from explicit correction specifications. The 44-case F-01 adjudication CSV remains unfilled; AI recommendations are not human approval.
+
+### Current disposition
+
+- **Parser architecture:** selected (bounded Earley/SPPF).
+- **Focused parser/grammar/chemistry/composition regression:** green (121 passed).
+- **M2-03 semantic oracle:** open.
+- **Current-head P1/P2 source correspondence:** not requalified by run #1811.
+- **Six imported-LaTeX pages:** blocked pending the missing `equation_corpus.pdf` and capture.
+- **Canonical owner-path and held-out matrix:** open.
+- **Joint M2/M3 and full Stage 4_M end-to-end qualification:** open.
+
+Do not raise resource limits or reopen the parser architecture based on the historical failures alone. Reopen implementation only if a new reproducible regression or current evidence demonstrates a correctness, determinism, performance or bound-accounting defect. A focused parser CI pass is not a semantic corpus qualification.
