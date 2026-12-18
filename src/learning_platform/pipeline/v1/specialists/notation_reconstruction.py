@@ -1502,7 +1502,11 @@ def reconstruct_notation_jointly(
     # script attachment candidate seeds one exact base+script interval per base
     # alternative; no proximity threshold or nearest-base selection is added here.
     requests: list[GeometrySeededParseRequest] = []
-    unprocessed: list[str] = []
+    unprocessed: list[str] = [
+        item.candidate_id
+        for item in resolution_result.script_attachment_candidates
+        if not item.base_candidates
+    ]
     limited = False
     tokens_by_id = {item.token_id: item for item in candidate_set.tokens}
     for seed in _geometry_seed_specs(
