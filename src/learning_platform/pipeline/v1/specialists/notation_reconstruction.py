@@ -870,7 +870,7 @@ def _build_joint_graph(
                 "unresolved",
                 attachment.script_observation_ids,
                 attachment.script_token_ids,
-                (attachment.candidate_id, *attachment.candidate_edge_ids),
+                (attachment.candidate_id,),
                 "script_without_base",
                 attachment,
             )
@@ -884,7 +884,10 @@ def _build_joint_graph(
                 attachment.disposition,
                 observation_ids,
                 token_ids,
-                (attachment.candidate_id, *attachment.candidate_edge_ids),
+                (
+                    attachment.candidate_id,
+                    *(edge_id for item in attachment.base_candidates for edge_id in item.candidate_edge_ids),
+                ),
                 "base_script",
                 attachment,
             )
@@ -1295,6 +1298,10 @@ def _make_artifact(
         status = "ambiguous"
     elif interpretations:
         status = interpretations[0].status
+    elif candidate.outcome == "recognized":
+        # A candidate-level coverage claim is not an expression interpretation.
+        # Do not publish a recognized canonical artifact without a typed root.
+        status = "insufficient_evidence"
     else:
         status = candidate.outcome
     joint_graph = _build_joint_graph(
