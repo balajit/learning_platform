@@ -22,6 +22,8 @@ with hand-built tokens. It is the single equation renderer.
 
 from __future__ import annotations
 
+from learning_platform.pipeline.scientific_symbol_registry import REACTION_ARROW_SYMBOLS
+
 import json
 import re
 import unicodedata
@@ -414,7 +416,7 @@ _SYMBOL_REGISTRY: dict[str, MathSymbolSpec] = {
             "relation",
             _CMD.get(symbol),
             token_boundary=True,
-            reaction_arrow=symbol in {"→", "⇌", "⇄", "⇋", "↔", "⟷", "⟶"},
+            reaction_arrow=symbol in REACTION_ARROW_SYMBOLS,
         )
         for symbol in (
             "=",
