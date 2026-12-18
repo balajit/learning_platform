@@ -110,7 +110,7 @@ Hard validation remains appropriate for genuine data-integrity invariants, prove
 
 When proposing a hard validation, exception, or rejection path for interpretive content, agents MUST explain the concrete invariant it protects, the learner-visible consequence it prevents, and why a softer evidence-weighted representation is insufficient. Prefer the least restrictive behavior that preserves integrity and communicates uncertainty honestly.
 
-### 1.5 Educational engineering decision rule
+### 1.6 Educational engineering decision rule
 
 When making processing and architecture decisions, ask:
 
@@ -125,7 +125,7 @@ Correctness, evidence integrity, security, reliability, and maintainability rema
 **The platform should remain useful even when its understanding is imperfect.**
 
 
-### 1.6 Domain-semantic naming; no workstream mnemonics in code or tests
+### 1.7 Domain-semantic naming; no workstream mnemonics in code or tests
 
 Workstream, phase, stage, design-document, and task mnemonics MUST NOT be used as names or identifiers in executable source code or tests. This prohibition includes labels such as `SD-05`, `sd05`, `sd06`, and `sd07`, and applies to:
 
@@ -140,7 +140,7 @@ This is a naming constraint, not blanket authorization to rename existing identi
 Workstream and document mnemonics MAY appear in documentation when they are genuinely identifying a workstream, phase, or document (for example, in a design-document title or a traceability reference). That exception does not permit those mnemonics to be copied into source code, tests, fixtures, or runtime contracts.
 
 
-### 1.7 Documentation synchronization before every commit
+### 1.8 Documentation synchronization before every commit
 
 Before creating **any commit** that changes architecture, design decisions, implementation, APIs/contracts, data models, configuration, tests, operational behavior, or qualification status, agents MUST identify and update the relevant existing documentation so that the repository's documentation and implementation describe the same current system.
 
