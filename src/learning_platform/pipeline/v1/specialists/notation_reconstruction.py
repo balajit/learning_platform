@@ -886,7 +886,11 @@ def _build_joint_graph(
                 token_ids,
                 (
                     attachment.candidate_id,
-                    *(edge_id for item in attachment.base_candidates for edge_id in item.candidate_edge_ids),
+                    *(
+                        edge_id
+                        for item in attachment.base_candidates
+                        for edge_id in item.candidate_edge_ids
+                    ),
                 ),
                 "base_script",
                 attachment,
