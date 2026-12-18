@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from learning_platform.models.book import BookContentBlock
 from learning_platform.models.document import Equation
 from learning_platform.pipeline.document.markers import is_display_math_line
+import learning_platform.pipeline.document.math_reconstruction as math_reconstruction_module
 from learning_platform.pipeline.document.math_helper import (
     MathNode,
     MathToken,
@@ -92,15 +93,15 @@ def test_unknown_symbol_is_preserved_as_explicit_unsupported_evidence() -> None:
     assert result.fallback_text == "x⧖"
 
 
-def test_non_success_rendering_status_cannot_claim_rendered_output() -> None:
-    try:
-        MathReconstructionResult(
-            status=MathReconstructionStatus.UNRESOLVED.value,
-            rendering_status="rendered",
-        )
-        raise AssertionError("non-success result unexpectedly accepted rendered status")
-    except ValueError:
-        pass
+def test_reconstruction_and_rendering_statuses_are_independent() -> None:
+    result = MathReconstructionResult(
+        status=MathReconstructionStatus.UNRESOLVED.value,
+        rendering_status="rendered",
+        latex="x = 1",
+    )
+
+    assert result.status == MathReconstructionStatus.UNRESOLVED.value
+    assert result.rendering_status == "rendered"
 
 
 def test_tokenizer_uses_registered_multicodepoint_boundary() -> None:
@@ -196,10 +197,12 @@ def test_math_resource_limits_fail_closed_without_changing_source_text() -> None
     assert result.rendering_status == "unavailable"
     assert result.node is None
     assert result.fallback_text == "x = 1"
+    assert result.renderer_validation["status"] == "unavailable"
+    assert result.rendering_status == "unavailable"
     assert "math_token_limit_exceeded" in result.diagnostics
 
 
-def test_math_render_input_limit_is_reported_as_non_success() -> None:
+def test_math_render_input_limit_rejects_projection_without_downgrading_reconstruction() -> None:
     result = reconstruct_equation(
         (
             MathToken(text="x", bbox=(0.0, 0.0, 8.0, 10.0)),
@@ -209,11 +212,41 @@ def test_math_render_input_limit_is_reported_as_non_success() -> None:
         resource_limits=MathResourceLimits(max_render_input=1),
     )
 
-    assert result.status == MathReconstructionStatus.PRESERVED_UNRESOLVED.value
+    assert result.status == MathReconstructionStatus.RECONSTRUCTED.value
+    assert result.node is not None
+    assert result.rendering_status == "invalid_output"
     assert "math_render_input_limit_exceeded" in result.diagnostics
     assert result.latex == ""
-    assert result.mathml_projection is None
-    assert result.renderer_validation["status"] == "invalid"
+    assert result.mathml_projection is not None
+    assert result.renderer_validation["status"] == "valid"
+
+
+def test_invalid_latex_projection_does_not_downgrade_reconstruction(monkeypatch) -> None:
+    monkeypatch.setattr(
+        math_reconstruction_module,
+        "validate_latex_projection",
+        lambda _value: {"status": "invalid", "diagnostics": ["invalid-test-projection"]},
+    )
+
+    result = reconstruct_equation(
+        (
+            MathToken(text="x", bbox=(0.0, 0.0, 8.0, 10.0)),
+            MathToken(text="=", bbox=(9.0, 0.0, 15.0, 10.0)),
+            MathToken(text="1", bbox=(16.0, 0.0, 22.0, 10.0)),
+        )
+    )
+
+    assert result.status == MathReconstructionStatus.RECONSTRUCTED.value
+    assert result.node is not None
+    assert result.latex == ""
+    assert result.rendering_status == "invalid_output"
+    assert result.renderer_validation == {
+        "status": "invalid",
+        "diagnostics": ["invalid-test-projection"],
+    }
+    assert result.mathml_projection is not None
+    assert result.mathml_validation["status"] == "valid"
+    assert "invalid-test-projection" in result.diagnostics
 
 
 def test_renderer_allowlist_and_mathml_projection_fail_closed() -> None:
