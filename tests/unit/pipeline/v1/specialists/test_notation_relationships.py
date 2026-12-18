@@ -64,6 +64,7 @@ from learning_platform.pipeline.v1.specialists.notation_candidates import (
 from learning_platform.pipeline.v1.specialists.notation_resolver import (
     resolve_notation_candidates,
 )
+from learning_platform.pipeline.v1.specialists.notation_reconstruction import reconstruct_notation_jointly
 
 
 def _limits() -> ProcessingLimits:
@@ -627,6 +628,55 @@ def test_non_text_observations_require_explicit_canonical_source_ownership(
             if value.observation_id == item
         ).source_address_id is not None
     )
+
+
+
+
+def test_unowned_text_observations_receive_explicit_page_root_block_scope(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "page-root-equation.pdf"
+    _source_pdf(source)
+    archive, spatial_map = _captured_map(tmp_path)
+    capture = ArchiveToMapperAdapter().to_mapper_input(archive)
+    document = CanonicalDocument(
+        document_id=capture.document_id,
+        metadata=DocumentMetadata(
+            extraction=ExtractionBinding(archive_id=archive.archive_id)
+        ),
+        pages=[PageRecord(
+            page_number=spatial_map.page_number,
+            geometry=capture.pages[0].geometry,
+            source_address=capture.pages[0].source_address,
+        )],
+        roots=[],
+        nodes=[],
+        reading_order=ReadingOrder(root_ids=[]),
+    )
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=build_page_layout_map(spatial_map)
+    )
+    text_observations = [
+        item for item in spatial_map.observations
+        if item.kind == "text_character" and item.source_address_id is not None
+    ]
+    attributions = {item.observation_id: item for item in graph.owner_attributions}
+    assert text_observations
+    for observation in text_observations:
+        attribution = attributions[observation.observation_id]
+        assert attribution.status == "attributed"
+        assert attribution.basis == "page_root_scope"
+        assert len(attribution.owner_path) == 1
+        assert attribution.owner_path[0].element_type == "page_root"
+        assert attribution.owner_path[0].element_id.startswith("page:1:block:")
+
+    candidates = build_notation_candidate_set(spatial_map, graph)
+    assert candidates.tokens
+    assert all(token.owner_path[-1].element_type == "page_root" for token in candidates.tokens)
+    resolution = resolve_notation_candidates(spatial_map, graph, candidates)
+    joint = reconstruct_notation_jointly(spatial_map, graph, candidates, resolution)
+    assert joint.artifacts
+    assert all(artifact.owner_path[-1].element_type == "page_root" for artifact in joint.artifacts)
 
 
 def test_notation_candidates_preserve_source_tokens_and_lexical_alternatives(

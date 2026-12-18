@@ -32,7 +32,7 @@ class NotationOwnerReference(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     element_id: str = Field(min_length=1)
-    element_type: Literal["paragraph", "list_item", "table_cell", "equation"]
+    element_type: Literal["paragraph", "list_item", "table_cell", "equation", "page_root"]
 
 
 class NotationSourceRange(BaseModel):
@@ -405,7 +405,7 @@ class NotationArtifact(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     artifact_id: str = Field(min_length=64, max_length=64)
-    schema_version: str = "notation-artifact-1.2"
+    schema_version: str = "notation-artifact-1.3"
     archive_id: str = Field(min_length=64, max_length=64)
     source_index_sha256: str = Field(min_length=64, max_length=64)
     page_number: int = Field(ge=1)

@@ -503,11 +503,9 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
             "source_index_sha256": source_index.index_sha256,
             "render_validation": {
                 "status": (
-                    "supported" if binding_statuses and all(
-                        status == "observed" for status in binding_statuses
-                    ) else "partial" if any(
-                        status in {"observed", "partial"} for status in binding_statuses
-                    ) else "unresolved"
+                    "supported" if all_source_outputs_accounted
+                    else "partial" if any(status in {"observed", "partial"} for status in binding_statuses)
+                    else "unresolved"
                 ),
                 "support_basis": "source-element-to-P1/P2-observation-correspondence",
                 "recognition_accuracy_claimed": False,
@@ -522,8 +520,7 @@ def test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_map
                         "status": element["p1_p2_binding"]["status"],
                         "reason": element["p1_p2_binding"]["reason"],
                     }
-                    for element in bound_elements
-                    if element["p1_p2_binding"]["status"] != "observed"
+                    for element in unaccounted_elements
                 ],
             },
             "pages": bound_pages,
@@ -850,6 +847,16 @@ def test_latex_equation_corpus_exports_p1_p2_source_locator_inventory(
             element["p1_p2_binding"]["status"]
             for element in source_case["pages"][0]["elements"]
         ]
+        expected_non_emission_dispositions = {
+            "expected_not_rendered_due_to_textbox_overflow",
+            "expected_not_visible_outside_cropbox",
+        }
+        unaccounted_elements = [
+            element for element in bound_elements
+            if element["p1_p2_binding"]["status"] != "observed"
+            and element.get("pdf_render_disposition") not in expected_non_emission_dispositions
+        ]
+        all_source_outputs_accounted = bool(bound_elements) and not unaccounted_elements
         ledger_cases.append({
             "case_id": case_id,
             "render_validation": {
@@ -926,6 +933,10 @@ def test_latex_equation_corpus_exports_p1_p2_source_locator_inventory(
     assert all(case["expected_outcome"] == "pending_independent_adjudication" for case in ledger_cases)
     assert all(case["expected_owner_context"] == "standalone" for case in ledger_cases)
     assert all(case["render_validation"]["recognition_accuracy_claimed"] is False for case in ledger_cases)
+    mixed_case = next(case for case in ledger_cases if case["case_id"] == "mixed_math_table_layout")
+    assert mixed_case["render_validation"]["status"] == "supported"
+    assert mixed_case["render_validation"]["binding_status_counts"]["absent"] == 2
+    assert mixed_case["render_validation"]["discrepancies"] == []
     assert all(
         element["semantic_expectations"]["adjudication_status"] == "pending_independent_review"
         for case in ledger_cases

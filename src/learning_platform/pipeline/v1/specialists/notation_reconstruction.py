@@ -57,7 +57,7 @@ from learning_platform.pipeline.v1.specialists.notation_resolver import (
 )
 
 RECONSTRUCTION_PRODUCER = "notation_joint_reconstruction"
-RECONSTRUCTION_RULE_VERSION = "1.3"
+RECONSTRUCTION_RULE_VERSION = "1.4"
 MAX_GEOMETRY_SEEDED_PARSE_REQUESTS = 128
 MAX_GEOMETRY_SEEDED_PARSE_TOKENS = 64
 MAX_JOINT_GRAPH_NODES = 4096

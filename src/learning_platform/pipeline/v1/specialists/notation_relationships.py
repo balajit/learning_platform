@@ -27,10 +27,10 @@ from learning_platform.pipeline.v1.specialists.page_layout import PageLayoutMap
 
 
 RELATIONSHIP_PRODUCER = "notation_relationships"
-RELATIONSHIP_RULE_VERSION = "2.6"
+RELATIONSHIP_RULE_VERSION = "2.7"
 PAGE_Y_DOWN_COORDINATE_SPACE = "mupdf-top-left-y-down-unrotated"
 
-OwnerElementType = Literal["paragraph", "list_item", "table_cell", "equation"]
+OwnerElementType = Literal["paragraph", "list_item", "table_cell", "equation", "page_root"]
 RelationshipKind = Literal[
     "provider_sequence",
     "writing_direction_adjacency",
@@ -52,11 +52,11 @@ _OWNER_TYPES: dict[ElementType, OwnerElementType] = {
 }
 _AGGREGATE_OBSERVATION_KINDS = {"text_block", "text_span"}
 
-SCOPE_QUALIFICATION_VERSION = "2.1"
+SCOPE_QUALIFICATION_VERSION = "2.2"
 
 
 class NotationOwnerReference(BaseModel):
-    """An existing canonical owner; never a Stage 4_M-created boundary."""
+    """A canonical owner or explicit page-root block scope; never a guessed container."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -67,6 +67,7 @@ class NotationOwnerReference(BaseModel):
 OwnerAttributionStatus = Literal["attributed", "unattributed"]
 OwnerAttributionBasis = Literal[
     "canonical_source_address",
+    "page_root_scope",
     "source_address_not_bound",
     "no_source_address",
 ]
@@ -86,16 +87,20 @@ class NotationObservationOwnerAttribution(BaseModel):
     @model_validator(mode="after")
     def validate_attribution(self) -> NotationObservationOwnerAttribution:
         if self.status == "attributed":
-            if (
-                self.source_address_id is None
-                or self.basis != "canonical_source_address"
-                or not self.owner_path
-            ):
-                raise ValueError("attributed observations require a canonical source-address owner path")
+            if self.source_address_id is None or not self.owner_path:
+                raise ValueError("attributed observations require a source address and owner scope")
+            if self.basis == "canonical_source_address":
+                if any(item.element_type == "page_root" for item in self.owner_path):
+                    raise ValueError("canonical owner attribution cannot contain a page-root scope")
+            elif self.basis == "page_root_scope":
+                if len(self.owner_path) != 1 or self.owner_path[0].element_type != "page_root":
+                    raise ValueError("page-root attribution requires one explicit page-root scope")
+            else:
+                raise ValueError("attributed observations require canonical or page-root scope evidence")
         elif self.owner_path:
             raise ValueError("unattributed observations cannot carry an owner path")
-        elif self.basis == "canonical_source_address":
-            raise ValueError("canonical source-address basis requires an attributed owner")
+        elif self.basis in {"canonical_source_address", "page_root_scope"}:
+            raise ValueError("attributed owner basis requires an attributed observation")
         if self.basis == "no_source_address" and self.source_address_id is not None:
             raise ValueError("no-source-address basis cannot carry a source address")
         if self.basis == "source_address_not_bound" and self.source_address_id is None:
@@ -1532,7 +1537,20 @@ def build_notation_relationship_graph(
         for item in layout_map.spatial_elements
     }
 
-    owner_paths = _owner_paths(working_document, spatial_map.page_number)
+    canonical_owner_paths = _owner_paths(working_document, spatial_map.page_number)
+    page_root_paths: dict[str, tuple[NotationOwnerReference, ...]] = {}
+    for observation in spatial_map.observations:
+        if observation.kind != "text_character" or observation.source_address_id is None:
+            continue
+        block_index = observation.source_order[0] if observation.source_order else 0
+        page_root_paths.setdefault(
+            observation.source_address_id,
+            (NotationOwnerReference(
+                element_id=f"page:{spatial_map.page_number}:block:{block_index}",
+                element_type="page_root",
+            ),),
+        )
+    owner_paths = {**page_root_paths, **canonical_owner_paths}
     line_metadata = _line_metadata(spatial_map)
     span_flags = _span_flags_by_source(spatial_map)
     span_font_sizes = _span_font_sizes_by_source(spatial_map)
@@ -1559,7 +1577,11 @@ def build_notation_relationship_graph(
                 observation_id=observation.observation_id,
                 source_address_id=source_id,
                 status="attributed",
-                basis="canonical_source_address",
+                basis=(
+                    "canonical_source_address"
+                    if source_id in canonical_owner_paths
+                    else "page_root_scope"
+                ),
                 owner_path=owner_path,
             ))
             owned_observations.append((observation, owner_path))
