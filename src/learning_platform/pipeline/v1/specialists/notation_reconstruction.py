@@ -318,11 +318,17 @@ def _interpretation_status(
         return "resource_limit_exceeded", tuple(constraints)
     if candidate.outcome in {
         "unsupported", "unavailable", "excluded_by_scope", "failed",
-        "pattern_only", "insufficient_evidence",
+        "pattern_only",
     }:
         return candidate.outcome, tuple(constraints)
 
     if script_production:
+        if not scripts:
+            constraint("script_position", "unknown", (),
+                       "the grammar production requires script tokens, but none are source-addressed in this alternative")
+            constraint("geometry_attachment", "unknown", tuple(sorted(neutral_geometry_candidate_ids)),
+                       "no source-addressed script token is available for geometric attachment")
+            return "insufficient_evidence", tuple(constraints)
         if unqualified_scripts:
             constraint("script_position", "unknown", unqualified_scripts,
                        "script displacement is retained but position classification is unqualified")
@@ -359,6 +365,9 @@ def _interpretation_status(
             )),
             "every script token has an accepted, source-addressed same-owner base attachment",
         )
+
+    if candidate.outcome in {"insufficient_evidence", "ambiguous", "partially_recognized"}:
+        return candidate.outcome, tuple(constraints)
 
     constraint("grammar_role", "satisfied", token_ids,
                "a bounded grammar alternative supplies the syntax structure")
