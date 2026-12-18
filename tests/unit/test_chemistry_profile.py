@@ -32,6 +32,44 @@ def test_formula_preserves_coefficient_charge_phase_isotope_and_hydrate() -> Non
     assert formula.elements == (("Cu", 1), ("H", 10), ("O", 9), ("S", 1))
 
 
+def test_spaced_native_formula_glyphs_preserve_source_and_parse() -> None:
+    methane = parse_formula("2 CH 4 (g)")
+    oxalate = parse_formula("C 2 O 4 2- (aq)")
+    fluoride = parse_formula("2 F − (aq)")
+
+    assert methane.status == "parsed"
+    assert methane.source == "2 CH 4 (g)"
+    assert methane.coefficient == 2
+    assert methane.elements == (("C", 1), ("H", 4))
+    assert methane.phase == "g"
+
+    assert oxalate.status == "parsed"
+    assert oxalate.source == "C 2 O 4 2- (aq)"
+    assert oxalate.elements == (("C", 2), ("O", 4))
+    assert oxalate.charge == -2
+    assert oxalate.phase == "aq"
+
+    assert fluoride.status == "parsed"
+    assert fluoride.source == "2 F − (aq)"
+    assert fluoride.coefficient == 2
+    assert fluoride.elements == (("F", 1),)
+    assert fluoride.charge == -1
+    assert fluoride.phase == "aq"
+
+
+def test_spaced_native_reaction_examples_parse_and_validate() -> None:
+    examples = (
+        "2 CH 4 (g) ⇌ C 2 H 2 (g) + 3 H 2 (g)",
+        "CaF 2 (s) ⇌ Ca 2+ (aq) + 2 F - (aq)",
+        "N 2 + 3H 2 ⇌ 2NH 3",
+    )
+    for source in examples:
+        reaction = parse_reaction(source)
+        validation = validate_reaction(reaction)
+        assert reaction.status == "parsed", (source, reaction.diagnostics)
+        assert validation.status == "valid", (source, validation.diagnostics)
+
+
 def test_reaction_arrows_are_shared_with_math_admission_and_tokenization() -> None:
     reaction = parse_reaction("2H2 + O2 ⇌ 2H2O")
     spans = [{"text": "2H2 + O2 ⇌ 2H2O", "bbox": (0, 0, 100, 10), "size": 10}]
