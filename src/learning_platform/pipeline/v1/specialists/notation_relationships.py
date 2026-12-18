@@ -163,8 +163,10 @@ class ScriptPositionEvidence(BaseModel):
         "all_character_median_unqualified",
     ] = "all_character_median_unqualified"
     baseline_reference_observation_ids: tuple[str, ...] = ()
-    measurement_uncertainty_status: Literal["unavailable"] = "unavailable"
-    position_classification_status: Literal["unqualified"] = "unqualified"
+    measurement_uncertainty_status: Literal["unavailable", "bounded"] = "unavailable"
+    measurement_uncertainty_bound: float | None = Field(default=None, ge=0)
+    measurement_uncertainty_basis: str | None = None
+    position_classification_status: Literal["unqualified", "qualified"] = "unqualified"
 
     @model_validator(mode="after")
     def validate_measurements(self) -> ScriptPositionEvidence:
@@ -187,6 +189,25 @@ class ScriptPositionEvidence(BaseModel):
             math.hypot(*self.writing_direction), 1.0, rel_tol=1e-9, abs_tol=1e-9
         ):
             raise ValueError("writing direction must be a normalized vector")
+        if self.measurement_uncertainty_status == "unavailable":
+            if self.measurement_uncertainty_bound is not None or self.measurement_uncertainty_basis is not None:
+                raise ValueError("unavailable measurement uncertainty cannot carry a bound or basis")
+        elif (
+            self.measurement_uncertainty_bound is None
+            or self.measurement_uncertainty_basis is None
+            or not self.measurement_uncertainty_basis.strip()
+        ):
+            raise ValueError("bounded measurement uncertainty requires a bound and source basis")
+        if self.position_classification_status == "qualified" and (
+            self.measurement_uncertainty_status != "bounded"
+            or self.baseline_reference_method == "all_character_median_unqualified"
+            or not self.baseline_reference_observation_ids
+        ):
+            raise ValueError("qualified script position requires a source-backed baseline and bounded uncertainty")
+        if self.measurement_uncertainty_bound is not None and not math.isfinite(
+            self.measurement_uncertainty_bound
+        ):
+            raise ValueError("script-position measurement uncertainty must be finite")
         return self
 
 
