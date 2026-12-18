@@ -979,6 +979,19 @@ def test_physics_style_patterns_are_exact_optional_and_source_bounded() -> None:
         for item in quantity_equation.alternatives
     )
 
+    calculus_only = parse_notation_tokens(
+        _tokens(
+            _identifier("d", "d"), _operator("slash", "/"),
+            ("dx", "dx", "differential_candidate"),
+            _operator("eq", "="), _identifier("y", "y"),
+        ),
+        allow_physics_patterns=True,
+    )
+    assert not any(
+        "sd05.physics_style.quantity_relation.v1" in item.production_ids
+        for item in calculus_only.alternatives
+    )
+
     fma_tokens = _tokens(
         _identifier("F", "F"), _operator("eq", "="),
         _identifier("ma", "ma"),
