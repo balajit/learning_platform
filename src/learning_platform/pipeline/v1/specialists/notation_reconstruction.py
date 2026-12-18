@@ -164,6 +164,8 @@ class JointNotationReconstructionResult(BaseModel):
 def _source_references(
     tokens: Sequence[NotationToken],
     observations_by_id: Mapping[str, SpatialObservation],
+    *,
+    additional_observation_ids: Sequence[str] = (),
 ) -> tuple[NotationSourceReference, ...]:
     references: list[NotationSourceReference] = []
     seen: set[str] = set()
@@ -192,8 +194,32 @@ def _source_references(
                 ),
             ))
             seen.add(observation_id)
+    for observation_id in sorted(set(additional_observation_ids)):
+        if observation_id in seen:
+            continue
+        observation = observations_by_id.get(observation_id)
+        if observation is None:
+            continue
+        locator = observation.locator
+        location = locator.evidence_location
+        references.append(NotationSourceReference(
+            page_number=observation.page_number,
+            source_address_id=observation.source_address_id,
+            source_observation_id=observation.observation_id,
+            p2_identity_key=locator.p2_identity_key,
+            archive_section=str(location.section),
+            archive_path=location.path,
+            archive_role=str(location.role),
+            nested_path=locator.nested_path,
+        ))
+        seen.add(observation_id)
     return tuple(sorted(
-        references, key=lambda item: (item.source_address_id, item.source_range.start if item.source_range else -1, item.source_observation_id)
+        references,
+        key=lambda item: (
+            item.source_address_id or "",
+            item.source_range.start if item.source_range else -1,
+            item.source_observation_id,
+        ),
     ))
 
 
