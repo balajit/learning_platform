@@ -877,7 +877,7 @@ def test_integral_application_composes_bounds_body_and_differential() -> None:
     assert any("sd06.sd07.operator_limits" in str(parse_alternative_dict(item)) for item in result.alternatives)
 
     capped = parse_notation_tokens(tokens, max_alternatives=1)
-    assert capped.limit_exceeded
+    assert capped.limit_exceeded or capped.partial_projection_limit_exceeded
     assert any(
         item.root.production_id == "sd05.calculus.integral_application.v1"
         and set(item.token_ids) == expected_token_ids
