@@ -460,19 +460,24 @@ def test_lexical_subspans_keep_exact_source_text_and_p2_ranges() -> None:
         source_range_address_id="span-address",
         source_range_start=20,
     )
-    reference = NotationSourceReference(
-        page_number=1,
-        source_address_id="span-address",
-        source_observation_id="a" * 64,
-        p2_identity_key=("archive", "span-address"),
-        archive_section="mapper_input",
-        archive_path="/pages/0/text_blocks/0/spans/0",
-        archive_role="identity",
-        source_range=NotationSourceRange(
-            source_address_id="span-address", start=20, end=24
-        ),
-    )
-    references = {"token-na-cl": (reference,)}
+    references = {
+        "token-na-cl": tuple(
+            NotationSourceReference(
+                page_number=1,
+                source_address_id="span-address",
+                source_observation_id=f"{index + 1:064x}",
+                p2_identity_key=("source", "span-address"),
+                archive_section="mapper_input",
+                archive_path="/pages/0/text_blocks/0/spans/0",
+                archive_role="identity",
+                nested_path=("blocks", 0, "lines", 0, "spans", 0, "chars", index),
+                source_range=NotationSourceRange(
+                    source_address_id="span-address", start=20, end=24
+                ),
+            )
+            for index in range(20, 24)
+        )
+    }
     tokens = {"token-na-cl": token}
 
     na_root, na_nodes = _node_tree(
@@ -500,12 +505,21 @@ def test_lexical_subspans_keep_exact_source_text_and_p2_ranges() -> None:
     cl = next(item for item in cl_nodes if item.node_id == cl_root)
     assert na.source_text == "Na"
     assert cl.source_text == "Cl"
-    assert na.source_references[0].source_range == NotationSourceRange(
-        source_address_id="span-address", start=20, end=22
+    assert {
+        item.source_observation_id for item in na.source_references
+    } == {f"{index + 1:064x}" for index in (20, 21)}
+    assert {
+        item.source_observation_id for item in cl.source_references
+    } == {f"{index + 1:064x}" for index in (22, 23)}
+    assert all(
+        item.source_range == NotationSourceRange(
+            source_address_id="span-address", start=20, end=22
+        )
+        for item in na.source_references
     )
-    assert cl.source_references[0].source_range == NotationSourceRange(
-        source_address_id="span-address", start=22, end=24
-    )
-    assert reference.source_range == NotationSourceRange(
-        source_address_id="span-address", start=20, end=24
+    assert all(
+        item.source_range == NotationSourceRange(
+            source_address_id="span-address", start=22, end=24
+        )
+        for item in cl.source_references
     )

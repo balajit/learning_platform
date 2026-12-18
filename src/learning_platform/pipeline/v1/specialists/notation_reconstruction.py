@@ -284,20 +284,38 @@ def _node_tree(
     seen_observations: set[str] = set()
     for token_id in token_ids:
         token = tokens_by_id[token_id]
+        selected_reference_count = 0
         for reference in references_by_token.get(token_id, ()):
             if reference.source_observation_id in seen_observations:
                 continue
             if lexical_subspan is not None:
                 start, end = lexical_subspan
+                absolute_start = token.source_range_start + start
+                absolute_end = token.source_range_start + end
+                if (
+                    not reference.nested_path
+                    or not isinstance(reference.nested_path[-1], int)
+                ):
+                    raise ValueError(
+                        "notation lexical subspan requires exact P2 character locators"
+                    )
+                character_index = reference.nested_path[-1]
+                if not absolute_start <= character_index < absolute_end:
+                    continue
                 reference = reference.model_copy(update={
                     "source_range": NotationSourceRange(
                         source_address_id=token.source_range_address_id,
-                        start=token.source_range_start + start,
-                        end=token.source_range_start + end,
+                        start=absolute_start,
+                        end=absolute_end,
                     ),
                 })
             references.append(reference)
             seen_observations.add(reference.source_observation_id)
+            selected_reference_count += 1
+        if lexical_subspan is not None and selected_reference_count == 0:
+            raise ValueError(
+                "notation lexical subspan has no matching P2 character observations"
+            )
 
     source_text = "".join(
         tokens_by_id[item].text[slice(*lexical_subspan)]
