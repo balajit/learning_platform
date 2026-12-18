@@ -471,7 +471,12 @@ def test_resource_limit_is_explicit_and_preserves_unconsumed_tokens() -> None:
     assert result.limit_name == "max_production_steps"
     assert result.limit_value == 1
     assert not result.alternatives
-    assert result.unconsumed_token_ids
+    assert not result.complete_root_token_ids
+    assert set(
+        result.partial_root_token_ids
+        + result.forest_only_token_ids
+        + result.unconsumed_token_ids
+    ) == {"x", "plus", "one"}
     assert result.steps >= 1
 
 
@@ -541,9 +546,12 @@ def test_inline_expression_is_extracted_without_absorbing_prose_tokens() -> None
         set(item.token_ids) == {"x", "eq", "y", "plus", "two"}
         for item in result.alternatives
     )
-    assert {"the", "value", "is", "for", "all"}.issubset(
-        set(result.unconsumed_token_ids)
-    ), repr([
+    accounted = set(
+        result.partial_root_token_ids
+        + result.forest_only_token_ids
+        + result.unconsumed_token_ids
+    )
+    assert {"the", "value", "is", "for", "all"}.issubset(accounted), repr([
         (item.profile_id, item.token_ids, item.production_ids)
         for item in result.alternatives
     ])
@@ -557,7 +565,17 @@ def test_spaced_prose_words_are_not_implicitly_multiplied() -> None:
     )
     result = parse_notation_tokens(tokens)
     assert not result.alternatives
-    assert set(result.unconsumed_token_ids) == {"the", "value", "is"}
+    assert not result.complete_root_token_ids
+    assert set(
+        result.partial_root_token_ids
+        + result.forest_only_token_ids
+        + result.unconsumed_token_ids
+    ) == {"the", "value", "is"}
+    assert not any(
+        alternative.production_id.startswith("sd05.expression.multiplicative")
+        for node in result.forest_nodes
+        for alternative in node.alternatives
+    )
 
 
 def test_relation_systems_and_nary_sequences_are_structural_candidates() -> None:
