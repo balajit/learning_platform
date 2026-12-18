@@ -1,6 +1,6 @@
 # 28 — Pipeline V1 P4 Stage 4_M.2: Bounded Notation Recognition Plan
 
-**Status (implementation checkpoint at `4180ef2c6b06012fae5d38e9a9324474c41a6d09`; next focused CI pending):** M2-01 inventory and M2-02 family/evidence blueprint complete; public `parse_notation_tokens()` uses bounded Earley/SPPF; integral completion waiters are indexed; the 20,000-step Earley bound and 64 public-alternative cap remain unchanged. The latest focused CI result is 88 passed, 1 failed: the integral case reaches AST materialization, where the per-node expansion cap is incorrectly coupled to the public result cap. A separate global materialization-combination bound is being introduced; M2-03 independent oracle review, held-out/context coverage and broader qualification remain open; M2 is not qualified  
+**Status (reconciled 2026-12-18; branch HEAD `81815fbcc1a4a20c6d94a33eab4a24a1468b5ee7`):** M2-01 inventory and M2-02 family/evidence blueprint are complete. The public `parse_notation_tokens()` path uses bounded Earley/SPPF; integral completion waiters are indexed; the 20,000-step Earley bound and 64 public-alternative cap remain unchanged. Focused M2 Parser CI run [#1811](https://github.com/balajit/learning_platform/actions/runs/50233339871), against code/test commit `6e8a2a53754acf5485a21bac8f9cfa04e48c045f`, completed successfully: **121 passed** across the seven parser/grammar/chemistry/composition test modules. The run does not execute the source-oracle/P1-P2 corpus integration or the six-page imported-LaTeX corpus. M2-03 human semantic adjudication, corrected fixtures, current-HEAD source correspondence, canonical owner paths, matched/held-out coverage and joint end-to-end qualification remain open; M2 is not qualified. Detailed current disposition is in §19.17.  
 **Decision date:** 2026-12-16  
 **Repository baseline:** `feat/dev_canonical_model_impl_p4`  
 **Scope:** Bounded, source-backed recognition of mathematical and scientific notation inside already established page and canonical-owner scopes  
@@ -518,7 +518,7 @@ The global structural resolver follows Part 24 §4.4: deterministic, evidence/co
 
 **M2-02 — COMPLETE.** At the time of the scope correction, M2-02 was reopened because the arithmetic-only matrix had been withdrawn. The completed full family/evidence/oracle blueprint in §§14.8–14.14 closes the scope/evidence design work. This closes the blueprint decision, not the independent-oracle execution or M2 qualification.
 
-**M2-06 — ARCHITECTURE DECISION COMPLETE; EMPIRICAL QUALIFICATION OPEN.** The bounded Earley/SPPF architecture is selected as recorded in §14.6 and Part 30. Do not describe parser selection as pending. Do not describe the parser as qualified: the latest focused CI run 50166184548 has three failures (one integral public-alternative-cap failure and two chemistry materialization failures), and the broader M2 qualification gates remain open.
+**M2-06 — ARCHITECTURE DECISION COMPLETE; FOCUSED REGRESSION GREEN; CORPUS QUALIFICATION OPEN.** The bounded Earley/SPPF architecture is selected as recorded in §14.6 and Part 30. Focused M2 Parser CI run [#1811](https://github.com/balajit/learning_platform/actions/runs/50233339871) completed with 121 passed on commit `6e8a2a53754acf5485a21bac8f9cfa04e48c045f`. This supersedes the historical three-failure snapshot from run `50166184548` for the tested modules. It does not qualify the 44-case semantic oracle, source correspondence, four owner contexts, joint M2/M3 solver or full Stage 4_M flow. See §19.17.
 
 ### 14.8 Complete notation-family and construct matrix
 
@@ -1199,6 +1199,8 @@ This section supersedes earlier Part 28 statements that make M2 a grammar-only r
 
 ## 19.16 M2-03 semantic-oracle status and closure plan — EQB-09 (2026-12-18)
 
+> **Historical snapshot:** the owner-case descriptions in this section predate the authoritative owner decision record dated 2026-12-18. Use §19.17 and [the EQB-04 / EQB-09 Owner Decision Record](../../reviews/eqb-04-eqb-09-owner-decision-proposal-20261218.md) for current case dispositions. Earlier statements that all seven issues await owner clarification are superseded.
+
 **Current evidence, verified at the branch's source/fixture blobs:**
 - 44 cases = 22 original M0 controlled cases + 16 generated equation cases + 6 imported-LaTeX cases.
 - The source-oracle builder emits no semantic parse: parse_status=not_produced, children=[], adjudication=pending_independent_review. The unit/integration tests cover source/token accounting and P1/P2 capture, not semantic parse correctness or end-to-end V1 owner composition.
@@ -1231,3 +1233,38 @@ This section supersedes earlier Part 28 statements that make M2 a grammar-only r
 9. Report precision/recall, false forced-resolution rate, ambiguity correctness, component membership, source/token coverage, owner-boundary leakage, unresolved rate, deterministic replay and each resource-limit outcome by production/context. Do not invent thresholds before the adjudicated corpus is representative.
 
 **Closure gate:** M2-03 remains open until human adjudication and owner corrections are complete, current-head source correspondence and canonical owner paths are established for claimed contexts, matched/held-out coverage exists for each admitted production, and the joint end-to-end path passes. No new notation-family functionality or production-acceptance claim should be built on the current 44-case source inventory alone.
+
+## 19.17 P0 status reconciliation — 2026-12-18
+
+**Repository baseline:** branch `feat/dev_canonical_model_impl_p4`, HEAD `81815fbcc1a4a20c6d94a33eab4a24a1468b5ee7`.
+**Focused parser evidence:** [M2 Parser Focused CI run #1811](https://github.com/balajit/learning_platform/actions/runs/50233339871), code/test commit `6e8a2a53754acf5485a21bac8f9cfa04e48c045f`, conclusion `success`; the job log reports **121 passed**. It ran the seven notation grammar, Earley, composition-contract, candidate-contract, reconstruction, scientific-symbol-registry and chemistry-profile test modules.
+
+This green focused regression supersedes the historical 86/88-passed failure snapshots in §§19.3–19.9 for those seven modules only. The job did not run `tests/unit/test_notation_source_oracle.py`, `tests/integration/test_notation_pdf_generator_e2e.py`, a current-HEAD source-oracle rebuild, the six-page imported-LaTeX capture, or full Stage 4_M E2E. Do not widen the CI claim.
+
+**Authoritative owner decisions:** [EQB-04 / EQB-09 Owner Decision Record](../../reviews/eqb-04-eqb-09-owner-decision-proposal-20261218.md), dated 2026-12-18, supersedes provisional seven-case language in earlier M2-03 records:
+- Five checked-in v1 cases are invalid/not accepted for their declared purposes: `fraction_competing_bars`, `chemistry_formula`, `matrix_ambiguous`, `vector_arrow_ambiguous`, and `chemistry_charge_script`. Their rejection is not a recognizer pass or failure.
+- `mixed_math_table_layout` remains open because the failing stage/assertion/output and reproducible command are not recorded.
+- `footnote_ambiguous` remains open because the intended interpretation of the raised `1` is not precise enough to replace the expected outcome.
+- The record authorizes no fixture or recognizer changes. Preserve v1; corrections require separately versioned v2 fixtures, new hashes and a correction manifest. The chemistry-formula visual correction remains underspecified by the cited reaction text alone.
+- The intended chemistry notation for `chemistry_charge_script` is `Fe³⁺ + SO₄²⁻`; the 4 is a subscript. Chemistry cases remain under a chemistry-specific domain contract.
+
+**Verified M2-03 artifacts and gaps at this branch:**
+- The corpus remains 44 cases: 22 M0 controlled, 16 generated equation cases, and 6 imported-LaTeX cases.
+- The source-oracle contract deliberately emits `parse_status: not_produced`, empty semantic children and `pending_independent_review`; it is source inventory/correspondence evidence, not semantic truth.
+- `docs/chatgpt/reviews/f01-semantic-notation-adjudication-records.csv` still has 44 rows with all adjudication fields blank. The seven owner decisions are not 44-case human adjudication.
+- The AI review JSON contains recommendations, not human/domain approval.
+- The source oracle retains `canonical_owner_path: null` for all 44 cases; expected-context labels do not prove actual owner paths.
+- `tests/fixtures/notation_recognition_oracle/equation_corpus.tex` defines six imported-LaTeX pages, but `tests/fixtures/notation_recognition_oracle/equation_corpus.pdf` is absent from the branch tree. The separate two-page `docs/chatgpt/testdata/latex.pdf` is not a substitute.
+- The source-oracle/P1/P2 correspondence and all six imported-LaTeX pages therefore still require current-HEAD capture/replay and exact source-address verification.
+
+**P0 execution sequence (no gate waiver):**
+1. Reproduce and localize `mixed_math_table_layout`; record exact command, failing stage, assertion/output and relevant source/capture artifacts.
+2. Record the owner's intended interpretation and expected disposition for `footnote_ambiguous`; retain ambiguity if evidence does not establish a single reading.
+3. Freeze v1 inputs, PDFs, expected outcomes and hashes. Prepare v2 corrections only from recorded owner specifications. The visually actionable defects are competing fraction bars, matrix enclosure, vector-accent geometry and sulfate subscript/charge geometry. Keep `chemistry_formula` blocked pending an exact visual/source correction specification.
+4. Restore the six-page `equation_corpus.pdf` from the exact committed TeX source, verify six-page order/rendering and record PDF hash/toolchain. Then run P1 capture, archive reload, P2 indexing and source-oracle binding at the resulting current HEAD.
+5. Complete human adjudication for all 44 rendered cases; obtain independent second review for ambiguous/disputed cases. Populate the F-01 CSV only from actual human review evidence, never from AI recommendations.
+6. Establish exact P1/P2 observation locators and canonical owner paths for every claimed case/context. Rebuild the source-oracle and correspondence ledger at current HEAD.
+7. Build the family × production × owner-context × evidence-profile matrix with matched positive, negative, ambiguous and malformed/incomplete controls. Split held-out data by source document/template, not adjacent pages from the same generated template.
+8. Run the joint PDF → P1/P2 → source binding → lexical/grammar → geometry-seeded parse → joint solver → canonical notation artifact → owner composition → serialize/reload qualification. Report each layer independently.
+
+**Current disposition:** M2 parser architecture selected and the focused parser/grammar/chemistry/composition regression set is green. M2-03 remains OPEN; M2 is not corpus-qualified; Stage 4_M remains PARTIAL. A parser-focused CI pass is not semantic-oracle, source-correspondence, owner-context or joint end-to-end qualification.
