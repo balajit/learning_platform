@@ -652,6 +652,37 @@ def materialize_sd05_earley_result(
             )
             counts[metric] += 1
 
+    def structural_signature(node: ParseNode) -> tuple[object, ...]:
+        attributes = tuple(
+            (key, value) for key, value in node.attributes
+            if key not in {"production_aliases", "production_provenance_ids"}
+        )
+        return (
+            node.kind,
+            node.token_ids,
+            attributes,
+            tuple(structural_signature(child) for child in node.children),
+        )
+
+    def provenance_ids(node: ParseNode) -> set[str]:
+        found = {node.production_id}
+        attributes = dict(node.attributes)
+        for key in ("production_aliases", "production_provenance_ids"):
+            found.update(value for value in attributes.get(key, "").split(",") if value)
+        return found
+
+    def merge_provenance(existing: ParseNode, candidate: ParseNode) -> ParseNode:
+        attributes = dict(existing.attributes)
+        provenance = provenance_ids(existing) | provenance_ids(candidate)
+        attributes["production_provenance_ids"] = ",".join(sorted(provenance))
+        return ParseNode(
+            kind=existing.kind,
+            production_id=existing.production_id,
+            token_ids=existing.token_ids,
+            children=existing.children,
+            attributes=tuple(sorted(attributes.items())),
+        )
+
     def expand(node_id: str, depth: int) -> tuple[ParseNode, ...]:
         nonlocal materialization_depth_limit, materialization_work_limit
         if materialization_work_limit:
@@ -803,16 +834,23 @@ def materialize_sd05_earley_result(
                     break
                 break
         active.remove(node_id)
-        memo[node_id] = tuple(materialized)
+        # Deduplicate equivalent intermediate structures before their parent
+        # expands a Cartesian product. Production IDs remain provenance rather
+        # than structural identity; family/profile/meaning-bearing attributes
+        # and ordered source-token membership remain identity-bearing.
+        deduplicated: dict[tuple[object, ...], ParseNode] = {}
+        for candidate in materialized:
+            signature = structural_signature(candidate)
+            existing = deduplicated.get(signature)
+            deduplicated[signature] = (
+                candidate if existing is None
+                else merge_provenance(existing, candidate)
+            )
+        memo[node_id] = tuple(deduplicated.values())
         return memo[node_id]
 
     def tree_signature(node: ParseNode) -> tuple[object, ...]:
-        return (
-            node.production_id,
-            node.kind,
-            node.token_ids,
-            tuple(tree_signature(child) for child in node.children),
-        )
+        return structural_signature(node)
 
     alternatives: list[ParseAlternative] = []
     alternatives_by_span: dict[tuple[str, ...], int] = {}
@@ -857,12 +895,13 @@ def materialize_sd05_earley_result(
                     "chemical_sequence",
                 }):
                     continue
-            profile_id = next((
+            profile_ids = tuple(sorted({
                 value
                 for node in _walk(root)
                 for key, value in node.attributes
                 if key == "profile_id" and value != "standard"
-            ), "standard")
+            }))
+            profile_id = profile_ids[0] if profile_ids else "standard"
             key = (profile_id, tree_signature(root))
             if key in seen:
                 continue
@@ -883,6 +922,7 @@ def materialize_sd05_earley_result(
                 token_ids=token_ids,
                 family_labels=_families(root),
                 root_node_id=root_node_id,
+                profile_ids=profile_ids,
             ))
 
     alternatives = [
