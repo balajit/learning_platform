@@ -943,10 +943,14 @@ def test_latex_equation_corpus_exports_p1_p2_source_locator_inventory(
     assert all(case["expected_outcome"] == "pending_independent_adjudication" for case in ledger_cases)
     assert all(case["expected_owner_context"] == "standalone" for case in ledger_cases)
     assert all(case["render_validation"]["recognition_accuracy_claimed"] is False for case in ledger_cases)
-    mixed_case = next(case for case in ledger_cases if case["case_id"] == "mixed_math_table_layout")
-    assert mixed_case["render_validation"]["status"] == "supported"
-    assert mixed_case["render_validation"]["binding_status_counts"]["absent"] == 2
-    assert mixed_case["render_validation"]["discrepancies"] == []
+    script_case = next(case for case in ledger_cases if case["case_id"] == "scripts_accents_and_primes")
+    assert script_case["render_validation"]["status"] == "partial"
+    assert script_case["render_validation"]["binding_status_counts"]["absent"] == 1
+    assert script_case["render_validation"]["discrepancies"] == [{
+        "source_element_id": "x_sub",
+        "status": "absent",
+        "reason": "No P2 text span equals the complete generator source string; substring matches are not accepted.",
+    }]
     assert all(
         element["semantic_expectations"]["adjudication_status"] == "pending_independent_review"
         for case in ledger_cases
