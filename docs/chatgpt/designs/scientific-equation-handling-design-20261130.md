@@ -141,7 +141,7 @@ Keep extraction, reconstruction, rendering, and domain validation separate:
 - rendering: rendered / invalid_output / unavailable;
 - domain validation: not_run / valid / invalid / indeterminate / unsupported.
 
-A rendered projection must not upgrade an unresolved reconstruction. A chemically unbalanced source reaction may still be faithfully reconstructed; validation reports imbalance separately and never repairs it.
+Rendering status describes the LaTeX projection outcome only: `rendered` means a non-empty validated projection is available; `invalid_output` means a projection was attempted but rejected (for example, invalid syntax or an output-resource limit); and `unavailable` means no projection was produced. Rendering is orthogonal to reconstruction: a valid projection does not certify reconstruction completeness, and an invalid or unavailable projection does not erase a valid expression tree or downgrade its reconstruction status. A chemically unbalanced source reaction may still be faithfully reconstructed; validation reports imbalance separately and never repairs it.
 
 ## 8. Table and mixed-content ownership
 
