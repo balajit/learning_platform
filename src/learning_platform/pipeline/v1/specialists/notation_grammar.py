@@ -522,6 +522,7 @@ class GrammarResult:
     earley_limit_value: int | None = None
     root_node_id: str | None = None
     root_node_ids: tuple[str, ...] = ()
+    partial_root_node_ids: tuple[str, ...] = ()
     partial_projection_limit_exceeded: bool = False
     partial_projection_limit_name: str | None = None
     partial_projection_limit_value: int | None = None
@@ -1092,6 +1093,7 @@ def materialize_sd05_earley_result(
         earley_limit_value=result.limit_value,
         root_node_id=result.root_node_id,
         root_node_ids=result.root_node_ids,
+        partial_root_node_ids=partial_root_ids,
         partial_projection_limit_exceeded=partial_projection_limit,
         partial_projection_limit_name=(
             "max_partial_parse_alternatives" if partial_projection_limit else None
