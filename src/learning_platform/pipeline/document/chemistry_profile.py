@@ -250,6 +250,56 @@ def parse_formula(source: str) -> ChemistryFormula:
         return ChemistryFormula(source=original, status="unresolved", diagnostics=(str(exc),))
 
 
+def formula_semantic_evidence(formula: ChemistryFormula) -> tuple[str, ...]:
+    """Return lexical evidence that distinguishes a formula from an identifier.
+
+    The bounded formula grammar can parse strings such as CO or H2 that are
+    also plausible identifiers. Parsing alone is therefore not a domain
+    classification. Stronger notation (charge, phase, isotope, a multi-letter
+    element symbol in a multi-element formula, or a subscripted multi-element
+    formula) is required before assigning chemistry semantics.
+    """
+    if formula.status != "parsed":
+        return ()
+    evidence: list[str] = []
+    if formula.charge is not None:
+        evidence.append("ionic-charge")
+    if formula.phase is not None:
+        evidence.append("phase-annotation")
+    if formula.isotope is not None:
+        evidence.append("isotope-notation")
+    if len(formula.elements) > 1:
+        if any(len(element) > 1 for element, _count in formula.elements):
+            evidence.append("multi-character-element-symbol")
+        if any(count > 1 for _element, count in formula.elements):
+            evidence.append("multi-element-subscript-pattern")
+    if len(formula.hydrates) > 1:
+        evidence.append("hydrate-components")
+    return tuple(evidence)
+
+
+def reaction_semantic_evidence(reaction: ChemistryReaction) -> tuple[str, ...]:
+    """Require chemical participant evidence as well as a reaction arrow.
+
+    Arrows are also used in mappings, implications, and other mathematical
+    notation. A bare arrow plus formula-grammar-compatible identifiers is not
+    enough to classify an expression as a chemical reaction.
+    """
+    participant_evidence: list[str] = []
+    for side, participants in (
+        ("reactant", reaction.reactants),
+        ("product", reaction.products),
+    ):
+        for index, participant in enumerate(participants):
+            participant_evidence.extend(
+                f"{side}-{index}:{item}"
+                for item in formula_semantic_evidence(participant.formula)
+            )
+    if not reaction.arrow or not participant_evidence:
+        return ()
+    return ("reaction-arrow", *participant_evidence)
+
+
 def _split_participants(side: str) -> tuple[str, ...]:
     return tuple(part.strip() for part in re.split(r"\s+\+\s+", side) if part.strip())
 
@@ -382,7 +432,9 @@ __all__ = [
     "ChemistryParticipant",
     "ChemistryReaction",
     "ChemistryValidation",
+    "formula_semantic_evidence",
     "parse_formula",
     "parse_reaction",
+    "reaction_semantic_evidence",
     "validate_reaction",
 ]
