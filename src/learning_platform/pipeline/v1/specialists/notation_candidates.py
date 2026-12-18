@@ -1208,29 +1208,12 @@ def build_notation_candidate_set(
             grammar_partial_token_ids=grammar_partial_token_ids,
             grammar_forest_only_token_ids=grammar_forest_only_token_ids,
             grammar_projection_outcome=(
-                "limited" if (
-                    grammar_result.limit_name in {
-                        "max_parse_alternatives", "max_materialization_combinations",
-                        "max_nesting_depth",
-                    } or grammar_result.partial_projection_limit_exceeded
-                ) else "complete"
+                "unavailable" if parser_limit_name is not None
+                else "limited" if projection_limit_name is not None
+                else "complete"
             ),
-            grammar_projection_limit_name=(
-                grammar_result.limit_name
-                if grammar_result.limit_name in {
-                    "max_parse_alternatives", "max_materialization_combinations",
-                    "max_nesting_depth",
-                }
-                else grammar_result.partial_projection_limit_name
-            ),
-            grammar_projection_limit_value=(
-                grammar_result.limit_value
-                if grammar_result.limit_name in {
-                    "max_parse_alternatives", "max_materialization_combinations",
-                    "max_nesting_depth",
-                }
-                else grammar_result.partial_projection_limit_value
-            ),
+            grammar_projection_limit_name=projection_limit_name,
+            grammar_projection_limit_value=projection_limit_value,
             partial_projection_limit_exceeded=grammar_result.partial_projection_limit_exceeded,
             partial_projection_limit_name=grammar_result.partial_projection_limit_name,
             partial_projection_limit_value=grammar_result.partial_projection_limit_value,
