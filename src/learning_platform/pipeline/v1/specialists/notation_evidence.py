@@ -590,10 +590,9 @@ def correlate_glyph_observations(
                         break
                     run.append(candidate)
                     text_value += candidate.text or ""
-                    if len(text_value) > len(target):
-                        break
-                    if len(run) > 1 and text_value == target:
+                    if len(run) > 1:
                         add_alternative((raw_item,), tuple(run), bounds_required=True)
+                    if len(text_value) >= len(target):
                         break
 
     # Exact contiguous RAWDICT run -> one trace glyph, confined to one source span.
@@ -614,10 +613,9 @@ def correlate_glyph_observations(
                         break
                     run.append(candidate)
                     text_value += candidate.text or ""
-                    if len(text_value) > len(target):
-                        break
-                    if len(run) > 1 and text_value == target:
+                    if len(run) > 1:
                         add_alternative(tuple(run), (trace_item,), bounds_required=True)
+                    if len(text_value) >= len(target):
                         break
 
     # Connected components of alternatives sharing any endpoint.
