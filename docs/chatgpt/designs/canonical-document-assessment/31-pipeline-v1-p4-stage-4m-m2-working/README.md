@@ -60,3 +60,17 @@ This amendment supersedes G09 source blocks B0016 and B0104 only where explicitl
 | [02 — Adversarial review and acceptance](G09/02-adversarial-review-and-acceptance.md) | Counterexamples, repository-aligned algorithms, worked numerical attacks, representative behavioral tests and acceptance matrix |
 
 **Remaining gates:** G05 exact drawing-owner association and its independent tests; G03/G07 geometry/pair runtime implementation; G16 independent held-out marker/family qualification. Native drawing accents remain candidate/evidence-only. Unicode combining marks may establish exact syntactic decoration under the allow-list, but semantic interpretation remains separate. No application source files or tests were changed/run in this documentation-only amendment.
+
+## G10 — radical scope and marker evidence
+
+**Design complete — bounded native-PDF radical-hypothesis scope.**  
+This amendment supersedes G10 source blocks B0017 and B0105 only where explicitly stated. It resolves the radical grammar/marker contract, direct radicand ownership, optional index and vinculum roles, exact drawing-owner admission, competing degree/power and extent hypotheses, feature provenance, deterministic bounded enumeration, and fail-closed behavior. It does not add a shape recognizer, a new pipeline stage, or application-source changes.
+
+| Artifact | Purpose |
+|---|---|
+| [01 — Radical scope and marker-evidence contract](G10/01-radical-scope-contract.md) | Verified repository findings, grammar/role mapping, exact owner and source contracts, hypothesis enumeration, feature schema, worked numerical examples and implementation sketches |
+| [02 — Adversarial review and acceptance](G10/02-adversarial-review-and-acceptance.md) | Counterexamples, failure analysis, representative tests, acceptance matrix and explicit qualification gates |
+
+**Key decisions:** the radical-sign text token and grammar root establish lexical radical syntax; a visible vinculum is optional. Drawing-derived hook/vinculum observations remain source-preserving candidate evidence and cannot independently establish radical meaning. Radicand containment is not required. The fixed 0.15-em weld rule is removed. The 100,000 tuple budget is charged before each tuple is constructed; exhaustion prohibits unique/accepted output.
+
+**Remaining gates:** G03's common-frame geometry/pair contract, G05's canonical drawing-owner association and local-blocker propagation, G07's exact drawing-parent/primitive evidence, G11's indexed-radical RHS role mapping, and G16's independent held-out qualification must be implemented and verified before drawing-derived radical hypotheses can be accepted. This amendment changes design documentation only; no application source code or tests were changed/run.
