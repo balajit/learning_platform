@@ -261,6 +261,8 @@ def test_multi_character_base_token_is_not_guessed_as_one_glyph():
 
 
 def test_accent_uses_registered_rules_and_atomic_base_fallback():
+    candidate_set = candidate_set_for_text_fixture("x\\u0302")
+    base_token, marker_token = candidate_set.tokens
     assert "m2.accent.attachment_hypothesis.v1" in STRUCTURE_SYNTHESIS_RULES
     assert "m2.expression.atomic_source_token.v1" in STRUCTURE_SYNTHESIS_RULES
     base_expression = build_atomic_source_expression(base_token)
