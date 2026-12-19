@@ -3726,6 +3726,10 @@ def test_g03_glyph_local_pair_measurements_are_bounded_and_source_derived(
     ]
     assert available
     assert graph.writing_frames
+    assert {
+        item.producer_id for item in graph.enumeration_reports
+    } == {"notation_observation_correspondence", "notation_row_hypotheses"}
+    assert all(item.complete for item in graph.enumeration_reports)
     frame_ids = {item.frame_id for item in graph.writing_frames if item.status == "available"}
     assert frame_ids
     assert any(
