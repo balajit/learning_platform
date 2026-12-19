@@ -18,7 +18,7 @@ Quad = tuple[Point, Point, Point, Point]  # ul, ur, ll, lr
 Interval = tuple[float, float]
 
 
-def _quad_basis_metrics(quad: Quad) -> tuple[Point, Point, float, float] | None:
+def _quad_basis_metrics(quad: Quad) -> tuple[Point, Point, float, float, float] | None:
     """Return u, v, det, condition number after numerical-only validation."""
     if not all(math.isfinite(c) for point in quad for c in point):
         return None
@@ -65,7 +65,7 @@ def _quad_local_point(point: Point, quad: Quad) -> Point | None:
     metrics = _quad_basis_metrics(quad)
     if metrics is None:
         return None
-    u, v, det, _condition = metrics
+    u, v, det, _condition, relative_error = metrics
     dx, dy = point[0] - quad[0][0], point[1] - quad[0][1]
     z0 = (dx * v[1] - v[0] * dy) / det
     z1 = (u[0] * dy - dx * u[1]) / det
@@ -90,7 +90,7 @@ The residual check above is deliberately numerical-only. It does not assert that
 
 ### Common row-frame basis
 
-For eligible quads in one exact owner/region/frame cohort, sign-align each `u_i` to `d` and `v_i` to `n`, then take componentwise medians. Glyph widths/heights legitimately vary, so frame-consistency residuals compare *unit-vector directions*, not raw edge lengths. Let `u_hat_i=u_i/||u_i||`, `v_hat_i=v_i/||v_i||`, and corresponding median-basis unit vectors `u_hat,v_hat`. The direction residuals are `abs(cross(u_hat_i,u_hat)` and `abs(cross(v_hat_i,v_hat))`; sign alignment requires positive dot products. A frame is numerically coherent only if each residual is within the combined propagated numerical-error bound for that quad and the median basis. This intentionally fails closed instead of inventing an empirical angle tolerance. Persist median/MAD as diagnostics; they do not widen the numeric-only acceptance bound.
+For eligible quads in one exact owner/region/frame cohort, sign-align each `u_i` to `d` and `v_i` to `n`, then take componentwise medians. Glyph widths/heights legitimately vary, so frame-consistency residuals compare *unit-vector directions*, not raw edge lengths. Let `u_hat_i=u_i/||u_i||`, `v_hat_i=v_i/||v_i||`, and corresponding median-basis unit vectors `u_hat,v_hat`. The direction residuals are `abs(cross(u_hat_i,u_hat)` and `abs(cross(v_hat_i,v_hat))`; sign alignment requires positive dot products. A frame is numerically coherent only if each residual is within the combined propagated numerical-error bound for that quad and the median basis. For a solved local point z, retain the conservative coordinate error bound `relative_inverse_error * ||z||₂` as the absolute interval radius; this is a numerical bound only and does not include provider/correspondence error. This intentionally fails closed instead of inventing an empirical angle tolerance. Persist median/MAD as diagnostics; they do not widen the numeric-only acceptance bound.
 
 If that strict condition fails, mark the common quad frame ambiguous and use the permitted direction-only candidate fallback; do not cherry-pick an inlier subset. If a later independently qualified profile defines a geometric dispersion tolerance, that is a versioned empirical policy change, not a hidden constant in this helper.
 
@@ -99,7 +99,7 @@ If that strict condition fails, mark the common quad frame ambiguous and use the
 ```python
 def test_nonorthogonal_quad_uses_matrix_inverse() -> None:
     quad = ((10.0, 20.0), (18.0, 24.0), (8.0, 26.0), (16.0, 30.0))
-    assert _quad_local_point((13.0, 18.0), quad) == (0.25, -0.5)
+    result = _quad_local_point((13.0, 18.0), quad)\n    assert result is not None\n    local, absolute_error_bound = result\n    assert local == (0.25, -0.5)\n    assert 0.0 < absolute_error_bound < 1e-12
 
     # A dot-product shortcut is observably wrong for this nonorthogonal basis.
     delta = (3.0, -2.0)
