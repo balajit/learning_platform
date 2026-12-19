@@ -4,7 +4,7 @@
 
 Owner decision: OCR expansion is out of scope. M2 delivery is limited to native PDF evidence, structural reconstruction, joint semantics, canonical integration and qualification. G13–G14 and all OCR/multimodal expansion portions of other gaps are excluded from implementation, acceptance gates and estimates; retained below solely as historical analysis, not an approved future milestone. No new recognizer, OCR adapter, raster recognition, fusion or provider qualification is required. Preserve existing behavior and report unsupported image-only content without claiming reconstruction. Native provenance and geometry qualification remain mandatory. This decision supersedes conflicting recommendations and scheduling language below.
 
-**Baseline:** `balajit/learning_platform`, `feat/dev_canonical_model_impl_p4`, commit `879bc6dca5546033852727afce9aa798dc057b5a` (branch HEAD verified 2026-12-19). **Status:** proposed technical design; qualification gates open. No implementation authorized by this document.
+**Reviewed code baseline:** `balajit/learning_platform`, `feat/dev_canonical_model_impl_p4`, commit `879bc6dca5546033852727afce9aa798dc057b5a`. The current branch head is the latest design-document commit; a GitHub compare from the reviewed code baseline to that head shows 29 commits and only this design document changed (no application or test source changes). **Status:** proposed technical design; qualification gates open. No implementation authorized by this document.
 
 ## 1. Evidence and review boundaries
 
