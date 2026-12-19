@@ -1322,60 +1322,37 @@ def build_notation_candidate_set(
         token_text_by_id = {item.token_id: item.text for item in line_tokens}
 
         def parse_tree_signature(node: object) -> tuple[object, ...]:
-            """Compare projected syntax, not packed-forest derivation counts.
+            """Match the grammar materializer's structural-equivalence contract.
 
-            Transparent Content wrappers and grammar-profile provenance may
-            produce multiple SPPF derivations for the same projected syntax.
-            A generic binary-relation derivation using an equality operator is
-            the same syntax as the more specific equation derivation; retain
-            both production IDs as provenance but normalize their AST identity.
+            Production IDs and derivation aliases are provenance, not syntax.
+            Node kind, exact source span/token membership, ordered children, and
+            meaning-bearing attributes define structural identity. Keep this
+            projection identical to notation_grammar.structural_signature.
             """
             if not isinstance(node, dict):
                 return ("invalid-node",)
             attributes = node.get("attributes", {})
-            production_id = node.get("production_id")
-            node_token_ids = tuple(node.get("token_ids", []))
-            relation_operators = {
-                token_text_by_id[token_id]
-                for token_id in node_token_ids
-                if token_id in token_text_by_id
-                and token_text_by_id[token_id] in {
-                    "=", "≡", "≈", "≠", "<", ">", "≤", "≥",
-                    "∈", "∉", "⊂", "⊆", "⊃", "⊇", "∝", "∼",
-                }
-            }
-            if (
-                production_id == "sd05.relation.binary.v1"
-                and len(relation_operators) == 1
-                and relation_operators.issubset({"=", "≡", "≈"})
-            ):
-                production_id = "sd05.equation.equality.v1"
             structural_attributes = (
                 tuple(sorted(
                     (str(key), json.dumps(value, sort_keys=True, ensure_ascii=False))
                     for key, value in attributes.items()
-                    if key not in {"profile_id", "profile_ids"}
+                    if key not in {
+                        "production_aliases",
+                        "production_provenance_ids",
+                    }
                 ))
                 if isinstance(attributes, dict) else ()
             )
-            children = node.get("children", [])
-            node_kind = node.get("kind")
-            # The lexical lattice exposes '=' as both @equality and @relation.
-            # These are two terminals for the same source glyph, not competing
-            # operator interpretations; normalize only equality glyph leaves.
-            if (
-                not children
-                and len(node_token_ids) == 1
-                and token_text_by_id.get(node_token_ids[0]) in {"=", "≡", "≈"}
-            ):
-                node_kind = "equality_operator"
-                production_id = "equality_terminal"
             return (
-                node_kind,
-                production_id,
-                node_token_ids,
+                node.get("kind"),
+                node.get("start"),
+                node.get("end"),
+                tuple(node.get("token_ids", [])),
                 structural_attributes,
-                tuple(parse_tree_signature(child) for child in children),
+                tuple(
+                    parse_tree_signature(child)
+                    for child in node.get("children", [])
+                ),
             )
 
         complete_signatures_by_span: dict[
