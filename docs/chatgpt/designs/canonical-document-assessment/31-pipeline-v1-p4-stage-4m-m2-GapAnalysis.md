@@ -564,6 +564,35 @@ Extend `NotationJointNodeKind` with `structure_hypothesis`; extend node status w
 
 The policy `family_id` means mathematical structure family (scripts/fractions/radicals/accents/large operators), not font family. Resolve it from the exact requested geometry role and registered grammar-family labels. Font name/style/size is a calibration cohort attribute only; it must not select a semantic family. If grammar and geometry disagree or family is unknown, use the explicit `default` evidence-only profile and preserve the disagreement as a record. No fuzzy font-name matching or unverified subset alias stripping is part of this implementation.
 
+### 5.10 External notation artifact boundary — adversarial contract correction
+
+**Verified conflict:** Part 25 explicitly says the artifact attached to `EquationPayload` is an external typed artifact and must not expose parser-specific AST/SLT/packed-forest classes, scoring internals or candidate graphs. The current `models/v1/notation.py::NotationArtifact` violates that contract: it exposes `interpretations` containing expression nodes/roots, `geometry_parse_roots`, `joint_graph`, and internal `source_token_ids`. `notation_reconstruction.py::_make_artifact` populates those fields, and `equation_payload_from_notation_artifact` attaches the complete model to `EquationPayload`. This is not merely a future concern; it is an existing design-contract mismatch.
+
+**Required correction:** split the internal reconstruction result from the external canonical artifact. Do not create another pipeline or parser:
+- Add internal `NotationReconstructionDetail` in `specialists/notation_reconstruction.py` (or an internal-only model in `models/v1/notation.py` if shared serialization is required). It owns the full `NotationJointGraph`, `NotationInterpretation` node trees, `NotationGeometryParseRoot` records, structural hypotheses, parse requests, policy evaluations and detailed `NotationEnumerationReport`s. It is consumed by internal resolution, claims, replay and diagnostics only.
+- Keep `JointNotationReconstructionResult` as the internal stage result. Add `reconstruction_details: tuple[NotationReconstructionDetail,...]`; its `artifacts` field contains only external `NotationArtifact` projections. Internal result identity commits to both details and external artifact IDs.
+- Change `_make_artifact` into two pure functions: `_make_reconstruction_detail(...)` builds the full graph/interpretations/geometry roots; `_make_external_artifact(detail, ...)` projects the allowed fields. Do not copy internal node/edge arrays into the external artifact.
+- Keep `equation_payload_from_notation_artifact(artifact: NotationArtifact)` as the existing adapter. `EquationPayload` shape and the existing canonical owner/builder boundary remain unchanged.
+
+**External `NotationArtifact` schema v2.0:** retain only:
+- `artifact_id`, `schema_version="notation-artifact-2.0"`;
+- archive ID, source-index digest, page number, canonical owner path;
+- outcome/status using the existing `NotationArtifactStatus` vocabulary;
+- exact source text and P2 `source_references` (including required marker/shape references; no parser token IDs);
+- optional compact `NotationAlternativeSummary` entries containing alternative-group ID, alternative count, domain (mathematics/physics/chemistry/unspecified), outcome and ambiguity reason codes only—no AST nodes, grammar production IDs, parse roots or candidate graph;
+- `NotationProjection` (plain text/LaTeX/MathML, renderer/version, projection status);
+- compact `NotationLayoutOutcome` (display/inline/unknown, line grouping, alignment, label and continuation statuses; unknown when SD-09 evidence is absent);
+- policy ID/digest and qualification status as opaque audit provenance;
+- producer/rule version map for external contracts, bounded diagnostic codes/counts and an enumeration summary (`complete`, `limit_exceeded`, `unavailable`, counts by stage and limit names). Do not expose candidate IDs, graph nodes/edges, frontier contents, parser counters per production or calibration samples.
+
+Remove `source_token_ids`, `interpretations`, `geometry_parse_roots` and `joint_graph` from external `NotationArtifact`; move their content into `NotationReconstructionDetail`. Bump schema to 2.0 and update `EquationPayload` schema references, serializers, API schemas, fixture snapshots and all tests atomically. Part 30 states no production persisted parser artifacts or live external consumers exist; therefore follow the clean-design rule and do not add v1 compatibility adapters or legacy parsing paths.
+
+**Outcome mapping:** preserve the existing Part 30 recognition outcomes (`EXPLICITLY_IDENTIFIED`, `STRUCTURALLY_RECOGNIZED`, `PATTERN_ONLY`, `PARTIALLY_RECOGNIZED`, `AMBIGUOUS`, `UNSUPPORTED`, `INSUFFICIENT_EVIDENCE`) internally, and the Part 25 terminal dispositions (`consumed`, `retained_non_notation`, `unresolved`, `unsupported`, `unavailable`, `excluded_by_scope`, `limit_exceeded`, `failed`) for source accounting. Do not invent a new external `incomplete_budget` outcome. A report with incomplete enumeration maps to the existing `limit_exceeded`/resource-limit outcome and prevents unique acceptance. A complete but unresolved candidate maps to `PARTIALLY_RECOGNIZED`, `AMBIGUOUS` or `INSUFFICIENT_EVIDENCE` as appropriate. Keep `NotationRelationDecision.disposition` values `accepted`, `rejected`, `ambiguous`, `unresolved`, `unsupported`; use reason codes and report completeness rather than expanding that enum unnecessarily.
+
+**Canonical composition rule:** only a complete expression becomes one canonical `ElementType.EQUATION`. A complete but ambiguous expression may produce one Equation with ambiguous artifact outcome and no disputed LaTeX/MathML projection. Incomplete, limit-exceeded, unsupported or insufficient-evidence material remains source-backed content with its terminal disposition; it is not fabricated into a complete Equation. The internal reconstruction detail remains available for investigation/replay but never leaks into the canonical document payload.
+
+**Adversarial tests:** assert external artifact JSON contains no `joint_graph`, `geometry_parse_roots`, `interpretations.nodes`, parser root IDs, grammar production IDs or per-production scoring/counters; assert internal reconstruction detail retains them and round-trips. Verify ambiguous complete expression yields one Equation and no disputed projection; partial expression yields retained source content and no Equation; projection failure does not erase a valid source-backed artifact; policy/limit diagnostics survive external projection only as bounded summaries. Verify no internal field is reachable through `EquationPayload.notation_artifact`.
+
 ## 6. Updated architecture — existing components, native PDF only
 
 This is a component dependency view, not a verified runtime call sequence. All named functions/classes in the diagram are existing repository symbols; the final specialist integration edge requires verification and completion (G15).
