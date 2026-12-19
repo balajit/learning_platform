@@ -195,3 +195,10 @@ Not part of closure: application implementation, runtime fixture qualification, 
 **Finding:** the first draft referred to a nonexistent `pymupdf_runtime()` helper and `archive.runtime` property, and assumed an existing vertical-slice adapter. The reviewed source exposes runtime as `archive.manifest.runtime`; the capture worker reads `pymupdf.VersionBind` (falling back to `__version__`) and `pymupdf.VersionFitz`. `build_page_spatial_map(archive, source_index, page_number)` currently has no quad budget parameter. `build_notation_candidate_set` already defaults `max_tokens=50_000`.
 
 **Correction:** use the exact runtime attributes and `archive.manifest.runtime` comparison in §3.2. Define one shared 50,000 token/derivation constant in `notation_evidence.py`, import it into `notation_candidates.py`, add a required keyword-only `max_glyph_quad_derivations` parameter to `build_page_spatial_map`, and pass the same constant at the real orchestration call sites. This is a required source-aligned correction, not an optional naming preference.
+
+
+### I. The graph stage cannot label “ordinary text”
+
+**Finding:** the first frame description required “ordinary-text” quads, but `build_notation_relationship_graph` runs before candidate tokenization and grammar resolution. No semantic ordinary/script classification exists at that stage. Using the largest-font cohort as a proxy would reintroduce the exact baseline contamination problem and make frame orientation depend on typography.
+
+**Correction:** construct the row basis from all valid text-character quads in the exact owner/region/coordinate/writing-mode scope. Sign-aligned edge directions establish orientation; componentwise-median edge lengths establish only a coordinate gauge. Positive rescaling of the normal coordinate cannot change interval-overlap membership. Font-size cohorts remain confined to descriptive local-scale statistics. If the mixed population yields direction residuals outside numerical bounds or competing modes, mark the frame ambiguous; do not filter characters by an unproven semantic role. The parent contract now records the exact frame-origin and frame-ID digest inputs.
