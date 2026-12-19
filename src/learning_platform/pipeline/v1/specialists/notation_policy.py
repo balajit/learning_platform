@@ -575,16 +575,8 @@ def build_notation_policy_context(
         ))
     cohorts.sort(key=lambda item: item.cohort_id)
     spatial_id = _digest(spatial_map.model_dump(mode="json"))
-    runtime_pairs = {
-        (item.glyph_geometry.pymupdf_version, item.glyph_geometry.mupdf_version)
-        for item in spatial_map.observations
-        if item.glyph_geometry is not None
-        and item.glyph_geometry.pymupdf_version is not None
-        and item.glyph_geometry.mupdf_version is not None
-    }
-    if len(runtime_pairs) > 1:
-        raise ValueError("spatial map contains conflicting glyph-geometry runtime provenance")
-    pymupdf_version, mupdf_version = next(iter(runtime_pairs), (None, None))
+    pymupdf_version = spatial_map.pymupdf_version
+    mupdf_version = spatial_map.mupdf_version
     payload = {
         "archive_id": spatial_map.archive_id,
         "source_index_sha256": spatial_map.source_index_sha256,
