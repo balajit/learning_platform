@@ -406,6 +406,27 @@ For fraction candidate bar B, retain raw measurements and calculate `overlap_rat
 - Add `policy_digest` and `policy_version` to graph/resolution/reconstruction/artifact identity. Bump `RELATIONSHIP_RULE_VERSION`, `RESOLVER_RULE_VERSION`, `RECONSTRUCTION_RULE_VERSION`, `GRAMMAR_VERSION` only where their actual serialized semantics change; do not bump unrelated versions.
 - The initial shipped profiles are evidence-only. No production semantic decision may depend on a threshold until the held-out qualification gate is met.
 
+#### 5.5.7 Deterministic offline threshold-selection algorithm
+
+Implement the calibration tool as a deterministic, interpretable threshold search; do not train a black-box classifier and do not fit thresholds at runtime.
+
+**Input row:** one independently adjudicated structure hypothesis with `document_id`, page, owner path/type, family ID, production/construct ID, font-size cohort ID, writing mode/direction, policy-feature version, normalized feature values and uncertainty intervals, ground-truth label (`positive`, `negative`, `ambiguous`), reviewer/adjudication ID and source-reference digest. Exclude `unreviewed`, AI-provisional and source-unbound rows from the labeled set. Group split by document ID before threshold search.
+
+**Candidate thresholds:** for each rule feature, sort unique finite development-set values. Candidate cut points are the midpoints between adjacent unique values plus the two open-ended boundary regions. For a two-sided acceptance interval, enumerate all ordered pairs `lower <= upper` from that cut-point set. For a rule with multiple independent features, enumerate the Cartesian product only when the rule declares at most three calibrated dimensions; otherwise the rule remains manually specified/evidence-only until a smaller interpretable rule is defined. No candidate grid is derived from held-out data.
+
+**Three-way prediction:** after structural hard constraints:
+- `accept` only when every measured uncertainty interval is fully inside the qualified family acceptance region;
+- `reject` only when at least one required feature interval is fully outside a qualified reject region and no alternative hypothesis remains compatible;
+- otherwise `ambiguous` (including intervals that cross a threshold, missing features, competing alternatives or unqualified policy).
+
+Do not use the threshold to remove candidates from enumeration. The threshold acts only after the full bounded candidate set exists.
+
+**Selection:** the policy manifest must declare false-positive cost, false-negative cost, ambiguity cost, minimum positive/negative sample counts, maximum false-positive rate, minimum recall/precision target and confidence level before the development search. Select the deterministic candidate minimizing `C_FP*FP + C_FN*FN + C_A*AMBIGUOUS` subject to the predeclared rate/recall/precision constraints. Tie-break by lower false-positive count, then higher recall, then narrower acceptance interval, then lexicographic threshold values. If no candidate meets every constraint, emit no qualified threshold. Do not invent cost/target/sample-count values in code; the policy owner must approve them in the manifest.
+
+**Held-out check:** evaluate the selected rule once on source documents excluded from training/development. Compute precision/recall/F1, false-positive/false-negative/ambiguity rates and document-cluster bootstrap confidence intervals. If any predeclared target fails or the confidence interval crosses the unacceptable bound, mark the family rule `not_qualified`; do not retune on the held-out set. A new policy version and new holdout are required after any change.
+
+**Runtime use:** runtime calibration computes only source-addressed page/owner scales, cohort counts, median/MAD, feature values and uncertainty statuses. It loads an immutable qualified policy by exact family/version/digest and evaluates it. It never updates cut points, costs, labels or policy artifacts. Default/unknown family and every unqualified rule remain evidence-only.
+
 ### 5.6 Bounded candidate enumeration — exact producers, budgets and incomplete-state semantics
 
 The goal is bounded *candidate recall*, not a bounded number of guesses followed by an implicit claim of completeness. Every enumeration has deterministic ordering, a named budget, an attempt counter, a stable continuation/frontier identity and an explicit completeness status. A budget hit must never be represented as “no candidate exists” or “one candidate is unique”.
