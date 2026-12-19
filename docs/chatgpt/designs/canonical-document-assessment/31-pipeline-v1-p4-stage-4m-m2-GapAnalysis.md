@@ -1525,7 +1525,7 @@ The code block contains eight declarations (two base/append pairs plus two array
 
 The `SD05ProductionAdmission` registry must contain explicit maps for productions that can satisfy a structural prerequisite. Do not infer roles from `node_kind` or family labels alone. `rhs_child_role_map: tuple[(rhs_index, NotationStructureComponentRole, ordinal)]` maps nonterminal children; `rhs_token_role_map: tuple[(rhs_index, NotationStructureComponentRole, ordinal)]` maps terminal operand tokens; `rhs_marker_role_map: tuple[(rhs_index, NotationMarkerRole)]` maps terminal marker evidence. Every RHS position is classified exactly once according to whether it is a nonterminal child, operand token or marker. `allowed_component_roles` is a separate parser `ParseComponentRole` allow-list. The tables below show exact RHS positions; a terminal marker never becomes a parse-root child. Every marker token retains its P2 observation/source-token IDs and P3 claim-coverage refs.
 
-| Production ID / family | Ordered RHS child roles | Admission notes |
+| Production ID / family | Ordered RHS structural role summary (exact child/token/marker maps below) | Admission notes |
 |---|---|---|
 | `sd05.script_operand.unicode.v1` | one `script_operand` token | Component-only; exact Unicode script run. |
 | `sd05.script_operand.superscript.v1`, `.subscript.v1` | upper/lower marker reference plus `script_operand` Expression child | Component-only; preserve marker and child separately. |
