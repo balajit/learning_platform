@@ -398,7 +398,11 @@ class RowIntervalGroup(BaseModel):
 
     @model_validator(mode="after")
     def validate_interval_group(self) -> RowIntervalGroup:
-        if not math.isfinite(self.normal_min) or not math.isfinite(self.normal_max) or self.normal_max < self.normal_min:
+        if (
+            not math.isfinite(self.normal_min)
+            or not math.isfinite(self.normal_max)
+            or self.normal_max < self.normal_min
+        ):
             raise ValueError("row normal interval bounds must be finite and ordered")
         if tuple(sorted(set(self.member_observation_ids))) != self.member_observation_ids:
             raise ValueError("row interval group members must be unique and sorted")
@@ -1946,7 +1950,7 @@ def _row_hypotheses_for_group(
                 raise ValueError(
                     "notation row measurement limit exceeded; no partial graph was returned"
                 )
-            overlap = min(first.bottom, second.bottom) - max(first.top, second.top)
+            overlap = min(first.normal_max, second.normal_max) - max(first.normal_min, second.normal_min)
             if overlap <= 0:
                 raise ValueError("writing-frame row clique requires positive normal-interval overlap")
             pair_measurements.append(RowPairMeasurement(
