@@ -15,6 +15,18 @@ The baseline is generated and integrity checked. Do not edit its files or place 
 
 **Baseline status:** G03 is marked Partial in the immutable source matrix. The two amendments supersede the G03 design contract for bounded M2 geometry and make that bounded design implementation-ready. They do not rewrite the historical source status. M1-B, provider-error qualification and unsupported transform classes remain explicit gates; design closure does not mean application implementation or empirical qualification.
 
+## G05 — region hypotheses and owner scope
+
+**Design complete — bounded M2 scope.**  
+Latest G05 contract and adversarial review are committed in this workspace. They supersede the immutable G05 source blocks only where explicitly identified; the historical source status remains Partial.
+
+| Artifact | Purpose |
+|---|---|
+| [01 — Region hypotheses, admission and owner scope](G05/01-region-scope-contract.md) | Repository findings, ownership/region semantics, model extensions, bounded propagation algorithm, coverage disposition and worked examples |
+| [02 — Adversarial review and acceptance](G05/02-adversarial-review-and-acceptance.md) | Counterexamples, repository-aligned code sketches, test contracts and acceptance matrix |
+
+**Key decision:** page traversal/region coverage is not a global parse gate. Preserve the existing unresolved-traversal behavior; report incomplete region coverage separately. Canonical owner path and coordinate space remain hard boundaries. No application source changes or tests were run; empirical owner-association qualification remains an implementation gate.
+
 ## Amendment contract
 
 Each amendment identifies baseline block IDs and exact contracts superseded, source commit inspected, implementation changes, executable acceptance cases, and unresolved qualification gates. Unchanged baseline contracts remain authoritative. An amendment becomes authoritative only when committed and indexed here as accepted design; conflicting amendments must be reconciled before acceptance. Design completion does not imply implementation or empirical qualification.
