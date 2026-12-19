@@ -726,7 +726,7 @@ This section removes remaining ambiguity about where the proposed records live a
 - Derive the closed point-measurement interval only when `measurement_uncertainty_status == "bounded"` and the bound/basis are present: `[normal_offset_from_line_reference - measurement_uncertainty_bound, normal_offset_from_line_reference + measurement_uncertainty_bound]` in page points. When status is `unavailable`, the interval is absent; do not treat the point estimate as exact or synthesize a 0.5-point bound.
 - The current producer at `notation_relationships.py:1749–1765` explicitly sets uncertainty to unavailable and classification to unqualified; retain that until a provider-error model is independently qualified. `position_classification_status="qualified"` is not set by the default policy.
 - If a normalized scale interval is later available, compute interval division using all endpoint combinations and require a strictly positive scale interval; otherwise the normalized interval is unavailable. The existing `all_character_median_unqualified` baseline reference remains evidence-only; it cannot satisfy a qualified rule.
-- Define `SD05ProductionAdmission` in `specialists/notation_grammar.py` as an immutable exact-ID registry. Each entry stores production ID, disposition, expected LHS/RHS, node kind, family, aliases, required prerequisites, allowed parse contexts, allowed component roles, an explicit RHS child-position-to-role map, condition validator ID and grammar version.
+- Define `SD05ProductionAdmission` in `specialists/notation_grammar.py` as an immutable exact-ID registry. Each entry stores production ID, disposition, exact source LHS/RHS, node kind, family, `profile_id`, the complete ordered source `attributes` tuple, aliases, required prerequisites, allowed parse contexts, allowed component roles, an explicit RHS child-position-to-role map, condition-validator ID and grammar version. The source `profile_id` and source attributes must match the 150-row manifest exactly before any proposed admission disposition is applied.
 - Define `NotationStructureHypothesis` in `specialists/notation_resolver.py`; keep accepted `ResolvedNotationStructure` as the existing final projection. The hypothesis is the retained pre-resolution alternative.
 - Define the `MathFamilyPolicy` interface and concrete construct-family classes, `MathPolicyThresholdSet`, the `FontFamilyProfile` interface with only `DefaultFontFamilyProfile`, an initially empty exact-name `FontProfileRegistry`, and `ThresholdAdjudicationRecord` in `specialists/notation_policy.py`. Named font-family profiles are not part of this implementation until independently qualified. `ThresholdAdjudicationRecord` stores separate `structure_family_id`, role-ordered `font_profile_ids`/exact font-face keys, override IDs, provider/capture versions and policy digest; do not put empirical policy into `SpatialObservation` or alter P2 source identity.
 
@@ -1264,7 +1264,7 @@ Pass the immutable result into the resolver and reconstruction detail. Validate 
 
 ### 6.3 Grammar production audit — initial verified inventory
 
-notation_grammar.py declares grammar sd05-compositional-1.18, conventions sd05-conventions-1.13 and parser bounded-earley-sppf-1.6. Existing grammar is source-agnostic; do not encode page geometry as lexical certainty. The following production IDs were extracted from notation_earley.py by matching literal GrammarProduction declarations (150 matches; multiline declarations and aliases require separate inspection):
+notation_grammar.py declares grammar sd05-compositional-1.18, conventions sd05-conventions-1.13 and parser bounded-earley-sppf-1.6. Existing grammar is source-agnostic; do not encode page geometry as lexical certainty. The exact 150-production source manifest (IDs, LHS/RHS, node kind/family, profile IDs and source attributes) is reconciled in §6.5.1. This audit is not a regex-only ID count; it uses balanced `GrammarProduction(...)` call boundaries and compares every declaration field recorded there. The 150 source IDs are all unique; the remaining semantic-admission, alias/prerequisite, context and component-role decisions are specified in §§6.5.2–6.5.6:
 
 - `sd05.content.relation.v1`
 - `sd05.content.expression.v1`
@@ -1508,7 +1508,7 @@ Build the effective root evidence from all production IDs on the materialized tr
 
 #### 6.5.1 Exact admission manifest for the current grammar (150/150 IDs)
 
-The table below is the concrete initial manifest to implement. A balanced scan of the full `notation_earley.py` source confirms exactly 150 `GrammarProduction(...)` calls, all with literal first-argument IDs, all unique, and all within the static grammar declaration. The 150 IDs in this table were compared against the source: 150 rows, 150 unique IDs, no missing or extra IDs. The 31 `TRANSPARENT_WRAPPER` rows were independently compared against `_EARLEY_TRANSPARENT_PRODUCTIONS`: 31/31 exact, no missing or extra IDs. The eight recursive array/system productions in 6.5.3.1 are proposed additions and are not counted in the current 150. Disposition semantics are:
+The table below is the concrete initial manifest to implement. A balanced-parenthesis scan of the full `notation_earley.py` source confirms exactly 150 `GrammarProduction(...)` calls, all with literal first-argument IDs and all unique. The design table is mechanically reconciled against the source for all 150 IDs, LHS values, ordered RHS symbols, node kinds and family labels: 150/150 exact, no missing or extra IDs and no mismatched productions. This table also records the exact `profile_id` (including the source default `standard`) and every source `attributes` pair (`production_aliases`, `structural_prerequisite`); 69 declarations use a non-standard profile and 24 declarations carry explicit attributes. These source fields are not inferred from the disposition column. The 31 `TRANSPARENT_WRAPPER` rows were independently compared against `_EARLEY_TRANSPARENT_PRODUCTIONS`: 31/31 exact, no missing or extra IDs. The 31 `TRANSPARENT_WRAPPER` rows were independently compared against `_EARLEY_TRANSPARENT_PRODUCTIONS`: 31/31 exact, no missing or extra IDs. The eight recursive array/system productions in 6.5.3.1 are proposed additions and are not counted in the current 150. Disposition semantics are:
 - `STRUCTURAL_ROOT`: may be a complete syntax root in document-root context; it is still only a syntax candidate, not accepted math semantics.
 - `STRUCTURAL_COMPONENT`: may be materialized only as a child/geometry-seeded component root with an explicit requested role; cannot establish a complete document expression alone.
 - `TRANSPARENT_WRAPPER`: preserves child structure and production provenance, but cannot independently establish a root.
@@ -1518,160 +1518,158 @@ The table below is the concrete initial manifest to implement. A balanced scan o
 
 The parser entry point must accept an explicit `admission_context` (`document_root` or `geometry_component`) and an optional requested component role. Remove the current boolean `allow_single_atom_operands` in the same change; replace all callers with `document_root`, `geometry_component` or `operand_component` plus an exact role. Do not retain a compatibility input or allow a component-only production to leak into a document-root parse. A conditional root is eligible only if its declared prerequisite is present in the packed forest and validated against the source evidence; a string in attributes alone is not proof that the prerequisite was met.
 
-| Production ID | LHS | RHS | Node kind / family | Disposition |
-|---|---|---|---|---|
-| `sd05.content.relation.v1` | Content | `Relation` | `relation` / `relation` | TRANSPARENT_WRAPPER |
-| `sd05.content.expression.v1` | Content | `Expression` | `expression` / `algebra` | TRANSPARENT_WRAPPER |
-| `sd05.content.differential_term.v1` | Content | `DifferentialTerm` | `differential_term_candidate` / `calculus` | TRANSPARENT_WRAPPER |
-| `sd05.calculus.integral_application.content.v1` | Content | `CalculusExpression` | `integral_application_candidate` / `calculus` | TRANSPARENT_WRAPPER |
-| `sd05.content.chemical_reaction.v1` | Content | `ChemicalReaction` | `chemical_reaction_candidate` / `chemical_reaction` | TRANSPARENT_WRAPPER |
-| `sd05.content.set_builder.v1` | Content | `SetBuilder` | `set_builder_candidate` / `sets_logic` | TRANSPARENT_WRAPPER |
-| `sd05.content.vector.v1` | Content | `VectorExpression` | `vector_calculus_application` / `vector_calculus` | TRANSPARENT_WRAPPER |
-| `sd05.content.array.v1` | Content | `ArrayCandidate` | `array_candidate` / `matrices_arrays` | TRANSPARENT_WRAPPER |
-| `sd05.content.system.v1` | Content | `SystemCandidate` | `system_candidate` / `systems` | TRANSPARENT_WRAPPER |
-| `sd05.content.sequence.v1` | Content | `SequenceCandidate` | `sequence_candidate` / `sequences` | TRANSPARENT_WRAPPER |
-| `sd05.expression.additive.v1` | Expression | `Additive` | `expression` / `algebra` | TRANSPARENT_WRAPPER |
-| `sd05.expression.quantity.v1` | Expression | `Quantity` | `quantity_candidate` / `quantities_units` | STRUCTURAL_ROOT |
-| `sd05.expression.chemical.v1` | Expression | `ChemicalFormula` | `chemical_formula_candidate` / `chemical_formula` | STRUCTURAL_ROOT |
-| `sd05.expression.set.v1` | Expression | `SetExpression` | `set_expression_candidate` / `sets_logic` | STRUCTURAL_ROOT |
-| `sd05.expression.vector.v1` | Expression | `VectorExpression` | `vector_calculus_application` / `vector_calculus` | STRUCTURAL_ROOT |
-| `sd05.expression.array.v1` | Expression | `ArrayCandidate` | `array_candidate` / `matrices_arrays` | STRUCTURAL_ROOT |
-| `sd05.expression.radical_expression.v1` | Expression | `Radical` | `radical_candidate` / `radicals` | STRUCTURAL_ROOT |
-| `sd05.expression.function_composition.v1` | Expression | `FunctionComposition` | `function_composition_candidate` / `functions` | STRUCTURAL_ROOT |
-| `sd05.relation.binary.v1` | Relation | `Expression @relation Expression` | `binary_expression` / `relation` | STRUCTURAL_ROOT |
-| `sd05.relation.chain.left.v1` | Relation | `Relation @relation Expression` | `relation_chain_candidate` / `relation` | STRUCTURAL_ROOT |
-| `sd05.relation.chain.right.v1` | Relation | `Expression @relation Relation` | `relation_chain_candidate` / `relation` | STRUCTURAL_ROOT |
-| `sd05.expression.additive.binary.v1` | Additive | `Additive @additive Multiplicative` | `binary_expression` / `algebra` | STRUCTURAL_ROOT |
-| `sd05.expression.additive.binary.right.v1` | Additive | `Multiplicative @additive Additive` | `binary_expression` / `algebra` | STRUCTURAL_ROOT |
-| `sd05.expression.additive.term.v1` | Additive | `Multiplicative` | `expression` / `algebra` | TRANSPARENT_WRAPPER |
-| `sd05.expression.multiplicative.v1` | Multiplicative | `Multiplicative @multiplicative Power` | `binary_expression` / `algebra` | STRUCTURAL_ROOT |
-| `sd05.expression.multiplicative.division.right.v1` | Multiplicative | `Power @division Multiplicative` | `binary_expression` / `algebra` | STRUCTURAL_ROOT |
-| `sd05.expression.juxtaposition.standard.v1` | Multiplicative | `Multiplicative AdjacentPrimary` | `implicit_product` / `algebra` | STRUCTURAL_ROOT |
-| `sd05.expression.juxtaposition.v1` | Multiplicative | `Multiplicative AdjacentPrimary` | `implicit_product` / `algebra` | STRUCTURAL_ROOT |
-| `sd05.expression.multiplicative.power.v1` | Multiplicative | `Power` | `expression` / `algebra` | TRANSPARENT_WRAPPER |
-| `sd05.expression.power.v1` | Power | `Postfix @power Power` | `binary_expression` / `algebra` | STRUCTURAL_ROOT |
-| `sd05.expression.power.unary.v1` | Power | `Unary` | `expression` / `algebra` | TRANSPARENT_WRAPPER |
-| `sd05.expression.power.unary_tighter.v1` | Power | `TightUnary @power Power` | `binary_expression` / `algebra` | STRUCTURAL_ROOT |
-| `sd05.expression.unary.v1` | Unary | `@prefix Power` | `unary_expression` / `algebra` | STRUCTURAL_ROOT |
-| `sd05.expression.unary.postfix.v1` | Unary | `Postfix` | `expression` / `algebra` | TRANSPARENT_WRAPPER |
-| `sd05.expression.unary.tight_prefix.v1` | TightUnary | `@prefix Postfix` | `unary_expression` / `algebra` | STRUCTURAL_ROOT |
-| `sd05.expression.script_attachment.v1` | Postfix | `Primary @script` | `scripted_expression_candidate` / `scripts` | CONDITIONAL_ROOT |
-| `sd05.expression.script_attachment.unary.v1` | Postfix | `Unary @script` | `scripted_expression_candidate` / `scripts` | CONDITIONAL_ROOT |
-| `sd05.expression.postfix.primary.v1` | Postfix | `Primary` | `expression` / `algebra` | TRANSPARENT_WRAPPER |
-| `sd05.primary.number.v1` | Primary | `@number` | `number` / `arithmetic` | LEXICAL_ONLY |
-| `sd05.lexical.identifier_alternative.v1` | Primary | `@identifier` | `identifier` / `algebra` | CONDITIONAL_ROOT |
-| `sd05.primary.unit.v1` | Primary | `@unit` | `unit` / `quantities_units` | LEXICAL_ONLY |
-| `sd05.function.application.v1` | Primary | `@function_name @open_paren ArgumentList @close_paren` | `function_application` / `functions` | STRUCTURAL_ROOT |
-| `sd05.function.application.ambiguous.v1` | Primary | `@identifier @open_paren ArgumentList @close_paren` | `function_application` / `functions` | STRUCTURAL_ROOT |
-| `sd05.expression.grouped.v1` | Primary | `@open_paren Expression @close_paren` | `grouped_expression` / `grouping` | STRUCTURAL_ROOT |
-| `sd05.expression.grouped.bracket.v1` | Primary | `@open_bracket Expression @close_bracket` | `grouped_expression` / `grouping` | STRUCTURAL_ROOT |
-| `sd05.expression.primary.quantity.v1` | Primary | `Quantity` | `quantity_candidate` / `quantities_units` | TRANSPARENT_WRAPPER |
-| `sd05.expression.primary.chemistry.v1` | Primary | `ChemicalFormula` | `chemical_formula_candidate` / `chemical_formula` | TRANSPARENT_WRAPPER |
-| `sd05.expression.primary.calculus.v1` | Primary | `CalculusPrimary` | `calculus_candidate` / `calculus` | TRANSPARENT_WRAPPER |
-| `sd05.expression.primary.vector.v1` | Primary | `VectorExpression` | `vector_calculus_application` / `vector_calculus` | TRANSPARENT_WRAPPER |
-| `sd05.expression.primary.set.v1` | Primary | `SetExpression` | `set_expression_candidate` / `sets_logic` | TRANSPARENT_WRAPPER |
-| `sd05.expression.primary.array.v1` | Primary | `ArrayCandidate` | `array_candidate` / `matrices_arrays` | TRANSPARENT_WRAPPER |
-| `sd05.expression.primary.radical.v1` | Primary | `Radical` | `radical_candidate` / `radicals` | TRANSPARENT_WRAPPER |
-| `sd05.expression.primary.composition.v1` | Primary | `FunctionComposition` | `function_composition_candidate` / `functions` | TRANSPARENT_WRAPPER |
-| `sd05.expression.adjacent.identifier.v1` | AdjacentPrimary | `@identifier_adjacent` | `identifier` / `algebra` | LEXICAL_ONLY |
-| `sd05.expression.adjacent.number.v1` | AdjacentPrimary | `@number_adjacent` | `number` / `arithmetic` | LEXICAL_ONLY |
-| `sd05.expression.adjacent.unit.v1` | AdjacentPrimary | `@unit_adjacent` | `unit` / `quantities_units` | LEXICAL_ONLY |
-| `sd05.expression.adjacent.element.v1` | AdjacentPrimary | `@chemical_element_adjacent` | `chemical_element_candidate` / `chemical_formula` | LEXICAL_ONLY |
-| `sd05.function.application.adjacent_factor.v1` | AdjacentPrimary | `@function_name @identifier_adjacent` | `function_application` / `functions` | STRUCTURAL_ROOT |
-| `sd05.quantity.numeric_unit.v1` | Quantity | `@number @unit` | `quantity_candidate` / `quantities_units` | STRUCTURAL_ROOT |
-| `sd05.quantity.numeric_unit_expression.v1` | Quantity | `@number UnitExpression` | `quantity_candidate` / `quantities_units` | STRUCTURAL_ROOT |
-| `sd05.quantity.measured_value_uncertainty.v1` | Quantity | `@number @plusminus @number UnitExpression` | `measured_value_uncertainty_candidate` / `quantities_units` | STRUCTURAL_ROOT |
-| `sd05.quantity.unit_atom.v1` | UnitExpression | `@unit` | `unit` / `quantities_units` | STRUCTURAL_COMPONENT |
-| `sd05.quantity.unit_product.v1` | UnitExpression | `UnitExpression @multiplicative @unit` | `unit_product_candidate` / `quantities_units` | STRUCTURAL_COMPONENT |
-| `sd05.quantity.unit_power.v1` | UnitExpression | `UnitExpression @power @number` | `unit_power_candidate` / `quantities_units` | STRUCTURAL_COMPONENT |
-| `sd05.chemistry.element.v1` | ChemicalFormula | `@chemical_element_adjacent` | `chemical_element_candidate` / `chemical_formula` | CONDITIONAL_ROOT |
-| `sd05.chemistry.element_sequence.v1` | ChemicalFormula | `@chemical_sequence` | `chemical_formula_candidate` / `chemical_formula` | STRUCTURAL_ROOT |
-| `sd05.chemistry.formula.group.v1` | ChemicalFormula | `FormulaGroup` | `chemical_formula_group_candidate` / `chemical_formula` | STRUCTURAL_COMPONENT |
-| `sd05.chemistry.formula_group.composition.v1` | ChemicalFormula | `ChemicalFormula FormulaGroup` | `chemical_formula_composition_candidate` / `chemical_formula` | STRUCTURAL_ROOT |
-| `sd05.chemistry.formula_group.parenthesis.v1` | FormulaGroup | `@open_paren ChemicalFormula @close_paren` | `chemical_formula_group_candidate` / `chemical_formula` | STRUCTURAL_COMPONENT |
-| `sd05.chemistry.formula_group.bracket.v1` | FormulaGroup | `@open_bracket ChemicalFormula @close_bracket` | `chemical_formula_group_candidate` / `chemical_formula` | STRUCTURAL_COMPONENT |
-| `sd05.chemistry.formula_group.multiplier.v1` | FormulaGroup | `FormulaGroup @number` | `chemical_group_multiplier_candidate` / `chemical_formula` | CONDITIONAL_COMPONENT |
-| `sd05.chemistry.formula_composition.v1` | ChemicalFormula | `ChemicalFormula @chemical_element_adjacent` | `chemical_formula_composition_candidate` / `chemical_formula` | STRUCTURAL_ROOT |
-| `sd05.chemistry.atom_count_subscript.v1` | ChemicalFormula | `ChemicalFormula @script` | `chemical_atom_count_candidate` / `chemical_formula` | CONDITIONAL_ROOT |
-| `sd05.chemistry.reaction_side.species.v1` | ReactionSide | `ChemicalFormula` | `chemical_reaction_side_candidate` / `chemical_reaction` | STRUCTURAL_COMPONENT |
-| `sd05.chemistry.reaction_side.composition.v1` | ReactionSide | `ReactionSide @participant_separator ChemicalFormula` | `chemical_reaction_side_candidate` / `chemical_reaction` | STRUCTURAL_COMPONENT |
-| `sd05.chemistry.reaction_arrow.v1` | ChemicalReaction | `ReactionSide @reaction_arrow ReactionSide` | `chemical_reaction_candidate` / `chemical_reaction` | STRUCTURAL_ROOT |
-| `sd05.sets_logic.binary.v1` | SetExpression | `Expression @set_operator Expression` | `set_expression_candidate` / `sets_logic` | STRUCTURAL_ROOT |
-| `sd05.sets_logic.set_builder.v1` | SetBuilder | `@open_brace Relation @bar Expression @close_brace` | `set_builder_candidate` / `sets_logic` | STRUCTURAL_ROOT |
-| `sd05.calculus.integral_application.v1` | CalculusExpression | `IntegralOperator IntegralBounds IntegralBody DifferentialAttachment` | `integral_application_candidate` / `calculus` | STRUCTURAL_ROOT |
-| `sd05.calculus.integral_operator.v1` | IntegralOperator | `@integral` | `integral_operator_candidate` / `calculus` | STRUCTURAL_COMPONENT |
-| `sd05.calculus.integral_bounds.v1` | IntegralBounds | `@lower_marker Expression @upper_marker Expression` | `integral_bounds_candidate` / `calculus` | CONDITIONAL_COMPONENT |
-| `sd05.calculus.integral_body.v1` | IntegralBody | `Expression` | `integral_body_candidate` / `calculus` | STRUCTURAL_COMPONENT |
-| `sd05.calculus.differential_attachment.v1` | DifferentialAttachment | `DifferentialAtom` | `differential_attachment_candidate` / `calculus` | STRUCTURAL_COMPONENT |
-| `sd05.calculus.integral_application.indefinite.v1` | CalculusExpression | `IntegralOperator IntegralBody DifferentialAttachment` | `integral_application_candidate` / `calculus` | STRUCTURAL_ROOT |
-| `sd05.calculus.integral_application.open.v1` | CalculusExpression | `IntegralOperator IntegralBody DifferentialAttachment` | `integral_application_candidate` / `calculus` | STRUCTURAL_ROOT |
-| `sd05.operator.incomplete_body.v1` | CalculusExpression | `@integral @lower_marker Expression @upper_marker Expression` | `integral_application_candidate` / `calculus` | STRUCTURAL_COMPONENT |
-| `sd05.calculus.derivative_ratio.v1` | CalculusPrimary | `@identifier @division @differential` | `derivative_operator_candidate` / `calculus` | STRUCTURAL_ROOT |
-| `sd05.vector_calculus.operator_application.v1` | VectorExpression | `@nabla @vector_operator Expression` | `vector_calculus_application` / `vector_calculus` | STRUCTURAL_ROOT |
-| `sd05.array.separated_entries.v1` | ArrayCandidate | `@open_paren Expression @comma Expression @close_paren` | `tuple_or_array_candidate` / `matrices_arrays` | CONDITIONAL_ROOT |
-| `sd05.array.separated_entries.bracket.v1` | ArrayCandidate | `@open_bracket Expression @comma Expression @close_bracket` | `tuple_or_array_candidate` / `matrices_arrays` | CONDITIONAL_ROOT |
-| `sd05.system.comma_separated_relations.v1` | SystemCandidate | `@open_brace Relation @comma Relation @close_brace` | `system_candidate` / `systems` | CONDITIONAL_ROOT |
-| `sd05.function.composition.v1` | FunctionComposition | `Expression @composition Expression` | `function_composition_candidate` / `functions` | STRUCTURAL_ROOT |
-| `sd05.sequence.ellipsis.v1` | SequenceCandidate | `Expression @ellipsis Expression` | `sequence_candidate` / `sequences` | STRUCTURAL_ROOT |
-| `sd05.expression.radical.v1` | Radical | `@radical Expression` | `radical_candidate` / `radicals` | CONDITIONAL_ROOT |
-| `sd05.expression.indexed_radical.v1` | Radical | `@script @radical Expression` | `indexed_radical_candidate` / `radicals` | CONDITIONAL_ROOT |
-| `sd05.function.power_application.v1` | Primary | `@identifier @power @number @open_paren Expression @close_paren` | `function_power_application_candidate` / `functions` | STRUCTURAL_ROOT |
-| `sd05.content.physics_style_pattern.v1` | Content | `PhysicsPattern` | `physics_style_pattern_candidate` / `physics_style_pattern` | CONDITIONAL_ROOT; requires an exact PhysicsPatternRule whose rule-specific admission_state is qualified |
-| `sd05.physics_style.quantity_relation.v1` | PhysicsPattern | `Relation` | `physics_quantity_relation_candidate` / `physics_style_pattern` | CONDITIONAL_ROOT; exact PhysicsPatternRule match and rule-specific admission_state required; family labels alone are insufficient |
-| `sd05.physics_style.F_ma.v1` | PhysicsPattern | `@physics_force_symbol @equality @physics_ma_identifier` | `physics_fma_template_candidate` / `physics_style_pattern` | CONDITIONAL_ROOT; requires `m2.phy01.pattern_adjudication` |
-| `sd05.physics_style.v_squared_relation.v1` | PhysicsPattern | `@physics_velocity @script @equality @physics_initial_velocity @script @additive @number @physics_as_identifier` | `physics_v_squared_template_candidate` / `physics_style_pattern` | CONDITIONAL_ROOT; exact Unicode superscript roles and `m2.phy01.pattern_adjudication` required; no M1-B geometry dependency |
-| `sd05.content.equation.v1` | Content | `Equation` | `equation_candidate` / `relation` | TRANSPARENT_WRAPPER |
-| `sd05.content.definition.v1` | Content | `Definition` | `definition_candidate` / `relation` | TRANSPARENT_WRAPPER |
-| `sd05.content.constraint.v1` | Content | `Constraint` | `constraint_candidate` / `relation` | TRANSPARENT_WRAPPER |
-| `sd05.content.large_operator.v1` | Content | `LargeOperatorApplication` | `large_operator_candidate` / `calculus` | TRANSPARENT_WRAPPER |
-| `sd05.content.nary.v1` | Content | `NaryExpression` | `nary_expression_candidate` / `sequences` | TRANSPARENT_WRAPPER |
-| `sd05.expression.large_operator.v1` | Expression | `LargeOperatorApplication` | `large_operator_candidate` / `calculus` | STRUCTURAL_ROOT |
-| `sd05.expression.nary.v1` | Expression | `NaryExpression` | `nary_expression_candidate` / `sequences` | STRUCTURAL_ROOT |
-| `sd05.equation.equality.v1` | Equation | `Expression @equality Expression` | `binary_expression` / `relation` | STRUCTURAL_ROOT |
-| `sd05.definition.assignment.v1` | Definition | `Expression @definition Expression` | `definition_candidate` / `relation` | STRUCTURAL_ROOT |
-| `sd05.constraint.relation.v1` | Constraint | `Expression @constraint_relation Expression` | `constraint_candidate` / `relation` | STRUCTURAL_ROOT |
-| `sd05.sets_logic.relation.v1` | SetRelation | `Expression @set_relation Expression` | `set_relation_candidate` / `sets_logic` | STRUCTURAL_ROOT |
-| `sd05.content.set_relation.v1` | Content | `SetRelation` | `set_relation_candidate` / `sets_logic` | TRANSPARENT_WRAPPER |
-| `sd05.sets_logic.quantifier.v1` | QuantifiedExpression | `@quantifier Expression @relation Expression` | `quantifier_candidate` / `sets_logic` | STRUCTURAL_ROOT |
-| `sd05.content.quantifier.v1` | Content | `QuantifiedExpression` | `quantifier_candidate` / `sets_logic` | TRANSPARENT_WRAPPER |
-| `sd05.geometry.angle_prefix.v1` | Primary | `@angle_prefix Expression` | `angle_prefix_candidate` / `geometry` | STRUCTURAL_ROOT |
-| `sd05.expression.subscript_candidate.v1` | Postfix | `Primary @lower_marker Expression` | `indexed_expression_candidate` / `scripts` | CONDITIONAL_ROOT |
-| `sd05.expression.nary.sequence.v1` | NaryExpression | `@number @comma @number @comma @number` | `nary_expression_candidate` / `sequences` | CONDITIONAL_ROOT |
-| `sd05.expression.nary.pair.v1` | NaryExpression | `@number @comma @number` | `nary_expression_candidate` / `sequences` | CONDITIONAL_ROOT |
-| `sd05.system.comma_separated_relations.unbraced.v1` | SystemCandidate | `Relation @comma Relation` | `system_candidate` / `systems` | CONDITIONAL_ROOT |
-| `sd05.operator.large.v1` | LargeOperatorApplication | `@integral @lower_marker Expression @upper_marker Expression` | `large_operator_candidate` / `calculus` | CONDITIONAL_COMPONENT |
-| `sd05.operator.application.v1` | LargeOperatorApplication | `@large_operator @lower_marker @open_brace Relation @close_brace @upper_marker Expression Expression` | `large_operator_application_candidate` / `calculus` | CONDITIONAL_ROOT |
-| `sd05.operator.application.simple.v1` | LargeOperatorApplication | `@large_operator Expression` | `large_operator_application_candidate` / `calculus` | STRUCTURAL_ROOT |
-| `sd05.quantity.unit_operation.v1` | UnitExpression | `UnitExpression @division UnitExpression` | `unit_quotient_candidate` / `quantities_units` | STRUCTURAL_COMPONENT |
-| `sd05.chemistry.charge_candidate.v1` | ChemicalFormula | `ChemicalFormula @charge_script` | `chemical_charge_candidate` / `chemical_formula` | CONDITIONAL_ROOT |
-| `sd05.chemistry.isotope_prefix.v1` | ChemicalFormula | `@isotope_prefix ChemicalFormula` | `chemical_isotope_candidate` / `chemical_formula` | CONDITIONAL_ROOT |
-| `sd05.chemistry.phase_marker.v1` | ChemicalFormula | `ChemicalFormula @open_paren @phase_marker @close_paren` | `chemical_phase_candidate` / `chemical_formula` | STRUCTURAL_ROOT |
-| `sd05.chemistry.stoichiometric_coefficient.v1` | ChemicalFormula | `@stoichiometric_coefficient ChemicalFormula` | `stoichiometric_coefficient_candidate` / `chemical_formula` | STRUCTURAL_ROOT |
-| `sd05.chemistry.formula_composition.unpositioned.v1` | ChemicalFormula | `ChemicalFormula @number ChemicalFormula` | `chemical_formula_composition_candidate` / `chemical_formula` | CONDITIONAL_ROOT |
-| `sd05.chemistry.formula_composition.unpositioned_suffix.v1` | ChemicalFormula | `ChemicalFormula @number` | `chemical_formula_composition_candidate` / `chemical_formula` | CONDITIONAL_ROOT |
-| `sd05.calculus.differential_atom.v1` | DifferentialAtom | `@differential` | `differential_term_candidate` / `calculus_differential` | STRUCTURAL_COMPONENT |
-| `sd05.calculus.differential_term.v1` | DifferentialTerm | `Expression DifferentialAtom` | `differential_term_candidate` / `calculus` | STRUCTURAL_ROOT |
-| `sd05.calculus.derivative_ratio.expanded.v1` | CalculusPrimary | `@identifier @division @identifier @identifier` | `derivative_operator_candidate` / `calculus` | STRUCTURAL_ROOT |
-| `sd05.expression.function_power.script.v1` | Primary | `@function_name @script @identifier_adjacent` | `function_power_application_candidate` / `functions` | STRUCTURAL_ROOT |
-| `sd05.expression.function_power.spaced.v1` | Primary | `@function_name @script Primary` | `function_power_application_candidate` / `functions` | STRUCTURAL_ROOT |
-| `sd05.function.large_operator.application.v1` | LargeOperatorApplication | `@large_operator @open_paren ArgumentList @close_paren` | `large_operator_candidate` / `functions` | STRUCTURAL_ROOT |
-| `sd05.function.argument_list.single.v1` | ArgumentList | `Expression` | `argument_list_candidate` / `functions` | STRUCTURAL_COMPONENT |
-| `sd05.function.argument_list.pair.v1` | ArgumentList | `Expression @comma Expression` | `argument_list_candidate` / `functions` | STRUCTURAL_COMPONENT |
-| `sd05.function.argument_list.nary.v1` | ArgumentList | `ArgumentList @comma Expression` | `argument_list_candidate` / `functions` | STRUCTURAL_COMPONENT |
-| `sd05.chemistry.reaction_side.species_coefficient.v1` | ReactionSide | `@stoichiometric_coefficient ChemicalFormula` | `chemical_reaction_side_candidate` / `chemical_reaction` | STRUCTURAL_ROOT |
-| `sd05.expression.function_power.script_argument.v1` | Primary | `@function_name @script Expression` | `function_power_application_candidate` / `functions` | STRUCTURAL_ROOT |
-| `sd05.sequence.parenthesized_ellipsis.v1` | SequenceCandidate | `@open_paren Expression @comma Expression @comma @ellipsis @close_paren` | `sequence_candidate` / `sequences` | STRUCTURAL_ROOT |
-| `sd05.quantity.unit_juxtaposition.v1` | UnitExpression | `UnitExpression @unit_adjacent` | `unit_product_candidate` / `quantities_units` | STRUCTURAL_COMPONENT |
-| `sd05.quantity.unit_juxtaposition.spaced.v1` | UnitExpression | `UnitExpression @unit` | `unit_product_candidate` / `quantities_units` | STRUCTURAL_COMPONENT |
-| `sd05.calculus.derivative_ratio.differentials.v1` | CalculusPrimary | `@differential @division @differential` | `derivative_operator_candidate` / `calculus` | STRUCTURAL_ROOT |
-| `sd05.operator.large.postfix.v1` | LargeOperatorApplication | `Postfix @upper_marker Expression` | `large_operator_candidate` / `calculus` | STRUCTURAL_COMPONENT |
-| `sd05.expression.adjacent.grouped.v1` | AdjacentPrimary | `@open_paren_adjacent Expression @close_paren` | `grouped_expression` / `grouping` | STRUCTURAL_COMPONENT |
-| `sd05.function.application.adjacent.v1` | Primary | `@function_name @identifier_adjacent` | `function_application` / `functions` | STRUCTURAL_ROOT |
-| `sd05.primary.integral_operator.v1` | Primary | `@integral` | `large_operator_candidate` / `calculus` | STRUCTURAL_COMPONENT |
-| `sd05.primary.large_operator.v1` | Primary | `@large_operator` | `large_operator_candidate` / `calculus` | STRUCTURAL_COMPONENT |
-| `sd05.expression.multiplicative.division.single_letter_product.v1` | Multiplicative | `Power @division Power @identifier_adjacent_split` | `binary_expression` / `algebra` | STRUCTURAL_ROOT |
-
-**Important adversarial qualification of this manifest:** these are projection dispositions, not claims that each production has been empirically qualified or that its `node_kind` is a final semantic structure. The exact registry must also include the condition identifier, required evidence kind, component-role allowlist and grammar-version introduction. For every conditional production with `structural_prerequisite`, map that string to a validator that checks the referenced geometry/ownership evidence; never treat the presence of the attribute as a satisfied prerequisite. For every component production, tests must prove it is rejected in `document_root` context and admitted only in its declared component role. The manifest test compares the registry with the runtime tuple, not a copied hand-maintained ID list.
+| Production ID | LHS | RHS | Node kind / family | profile_id | source attributes | Disposition |
+|---|---|---|---|---|---|---|
+| `sd05.content.relation.v1` | Content | `Relation` | `relation / relation` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.content.expression.v1` | Content | `Expression` | `expression / algebra` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.content.differential_term.v1` | Content | `DifferentialTerm` | `differential_term_candidate / calculus` | `differential_terms` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.calculus.integral_application.content.v1` | Content | `CalculusExpression` | `integral_application_candidate / calculus` | `differential_terms` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.content.chemical_reaction.v1` | Content | `ChemicalReaction` | `chemical_reaction_candidate / chemical_reaction` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.content.set_builder.v1` | Content | `SetBuilder` | `set_builder_candidate / sets_logic` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.content.vector.v1` | Content | `VectorExpression` | `vector_calculus_application / vector_calculus` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.content.array.v1` | Content | `ArrayCandidate` | `array_candidate / matrices_arrays` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.content.system.v1` | Content | `SystemCandidate` | `system_candidate / systems` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.content.sequence.v1` | Content | `SequenceCandidate` | `sequence_candidate / sequences` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.expression.additive.v1` | Expression | `Additive` | `expression / algebra` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.expression.quantity.v1` | Expression | `Quantity` | `quantity_candidate / quantities_units` | `unit_vocabulary` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.chemical.v1` | Expression | `ChemicalFormula` | `chemical_formula_candidate / chemical_formula` | `chemical_symbols` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.set.v1` | Expression | `SetExpression` | `set_expression_candidate / sets_logic` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.vector.v1` | Expression | `VectorExpression` | `vector_calculus_application / vector_calculus` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.array.v1` | Expression | `ArrayCandidate` | `array_candidate / matrices_arrays` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.radical_expression.v1` | Expression | `Radical` | `radical_candidate / radicals` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.function_composition.v1` | Expression | `FunctionComposition` | `function_composition_candidate / functions` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.relation.binary.v1` | Relation | `Expression @relation Expression` | `binary_expression / relation` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.relation.chain.left.v1` | Relation | `Relation @relation Expression` | `relation_chain_candidate / relation` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.relation.chain.right.v1` | Relation | `Expression @relation Relation` | `relation_chain_candidate / relation` | `relation_right_associative` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.additive.binary.v1` | Additive | `Additive @additive Multiplicative` | `binary_expression / algebra` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.additive.binary.right.v1` | Additive | `Multiplicative @additive Additive` | `binary_expression / algebra` | `additive_right_associative` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.additive.term.v1` | Additive | `Multiplicative` | `expression / algebra` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.expression.multiplicative.v1` | Multiplicative | `Multiplicative @multiplicative Power` | `binary_expression / algebra` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.multiplicative.division.right.v1` | Multiplicative | `Power @division Multiplicative` | `binary_expression / algebra` | `division_right_associative` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.juxtaposition.standard.v1` | Multiplicative | `Multiplicative AdjacentPrimary` | `implicit_product / algebra` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.juxtaposition.v1` | Multiplicative | `Multiplicative AdjacentPrimary` | `implicit_product / algebra` | `implicit_product_tighter_than_division` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.multiplicative.power.v1` | Multiplicative | `Power` | `expression / algebra` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.expression.power.v1` | Power | `Postfix @power Power` | `binary_expression / algebra` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.power.unary.v1` | Power | `Unary` | `expression / algebra` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.expression.power.unary_tighter.v1` | Power | `TightUnary @power Power` | `binary_expression / algebra` | `unary_tighter_than_power` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.unary.v1` | Unary | `@prefix Power` | `unary_expression / algebra` | `standard` | `production_aliases=sd05.expression.unary.power_precedence.v1` | STRUCTURAL_ROOT |
+| `sd05.expression.unary.postfix.v1` | Unary | `Postfix` | `expression / algebra` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.expression.unary.tight_prefix.v1` | TightUnary | `@prefix Postfix` | `unary_expression / algebra` | `unary_tighter_than_power` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.script_attachment.v1` | Postfix | `Primary @script` | `scripted_expression_candidate / scripts` | `standard` | `—` | CONDITIONAL_ROOT |
+| `sd05.expression.script_attachment.unary.v1` | Postfix | `Unary @script` | `scripted_expression_candidate / scripts` | `unary_tighter_than_power` | `—` | CONDITIONAL_ROOT |
+| `sd05.expression.postfix.primary.v1` | Postfix | `Primary` | `expression / algebra` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.primary.number.v1` | Primary | `@number` | `number / arithmetic` | `standard` | `—` | LEXICAL_ONLY |
+| `sd05.lexical.identifier_alternative.v1` | Primary | `@identifier` | `identifier / algebra` | `standard` | `—` | CONDITIONAL_ROOT |
+| `sd05.primary.unit.v1` | Primary | `@unit` | `unit / quantities_units` | `standard` | `—` | LEXICAL_ONLY |
+| `sd05.function.application.v1` | Primary | `@function_name @open_paren ArgumentList @close_paren` | `function_application / functions` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.function.application.ambiguous.v1` | Primary | `@identifier @open_paren ArgumentList @close_paren` | `function_application / functions` | `identifier_parenthesis_as_function` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.grouped.v1` | Primary | `@open_paren Expression @close_paren` | `grouped_expression / grouping` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.grouped.bracket.v1` | Primary | `@open_bracket Expression @close_bracket` | `grouped_expression / grouping` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.primary.quantity.v1` | Primary | `Quantity` | `quantity_candidate / quantities_units` | `unit_vocabulary` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.expression.primary.chemistry.v1` | Primary | `ChemicalFormula` | `chemical_formula_candidate / chemical_formula` | `chemical_symbols` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.expression.primary.calculus.v1` | Primary | `CalculusPrimary` | `calculus_candidate / calculus` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.expression.primary.vector.v1` | Primary | `VectorExpression` | `vector_calculus_application / vector_calculus` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.expression.primary.set.v1` | Primary | `SetExpression` | `set_expression_candidate / sets_logic` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.expression.primary.array.v1` | Primary | `ArrayCandidate` | `array_candidate / matrices_arrays` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.expression.primary.radical.v1` | Primary | `Radical` | `radical_candidate / radicals` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.expression.primary.composition.v1` | Primary | `FunctionComposition` | `function_composition_candidate / functions` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.expression.adjacent.identifier.v1` | AdjacentPrimary | `@identifier_adjacent` | `identifier / algebra` | `standard` | `—` | LEXICAL_ONLY |
+| `sd05.expression.adjacent.number.v1` | AdjacentPrimary | `@number_adjacent` | `number / arithmetic` | `standard` | `—` | LEXICAL_ONLY |
+| `sd05.expression.adjacent.unit.v1` | AdjacentPrimary | `@unit_adjacent` | `unit / quantities_units` | `standard` | `—` | LEXICAL_ONLY |
+| `sd05.expression.adjacent.element.v1` | AdjacentPrimary | `@chemical_element_adjacent` | `chemical_element_candidate / chemical_formula` | `standard` | `—` | LEXICAL_ONLY |
+| `sd05.function.application.adjacent_factor.v1` | AdjacentPrimary | `@function_name @identifier_adjacent` | `function_application / functions` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.quantity.numeric_unit.v1` | Quantity | `@number @unit` | `quantity_candidate / quantities_units` | `unit_vocabulary` | `—` | STRUCTURAL_ROOT |
+| `sd05.quantity.numeric_unit_expression.v1` | Quantity | `@number UnitExpression` | `quantity_candidate / quantities_units` | `unit_vocabulary` | `—` | STRUCTURAL_ROOT |
+| `sd05.quantity.measured_value_uncertainty.v1` | Quantity | `@number @plusminus @number UnitExpression` | `measured_value_uncertainty_candidate / quantities_units` | `unit_vocabulary` | `—` | STRUCTURAL_ROOT |
+| `sd05.quantity.unit_atom.v1` | UnitExpression | `@unit` | `unit / quantities_units` | `unit_vocabulary` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.quantity.unit_product.v1` | UnitExpression | `UnitExpression @multiplicative @unit` | `unit_product_candidate / quantities_units` | `unit_vocabulary` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.quantity.unit_power.v1` | UnitExpression | `UnitExpression @power @number` | `unit_power_candidate / quantities_units` | `unit_vocabulary` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.chemistry.element.v1` | ChemicalFormula | `@chemical_element_adjacent` | `chemical_element_candidate / chemical_formula` | `chemical_symbols` | `—` | CONDITIONAL_ROOT |
+| `sd05.chemistry.element_sequence.v1` | ChemicalFormula | `@chemical_sequence` | `chemical_formula_candidate / chemical_formula` | `chemical_symbols` | `—` | STRUCTURAL_ROOT |
+| `sd05.chemistry.formula.group.v1` | ChemicalFormula | `FormulaGroup` | `chemical_formula_group_candidate / chemical_formula` | `chemical_symbols` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.chemistry.formula_group.composition.v1` | ChemicalFormula | `ChemicalFormula FormulaGroup` | `chemical_formula_composition_candidate / chemical_formula` | `chemical_symbols` | `—` | STRUCTURAL_ROOT |
+| `sd05.chemistry.formula_group.parenthesis.v1` | FormulaGroup | `@open_paren ChemicalFormula @close_paren` | `chemical_formula_group_candidate / chemical_formula` | `chemical_symbols` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.chemistry.formula_group.bracket.v1` | FormulaGroup | `@open_bracket ChemicalFormula @close_bracket` | `chemical_formula_group_candidate / chemical_formula` | `chemical_symbols` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.chemistry.formula_group.multiplier.v1` | FormulaGroup | `FormulaGroup @number` | `chemical_group_multiplier_candidate / chemical_formula` | `chemical_symbols` | `structural_prerequisite=sd06.chemical_group_multiplier_attachment` | CONDITIONAL_COMPONENT |
+| `sd05.chemistry.formula_composition.v1` | ChemicalFormula | `ChemicalFormula @chemical_element_adjacent` | `chemical_formula_composition_candidate / chemical_formula` | `chemical_symbols` | `—` | STRUCTURAL_ROOT |
+| `sd05.chemistry.atom_count_subscript.v1` | ChemicalFormula | `ChemicalFormula @script` | `chemical_atom_count_candidate / chemical_formula` | `chemical_symbols` | `structural_prerequisite=sd06.script_attachment` | CONDITIONAL_ROOT |
+| `sd05.chemistry.reaction_side.species.v1` | ReactionSide | `ChemicalFormula` | `chemical_reaction_side_candidate / chemical_reaction` | `standard` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.chemistry.reaction_side.composition.v1` | ReactionSide | `ReactionSide @participant_separator ChemicalFormula` | `chemical_reaction_side_candidate / chemical_reaction` | `standard` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.chemistry.reaction_arrow.v1` | ChemicalReaction | `ReactionSide @reaction_arrow ReactionSide` | `chemical_reaction_candidate / chemical_reaction` | `chemical_symbols` | `—` | STRUCTURAL_ROOT |
+| `sd05.sets_logic.binary.v1` | SetExpression | `Expression @set_operator Expression` | `set_expression_candidate / sets_logic` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.sets_logic.set_builder.v1` | SetBuilder | `@open_brace Relation @bar Expression @close_brace` | `set_builder_candidate / sets_logic` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.calculus.integral_application.v1` | CalculusExpression | `IntegralOperator IntegralBounds IntegralBody DifferentialAttachment` | `integral_application_candidate / calculus` | `differential_terms` | `—` | STRUCTURAL_ROOT |
+| `sd05.calculus.integral_operator.v1` | IntegralOperator | `@integral` | `integral_operator_candidate / calculus` | `differential_terms` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.calculus.integral_bounds.v1` | IntegralBounds | `@lower_marker Expression @upper_marker Expression` | `integral_bounds_candidate / calculus` | `differential_terms` | `structural_prerequisite=sd06.sd07.operator_limits` | CONDITIONAL_COMPONENT |
+| `sd05.calculus.integral_body.v1` | IntegralBody | `Expression` | `integral_body_candidate / calculus` | `differential_terms` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.calculus.differential_attachment.v1` | DifferentialAttachment | `DifferentialAtom` | `differential_attachment_candidate / calculus` | `differential_terms` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.calculus.integral_application.indefinite.v1` | CalculusExpression | `IntegralOperator IntegralBody DifferentialAttachment` | `integral_application_candidate / calculus` | `differential_terms` | `—` | STRUCTURAL_ROOT |
+| `sd05.calculus.integral_application.open.v1` | CalculusExpression | `IntegralOperator IntegralBody DifferentialAttachment` | `integral_application_candidate / calculus` | `large_operator_as_function` | `—` | STRUCTURAL_ROOT |
+| `sd05.operator.incomplete_body.v1` | CalculusExpression | `@integral @lower_marker Expression @upper_marker Expression` | `integral_application_candidate / calculus` | `large_operator_as_function` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.calculus.derivative_ratio.v1` | CalculusPrimary | `@identifier @division @differential` | `derivative_operator_candidate / calculus` | `differential_terms` | `production_aliases=sd05.calculus.derivative_ratio.identifier.v1,sd05.calculus.derivative_ratio.identifier.v2` | STRUCTURAL_ROOT |
+| `sd05.vector_calculus.operator_application.v1` | VectorExpression | `@nabla @vector_operator Expression` | `vector_calculus_application / vector_calculus` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.array.separated_entries.v1` | ArrayCandidate | `@open_paren Expression @comma Expression @close_paren` | `tuple_or_array_candidate / matrices_arrays` | `standard` | `structural_prerequisite=sd07.array_membership; production_aliases=sd05.array.separated_entries.evidence.contract.v1` | CONDITIONAL_ROOT |
+| `sd05.array.separated_entries.bracket.v1` | ArrayCandidate | `@open_bracket Expression @comma Expression @close_bracket` | `tuple_or_array_candidate / matrices_arrays` | `standard` | `structural_prerequisite=sd07.array_membership; production_aliases=sd05.array.separated_entries.bracket.evidence.contract.v1` | CONDITIONAL_ROOT |
+| `sd05.system.comma_separated_relations.v1` | SystemCandidate | `@open_brace Relation @comma Relation @close_brace` | `system_candidate / systems` | `standard` | `—` | CONDITIONAL_ROOT |
+| `sd05.function.composition.v1` | FunctionComposition | `Expression @composition Expression` | `function_composition_candidate / functions` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.sequence.ellipsis.v1` | SequenceCandidate | `Expression @ellipsis Expression` | `sequence_candidate / sequences` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.radical.v1` | Radical | `@radical Expression` | `radical_candidate / radicals` | `standard` | `—` | CONDITIONAL_ROOT |
+| `sd05.expression.indexed_radical.v1` | Radical | `@script @radical Expression` | `indexed_radical_candidate / radicals` | `standard` | `structural_prerequisite=sd06.script_attachment+sd07.radical_scope; production_aliases=sd05.expression.indexed_radical.evidence.v1` | CONDITIONAL_ROOT |
+| `sd05.function.power_application.v1` | Primary | `@identifier @power @number @open_paren Expression @close_paren` | `function_power_application_candidate / functions` | `function_power_parenthesis` | `—` | STRUCTURAL_ROOT |
+| `sd05.content.physics_style_pattern.v1` | Content | `PhysicsPattern` | `physics_style_pattern_candidate / physics_style_pattern` | `physics_style_patterns` | `—` | CONDITIONAL_ROOT; requires an exact PhysicsPatternRule whose rule-specific admission_state is qualified |
+| `sd05.physics_style.quantity_relation.v1` | PhysicsPattern | `Relation` | `physics_quantity_relation_candidate / physics_style_pattern` | `quantity_bearing_relation` | `—` | CONDITIONAL_ROOT; exact PhysicsPatternRule match and rule-specific admission_state required; family labels alone are insufficient |
+| `sd05.physics_style.F_ma.v1` | PhysicsPattern | `@physics_force_symbol @equality @physics_ma_identifier` | `physics_fma_template_candidate / physics_style_pattern` | `physics_template_F_ma` | `—` | CONDITIONAL_ROOT; requires `m2.phy01.pattern_adjudication` |
+| `sd05.physics_style.v_squared_relation.v1` | PhysicsPattern | `@physics_velocity @script @equality @physics_initial_velocity @script @additive @number @physics_as_identifier` | `physics_v_squared_template_candidate / physics_style_pattern` | `physics_template_v2_u2_2as` | `—` | CONDITIONAL_ROOT; exact Unicode superscript roles and `m2.phy01.pattern_adjudication` required; no M1-B geometry dependency |
+| `sd05.content.equation.v1` | Content | `Equation` | `equation_candidate / relation` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.content.definition.v1` | Content | `Definition` | `definition_candidate / relation` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.content.constraint.v1` | Content | `Constraint` | `constraint_candidate / relation` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.content.large_operator.v1` | Content | `LargeOperatorApplication` | `large_operator_candidate / calculus` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.content.nary.v1` | Content | `NaryExpression` | `nary_expression_candidate / sequences` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.expression.large_operator.v1` | Expression | `LargeOperatorApplication` | `large_operator_candidate / calculus` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.nary.v1` | Expression | `NaryExpression` | `nary_expression_candidate / sequences` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.equation.equality.v1` | Equation | `Expression @equality Expression` | `binary_expression / relation` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.definition.assignment.v1` | Definition | `Expression @definition Expression` | `definition_candidate / relation` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.constraint.relation.v1` | Constraint | `Expression @constraint_relation Expression` | `constraint_candidate / relation` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.sets_logic.relation.v1` | SetRelation | `Expression @set_relation Expression` | `set_relation_candidate / sets_logic` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.content.set_relation.v1` | Content | `SetRelation` | `set_relation_candidate / sets_logic` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.sets_logic.quantifier.v1` | QuantifiedExpression | `@quantifier Expression @relation Expression` | `quantifier_candidate / sets_logic` | `standard` | `production_aliases=sd05.sets_logic.quantifier.application.v1` | STRUCTURAL_ROOT |
+| `sd05.content.quantifier.v1` | Content | `QuantifiedExpression` | `quantifier_candidate / sets_logic` | `standard` | `—` | TRANSPARENT_WRAPPER |
+| `sd05.geometry.angle_prefix.v1` | Primary | `@angle_prefix Expression` | `angle_prefix_candidate / geometry` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.subscript_candidate.v1` | Postfix | `Primary @lower_marker Expression` | `indexed_expression_candidate / scripts` | `standard` | `structural_prerequisite=sd06.script_attachment` | CONDITIONAL_ROOT |
+| `sd05.expression.nary.sequence.v1` | NaryExpression | `@number @comma @number @comma @number` | `nary_expression_candidate / sequences` | `standard` | `structural_prerequisite=sd07.sequence_structure` | CONDITIONAL_ROOT |
+| `sd05.expression.nary.pair.v1` | NaryExpression | `@number @comma @number` | `nary_expression_candidate / sequences` | `standard` | `structural_prerequisite=sd07.sequence_structure` | CONDITIONAL_ROOT |
+| `sd05.system.comma_separated_relations.unbraced.v1` | SystemCandidate | `Relation @comma Relation` | `system_candidate / systems` | `standard` | `structural_prerequisite=sd07.system_membership; production_aliases=sd05.system.comma_separated_relations.unbraced.evidence.contract.v1` | CONDITIONAL_ROOT |
+| `sd05.operator.large.v1` | LargeOperatorApplication | `@integral @lower_marker Expression @upper_marker Expression` | `large_operator_candidate / calculus` | `large_operator_as_function` | `structural_prerequisite=sd06.sd07.operator_limits` | CONDITIONAL_COMPONENT |
+| `sd05.operator.application.v1` | LargeOperatorApplication | `@large_operator @lower_marker @open_brace Relation @close_brace @upper_marker Expression Expression` | `large_operator_application_candidate / calculus` | `large_operator_as_function` | `structural_prerequisite=sd06.sd07.operator_limits` | CONDITIONAL_ROOT |
+| `sd05.operator.application.simple.v1` | LargeOperatorApplication | `@large_operator Expression` | `large_operator_application_candidate / calculus` | `large_operator_as_function` | `—` | STRUCTURAL_ROOT |
+| `sd05.quantity.unit_operation.v1` | UnitExpression | `UnitExpression @division UnitExpression` | `unit_quotient_candidate / quantities_units` | `unit_vocabulary` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.chemistry.charge_candidate.v1` | ChemicalFormula | `ChemicalFormula @charge_script` | `chemical_charge_candidate / chemical_formula` | `chemical_symbols` | `structural_prerequisite=sd06.chemical_charge_attachment` | CONDITIONAL_ROOT |
+| `sd05.chemistry.isotope_prefix.v1` | ChemicalFormula | `@isotope_prefix ChemicalFormula` | `chemical_isotope_candidate / chemical_formula` | `chemical_symbols` | `structural_prerequisite=sd06.chemical_isotope_attachment` | CONDITIONAL_ROOT |
+| `sd05.chemistry.phase_marker.v1` | ChemicalFormula | `ChemicalFormula @open_paren @phase_marker @close_paren` | `chemical_phase_candidate / chemical_formula` | `chemical_symbols` | `production_aliases=sd05.chemistry.reaction_side.phase.v1` | STRUCTURAL_ROOT |
+| `sd05.chemistry.stoichiometric_coefficient.v1` | ChemicalFormula | `@stoichiometric_coefficient ChemicalFormula` | `stoichiometric_coefficient_candidate / chemical_formula` | `chemical_symbols` | `production_aliases=sd05.chemistry.reaction_side.coefficient.v1` | STRUCTURAL_ROOT |
+| `sd05.chemistry.formula_composition.unpositioned.v1` | ChemicalFormula | `ChemicalFormula @number ChemicalFormula` | `chemical_formula_composition_candidate / chemical_formula` | `chemical_symbols` | `structural_prerequisite=sd06.chemical_atom_count_attachment` | CONDITIONAL_ROOT |
+| `sd05.chemistry.formula_composition.unpositioned_suffix.v1` | ChemicalFormula | `ChemicalFormula @number` | `chemical_formula_composition_candidate / chemical_formula` | `chemical_symbols` | `structural_prerequisite=sd06.chemical_atom_count_attachment` | CONDITIONAL_ROOT |
+| `sd05.calculus.differential_atom.v1` | DifferentialAtom | `@differential` | `differential_term_candidate / calculus_differential` | `differential_terms` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.calculus.differential_term.v1` | DifferentialTerm | `Expression DifferentialAtom` | `differential_term_candidate / calculus` | `differential_terms` | `—` | STRUCTURAL_ROOT |
+| `sd05.calculus.derivative_ratio.expanded.v1` | CalculusPrimary | `@identifier @division @identifier @identifier` | `derivative_operator_candidate / calculus` | `differential_terms` | `production_aliases=sd05.calculus.derivative_ratio.expanded.v3` | STRUCTURAL_ROOT |
+| `sd05.expression.function_power.script.v1` | Primary | `@function_name @script @identifier_adjacent` | `function_power_application_candidate / functions` | `function_power_parenthesis` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.function_power.spaced.v1` | Primary | `@function_name @script Primary` | `function_power_application_candidate / functions` | `function_power_parenthesis` | `—` | STRUCTURAL_ROOT |
+| `sd05.function.large_operator.application.v1` | LargeOperatorApplication | `@large_operator @open_paren ArgumentList @close_paren` | `large_operator_candidate / functions` | `large_operator_as_function` | `—` | STRUCTURAL_ROOT |
+| `sd05.function.argument_list.single.v1` | ArgumentList | `Expression` | `argument_list_candidate / functions` | `standard` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.function.argument_list.pair.v1` | ArgumentList | `Expression @comma Expression` | `argument_list_candidate / functions` | `standard` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.function.argument_list.nary.v1` | ArgumentList | `ArgumentList @comma Expression` | `argument_list_candidate / functions` | `standard` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.chemistry.reaction_side.species_coefficient.v1` | ReactionSide | `@stoichiometric_coefficient ChemicalFormula` | `chemical_reaction_side_candidate / chemical_reaction` | `chemical_symbols` | `—` | STRUCTURAL_ROOT |
+| `sd05.expression.function_power.script_argument.v1` | Primary | `@function_name @script Expression` | `function_power_application_candidate / functions` | `function_power_parenthesis` | `—` | STRUCTURAL_ROOT |
+| `sd05.sequence.parenthesized_ellipsis.v1` | SequenceCandidate | `@open_paren Expression @comma Expression @comma @ellipsis @close_paren` | `sequence_candidate / sequences` | `standard` | `structural_prerequisite=sd07.sequence_structure` | STRUCTURAL_ROOT |
+| `sd05.quantity.unit_juxtaposition.v1` | UnitExpression | `UnitExpression @unit_adjacent` | `unit_product_candidate / quantities_units` | `unit_vocabulary` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.quantity.unit_juxtaposition.spaced.v1` | UnitExpression | `UnitExpression @unit` | `unit_product_candidate / quantities_units` | `unit_vocabulary` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.calculus.derivative_ratio.differentials.v1` | CalculusPrimary | `@differential @division @differential` | `derivative_operator_candidate / calculus` | `differential_terms` | `—` | STRUCTURAL_ROOT |
+| `sd05.operator.large.postfix.v1` | LargeOperatorApplication | `Postfix @upper_marker Expression` | `large_operator_candidate / calculus` | `large_operator_as_function` | `structural_prerequisite=sd06.sd07.operator_limits` | STRUCTURAL_COMPONENT |
+| `sd05.expression.adjacent.grouped.v1` | AdjacentPrimary | `@open_paren_adjacent Expression @close_paren` | `grouped_expression / grouping` | `standard` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.function.application.adjacent.v1` | Primary | `@function_name @identifier_adjacent` | `function_application / functions` | `standard` | `—` | STRUCTURAL_ROOT |
+| `sd05.primary.integral_operator.v1` | Primary | `@integral` | `large_operator_candidate / calculus` | `large_operator_as_function` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.primary.large_operator.v1` | Primary | `@large_operator` | `large_operator_candidate / calculus` | `large_operator_as_function` | `—` | STRUCTURAL_COMPONENT |
+| `sd05.expression.multiplicative.division.single_letter_product.v1` | Multiplicative | `Power @division Power @identifier_adjacent_split` | `binary_expression / algebra` | `single_letter_product_after_division` | `—` | STRUCTURAL_ROOT |
 
 #### 6.5.2 Structural prerequisite validators — exact current inventory
 
