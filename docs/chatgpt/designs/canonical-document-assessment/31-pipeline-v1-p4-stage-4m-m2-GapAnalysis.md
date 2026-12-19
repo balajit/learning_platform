@@ -1562,7 +1562,7 @@ reconstruction = reconstruct_notation_jointly(
 ```
 The code above describes the existing runner contract and required keyword-only additions; it is not a claim that a production caller currently exists. The single M2 caller that assembles the candidate set and invokes reconstruction owns this invocation. Do not create a second registry, a second runner, or a new notation pipeline.
 
-**P3 result contract change:** add frozen `CandidateClaimLink(candidate_id, claim_id, terminal_unit_id)` and `candidate_claim_links` to `NotationClaimStageResult`; bump its schema version to `1.1`. In `run_notation_claim_stage`, construct one link per candidate using the exact deterministic claim ID produced for that candidate and its terminal disposition's `terminal_unit_id`. Validate:
+**P3 result contract change:** add frozen `CandidateClaimLink(candidate_id, claim_id, terminal_unit_id)` and `candidate_claim_links` to `NotationClaimStageResult`; bump its schema version to `2.0`. In `run_notation_claim_stage`, construct one link per candidate using the exact deterministic claim ID produced for that candidate and its terminal disposition's `terminal_unit_id`. Validate:
 - candidate IDs, claim IDs and terminal unit IDs are each unique;
 - link count equals candidate count, claim count and terminal-disposition count;
 - link claim-ID set equals the claim-set claim-ID set;
