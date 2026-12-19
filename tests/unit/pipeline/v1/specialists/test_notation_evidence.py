@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pymupdf
 import pytest
@@ -14,6 +15,7 @@ from learning_platform.pipeline.v1.inventory.source_observation_index import (
 )
 from learning_platform.pipeline.v1.specialists.notation_evidence import (
     _drawing_component_bounds,
+    _drawing_component_points,
     build_page_spatial_map,
 )
 
@@ -191,3 +193,38 @@ def test_page_spatial_map_rejects_a_non_physical_page_number(tmp_path: Path) -> 
 
     with pytest.raises(ValueError, match="physical page range"):
         build_page_spatial_map(archive, source_index, 2)
+
+
+@pytest.mark.parametrize(
+    "quad",
+    [
+        ((1, 2), (5, 3), (2, 7), (6, 8)),
+        SimpleNamespace(
+            ul=(1, 2), ur=(5, 3), ll=(2, 7), lr=(6, 8),
+        ),
+    ],
+)
+def test_quadrilateral_points_and_bounds_share_exact_ordered_corners(
+    quad: object,
+) -> None:
+    component = ("qu", quad)
+    expected_points = [[1.0, 2.0], [5.0, 3.0], [2.0, 7.0], [6.0, 8.0]]
+
+    assert _drawing_component_points(component) == expected_points
+    assert _drawing_component_bounds(component) == (1.0, 2.0, 6.0, 8.0)
+
+
+@pytest.mark.parametrize(
+    "quad",
+    [
+        ((1, 2), (5, 3), (2, 7)),
+        ((1, 2), (5, 3), (2, 7), (float("nan"), 8)),
+        ((1, 2), (5, 3), (2, 7), (float("inf"), 8)),
+        SimpleNamespace(ul=(1, 2), ur=(5, 3), ll=(2, 7)),
+    ],
+)
+def test_malformed_quadrilaterals_have_no_derived_geometry(quad: object) -> None:
+    component = ("qu", quad)
+
+    assert _drawing_component_points(component) is None
+    assert _drawing_component_bounds(component) is None
