@@ -1487,7 +1487,20 @@ def _glyph_local_pair_measurements(
     epsilon = math.ulp(1.0)
     gamma_64 = (64.0 * epsilon) / (1.0 - 64.0 * epsilon)
     relative_error_bound = condition_number * gamma_64
-    if not math.isfinite(relative_error_bound) or relative_error_bound >= 1.0:
+    coordinate_scale = max(
+        1.0,
+        *(abs(value) for point in (*base_geometry.corners_ul_ur_ll_lr, *child_geometry.corners_ul_ur_ll_lr)
+          for value in point),
+    )
+    minimum_singular_value = math.sqrt(lambda_min)
+    absolute_error_bound = (
+        relative_error_bound * coordinate_scale / minimum_singular_value
+    )
+    if (
+        not math.isfinite(relative_error_bound)
+        or not math.isfinite(absolute_error_bound)
+        or relative_error_bound >= 1.0
+    ):
         return {}, {"glyph_local_frame_status": "unbounded_numeric_error"}
 
     child_center = (
@@ -1504,8 +1517,8 @@ def _glyph_local_pair_measurements(
     child_v = math.hypot(child_ll[0] - child_ul[0], child_ll[1] - child_ul[1])
     if min(base_u, base_v) <= 0.0:
         return {}, {"glyph_local_frame_status": "degenerate_scale"}
-    error_u = relative_error_bound * max(1.0, abs(local_u))
-    error_v = relative_error_bound * max(1.0, abs(local_v))
+    error_u = absolute_error_bound
+    error_v = absolute_error_bound
     measurements = {
         "glyph_local_u": local_u,
         "glyph_local_v": local_v,
@@ -1517,6 +1530,7 @@ def _glyph_local_pair_measurements(
         "glyph_local_v_upper": local_v + error_v,
         "glyph_local_condition_number": condition_number,
         "glyph_local_relative_numeric_error_bound": relative_error_bound,
+        "glyph_local_absolute_numeric_error_bound": absolute_error_bound,
         "child_to_base_width_ratio": child_u / base_u,
         "child_to_base_height_ratio": child_v / base_v,
     }
