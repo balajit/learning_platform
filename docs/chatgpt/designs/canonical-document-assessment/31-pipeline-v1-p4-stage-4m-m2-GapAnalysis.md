@@ -517,6 +517,53 @@ Define `NotationStructureHypothesis` as a frozen typed record in `notation_resol
 
 **Schema migration tests:** construct each model at normal, ambiguous and limit-exceeded states; round-trip canonical JSON; tamper with policy digest, omitted edge IDs, report counts, owner scope and child references; verify identity failure. Test exact edge accounting at 16,384/16,385, node accounting at 4,096/4,097, request accounting at 128/129, and geometry-token count at 64/65. No artifact with incomplete enumeration may report a unique accepted interpretation.
 
+### 5.9 Shared record schemas, role vocabulary and validation rules
+
+This section removes remaining ambiguity about where the proposed records live and what they contain. These are additions to existing V1 models and helpers; they do not create another pipeline.
+
+#### 5.9.1 Shared records and ownership
+
+- Define `NotationEnumerationReport` in `src/learning_platform/models/v1/notation.py`, imported by the existing specialists. Fields: `report_id`, `stage_id`, `scope_id`, `budget_name`, `budget_value`, `attempted_count`, `emitted_count`, `deduplicated_count`, `rejected_count`, `omitted_count`, `complete`, `last_examined_key`, `first_unexamined_key`, `omitted_ids_digest`, `frontier_digest`, `reason_codes`, `algorithm_version`. All counts are nonnegative integers; emitted + deduplicated + rejected + omitted accounting must not exceed attempted; `complete=True` requires no frontier, no omitted candidates and no reason codes. The report ID is a canonical SHA-256 digest of every field except itself.
+- Define `NotationPolicyContext` in `specialists/notation_policy.py`: archive ID, source-index SHA-256, page number, exact policy manifest version, immutable family-policy records, owner-line calibration cohorts, policy digest and qualification status. It is built once per page and passed by reference (immutable value) through graph, resolver and reconstruction. Its default profile is explicit; no implicit optional parameter.
+- Define `GlyphGeometryEvidence` in `specialists/notation_evidence.py` and attach it as a typed optional field on `SpatialObservation`. Fields: coordinate-space ID; optional ordered four-corner quad; optional six-value affine matrix only if provider-captured; evidence source (`provider_matrix`, `provider_quad`, `quad_basis`, `unavailable`); status; source locator; determinant/condition diagnostics. A quad-derived basis must never be labeled provider matrix. Existing `origin`/`bounds` remain unchanged.
+- Define `SD05ProductionAdmission` in `specialists/notation_grammar.py` as an immutable exact-ID registry. Each entry stores production ID, disposition, expected LHS/RHS, node kind, family, aliases, required prerequisites, allowed parse contexts, allowed component roles, condition validator ID and grammar version.
+- Define `NotationStructureHypothesis` in `specialists/notation_resolver.py`; keep accepted `ResolvedNotationStructure` as the existing final projection. The hypothesis is the retained pre-resolution alternative.
+- Define `ThresholdAdjudicationRecord` and `MathFamilyPolicy` in `specialists/notation_policy.py`; do not put empirical policy into `SpatialObservation` or alter P2 source identity.
+
+#### 5.9.2 Exact geometry component role vocabulary
+
+Extend the existing `GeometrySeededParseRequest.component_role` Literal in `specialists/notation_reconstruction.py` with these stable roles (retain existing `source`, `target`, `base`, `script`, `numerator`, `denominator`, `row_member`, `attachment`, `component`, `evidence` during migration):
+- scripts: `script_base`, `superscript`, `subscript`, `prescript_left`, `prescript_right`;
+- fractions: `fraction_bar`, `numerator`, `denominator`;
+- radicals: `radical_sign`, `radical_index`, `radicand`, `radical_vinculum`;
+- accents: `accent_mark`, `accent_base`;
+- large operators: `operator_glyph`, `upper_limit`, `lower_limit`, `operator_body`, `differential`;
+- arrays/systems: `array_open`, `array_close`, `array_entry`, `array_row`, `system_relation`;
+- fences/functions/sequences: `fence_open`, `fence_close`, `function_name`, `function_argument`, `sequence_term`.
+
+Each role is a request for an exact token interval, not a semantic assertion. A parser response must carry the requested role unchanged. The admission registry decides whether a production can satisfy that role. A role mismatch is a failed hypothesis, not a reason to relabel the parse.
+
+#### 5.9.3 Hypothesis structure and ownership validation
+
+`NotationStructureHypothesis` contains:
+- stable hypothesis ID and structure kind from the finite initial set `fraction`, `script_attachment`, `radical`, `accent`, `array`, `matrix`, `system`, `large_operator`, `prescript`, `fence`, `nary_expression`, `function_application`, `function_composition`, `vector_expression`, `chemical_formula`, `chemical_reaction`, `set_expression`, `relation`, `sequence`;
+- exact archive/index/page and canonical owner path;
+- ordered direct components, each `(role, reference_kind, reference_id, source_token_ids, source_observation_ids)`, where `reference_kind` is `token` or `child_hypothesis`;
+- structural marker observation IDs, candidate-edge IDs, grammar candidate IDs, grammar production IDs, policy adjudication IDs, raw/normalized measurements, enumeration report IDs, disposition, reason codes and producer/rule versions.
+
+Validation rules:
+1. Direct component references are unique by (role, reference kind, reference ID); role cardinality is checked by structure kind (fraction exactly one numerator and denominator; script exactly one base and one script; radical one sign and one radicand, optional index/vinculum; integral one operator and body with optional bounds/differential according to production).
+2. Every direct component source ID resolves to the exact token/observation inventory; child-hypothesis source coverage is derived recursively, not copied into the parent's direct source list.
+3. Every child has identical archive/index/page and compatible owner scope. Cross-owner composition is prohibited unless a specific existing scope qualification authorizes it.
+4. The child-hypothesis graph is acyclic. A token may occur in multiple competing hypotheses, but may not be directly consumed twice within one selected interpretation. Shared non-consuming evidence (e.g. one stroke supporting two alternatives) is allowed and represented as evidence, not a consuming child.
+5. An accepted projection requires a complete enumeration report for every prerequisite scope, satisfied structural invariants, a qualified family policy where numeric adjudication is required, and no unresolved competing alternative that the rule claims to exclude. Otherwise disposition is ambiguous, unresolved or incomplete.
+
+Extend `NotationJointNodeKind` with `structure_hypothesis`; extend node status with `incomplete_budget`. Extend `NotationJointEdgeKind` with `direct_component_role`, `recursive_containment`, `policy_adjudication` and `enumeration_frontier`. Keep the existing `resolved_structure` node for accepted projections. Update Pydantic Literal types, identity payloads and graph validators together; no free-form edge-kind strings.
+
+#### 5.9.4 Policy-family classification
+
+The policy `family_id` means mathematical structure family (scripts/fractions/radicals/accents/large operators), not font family. Resolve it from the exact requested geometry role and registered grammar-family labels. Font name/style/size is a calibration cohort attribute only; it must not select a semantic family. If grammar and geometry disagree or family is unknown, use the explicit `default` evidence-only profile and preserve the disagreement as a record. No fuzzy font-name matching or unverified subset alias stripping is part of this implementation.
+
 ## 6. Updated architecture — existing components, native PDF only
 
 This is a component dependency view, not a verified runtime call sequence. All named functions/classes in the diagram are existing repository symbols; the final specialist integration edge requires verification and completion (G15).
