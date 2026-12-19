@@ -1155,7 +1155,7 @@ The parser entry point must accept an explicit `admission_context` (`document_ro
 | `sd05.quantity.unit_juxtaposition.spaced.v1` | UnitExpression | `UnitExpression @unit` | `unit_product_candidate` / `quantities_units` | STRUCTURAL_COMPONENT |
 | `sd05.calculus.derivative_ratio.differentials.v1` | CalculusPrimary | `@differential @division @differential` | `derivative_operator_candidate` / `calculus` | STRUCTURAL_ROOT |
 | `sd05.operator.large.postfix.v1` | LargeOperatorApplication | `Postfix @upper_marker Expression` | `large_operator_candidate` / `calculus` | STRUCTURAL_COMPONENT |
-| `sd05.expression.adjacent.grouped.v1` | AdjacentPrimary | `@open_paren_adjacent Expression @close_paren` | `grouped_expression` / `grouping` | STRUCTURAL_ROOT |
+| `sd05.expression.adjacent.grouped.v1` | AdjacentPrimary | `@open_paren_adjacent Expression @close_paren` | `grouped_expression` / `grouping` | STRUCTURAL_COMPONENT |
 | `sd05.function.application.adjacent.v1` | Primary | `@function_name @identifier_adjacent` | `function_application` / `functions` | STRUCTURAL_ROOT |
 | `sd05.primary.integral_operator.v1` | Primary | `@integral` | `large_operator_candidate` / `calculus` | STRUCTURAL_COMPONENT |
 | `sd05.primary.large_operator.v1` | Primary | `@large_operator` | `large_operator_candidate` / `calculus` | STRUCTURAL_COMPONENT |
