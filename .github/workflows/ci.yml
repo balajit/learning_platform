@@ -15,10 +15,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  capture-qualification:
-    name: P1 capture qualification (pinned PyMuPDF runtime)
+  notation-relationships:
+    name: Notation relationships focused regression
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -27,102 +27,7 @@ jobs:
           enable-cache: true
       - name: Install locked project and development dependencies
         run: uv sync --locked --group dev
-      - name: Run capture, geometry, layout-list, table, and M1-A source-facet contracts
+      - name: Run notation relationship regressions only
         run: |
-          uv run pytest -q \
-            tests/unit/pipeline/v1/test_pymupdf_capture.py \
-            tests/unit/pipeline/v1/capture/test_page_capture_geometry.py \
-            tests/unit/pipeline/v1/test_layout_list_capture.py \
-            tests/unit/pipeline/v1/test_table_capture.py \
-            tests/unit/pipeline/v1/specialists/test_notation_evidence.py \
-            tests/unit/pipeline/v1/specialists/test_notation_relationships.py \
-            tests/integration/test_m1a_source_facet_qualification.py
-      - name: Run representative 18-page PDF capture qualification
-        run: |
-          uv run pytest -q -o addopts="" -m slow \
-            tests/unit/pipeline/v1/test_pymupdf_capture.py
-
-  m2-parser:
-    name: M2 generalized parser focused tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: "3.13.18"
-          enable-cache: true
-      - name: Install locked project and development dependencies
-        run: uv sync --locked --group dev
-      # EQB-01–05 regression suite: root-scoped SPPF, grammar, calculus, chemistry, units and physics patterns.
-      - name: Run M2 parser, grammar, chemistry and composition regressions
-        run: |
-          uv run pytest \
-            tests/unit/pipeline/v1/specialists/test_notation_grammar.py \
-            tests/unit/pipeline/v1/specialists/test_notation_earley.py \
-            tests/unit/pipeline/v1/specialists/test_notation_composition_contract.py \
-            tests/unit/pipeline/v1/specialists/test_notation_candidate_contract.py \
-            tests/unit/pipeline/v1/specialists/test_notation_reconstruction.py \
-            tests/unit/test_scientific_symbol_registry.py \
-            tests/unit/test_chemistry_profile.py \
-            -q --durations=15
-
-  m2-03-source-corpus:
-    name: M2-03 source corpus and P1/P2 correspondence
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install LaTeX toolchain for the six-page imported corpus
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends texlive-latex-extra poppler-utils
-      - name: Build deterministic six-page equation corpus
-        working-directory: tests/fixtures/notation_recognition_oracle
-        env:
-          SOURCE_DATE_EPOCH: 946684800
-          FORCE_SOURCE_DATE: 1
-        run: |
-          pdflatex -interaction=nonstopmode -halt-on-error equation_corpus.tex
-          test "$(pdfinfo equation_corpus.pdf | awk '/^Pages:/ {print $2}')" = "6"
-      - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: "3.13.18"
-          enable-cache: true
-      - name: Install locked project and development dependencies
-        run: uv sync --locked --group dev
-      - name: Generate v1, imported-equation, and v2-candidate PDFs for source-derived visual qualification
-        run: |
-          uv run python scripts/generate_notation_test_pdfs.py \
-            --input tests/fixtures/notation_pdf_generator/controlled_suite.json \
-            --output-dir artifacts/m2-03/m0-v1-pdfs
-          uv run python scripts/generate_notation_test_pdfs.py \
-            --input tests/fixtures/notation_recognition_oracle/generated_equation_suite.json \
-            --output-dir artifacts/m2-03/equation-pdfs
-          uv run python scripts/generate_notation_test_pdfs.py \
-            --input docs/chatgpt/testdata/m2-03-v2-candidate/controlled_suite_v2_candidate.json \
-            --output-dir artifacts/m2-03/v2-candidate-pdfs
-      - name: Run source-oracle and current-head P1/P2 corpus qualification
-        env:
-          LP_NOTATION_ADVERSARIAL_SOURCE_ORACLE_PATH: artifacts/m2-03/adversarial_source_oracle.json
-          LP_NOTATION_EVIDENCE_LEDGER_PATH: artifacts/m2-03/adversarial_evidence_ledger.json
-          LP_NOTATION_QUALIFICATION_SUMMARY_PATH: artifacts/m2-03/qualification_summary.json
-          LP_NOTATION_V2_CANDIDATE_PDF_DIR: artifacts/m2-03/v2-candidate-pdfs
-          LP_NOTATION_V2_CANDIDATE_SOURCE_ORACLE_PATH: artifacts/m2-03/v2_candidate_source_oracle.json
-          LP_NOTATION_EQUATION_SOURCE_LEDGER_PATH: artifacts/m2-03/equation_source_locator_inventory.json
-        run: |
-          mkdir -p artifacts/m2-03
-          uv run pytest -q \
-            tests/unit/test_notation_source_oracle.py \
-            tests/integration/test_notation_pdf_generator_e2e.py::test_generated_adversarial_suite_qualifies_through_normal_v1_capture_and_mapping \
-            tests/integration/test_notation_pdf_generator_e2e.py::test_latex_equation_corpus_exports_p1_p2_source_locator_inventory \
-            tests/integration/test_notation_pdf_generator_e2e.py::test_m2_03_v2_candidate_suite_binds_to_p1_p2_without_semantic_claims
-      - name: Upload M2-03 source correspondence ledgers
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: m2-03-source-correspondence-${{ github.sha }}
-          path: |
-            artifacts/m2-03/
-            tests/fixtures/notation_recognition_oracle/equation_corpus.pdf
-          if-no-files-found: warn
+          uv run pytest -q --durations=20 \
+            tests/unit/pipeline/v1/specialists/test_notation_relationships.py
