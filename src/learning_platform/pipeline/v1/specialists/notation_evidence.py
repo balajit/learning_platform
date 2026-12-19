@@ -748,10 +748,14 @@ def _bounds(value: object) -> tuple[float, float, float, float] | None:
 
 
 def _origin(value: object) -> tuple[float, float] | None:
-    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or len(value) != 2:
+    if hasattr(value, "x") and hasattr(value, "y"):
+        raw_x, raw_y = getattr(value, "x"), getattr(value, "y")
+    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)) and len(value) == 2:
+        raw_x, raw_y = value[0], value[1]
+    else:
         return None
-    x = _finite_number(value[0])
-    y = _finite_number(value[1])
+    x = _finite_number(raw_x)
+    y = _finite_number(raw_y)
     if x is None or y is None:
         return None
     return (x, y)
