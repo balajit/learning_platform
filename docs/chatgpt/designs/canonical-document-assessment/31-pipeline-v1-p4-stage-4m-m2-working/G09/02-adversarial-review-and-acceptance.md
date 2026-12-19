@@ -10,6 +10,12 @@ This document is subordinate to [01 — accent marker and base-hypothesis contra
 
 **Correction:** enumerate every source-valid Expression root with a matching exact owner-scoped geometry pair. Preserve single-token, grouped-expression and composite-root alternatives. Store per-character overlap/clearance vectors; never select by nearest distance or span ratio.
 
+### B. An accent child cannot be a bare token
+
+**Attack:** the shared accent schema requires exactly one Expression child, but the current candidate builder calls parse_notation_tokens with allow_single_atom_operands left at its False default. A single-letter base is therefore not guaranteed to have a grammar Expression root. Passing the token directly violates the schema; inventing an unregistered Expression wrapper violates the synthesis registry.
+
+**Correction:** prefer all existing grammar Expression roots. Only when none exists, use the registered m2.expression.atomic_source_token.v1 leaf: one source-synthesis Expression with one identifier token reference, exact one-codepoint/source/owner validation, and no standalone family acceptance. The accent structure itself uses the existing m2.accent.attachment_hypothesis.v1 rule. No token or grammar production is synthesized.
+
 ### B. A line is not an accent classifier
 
 **Attack:** one horizontal line can be an overline, fraction bar, radical vinculum, minus, underline, table border or decorative rule.
@@ -254,14 +260,22 @@ def test_multi_character_base_token_is_not_guessed_as_one_glyph():
     assert result.reason == "base_token_not_single_codepoint"
 
 
-def test_accent_uses_registered_shared_synthesis_rule():
+def test_accent_uses_registered_rules_and_atomic_base_fallback():
     assert "m2.accent.attachment_hypothesis.v1" in STRUCTURE_SYNTHESIS_RULES
     assert "m2.expression.atomic_source_token.v1" in STRUCTURE_SYNTHESIS_RULES
-    hypothesis = build_unicode_accent_hypothesis(base_token, marker_token)
+    base_expression = build_atomic_source_expression(base_token)
+    assert base_expression.structure_kind == "expression"
+    assert base_expression.origin_kind == "source_synthesis"
+    assert base_expression.synthesis_rule_id == "m2.expression.atomic_source_token.v1"
+    assert base_expression.root_production_id is None
+    assert base_expression.grammar_root_node_id is None
+    assert base_expression.direct_components[0].role == "identifier"
+    assert base_expression.direct_components[0].token_id == base_token.token_id
+    hypothesis = build_unicode_accent_hypothesis(
+        base_token, marker_token, base_expression=base_expression
+    )
     assert hypothesis.synthesis_rule_id == "m2.accent.attachment_hypothesis.v1"
-    assert hypothesis.base_expression.synthesis_rule_id == "m2.expression.atomic_source_token.v1"
-    assert hypothesis.root_production_id is None
-    assert hypothesis.grammar_root_node_id is None
+    assert hypothesis.direct_components[0].child_hypothesis_id == base_expression.hypothesis_id
 
 
 def test_wide_overline_keeps_single_and_composite_bases():
