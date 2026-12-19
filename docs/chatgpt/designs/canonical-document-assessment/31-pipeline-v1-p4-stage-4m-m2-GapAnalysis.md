@@ -790,7 +790,96 @@ There are two independent policy dimensions. `structure_family_id` is the mathem
 - bounded `NotationEnumerationSummary` (overall completeness plus per-stage attempted/emitted/omitted counts and budget names/values; no candidate IDs, last keys or frontier contents);
 - producer/rule version map, bounded diagnostic codes/counts. Do not expose candidate IDs, graph nodes/edges, frontier contents, parser counters per production, threshold-adjudication IDs or calibration samples.
 
-Remove `source_token_ids`, `interpretations`, `geometry_parse_roots` and `joint_graph` from external `NotationArtifact`; move their content into `NotationReconstructionDetail`. Bump schema to 2.0 and update `EquationPayload` schema references, serializers, API schemas, fixture snapshots and all tests atomically. Part 30 states no production persisted parser artifacts or live external consumers exist; therefore follow the clean-design rule and do not add v1 compatibility adapters or legacy parsing paths.
+Remove `source_token_ids`, `interpretations`, `geometry_parse_roots` and `joint_graph` from external `NotationArtifact`; move their content into `NotationReconstructionDetail`. The following concrete schema-2.0 records are normative (all models frozen with `extra="forbid"`; collections are tuples, not mutable lists):
+
+```python
+class NotationSourceRange(BaseModel):
+    source_address_id: str
+    start: int                 # RAWDICT character index, inclusive
+    end: int                   # RAWDICT character index, exclusive; end > start
+    offset_unit: Literal["rawdict_span_character_index"]
+    indexing: Literal["half_open"]
+
+class NotationSourceReference(BaseModel):
+    page_number: int
+    reference_kind: Literal["text_span", "geometry_marker", "supporting_observation"]
+    source_address_id: str | None
+    source_observation_id: str  # SHA-256 P2 observation identity
+    p2_identity_key: tuple[str, ...]
+    archive_section: str
+    archive_path: str
+    archive_role: str
+    nested_path: tuple[str | int, ...]
+
+class NotationAlternativeSummary(BaseModel):
+    alternative_group_id: str   # SHA-256
+    alternative_count: int      # >= 1
+    selected: bool
+    domain: Literal["mathematics", "physics", "chemistry", "unspecified"]
+    structure_family_ids: tuple[str, ...]  # sorted unique opaque IDs
+    font_profile_ids: tuple[str, ...]      # ordered by semantic role
+    outcome: Literal["recognized", "ambiguous", "partial", "unsupported", "unknown"]
+    reason_codes: tuple[str, ...]
+
+class NotationPolicyProvenance(BaseModel):
+    policy_id: str
+    policy_digest: str          # SHA-256
+    qualification_status: Literal["qualified", "unqualified", "mixed", "unknown"]
+
+class NotationLayoutOutcome(BaseModel):
+    display_mode: Literal["display", "inline", "unknown"]
+    line_grouping: Literal["single_line", "multi_line", "unknown"]
+    alignment: Literal["left", "center", "right", "unknown"]
+    label_status: Literal["present", "absent", "unknown"]
+    continuation_status: Literal["continued", "not_continued", "unknown"]
+    evidence_observation_ids: tuple[str, ...]
+
+class NotationEnumerationStageSummary(BaseModel):
+    stage_id: str
+    budget_name: str
+    budget_value: int
+    attempted_count: int
+    emitted_count: int
+    omitted_count: int
+    complete: bool
+
+class NotationEnumerationSummary(BaseModel):
+    completeness: Literal["complete", "limit_exceeded", "unavailable"]
+    stages: tuple[NotationEnumerationStageSummary, ...]
+
+class NotationArtifact(BaseModel):
+    artifact_id: str            # SHA-256 of every other field's canonical JSON
+    schema_version: Literal["notation-artifact-2.0"]
+    archive_id: str
+    source_index_sha256: str
+    page_number: int
+    owner_path: tuple[NotationOwnerReference, ...]
+    status: NotationArtifactStatus
+    composition_scope: Literal[
+        "complete_expression", "incomplete_expression",
+        "notation_or_nonnotation_ambiguous", "unknown"
+    ]
+    source_text: str
+    source_ranges: tuple[NotationSourceRange, ...]
+    source_references: tuple[NotationSourceReference, ...]
+    alternative_summaries: tuple[NotationAlternativeSummary, ...]
+    projection: NotationProjection
+    layout_outcome: NotationLayoutOutcome
+    policy_provenance: NotationPolicyProvenance
+    producer_versions: tuple[tuple[str, str], ...]  # sorted unique key/value pairs
+    enumeration_summary: NotationEnumerationSummary
+    diagnostics: tuple[str, ...]  # bounded stable diagnostic codes only
+```
+
+**Schema validators and cross-field rules:**
+- SHA-256 fields are exactly 64 lowercase hexadecimal characters. `artifact_id` is recomputed from canonical JSON of every other field (sorted keys, compact separators, UTF-8, finite numbers only); a mismatch rejects deserialization/verification.
+- `source_ranges` is unique by `source_address_id`, nonempty, within the P2 RAWDICT span, and sorted by exact P1 native source order. Each range has exactly one same-address `reference_kind="text_span"` reference. Every text-span reference has exactly one range. Geometry-marker/supporting references have no range. `source_references` is unique by `source_observation_id`; all references match artifact archive/page identity.
+- Alternative group IDs are unique; counts are positive; family IDs are sorted/unique; font-profile IDs retain semantic role order. At most one alternative summary is selected. `status="recognized"` requires `composition_scope="complete_expression"`, exactly one selected summary with `outcome="recognized"`, and complete enumeration. A complete but semantically ambiguous expression has `status="ambiguous"`, `composition_scope="complete_expression"`, no selected summary and at least two compatible complete alternatives. Ambiguity between notation and ordinary prose uses `composition_scope="notation_or_nonnotation_ambiguous"` and is not composable. Partial recognition uses `incomplete_expression`; unknown/inapplicable cases use `unknown`.
+- `enumeration_summary.completeness="complete"` only when every required stage is complete and report counts reconcile. Any exhausted required budget makes it `limit_exceeded`; missing required evidence makes it `unavailable`. The external summary never includes candidate IDs, last keys or frontier digests.
+- `producer_versions` is sorted by unique key. Diagnostics are stable bounded codes, never raw source text, font names, stack traces or arbitrary parser messages.
+- `source_text` must equal the exact concatenation of the P2-resolved `source_ranges`; this is checked by `validate_external_artifact_against_p2(artifact, archive, source_index)`, not by a Pydantic validator that lacks archive bytes.
+
+Bump schema to 2.0 and update `EquationPayload` serialization/schema references, serializers, API schemas, fixture snapshots and all tests atomically. Part 30 states no production persisted parser artifacts or live external consumers exist; therefore follow the clean-design rule and do not add v1 compatibility adapters or legacy parsing paths.
 
 **Exact source-text and P2-reference projection rule (required by the composition contract):**
 
@@ -817,7 +906,7 @@ This split avoids the current model's ambiguity: `_source_references` emits one 
 | `STRUCTURALLY_RECOGNIZED` | `recognized` | `consumed` | Emit projection only when one complete structure is selected; retain pattern/domain labels as provenance. |
 | `PATTERN_ONLY` | `insufficient_evidence` | `unresolved` | No disputed LaTeX/MathML; retain source text and bounded evidence summary. |
 | `PARTIALLY_RECOGNIZED` | `partially_recognized` | `unresolved` | Do not emit a complete Equation for the incomplete span; preserve recognized subparts and source coverage internally. |
-| `AMBIGUOUS` | `ambiguous` | `unresolved` | A complete expression may be one Equation with no disputed normalized projection; retain compact alternative count/reasons. |
+| `AMBIGUOUS` | `ambiguous` | `consumed` only when `composition_scope="complete_expression"` and the exact source range is composed into one Equation; otherwise `unresolved` | A complete expression envelope with multiple compatible interpretations may be one Equation with source text only and no disputed LaTeX/MathML. Ambiguity between notation and prose is not composable. |
 | `UNSUPPORTED` | `unsupported` | `unsupported` or `retained_non_notation` according to scope | Never fabricate a parse; preserve original content. |
 | `INSUFFICIENT_EVIDENCE` | `insufficient_evidence` | `unavailable` or `unresolved` | Preserve source content; state which capture/evidence prerequisite is unavailable. |
 | Any parser/graph/materializer budget exhausted | `resource_limit_exceeded` | `limit_exceeded` | No unique acceptance; preserve exact bounded summary and frontier digest internally. |
@@ -826,7 +915,7 @@ This split avoids the current model's ambiguity: `_source_references` emits one 
 
 `retained_non_notation` is used only when the complete candidate enumeration establishes that the source span is ordinary non-notation content; it is not a synonym for unsupported or unrecognized. A limit-exceeded search can never produce `retained_non_notation` because absence was not established.
 
-**Canonical composition rule:** only a complete expression becomes one canonical `ElementType.EQUATION`. A complete but ambiguous expression may produce one Equation with ambiguous artifact outcome and no disputed LaTeX/MathML projection. Incomplete, limit-exceeded, unsupported or insufficient-evidence material remains source-backed content with its terminal disposition; it is not fabricated into a complete Equation. The internal reconstruction detail remains available for investigation/replay but never leaks into the canonical document payload.
+**Canonical composition rule:** only a source-complete notation expression envelope becomes one canonical `ElementType.EQUATION`. A uniquely recognized expression may carry normalized projections only when its family policy and all structural prerequisites are qualified. A complete expression with multiple compatible interpretations may still become one Equation with `status="ambiguous"`, exact source text, and no disputed LaTeX/MathML. It is composable only when the ambiguity is between interpretations of the same complete notation expression, not between notation and ordinary prose, and all alternatives share the same page/owner/source interval. Incomplete, limit-exceeded, unsupported or insufficient-evidence material remains source-backed content with its terminal disposition; it is not fabricated into a complete Equation. The internal reconstruction detail remains available for investigation/replay but never leaks into the canonical document payload.
 
 **Adversarial tests:** assert external artifact JSON contains no `joint_graph`, `geometry_parse_roots`, `interpretations.nodes`, parser root IDs, grammar production IDs or per-production scoring/counters; assert internal reconstruction detail retains them and round-trips. Verify ambiguous complete expression yields one Equation and no disputed projection; partial expression yields retained source content and no Equation; projection failure does not erase a valid source-backed artifact; policy/limit diagnostics survive external projection only as bounded summaries. Verify no internal field is reachable through `EquationPayload.notation_artifact`.
 
@@ -1039,7 +1128,10 @@ If any identity, handoff, policy-manifest, enumeration-integrity, source-range, 
 ##### 6.2.3.3 Accepted artifact selection and exact source-range partition
 
 An artifact is eligible to create a canonical Equation only when all conditions hold:
-- The paired internal `NotationReconstructionDetail` exists, its `artifact_id` equals the external artifact ID, and it contains exactly one selected interpretation whose internal status is `recognized`; the external `NotationArtifact.status == "recognized"` and its compact alternative summary identifies that same selected group. Never look for `NotationInterpretation` inside the external schema-2.0 artifact.
+- Its paired internal `NotationReconstructionDetail` exists, its `artifact_id` equals the external artifact ID, and its archive/index/page/owner/source-range/policy identities match exactly.
+- For `status="recognized"`, the detail contains exactly one selected interpretation with internal status `recognized`, all required constraints are satisfied, and `composition_scope="complete_expression"`.
+- For `status="ambiguous"`, the detail contains at least two compatible source-complete notation interpretations over the exact same source interval and canonical owner; every interpretation satisfies source coverage/owner/page constraints, and the ambiguity is not notation-versus-prose. The external artifact must have `composition_scope="complete_expression"`, no selected alternative and no disputed normalized projection. The adapter may compose this as one Equation carrying exact source text only.
+- All other statuses/scopes are non-composing. Never look for `NotationInterpretation` inside the external schema-2.0 artifact.
 - candidate-set and joint reconstruction identities match archive, P2 index, page and relationship graph;
 - the interpretation has satisfied source_coverage, owner_scope and page_scope constraints, and no unresolved structural prerequisite;
 - no relevant enumeration report is incomplete, no joint resource limit is exceeded, and the artifact is not listed in unprocessed geometry candidates;
@@ -1048,7 +1140,7 @@ An artifact is eligible to create a canonical Equation only when all conditions 
 - no source range overlaps a reserved list marker range or an established FootnoteAssociation marker range;
 - the artifact does not conflict with another selected artifact's consuming source ranges.
 
-All other artifacts remain in the returned notation evidence and P3 claim set, but do not replace canonical source text. In particular, pattern_only, partially_recognized, ambiguous, insufficient_evidence, unsupported, unavailable, excluded_by_scope, failed and resource_limit_exceeded are non-composing statuses.
+All other artifacts remain in the returned notation evidence and P3 claim set, but do not replace canonical source text. In particular, `pattern_only`, `partially_recognized`, `insufficient_evidence`, `unsupported`, `unavailable`, `excluded_by_scope`, `failed`, `resource_limit_exceeded`, and ambiguous artifacts whose `composition_scope` is not `complete_expression` are non-composing.
 
 For each eligible artifact:
 1. Read `artifact.source_ranges` directly. It already contains one canonical contiguous interval per source address; do not reconstruct ranges by deduplicating per-character references. Verify that each range has exactly one matching `reference_kind="text_span"` source reference and that no extra text-span reference exists without a range.
