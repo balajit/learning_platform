@@ -640,18 +640,14 @@ This section removes remaining ambiguity about where the proposed records live a
 - Define `NotationStructureHypothesis` in `specialists/notation_resolver.py`; keep accepted `ResolvedNotationStructure` as the existing final projection. The hypothesis is the retained pre-resolution alternative.
 - Define the `MathFamilyPolicy` interface and concrete construct-family classes, `MathPolicyThresholdSet`, the `FontFamilyProfile` interface and concrete `DefaultFontFamilyProfile`/`ComputerModernFontFamilyProfile`/`LatinModernFontFamilyProfile`/`STIXFontFamilyProfile`/`CambriaFontFamilyProfile` classes, `FontProfileRegistry` and `ThresholdAdjudicationRecord` in `specialists/notation_policy.py`. `ThresholdAdjudicationRecord` stores separate `structure_family_id`, `font_profile_id`, override IDs, provider/capture versions and policy digest; do not put empirical policy into `SpatialObservation` or alter P2 source identity.
 
-#### 5.9.2 Exact geometry component role vocabulary
+#### 5.9.2 Exact parser component-role and geometry-marker vocabularies
 
-Extend the existing `GeometrySeededParseRequest.component_role` Literal in `specialists/notation_reconstruction.py` with these stable roles (retain existing `source`, `target`, `base`, `script`, `numerator`, `denominator`, `row_member`, `attachment`, `component`, `evidence` during migration):
-- scripts: `script_base`, `superscript`, `subscript`, `prescript_left`, `prescript_right`;
-- fractions: `fraction_bar`, `numerator`, `denominator`;
-- radicals: `radical_sign`, `radical_index`, `radicand`, `radical_vinculum`;
-- accents: `accent_mark`, `accent_base`;
-- large operators: `operator_glyph`, `upper_limit`, `lower_limit`, `operator_body`, `differential`;
-- arrays/systems: `array_open`, `array_close`, `array_entry`, `array_row`, `system_relation`;
-- fences/functions/sequences: `fence_open`, `fence_close`, `function_name`, `function_argument`, `sequence_term`.
+Replace the current generic `GeometrySeededParseRequest.component_role` Literal atomically; do not retain `source`, `target`, `base`, `script`, `numerator`, `denominator`, `row_member`, `attachment`, `component` or `evidence` as compatibility roles. Define `ParseComponentRole` once in `notation_grammar.py` and import it in `notation_reconstruction.py`:
+`general_expression`, `general_relation`, `script_operand`, `fraction_numerator`, `fraction_denominator`, `radical_index`, `radicand`, `accent_base`, `operator_lower_limit`, `operator_upper_limit`, `operator_body`, `differential`, `array_entry`, `system_relation`, `function_argument`, `function_argument_list`, `sequence_term`, `vector_operand`, `set_predicate`, `set_domain`, `unit_expression`, `chemical_formula`, `array_entry_list`, `system_relation_list`, `operator_bounds`, `operator_glyph`, `differential_marker`.
 
-Each role is a request for an exact token interval, not a semantic assertion. A parser response must carry the requested role unchanged. The admission registry decides whether a production can satisfy that role. A role mismatch is a failed hypothesis, not a reason to relabel the parse.
+A geometry-seeded parse request is text-token-only and carries one exact role, parent hypothesis ID, source token interval, owner path, coordinate space, grammar version and policy digest. Geometry-only P2 observations are not parse requests. Define `NotationGeometryEvidenceRole` in `notation_evidence.py` with `fraction_bar`, `radical_sign`, `radical_vinculum`, `accent_mark`, `delimiter_open`, `delimiter_close`, `vector_stroke`, `integral_glyph`, `differential_marker`, `ellipsis_marker`, `relation_marker`. Store each marker as a frozen `NotationMarkerRoleReference(source_observation_id, role, coordinate_space, owner_path, geometry_evidence_id)` on `NotationStructureHypothesis`; `marker_observation_ids` must exactly equal the IDs in these references.
+
+Each role is a request for an exact token interval, not a semantic assertion. A parser response must carry the requested role unchanged. The admission registry decides whether a production can satisfy that role. A role mismatch is a failed hypothesis, not a reason to relabel the parse. Marker roles preserve original P2 identity; they never create synthetic tokens.
 
 #### 5.9.3 Hypothesis structure and ownership validation
 
@@ -1685,7 +1681,7 @@ Invalid context/role combinations are configuration errors. Add `admission_conte
 ### 6.5.6 Component-role admission matrix
 
 Use one frozen `ParseComponentRole` enum in `notation_grammar.py`. These are request contexts, not grammar terminals:
-`general_expression`, `general_relation`, `script_operand`, `fraction_numerator`, `fraction_denominator`, `radical_index`, `radicand`, `accent_base`, `operator_lower_limit`, `operator_upper_limit`, `operator_body`, `differential`, `array_entry`, `system_relation`, `function_argument`, `function_argument_list`, `sequence_term`, `vector_operand`, `set_predicate`, `set_domain`, `unit_expression`, `chemical_formula`, `geometry_marker`, `array_entry_list`, `system_relation_list`, `operator_bounds`, `operator_glyph`, `differential_marker`.
+`general_expression`, `general_relation`, `script_operand`, `fraction_numerator`, `fraction_denominator`, `radical_index`, `radicand`, `accent_base`, `operator_lower_limit`, `operator_upper_limit`, `operator_body`, `differential`, `array_entry`, `system_relation`, `function_argument`, `function_argument_list`, `sequence_term`, `vector_operand`, `set_predicate`, `set_domain`, `unit_expression`, `chemical_formula`, `array_entry_list`, `system_relation_list`, `operator_bounds`, `operator_glyph`, `differential_marker`.
 
 The production registry must explicitly declare allowed roles for every production. Apply this initial matrix:
 - Any admitted complete `Expression` root (including its structural/conditional root alternatives) may serve as `general_expression`, `script_operand`, `fraction_numerator`, `fraction_denominator`, `radical_index`, `radicand`, `accent_base`, `operator_lower_limit`, `operator_upper_limit`, `operator_body`, `array_entry`, `function_argument`, `sequence_term`, `vector_operand` or `set_domain`. The requested role is still recorded on the root; family policy/structure validator decides whether that role is semantically compatible.
@@ -1693,7 +1689,7 @@ The production registry must explicitly declare allowed roles for every producti
 - A `UnitExpression` root may serve only as `unit_expression`; a `ChemicalFormula` root only as `chemical_formula`; a `DifferentialTerm` or `DifferentialAttachment` root only as `differential`; an `ArgumentList` root only as `function_argument_list`.
 - `ArrayEntryTail` and `SystemRelationTail` are component-only and may serve only as `array_entry_list` and `system_relation_list` respectively .
 - `IntegralBounds` is component-only and may serve only as `operator_bounds` ; `IntegralBody` only as `operator_body`; `IntegralOperator` only as `operator_glyph`; `DifferentialAtom` only as `differential_marker`. Add these four roles to the enum.
-- `geometry_marker` is not a parser request. It is a source-addressed P2 observation attached directly to a structural hypothesis (bar, radical stroke, accent path, delimiter, integral glyph); never synthesize a grammar token for it.
+- Geometry-only marker observations use `NotationGeometryEvidenceRole` and `NotationMarkerRoleReference` from 5.9.2; they are attached directly to a structural hypothesis and never sent through the parser or synthesized as grammar tokens.
 
 A component request whose root nonterminal does not match the role's declared nonterminal family is a configuration/grammar admission rejection, not a candidate. A semantically incompatible but syntactically valid expression root remains a candidate with a failed/unknown structural validator. This distinction prevents a valid expression from being dropped merely because its semantic role is uncertain.
 
