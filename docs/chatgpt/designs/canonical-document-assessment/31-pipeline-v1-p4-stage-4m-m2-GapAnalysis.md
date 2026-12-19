@@ -988,43 +988,47 @@ The following contracts are already present and must be reused:
 
 Implement one thin run_notation_vertical_slice adapter in the existing specialists/notation_reconstruction.py module. It consumes the existing P4 handoffs; it does not schedule or replace them.
 
-Input contract (frozen dataclass, extra fields forbidden by the concrete Pydantic result models):
-- archive: CaptureArchive
-- source_index: SourceObservationIndex
-- baseline: SealedCanonicalDocument
-- mapping_report: BaselineMappingReport
-- capture: CaptureObservationDocument
-- table_result: TableVerticalSliceResult | None
-- text_flow_result: TextFlowExecutionResult
-- list_result: ListReconstructionExecutionResult | None
-- footnote_result: FootnoteReconstructionExecutionResult
-- policy_manifest: the exact versioned static policy manifest and its digest; no mutable process-global calibration state.
-- specialist_runner: the existing SpecialistRunner configured with the existing registry containing register_notation_claim_stage; no new runner or registry is created.
+Input contract (frozen dataclass; exact field types are normative):
+- `archive: CaptureArchive`
+- `source_index: SourceObservationIndex`
+- `baseline: SealedCanonicalDocument`
+- `mapping_report: BaselineMappingReport`
+- `capture: CaptureObservationDocument`
+- `page_number: int` (one-based physical page; required, never inferred from a result)
+- `table_result: TableVerticalSliceResult | None`
+- `text_flow_result: TextFlowExecutionResult`
+- `list_result: ListReconstructionExecutionResult | None`
+- `footnote_result: FootnoteReconstructionExecutionResult`
+- `policy_manifest: NotationPolicyManifest` (immutable parsed manifest whose canonical SHA-256 is recomputed and checked at entry)
+- `specialist_runner: SpecialistRunner` (the existing runner configured with the existing registry containing `register_notation_claim_stage`; no new runner or registry is created)
+- `max_page_candidate_tokens: int = 50_000` and `max_owner_candidate_tokens: int = 2_000` (positive, explicit resource limits; these names are distinct because the existing candidate builder uses separate page and per-owner limits).
+The adapter result is a frozen `NotationVerticalSliceResult` with: `status: Literal["completed","partial","failed"]`; `page_number`; `working_document: CanonicalDocument | None` (present only for completed/partial success); `candidate_set: NotationCandidateSet | None`; `claim_stage_result: NotationClaimStageResult | None`; `relationship_graph: NotationRelationshipGraph | None`; `policy_context: NotationPolicyContext | None`; `resolution_result: NotationResolutionResult | None`; `reconstruction_result: JointNotationReconstructionResult | None` (including internal reconstruction details); `composition_plan_digest: str | None`; `source_dispositions: tuple[SourceDisposition,...]`; `transformations: tuple[TransformationRecord,...]`; and stable `failure_code/reason_codes`. A validation or internal exception returns `status="failed"`, `working_document=None`, and the caller's original B remains unchanged; evidence/resource abstention returns `status="partial"` with the unchanged or safely composed B and explicit unresolved dispositions. Do not return a partially mutated B.
 
 The final working B is footnote_result.working_document. Do not accept a second independent working_document argument; that would allow the caller to pass a graph different from the checked handoff. The table result is optional because a page may have no selected table. The list result is required exactly when TextFlowPageResult.deferred_list_item_source_ids is non-empty. Footnote result is required even when its result status is not_applicable: it is the final owner/association handoff and returns the validated B.
 
 Validate before constructing the spatial map:
 1. baseline.verify() is true; baseline.load_mapping_report() equals mapping_report; mapping_report.archive_id and source_sha256 equal archive manifest identity.
 2. ArchiveToMapperAdapter().to_mapper_input(archive) equals capture; source_index.archive_id equals archive.archive_id; reconcile_source_observation_index(archive, source_index) succeeds.
-3. TextFlow result specialist_id/version is text_flow/1.1 and page is the requested physical page. If table_result is supplied, its B must be an ancestor of TextFlow B: every table result node and table root/child reference must still exist unchanged in text_flow_result.working_document; its reserved_text_source_ids must be represented by the Stage-1 unresolved dispositions and must not be represented by a TextFlow paragraph/segment.
-4. If TextFlow deferred list IDs are non-empty, list_result must be present; if empty, list_result may be absent or present only with an empty Stage-2 disposition set. When present, specialist_id/version is list_reconstruction/1.0, page matches, its source dispositions account for exactly the deferred IDs, and every Stage-1 node remains unchanged in list_result.working_document.
-5. Footnote result specialist_id/version is footnote_reconstruction/1.0 and page matches. Its B must contain all nodes from the preceding text/list B unchanged. Every FootnoteAssociation must resolve to an existing TextSegment and its exact marker range must still equal marker_text.
-6. footnote_result.working_document.document_id equals capture.document_id; metadata.extraction.archive_id equals archive.archive_id; the page and page inventory each occur exactly once. No source inventory ID is duplicated.
+3. `text_flow_result.page_result.specialist_id/version` is `text_flow/1.1` and `page_result.page_number == page_number`. If table_result is supplied, its B must be an ancestor of TextFlow B: every table result node and table root/child reference must still exist unchanged in text_flow_result.working_document; its reserved_text_source_ids must be represented by the Stage-1 unresolved dispositions and must not be represented by a TextFlow paragraph/segment.
+4. If TextFlow deferred list IDs are non-empty, `list_result` must be present; if empty, it may be absent or present only with an empty Stage-2 disposition set. When present, `list_result.page_result.specialist_id/version` is `list_reconstruction/1.0`, its page matches, its source dispositions account for exactly the deferred IDs, and every Stage-1 node remains unchanged in `list_result.working_document`.
+5. `footnote_result.page_result.specialist_id/version` is `footnote_reconstruction/1.0` and `page_result.page_number == page_number`. Its B must contain all nodes from the preceding text/list B unchanged. Every FootnoteAssociation must resolve to an existing TextSegment and its exact marker range must still equal marker_text.
+6. `footnote_result.working_document.document_id == capture.document_id`; `metadata.extraction.archive_id == archive.archive_id`; the requested page and page inventory each occur exactly once. No source inventory ID is duplicated.
 7. Capture the sealed A canonical_json and mapping-report hashes before work; recheck both immediately before returning.
 
 The adapter's internal call order is fixed:
-1. spatial_map = build_page_spatial_map(archive, source_index, page_number, max_glyph_quad_derivations=max_candidate_tokens)
-2. If table_result exists, table_refs = build_table_page_layout_references(table_result.page_result, final_B); otherwise table_refs = (). This reuses the existing table-to-layout adapter and preserves selected table/table-cell canonical owners.
-3. layout_map = build_page_layout_map(spatial_map, canonical_region_references=table_refs)
-4. relationship_graph = build_notation_relationship_graph(spatial_map, final_B, layout_map=layout_map, policy_context=effective_policy_context, with the existing graph budgets)
-5. candidate_set = build_notation_candidate_set(spatial_map, relationship_graph, max_tokens=50_000, max_candidate_tokens=2_000)
-6. claim_stage = specialist_runner.run("notation_claims", NotationClaimStageInput(archive=archive, source_index=source_index, candidate_set=candidate_set)); verify archive/index/candidate_set IDs and evidence-index binding. This is the single invocation required by §6.2.4; do not call run_notation_claim_stage separately.
-7. resolution = resolve_notation_candidates(spatial_map, relationship_graph, candidate_set, policy_context=effective_policy_context)
-8. joint = reconstruct_notation_jointly(spatial_map, relationship_graph, candidate_set, resolution, policy_context=effective_policy_context, with the existing 128-request, 64-token, 4096-node and 16384-edge limits)
-9. Build and validate the complete composition plan from joint.artifacts; do not mutate final_B while planning.
-10. Deep-copy final_B, apply the complete plan through CanonicalDocumentBuilder, validate the whole copied graph, verify A again, then return the validated B and all P3/P4 evidence outputs.
+1. `spatial_map = build_page_spatial_map(archive, source_index, page_number, max_glyph_quad_derivations=max_page_candidate_tokens)`. The glyph-quad derivation budget is the page token budget (50,000), not the per-owner candidate cap.
+2. If `table_result` exists, `table_refs = build_table_page_layout_references(table_result.page_result, final_B)`; otherwise `table_refs = ()`. Reuse the existing table-to-layout adapter and preserve selected table/table-cell canonical owners.
+3. `layout_map = build_page_layout_map(spatial_map, canonical_region_references=table_refs)`.
+4. `relationship_graph = build_notation_relationship_graph(spatial_map, final_B, layout_map=layout_map, with the existing 100,000-edge / 1,000,000-comparison graph budgets)`. This is the existing policy-independent graph builder; do not pass a policy context that cannot exist until the graph has supplied owner attribution.
+5. `policy_context = build_notation_policy_context(spatial_map, relationship_graph, policy_manifest)`. Verify its archive/index/page/spatial-map/graph/manifest digests and retain this exact immutable object for the remaining calls.
+6. `candidate_set = build_notation_candidate_set(spatial_map, relationship_graph, max_tokens=max_page_candidate_tokens, max_candidate_tokens=max_owner_candidate_tokens)`.
+7. `claim_stage = specialist_runner.run("notation_claims", NotationClaimStageInput(archive=archive, source_index=source_index, candidate_set=candidate_set))`. Verify archive/index/candidate-set/page IDs, ClaimEvidenceIndex binding and the candidate→claim→terminal bijection. This is the single P3 invocation required by §6.2.4; do not call `run_notation_claim_stage` separately.
+8. `resolution = resolve_notation_candidates(spatial_map, relationship_graph, candidate_set, policy_context=policy_context, claim_stage_result=claim_stage)`. The resolver must retain the same policy-context and P3 result digests in its identity.
+9. `joint = reconstruct_notation_jointly(spatial_map, relationship_graph, candidate_set, resolution, policy_context=policy_context, claim_stage_result=claim_stage, max_geometry_seeded_parse_requests=128, max_geometry_seeded_parse_tokens=64)`. Enforce the existing 4,096-node / 16,384-edge joint-graph caps and the new edge-attempt/structural-tuple budgets specified in §5.6; exhaustion is incomplete, never unique acceptance.
+10. Build and validate the complete composition plan from paired `joint.reconstruction_details` and `joint.artifacts` (internal detail proves interpretation eligibility; the external artifact supplies the canonical payload/provenance). Do not mutate `final_B` while planning.
+11. Deep-copy `final_B` through `CanonicalDocumentBuilder.for_transaction(final_B)`, apply the complete plan through the existing builder, validate the whole copied graph, verify A and the mapping-report hashes again, and return the validated B plus all P3/P4 evidence outputs.
 
-If any identity, handoff, policy, enumeration, source-range, ownership or composition validation fails, return a typed failed/partial result with the original final_B unchanged. Do not catch the error and return a partially mutated graph. The adapter must not invoke pipeline/document/runner.py or modify its all_layouts/Resource contract; that application path is separate and still not wired to V1.
+If any identity, handoff, policy-manifest, enumeration-integrity, source-range, ownership or composition invariant fails, return the typed `failed` result and leave the original `final_B` unchanged. Expected evidence/resource abstention returns `partial` with explicit reports and unchanged source content where no safe composition exists. Do not catch programming errors and relabel them as unsupported/unavailable; do not return a partially mutated graph. The adapter must not invoke pipeline/document/runner.py or modify its all_layouts/Resource contract; that application path is separate and still not wired to V1.
 
 ##### 6.2.3.3 Accepted artifact selection and exact source-range partition
 
