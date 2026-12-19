@@ -1292,6 +1292,29 @@ An unowned drawing observation must not silently disappear, but it must not make
 
 This avoids both failure modes: globally disabling unrelated equations because a decorative drawing is unowned, and accepting a text-only parse that silently ignores a potentially relevant unowned native stroke.
 
+#### 6.2.1.4 Exact local-blocker record and propagation
+
+Define frozen `NotationHypothesisBlocker` in `specialists/notation_resolver.py` and add `local_blockers: tuple[NotationHypothesisBlocker, ...]` to `NotationStructureHypothesis`.
+
+`NotationHypothesisBlocker` fields:
+- `blocker_id: str` — SHA-256 over the canonical JSON of all remaining fields.
+- `blocker_kind: Literal["unowned_native_geometry"]`.
+- `source_observation_id: str` — exact drawing_component observation ID.
+- `related_text_observation_ids: tuple[str, ...]` — nonempty, sorted, unique IDs of text endpoints in the exact supporting relations.
+- `page_layout_relationship_ids: tuple[str, ...]` and `page_geometry_candidate_ids: tuple[str, ...]` — sorted, unique; at least one tuple is nonempty.
+- `coordinate_space: str`.
+- `reason_code: Literal["no_owner_path","ambiguous_owner_paths","unsupported_primitive_geometry","coordinate_scope_unresolved"]`.
+- `detail: str` — stable machine reason, not free-form model commentary.
+
+Validation must resolve the source observation as kind drawing_component and every related text observation as text_character/text_span/text_block in the same page and coordinate space. Each layout relationship/page geometry candidate must include the exact drawing observation and at least one listed text endpoint. The source observation's owner-scope status must be unavailable or ambiguous; a unique candidate is recorded on the hypothesis as candidate owner scope and is not represented as an unowned blocker unless its owner candidate is rejected by a separately qualified rule. A blocker ID includes the exact source IDs and evidence IDs; no coordinate-only identity.
+
+Propagation rules:
+1. A hypothesis with any local blocker cannot have disposition accepted/recognized and cannot be converted to ResolvedNotationStructure or EquationPayload.
+2. NotationJointGraph stores blocker IDs and the full blocker records in its deterministic identity; candidate enumeration and fixed-point iteration retain them.
+3. A later iteration may replace the blocker only when it adds a verified owner-scope/marker hypothesis for the same source observation and exact related text endpoints. The prior blocker remains in the iteration history/report; it is not erased from evidence.
+4. If the drawing remains unavailable/ambiguous after the fixed-point budget, the final result is partial/unresolved with exact source IDs and the original text retained.
+5. An unrelated text-only hypothesis has no blocker unless it shares an exact layout/page-geometry relation endpoint with that drawing observation.
+
 #### 6.2.2 Application execution boundary and migration gate
 
 Verified branch source: scripts/prove_pipeline_fresh_run.py:38,60 imports and awaits pipeline.document.runner.run_pipeline(process_id, resolved, factory). src/learning_platform/pipeline/document/runner.py:707–727 wraps _run_pipeline_impl in finally cleanup of a verified private source copy. At 433–530 the implementation validates process/document/run identity, resource ownership and receipt digest, and uses the verified execution path. At 600–705 it withholds Resource attachment for incomplete units, otherwise dispatches to structure.attach_resource or attach_book with all_layouts; it records attachment status and commits. This is a PageLayout-based application path, not the v1 CanonicalDocument B path. Separately pipeline/factory.py:17–69 wires UrlAwareParser and PipelineOrchestrator with normalizer/enricher/unit/concept/graph/sequence stages; it does not wire the v1 notation specialist. Neither inspected entry point directly invokes the v1 mapper or reconstruction. This is a positive finding about these entry points, not a repository-wide absence proof.
