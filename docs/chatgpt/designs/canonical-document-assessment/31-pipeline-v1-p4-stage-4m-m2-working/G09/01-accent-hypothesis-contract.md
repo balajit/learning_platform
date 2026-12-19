@@ -66,7 +66,7 @@ The versioned V1 allow-list is an exact registry, not all Unicode characters wit
 | U+030C | caron |
 | U+20D7 | combining-right-arrow-above |
 
-Registry version: \`accent-unicode-markers-v1\`. This is a proposed G09 contract, not a claim that the current tokenizer implements it. Unknown combining codepoints remain literal source and unresolved. Multiple supported marks on one token retain source order and receive separate marker references.
+Registry version: \`accent-unicode-markers-v1\`. This is a proposed source-synthesis registry layered on the current tokenizer's separate-token output; it does not change tokenization. Unknown combining codepoints remain literal source and unresolved. Multiple supported marks in one marker token retain source order and receive separate marker references in a nested accent-structure chain.
 
 ### 2.3 Shared marker-role model contract
 
@@ -172,7 +172,7 @@ These are descriptive measurements, not acceptance thresholds. If source-valid E
 
 | Source form | Structural disposition | Shape disposition | Meaning disposition |
 |---|---|---|---|
-| Allow-listed Unicode mark, exact same-token range, one source-resolved base Expression, valid owner/source invariants, complete enumeration | May be accepted as syntactic accent structure | Exact registry label | Separate interpretation; unspecified absent independent context |
+| Allow-listed Unicode mark in a separate marker token, exact adjacent one-codepoint base token, valid owner/source invariants and complete enumeration | May be accepted as syntactic accent structure | Exact registry label | Separate interpretation; unspecified absent independent context |
 | Unknown mark or invalid/ambiguous range | Unresolved; preserve literal source | Unknown | Unresolved |
 | Exact-owner native drawing with candidate bases | Candidate/evidence-only until G05 owner qualification and G16 independent family qualification pass | Candidate alternatives/unknown only | Separate alternatives; never inferred from geometry |
 | Unowned, region-only, cross-owner or wrong-frame drawing | Excluded from marker synthesis; retain G05 local blocker | None accepted | None |

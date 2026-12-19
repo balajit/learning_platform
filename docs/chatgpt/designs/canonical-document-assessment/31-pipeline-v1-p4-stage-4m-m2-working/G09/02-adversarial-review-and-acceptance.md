@@ -174,13 +174,13 @@ The same horizontal segment and paint can represent an overline, fraction bar, r
 
 ### 3.4 Unicode normalization attack
 
-Input token is the two-codepoint sequence \`e\\u0301\`. The marker range is [1,2), and the base projection is \`e\`.
+Input source sequence is base token \`e\` followed by a separate marker token \`\\u0301\`. The marker-token range is [0,1), and the base projection is the unchanged base token \`e\`.
 
-**Required outcome:** the stored source remains \`e\\u0301\`, not precomposed \`é\`. The marker is non-consuming and the token is consumed once.
+**Required outcome:** the ordered source observations remain \`e\\u0301\`, not precomposed \`é\`. The marker token is non-consuming; the base token is the only consuming leaf.
 
 ## 4. Representative behavioral tests
 
-These are required test contracts. They are not authored or executed by this documentation-only amendment.
+These are required test contracts. The fixture helper must build a PageSpatialMap and NotationRelationshipGraph and call the existing build_notation_candidate_set; it must not implement a parallel tokenizer. Tests are not authored or executed by this documentation-only amendment.
 
 ~~~python
 def test_combining_accent_uses_separate_non_consuming_marker_token():
