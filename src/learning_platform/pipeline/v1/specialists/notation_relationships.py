@@ -398,7 +398,7 @@ class RowIntervalGroup(BaseModel):
 
     @model_validator(mode="after")
     def validate_interval_group(self) -> RowIntervalGroup:
-        if not math.isfinite(self.normal_min) or not math.isfinite(self.normal_max) or self.bottom < self.top:
+        if not math.isfinite(self.normal_min) or not math.isfinite(self.normal_max) or self.normal_max < self.normal_min:
             raise ValueError("row normal interval bounds must be finite and ordered")
         if tuple(sorted(set(self.member_observation_ids))) != self.member_observation_ids:
             raise ValueError("row interval group members must be unique and sorted")
@@ -406,7 +406,7 @@ class RowIntervalGroup(BaseModel):
 
 
 class RowPairMeasurement(BaseModel):
-    """Exact vertical overlap/gap between two distinct interval groups."""
+    """Exact writing-frame normal overlap/gap between two distinct interval groups."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
