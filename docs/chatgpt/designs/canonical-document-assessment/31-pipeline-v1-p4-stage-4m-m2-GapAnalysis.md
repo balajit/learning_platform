@@ -1570,6 +1570,61 @@ The `SD05ProductionAdmission` registry must contain an explicit child-position r
 
 All remaining current productions must still have a registry entry and a child-role map. If no semantic role is defined, map nonterminal children to `untyped_child[i]`; such a production can support generic syntax but cannot satisfy a family structural prerequisite. The role-map test must reconstruct the exact ordered child list from each production RHS and reject missing, duplicate or out-of-range child positions. Aliases retain the canonical production's role map only when their RHS and semantic meaning are identical; otherwise they require their own explicit map.
 
+#### 6.5.3.4 Recursive Unicode script-run lists and prescript grammar
+
+Verified limitation: `build_notation_candidate_set` groups contiguous characters only while character class, source address and source index remain contiguous. A Unicode script run in one provider span becomes one `NotationToken`; separate script runs in separate spans/addresses become separate `@script` tokens. Current `Postfix -> Primary @script` and `Postfix -> Unary @script` productions accept only one run and have no pre-script production. Geometry may find multiple runs, but the grammar cannot represent their ordered cluster.
+
+Replace the two current productions `sd05.expression.script_attachment.v1` and `sd05.expression.script_attachment.unary.v1` with these eight nonempty productions (no epsilon):
+```python
+GrammarProduction("sd05.script_operand_list.single.v1", "ScriptOperandList",
+                  ("@script",), "script_operand_list_candidate", "scripts"),
+GrammarProduction("sd05.script_operand_list.recursive.v1", "ScriptOperandList",
+                  ("ScriptOperandList", "@script"),
+                  "script_operand_list_candidate", "scripts"),
+GrammarProduction("sd05.expression.script_attachment.postfix_list.v1", "Postfix",
+                  ("Primary", "ScriptOperandList"),
+                  "scripted_expression_candidate", "scripts",
+                  attributes=(("structural_prerequisite", "sd06.script_attachment"),
+                              ("script_side", "post"))),
+GrammarProduction("sd05.expression.script_attachment.prescript_list.v1", "Postfix",
+                  ("ScriptOperandList", "Primary"),
+                  "scripted_expression_candidate", "scripts",
+                  attributes=(("structural_prerequisite", "sd06.script_attachment"),
+                              ("script_side", "pre"))),
+GrammarProduction("sd05.expression.script_attachment.both_lists.v1", "Postfix",
+                  ("ScriptOperandList", "Primary", "ScriptOperandList"),
+                  "scripted_expression_candidate", "scripts",
+                  attributes=(("structural_prerequisite", "sd06.script_attachment"),
+                              ("script_side", "both"))),
+GrammarProduction("sd05.expression.script_attachment.unary_postfix_list.v1", "Postfix",
+                  ("Unary", "ScriptOperandList"),
+                  "scripted_expression_candidate", "scripts",
+                  attributes=(("structural_prerequisite", "sd06.script_attachment"),
+                              ("script_side", "post"))),
+GrammarProduction("sd05.expression.script_attachment.unary_prescript_list.v1", "Postfix",
+                  ("ScriptOperandList", "Unary"),
+                  "scripted_expression_candidate", "scripts",
+                  attributes=(("structural_prerequisite", "sd06.script_attachment"),
+                              ("script_side", "pre"))),
+GrammarProduction("sd05.expression.script_attachment.unary_both_lists.v1", "Postfix",
+                  ("ScriptOperandList", "Unary", "ScriptOperandList"),
+                  "scripted_expression_candidate", "scripts",
+                  attributes=(("structural_prerequisite", "sd06.script_attachment"),
+                              ("script_side", "both"))),
+```
+
+`ScriptOperandList` is `STRUCTURAL_COMPONENT`, allowed only for `script_operand_list` or `prescript_operand_list`; each recursive extension adds one additional `@script` token. The six `Postfix` productions are `CONDITIONAL_ROOT` and require `sd06.script_attachment`. Their exact RHS role maps are:
+- postfix: `script_base`, `script_operand_list`;
+- prescript: `prescript_operand_list`, `script_base`;
+- both: `prescript_operand_list`, `script_base`, `script_operand_list`.
+Unary variants use the same role maps with `Unary` as the base nonterminal.
+
+Flatten each admitted operand list into ordered direct `script_operand` component references; preserve original token/source IDs and list production provenance. Request a nested parse for a script operand only when it contains more than one source token or the parent role requests it. The family policy assigns each operand to `superscript`, `subscript`, `prescript_left` or `prescript_right`; unresolved assignments remain generic `script_operand` alternatives. A `script_cluster` hypothesis has exactly one base and 1–4 script operands; at most one operand may be assigned to each semantic role. Multiple operands assigned to the same role are preserved as competing/nested hypotheses, not silently merged.
+
+Explicit `^` and `_` markers continue through the existing power and subscript productions; this list grammar handles Unicode script runs. The resolver must join explicit-marker and Unicode-run evidence into the same `script_cluster` without consuming a source token twice. For `x_i^j`, the base token x is owned once; i and j are separate direct script operands. For `{}^{a}_{b}X^{c}_{d}`, the base X is owned once; a,b,c,d are four script operands with pre/post position hypotheses. If source order or geometry cannot distinguish assignments, retain the alternatives and return ambiguous.
+
+Remove the two old one-run production IDs from `SD05ProductionAdmission`; do not retain compatibility productions. Add the eight new IDs and their exact role maps. The target registry count becomes 164: 150 current minus two replaced script productions, plus eight recursive array/system productions and eight script-list productions. Update grammar inventory/production-admission tests and bump `GRAMMAR_VERSION` to 1.19.
+
 #### 6.5.3.3 Generalize existing RowHypothesis from page-y to writing-frame normal intervals
 
 The current `RowIntervalGroup(top,bottom)`, `RowPairMeasurement(vertical_overlap,vertical_gap)` and `RowHypothesis` are explicitly page-y based. Reusing them unchanged would make matrix/row grouping incorrect for vertical or rotated writing. Extend the existing models and `_row_hypotheses_for_group`; do not create a second row detector.
