@@ -3675,6 +3675,13 @@ def test_g03_glyph_local_pair_measurements_are_bounded_and_source_derived(
         and item.glyph_geometry.status == "available"
     ]
     assert available
+    assert graph.writing_frames
+    frame_ids = {item.frame_id for item in graph.writing_frames if item.status == "available"}
+    assert frame_ids
+    assert any(
+        item.common_writing_frame_id in frame_ids
+        for item in graph.script_positions
+    )
     local_pairs = [
         item for item in graph.page_geometry_candidates
         if item.measurement_labels.get("glyph_local_frame_status") == "available"
