@@ -4,6 +4,18 @@
 
 The baseline is generated and integrity checked. Do not edit its files or place working files inside its directory: the build utility rejects unexpected files and verifies document hashes. This sibling directory contains active design amendments only.
 
+## Wave 0 — G01/G02/G04/G06/G08 contract reconciliation
+
+**Contract freeze complete — documentation only.** This amendment closes the five cross-gap interfaces before Wave 1 implementation. It preserves the immutable decomposed baseline and does not claim runtime implementation or qualification.
+
+| Artifact | Purpose |
+|---|---|
+| [Wave 0 — G01/G02/G04/G06/G08 contract reconciliation](WAVE-0-CONTRACT-RECONCILIATION-G01-G02-G04-G06-G08.md) | Exact evidence/correspondence, unavailable-metrics policy, script-candidate completeness, direct ownership, data flow, identity/budget semantics and acceptance contracts |
+
+**Key decisions:** RAWDICT remains the sole lexical source; trace correspondence is exact and reversible; quadrilateral points and bounds share one normalizer; missing font metrics remain unavailable; geometry-only scripts remain unresolved under deferred M1-B; recursive containment is derived from direct role ownership. G04 is non-blocking.
+
+**Verification boundary:** repository source was inspected at the Wave 0 review head. The GitHub connection supports repository reads and commits but the execution environment could not clone the repository, so Python tests and the decomposition verifier were not run. No application source or tests were changed.
+
 ## G03 — bounded geometry
 
 **Design complete — bounded M2 scope.**\n\nLatest G03 contract commit: `ab1a03a51b184586553c9dfcb1a4387b7e2c1e61`. Latest adversarial review commit: `8790a068ffe8de33119e8fb7715d5fd0f01744e2`.

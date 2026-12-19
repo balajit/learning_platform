@@ -127,9 +127,11 @@ Preserve these boundaries and pass references/identities, not copied or reconstr
 
 ### Wave 0 — Contract lock (no application code)
 
-Close the G01/G02/G04/G06/G08 reconciliation items. Update only the working design workspace. Confirm exact field ownership, producer versions, IDs/digests, failure states, budget accounting and test ownership. Freeze the dependency graph.
+**Completed contract amendment:** [Wave 0 G01/G02/G04/G06/G08 contract reconciliation](WAVE-0-CONTRACT-RECONCILIATION-G01-G02-G04-G06-G08.md). This amendment is authoritative for the reconciled interfaces and supersedes only the conflicts/ambiguities it names; the immutable decomposed baseline remains unchanged.
 
-**Exit:** one authoritative contract per gap; no duplicate models; every dependency edge has a named input/output; no unresolved role or identity ambiguity.
+The freeze fixes: G01's one-normalizer ordered-qu/AABB contract; G02's RAWDICT-only lexical authority, exact reversible correspondence alternatives, graph-level unmatched accounting and shared-budget atomic publication; G04's explicit default policy with unavailable metrics and no font subsystem; G06's geometry-nonpromotion boundary and 256-per-script-group pre-allocation cap with retained frontier; and G08's direct-component ownership ledger, derived recursive leaf coverage, versioned structure-kind registry and acyclic validator. G03/G05/G07/G11 retain authority over their respective producer/consumer contracts. G04 is non-blocking.
+
+**Exit:** one authoritative producer/consumer contract per gap; exact identity ownership and digest inputs; no duplicate correspondence, geometry, policy, script-grouping or ownership authority; deterministic budget/failure semantics; explicit test ownership; directional dependency edges frozen. Runtime implementation and tests remain later-wave gates.
 
 ### Wave 1 — Evidence foundation: G01 → G02 → G03; G04 alongside
 
