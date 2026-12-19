@@ -1496,6 +1496,8 @@ def build_page_spatial_map(
         source_index_sha256=source_index.index_sha256,
         capture_profile_id=archive.manifest.profile.profile_id,
         capture_profile_version=archive.manifest.profile.profile_version,
+        pymupdf_version=archive.manifest.runtime.pymupdf_version,
+        mupdf_version=archive.manifest.runtime.mupdf_version,
         page_number=page_number,
         page_status=page_status,
         page_geometry=geometry,
