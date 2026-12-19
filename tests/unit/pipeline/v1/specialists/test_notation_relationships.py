@@ -3777,6 +3777,8 @@ def test_g04_policy_context_is_immutable_and_missing_font_metrics_are_unavailabl
     assert policy.decision_mode == "evidence_only"
     assert not manifest.font_aliases
     assert not manifest.qualified_threshold_set_refs
+    assert len(manifest.font_profiles) == 1
+    assert manifest.font_profiles[0].metric_evidence_status == "unavailable"
     rule_id = next(
         item.rule_id for item in manifest.rule_definitions
         if item.family_id == "script"
