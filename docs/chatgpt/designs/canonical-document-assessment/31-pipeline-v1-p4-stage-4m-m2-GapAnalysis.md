@@ -1338,6 +1338,12 @@ The recovered quad is provider-recovered geometry, not the original PDF text mat
 
 A source audit found that the 150 current grammar productions carry only a subset of the structural prerequisite metadata needed by generalized math handling; `notation_candidates.py` copies present strings from the SPPF into `NotationCandidate.structural_prerequisites`. `notation_resolver.py`, `notation_relationships.py`, `notation_reconstruction.py` and `notation_claims.py` do not currently implement validators for these prerequisite IDs; claims code only propagates the strings. Therefore current prerequisite fields are declarative metadata, not proof that SD-06/SD-07 geometry has been satisfied. The table below is the **target prerequisite manifest**: add the specified missing attributes to existing productions and the eight new recursive productions, and register every ID in `SD05ProductionAdmission`.
 
+**Required metadata additions to existing grammar declarations (same production IDs; grammar version increments to 1.19):**
+- Add `("structural_prerequisite", "sd06.script_attachment")` to `sd05.expression.script_attachment.v1` and `sd05.expression.script_attachment.unary.v1`.
+- Add `("structural_prerequisite", "sd07.radical_scope")` to `sd05.expression.radical.v1`. Keep the indexed-radical production's composite prerequisite and evaluate its two constituent validators independently.
+- Add `("structural_prerequisite", "sd07.system_membership")` to the existing braced `sd05.system.comma_separated_relations.v1`; the unbraced production already declares it.
+- Keep existing `sd06.script_attachment`, `sd06.chemical_*`, `sd06.sd07.operator_limits`, `sd07.array_membership` and `sd07.sequence_structure` metadata. The registry is authoritative and must match the production attributes exactly after the version bump; duplicate or contradictory declarations fail grammar startup validation.
+
 Implement the validators as pure functions in the existing `specialists/notation_resolver.py` and call them from the existing `resolve_notation_candidates` flow. Do not add separate SD06/SD07 pipeline stages or a second resolver.
 
 | Prerequisite ID | Exact productions declaring it | Validator contract and required evidence |
