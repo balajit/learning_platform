@@ -223,13 +223,35 @@ def test_combining_marker_token_remains_grammar_unconsumed_but_is_structurally_a
     assert hypothesis.source_token_ids == (base.token_id, marker_token.token_id)
 
 
-def test_stacked_combining_marks_keep_individual_ranges_and_source_order():
+def test_stacked_combining_marks_form_one_ordered_accent_chain():
     candidate_set = candidate_set_for_text_fixture("x\u0302\u0307")
     base, marker_token = candidate_set.tokens
     assert marker_token.text == "\u0302\u0307"
-    markers = marker_references_from_token(marker_token)
+    chain = build_stacked_unicode_accent_chain(base, marker_token)
+    assert len(chain) == 2
+    assert all(len(item.marker_references) == 1 for item in chain)
+    markers = [item.marker_references[0] for item in chain]
     assert [item.source_text_codepoint_range for item in markers] == [(0, 1), (1, 2)]
     assert [item.source_observation_id for item in markers] == list(marker_token.source_observation_ids)
+    assert markers[0].source_token_id == markers[1].source_token_id == marker_token.token_id
+    assert chain[1].accent_base_expression_id == chain[0].expression_root_id
+    assert set(chain[-1].source_token_ids) == {base.token_id, marker_token.token_id}
+
+
+def test_combining_marker_requires_exact_adjacent_source_range():
+    candidate_set = candidate_set_for_text_fixture("x \u0302")
+    base, whitespace, marker_token = candidate_set.tokens
+    result = build_unicode_accent_hypothesis(base, marker_token)
+    assert result.disposition == "unresolved"
+    assert result.reason == "source_range_not_adjacent"
+
+
+def test_multi_character_base_token_is_not_guessed_as_one_glyph():
+    candidate_set = candidate_set_for_text_fixture("AB\u0302")
+    base, marker_token = candidate_set.tokens
+    result = build_unicode_accent_hypothesis(base, marker_token)
+    assert result.disposition == "unresolved"
+    assert result.reason == "base_token_not_single_codepoint"
 
 
 def test_wide_overline_keeps_single_and_composite_bases():

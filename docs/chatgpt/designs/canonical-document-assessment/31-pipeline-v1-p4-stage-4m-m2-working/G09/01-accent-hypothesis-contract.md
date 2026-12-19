@@ -96,9 +96,13 @@ For each marker, enumerate bases in the same physical page, exact canonical owne
 
 ### 3.1 Unicode combining marker
 
-The base is every source-valid Expression root whose token coverage contains the marker's source token. No nearest-glyph geometry is consulted. If multiple Expression roots represent valid competing parses of the token, retain all of them as alternatives.
+The base is the immediately preceding one-codepoint base token proven by exact half-open source-range adjacency. It must share the marker token's source span, page, exact owner path and coordinate space. No nearest-glyph geometry is consulted.
 
-The marker may name the same token as the base because it is non-consuming. Within one hypothesis, the marker's codepoint range must be disjoint from the base semantic projection's retained codepoints. The recursive consuming-token leaf set counts the source token once.
+Construct a source-synthesis atomic Expression leaf for the exact base token text and source reference. This is a derived expression node, not a new lexical token and not a grammar production. The accent structure references that Expression as its one accent_base child and the separate marker token through a non-consuming marker reference. The base token is consumed once; the marker token is accounted for by the marker reference, not by grammar evidence. If the preceding token has more than one Unicode scalar value, multiple source-character observations, a different source span/owner/page/frame, or a non-adjacent source range, retain the marker token as unresolved and do not create an accent hypothesis.
+
+A stacked combining token may contain several supported codepoints. Emit one accent structure per codepoint, each with exactly one marker reference. Build a deterministic nested Expression chain in increasing codepoint/source order: the first accent wraps the atomic base Expression, and each subsequent accent wraps the preceding accent Expression. The marker references share the marker token ID but have distinct, disjoint codepoint ranges and exact source observation IDs. At token-accounting level the marker token is accounted once; at marker-role level every supported codepoint range is referenced exactly once. The recursive consuming-token leaf set contains the base token once and never contains the marker token. For native drawing markers, provider paint sequence or page-y order is not a semantic stack order; preserve all admissible orderings as competing hypotheses.
+
+At the grammar-candidate stage the combining token may remain in unconsumed_token_ids, because SD05 has no accent production. Do not rewrite the grammar candidate's outcome to recognized. The later source-synthesis hypothesis is the explicit structural accounting for the marker token. The final joint/artifact source accounting must include both base and marker token/observation references and prove that the marker token is accounted once at token level and every supported marker codepoint range is referenced exactly once.
 
 ### 3.2 Native drawing marker
 
