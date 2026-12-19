@@ -330,6 +330,8 @@ class PageSpatialMap(BaseModel):
     source_index_sha256: str = Field(min_length=64, max_length=64)
     capture_profile_id: str = Field(min_length=1)
     capture_profile_version: str = Field(min_length=1)
+    pymupdf_version: str | None = None
+    mupdf_version: str | None = None
     page_number: int = Field(ge=1)
     page_status: Literal["captured", "failed", "unavailable"]
     page_geometry: PageGeometry | None = None
