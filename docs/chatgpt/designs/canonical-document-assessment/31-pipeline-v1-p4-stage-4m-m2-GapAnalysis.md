@@ -1565,6 +1565,24 @@ The `SD05ProductionAdmission` registry must contain an explicit child-position r
 
 All remaining current productions must still have a registry entry and a child-role map. If no semantic role is defined, map nonterminal children to `untyped_child[i]`; such a production can support generic syntax but cannot satisfy a family structural prerequisite. The role-map test must reconstruct the exact ordered child list from each production RHS and reject missing, duplicate or out-of-range child positions. Aliases retain the canonical production's role map only when their RHS and semantic meaning are identical; otherwise they require their own explicit map.
 
+#### 6.5.3.3 Generalize existing RowHypothesis from page-y to writing-frame normal intervals
+
+The current `RowIntervalGroup(top,bottom)`, `RowPairMeasurement(vertical_overlap,vertical_gap)` and `RowHypothesis` are explicitly page-y based. Reusing them unchanged would make matrix/row grouping incorrect for vertical or rotated writing. Extend the existing models and `_row_hypotheses_for_group`; do not create a second row detector.
+
+**Replace the page-y-only contracts:**
+- `RowIntervalGroup`: `group_id`, `writing_frame_id`, `normal_min`, `normal_max`, sorted `member_observation_ids`.
+- `RowPairMeasurement`: ordered interval-group IDs, `normal_overlap`, `normal_gap`; require overlap >0 and gap=0 for members of the same row clique.
+- `RowHypothesis`: add `writing_frame_id`, `writing_mode`, normalized `line_direction`, `normal_direction`, `normal_interval`, `block_progression_direction` (known/unknown), and retain existing owner scope, members, interval groups, pairwise measurements and ambiguity status. Bump relationship rule version; no page-y compatibility fields.
+
+**Frame construction:**
+1. Require a finite nonzero RAWDICT line direction `d=(dx,dy)`; normalize it. Define `n=(-d_y,d_x)). For `wmode=0`, d is the horizontal/line progression axis; for `wmode=1`, d is the vertical/line progression axis. Do not hardcode page-y as the normal.
+2. Build `writing_frame_id` from page, coordinate space, writing mode, normalized d/n and exact owner/region frame identity. Compare direction vectors using only floating-point numerical tolerance from 5.5.8; do not merge visibly different line orientations using an empirical angle cutoff.
+3. Project every glyph quad (or bounds fallback) onto n. Group observations with positive normal-interval overlap into the existing maximal-clique row hypotheses. Preserve all maximal cliques; a glyph may participate in multiple competing row hypotheses. A missing line direction or degenerate interval is unavailable and cannot create a qualified row.
+4. Compute each row's normal interval from the union of its member intervals. Sort members within a row along d and source order. Derive block progression from an explicit `PageLayoutMap` region/traversal relation when present. If it is absent, retain both possible row orders and mark progression unknown; do not assume top-to-bottom or left-to-right.
+5. Group rows into matrix candidates only when writing-frame IDs, owner, page and coordinate space match. For horizontal writing the normal axis naturally corresponds to page vertical; for vertical writing it corresponds to page horizontal. Rotated writing uses the actual n vector.
+
+**Regression tests:** retain every existing horizontal page-y row test with identical membership; add 90° rotation and vertical-writing metamorphic fixtures, arbitrary rotation/shear of the same source, mixed writing modes, missing line direction, overlapping alternative row cliques, reversed/unknown block progression and cross-owner rows. The same source transformed by a common nonsingular affine transform must produce the same row/cell membership when all quads remain valid; otherwise mark the frame unavailable, never silently fall back to page-y.
+
 #### 6.5.3.2 Multi-row matrix construction without synthetic row terminals
 
 The current terminal inventory has no row separator or column separator. Do not add a synthetic `@row_separator` or treat whitespace/newline as a source glyph. Construct matrix candidates from existing `RowHypothesis`, `PageLayoutMap`, source-addressed `NotationToken` intervals and the fixed-point joint graph.
