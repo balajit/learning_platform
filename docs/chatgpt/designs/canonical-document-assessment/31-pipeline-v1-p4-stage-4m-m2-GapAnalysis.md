@@ -645,7 +645,7 @@ This section removes remaining ambiguity about where the proposed records live a
 #### 5.9.2 Exact parser component-role and geometry-marker vocabularies
 
 Replace the current generic `GeometrySeededParseRequest.component_role` Literal atomically; do not retain `source`, `target`, `base`, `script`, `numerator`, `denominator`, `row_member`, `attachment`, `component` or `evidence` as compatibility roles. Define `ParseComponentRole` once in `notation_grammar.py` and import it in `notation_reconstruction.py`:
-`general_expression`, `general_relation`, `script_operand`, `fraction_numerator`, `fraction_denominator`, `radical_index`, `radicand`, `accent_base`, `operator_lower_limit`, `operator_upper_limit`, `operator_body`, `differential`, `array_entry`, `system_relation`, `function_argument`, `function_argument_list`, `sequence_term`, `vector_operand`, `set_predicate`, `set_domain`, `unit_expression`, `chemical_formula`, `array_entry_list`, `system_relation_list`, `operator_bounds`, `operator_glyph`, `differential_marker`.
+`general_expression`, `general_relation`, `script_operand`, `fraction_numerator`, `fraction_denominator`, `radical_index`, `radicand`, `accent_base`, `operator_lower_limit`, `operator_upper_limit`, `operator_body`, `differential`, `array_entry`, `system_relation`, `function_argument`, `function_argument_list`, `sequence_term`, `vector_operand`, `set_predicate`, `set_domain`, `unit_expression`, `chemical_formula`, `formula_group`, `reaction_side`, `array_entry_list`, `system_relation_list`, `operator_bounds`, `operator_glyph`, `differential_marker`.
 
 A geometry-seeded parse request is text-token-only and carries one exact role, parent hypothesis ID, source token interval, owner path, coordinate space, grammar version and policy digest. Geometry-only P2 observations are not parse requests. Define `NotationGeometryEvidenceRole` in `notation_evidence.py` with `fraction_bar`, `radical_sign`, `radical_vinculum`, `accent_mark`, `delimiter_open`, `delimiter_close`, `vector_stroke`, `integral_glyph`, `differential_mark`, `ellipsis_marker`, `relation_marker`. Store each marker as a frozen `NotationMarkerRoleReference(source_observation_id, role, coordinate_space, owner_path, geometry_evidence_id)` on `NotationStructureHypothesis`; `marker_observation_ids` must exactly equal the IDs in these references.
 
@@ -1682,18 +1682,34 @@ Invalid context/role combinations are configuration errors. Add `admission_conte
 
 ### 6.5.6 Component-role admission matrix
 
-Use one frozen `ParseComponentRole` enum in `notation_grammar.py`. These are request contexts, not grammar terminals:
-`general_expression`, `general_relation`, `script_operand`, `fraction_numerator`, `fraction_denominator`, `radical_index`, `radicand`, `accent_base`, `operator_lower_limit`, `operator_upper_limit`, `operator_body`, `differential`, `array_entry`, `system_relation`, `function_argument`, `function_argument_list`, `sequence_term`, `vector_operand`, `set_predicate`, `set_domain`, `unit_expression`, `chemical_formula`, `array_entry_list`, `system_relation_list`, `operator_bounds`, `operator_glyph`, `differential_marker`.
+Use the frozen `ParseComponentRole` enum defined in 5.9.2. Every `SD05ProductionAdmission` entry stores an explicit expanded `allowed_component_roles` tuple. It may reference a role group in source, but the registry's validated runtime entry must contain the complete role tuple. No wildcard role.
 
-The production registry must explicitly declare allowed roles for every production. Apply this initial matrix:
-- Any admitted complete `Expression` root (including its structural/conditional root alternatives) may serve as `general_expression`, `script_operand`, `fraction_numerator`, `fraction_denominator`, `radical_index`, `radicand`, `accent_base`, `operator_lower_limit`, `operator_upper_limit`, `operator_body`, `array_entry`, `function_argument`, `sequence_term`, `vector_operand` or `set_domain`. The requested role is still recorded on the root; family policy/structure validator decides whether that role is semantically compatible.
-- An admitted `Relation`/equation/definition/constraint root may serve as `general_relation`, `system_relation`, `set_predicate` or `operator_body`.
-- A `UnitExpression` root may serve only as `unit_expression`; a `ChemicalFormula` root only as `chemical_formula`; a `DifferentialTerm` or `DifferentialAttachment` root only as `differential`; an `ArgumentList` root only as `function_argument_list`.
-- `ArrayEntryTail` and `SystemRelationTail` are component-only and may serve only as `array_entry_list` and `system_relation_list` respectively .
-- `IntegralBounds` is component-only and may serve only as `operator_bounds` ; `IntegralBody` only as `operator_body`; `IntegralOperator` only as `operator_glyph`; `DifferentialAtom` only as `differential_marker`. Add these four roles to the enum.
-- Geometry-only marker observations use `NotationGeometryEvidenceRole` and `NotationMarkerRoleReference` from 5.9.2; they are attached directly to a structural hypothesis and never sent through the parser or synthesized as grammar tokens.
+| Root node-kind/nonterminal group | Allowed component roles |
+|---|---|
+| Expression-valued roots: `Expression`, `Equation`, `Definition`, `Constraint`, `Quantity`, `ChemicalFormula`, `ChemicalReaction`, `SetExpression`, `SetBuilder`, `SetRelation`, `QuantifiedExpression`, `VectorExpression`, `ArrayCandidate`, `SystemCandidate`, `SequenceCandidate`, `NaryExpression`, `FunctionComposition`, function application roots, `Radical`, `CalculusExpression`, `CalculusPrimary`, `LargeOperatorApplication`, `PhysicsPattern` | `general_expression`, `script_operand`, `fraction_numerator`, `fraction_denominator`, `radical_index`, `radicand`, `accent_base`, `operator_lower_limit`, `operator_upper_limit`, `operator_body`, `array_entry`, `function_argument`, `sequence_term`, `vector_operand`, `set_domain` |
+| Relation-valued roots: `Relation`, `Equation`, `Definition`, `Constraint`, `SetRelation` | `general_relation`, `system_relation`, `set_predicate`, `operator_body` |
+| `UnitExpression` | `unit_expression` |
+| `ChemicalFormula` | `chemical_formula`, `general_expression` |
+| `FormulaGroup` | `formula_group` |
+| `ReactionSide` | `reaction_side` |
+| `DifferentialTerm`, `DifferentialAttachment` | `differential` |
+| `DifferentialAtom` | `differential_marker` |
+| `ArgumentList` | `function_argument_list` |
+| `ArrayEntryTail` | `array_entry_list` |
+| `SystemRelationTail` | `system_relation_list` |
+| `IntegralBounds` | `operator_bounds` |
+| `IntegralBody` | `operator_body` |
+| `IntegralOperator` | `operator_glyph` |
+
+The registry applies both the production's disposition and this role matrix:
+- `STRUCTURAL_ROOT`/`CONDITIONAL_ROOT` may be document roots; as geometry components they may serve only roles in the expanded allow-list.
+- `STRUCTURAL_COMPONENT`/`CONDITIONAL_COMPONENT` may never be document roots; they may serve only roles in the expanded allow-list, with all prerequisites satisfied for conditional components.
+- `LEXICAL_ONLY` is operand-only and requires an exact parent production role map; it cannot satisfy `general_expression`.
+- `TRANSPARENT_WRAPPER` is flattened and cannot independently satisfy a role.
 
 A component request whose root nonterminal does not match the role's declared nonterminal family is a configuration/grammar admission rejection, not a candidate. A semantically incompatible but syntactically valid expression root remains a candidate with a failed/unknown structural validator. This distinction prevents a valid expression from being dropped merely because its semantic role is uncertain.
+
+Geometry-only marker observations use `NotationGeometryEvidenceRole` and `NotationMarkerRoleReference` from 5.9.2; they are attached directly to a structural hypothesis and never sent through the parser or synthesized as grammar tokens.
 
 **Request identity** includes `component_role`, `admission_context`, parent hypothesis ID, source token IDs, owner path, grammar version and policy digest. A parse cached for `fraction_numerator` cannot be reused as `operator_upper_limit` without revalidation under the new role; the underlying SPPF may be shared only when token lattice and grammar version are identical.
 
