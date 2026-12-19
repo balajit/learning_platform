@@ -135,7 +135,7 @@ G06 produces neutral attachment/base alternatives; it does not choose a semantic
 
 The existing cap is **256 emitted base alternatives per script-token group** (one candidate attachment group), not a page-global cap. Enumerate in a stable order derived from exact owner key, source-order interval, candidate edge IDs and token IDs. Use lazy enumeration. Charge the shared comparison/emission budget before constructing each tuple, measurement payload or Pydantic candidate.
 
-Retain the first 256 deterministically emitted alternatives. On discovery of a 257th eligible alternative, do not allocate it; record an exact frontier containing the script-group identity, last examined candidate key and next unprocessed candidate key/reason. Mark that attachment enumeration incomplete and prohibit uniqueness/acceptance. Do not erase the 256 emitted alternatives or return them as complete. A cap is not evidence that no further base exists.
+Retain the first 256 deterministically emitted alternatives. On discovery of a 257th eligible alternative, do not allocate it; record an exact frontier containing the script-group identity, last examined candidate key and next unprocessed candidate key/reason. Mark that attachment enumeration incomplete and prohibit uniqueness/acceptance. Do not erase the 256 emitted alternatives or return them as complete. Add sorted `enumeration_report_ids` to the affected `NeutralScriptAttachmentCandidate`; the owning `NotationResolutionResult` retains the referenced reports. A truncated attachment has disposition `unresolved`, even when its retained prefix contains one or more alternatives. A cap is not evidence that no further base exists.
 
 This resolves the baseline implementation defect: the current resolver checks \`len(base_groups) > 256\` after candidate construction and clears the emitted candidates on overflow. The amended contract requires pre-allocation charging and retained partial output plus an explicit frontier.
 
@@ -198,6 +198,16 @@ The contract direction is:
 8. Only G12's final immutable result flows to G15 composition; G16 independently qualifies held-out recall, precision, abstention and fidelity.
 
 Directional edges: G01→G02; G01→G03/G07; G02→G03/G06/G11; G03→G06; G04→G03 policy as a non-blocking input; G06→G11/G12; G08→G11/G09/G10/G12. G04 is not on the critical path. G08 validation is required before any nested structure can be accepted.
+
+### Shared bounded-enumeration report contract
+
+Use one frozen `NotationEnumerationReport` model in `models/v1/notation.py` for producer frontiers; do not create a different report shape for correspondence, script candidates or later graph stages. Its required fields are: `report_id`, `producer_id`, `scope_identity`, `rule_version`, `limit_name`, `limit_value`, `attempted_count`, `emitted_count`, ordered `emitted_candidate_ids`, `last_examined_candidate_key`, `next_unprocessed_candidate_key`, `complete`, and `reason_code`. Counts are non-negative; emitted count equals the emitted-ID count; a complete report has no next-unprocessed key/reason; an incomplete report has a stable frontier and reason. The report ID hashes every field except itself. Candidate IDs preserve deterministic emission order; report collections are sorted by report ID.
+
+The existing `NotationRelationshipGraph` owns its G02 reports as `enumeration_reports`; the existing `NotationResolutionResult` owns G06 reports and affected neutral script candidates reference them by ID. The typed `NotationEnumerationLimitError` carries the complete report. G02 raises it and publishes no partial graph; G06 returns its retained candidate prefix with an incomplete report and unresolved disposition. The established vertical-slice adapter may translate only the expected G02 resource-limit exception into its partial outcome without mutating the existing document/source state. This shared report is diagnostic evidence, not a new pipeline stage or budget.
+
+### G08 joint-graph projection
+
+The validated hypothesis/ownership records remain authoritative. The existing joint graph is a projection, not a second ownership store: add `NotationJointNodeKind.structure_hypothesis` for each hypothesis and use the registered `NotationJointEdgeKind` values `direct_component_role`, `recursive_containment`, `marker_attachment`, `policy_adjudication`, `semantic_support`, `operator_scope` and `enumeration_frontier`. The `direct_component_role` edge is projected from the canonical direct-component reference; `recursive_containment` is derived by traversal and must not be used to infer direct ownership. Marker edges project marker-role references. Keep the existing `resolved_structure` node only for accepted projections and `resource_limit_exceeded` for budget-limited hypotheses. Update the existing Literal types, validators and identity payloads together; never use free-form edge-kind strings.
 
 ## 8. Identity, version, budget and test ownership
 
