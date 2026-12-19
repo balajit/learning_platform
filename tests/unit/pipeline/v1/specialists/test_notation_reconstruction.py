@@ -29,6 +29,7 @@ from learning_platform.pipeline.v1.specialists.page_layout import build_page_lay
 from .test_notation_relationships import (
     _capture_spatial_map,
     _captured_map,
+    _policy_inputs,
     _document_with_owners,
     _retype_single_owner,
     reconstruct_notation_jointly,
@@ -378,6 +379,7 @@ def test_geometry_first_fraction_bar_seeds_operand_parses_and_typed_roots(
     # Deliberately provide no resolver-selected structures or script candidates.
     # This proves the bar/operand parse requests originate from neutral geometry
     # and source tokens, not from an already accepted fraction.
+    policy_context, policy_manifest = _policy_inputs(spatial_map, graph)
     empty_resolution = NotationResolutionResult(
         resolution_id="0" * 64,
         archive_id=archive.archive_id,
@@ -385,6 +387,8 @@ def test_geometry_first_fraction_bar_seeds_operand_parses_and_typed_roots(
         page_number=spatial_map.page_number,
         relationship_graph_id=graph.graph_id,
         candidate_set_id=candidate_set.candidate_set_id,
+        policy_context_digest=policy_context.context_digest,
+        policy_manifest_sha256=policy_manifest.manifest_sha256,
     )
     result = reconstruct_notation_jointly(
         spatial_map, graph, candidate_set, empty_resolution
