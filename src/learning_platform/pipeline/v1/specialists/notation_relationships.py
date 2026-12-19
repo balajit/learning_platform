@@ -249,6 +249,8 @@ class NotationWritingFrame(BaseModel):
     owner_path: tuple[NotationOwnerReference, ...] = Field(min_length=1)
     coordinate_space: str = Field(min_length=1)
     region_candidate_ids: tuple[str, ...] = ()
+    basis_kind: Literal["provider_quad_common", "direction_only"]
+    writing_direction: tuple[float, float]
     origin: tuple[float, float]
     along_basis: tuple[float, float]
     normal_basis: tuple[float, float]
@@ -268,6 +270,8 @@ class NotationWritingFrame(BaseModel):
             "owner_path": [item.model_dump(mode="json") for item in self.owner_path],
             "coordinate_space": self.coordinate_space,
             "region_candidate_ids": list(self.region_candidate_ids),
+            "basis_kind": self.basis_kind,
+            "writing_direction": list(self.writing_direction),
             "origin": list(self.origin),
             "along_basis": list(self.along_basis),
             "normal_basis": list(self.normal_basis),
@@ -288,7 +292,7 @@ class NotationWritingFrame(BaseModel):
             raise ValueError("writing-frame residuals must be sorted")
         if tuple(item.observation_id for item in self.residuals) != self.contributing_observation_ids:
             raise ValueError("writing-frame residuals must cover every contributor exactly")
-        values = (*self.origin, *self.along_basis, *self.normal_basis,
+        values = (*self.writing_direction, *self.origin, *self.along_basis, *self.normal_basis,
                   self.median_residual, self.mad_residual)
         if not all(math.isfinite(value) for value in values):
             raise ValueError("writing-frame measurements must be finite")
