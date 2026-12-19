@@ -239,8 +239,25 @@ def _origin(value: object) -> tuple[float, float] | None:
     return (x, y)
 
 
+def _provider_quad_points(value: object) -> list[list[float]] | None:
+    """Normalize one provider quadrilateral in its authoritative ul/ur/ll/lr order."""
+    if all(hasattr(value, name) for name in ("ul", "ur", "ll", "lr")):
+        raw_points = [getattr(value, name) for name in ("ul", "ur", "ll", "lr")]
+    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+        if len(value) != 4:
+            return None
+        raw_points = list(value)
+    else:
+        return None
+
+    points = [_origin(point) for point in raw_points]
+    if len(points) != 4 or any(point is None for point in points):
+        return None
+    return [[point[0], point[1]] for point in points if point is not None]
+
+
 def _drawing_component_points(component: object) -> list[list[float]] | None:
-    """Expose provider-native line/curve control points in the captured frame."""
+    """Expose provider-native line/curve/quadrilateral points in the captured frame."""
     if not isinstance(component, Sequence) or isinstance(component, (str, bytes)):
         return None
     if not component or not isinstance(component[0], str):
@@ -249,6 +266,8 @@ def _drawing_component_points(component: object) -> list[list[float]] | None:
         raw_points = component[1:3]
     elif component[0] == "c":
         raw_points = component[1:5]
+    elif component[0] == "qu":
+        return _provider_quad_points(component[1]) if len(component) == 2 else None
     else:
         return None
     points = [_origin(point) for point in raw_points]
@@ -281,17 +300,20 @@ def _drawing_component_bounds(
     elif kind == "c":
         raw_points = component[1:5]
     elif kind == "qu":
-        quad = component[1]
-        if not isinstance(quad, Sequence) or isinstance(quad, (str, bytes)):
+        if len(component) != 2:
             return None
-        raw_points = quad
+        normalized = _provider_quad_points(component[1])
+        if normalized is None:
+            return None
+        resolved = [(point[0], point[1]) for point in normalized]
     else:
         return None
 
-    points = [_origin(point) for point in raw_points]
-    if not points or any(point is None for point in points):
-        return None
-    resolved = [point for point in points if point is not None]
+    if kind != "qu":
+        points = [_origin(point) for point in raw_points]
+        if not points or any(point is None for point in points):
+            return None
+        resolved = [point for point in points if point is not None]
     return (
         min(point[0] for point in resolved),
         min(point[1] for point in resolved),
@@ -640,6 +662,7 @@ def build_page_spatial_map(
                             and isinstance(component[0], str)
                             else None
                         )
+                        component_points = _drawing_component_points(component)
                         component_bounds = _drawing_component_bounds(component)
                         observations.append(_observation(
                             archive_id=archive.archive_id,
@@ -657,8 +680,8 @@ def build_page_spatial_map(
                             attributes={
                                 "provider_component_kind": component_kind,
                                 **(
-                                    {"provider_component_points": _drawing_component_points(component)}
-                                    if _drawing_component_points(component) is not None else {}
+                                    {"provider_component_points": component_points}
+                                    if component_points is not None else {}
                                 ),
                                 "bounds_basis": (
                                     "control_point_envelope"
