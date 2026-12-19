@@ -412,6 +412,8 @@ class RowIntervalGroup(BaseModel):
     group_id: str = Field(min_length=64, max_length=64)
     normal_min: float
     normal_max: float
+    normal_min_error_bound: float = Field(ge=0)
+    normal_max_error_bound: float = Field(ge=0)
     member_observation_ids: tuple[str, ...] = Field(min_length=1)
 
     @model_validator(mode="after")
