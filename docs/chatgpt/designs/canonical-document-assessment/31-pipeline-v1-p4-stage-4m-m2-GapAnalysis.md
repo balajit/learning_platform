@@ -1404,7 +1404,15 @@ The `SD05ProductionAdmission` registry must contain an explicit child-position r
 | `sd05.expression.indexed_radical.v1` | `radical_index`, `radicand` (with `@radical` marker between) | Requires both script attachment and radical scope. Index is a child of the radical, not a child of the radicand. |
 | `sd05.expression.radical.v1` | `radicand` (with `@radical` marker) | Radical sign is a marker observation; do not consume it as radicand text. |
 | `sd05.array.separated_entries.v1`, `.bracket.v1` | `entry[0]`, `entry[1]` | Delimiter/comma markers are source evidence. Extend recursive list with `entry[i]`; array membership remains conditional. |
+| `sd05.array.entry_tail.single.v1` | `entry[1]` | Nonempty base tail; component only. |
+| `sd05.array.entry_tail.append.v1` | `prior_entries`, `entry[i]` | Recursive tail; consumes comma + one new Expression. |
+| `sd05.array.separated_entries.recursive.v1`, `.bracket_recursive.v1` | `entry[0]`, `entry_tail` | Conditional root; requires `sd07.array_membership`. |
+
 | `sd05.system.comma_separated_relations.v1`, `.unbraced.v1` | `relation[0]`, `relation[1]` | Braces/comma are marker evidence. Recursive extension appends `relation[i]`; unbraced form requires system membership. |
+| `sd05.system.relation_tail.single.v1` | `relation[1]` | Nonempty base tail; component only. |
+| `sd05.system.relation_tail.append.v1` | `prior_relations`, `relation[i]` | Recursive tail; consumes comma + one new Relation. |
+| `sd05.system.comma_separated_relations.recursive.v1`, `.unbraced_recursive.v1` | `relation[0]`, `relation_tail` | Conditional root; both require `sd07.system_membership`. |
+
 | `sd05.expression.nary.pair.v1`, `.sequence.v1` | `term[0]`, `term[1]`, optionally `term[2]` | Commas are marker evidence; sequence membership remains conditional. |
 | `sd05.sequence.parenthesized_ellipsis.v1` | `term[0]`, `term[1]` | Parentheses/comma/ellipsis are marker evidence; ellipsis must be a sequence marker, not arbitrary punctuation. |
 | `sd05.calculus.integral_bounds.v1` | `lower_limit`, `upper_limit` | `@lower_marker` and `@upper_marker` are separate marker IDs. Component only; requires operator-limit validator. |
