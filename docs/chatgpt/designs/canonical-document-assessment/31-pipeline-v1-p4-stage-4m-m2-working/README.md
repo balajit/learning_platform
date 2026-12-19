@@ -6,7 +6,7 @@ The baseline is generated and integrity checked. Do not edit its files or place 
 
 ## G03 — bounded geometry
 
-<badge>Design complete — bounded M2 scope</badge>
+**Design complete — bounded M2 scope.**
 
 | Artifact | Purpose |
 |---|---|
