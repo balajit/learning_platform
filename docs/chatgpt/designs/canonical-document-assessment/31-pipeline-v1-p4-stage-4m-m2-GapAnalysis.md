@@ -1577,7 +1577,7 @@ The `SD05ProductionAdmission` registry must contain explicit maps for production
 
 #### 6.5.4.1 Terminal operand-token role map
 
-These are rhs_token_role_map entries. Indices are zero-based and refer to the exact RHS tuple. The token remains a source-addressed NotationDirectComponentReference(reference_kind="token"); it is never converted into a synthetic parse node.
+These are rhs_token_role_map entries. Indices are zero-based and refer to the exact RHS tuple. Each entry creates a source-addressed NotationDirectComponentReference(reference_kind="token"); it is never converted into a synthetic parse node.
 
 | Production ID | RHS index → NotationStructureComponentRole |
 |---|---|
@@ -1587,22 +1587,31 @@ These are rhs_token_role_map entries. Indices are zero-based and refer to the ex
 | sd05.primary.unit.v1, sd05.expression.adjacent.unit.v1, sd05.quantity.unit_atom.v1 | 0 → unit_expression |
 | sd05.expression.adjacent.element.v1, sd05.chemistry.element.v1 | 0 → chemical_element |
 | sd05.chemistry.element_sequence.v1 | 0 → chemical_formula |
-| sd05.function.application.v1, sd05.function.application.adjacent.v1, sd05.function.application.adjacent_factor.v1 | function-name terminal → function_name; adjacent identifier terminal → identifier |
-| sd05.function.application.ambiguous.v1 | 0 → identifier (retain function-name interpretation as alternative) |
+| sd05.function.application.v1 | 0 → function_name |
+| sd05.function.application.ambiguous.v1 | 0 → identifier (retain function-name interpretation as an alternative) |
+| sd05.function.application.adjacent.v1, sd05.function.application.adjacent_factor.v1 | 0 → function_name; 1 → identifier |
+| sd05.function.power_application.v1 | 0 → identifier; 2 → numeric_value |
+| sd05.expression.function_power.script.v1 | 0 → function_name; 1 → script_operand; 2 → identifier |
+| sd05.expression.function_power.spaced.v1 | 0 → function_name; 1 → script_operand |
+| sd05.expression.function_power.script_argument.v1 | 0 → function_name; 1 → script_operand |
 | sd05.quantity.numeric_unit.v1 | 0 → quantity_value; 1 → unit_expression |
 | sd05.quantity.numeric_unit_expression.v1 | 0 → quantity_value |
 | sd05.quantity.measured_value_uncertainty.v1 | 0 → quantity_value; 2 → quantity_uncertainty |
-| sd05.quantity.unit_product.v1, sd05.quantity.unit_juxtaposition.v1, sd05.quantity.unit_juxtaposition.spaced.v1 | unit terminal → unit_expression |
+| sd05.quantity.unit_product.v1 | 2 → unit_expression |
+| sd05.quantity.unit_juxtaposition.v1, sd05.quantity.unit_juxtaposition.spaced.v1 | 1 → unit_expression |
 | sd05.quantity.unit_power.v1 | 2 → unit_exponent |
 | sd05.chemistry.stoichiometric_coefficient.v1, sd05.chemistry.reaction_side.species_coefficient.v1 | 0 → stoichiometric_coefficient |
-| sd05.chemistry.formula_composition.unpositioned.v1, .unpositioned_suffix.v1 | numeric count terminal → atom_count_script |
+| sd05.chemistry.formula_group.multiplier.v1 | 1 → formula_group_multiplier |
+| sd05.chemistry.formula_composition.unpositioned.v1, sd05.chemistry.formula_composition.unpositioned_suffix.v1 | 1 → atom_count_script |
 | sd05.expression.nary.pair.v1 | 0,2 → nary_term ordinals 0,1 |
 | sd05.expression.nary.sequence.v1 | 0,2,4 → nary_term ordinals 0,1,2 |
-| sd05.physics_style.F_ma.v1 | 0,2 → physics_symbol ordinals 0,1 |
-| sd05.physics_style.v_squared_relation.v1 | 0,3,7 → physics_symbol ordinals 0,1,2 |
-| sd05.calculus.derivative_ratio.v1, .expanded.v1 | identifier terminals → identifier with source-order ordinals |
+| sd05.physics_style.F_ma.v1 | 0 → physics_symbol; 2 → identifier |
+| sd05.physics_style.v_squared_relation.v1 | 0,3 → physics_symbol ordinals 0,1; 1,4 → script_operand ordinals 0,1; 6 → numeric_value; 7 → identifier |
+| sd05.expression.multiplicative.division.single_letter_product.v1 | 3 → identifier |
+| sd05.calculus.derivative_ratio.v1 | 0 → identifier |
+| sd05.calculus.derivative_ratio.expanded.v1 | 0,2,3 → identifier ordinals 0,1,2 |
 
-For grouped productions, the registry stores the actual integer RHS positions, not symbolic labels such as “function-name terminal” or “unit terminal”. Implementation must resolve the index from the exact production RHS and fail startup validation if the declared index does not match the expected terminal/nonterminal kind.
+The registry stores actual integer positions, not symbolic labels. Each listed position must match a terminal of the expected lexical kind in the exact GrammarProduction RHS. Unlisted terminals in a semantic production receive an explicit marker role or an untyped token role; no source token is silently dropped.
 
 #### 6.5.4.2 Terminal marker-role map
 
