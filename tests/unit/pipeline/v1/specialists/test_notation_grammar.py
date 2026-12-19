@@ -130,6 +130,13 @@ def test_compositional_grammar_recognizes_relation_with_nested_arithmetic() -> N
 
     assert result.alternatives
     assert not result.unconsumed_token_ids
+    # A single '=' is an equality terminal, not a second generic relation
+    # interpretation. The grammar must not emit both complete Content paths.
+    assert all(
+        "sd05.content.relation.v1" not in item.production_ids
+        and "sd05.relation.binary.v1" not in item.production_ids
+        for item in result.alternatives
+    )
     assert any(
         "sd05.equation.equality.v1" in item.production_ids
         and any("sd05.expression.additive" in production for production in item.production_ids)
