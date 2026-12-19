@@ -1654,7 +1654,8 @@ These are rhs_marker_role_map entries. Indices are zero-based. A marker terminal
 | sd05.function.composition.v1 | 1 → composition_marker |
 | sd05.function.power_application.v1 | 1 → power_marker; 3 → delimiter_open; 5 → delimiter_close |
 | sd05.relation.binary.v1 | 1 → relation_marker |
-| sd05.equation.equality.v1, sd05.physics_style.F_ma.v1, sd05.physics_style.v_squared_relation.v1 | equation/physics-specific equality RHS position → equality_marker (1 for equation and F=ma; 2 for v-squared relation) |
+| sd05.equation.equality.v1, sd05.physics_style.F_ma.v1 | 1 → equality_marker |
+| sd05.physics_style.v_squared_relation.v1 | 2 → equality_marker |
 | sd05.physics_style.v_squared_relation.v1 | 5 → additive_operator |
 | sd05.definition.assignment.v1 | 1 → definition_marker |
 | sd05.constraint.relation.v1 | 1 → constraint_marker |
