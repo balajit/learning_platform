@@ -1,5 +1,9 @@
 # Stage 4M / M2 — Repository-grounded adversarial gap analysis
 
+## Binding scope decision — native PDF only (2026-12-19)
+
+Owner decision: OCR expansion is out of scope. M2 delivery is limited to native PDF evidence, structural reconstruction, joint semantics, canonical integration and qualification. G13–G14 and all OCR/multimodal expansion portions of other gaps are excluded from implementation, acceptance gates and estimates; retained below solely as historical analysis, not an approved future milestone. No new recognizer, OCR adapter, raster recognition, fusion or provider qualification is required. Preserve existing behavior and report unsupported image-only content without claiming reconstruction. Native provenance and geometry qualification remain mandatory. This decision supersedes conflicting recommendations and scheduling language below.
+
 **Baseline:** `balajit/learning_platform`, `feat/dev_canonical_model_impl_p4`, commit `879bc6dca5546033852727afce9aa798dc057b5a` (branch HEAD verified 2026-12-19). **Status:** proposed technical design; qualification gates open. No implementation authorized by this document.
 
 ## 1. Evidence and review boundaries
@@ -248,7 +252,7 @@ compose_notation_artifact(artifact, working_document, builder) -> CompositionRes
 | M2-C native structural reconstruction | G05–G10 | candidate recall and false-positive analysis by component; legal nested ownership; accents/radicals preserve alternatives; no greedy pruning |
 | M2-D joint semantics | G11–G12 | grammar/geometry/semantic alternatives linked; constraint invariants; bounded incomplete search; structural vs semantic metrics separate |
 | M2-E native integration | G15, G16 | end-to-end native PDF canonical composition qualified, including partial/ambiguous results and replay |
-| Subsequent multimodal milestone | G13–G14, expand G05/G09/G16 | provider capability and license verified; provenance and fusion tests; mixed-document benchmark; no invented token geometry |
+| Excluded (owner decision) | G13–G14 and multimodal expansion of G05/G09/G16 | Not an M2 deliverable or release gate |
 
 These are proposed subphase labels, not a redefinition of the repository's approved M2/M3 milestone contracts. Reconcile with documents 28–30 before scheduling. Native integration can be developed in parallel behind the existing specialist boundary but must not be declared qualified until upstream contracts pass. Multimodal release is independent of native release and requires its own gates. Do not defer provenance design until after OCR implementation.
 
