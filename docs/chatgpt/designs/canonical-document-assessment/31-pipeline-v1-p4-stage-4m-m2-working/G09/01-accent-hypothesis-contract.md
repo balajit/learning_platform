@@ -1,0 +1,179 @@
+# G09 — accent marker and base-hypothesis contract
+
+**Disposition:** design-complete for the bounded native-PDF accent-hypothesis contract. This amendment supersedes source blocks **B0016** (G09 gap definition) and **B0104** (accent hypothesis enumeration) only where explicitly stated below. It does not qualify drawing-derived recognition, introduce a shape recognizer, or authorize application-source changes.
+
+**Reviewed implementation baseline:** \`879bc6dca5546033852727afce9aa798dc057b5a\`.  
+**Active design branch head before this amendment:** \`c8ac2101913ddc5b31fbc365ce8625b788c506a9\` on \`feat/dev_canonical_model_impl_p4\`.
+
+## 1. Engineering finding
+
+G09 is not a request to add a shape recognizer or a new drawing-evidence subsystem. The repository already has the evidence primitives; the missing behavior is a source-preserving, ambiguity-preserving accent hypothesis path.
+
+Verified current behavior:
+
+1. \`notation_evidence.py::build_page_spatial_map\` derives one parent \`SpatialObservation(kind="drawing")\` from a P2 drawing source address and child \`drawing_component\` observations for captured \`payload.items[i]\`. A child retains the parent's P2 identity, evidence location and source-address ID, plus the exact nested locator \`("payload", "items", i)\`.
+2. The parent drawing observation retains paint/style context such as sequence/type, fill/color/width, opacity, line cap/join, dashes, scissor and blend fields when present. A child retains provider primitive kind, bounds, and provider points for line/cubic items. Cubic bounds are a conservative control-point envelope, not a tight curve bound.
+3. \`notation_relationships.py\` already owns neutral, source-addressed relationship candidates, page geometry candidates and exact owner-attribution records. The current runtime \`RelationshipKind\` does not yet include the proposed \`owner_scoped_geometry_pair\`; that is a shared G03/G07 design extension, not an existing runtime capability.
+4. G03 defines bounded glyph-local writing frames and pair measurements. It does not claim arbitrary affine/CTM recovery. A direction-only fallback is conservative and must retain its capability label.
+5. G05 defines the exact canonical owner boundary and the local-blocker path for unowned drawings. Region membership is contextual and cannot repair missing ownership.
+6. \`notation_resolver.py\` currently handles script/fraction resolution; there is no accent enumerator or attachment adjudicator.
+7. \`models/v1/notation.py\` currently has joint graph and interpretation contracts, but no implemented \`NotationStructureHypothesis\`, \`NotationComponentRoleAssignment\`, or \`NotationMarkerRoleReference\` model. Those are shared proposed contracts, not existing classes.
+8. The current tokenizer/SD05 grammar does not define an accent production. TeX-like control words such as \`\\hat\` and \`\\bar\` are not recognized accent markers under the current token boundaries.
+
+The actual deficiencies are: no exact accent marker representation; no source-preserving combining-mark projection; no complete single/group/composite base enumeration; no generic marker-role hypothesis path; no accent-specific feature/provenance contract; no validation of non-consuming marker ownership; no bounded enumeration report; and no independently qualified drawing-to-accent decision rule.
+
+## 2. Binding architecture
+
+Retain the existing flow:
+
+\`CaptureArchive/P2 → PageSpatialMap → PageLayoutMap/NotationRelationshipGraph → existing candidate and claim stages → shared structure hypotheses → existing joint resolver/reconstruction\`.
+
+- Reuse \`SpatialObservation\`, \`PageSpatialMap\`, \`NotationRelationshipGraph\`, \`PageGeometryCandidate\`, G03's \`owner_scoped_geometry_pair\`, G05 owner attribution, G07 parent/primitive evidence, and the shared structure/marker/policy registries.
+- Do not add \`ShapeHypothesis\`, \`AccentAttachmentCandidate\`, an accent-specific graph, a second marker model, a new capture path, a new pipeline stage, or a second source index.
+- Do not synthesize grammar tokens from drawing paths.
+- Preserve the exact source token and P2 observation content. Semantic projection is derived; source evidence is immutable.
+- Geometry proposes alternatives. It does not assign a mathematical role or meaning.
+
+### 2.1 V1 marker source forms
+
+Only two source forms enter the G09 marker path:
+
+1. **Unicode combining mark**: an allow-listed combining codepoint sequence in an exact source token observation.
+2. **Native drawing component**: a supported source-addressed drawing component with exact canonical owner attribution and exact parent drawing context.
+
+Standalone text marker tokens, TeX control words, OCR/image marks, and synthetic glyph tokens are excluded. The phrase “standalone text marker” in the immutable B0104 base-enumeration paragraph is superseded for this V1 scope. A future macro marker requires an explicit tokenizer/grammar version, exact source token boundaries, production IDs, marker role maps and P3 claim coverage.
+
+### 2.2 Source-preserving Unicode contract
+
+Unicode offsets are half-open Python Unicode-codepoint indices local to the exact \`SpatialObservation.text\` value named by the marker reference. They are not UTF-8 byte offsets, UTF-16 code units, grapheme indices, or offsets into normalized text.
+
+The marker source observation must contain the full string against which the offset is interpreted. Prefer the exact source text-span observation when RAWDICT character observations split the base and combining mark into separate records. If the mark cannot be proven within one named source observation, retain unresolved source evidence; do not invent a cross-observation offset.
+
+Never normalize, case-fold, reorder, or resegment source text. The base semantic projection is derived by concatenating exact source-ordered observation text and omitting only the validated codepoint range. The original token, source observations and source digests remain unchanged.
+
+The versioned V1 allow-list is an exact registry, not all Unicode characters with category M:
+
+| Codepoint | Candidate decoration |
+|---|---|
+| U+0300 | grave |
+| U+0301 | acute |
+| U+0302 | circumflex |
+| U+0303 | tilde |
+| U+0304 | macron |
+| U+0307 | dot-above |
+| U+0308 | diaeresis/double-dot |
+| U+030A | ring-above |
+| U+030C | caron |
+| U+20D7 | combining-right-arrow-above |
+
+Registry version: \`accent-unicode-markers-v1\`. This is a proposed G09 contract, not a claim that the current tokenizer implements it. Unknown combining codepoints remain literal source and unresolved. Multiple supported marks on one token retain source order and receive separate marker references.
+
+### 2.3 Shared marker-role model contract
+
+Use the shared \`NotationMarkerRoleReference(role="accent_mark")\`; do not create an accent-only marker model.
+
+| Field | Required invariant |
+|---|---|
+| role | Exactly \`accent_mark\` |
+| source_observation_id | Exact P2-derived observation containing the marker |
+| source_token_id | Required for Unicode combining; \`None\` for native drawing |
+| source_text_codepoint_range | Unicode only; half-open and local to the named observation's exact text |
+| consuming | Always \`False\` |
+| claim_coverage | Empty; do not invent P3 coverage for a marker role |
+| component_role_assignment_id | Exact ID of the one \`accent_base\` role assignment |
+| geometry_evidence_id | Native drawing only; exact drawing-component observation ID |
+| source_kind | \`unicode_combining\` or \`native_drawing\`; no implicit third form |
+
+For Unicode, require \`0 <= start < end <= len(observation.text)\`, exact equality with a supported registry sequence, and a source-resolved token. The marker's token reference is non-consuming. Its codepoint range is omitted from the base projection and is not counted as a second consumed token.
+
+For native drawing, require: \`kind == "drawing_component"\`; supported finite provider primitive geometry; exact parent drawing SourceAddress/P2 identity; exact nested locator; page and coordinate-space identity; and \`owner_attribution.status == "attributed"\` with canonical-owner basis and nonempty canonical owner path. Page-root fallback and region-only owner candidates do not qualify. A missing/unowned drawing follows G05's local-blocker path and cannot enter marker synthesis.
+
+## 3. Accent structure and base enumeration
+
+The shared structure schema remains authoritative: one \`accent\` structure has exactly one \`accent_base\` Expression child and one \`accent_mark\` marker reference. Do not weaken the shared registry to permit arbitrary token references. A single-token base must be represented by its source-backed Expression root; if none exists, preserve unresolved marker/source evidence rather than inventing a semantic base.
+
+For each marker, enumerate bases in the same physical page, exact canonical owner path, and exact coordinate space.
+
+### 3.1 Unicode combining marker
+
+The base is every source-valid Expression root whose token coverage contains the marker's source token. No nearest-glyph geometry is consulted. If multiple Expression roots represent valid competing parses of the token, retain all of them as alternatives.
+
+The marker may name the same token as the base because it is non-consuming. Within one hypothesis, the marker's codepoint range must be disjoint from the base semantic projection's retained codepoints. The recursive consuming-token leaf set counts the source token once.
+
+### 3.2 Native drawing marker
+
+Enumerate every complete and partial Expression root whose recursive descendant text-character observation set has at least one exact G03/G07 \`owner_scoped_geometry_pair\` with the marker observation. The pair is directed; test both endpoint orientations. Preserve all single-token, grouped-expression and composite multi-token roots. Do not rely only on the nearest PageGeometryCandidate subset and do not require a positive overlap cutoff to enumerate a candidate.
+
+Exclude roots with a different owner, page or coordinate space. A partial root remains a candidate with its incompleteness reason and cannot be accepted. An unowned drawing is not a marker candidate; propagate the G05 local blocker to every affected base hypothesis whose recursive source coverage includes the blocker target.
+
+### 3.3 Hypothesis construction
+
+For each marker/base pair, create one shared \`NotationStructureHypothesis\`:
+
+- \`structure_kind="accent"\`;
+- \`origin_kind="source_synthesis"\`;
+- \`synthesis_rule_id="accent/marker_base_association/v1"\`;
+- \`root_production_id=None\`;
+- \`grammar_root_node_id=None\`;
+- exactly one direct \`accent_base\` assignment to one Expression root;
+- exactly one non-consuming \`accent_mark\` marker reference;
+- complete feature/provenance record and all source-supported shape alternatives.
+
+Keep hypotheses distinct when their base root, marker grouping, or stacked-marker order differs. Recursive descendant token leaves must be pairwise disjoint within one hypothesis. Competing hypotheses may reuse source tokens. The marker token is excluded from consuming-leaf accounting only because \`consuming=False\` and its exact codepoint range is independently validated.
+
+Reject unknown role IDs, missing/duplicate base assignments, duplicate marker references, invalid codepoint ranges, unresolved P2 IDs, cross-owner/page/frame references, marker/base leaf overlap, or contradictory source digests. Missing or ambiguous prerequisites produce unresolved/ambiguous disposition, never automatic repair.
+
+## 4. Deterministic bounded enumeration
+
+Use the shared candidate budget and \`NotationEnumerationReport\`. Stable order:
+
+1. marker reference ID;
+2. base Expression root ID;
+3. base role-assignment ID;
+4. shape-alternative ID.
+
+Call \`budget.compare()\` before each marker/base comparison and \`budget.emit()\` before allocating each hypothesis. Record configured/consumed limits, emitted hypothesis IDs, unprocessed marker/base pairs and exact stop reason. On exhaustion retain emitted hypotheses, set completeness to incomplete, and prohibit accepted/unique output. Truncation is not evidence that the emitted candidate is the only candidate.
+
+The production algorithm must validate both directed pair orientations, page/owner/frame identity, partial-root status, G05 blockers, exact source coverage, stable IDs and incomplete reports. The companion adversarial document contains a repository-aligned algorithm sketch and tests.
+
+## 5. Feature schema: AccentMathFamilyPolicy accent/v1
+
+Use the shared \`AccentMathFamilyPolicy\`/ \`EffectiveMathPolicy\` contract. It is a pure policy consumer, not a new pipeline stage. Initial policy is \`evidence_only\`. Store nullable finite measurements with explicit units, coordinate frame, uncertainty, method and source IDs. Missing/degenerate values are unavailable, never zero.
+
+Required feature groups:
+
+- **Marker primitive:** provider component kind, exact provider points, bounds basis (\`provider_primitive_geometry\`, \`control_point_envelope\`, \`unavailable\`), exact parent drawing paint/style fields when captured, coordinate space and geometry evidence ID. Do not infer tight cubic curve extrema, path length, tangent or curvature from a control-point envelope.
+- **Base geometry:** source-ordered glyph observation IDs; per-character projected u/v intervals; union intervals; glyph count; base token/root IDs; G03 local-frame basis and capability label (\`quad_basis\` or \`direction_only\`). If geometry is unavailable, retain raw observations and mark features unavailable.
+- **Attachment:** signed normal gap (positive separated, zero touching, negative overlap); gap/local-scale only for finite positive scale; marker/base center offset; marker span/base span ratio; left/right overhang; per-character along-axis overlap and glyph-coverage ratio; endpoint-to-base-edge distances; full per-character clearance vector.
+- **Grouping:** single-glyph/grouped-expression/composite-root ID; source-order glyph IDs; marker span crossing whitespace/tokens; all alternative base IDs; stacked-marker order alternatives and ambiguity flags.
+- **Provenance:** archive ID, source-index digest, page, exact canonical owner path, coordinate space, marker/base P2 observation IDs, parent source-address IDs, nested locators, P3 claim IDs for consuming text components, codepoint range, geometry-pair/PageGeometryCandidate IDs, P2/P3 digests, policy context/digest, feature schema version and enumeration report ID.
+
+Use G03's pair-local glyph frame where available. Its direction-only fallback is conservative and must retain that label. Do not claim arbitrary affine/CTM invariance. Provider stroke width remains in its captured coordinate space; absent stroke, clipping, transparency or unavailable transforms must not be converted into effective visible thickness.
+
+## 6. Worked numerical example
+
+Let base glyph A have projected intervals u=[10,16], v=[12,22], and B have u=[18,24], v=[12,22]. A straight marker has u=[8,26], v=[8,10] in the same local frame.
+
+- normal gap = 12 - 10 = 2 units (separated);
+- marker span = 26 - 8 = 18;
+- composite base span = 24 - 10 = 14;
+- marker/base span ratio = 18/14 = 1.286;
+- left/right overhang = 2 units each;
+- per-character along-axis overlap = 6 units for A and 6 for B;
+- if the exact compatible local scale is 10, normalized gap = 2/10 = 0.2.
+
+These are descriptive measurements, not acceptance thresholds. If source-valid Expression roots exist for A and AB, retain both base hypotheses. Do not select AB because its span ratio is closer to one.
+
+## 7. Binding acceptance semantics
+
+| Source form | Structural disposition | Shape disposition | Meaning disposition |
+|---|---|---|---|
+| Allow-listed Unicode mark, exact same-token range, one source-resolved base Expression, valid owner/source invariants, complete enumeration | May be accepted as syntactic accent structure | Exact registry label | Separate interpretation; unspecified absent independent context |
+| Unknown mark or invalid/ambiguous range | Unresolved; preserve literal source | Unknown | Unresolved |
+| Exact-owner native drawing with candidate bases | Candidate/evidence-only until G05 owner qualification and G16 independent family qualification pass | Candidate alternatives/unknown only | Separate alternatives; never inferred from geometry |
+| Unowned, region-only, cross-owner or wrong-frame drawing | Excluded from marker synthesis; retain G05 local blocker | None accepted | None |
+| Standalone text marker/TeX control word under current grammar | Unconsumed/unresolved source | Not recognized | Not inferred |
+
+Shape identity and mathematical meaning are separate. A recognized structural accent may have multiple \`NotationInterpretation\` alternatives or no selected meaning. An overline does not imply mean/conjugate; an arrow does not imply vector; glyph count does not determine semantic scope.
+
+**G09 design closure:** all G09-specific implementation-blocking choices are explicit. This contract is design-complete for bounded native-PDF hypotheses. It does not claim drawing-derived recognition, runtime implementation, or empirical qualification. G05 exact owner association, G03/G07 geometry/pair runtime work, and G16 independent qualification remain hard gates.

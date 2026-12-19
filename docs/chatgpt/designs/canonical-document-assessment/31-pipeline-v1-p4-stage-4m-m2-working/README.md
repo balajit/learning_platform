@@ -47,3 +47,16 @@ G07 closes the drawing-observation reuse, exact parent paint-context, primitive-
 | [02 — Adversarial review and acceptance](G07/02-adversarial-review-and-acceptance.md) | Counterexamples, repository-aligned code sketch, worked numerical attacks, representative tests and acceptance matrix |
 
 **Remaining gates:** G05's explicit drawing-owner association must be implemented and independently tested; G16's held-out marker precision/recall and family operating points remain required. Unattributed drawings remain context only. No application source files or tests were changed/run in this documentation-only amendment.
+
+
+## G09 — accent hypotheses and marker models
+
+**Design complete — bounded native-PDF accent-hypothesis scope.**  
+This amendment supersedes G09 source blocks B0016 and B0104 only where explicitly stated. It closes source marker identity, Unicode combining-mark preservation, complete base enumeration, neutral drawing-marker evidence, bounded hypothesis generation, and the shape/meaning separation. It does not qualify geometry-derived recognition.
+
+| Artifact | Purpose |
+|---|---|
+| [01 — Accent marker and base-hypothesis contract](G09/01-accent-hypothesis-contract.md) | Repository findings, source marker model, Unicode rules, exact owner/frame admission, complete base enumeration, feature schema and numerical example |
+| [02 — Adversarial review and acceptance](G09/02-adversarial-review-and-acceptance.md) | Counterexamples, repository-aligned algorithms, worked numerical attacks, representative behavioral tests and acceptance matrix |
+
+**Remaining gates:** G05 exact drawing-owner association and its independent tests; G03/G07 geometry/pair runtime implementation; G16 independent held-out marker/family qualification. Native drawing accents remain candidate/evidence-only. Unicode combining marks may establish exact syntactic decoration under the allow-list, but semantic interpretation remains separate. No application source files or tests were changed/run in this documentation-only amendment.
