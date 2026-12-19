@@ -1755,11 +1755,8 @@ def _build_common_writing_frames(
                     for item in layout_region_references.get(candidate.observation_id, ())
                 )) == region_ids
                 and (
-                    candidate.kind != "text_character"
-                    or (
-                        (candidate_position := position_by_id.get(candidate.observation_id)) is not None
-                        and candidate_position.writing_direction == direction
-                    )
+                    candidate.kind == "drawing_component"
+                    or candidate.observation_id in contributor_ids
                 )
             )
         }))
