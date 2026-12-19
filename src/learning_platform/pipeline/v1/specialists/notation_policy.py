@@ -102,6 +102,50 @@ class FontAlias(BaseModel):
     profile_id: str = Field(min_length=1)
 
 
+class PolicyRuleDefinition(BaseModel):
+    """Static, evidence-only rule registration; no unqualified numeric threshold."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    rule_id: str = Field(min_length=1)
+    family_id: str = Field(min_length=1)
+    feature_schema_version: str = Field(min_length=1)
+    qualification_state: Literal["unqualified"] = "unqualified"
+    decision_effect: Literal["evidence_only"] = "evidence_only"
+
+
+class NotationPolicyOverride(BaseModel):
+    """Explicit future scope override; no override is enabled by this manifest."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    override_id: str = Field(min_length=1)
+    scope: Literal["document", "page", "equation"]
+    archive_id: str = Field(min_length=64, max_length=64)
+    document_id: str = Field(min_length=1)
+    page_number: int | None = Field(default=None, ge=1)
+    owner_path: tuple[NotationOwnerReference, ...] = ()
+    source_reference_digest: str | None = None
+    family_policy_id: str = Field(min_length=1)
+    font_profile_id: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_override_scope(self) -> NotationPolicyOverride:
+        if self.scope == "document" and (
+            self.page_number is not None or self.owner_path or self.source_reference_digest is not None
+        ):
+            raise ValueError("document override cannot narrow to page/equation scope")
+        if self.scope == "page" and (
+            self.page_number is None or self.owner_path or self.source_reference_digest is not None
+        ):
+            raise ValueError("page override requires only a physical page scope")
+        if self.scope == "equation" and (
+            self.page_number is None or not self.owner_path or not self.source_reference_digest
+        ):
+            raise ValueError("equation override requires page, owner and source-reference identity")
+        return self
+
+
 class NotationPolicyManifest(BaseModel):
     """Digest-verified immutable policy configuration; no runtime mutation."""
 
@@ -110,7 +154,12 @@ class NotationPolicyManifest(BaseModel):
     manifest_version: str = "notation-policy-manifest-1"
     manifest_sha256: str = Field(min_length=64, max_length=64)
     family_policies: tuple[MathFamilyPolicy, ...]
+    construct_family_registry_sha256: str = Field(min_length=64, max_length=64)
     font_aliases: tuple[FontAlias, ...] = ()
+    font_alias_registry_sha256: str = Field(min_length=64, max_length=64)
+    rule_definitions: tuple[PolicyRuleDefinition, ...]
+    feature_schema_versions: tuple[str, ...] = ("notation-features-1",)
+    overrides: tuple[NotationPolicyOverride, ...] = ()
     default_family_policy_id: str = DEFAULT_FAMILY_POLICY_ID
     default_font_profile_id: str = DEFAULT_FONT_PROFILE_ID
     qualified_threshold_set_refs: tuple[str, ...] = ()
@@ -124,9 +173,20 @@ class NotationPolicyManifest(BaseModel):
                 item.model_dump(mode="json")
                 for item in sorted(self.family_policies, key=lambda item: item.policy_id)
             ],
+            "construct_family_registry_sha256": self.construct_family_registry_sha256,
             "font_aliases": [
                 item.model_dump(mode="json")
                 for item in sorted(self.font_aliases, key=lambda item: item.exact_name)
+            ],
+            "font_alias_registry_sha256": self.font_alias_registry_sha256,
+            "rule_definitions": [
+                item.model_dump(mode="json")
+                for item in sorted(self.rule_definitions, key=lambda item: item.rule_id)
+            ],
+            "feature_schema_versions": sorted(self.feature_schema_versions),
+            "overrides": [
+                item.model_dump(mode="json")
+                for item in sorted(self.overrides, key=lambda item: item.override_id)
             ],
             "default_family_policy_id": self.default_family_policy_id,
             "default_font_profile_id": self.default_font_profile_id,
@@ -146,6 +206,29 @@ class NotationPolicyManifest(BaseModel):
             raise ValueError("font aliases must be exact and unique")
         if self.default_family_policy_id not in policy_ids:
             raise ValueError("policy manifest must explicitly contain its default family policy")
+        expected_family_digest = _digest([
+            item.model_dump(mode="json")
+            for item in sorted(self.family_policies, key=lambda item: item.policy_id)
+        ])
+        expected_font_digest = _digest([
+            item.model_dump(mode="json")
+            for item in sorted(self.font_aliases, key=lambda item: item.exact_name)
+        ])
+        if self.construct_family_registry_sha256 != expected_family_digest:
+            raise ValueError("construct-family registry digest mismatch")
+        if self.font_alias_registry_sha256 != expected_font_digest:
+            raise ValueError("font-alias registry digest mismatch")
+        if not self.feature_schema_versions or len(set(self.feature_schema_versions)) != len(self.feature_schema_versions):
+            raise ValueError("feature schema versions must be nonempty and unique")
+        if any(item.feature_schema_version not in self.feature_schema_versions for item in self.rule_definitions):
+            raise ValueError("policy rule references an undeclared feature schema")
+        if any(item.family_id not in set(family_ids) for item in self.rule_definitions):
+            raise ValueError("policy rule references an unknown construct family")
+        rule_ids = [item.rule_id for item in self.rule_definitions]
+        if len(rule_ids) != len(set(rule_ids)):
+            raise ValueError("policy rule identities must be unique")
+        if self.overrides:
+            raise ValueError("scope overrides require an owner-approved qualified policy increment")
         if self.default_font_profile_id != DEFAULT_FONT_PROFILE_ID:
             raise ValueError("this increment supports only the explicit unverified default font profile")
         if self.font_aliases:
@@ -167,12 +250,31 @@ def default_notation_policy_manifest() -> NotationPolicyManifest:
         AccentMathFamilyPolicy(),
         LargeOperatorMathFamilyPolicy(),
     )
+    family_registry_digest = _digest([
+        item.model_dump(mode="json") for item in sorted(policies, key=lambda item: item.policy_id)
+    ])
+    font_alias_registry_digest = _digest([])
+    rules = tuple(
+        PolicyRuleDefinition(
+            rule_id=f"{item.family_id}.evidence_only.v1",
+            family_id=item.family_id,
+            feature_schema_version="notation-features-1",
+        )
+        for item in policies
+    )
     payload = {
         "manifest_version": "notation-policy-manifest-1",
         "family_policies": [
             item.model_dump(mode="json") for item in sorted(policies, key=lambda item: item.policy_id)
         ],
+        "construct_family_registry_sha256": family_registry_digest,
         "font_aliases": [],
+        "font_alias_registry_sha256": font_alias_registry_digest,
+        "rule_definitions": [
+            item.model_dump(mode="json") for item in sorted(rules, key=lambda item: item.rule_id)
+        ],
+        "feature_schema_versions": ["notation-features-1"],
+        "overrides": [],
         "default_family_policy_id": DEFAULT_FAMILY_POLICY_ID,
         "default_font_profile_id": DEFAULT_FONT_PROFILE_ID,
         "qualified_threshold_set_refs": [],
@@ -182,6 +284,10 @@ def default_notation_policy_manifest() -> NotationPolicyManifest:
     return NotationPolicyManifest(
         manifest_sha256=_digest(payload),
         family_policies=policies,
+        construct_family_registry_sha256=family_registry_digest,
+        font_aliases=(),
+        font_alias_registry_sha256=font_alias_registry_digest,
+        rule_definitions=rules,
     )
 
 
