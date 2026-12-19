@@ -34,3 +34,16 @@ Each amendment identifies baseline block IDs and exact contracts superseded, sou
 ## Bounded retrieval
 
 Start with the [G03 entry point](../31-pipeline-v1-p4-stage-4m-m2/gaps/G03-rotation-aware-pair-geometry-local-scale-and-uncertainty.md) and [quad evidence](../31-pipeline-v1-p4-stage-4m-m2/gaps/G03-part-01-affine-and-native-shape-evidence.md). Retrieve shared sections by anchor or source block ID only when needed. Query the JSON manifest programmatically; do not load it into model context. The reviewed implementation baseline is `879bc6dca5546033852727afce9aa798dc057b5a`. Numerical examples were independently recalculated. Repository tests were not run because this deliverable changes design documentation only. No application source files or generated baseline documents were modified.
+
+
+## G07 — drawing observations and neutral rule evidence
+
+**Design complete — bounded native-PDF candidate-evidence scope.**  
+G07 closes the drawing-observation reuse, exact parent paint-context, primitive-measurement, neutral candidate, owner-boundary and adversarial acceptance contracts. It supersedes the G07 source block only where explicitly stated. It does not promote semantic marker roles or geometry thresholds.
+
+| Artifact | Purpose |
+|---|---|
+| [01 — Drawing-rule evidence contract](G07/01-drawing-rule-evidence-contract.md) | Repository findings, exact parent/primitive linkage, measurements, owner/coordinate admission, worked numerical example and failure semantics |
+| [02 — Adversarial review and acceptance](G07/02-adversarial-review-and-acceptance.md) | Counterexamples, repository-aligned code sketch, worked numerical attacks, representative tests and acceptance matrix |
+
+**Remaining gates:** G05's explicit drawing-owner association must be implemented and independently tested; G16's held-out marker precision/recall and family operating points remain required. Unattributed drawings remain context only. No application source files or tests were changed/run in this documentation-only amendment.
