@@ -302,7 +302,6 @@ def build_notation_policy_context(
     script_positions = {item.observation_id: item for item in relationship_graph.script_positions}
     observations = {item.observation_id: item for item in spatial_map.observations}
     groups: dict[tuple[object, ...], list[str]] = defaultdict(list)
-    group_details: dict[tuple[object, ...], tuple[object, ...]] = {}
     for observation_id, position in script_positions.items():
         observation = observations.get(observation_id)
         owner = attribution.get(observation_id)
@@ -310,6 +309,7 @@ def build_notation_policy_context(
             observation is None or owner is None or owner.status != "attributed"
             or not owner.owner_path or any(item.element_type == "page_root" for item in owner.owner_path)
             or len(observation.source_order) < 2
+            or position.writing_mode is None
         ):
             continue
         font = observation.attributes.get("rawdict_font_name")
@@ -322,7 +322,6 @@ def build_notation_policy_context(
             DEFAULT_FONT_PROFILE_ID, "notation-features-1", "glyph_height",
         )
         groups[key].append(observation_id)
-        group_details[key] = key
 
     cohorts: list[NotationPolicyCohort] = []
     for key, ids in groups.items():
@@ -345,6 +344,16 @@ def build_notation_policy_context(
         ))
     cohorts.sort(key=lambda item: item.cohort_id)
     spatial_id = _digest(spatial_map.model_dump(mode="json"))
+    runtime_pairs = {
+        (item.glyph_geometry.pymupdf_version, item.glyph_geometry.mupdf_version)
+        for item in spatial_map.observations
+        if item.glyph_geometry is not None
+        and item.glyph_geometry.pymupdf_version is not None
+        and item.glyph_geometry.mupdf_version is not None
+    }
+    if len(runtime_pairs) > 1:
+        raise ValueError("spatial map contains conflicting glyph-geometry runtime provenance")
+    pymupdf_version, mupdf_version = next(iter(runtime_pairs), (None, None))
     payload = {
         "archive_id": spatial_map.archive_id,
         "source_index_sha256": spatial_map.source_index_sha256,
@@ -354,8 +363,8 @@ def build_notation_policy_context(
         "manifest_sha256": policy_manifest.manifest_sha256,
         "capture_profile_id": spatial_map.capture_profile_id,
         "capture_profile_version": spatial_map.capture_profile_version,
-        "pymupdf_version": None,
-        "mupdf_version": None,
+        "pymupdf_version": pymupdf_version,
+        "mupdf_version": mupdf_version,
         "cohorts": [item.model_dump(mode="json") for item in cohorts],
     }
     return NotationPolicyContext(
@@ -368,6 +377,8 @@ def build_notation_policy_context(
         manifest_sha256=policy_manifest.manifest_sha256,
         capture_profile_id=spatial_map.capture_profile_id,
         capture_profile_version=spatial_map.capture_profile_version,
+        pymupdf_version=pymupdf_version,
+        mupdf_version=mupdf_version,
         cohorts=tuple(cohorts),
     )
 
