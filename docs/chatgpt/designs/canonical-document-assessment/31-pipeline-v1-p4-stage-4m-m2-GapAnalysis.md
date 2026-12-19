@@ -309,6 +309,25 @@ Separate budgets from empirical policies: graph 100000 edges/1000000 comparisons
 
 Tests: add tests/unit/test_notation_policy.py (proposed path, follow existing test layout); default/unknown/mixed families, invalid scales, deterministic input permutation, archive mismatch, affine unavailable, zero MAD, nested scale, no cross-cohort pooling, policy digest changes, serialization round trip. Add integration assertions to existing relationship/candidate/resolver/reconstruction tests. M2-B exit requires these tests plus baseline comparison; no qualified threshold claims.
 
+#### 5.2.1 Family policy class responsibilities and feature schemas
+
+The family classes are separate because their measurements and structural roles differ; they share one evaluator and one threshold-qualification implementation.
+
+| Concrete class | Required candidate roles | Feature schema (raw + normalized; all retain source IDs) |
+|---|---|---|
+| `DefaultMathFamilyPolicy` | Unknown/mixed construct family | No semantic thresholds. Retain all measured features and return `evidence_only`. |
+| `ScriptMathFamilyPolicy` | `script_base`, `superscript`, `subscript`, `prescript_left`, `prescript_right` | Base-local signed normal displacement; base/child glyph-height ratio; base/child width ratio; provider-sequence delta; child local-frame displacement for nested scripts; font-profile IDs for base and child. Never infer upper/lower from generic `@script` alone. |
+| `FractionMathFamilyPolicy` | `fraction_bar`, `numerator`, `denominator` | Bar length/local text scale; bar thickness/local text scale; numerator and denominator overlap ratios independently; numerator-line normalized gap; denominator-line normalized gap; center delta; gap imbalance; bar endpoint/source-line evidence. Keep numerator and denominator scales separate. |
+| `RadicalMathFamilyPolicy` | `radical_sign`, `radical_index`, `radicand`, `radical_vinculum` | Radical-sign local frame; index position/size; radicand bounds/coverage; hook/vinculum endpoint gap; gap/stroke-thickness ratio; connected/disconnected shape alternatives. Do not weld using one universal distance. |
+| `AccentMathFamilyPolicy` | `accent_mark`, `accent_base` | Shape kind/path geometry; line direction/curvature; base-local gap and overlap; accent span vs base span; possible multi-glyph base groups; exact blocker/LOS evidence. Retain single and composite bases. |
+| `LargeOperatorMathFamilyPolicy` | `operator_glyph`, `upper_limit`, `lower_limit`, `operator_body`, `differential` | Operator glyph size/local ordinary-text scale; upper/lower limit local offsets and width ratios; body scope/overlap; differential role and source order; display/inline evidence only when captured. |
+
+Each class exposes `feature_schema_version`, `required_roles`, `measure(observations, effective_context)` and `evaluate(rule_id, measurements, threshold_set)`. The shared evaluator validates finite measurements, source lineage, uncertainty/provider-error model, threshold qualification and three-way decision. Classes must not duplicate median/MAD, interval arithmetic, registry lookup or decision bookkeeping.
+
+`MathPolicyThresholdSet` is immutable data with fields: `threshold_set_id`, `structure_family_id`, `font_profile_id`, `rule_id`, feature-schema version, PyMuPDF/MuPDF version, capture-profile version, acceptance region, reject region, provider-error model, qualification status, dataset-manifest digest, adjudication digest and policy version. The threshold set is usable only when every identity/version matches the effective context. An absent/mismatched threshold set is `evidence_only`, not an error and not a default numeric value.
+
+Each concrete font profile declares only verified aliases and available metric capabilities (font resource/units-per-em if captured, observed font size, flags, writing mode/direction, recovered glyph-quad availability). It does not define mathematical structure roles or semantic thresholds. The default font profile uses observed local glyph geometry only and reports font metrics unavailable. Mixed-font pairs retain both font-profile IDs; no silent coercion to one font.
+
 ### 5.3 Adversarial code findings and mandatory migration
 
 The following are current code findings, not merely Gemini proposals. All paths relative to specialists/.
