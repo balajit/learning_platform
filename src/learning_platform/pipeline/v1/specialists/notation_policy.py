@@ -517,11 +517,12 @@ def build_notation_policy_context(
     policy_manifest: NotationPolicyManifest,
 ) -> NotationPolicyContext:
     """Build exact owner-line-font cohorts without mutating the relationship graph."""
+    if not relationship_graph.verify_identity():
+        raise ValueError("notation relationship graph identity does not match its contents")
     if (
         spatial_map.archive_id != relationship_graph.archive_id
         or spatial_map.source_index_sha256 != relationship_graph.source_index_sha256
         or spatial_map.page_number != relationship_graph.page_number
-        or not relationship_graph.verify_identity()
     ):
         raise ValueError("policy context inputs do not share verified archive/index/page identity")
     NotationPolicyManifest.model_validate(policy_manifest.model_dump(mode="python"))
@@ -628,7 +629,9 @@ def resolve_effective_math_policy(
         exact_aliases = {item.exact_name: item.profile_id for item in policy_manifest.font_aliases}
         resolved = [exact_aliases.get(item) for item in role_ordered_font_face_keys if item is not None]
         profile_id = (
-            resolved[0] if resolved and all(item == resolved[0] for item in resolved)
+            resolved[0]
+            if resolved and resolved[0] is not None
+            and all(item == resolved[0] for item in resolved)
             else policy_manifest.default_font_profile_id
         )
     family_rule_ids = tuple(sorted(
