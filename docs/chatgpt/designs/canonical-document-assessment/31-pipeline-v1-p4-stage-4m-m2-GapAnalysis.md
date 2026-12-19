@@ -1530,10 +1530,11 @@ Part 29 owns the five delivery steps. This document refines the M2/M3 implementa
 2. Obtain P1 owner approval for `text_glyph_geometry` capture and its byte budget. Until approved, use the existing line-frame measurements and mark affine-local features unavailable; do not claim shear/affine qualification.
 3. Implement materializer depth-safe memoization and complete diagnostics (6.4), then exact production admission/child-role mapping and recursive array/system productions (6.5).
 4. Implement owner-scoped full pair enumeration, visibility extension, overlapping region references, and neutral script/fraction candidate enumeration (5.6). Keep existing page-wide geometry candidates for layout context.
-5. Implement family-policy scale calibration and evidence-only adjudication (5.5). Do not select numeric thresholds until Step 1/M2-03 human labels and held-out qualification exist.
-6. Implement direct/recursive ownership and all structural prerequisite validators (6.5.2), then the bounded fixed-point agenda in the existing `reconstruct_notation_jointly` (5.11).
-7. Split internal reconstruction detail from external artifact (5.10), then validate the existing canonical composition adapter and A/B immutability contract (6.2). Do not wire a second pipeline or bypass existing owner/source accounting.
-8. Run focused unit tests, native-PDF generator tests, source-oracle tests and canonical composition integration tests in the repository's configured environment. Record branch commit, runtime/dependency versions, fixture manifest, command, result and any skipped/xfail status. Then run independent human adjudication and held-out qualification; CI alone does not qualify semantic thresholds.
+5. Invoke the existing P3 `notation_claims` specialist once per candidate set through `SpecialistRunner` and enforce candidate→claim→terminal bijection (6.2.3). The result is provenance for the resolver, not a semantic score.
+6. Implement family-policy scale calibration and evidence-only adjudication (5.5). Do not select numeric thresholds until Step 1/M2-03 human labels and held-out qualification exist.
+7. Implement direct/recursive ownership and all structural prerequisite validators (6.5.2), then the bounded fixed-point agenda in the existing `reconstruct_notation_jointly` (5.11).
+8. Split internal reconstruction detail from external artifact (5.10), then validate the existing canonical composition adapter and A/B immutability contract (6.2). Do not wire a second pipeline or bypass existing owner/source accounting.
+9. Run focused unit tests, native-PDF generator tests, source-oracle tests and canonical composition integration tests in the repository's configured environment. Record branch commit, runtime/dependency versions, fixture manifest, command, result and any skipped/xfail status. Then run independent human adjudication and held-out qualification; CI alone does not qualify semantic thresholds.
 
 ### 7.2 Binding scope and non-goals
 
