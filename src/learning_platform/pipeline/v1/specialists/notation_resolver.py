@@ -24,6 +24,13 @@ from learning_platform.pipeline.v1.specialists.notation_relationships import (
     require_global_resolution_scope,
     notation_owner_key,
 )
+from learning_platform.pipeline.v1.specialists.notation_policy import (
+    EffectiveMathPolicy,
+    NotationPolicyContext,
+    NotationPolicyManifest,
+    ThresholdAdjudicationRecord,
+    resolve_effective_math_policy,
+)
 
 
 RESOLVER_PRODUCER = "notation_resolver"
@@ -238,6 +245,10 @@ class NotationResolutionResult(BaseModel):
     structures: tuple[ResolvedNotationStructure, ...] = ()
     decisions: tuple[NotationRelationDecision, ...] = ()
     script_attachment_candidates: tuple[NeutralScriptAttachmentCandidate, ...] = ()
+    policy_context_digest: str = Field(min_length=64, max_length=64)
+    policy_manifest_sha256: str = Field(min_length=64, max_length=64)
+    effective_policy_digests: tuple[str, ...] = ()
+    policy_adjudications: tuple[ThresholdAdjudicationRecord, ...] = ()
     producer: str = RESOLVER_PRODUCER
     rule_version: str = RESOLVER_RULE_VERSION
 
@@ -246,6 +257,15 @@ class NotationResolutionResult(BaseModel):
         decision_ids = [item.decision_id for item in self.decisions]
         structure_ids = [item.structure_id for item in self.structures]
         attachment_ids = [item.candidate_id for item in self.script_attachment_candidates]
+        if len(set(self.effective_policy_digests)) != len(self.effective_policy_digests):
+            raise ValueError("effective policy digests must be unique")
+        if any(len(item) != 64 for item in self.effective_policy_digests):
+            raise ValueError("effective policy digests must be SHA-256 identities")
+        if any(
+            item.policy_digest not in self.effective_policy_digests
+            for item in self.policy_adjudications
+        ):
+            raise ValueError("policy adjudication references an unknown effective policy")
         if len(attachment_ids) != len(set(attachment_ids)):
             raise ValueError("notation resolution contains duplicate neutral attachment candidate identities")
         if len(decision_ids) != len(set(decision_ids)):
@@ -1608,6 +1628,9 @@ def resolve_notation_candidates(
     spatial_map: PageSpatialMap,
     relationship_graph: NotationRelationshipGraph,
     candidate_set: NotationCandidateSet,
+    *,
+    policy_context: NotationPolicyContext,
+    policy_manifest: NotationPolicyManifest,
 ) -> NotationResolutionResult:
     """Emit neutral script attachment alternatives and resolve bounded structures.
 
@@ -1631,6 +1654,14 @@ def resolve_notation_candidates(
         raise ValueError("notation resolver inputs do not describe the same archived page and graph")
 
     require_global_resolution_scope(relationship_graph)
+    if (
+        policy_context.archive_id != spatial_map.archive_id
+        or policy_context.source_index_sha256 != spatial_map.source_index_sha256
+        or policy_context.page_number != spatial_map.page_number
+        or policy_context.relationship_graph_id != relationship_graph.graph_id
+        or policy_context.manifest_sha256 != policy_manifest.manifest_sha256
+    ):
+        raise ValueError("notation policy context does not match resolver evidence and manifest")
     _validate_resolution_inputs(spatial_map, relationship_graph, candidate_set)
     neutral_script_candidates = _neutral_script_attachment_candidates(
         relationship_graph, candidate_set
@@ -1708,12 +1739,61 @@ def resolve_notation_candidates(
         (*fraction_structures, *script_structures),
         key=lambda item: item.structure_id,
     ))
+    observations_by_id = {
+        item.observation_id: item for item in spatial_map.observations
+    }
+    effective_policies: dict[str, EffectiveMathPolicy] = {}
+    policy_adjudications: list[ThresholdAdjudicationRecord] = []
+    for decision in decisions:
+        family_id = (
+            "fraction" if decision.structure_kind == "fraction"
+            else "script" if decision.structure_kind == "script_attachment"
+            else "default"
+        )
+        observation_ids = tuple(sorted(set(
+            decision.source_observation_ids or decision.evidence_observation_ids
+        )))
+        font_keys = tuple(
+            observations_by_id[item].attributes.get("rawdict_font_name")
+            if item in observations_by_id else None
+            for item in observation_ids
+        )
+        source_digest = _digest(list(observation_ids))
+        effective = resolve_effective_math_policy(
+            policy_context, policy_manifest,
+            structure_family_id=family_id,
+            role_ordered_font_face_keys=font_keys,
+            owner_path=decision.owner_path,
+            source_reference_digest=source_digest,
+        )
+        effective_policies[effective.policy_digest] = effective
+        if effective.rule_ids:
+            for rule_id in effective.rule_ids:
+                features = (
+                    dict(decision.measurements)
+                    if decision.measurements else {"source_measurement": None}
+                )
+                policy_adjudications.append(effective.evaluate(
+                    rule_id, observation_ids, features,
+                    scale_source_observation_ids=observation_ids,
+                    uncertainty_available=False,
+                ))
+    policy_adjudications_tuple = tuple(sorted(
+        policy_adjudications, key=lambda item: item.record_id
+    ))
+    effective_policy_digests = tuple(sorted(effective_policies))
     payload = {
         "archive_id": spatial_map.archive_id,
         "source_index_sha256": spatial_map.source_index_sha256,
         "page_number": spatial_map.page_number,
         "relationship_graph_id": relationship_graph.graph_id,
         "candidate_set_id": candidate_set.candidate_set_id,
+        "policy_context_digest": policy_context.context_digest,
+        "policy_manifest_sha256": policy_manifest.manifest_sha256,
+        "effective_policy_digests": list(effective_policy_digests),
+        "policy_adjudications": [
+            item.model_dump(mode="json") for item in policy_adjudications_tuple
+        ],
         "structures": [item.model_dump(mode="json") for item in structures],
         "decisions": [item.model_dump(mode="json") for item in decisions],
         "script_attachment_candidates": [
@@ -1731,4 +1811,8 @@ def resolve_notation_candidates(
         structures=structures,
         decisions=decisions,
         script_attachment_candidates=neutral_script_candidates,
+        policy_context_digest=policy_context.context_digest,
+        policy_manifest_sha256=policy_manifest.manifest_sha256,
+        effective_policy_digests=effective_policy_digests,
+        policy_adjudications=policy_adjudications_tuple,
     )
