@@ -1575,6 +1575,38 @@ Pass the immutable result into the resolver and reconstruction detail. Validate 
 
 **Tests:** register/run via `SpecialistRunner`; assert exactly one execution per candidate set; assert candidate/claim/terminal bijection; tamper archive/index/candidate-set/page IDs; remove a claim link; mismatch terminal unit; simulate stage exception; verify fixed-point resolver retains the same claim result ID across passes and external `NotationArtifact` exposes no claim IDs.
 
+### 6.5.5 Exact production admission algorithm — replace prefix/family filters
+
+The current `materialize_sd05_earley_result` admits public roots when **any** production ID in the materialized tree starts with a member of `_SD05_STRUCTURAL_PRODUCTION_PREFIXES`. It separately hardcodes physics-family and single-identifier filters. This allows component productions under broad prefixes to be treated as roots and makes new production behavior depend on string naming. Replace both prefix/family filters with the exact `SD05ProductionAdmission` registry.
+
+**Call contract:** add keyword-only `admission_context` and `component_role` to `parse_notation_tokens` and `materialize_sd05_earley_result`.
+- `document_root`: used by `build_notation_candidate_set` for ordinary owner-line parsing; `component_role=None`.
+- `geometry_component`: used by `GeometrySeededParseRequest`; exact `component_role` is mandatory.
+- `operand_component`: used only when a parent production explicitly requests a single lexical operand; exact parent role is mandatory.
+Invalid context/role combinations are configuration errors. Remove `allow_single_atom_operands` after migrating its callers to `operand_component`.
+
+**Admission procedure for every materialized root:**
+1. Collect the exact root production ID, all provenance/alias IDs, and every descendant production ID. Every ID must have one registry entry for the active grammar version; an unknown ID raises `GrammarAdmissionConfigurationError` and prevents candidate-set publication. Never silently skip an unregistered production.
+2. Apply transparent wrappers using registry disposition `TRANSPARENT_WRAPPER`, not a separate ID set. A transparent wrapper must have exactly one child; flatten it using the current attribute merge rules (preserve child nonstandard profile/family and wrapper provenance/aliases). A non-single-child transparent wrapper is a grammar configuration error.
+3. Classify the resulting root production itself, not any arbitrary descendant:
+   - `STRUCTURAL_ROOT`: eligible in `document_root` and `geometry_component` when its role/context allow-list matches.
+   - `CONDITIONAL_ROOT`: retain as a root candidate; run all named prerequisite/condition validators. `satisfied` allows structural resolution, `unknown` preserves unresolved evidence, `violated` records rejection.
+   - `STRUCTURAL_COMPONENT`: never a complete document root; eligible only in `geometry_component` when the requested component role matches its registry role map.
+   - `CONDITIONAL_COMPONENT`: same as component, plus all declared prerequisites must be satisfied before it can fulfill the role; unknown remains unresolved.
+   - `LEXICAL_ONLY`: eligible only in `operand_component` when the parent production's exact role map requests that lexical terminal. It is never a complete expression root.
+   - `TRANSPARENT_WRAPPER`: must already have been flattened; it cannot independently satisfy a root/component request.
+4. Validate exact RHS child-position-to-role mapping, source-token coverage, ordered child intervals, owner/page/coordinate identity and required marker references. A child with role `untyped_child[i]` cannot satisfy a named structural role.
+5. Attach a `ProductionAdmissionDiagnostic` to every retained or rejected alternative: root production ID, registry disposition, context, requested role, prerequisite IDs/statuses, failed condition IDs, source IDs and reason codes.
+6. Apply public per-span alternative limits only after admission and structural deduplication. A rejected root remains in the SPPF/forest accounting; a component root remains available in the geometry request; neither is counted as a complete expression root.
+
+**Move current hardcoded conditions into registry validators:**
+- `sd05.physics_style.quantity_relation.v1`: require family evidence intersecting `quantities_units` or `vector_calculus`; absent evidence is unknown, not silent rejection.
+- `sd05.lexical.identifier_alternative.v1`: a single identifier is operand-only unless the exact source token has `chemical_element_adjacent` or `chemical_sequence` evidence; this does not make it a standalone document root.
+- `sd05.primary.number.v1` and `sd05.primary.unit.v1`: lexical-only operands; only an explicit parent role or `operand_component` may admit them.
+- All aliases are provenance only unless the registry explicitly declares semantic equivalence and identical RHS role mapping.
+
+**Acceptance:** every one of the 150 current and eight proposed productions has exactly one registry entry; permuting production declaration order does not change admission; a component-only parse cannot become a document root; unknown prerequisites remain candidates; invalid registry ID fails before any public result; transparent wrapper flattening preserves provenance and profile; physics/single-identifier behavior matches current positive/negative fixtures without prefix checks. Delete `_SD05_STRUCTURAL_PRODUCTION_PREFIXES` and `_EARLEY_TRANSPARENT_PRODUCTIONS` only after parity tests pass.
+
 ## 7. Implementation sequence aligned to the approved five-step roadmap
 
 Part 29 owns the five delivery steps. This document refines the M2/M3 implementation contracts inside Steps 1–3 and specifies the Step 4 hand-off; it does not create new milestones or change scope.
