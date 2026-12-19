@@ -1467,6 +1467,51 @@ For each eligible `RowHypothesis`:
 - `{2}` + `{2}` yields 2 columns and four cell parse requests.
 All three are retained until column alignment, delimiter, grammar and semantic evidence adjudicate them. If the request budget permits only five requests, the 2×3 candidate is incomplete and cannot be selected as unique.
 
+### 6.2.3 P3 claim-stage invocation — existing runner, exact hand-off
+
+The P3 claim builder is implemented but the inspected source does not establish a production invocation from the notation reconstruction path:
+- `notation_claims.py::NotationClaimStageInput` contains `archive`, `source_index`, `candidate_set`.
+- `run_notation_claim_stage` builds one material claim per M2 candidate, a `ClaimEvidenceIndex`, and exact tokenized/unconsumed source accounting.
+- `register_notation_claim_stage` registers specialist ID `notation_claims`, version `1.0`, with `execute=run_notation_claim_stage`.
+- `SpecialistRunner.run` dispatches directly to the descriptor's `execute`; it does not schedule, catch errors, or create transactions.
+- The current `NotationClaimStageResult` checks claim count equals candidate count, but does not expose an explicit candidate-ID→claim-ID bijection for downstream structure provenance.
+
+**Required hand-off:** invoke the existing registered P3 specialist exactly once per `NotationCandidateSet`, after candidate construction and before initial resolution:
+```python
+claim_result = specialist_runner.run(
+    "notation_claims",
+    NotationClaimStageInput(
+        archive=archive,
+        source_index=source_index,
+        candidate_set=candidate_set,
+    ),
+)
+resolution = resolve_notation_candidates(
+    relationship_graph,
+    candidate_set,
+    policy_context=policy_context,
+    claim_stage_result=claim_result,
+)
+reconstruction = reconstruct_notation_jointly(
+    ...,
+    claim_stage_result=claim_result,
+)
+```
+The code above describes the existing runner contract and required keyword-only additions; it is not a claim that a production caller currently exists. The single M2 caller that assembles the candidate set and invokes reconstruction owns this invocation. Do not create a second registry, a second runner, or a new notation pipeline.
+
+**P3 result contract change:** add frozen `CandidateClaimLink(candidate_id, claim_id, terminal_unit_id)` and `candidate_claim_links` to `NotationClaimStageResult`; bump its schema version to `1.1`. In `run_notation_claim_stage`, construct one link per candidate using the exact deterministic claim ID produced for that candidate and its terminal disposition's `terminal_unit_id`. Validate:
+- candidate IDs, claim IDs and terminal unit IDs are each unique;
+- link count equals candidate count, claim count and terminal-disposition count;
+- link claim-ID set equals the claim-set claim-ID set;
+- link terminal-unit-ID set equals the terminal-disposition terminal-unit-ID set;
+- each link is sorted by candidate ID and the result remains bound to the exact archive/index/candidate-set/page digests.
+
+Pass the immutable result into the resolver and reconstruction detail. Validate archive ID, source-index SHA-256, candidate-set ID and page number on every call. Each `NotationStructureHypothesis` carries the union of P3 claim IDs whose candidate token sets cover its direct source token IDs; geometry-only evidence continues to carry exact P2 source observation references. A hypothesis with no supporting P3 claim is unresolved unless its role is explicitly a non-consuming geometry marker and its P2 evidence is independently indexed.
+
+**Failure behavior:** a P3 exception, invalid claim/evidence index, missing candidate link or identity mismatch produces a failed/incomplete reconstruction result and no accepted Equation. Do not convert a P3 failure to unsupported or retained_non_notation. The P3 stage is not rerun on each fixed-point pass; the same immutable claim result is reused as provenance while new geometry-seeded parse evidence is accumulated.
+
+**Tests:** register/run via `SpecialistRunner`; assert exactly one execution per candidate set; assert candidate/claim/terminal bijection; tamper archive/index/candidate-set/page IDs; remove a claim link; mismatch terminal unit; simulate stage exception; verify fixed-point resolver retains the same claim result ID across passes and external `NotationArtifact` exposes no claim IDs.
+
 ## 7. Implementation sequence aligned to the approved five-step roadmap
 
 Part 29 owns the five delivery steps. This document refines the M2/M3 implementation contracts inside Steps 1–3 and specifies the Step 4 hand-off; it does not create new milestones or change scope.
