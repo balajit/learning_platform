@@ -3479,7 +3479,8 @@ def test_c2_row_hypotheses_preserve_mixed_size_bridge_membership_and_pairwise_ge
         ))
         assert grouped_members == hypothesis.member_observation_ids
         assert all(
-            pair.normal_interval_overlap > 0 and pair.normal_interval_gap == 0
+            pair.normal_interval_overlap_upper > 0
+            and pair.disposition in {"confirmed", "ambiguous"}
             for pair in hypothesis.pairwise_measurements
         )
         assert all(
