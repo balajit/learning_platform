@@ -554,7 +554,7 @@ Each role is a request for an exact token interval, not a semantic assertion. A 
 - stable hypothesis ID and structure kind from the finite initial set `fraction`, `script_attachment`, `radical`, `accent`, `array`, `matrix`, `system`, `large_operator`, `prescript`, `fence`, `nary_expression`, `function_application`, `function_composition`, `vector_expression`, `chemical_formula`, `chemical_reaction`, `set_expression`, `relation`, `sequence`;
 - exact archive/index/page and canonical owner path;
 - ordered direct components, each `(role, reference_kind, reference_id, source_token_ids, source_observation_ids)`, where `reference_kind` is `token` or `child_hypothesis`;
-- structural marker observation IDs, candidate-edge IDs, grammar candidate IDs, grammar production IDs, policy adjudication IDs, raw/normalized measurements, enumeration report IDs, disposition, reason codes and producer/rule versions.
+- structural marker observation IDs, candidate-edge IDs, grammar candidate IDs, grammar production IDs, policy adjudication IDs, P3 claim IDs, raw/normalized measurements, enumeration report IDs, disposition, reason codes and producer/rule versions.
 
 Validation rules:
 1. Direct component references are unique by (role, reference kind, reference ID); role cardinality is checked by structure kind (fraction exactly one numerator and denominator; script exactly one base and one script; radical one sign and one radicand, optional index/vinculum; integral one operator and body with optional bounds/differential according to production).
@@ -683,9 +683,9 @@ Stable queue key: `(owner_key, geometry_kind, component_role, source_observation
 #### 5.11.4 Exact model/call-site changes
 
 - `NotationResolutionResult`: add `geometry_parse_evidence_ids`, `hypotheses`, `enumeration_reports`, `policy_digest` and `complete`; keep `structures` as accepted projections.
-- `resolve_notation_candidates`: add `policy_context` and `geometry_parse_evidence` keyword-only arguments; update all tests/callers atomically. No implicit default policy.
-- `reconstruct_notation_jointly`: accept the same `policy_context`; retain initial resolution ID and final resolution ID; build geometry requests iteratively and use the final resolution for graph/artifact construction.
-- `JointNotationReconstructionResult`: include initial/final resolution IDs, all parse requests/evidence IDs, fixed-point status, enumeration reports and internal reconstruction details.
+- `resolve_notation_candidates`: add required keyword-only `policy_context` and `claim_stage_result`, plus optional `geometry_parse_evidence`; validate the P3 candidate/claim bijection before resolution. Update all tests/callers atomically. No implicit default policy.
+- `reconstruct_notation_jointly`: accept the same `policy_context` and immutable `claim_stage_result`; retain initial/final resolution IDs and claim-result ID; build geometry requests iteratively and use the final resolution for graph/artifact construction.
+- `JointNotationReconstructionResult`: include initial/final resolution IDs, claim-result ID, all parse requests/evidence IDs, fixed-point status, enumeration reports and internal reconstruction details.
 - `_build_joint_graph`: include every hypothesis and geometry-parse evidence edge, not only `resolution_result.structures`; preserve rejected/ambiguous/unresolved nodes and limit frontiers.
 - `_geometry_seed_specs`: accept all hypotheses and return a deterministic iterator; include geometry-role seeds even when there is no complete expression parse.
 
