@@ -26,8 +26,8 @@ from .notation_earley import (
 )
 
 
-GRAMMAR_VERSION = "sd05-compositional-1.19"
-CONVENTION_PROFILE_VERSION = "sd05-conventions-1.13"
+GRAMMAR_VERSION = "sd05-compositional-1.18"
+CONVENTION_PROFILE_VERSION = "sd05-conventions-1.14"
 PARSER_VERSION = "bounded-earley-sppf-1.6"
 
 MAX_PARSE_ALTERNATIVES = 64
