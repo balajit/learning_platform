@@ -2075,6 +2075,13 @@ def build_notation_relationship_graph(
         )
     )
 
+    correspondence_edge_count = (
+        len(correspondence_report.emitted_candidate_ids)
+    )
+    remaining_candidate_edge_budget = max(
+        0, max_candidate_edges - correspondence_edge_count
+    )
+
     canonical_owner_paths = _owner_paths(working_document, spatial_map.page_number)
     page_root_paths: dict[str, tuple[NotationOwnerReference, ...]] = {}
     for observation in spatial_map.observations:
@@ -2733,7 +2740,7 @@ def build_notation_relationship_graph(
                 measurements=measurements,
                 measurement_labels=labels,
                 max_candidate_edges=max_candidate_edges,
-                existing_candidate_count=len(candidates),
+                existing_candidate_count=len(candidates) + correspondence_edge_count,
             )
 
         # Above/below is page-relative, never derived from the text writing axis.
