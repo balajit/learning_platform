@@ -374,6 +374,57 @@ class NotationPolicyContext(BaseModel):
         return self
 
 
+class ThresholdAdjudicationRecord(BaseModel):
+    """Auditable evidence-only outcome; no unqualified threshold is applied."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    record_id: str = Field(min_length=64, max_length=64)
+    policy_digest: str = Field(min_length=64, max_length=64)
+    rule_id: str = Field(min_length=1)
+    source_observation_ids: tuple[str, ...] = ()
+    raw_features: dict[str, float | None] = Field(default_factory=dict)
+    units: dict[str, str] = Field(default_factory=dict)
+    normalized_features: dict[str, float | None] = Field(default_factory=dict)
+    scale_source_observation_ids: tuple[str, ...] = ()
+    uncertainty_available: bool = False
+    font_profile_id: str = DEFAULT_FONT_PROFILE_ID
+    metric_evidence_status: Literal["unavailable"] = "unavailable"
+    disposition: Literal["evidence_only", "unknown"] = "evidence_only"
+    fallback_reason: str | None = None
+
+    @model_validator(mode="after")
+    def validate_adjudication(self) -> ThresholdAdjudicationRecord:
+        if len(set(self.source_observation_ids)) != len(self.source_observation_ids):
+            raise ValueError("adjudication source observations must be unique")
+        if len(set(self.scale_source_observation_ids)) != len(self.scale_source_observation_ids):
+            raise ValueError("adjudication scale source observations must be unique")
+        if any(not key for key in self.units):
+            raise ValueError("adjudication feature units must be named")
+        if any(
+            value is not None and not math.isfinite(value)
+            for values in (self.raw_features, self.normalized_features)
+            for value in values.values()
+        ):
+            raise ValueError("adjudication features must be finite or explicitly unavailable")
+        if self.disposition == "unknown" and not self.fallback_reason:
+            raise ValueError("unknown adjudication requires a fallback reason")
+        payload = {
+            "policy_digest": self.policy_digest, "rule_id": self.rule_id,
+            "source_observation_ids": list(self.source_observation_ids),
+            "raw_features": self.raw_features, "units": self.units,
+            "normalized_features": self.normalized_features,
+            "scale_source_observation_ids": list(self.scale_source_observation_ids),
+            "uncertainty_available": self.uncertainty_available,
+            "font_profile_id": self.font_profile_id,
+            "metric_evidence_status": self.metric_evidence_status,
+            "disposition": self.disposition, "fallback_reason": self.fallback_reason,
+        }
+        if _digest(payload) != self.record_id:
+            raise ValueError("threshold adjudication identity mismatch")
+        return self
+
+
 class EffectiveMathPolicy(BaseModel):
     """Candidate-specific policy binding; default behavior remains evidence-only."""
 
@@ -386,7 +437,46 @@ class EffectiveMathPolicy(BaseModel):
     font_profile_id: str = DEFAULT_FONT_PROFILE_ID
     metric_evidence_status: Literal["unavailable"] = "unavailable"
     decision_mode: Literal["evidence_only"] = "evidence_only"
+    rule_ids: tuple[str, ...] = ()
     policy_digest: str = Field(min_length=64, max_length=64)
+
+    def evaluate(
+        self,
+        rule_id: str,
+        observation_ids: tuple[str, ...],
+        measured_features: dict[str, float | None],
+        *,
+        units: dict[str, str] | None = None,
+        normalized_features: dict[str, float | None] | None = None,
+        scale_source_observation_ids: tuple[str, ...] = (),
+        uncertainty_available: bool = False,
+    ) -> ThresholdAdjudicationRecord:
+        if rule_id not in self.rule_ids:
+            raise ValueError(f"unknown notation policy rule: {rule_id}")
+        unknown_features = any(value is None for value in measured_features.values())
+        disposition = "unknown" if unknown_features else "evidence_only"
+        fallback = "required_measurement_unavailable" if unknown_features else None
+        payload = {
+            "policy_digest": self.policy_digest, "rule_id": rule_id,
+            "source_observation_ids": list(observation_ids),
+            "raw_features": measured_features, "units": units or {},
+            "normalized_features": normalized_features or {},
+            "scale_source_observation_ids": list(scale_source_observation_ids),
+            "uncertainty_available": uncertainty_available,
+            "font_profile_id": self.font_profile_id,
+            "metric_evidence_status": self.metric_evidence_status,
+            "disposition": disposition, "fallback_reason": fallback,
+        }
+        return ThresholdAdjudicationRecord(
+            record_id=_digest(payload), policy_digest=self.policy_digest,
+            rule_id=rule_id, source_observation_ids=observation_ids,
+            raw_features=measured_features, units=units or {},
+            normalized_features=normalized_features or {},
+            scale_source_observation_ids=scale_source_observation_ids,
+            uncertainty_available=uncertainty_available,
+            font_profile_id=self.font_profile_id,
+            disposition=disposition, fallback_reason=fallback,
+        )
 
 
 def build_notation_policy_context(
@@ -514,6 +604,10 @@ def resolve_effective_math_policy(
             resolved[0] if resolved and all(item == resolved[0] for item in resolved)
             else policy_manifest.default_font_profile_id
         )
+    family_rule_ids = tuple(sorted(
+        item.rule_id for item in policy_manifest.rule_definitions
+        if item.family_id == family.family_id
+    ))
     payload = {
         "context_digest": context.context_digest,
         "manifest_sha256": context.manifest_sha256,
@@ -524,6 +618,7 @@ def resolve_effective_math_policy(
         "source_reference_digest": source_reference_digest,
         "metric_evidence_status": "unavailable",
         "decision_mode": "evidence_only",
+        "rule_ids": list(family_rule_ids),
     }
     return EffectiveMathPolicy(
         context_digest=context.context_digest,
@@ -531,5 +626,6 @@ def resolve_effective_math_policy(
         family_policy_id=family.policy_id,
         family_id=family.family_id,
         font_profile_id=profile_id,
+        rule_ids=family_rule_ids,
         policy_digest=_digest(payload),
     )
