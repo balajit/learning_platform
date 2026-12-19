@@ -1575,6 +1575,90 @@ The `SD05ProductionAdmission` registry must contain explicit maps for production
 | `sd05.quantity.numeric_unit.v1`, `.numeric_unit_expression.v1`, `.measured_value_uncertainty.v1` | `magnitude`, `unit`, optionally `uncertainty` | Unit is a child component, not a standalone expression root. |
 | `sd05.quantity.unit_product.v1`, `.unit_power.v1`, `.unit_operation.v1` | `unit_left`, `unit_right` or `unit_base`, `unit_exponent` | Component only; preserve dimensional syntax without treating it as a measured quantity. |
 
+#### 6.5.4.1 Terminal operand-token role map
+
+These are rhs_token_role_map entries. Indices are zero-based and refer to the exact RHS tuple. The token remains a source-addressed NotationDirectComponentReference(reference_kind="token"); it is never converted into a synthetic parse node.
+
+| Production ID | RHS index → NotationStructureComponentRole |
+|---|---|
+| sd05.script_operand.unicode.v1 | 0 → script_operand |
+| sd05.primary.number.v1, sd05.expression.adjacent.number.v1 | 0 → numeric_value |
+| sd05.lexical.identifier_alternative.v1, sd05.expression.adjacent.identifier.v1 | 0 → identifier |
+| sd05.primary.unit.v1, sd05.expression.adjacent.unit.v1, sd05.quantity.unit_atom.v1 | 0 → unit_expression |
+| sd05.expression.adjacent.element.v1, sd05.chemistry.element.v1 | 0 → chemical_element |
+| sd05.chemistry.element_sequence.v1 | 0 → chemical_formula |
+| sd05.function.application.v1, sd05.function.application.adjacent.v1, sd05.function.application.adjacent_factor.v1 | function-name terminal → function_name; adjacent identifier terminal → identifier |
+| sd05.function.application.ambiguous.v1 | 0 → identifier (retain function-name interpretation as alternative) |
+| sd05.quantity.numeric_unit.v1 | 0 → quantity_value; 1 → unit_expression |
+| sd05.quantity.numeric_unit_expression.v1 | 0 → quantity_value |
+| sd05.quantity.measured_value_uncertainty.v1 | 0 → quantity_value; 2 → quantity_uncertainty |
+| sd05.quantity.unit_product.v1, sd05.quantity.unit_juxtaposition.v1, sd05.quantity.unit_juxtaposition.spaced.v1 | unit terminal → unit_expression |
+| sd05.quantity.unit_power.v1 | 2 → unit_exponent |
+| sd05.chemistry.stoichiometric_coefficient.v1, sd05.chemistry.reaction_side.species_coefficient.v1 | 0 → stoichiometric_coefficient |
+| sd05.chemistry.formula_composition.unpositioned.v1, .unpositioned_suffix.v1 | numeric count terminal → atom_count_script |
+| sd05.expression.nary.pair.v1 | 0,2 → nary_term ordinals 0,1 |
+| sd05.expression.nary.sequence.v1 | 0,2,4 → nary_term ordinals 0,1,2 |
+| sd05.physics_style.F_ma.v1 | 0,2 → physics_symbol ordinals 0,1 |
+| sd05.physics_style.v_squared_relation.v1 | 0,3,7 → physics_symbol ordinals 0,1,2 |
+| sd05.calculus.derivative_ratio.v1, .expanded.v1 | identifier terminals → identifier with source-order ordinals |
+
+For grouped productions, the registry stores the actual integer RHS positions, not symbolic labels such as “function-name terminal” or “unit terminal”. Implementation must resolve the index from the exact production RHS and fail startup validation if the declared index does not match the expected terminal/nonterminal kind.
+
+#### 6.5.4.2 Terminal marker-role map
+
+These are rhs_marker_role_map entries. A marker terminal is stored as a NotationMarkerRoleReference; if it is a text token, its source token and P3 claim-coverage slice are included. If it is a drawing/path observation, source_token_id=None.
+
+| Production ID | RHS index → NotationMarkerRole |
+|---|---|
+| sd05.script_operand.superscript.v1, .superscript.braced.v1 | 0 → script_upper_marker |
+| sd05.script_operand.subscript.v1, .subscript.braced.v1 | 0 → script_lower_marker |
+| sd05.script_operand.superscript.braced.v1, .subscript.braced.v1 | 1 → delimiter_open; 3 → delimiter_close |
+| sd05.expression.radical.v1 | 0 → radical_sign |
+| sd05.expression.indexed_radical.v1 | 1 → radical_sign |
+| sd05.array.separated_entries.v1, .bracket.v1 | 0 → delimiter_open; 2 → separator; 4 → delimiter_close |
+| sd05.array.entry_tail.append.v1 | 1 → separator |
+| sd05.array.separated_entries.recursive.v1, .bracket_recursive.v1 | 0 → delimiter_open; 2 → separator; 4 → delimiter_close |
+| sd05.system.comma_separated_relations.v1 | 0 → delimiter_open; 2 → separator; 4 → delimiter_close |
+| sd05.system.comma_separated_relations.unbraced.v1 | 1 → separator |
+| sd05.system.relation_tail.append.v1 | 1 → separator |
+| sd05.system.comma_separated_relations.recursive.v1 | 0 → delimiter_open; 2 → separator; 4 → delimiter_close |
+| sd05.system.comma_separated_relations.unbraced_recursive.v1 | 1 → separator |
+| sd05.expression.nary.pair.v1, .sequence.v1 | comma terminal positions → separator |
+| sd05.sequence.parenthesized_ellipsis.v1 | 0 → delimiter_open; comma positions → separator; 5 → ellipsis_marker; 6 → delimiter_close |
+| sd05.calculus.integral_bounds.v1 | 0 → operator_lower_marker; 2 → operator_upper_marker |
+| sd05.calculus.integral_operator.v1, sd05.operator.large.v1 | integral terminal → integral_glyph |
+| sd05.calculus.differential_atom.v1, sd05.calculus.derivative_ratio.v1, .differentials.v1 | differential terminal positions → differential_mark |
+| sd05.operator.application.v1 | 0 → operator_glyph; 1 → operator_lower_marker; 2 → delimiter_open; 4 → delimiter_close; 5 → operator_upper_marker |
+| sd05.operator.application.simple.v1 | 0 → operator_glyph |
+| sd05.operator.large.postfix.v1 | 1 → operator_upper_marker |
+| sd05.chemistry.charge_candidate.v1 | 1 → charge_marker |
+| sd05.chemistry.isotope_prefix.v1 | 0 → isotope_marker |
+| sd05.chemistry.phase_marker.v1 | 2 → phase_marker; 1,3 → delimiter_open/close |
+| sd05.chemistry.reaction_arrow.v1 | 1 → reaction_arrow |
+| sd05.chemistry.reaction_side.composition.v1 | 1 → participant_separator |
+| sd05.function.application.v1, .ambiguous.v1 | 1 → delimiter_open; 3 → delimiter_close |
+| sd05.function.composition.v1 | 1 → composition_marker |
+| sd05.relation.binary.v1 | 1 → relation_marker |
+| sd05.equation.equality.v1 | 1 → equality_marker |
+| sd05.definition.assignment.v1 | 1 → definition_marker |
+| sd05.constraint.relation.v1 | 1 → constraint_marker |
+| sd05.expression.additive.binary.v1, .right.v1 | 1 → additive_operator |
+| sd05.expression.multiplicative.v1 | 1 → multiplicative_operator |
+| sd05.expression.multiplicative.division.right.v1, .division.single_letter_product.v1 | division terminal → division_marker |
+| sd05.expression.power.v1, .power.unary_tighter.v1 | 1 → power_marker |
+| sd05.expression.unary.v1, .unary.tight_prefix.v1 | 0 → prefix_operator |
+| sd05.geometry.angle_prefix.v1 | 0 → angle_prefix |
+| sd05.sets_logic.set_builder.v1 | 0 → delimiter_open; 2 → set_builder_bar; 4 → delimiter_close |
+| sd05.sets_logic.quantifier.v1 | 0 → quantifier_marker; 2 → relation_marker |
+| sd05.sets_logic.binary.v1 | 1 → set_operator_marker |
+| sd05.vector_calculus.operator_application.v1 | 0 → nabla_operator; 1 → vector_operator_marker |
+| sd05.quantity.measured_value_uncertainty.v1 | 1 → plusminus_marker |
+| sd05.quantity.unit_product.v1, .unit_juxtaposition.v1, .unit_juxtaposition.spaced.v1 | operator/adjacency marker positions → unit_operator |
+| sd05.quantity.unit_power.v1 | 1 → power_marker |
+| sd05.quantity.unit_operation.v1 | 1 → division_marker |
+
+**Registry validation:** for every production, every RHS index is assigned exactly once to one of rhs_child_role_map, rhs_token_role_map or rhs_marker_role_map. No index may be duplicated or omitted. The validator checks that child entries point to nonterminals, token/marker entries point to terminals, and the referenced NotationStructureComponentRole/NotationMarkerRole exists. Any mismatch is a grammar-startup error. For productions not listed in the semantic maps, assign untyped_child[i], untyped_token[i] or untyped_marker[i]; such positions remain provenance-bearing but cannot satisfy a structural prerequisite or accepted semantic role.
+
 All remaining current productions must still have a registry entry and a child-role map. If no semantic role is defined, map nonterminal children to `untyped_child[i]`; such a production can support generic syntax but cannot satisfy a family structural prerequisite. The role-map test must reconstruct the exact ordered child list from each production RHS and reject missing, duplicate or out-of-range child positions. Aliases retain the canonical production's role map only when their RHS and semantic meaning are identical; otherwise they require their own explicit map.
 
 #### 6.5.3.4 Recursive script operands, explicit markers and prescript grammar
