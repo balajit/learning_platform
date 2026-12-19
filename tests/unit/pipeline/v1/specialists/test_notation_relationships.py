@@ -3493,7 +3493,7 @@ def test_c1_c2_geometry_comparison_budget_fails_without_partial_graph(
     archive, spatial_map = _captured_map(tmp_path)
     document = _document_with_owners(archive, one_owner=True)
     layout_map = build_page_layout_map(spatial_map)
-    with pytest.raises(ValueError, match="geometry comparison limit exceeded"):
+    with pytest.raises(NotationEnumerationLimitError, match="max_geometry_comparisons"):
         build_notation_relationship_graph(
             spatial_map,
             document,
