@@ -595,22 +595,29 @@ Remove `source_token_ids`, `interpretations`, `geometry_parse_roots` and `joint_
 
 **Adversarial tests:** assert external artifact JSON contains no `joint_graph`, `geometry_parse_roots`, `interpretations.nodes`, parser root IDs, grammar production IDs or per-production scoring/counters; assert internal reconstruction detail retains them and round-trips. Verify ambiguous complete expression yields one Equation and no disputed projection; partial expression yields retained source content and no Equation; projection failure does not erase a valid source-backed artifact; policy/limit diagnostics survive external projection only as bounded summaries. Verify no internal field is reachable through `EquationPayload.notation_artifact`.
 
-#### 5.6.9 Line-of-sight and blocked-visibility evidence (Part 24 §4.4)
+#### 5.6.9 Line-of-sight and non-LOS evidence — reuse existing relationship model
 
-Part 24 requires LOS and non-LOS exploration as candidate-generation evidence; a blocked relationship must not be discarded solely because LOS is blocked. The current `notation_relationships.py` implementation has projected/diagonal nearest-pair candidates but no explicit LOS/occlusion evidence model. Add this as a field on existing relationship candidates, not as a new stage.
+Part 24 §4.4 requires LOS and non-LOS exploration. The current code already has this foundation; do not introduce a parallel visibility model:
+- `notation_relationships.py` defines `CandidateBasis = provider_sequence | line_of_sight | non_line_of_sight_geometry` and `VisibilityStatus = clear | blocked | not_evaluated`.
+- `NotationRelationshipCandidate` already carries `candidate_basis`, `visibility`, `intervening_observation_ids`, coordinate space, measurements and source/page-region references.
+- `build_notation_relationship_graph` creates provider-sequence edges, writing-direction-adjacency LOS edges, and non-LOS cross-line projection/drawing-to-text overlap candidates.
+- The current LOS implementation tests the segment between adjacent geometric character centers against `page_blockers_by_space` using `_segment_intersects_bounds`; blocked pairs remain candidates. Non-LOS projection edges are retained with `visibility="not_evaluated"`.
 
-Define frozen `LineOfSightEvidence` in `specialists/notation_relationships.py`:
-`pair_id`, source/target observation IDs, source/target anchor IDs, coordinate-space ID, visibility status (`clear`, `blocked`, `possible_blocker`, `unknown`), ordered blocker observation IDs, geometry methods used, paint/clip completeness, algorithm version and reason codes. It is a measurement, not a score or role.
+**Verified limitations and required extension:**
+1. LOS is currently evaluated only for adjacent geometric characters in a provider line, not every geometry-seeded relation pair that may connect a base to a raised/lowered token or a drawing component to a text component.
+2. Blocker detection uses axis-aligned bounds, not exact glyph quads or drawing-path geometry. It can overstate blocking when a segment crosses an AABB but not the actual glyph/path.
+3. Missing/partial geometry is skipped or represented as not evaluated; there is no explicit `unknown` or `possible_blocker` status.
+4. Clipping/paint visibility is not fully captured, so visual occlusion cannot be asserted from geometric overlap alone.
 
-For each already-admitted same-owner candidate pair:
-1. Choose anchors from the relation-specific candidate (base attachment anchor, child glyph anchor, bar midpoint, radical hook, operator glyph, etc.); never choose arbitrary AABB centers as semantic anchors when a source quad/line endpoint exists.
-2. Construct the segment in the shared source coordinate space. If coordinate spaces differ or an anchor is missing, status is `unknown`.
-3. Test against intervening same-owner observations using exact available geometry: character quad where captured; line endpoints; rectangle/quadrilateral vertices; cubic path only when its actual path can be evaluated. Exclude the endpoints and their direct component observations.
-4. If an exact primitive intersects the segment interior, record `blocked` and the blocker IDs. If only a conservative AABB/control-point envelope intersects, record `possible_blocker`; do not call it exact occlusion. If all relevant geometry is complete and no blocker intersects, record `clear`. If clipping, paint order, visibility or required geometry is unavailable, record `unknown`.
-5. Preserve the candidate relationship for all four statuses. LOS may add a constraint/evidence feature to global resolution but is never a hard candidate filter, semantic role, or accepted/rejected decision by itself.
-6. Count blocker tests against the existing 1,000,000 geometry-comparison budget and 100,000 edge budget. Record limit/frontier status using 5.6.2. Use a spatial index only as a conservative broad phase; verify exact candidate blocker sets against brute force on small fixtures.
+Keep the existing `NotationRelationshipCandidate` and `CandidateBasis`. Extend `VisibilityStatus` with `possible_blocker` and `unknown`; no new graph or stage. For each geometry-seeded candidate pair with same coordinate space and valid anchors, evaluate visibility within the existing geometry-comparison budget:
+- Use exact glyph quad and native drawing path geometry where available. A proven interior intersection produces `blocked` with exact blocker IDs.
+- If only an AABB or conservative cubic control envelope intersects, produce `possible_blocker`, not `blocked`.
+- If endpoints, coordinate transform, path, clip or paint evidence is missing, produce `unknown`.
+- If the complete relevant geometry is available and no blocker intersects, produce `clear`.
+- Preserve the candidate for every status. LOS is evidence only; it is never a hard candidate filter, semantic role, or acceptance criterion.
+- Continue to preserve non-LOS candidates with `visibility="not_evaluated"` where a direct visibility segment is not meaningful (e.g. cross-line projection overlap). Do not convert non-LOS to blocked.
 
-**Adversarial fixtures:** clear base-to-script segment; same pair with a glyph between anchors; a line drawing crossing the segment; a cubic whose control envelope intersects but curve does not (must be `possible_blocker` unless exact curve evaluation proves it); a clipped/occluded path with incomplete paint evidence (must be `unknown`); and a blocked pair that remains in the candidate graph and can still be selected if grammar/other evidence supports it. Assert no LOS status alone can promote a structure.
+**Adversarial fixtures:** clear adjacent text; a glyph between endpoints; a vector line crossing the segment; a segment crossing only the AABB but not the exact glyph quad; a cubic whose control envelope intersects but curve does not; missing quad/path; clipped/paint-incomplete geometry; and a blocked base-to-script pair that remains available to the global solver. Assert candidate presence is identical whether visibility is clear, blocked, possible or unknown; only the evidence field changes.
 
 ## 6. Updated architecture — existing components, native PDF only
 
