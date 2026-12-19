@@ -42,6 +42,8 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
     PageSpatialMap,
     SpatialObservation,
     build_page_spatial_map,
+    correlate_glyph_observations,
+    NotationEnumerationLimitError,
 )
 from learning_platform.pipeline.v1.specialists.page_layout import build_page_layout_map
 from learning_platform.pipeline.v1.specialists.notation_relationships import (
@@ -3605,4 +3607,48 @@ def test_c1_edge_contact_and_diagonal_corner_proximity_keep_exact_measurements(
     assert diagonal.measurements["vertical_interval_overlap"] < 0
     assert diagonal.measurements["rectangle_separation"] > 0
     assert "+" in diagonal.measurement_labels["nearest_edge_pair"]
+
+
+
+def test_g02_correspondence_is_exact_reversible_and_iteration_order_invariant(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map = _captured_map(tmp_path)
+    result = correlate_glyph_observations(spatial_map)
+    correspondences, unmatched_raw, unmatched_trace, report = result
+
+    assert report.complete
+    assert report.producer_id == "notation_observation_correspondence"
+    assert len({item.correspondence_id for item in correspondences}) == len(correspondences)
+    assert all(
+        item.disposition in {"unique_exact_candidate", "ambiguous"}
+        for item in correspondences
+    )
+    assert not (
+        {value for item in correspondences for value in item.rawdict_observation_ids}
+        & set(unmatched_raw)
+    )
+    assert not (
+        {value for item in correspondences for value in item.trace_observation_ids}
+        & set(unmatched_trace)
+    )
+
+    shuffled = spatial_map.model_copy(
+        update={"observations": tuple(reversed(spatial_map.observations))}
+    )
+    assert correlate_glyph_observations(shuffled) == result
+
+
+def test_g02_correspondence_budget_aborts_without_partial_publication(
+    tmp_path: Path,
+) -> None:
+    _archive, spatial_map = _captured_map(tmp_path)
+    with pytest.raises(NotationEnumerationLimitError) as captured:
+        correlate_glyph_observations(
+            spatial_map, max_geometry_comparisons=1
+        )
+    assert captured.value.report.complete is False
+    assert captured.value.report.reason_code == "comparison_budget_exhausted"
+    assert captured.value.report.next_unprocessed_candidate_key is not None
+
 
