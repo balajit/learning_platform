@@ -31,7 +31,7 @@ from learning_platform.pipeline.v1.specialists.page_layout import PageLayoutMap
 
 
 RELATIONSHIP_PRODUCER = "notation_relationships"
-RELATIONSHIP_RULE_VERSION = "2.7"
+RELATIONSHIP_RULE_VERSION = "2.8"
 PAGE_Y_DOWN_COORDINATE_SPACE = "mupdf-top-left-y-down-unrotated"
 
 OwnerElementType = Literal["paragraph", "list_item", "table_cell", "equation", "page_root"]
