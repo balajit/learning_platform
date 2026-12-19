@@ -1615,7 +1615,7 @@ The registry stores actual integer positions, not symbolic labels. Each listed p
 
 #### 6.5.4.2 Terminal marker-role map
 
-These are rhs_marker_role_map entries. A marker terminal is stored as a NotationMarkerRoleReference; if it is a text token, its source token and P3 claim-coverage slice are included. If it is a drawing/path observation, source_token_id=None.
+These are rhs_marker_role_map entries. Indices are zero-based. A marker terminal is stored as a NotationMarkerRoleReference; if it is a text token, its source token and P3 claim-coverage slice are included. If it is a drawing/path observation, source_token_id=None.
 
 | Production ID | RHS index → NotationMarkerRole |
 |---|---|
@@ -1632,37 +1632,47 @@ These are rhs_marker_role_map entries. A marker terminal is stored as a Notation
 | sd05.system.relation_tail.append.v1 | 1 → separator |
 | sd05.system.comma_separated_relations.recursive.v1 | 0 → delimiter_open; 2 → separator; 4 → delimiter_close |
 | sd05.system.comma_separated_relations.unbraced_recursive.v1 | 1 → separator |
-| sd05.expression.nary.pair.v1, .sequence.v1 | comma terminal positions → separator |
-| sd05.sequence.parenthesized_ellipsis.v1 | 0 → delimiter_open; comma positions → separator; 5 → ellipsis_marker; 6 → delimiter_close |
+| sd05.expression.nary.pair.v1 | 1 → separator |
+| sd05.expression.nary.sequence.v1 | 1,3 → separator |
+| sd05.sequence.parenthesized_ellipsis.v1 | 0 → delimiter_open; 2,4 → separator; 5 → ellipsis_marker; 6 → delimiter_close |
 | sd05.calculus.integral_bounds.v1 | 0 → operator_lower_marker; 2 → operator_upper_marker |
-| sd05.calculus.integral_operator.v1, sd05.operator.large.v1 | integral terminal → integral_glyph |
-| sd05.calculus.differential_atom.v1, sd05.calculus.derivative_ratio.v1, .differentials.v1 | differential terminal positions → differential_mark |
+| sd05.calculus.integral_operator.v1, sd05.primary.integral_operator.v1 | 0 → integral_glyph |
+| sd05.operator.large.v1, sd05.operator.incomplete_body.v1 | 0 → integral_glyph; 1 → operator_lower_marker; 3 → operator_upper_marker |
+| sd05.calculus.differential_atom.v1 | 0 → differential_mark |
+| sd05.calculus.derivative_ratio.v1 | 1 → division_marker; 2 → differential_mark |
+| sd05.calculus.derivative_ratio.expanded.v1 | 1 → division_marker |
+| sd05.calculus.derivative_ratio.differentials.v1 | 0,2 → differential_mark; 1 → division_marker |
 | sd05.operator.application.v1 | 0 → operator_glyph; 1 → operator_lower_marker; 2 → delimiter_open; 4 → delimiter_close; 5 → operator_upper_marker |
-| sd05.operator.application.simple.v1 | 0 → operator_glyph |
+| sd05.operator.application.simple.v1, sd05.primary.large_operator.v1 | 0 → operator_glyph |
 | sd05.operator.large.postfix.v1 | 1 → operator_upper_marker |
 | sd05.chemistry.charge_candidate.v1 | 1 → charge_marker |
 | sd05.chemistry.isotope_prefix.v1 | 0 → isotope_marker |
-| sd05.chemistry.phase_marker.v1 | 2 → phase_marker; 1,3 → delimiter_open/close |
+| sd05.chemistry.phase_marker.v1 | 1 → delimiter_open; 2 → phase_marker; 3 → delimiter_close |
 | sd05.chemistry.reaction_arrow.v1 | 1 → reaction_arrow |
 | sd05.chemistry.reaction_side.composition.v1 | 1 → participant_separator |
-| sd05.function.application.v1, .ambiguous.v1 | 1 → delimiter_open; 3 → delimiter_close |
+| sd05.function.application.v1, sd05.function.application.ambiguous.v1 | 1 → delimiter_open; 3 → delimiter_close |
 | sd05.function.composition.v1 | 1 → composition_marker |
+| sd05.function.power_application.v1 | 1 → power_marker; 3 → delimiter_open; 5 → delimiter_close |
 | sd05.relation.binary.v1 | 1 → relation_marker |
-| sd05.equation.equality.v1 | 1 → equality_marker |
+| sd05.equation.equality.v1, sd05.physics_style.F_ma.v1, sd05.physics_style.v_squared_relation.v1 | equality terminal → equality_marker |
 | sd05.definition.assignment.v1 | 1 → definition_marker |
 | sd05.constraint.relation.v1 | 1 → constraint_marker |
 | sd05.expression.additive.binary.v1, .right.v1 | 1 → additive_operator |
 | sd05.expression.multiplicative.v1 | 1 → multiplicative_operator |
-| sd05.expression.multiplicative.division.right.v1, .division.single_letter_product.v1 | division terminal → division_marker |
+| sd05.expression.multiplicative.division.right.v1, .division.single_letter_product.v1 | 1 → division_marker |
 | sd05.expression.power.v1, .power.unary_tighter.v1 | 1 → power_marker |
 | sd05.expression.unary.v1, .unary.tight_prefix.v1 | 0 → prefix_operator |
 | sd05.geometry.angle_prefix.v1 | 0 → angle_prefix |
+| sd05.expression.grouped.v1 | 0 → delimiter_open; 2 → delimiter_close |
+| sd05.expression.grouped.bracket.v1 | 0 → delimiter_open; 2 → delimiter_close |
+| sd05.expression.adjacent.grouped.v1 | 0 → delimiter_open; 2 → delimiter_close |
+| sd05.chemistry.formula_group.parenthesis.v1, .bracket.v1 | 0 → delimiter_open; 2 → delimiter_close |
 | sd05.sets_logic.set_builder.v1 | 0 → delimiter_open; 2 → set_builder_bar; 4 → delimiter_close |
 | sd05.sets_logic.quantifier.v1 | 0 → quantifier_marker; 2 → relation_marker |
 | sd05.sets_logic.binary.v1 | 1 → set_operator_marker |
 | sd05.vector_calculus.operator_application.v1 | 0 → nabla_operator; 1 → vector_operator_marker |
 | sd05.quantity.measured_value_uncertainty.v1 | 1 → plusminus_marker |
-| sd05.quantity.unit_product.v1, .unit_juxtaposition.v1, .unit_juxtaposition.spaced.v1 | operator/adjacency marker positions → unit_operator |
+| sd05.quantity.unit_product.v1 | 1 → multiplicative_operator |
 | sd05.quantity.unit_power.v1 | 1 → power_marker |
 | sd05.quantity.unit_operation.v1 | 1 → division_marker |
 
