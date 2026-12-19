@@ -303,6 +303,7 @@ class NotationPolicyCohort(BaseModel):
     coordinate_space: str = Field(min_length=1)
     writing_mode: int
     writing_direction: tuple[float, float]
+    writing_frame_id: str | None = Field(default=None, min_length=64, max_length=64)
     exact_raw_font_face_key: str = Field(min_length=1)
     font_profile_id: str = DEFAULT_FONT_PROFILE_ID
     feature_schema_version: str = "notation-features-1"
@@ -322,6 +323,7 @@ class NotationPolicyCohort(BaseModel):
             "coordinate_space": self.coordinate_space,
             "writing_mode": self.writing_mode,
             "writing_direction": list(self.writing_direction),
+            "writing_frame_id": self.writing_frame_id,
             "exact_raw_font_face_key": self.exact_raw_font_face_key,
             "font_profile_id": self.font_profile_id,
             "feature_schema_version": self.feature_schema_version,
@@ -514,14 +516,15 @@ def build_notation_policy_context(
         direction = tuple(position.writing_direction)
         key = (
             owner.owner_path, observation.source_order[0], observation.source_order[1],
-            position.coordinate_space, position.writing_mode, direction, font,
+            position.coordinate_space, position.writing_mode, direction,
+            position.common_writing_frame_id, font,
             DEFAULT_FONT_PROFILE_ID, "notation-features-1", "glyph_height",
         )
         groups[key].append(observation_id)
 
     cohorts: list[NotationPolicyCohort] = []
     for key, ids in groups.items():
-        owner_path, block, line, space, mode, direction, font, profile, schema, scale = key
+        owner_path, block, line, space, mode, direction, frame_id, font, profile, schema, scale = key
         cohort_payload = {
             "owner_path": [item.model_dump(mode="json") for item in owner_path],
             "block_index": block, "line_index": line, "coordinate_space": space,
@@ -534,6 +537,7 @@ def build_notation_policy_context(
             cohort_id=_digest(cohort_payload), owner_path=owner_path,
             block_index=block, line_index=line, coordinate_space=space,
             writing_mode=mode, writing_direction=direction,
+            writing_frame_id=frame_id,
             exact_raw_font_face_key=font, font_profile_id=profile,
             feature_schema_version=schema, scale_kind=scale,
             source_observation_ids=tuple(sorted(ids)),
