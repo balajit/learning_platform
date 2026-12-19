@@ -3741,5 +3741,20 @@ def test_g04_policy_context_is_immutable_and_missing_font_metrics_are_unavailabl
     assert policy.decision_mode == "evidence_only"
     assert not manifest.font_aliases
     assert not manifest.qualified_threshold_set_refs
+    rule_id = next(
+        item.rule_id for item in manifest.rule_definitions
+        if item.family_id == "script"
+    )
+    unavailable = policy.evaluate(
+        rule_id, ("observation",), {"normal_offset": None},
+        units={"normal_offset": "glyph_height"},
+    )
+    measured = policy.evaluate(
+        rule_id, ("observation",), {"normal_offset": 0.25},
+        units={"normal_offset": "glyph_height"},
+    )
+    assert unavailable.disposition == "unknown"
+    assert measured.disposition == "evidence_only"
+    assert measured.metric_evidence_status == "unavailable"
 
 
