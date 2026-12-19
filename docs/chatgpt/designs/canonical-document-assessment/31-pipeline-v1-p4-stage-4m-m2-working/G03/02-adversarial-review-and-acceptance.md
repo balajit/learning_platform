@@ -293,3 +293,24 @@ def test_cross_line_sweep_does_not_stop_at_first_neighbor() -> None:
     ), comparison_budget=10))
     assert pairs == (("base", "near"), ("base", "far"))
 ```
+
+
+## 7. Spatial-map identity helper
+
+The map ID is a computed identity, not a new field or model. Add this helper beside `build_page_spatial_map`:
+
+```python
+def page_spatial_map_id(spatial_map: PageSpatialMap) -> str:
+    payload = {
+        "producer": "page_spatial_map",
+        "glyph_geometry_derivation_version": GLYPH_GEOMETRY_DERIVATION_VERSION,
+        "page_spatial_map": spatial_map.model_dump(mode="json"),
+    }
+    encoded = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"),
+        ensure_ascii=False, allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+```
+
+Test that changing one character's quad/status/frontier changes the map ID, identical archive/runtime/input yields the same ID, and the sealed archive and source-index digests remain unchanged. The derivation-version constant is part of the payload so algorithm changes cannot silently reuse an earlier map identity.
