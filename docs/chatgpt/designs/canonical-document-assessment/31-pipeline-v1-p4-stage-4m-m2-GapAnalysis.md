@@ -1572,16 +1572,30 @@ The `SD05ProductionAdmission` registry must contain an explicit child-position r
 
 All remaining current productions must still have a registry entry and a child-role map. If no semantic role is defined, map nonterminal children to `untyped_child[i]`; such a production can support generic syntax but cannot satisfy a family structural prerequisite. The role-map test must reconstruct the exact ordered child list from each production RHS and reject missing, duplicate or out-of-range child positions. Aliases retain the canonical production's role map only when their RHS and semantic meaning are identical; otherwise they require their own explicit map.
 
-#### 6.5.3.4 Recursive Unicode script-run lists and prescript grammar
+#### 6.5.3.4 Recursive script operands, explicit markers and prescript grammar
 
-Verified limitation: `build_notation_candidate_set` groups contiguous characters only while character class, source address and source index remain contiguous. A Unicode script run in one provider span becomes one `NotationToken`; separate script runs in separate spans/addresses become separate `@script` tokens. Current `Postfix -> Primary @script` and `Postfix -> Unary @script` productions accept only one run and have no pre-script production. Geometry may find multiple runs, but the grammar cannot represent their ordered cluster.
+Verified limitation: `build_notation_candidate_set` groups contiguous characters only while character class, source address and source index remain contiguous. A Unicode script run in one provider span becomes one `NotationToken`; separate script runs in separate spans/addresses become separate `@script` tokens. Current `Postfix -> Primary @script` and `Postfix -> Unary @script` productions accept only one run and have no pre-script production. The current `Postfix -> Primary @lower_marker Expression` accepts one explicit lower marker only. The current power grammar also interprets `^ ` as exponentiation. Geometry may find multiple script runs, but the grammar cannot represent a general pre/post script cluster.
 
-Replace the two current productions `sd05.expression.script_attachment.v1` and `sd05.expression.script_attachment.unary.v1` with these eight nonempty productions (no epsilon):
+Replace the three current productions `sd05.expression.script_attachment.v1`, `sd05.expression.script_attachment.unary.v1` and `sd05.expression.subscript_candidate.v1` with these thirteen nonempty productions (no epsilon):
 ```python
+GrammarProduction("sd05.script_operand.unicode.v1", "ScriptOperand",
+                  ("@script",), "script_operand_candidate", "scripts"),
+GrammarProduction("sd05.script_operand.superscript.v1", "ScriptOperand",
+                  ("@upper_marker", "Expression"),
+                  "script_operand_candidate", "scripts"),
+GrammarProduction("sd05.script_operand.subscript.v1", "ScriptOperand",
+                  ("@lower_marker", "Expression"),
+                  "script_operand_candidate", "scripts"),
+GrammarProduction("sd05.script_operand.superscript.braced.v1", "ScriptOperand",
+                  ("@upper_marker", "@open_brace", "Expression", "@close_brace"),
+                  "script_operand_candidate", "scripts"),
+GrammarProduction("sd05.script_operand.subscript.braced.v1", "ScriptOperand",
+                  ("@lower_marker", "@open_brace", "Expression", "@close_brace"),
+                  "script_operand_candidate", "scripts"),
 GrammarProduction("sd05.script_operand_list.single.v1", "ScriptOperandList",
-                  ("@script",), "script_operand_list_candidate", "scripts"),
+                  ("ScriptOperand",), "script_operand_list_candidate", "scripts"),
 GrammarProduction("sd05.script_operand_list.recursive.v1", "ScriptOperandList",
-                  ("ScriptOperandList", "@script"),
+                  ("ScriptOperandList", "ScriptOperand"),
                   "script_operand_list_candidate", "scripts"),
 GrammarProduction("sd05.expression.script_attachment.postfix_list.v1", "Postfix",
                   ("Primary", "ScriptOperandList"),
@@ -1615,17 +1629,23 @@ GrammarProduction("sd05.expression.script_attachment.unary_both_lists.v1", "Post
                               ("script_side", "both"))),
 ```
 
-`ScriptOperandList` is `STRUCTURAL_COMPONENT`, allowed only for `script_operand_list` or `prescript_operand_list`; each recursive extension adds one additional `@script` token. The six `Postfix` productions are `CONDITIONAL_ROOT` and require `sd06.script_attachment`. Their exact RHS role maps are:
+`ScriptOperand` is `STRUCTURAL_COMPONENT`, allowed only for `script_operand`. Its role map is:
+- Unicode: one source-addressed `@script` token.
+- Explicit upper/lower: one marker (`script_upper_marker`/`script_lower_marker`) plus one Expression child.
+- Braced upper/lower: same marker and Expression child plus exact `delimiter_open`/`delimiter_close` marker references.
+`ScriptOperandList` is `STRUCTURAL_COMPONENT`, allowed only for `script_operand_list` or `prescript_operand_list`; each recursive extension adds one additional ScriptOperand. The six Postfix productions are `CONDITIONAL_ROOT` and require `sd06.script_attachment`. Their exact RHS role maps are:
 - postfix: `script_base`, `script_operand_list`;
 - prescript: `prescript_operand_list`, `script_base`;
 - both: `prescript_operand_list`, `script_base`, `script_operand_list`.
 Unary variants use the same role maps with `Unary` as the base nonterminal.
 
-Flatten each admitted operand list into ordered direct `script_operand` component references; preserve original token/source IDs and list production provenance. Request a nested parse for a script operand only when it contains more than one source token or the parent role requests it. The family policy assigns each operand to `superscript`, `subscript`, `prescript_left` or `prescript_right`; unresolved assignments remain generic `script_operand` alternatives. A `script_cluster` hypothesis has exactly one base and 1–4 script operands; at most one operand may be assigned to each semantic role. Multiple operands assigned to the same role are preserved as competing/nested hypotheses, not silently merged.
+Update `sd05.expression.indexed_radical.v1` RHS from `@script @radical Expression` to `ScriptOperand @radical Expression`; keep its composite `sd06.script_attachment+sd07.radical_scope` prerequisite and map `radical_index`, radical marker, `radicand`. Update `sd05.chemistry.atom_count_subscript.v1` RHS from `ChemicalFormula @script` to `ChemicalFormula ScriptOperand`; keep chemical-context and script-attachment prerequisites and require the family policy to assign the operand to `subscript`, not `superscript`. These two existing IDs remain but their RHS changes under grammar version 1.19.
 
-Explicit `^` and `_` markers continue through the existing power and subscript productions; this list grammar handles Unicode script runs. The resolver must join explicit-marker and Unicode-run evidence into the same `script_cluster` without consuming a source token twice. For `x_i^j`, the base token x is owned once; i and j are separate direct script operands. For `{}^{a}_{b}X^{c}_{d}`, the base X is owned once; a,b,c,d are four script operands with pre/post position hypotheses. If source order or geometry cannot distinguish assignments, retain the alternatives and return ambiguous.
+Flatten each admitted operand list into ordered direct `script_operand` component references; preserve original token/source IDs and list production provenance. Request a nested parse for an explicit script operand only when its Expression child has multiple tokens or the parent role requests it. The family policy assigns each operand to `superscript`, `subscript`, `prescript_left` or `prescript_right`; unresolved assignments remain generic `script_operand` alternatives. A `script_cluster` hypothesis has exactly one base and 1–4 script operands; at most one operand may be assigned to each semantic role. Multiple operands assigned to the same role are preserved as competing/nested hypotheses, not silently merged.
 
-Remove the two old one-run production IDs from `SD05ProductionAdmission`; do not retain compatibility productions. Add the eight new IDs and their exact role maps. The target registry count becomes 164: 150 current minus two replaced script productions, plus eight recursive array/system productions and eight script-list productions. Update grammar inventory/production-admission tests and bump `GRAMMAR_VERSION` to 1.19.
+The existing power productions remain a competing arithmetic interpretation of `^`; do not suppress either parse. The resolver joins explicit-marker and Unicode-run evidence into the same `script_cluster` without consuming a source token twice. For `x_i^j`, the base x is owned once; i and j are separate direct script operands. For `{}^{a}_{b}X^{c}_{d}`, the base X is owned once; a,b,c,d are four script operands with pre/post position hypotheses. If source order or geometry cannot distinguish assignments, retain alternatives and return ambiguous.
+
+Remove the three old production IDs from `SD05ProductionAdmission`; do not retain compatibility productions. Add the thirteen new IDs and exact role maps. The target registry count becomes 168: 150 current minus three replaced script productions, plus eight recursive array/system productions and thirteen script productions. Update production inventory/admission tests and bump `specialists/notation_grammar.py::GRAMMAR_VERSION` to 1.19.
 
 #### 6.5.3.3 Generalize existing RowHypothesis from page-y to writing-frame normal intervals
 
