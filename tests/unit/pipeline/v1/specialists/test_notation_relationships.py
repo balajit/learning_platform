@@ -751,8 +751,16 @@ def test_notation_candidates_preserve_source_tokens_and_lexical_alternatives(
         for item in first.candidates
     ]
     assert recognized, f"candidate grammar diagnostics: {grammar_debug}"
-    assert any(
+    assert len(recognized) == 2, f"expected one recognized candidate per equation: {grammar_debug}"
+    assert all(
         "sd05.equation.equality.v1" in item.grammar_production_ids
+        for item in recognized
+    )
+    # '=' must take the Equation grammar path only. A second Content -> Relation
+    # derivation for the same glyph is a grammar ambiguity, not a classifier issue.
+    assert all(
+        "sd05.content.relation.v1" not in item.grammar_production_ids
+        and "sd05.relation.binary.v1" not in item.grammar_production_ids
         for item in recognized
     )
     assert all(
