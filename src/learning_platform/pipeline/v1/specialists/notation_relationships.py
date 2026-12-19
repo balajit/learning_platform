@@ -2363,7 +2363,7 @@ def build_notation_relationship_graph(
                 visibility="not_evaluated",
                 coordinate_space=None,
                 measurements={},
-                max_candidate_edges=max_candidate_edges,
+                max_candidate_edges=remaining_candidate_edge_budget,
             )
 
     for line_key, members in sorted(characters_by_line.items(), key=lambda item: item[0]):
@@ -2407,7 +2407,7 @@ def build_notation_relationship_graph(
                         right_position.along_origin - left_position.along_origin
                     ),
                 },
-                max_candidate_edges=max_candidate_edges,
+                max_candidate_edges=remaining_candidate_edge_budget,
             )
 
     # A local-axis interval sweep finds cross-line geometric candidates. It is
@@ -2477,7 +2477,7 @@ def build_notation_relationship_graph(
                                 - previous_position.normal_origin
                             ),
                         },
-                        max_candidate_edges=max_candidate_edges,
+                        max_candidate_edges=remaining_candidate_edge_budget,
                     )
             active_by_line[current_line].append(current)
 
@@ -2585,7 +2585,7 @@ def build_notation_relationship_graph(
                             "drawing_along_extent": along_bounds[1] - along_bounds[0],
                             "drawing_normal_extent": normal_bounds[1] - normal_bounds[0],
                         },
-                        max_candidate_edges=max_candidate_edges,
+                        max_candidate_edges=remaining_candidate_edge_budget,
                     )
                 active_drawings[observation_id] = payload
             else:
@@ -2616,7 +2616,7 @@ def build_notation_relationship_graph(
                             "drawing_along_extent": along_bounds[1] - along_bounds[0],
                             "drawing_normal_extent": normal_bounds[1] - normal_bounds[0],
                         },
-                        max_candidate_edges=max_candidate_edges,
+                        max_candidate_edges=remaining_candidate_edge_budget,
                     )
                 active_text[observation_id] = payload
 
@@ -2671,7 +2671,7 @@ def build_notation_relationship_graph(
                         "page_x_overlap": overlap_x,
                         "page_y_overlap": overlap_y,
                     },
-                    max_candidate_edges=max_candidate_edges,
+                    max_candidate_edges=remaining_candidate_edge_budget,
                 )
             active.append(current)
 
@@ -2739,8 +2739,8 @@ def build_notation_relationship_graph(
                 coordinate_space=coordinate_space,
                 measurements=measurements,
                 measurement_labels=labels,
-                max_candidate_edges=max_candidate_edges,
-                existing_candidate_count=len(candidates) + correspondence_edge_count,
+                max_candidate_edges=remaining_candidate_edge_budget,
+                existing_candidate_count=len(candidates),
             )
 
         # Above/below is page-relative, never derived from the text writing axis.
@@ -2784,7 +2784,7 @@ def build_notation_relationship_graph(
                     coordinate_space=coordinate_space,
                     measurements=measurements,
                     measurement_labels=labels,
-                    max_candidate_edges=max_candidate_edges,
+                    max_candidate_edges=remaining_candidate_edge_budget,
                     existing_candidate_count=len(candidates),
                 )
 
