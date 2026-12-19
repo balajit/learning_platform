@@ -74,3 +74,17 @@ This amendment supersedes G10 source blocks B0017 and B0105 only where explicitl
 **Key decisions:** the radical-sign text token and grammar root establish lexical radical syntax; a visible vinculum is optional. Drawing-derived hook/vinculum observations remain source-preserving candidate evidence and cannot independently establish radical meaning. Radicand containment is not required. The fixed 0.15-em weld rule is removed. The 100,000 tuple budget is charged before each tuple is constructed; exhaustion prohibits unique/accepted output.
 
 **Remaining gates:** G03's common-frame geometry/pair contract, G05's canonical drawing-owner association and local-blocker propagation, G07's exact drawing-parent/primitive evidence, G11's indexed-radical RHS role mapping, and G16's independent held-out qualification must be implemented and verified before drawing-derived radical hypotheses can be accepted. This amendment changes design documentation only; no application source code or tests were changed/run.
+
+## G11 — grammar manifest, role mapping and production admission
+
+**Design complete — bounded SD-05 grammar/admission scope.**  
+This amendment supersedes G11 source blocks B0089–B0091 and B0094–B0111 only where explicitly stated. It specifies the 1.19 target manifest, exact RHS role partition, root/component/operand admission contexts, tri-state prerequisites, depth-safe SPPF materialization, recursive domain grammar and the G10 indexed-radical integration. It does not claim runtime implementation.
+
+| Artifact | Purpose |
+|---|---|
+| [01 — Grammar manifest and admission contract](G11/01-grammar-manifest-and-admission-contract.md) | Verified findings, version decisions, registry, RHS mapping, admission algorithm, materializer semantics, domain contracts and implementation sketch |
+| [02 — Adversarial review and acceptance](G11/02-adversarial-review-and-acceptance.md) | Failure attacks, worked examples, representative tests, 16 acceptance criteria and qualification gates |
+
+**Key decisions:** target grammar 1.19 has 171 exact production entries; Earley parser remains 1.6; materializer becomes 2.0. Replace prefix admission and `allow_single_atom_operands` with exact registry/context admission. Every RHS position is mapped once to a child, token or marker role. SPPF expansion memoizes only complete results by `(node_id, remaining_depth)`; incomplete frontiers remain explicit.
+
+**Remaining gates:** G03 writing-frame row geometry, G06 ScriptOperand runtime, G10 radical hypothesis consumer, G12 joint ambiguity/source accounting, G15 composition and G16 independent qualification. No application source code or tests were changed/run in this documentation-only amendment.
