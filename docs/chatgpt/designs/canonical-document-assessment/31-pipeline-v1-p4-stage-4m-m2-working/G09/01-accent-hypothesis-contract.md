@@ -18,7 +18,7 @@ Verified current behavior:
 5. G05 defines the exact canonical owner boundary and the local-blocker path for unowned drawings. Region membership is contextual and cannot repair missing ownership.
 6. \`notation_resolver.py\` currently handles script/fraction resolution; there is no accent enumerator or attachment adjudicator.
 7. \`models/v1/notation.py\` currently has joint graph and interpretation contracts, but no implemented \`NotationStructureHypothesis\`, \`NotationComponentRoleAssignment\`, or \`NotationMarkerRoleReference\` model. Those are shared proposed contracts, not existing classes.
-8. The current tokenizer/SD05 grammar does not define an accent production. TeX-like control words such as \`\\hat\` and \`\\bar\` are not recognized accent markers under the current token boundaries.
+8. The current tokenizer/SD05 grammar does not define an accent production. The tokenizer classifies Unicode combining marks such as U+0302 as unknown while base letters are letter-class; the candidate builder flushes when lexical class changes. Therefore a base letter and combining mark are emitted as separate adjacent tokens. TeX-like control words such as \`\\hat\` and \`\\bar\` remain unrecognized under current token boundaries.
 
 The actual deficiencies are: no exact accent marker representation; no source-preserving combining-mark projection; no complete single/group/composite base enumeration; no generic marker-role hypothesis path; no accent-specific feature/provenance contract; no validation of non-consuming marker ownership; no bounded enumeration report; and no independently qualified drawing-to-accent decision rule.
 
@@ -45,11 +45,13 @@ TeX control words, standalone punctuation markers, OCR/image marks, and syntheti
 
 ### 2.2 Source-preserving Unicode contract
 
-Unicode offsets are half-open Python Unicode-codepoint indices local to the exact \`SpatialObservation.text\` value named by the marker reference. They are not UTF-8 byte offsets, UTF-16 code units, grapheme indices, or offsets into normalized text.
+Unicode offsets are half-open Python Unicode-codepoint indices local to the exact marker-token text. They are not UTF-8 byte offsets, UTF-16 code units, grapheme indices, or offsets into normalized text. The marker reference also names the exact text_character observation containing that codepoint; map the token-local offset by concatenating the marker token's exact source-ordered observation text. Require a one-to-one mapping for this V1 path; if a provider observation contains multiple codepoints and the mapping is not exact, retain unresolved source evidence.
 
-The marker source observation must contain the full string against which the offset is interpreted. Prefer the exact source text-span observation when RAWDICT character observations split the base and combining mark into separate records. If the mark cannot be proven within one named source observation, retain unresolved source evidence; do not invent a cross-observation offset.
+The current implementation proves the separate-token boundary: _character_class() returns unknown for U+0302 while a base letter is letter-class, and build_notation_candidate_set() flushes its run when the class changes. NotationToken stores source_range_start and half-open source_range_end in rawdict_span_character_index units. Therefore x and U+0302 are distinct adjacent tokens, not one token with an internal marker range.
 
-Never normalize, case-fold, reorder, or resegment source text. The base semantic projection is derived by concatenating exact source-ordered observation text and omitting only the validated codepoint range. The original token, source observations and source digests remain unchanged.
+For a Unicode marker token and its base token, require the same page, exact owner path, identical source_range_address_id, non-empty matching coordinate space, and exact adjacency base_token.source_range_end == marker_token.source_range_start. No whitespace or intervening source character is permitted. The base token must contain exactly one Unicode scalar value and one source-character observation. A multi-character base token is unresolved in this V1 combining-mark path; do not attach the mark to an entire identifier or guess its final glyph. Native drawing hypotheses handle composite nuclei.
+
+Never normalize, case-fold, reorder, or resegment source text. The base projection is the exact base token text; the combining mark remains a separate exact marker token. Original tokens, source observations and source digests remain unchanged.
 
 The versioned V1 allow-list is an exact registry, not all Unicode characters with category M:
 
@@ -66,7 +68,7 @@ The versioned V1 allow-list is an exact registry, not all Unicode characters wit
 | U+030C | caron |
 | U+20D7 | combining-right-arrow-above |
 
-Registry version: \`accent-unicode-markers-v1\`. This is a proposed G09 contract, not a claim that the current tokenizer implements it. Unknown combining codepoints remain literal source and unresolved. Multiple supported marks on one token retain source order and receive separate marker references.
+Registry version: \`accent-unicode-markers-v1\`. This is a proposed source-synthesis registry layered on the existing separate-token output; it does not change tokenization. Unknown combining codepoints remain literal source and unresolved. Multiple supported marks in one marker token retain source order and receive separate marker references.
 
 ### 2.3 Shared marker-role model contract
 
@@ -76,7 +78,7 @@ Use the shared \`NotationMarkerRoleReference(role="accent_mark")\`; do not creat
 |---|---|
 | role | Exactly \`accent_mark\` |
 | source_observation_id | Exact P2-derived observation containing the marker |
-| source_token_id | Required for Unicode combining; \`None\` for native drawing |
+| source_token_id | Required for Unicode combining and identifies the separate marker token; \`None\` for native drawing. It is distinct from the base token ID. |
 | source_text_codepoint_range | Unicode only; half-open and local to the exact marker-token text; source observation identifies the corresponding codepoint |
 | consuming | Always \`False\` |
 | claim_coverage | Empty; do not invent P3 coverage for a marker role |
@@ -84,23 +86,25 @@ Use the shared \`NotationMarkerRoleReference(role="accent_mark")\`; do not creat
 | geometry_evidence_id | Native drawing only; exact drawing-component observation ID |
 | source_kind | \`unicode_combining\` or \`native_drawing\`; no implicit third form |
 
-For Unicode, require \`0 <= start < end <= len(observation.text)\`, exact equality with a supported registry sequence, and a source-resolved token. The marker's token reference is non-consuming. Its codepoint range is omitted from the base projection and is not counted as a second consumed token.
+For Unicode, require \`0 <= start < end <= len(marker_token.text)\`, exact equality with one supported registry codepoint, a source-resolved marker token, and exact mapping to its source-character observation. The marker token ID is distinct from the base token ID. Its reference is non-consuming; the base token is the sole consuming lexical token for the atomic base.
 
 For native drawing, require: \`kind == "drawing_component"\`; supported finite provider primitive geometry; exact parent drawing SourceAddress/P2 identity; exact nested locator; page and coordinate-space identity; and \`owner_attribution.status == "attributed"\` with canonical-owner basis and nonempty canonical owner path. Page-root fallback and region-only owner candidates do not qualify. A missing/unowned drawing follows G05's local-blocker path and cannot enter marker synthesis.
 
 ## 3. Accent structure and base enumeration
 
-The shared structure schema remains authoritative: one \`accent\` structure has exactly one \`accent_base\` Expression child and one \`accent_mark\` marker reference. Do not weaken the shared registry to permit arbitrary token references. A single-token base must be represented by its source-backed Expression root; if none exists, preserve unresolved marker/source evidence rather than inventing a semantic base.
+The shared structure schema remains authoritative: one \`accent\` structure has exactly one \`accent_base\` Expression child and one \`accent_mark\` marker reference. Do not weaken the shared registry to permit arbitrary token references. For the Unicode path, a one-codepoint base token may be represented by a source-synthesis atomic Expression leaf referencing that exact token/source range; this creates no lexical token and no grammar production. For a drawing marker, the base remains a source-valid complete/partial Expression root.
 
 For each marker, enumerate bases in the same physical page, exact canonical owner path, and exact coordinate space.
 
 ### 3.1 Unicode combining marker
 
-The base is the immediately preceding one-codepoint base token proven by exact half-open source-range adjacency. It must share the marker token's source span, page, owner path and coordinate space. The current token builder already emits this split; do not merge the tokens or rewrite their source text. No nearest-glyph geometry is consulted.
+The base is the immediately preceding one-codepoint base token proven by exact half-open source-range adjacency. It must share the marker token's source span, page, exact owner path and coordinate space. No nearest-glyph geometry is consulted.
 
 Construct a source-synthesis atomic Expression leaf for the exact base token text and source reference. This is a derived expression node, not a new lexical token and not a grammar production. The accent structure references that Expression as its one `accent_base` child and the separate marker token through a non-consuming marker reference. The base token is consumed once; the marker token is accounted for by the marker reference, not by grammar evidence. If the preceding token has more than one Unicode scalar value, multiple source-character observations, a different source span/owner/page/frame, or a non-adjacent source range, retain the marker token as unresolved and do not create an accent hypothesis.
 
-A stacked combining token may produce multiple marker references with distinct codepoint ranges and source observation IDs, preserving the original order. The references share the marker token ID but remain non-consuming. The recursive consuming-token leaf set contains the base token once and never contains the marker token.
+A stacked combining token may produce multiple marker references with distinct codepoint ranges and exact source observation IDs, preserving original order. The references share the marker token ID but remain non-consuming. The recursive consuming-token leaf set contains the base token once and never contains the marker token.
+
+At the grammar-candidate stage the combining token may remain in `unconsumed_token_ids`, because SD05 has no accent production. Do not rewrite the grammar candidate's outcome to `recognized`. The later source-synthesis hypothesis is the explicit structural accounting for the marker token. The final joint/artifact source accounting must include both base and marker token/observation references and prove that the marker token is accounted exactly once by a marker role.
 
 ### 3.2 Native drawing marker
 
@@ -174,7 +178,7 @@ These are descriptive measurements, not acceptance thresholds. If source-valid E
 | Unknown mark or invalid/ambiguous range | Unresolved; preserve literal source | Unknown | Unresolved |
 | Exact-owner native drawing with candidate bases | Candidate/evidence-only until G05 owner qualification and G16 independent family qualification pass | Candidate alternatives/unknown only | Separate alternatives; never inferred from geometry |
 | Unowned, region-only, cross-owner or wrong-frame drawing | Excluded from marker synthesis; retain G05 local blocker | None accepted | None |
-| Standalone text marker/TeX control word under current grammar | Unconsumed/unresolved source | Not recognized | Not inferred |
+| TeX control word or standalone punctuation marker under current grammar | Unconsumed/unresolved source | Not recognized | Not inferred |
 
 Shape identity and mathematical meaning are separate. A recognized structural accent may have multiple \`NotationInterpretation\` alternatives or no selected meaning. An overline does not imply mean/conjugate; an arrow does not imply vector; glyph count does not determine semantic scope.
 

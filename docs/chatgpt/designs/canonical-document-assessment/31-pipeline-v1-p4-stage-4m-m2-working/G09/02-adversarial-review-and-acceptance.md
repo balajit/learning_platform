@@ -26,7 +26,7 @@ This document is subordinate to [01 — accent marker and base-hypothesis contra
 
 **Attack:** normalize e + U+0301 into a precomposed character. The codepoint offset changes and the original source sequence disappears.
 
-**Correction:** exact codepoint offsets into the named source observation, no normalization/resegmentation, non-consuming marker role, immutable original token and source digests.
+**Correction:** preserve the two current tokens and their exact source-span ranges. The marker codepoint offset is local to the separate marker token; the base token remains unchanged. No normalization/resegmentation, non-consuming marker role, immutable source observations and source digests.
 
 ### E. Separate combining marker token is mistaken for source loss
 
@@ -62,7 +62,7 @@ This document is subordinate to [01 — accent marker and base-hypothesis contra
 
 **Attack:** combine punctuation token "\\" and following alphabetic token "hat" into a synthetic marker despite current tokenizer/grammar not defining this source boundary.
 
-**Correction:** standalone text markers are excluded from V1. Preserve \`\\hat\` and \`\\bar\` as unconsumed source. A future tokenizer/grammar change requires a separately versioned and authorized contract.
+**Correction:** TeX control words and standalone punctuation markers are excluded from V1. Preserve \`\\hat\` and \`\\bar\` as unconsumed source. Exact allow-listed Unicode combining-mark tokens are the narrow exception: the existing tokenizer emits them separately, and they are admitted only with exact source-span adjacency to a one-codepoint base token.
 
 ## 2. Repository-aligned algorithm sketch
 
