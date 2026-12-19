@@ -1418,6 +1418,8 @@ def _script_decisions(
         script_observation_ids = tuple(
             item.observation_id for item in script_members
         )
+        source_observations = (base.observation_id, *script_observation_ids)
+        source_tokens = (base_token.token_id, script_token.token_id)
         shared_script_candidate_ids = (
             script_candidate_ids_by_token.get(base_token.token_id, set())
             & script_candidate_ids_by_token.get(script_token.token_id, set())
@@ -1428,7 +1430,10 @@ def _script_decisions(
             complete_script_candidate_ids_by_token.get(base_token.token_id, set())
             & complete_script_candidate_ids_by_token.get(script_token.token_id, set())
         )
-        if len(complete_shared_candidate_ids) != 1:
+        if (
+            len(complete_shared_candidate_ids) != 1
+            or shared_script_candidate_ids != complete_shared_candidate_ids
+        ):
             decisions.append(_decision(
                 kind="script_attachment",
                 disposition="unresolved",
@@ -1456,8 +1461,6 @@ def _script_decisions(
             continue
         script_candidate_id = next(iter(complete_shared_candidate_ids))
         script_candidate = script_grammar_candidates[script_candidate_id]
-        source_observations = (base.observation_id, *script_observation_ids)
-        source_tokens = (base_token.token_id, script_token.token_id)
         decisions.append(_decision(
             kind="script_attachment",
             disposition="accepted",
