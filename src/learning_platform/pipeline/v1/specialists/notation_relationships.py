@@ -598,6 +598,7 @@ class NotationRelationshipGraph(BaseModel):
     unmatched_rawdict_observation_ids: tuple[str, ...] = ()
     unmatched_trace_observation_ids: tuple[str, ...] = ()
     enumeration_reports: tuple[NotationEnumerationReport, ...] = ()
+    writing_frames: tuple[NotationWritingFrame, ...] = ()
 
     def verify_identity(self) -> bool:
         payload = {
@@ -642,6 +643,10 @@ class NotationRelationshipGraph(BaseModel):
             "enumeration_reports": [
                 item.model_dump(mode="json")
                 for item in sorted(self.enumeration_reports, key=lambda value: value.report_id)
+            ],
+            "writing_frames": [
+                item.model_dump(mode="json")
+                for item in sorted(self.writing_frames, key=lambda value: value.frame_id)
             ],
             "producer": self.producer,
             "rule_version": self.rule_version,
@@ -737,6 +742,29 @@ class NotationRelationshipGraph(BaseModel):
             raise ValueError("unmatched RAWDICT observation IDs must be unique")
         if len(set(self.unmatched_trace_observation_ids)) != len(self.unmatched_trace_observation_ids):
             raise ValueError("unmatched trace observation IDs must be unique")
+        frame_ids = [item.frame_id for item in self.writing_frames]
+        if len(frame_ids) != len(set(frame_ids)):
+            raise ValueError("relationship graph contains duplicate common writing frames")
+        frame_by_id = {item.frame_id: item for item in self.writing_frames}
+        if any(
+            item.archive_id != self.archive_id
+            or item.source_index_sha256 != self.source_index_sha256
+            or item.page_number != self.page_number
+            for item in self.writing_frames
+        ):
+            raise ValueError("common writing frame provenance differs from relationship graph")
+        if any(
+            position.common_writing_frame_id is not None
+            and position.common_writing_frame_id not in frame_by_id
+            for position in self.script_positions
+        ):
+            raise ValueError("script position references an unknown common writing frame")
+        if any(
+            position.observation_id not in frame_by_id[position.common_writing_frame_id].contributing_observation_ids
+            for position in self.script_positions
+            if position.common_writing_frame_id is not None
+        ):
+            raise ValueError("script position is not a contributor to its common writing frame")
         report_ids = [item.report_id for item in self.enumeration_reports]
         if len(report_ids) != len(set(report_ids)):
             raise ValueError("relationship graph enumeration reports must be unique")
@@ -2124,11 +2152,27 @@ def build_notation_relationship_graph(
                 notation_owner_key(owner_path), coordinate_space, direction
             )].append(observation)
 
+    attribution_by_id = {item.observation_id: item for item in owner_attributions}
+    writing_frames, observation_to_frame = _build_common_writing_frames(
+        spatial_map,
+        spatial_map.observations,
+        attribution_by_id,
+        position_by_id,
+        layout_region_references,
+    )
+    if observation_to_frame:
+        script_positions = [
+            item.model_copy(update={
+                "common_writing_frame_id": observation_to_frame.get(item.observation_id)
+            })
+            for item in script_positions
+        ]
+        position_by_id = {item.observation_id: item for item in script_positions}
+
     candidates: list[NotationRelationshipCandidate] = []
     page_geometry_candidates: list[PageGeometryCandidate] = []
     row_hypotheses: list[RowHypothesis] = []
     geometry_comparisons = 0
-    attribution_by_id = {item.observation_id: item for item in owner_attributions}
     # Provider sequence is a source-order relation, not a geometric one. Keep
     # it independent of coordinate-frame and glyph-geometry qualification so
     # an unmeasured character cannot silently disappear between two neighbors.
@@ -2665,6 +2709,10 @@ def build_notation_relationship_graph(
         "unmatched_rawdict_observation_ids": sorted(unmatched_rawdict_ids),
         "unmatched_trace_observation_ids": sorted(unmatched_trace_ids),
         "enumeration_reports": [correspondence_report.model_dump(mode="json")],
+        "writing_frames": [
+            item.model_dump(mode="json")
+            for item in sorted(writing_frames, key=lambda value: value.frame_id)
+        ],
         "producer": RELATIONSHIP_PRODUCER,
         "rule_version": RELATIONSHIP_RULE_VERSION,
     }
@@ -2701,4 +2749,5 @@ def build_notation_relationship_graph(
         unmatched_rawdict_observation_ids=unmatched_rawdict_ids,
         unmatched_trace_observation_ids=unmatched_trace_ids,
         enumeration_reports=(correspondence_report,),
+        writing_frames=tuple(writing_frames),
     )
