@@ -94,6 +94,12 @@ When no usable common quad basis exists, use finite nonzero trace `dir=(dx,dy)`,
 
 Replace page-y-only fields in the existing models; do not create a second row detector:
 
+- `ScriptPositionEvidence` retains its existing page-point `along_*`/`normal_*` values and baseline fields, and adds optional `writing_frame_id: str`, `writing_frame_mode: Literal["quad_affine","direction_only"]`, `writing_frame_origin: tuple[float,float]`, `writing_frame_bounds: tuple[Interval,Interval]` (along then normal), `writing_frame_numeric_error_bound: float`, and `glyph_geometry_evidence_id: str`. These are all-or-none except the evidence ID, which is required when mode is `quad_affine`; direction-only records have no quad evidence ID. The bounds are in writing-frame coordinates; existing page-point fields remain raw diagnostics.
+- `NotationRelationshipCandidate` adds optional `writing_frame_id`; it is required for `owner_scoped_geometry_pair` and included in the candidate digest. That kind requires non-null coordinate space, exact owner path, `candidate_basis="non_line_of_sight_geometry"` and `visibility="not_evaluated"`.
+- `PageGeometryCandidate` keeps its required page-axis `measurements`/labels and adds optional `local_frame_id`, `local_measurements` and `local_measurement_labels`. These are populated only when both endpoints have the same attributed owner and exact writing frame; otherwise all three remain absent/empty. The page-wide candidate never assigns owner or semantic role.
+
+The remaining row fields are exact: `writing_mode: Literal[0,1]`; normalized page-space `line_direction` and `normal_direction`; `normal_interval: tuple[float,float]` in writing-frame coordinates; and `block_progression_direction: tuple[float,float] | None`, normalized in page space and sourced only from explicit region traversal. `None` means unknown; never infer a default direction.
+
 - `RowIntervalGroup`: `group_id`, `writing_frame_id`, `normal_min`, `normal_max`, sorted member IDs.
 - `RowPairMeasurement`: ordered group IDs, `normal_overlap`, `normal_gap`; within one clique require overlap > 0 and gap = 0.
 - `RowHypothesis`: add `writing_frame_id`, `writing_mode`, normalized `line_direction`, `normal_direction`, union `normal_interval`, `block_progression_direction` (known/unknown); retain owner scope, members, interval groups, pairwise measurements and ambiguity status. Remove `top/bottom/vertical_overlap/vertical_gap` compatibility fields. Bump `RELATIONSHIP_RULE_VERSION`.
