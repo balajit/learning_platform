@@ -594,6 +594,23 @@ Remove `source_token_ids`, `interpretations`, `geometry_parse_roots` and `joint_
 
 **Outcome mapping:** preserve the existing Part 30 recognition outcomes (`EXPLICITLY_IDENTIFIED`, `STRUCTURALLY_RECOGNIZED`, `PATTERN_ONLY`, `PARTIALLY_RECOGNIZED`, `AMBIGUOUS`, `UNSUPPORTED`, `INSUFFICIENT_EVIDENCE`) internally, and the Part 25 terminal dispositions (`consumed`, `retained_non_notation`, `unresolved`, `unsupported`, `unavailable`, `excluded_by_scope`, `limit_exceeded`, `failed`) for source accounting. Do not invent a new external `incomplete_budget` outcome. A report with incomplete enumeration maps to the existing `limit_exceeded`/resource-limit outcome and prevents unique acceptance. A complete but unresolved candidate maps to `PARTIALLY_RECOGNIZED`, `AMBIGUOUS` or `INSUFFICIENT_EVIDENCE` as appropriate. Keep `NotationRelationDecision.disposition` values `accepted`, `rejected`, `ambiguous`, `unresolved`, `unsupported`; use reason codes and report completeness rather than expanding that enum unnecessarily.
 
+**Exact outcome/terminal mapping:**
+
+| Internal Part 30 recognition outcome | External `NotationArtifact.status` | Part 25 source terminal disposition | Projection rule |
+|---|---|---|---|
+| `EXPLICITLY_IDENTIFIED` | `recognized` | `consumed` | Emit normalized projection only when family policy and all structural prerequisites are qualified. |
+| `STRUCTURALLY_RECOGNIZED` | `recognized` | `consumed` | Emit projection only when one complete structure is selected; retain pattern/domain labels as provenance. |
+| `PATTERN_ONLY` | `insufficient_evidence` | `unresolved` | No disputed LaTeX/MathML; retain source text and bounded evidence summary. |
+| `PARTIALLY_RECOGNIZED` | `partially_recognized` | `unresolved` | Do not emit a complete Equation for the incomplete span; preserve recognized subparts and source coverage internally. |
+| `AMBIGUOUS` | `ambiguous` | `unresolved` | A complete expression may be one Equation with no disputed normalized projection; retain compact alternative count/reasons. |
+| `UNSUPPORTED` | `unsupported` | `unsupported` or `retained_non_notation` according to scope | Never fabricate a parse; preserve original content. |
+| `INSUFFICIENT_EVIDENCE` | `insufficient_evidence` | `unavailable` or `unresolved` | Preserve source content; state which capture/evidence prerequisite is unavailable. |
+| Any parser/graph/materializer budget exhausted | `resource_limit_exceeded` | `limit_exceeded` | No unique acceptance; preserve exact bounded summary and frontier digest internally. |
+| Scope explicitly excludes the content | `excluded_by_scope` | `excluded_by_scope` | Leave it to the owning content path; do not create a notation Equation. |
+| Internal execution/validation failure | `failed` | `failed` | Fail closed; do not silently convert to unsupported or no-candidate. |
+
+`retained_non_notation` is used only when the complete candidate enumeration establishes that the source span is ordinary non-notation content; it is not a synonym for unsupported or unrecognized. A limit-exceeded search can never produce `retained_non_notation` because absence was not established.
+
 **Canonical composition rule:** only a complete expression becomes one canonical `ElementType.EQUATION`. A complete but ambiguous expression may produce one Equation with ambiguous artifact outcome and no disputed LaTeX/MathML projection. Incomplete, limit-exceeded, unsupported or insufficient-evidence material remains source-backed content with its terminal disposition; it is not fabricated into a complete Equation. The internal reconstruction detail remains available for investigation/replay but never leaks into the canonical document payload.
 
 **Adversarial tests:** assert external artifact JSON contains no `joint_graph`, `geometry_parse_roots`, `interpretations.nodes`, parser root IDs, grammar production IDs or per-production scoring/counters; assert internal reconstruction detail retains them and round-trips. Verify ambiguous complete expression yields one Equation and no disputed projection; partial expression yields retained source content and no Equation; projection failure does not erase a valid source-backed artifact; policy/limit diagnostics survive external projection only as bounded summaries. Verify no internal field is reachable through `EquationPayload.notation_artifact`.
