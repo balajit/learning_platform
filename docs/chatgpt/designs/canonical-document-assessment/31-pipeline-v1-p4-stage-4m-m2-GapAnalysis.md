@@ -1317,7 +1317,7 @@ Define frozen `NotationHypothesisBlocker` in `models/v1/notation.py` adjacent to
 Validation must resolve the source observation as kind drawing_component and every related text observation as text_character/text_span/text_block in the same page and coordinate space. Each layout relationship/page geometry candidate must include the exact drawing observation and at least one listed text endpoint. The source observation's owner-scope status must be unavailable or ambiguous; a unique candidate is recorded on the hypothesis as candidate owner scope and is not represented as an unowned blocker unless its owner candidate is rejected by a separately qualified rule. A blocker ID includes the exact source IDs and evidence IDs; no coordinate-only identity.
 
 Propagation rules:
-1. A hypothesis with any local blocker cannot have disposition accepted/recognized and cannot be converted to ResolvedNotationStructure or EquationPayload.
+1. A hypothesis with any local blocker cannot have disposition accepted, cannot be projected to a NotationArtifact with status recognized, and cannot be converted to ResolvedNotationStructure or EquationPayload.
 2. NotationJointGraph stores blocker IDs and the full blocker records in its deterministic identity; candidate enumeration and fixed-point iteration retain them.
 3. A later iteration may replace the blocker only when it adds a verified owner-scope/marker hypothesis for the same source observation and exact related text endpoints. The prior blocker remains in the iteration history/report; it is not erased from evidence.
 4. If the drawing remains unavailable/ambiguous after the fixed-point budget, the final result is partial/unresolved with exact source IDs and the original text retained.
