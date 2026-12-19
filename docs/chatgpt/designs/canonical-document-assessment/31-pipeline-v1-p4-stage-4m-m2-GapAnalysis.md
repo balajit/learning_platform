@@ -1375,6 +1375,7 @@ GrammarProduction(
     ("@open_brace", "Relation", "@comma", "SystemRelationTail", "@close_brace"),
     "system_candidate",
     "systems",
+    attributes=(("structural_prerequisite", "sd07.system_membership"),),
 ),
 GrammarProduction(
     "sd05.system.comma_separated_relations.unbraced_recursive.v1",
