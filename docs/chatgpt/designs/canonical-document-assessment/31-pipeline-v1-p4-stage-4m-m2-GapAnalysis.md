@@ -401,6 +401,176 @@ Proposed integration safety rules (binding for G15): prepare all page reconstruc
 
 Adversarial acceptance cases: duplicate specialist registration; missing execute; wrong stage input; archive/index mismatch; equal claim counts with mismatched terminal identities; overlapping probe proposals; a composition plan whose second mutation fails after its first succeeds (original document byte-equivalent); duplicate application; missing source inventory; unresolved equation retaining original text. These are proposed tests, not executed results.
 
+### 6.3 Grammar production audit — initial verified inventory
+
+notation_grammar.py declares grammar sd05-compositional-1.18, conventions sd05-conventions-1.13 and parser bounded-earley-sppf-1.6. Existing grammar is source-agnostic; do not encode page geometry as lexical certainty. The following production IDs were extracted from notation_earley.py by matching literal GrammarProduction declarations (150 matches; multiline declarations and aliases require separate inspection):
+
+- `sd05.content.relation.v1`
+- `sd05.content.expression.v1`
+- `sd05.content.differential_term.v1`
+- `sd05.calculus.integral_application.content.v1`
+- `sd05.content.chemical_reaction.v1`
+- `sd05.content.set_builder.v1`
+- `sd05.content.vector.v1`
+- `sd05.content.array.v1`
+- `sd05.content.system.v1`
+- `sd05.content.sequence.v1`
+- `sd05.expression.additive.v1`
+- `sd05.expression.quantity.v1`
+- `sd05.expression.chemical.v1`
+- `sd05.expression.set.v1`
+- `sd05.expression.vector.v1`
+- `sd05.expression.array.v1`
+- `sd05.expression.radical_expression.v1`
+- `sd05.expression.function_composition.v1`
+- `sd05.relation.binary.v1`
+- `sd05.relation.chain.left.v1`
+- `sd05.relation.chain.right.v1`
+- `sd05.expression.additive.binary.v1`
+- `sd05.expression.additive.binary.right.v1`
+- `sd05.expression.additive.term.v1`
+- `sd05.expression.multiplicative.v1`
+- `sd05.expression.multiplicative.division.right.v1`
+- `sd05.expression.juxtaposition.standard.v1`
+- `sd05.expression.juxtaposition.v1`
+- `sd05.expression.multiplicative.power.v1`
+- `sd05.expression.power.v1`
+- `sd05.expression.power.unary.v1`
+- `sd05.expression.power.unary_tighter.v1`
+- `sd05.expression.unary.v1`
+- `sd05.expression.unary.postfix.v1`
+- `sd05.expression.unary.tight_prefix.v1`
+- `sd05.expression.script_attachment.v1`
+- `sd05.expression.script_attachment.unary.v1`
+- `sd05.expression.postfix.primary.v1`
+- `sd05.primary.number.v1`
+- `sd05.lexical.identifier_alternative.v1`
+- `sd05.primary.unit.v1`
+- `sd05.function.application.v1`
+- `sd05.function.application.ambiguous.v1`
+- `sd05.expression.grouped.v1`
+- `sd05.expression.grouped.bracket.v1`
+- `sd05.expression.primary.quantity.v1`
+- `sd05.expression.primary.chemistry.v1`
+- `sd05.expression.primary.calculus.v1`
+- `sd05.expression.primary.vector.v1`
+- `sd05.expression.primary.set.v1`
+- `sd05.expression.primary.array.v1`
+- `sd05.expression.primary.radical.v1`
+- `sd05.expression.primary.composition.v1`
+- `sd05.expression.adjacent.identifier.v1`
+- `sd05.expression.adjacent.number.v1`
+- `sd05.expression.adjacent.unit.v1`
+- `sd05.expression.adjacent.element.v1`
+- `sd05.function.application.adjacent_factor.v1`
+- `sd05.quantity.numeric_unit.v1`
+- `sd05.quantity.numeric_unit_expression.v1`
+- `sd05.quantity.measured_value_uncertainty.v1`
+- `sd05.quantity.unit_atom.v1`
+- `sd05.quantity.unit_product.v1`
+- `sd05.quantity.unit_power.v1`
+- `sd05.chemistry.element.v1`
+- `sd05.chemistry.element_sequence.v1`
+- `sd05.chemistry.formula.group.v1`
+- `sd05.chemistry.formula_group.composition.v1`
+- `sd05.chemistry.formula_group.parenthesis.v1`
+- `sd05.chemistry.formula_group.bracket.v1`
+- `sd05.chemistry.formula_group.multiplier.v1`
+- `sd05.chemistry.formula_composition.v1`
+- `sd05.chemistry.atom_count_subscript.v1`
+- `sd05.chemistry.reaction_side.species.v1`
+- `sd05.chemistry.reaction_side.composition.v1`
+- `sd05.chemistry.reaction_arrow.v1`
+- `sd05.sets_logic.binary.v1`
+- `sd05.sets_logic.set_builder.v1`
+- `sd05.calculus.integral_application.v1`
+- `sd05.calculus.integral_operator.v1`
+- `sd05.calculus.integral_bounds.v1`
+- `sd05.calculus.integral_body.v1`
+- `sd05.calculus.differential_attachment.v1`
+- `sd05.calculus.integral_application.indefinite.v1`
+- `sd05.calculus.integral_application.open.v1`
+- `sd05.operator.incomplete_body.v1`
+- `sd05.calculus.derivative_ratio.v1`
+- `sd05.vector_calculus.operator_application.v1`
+- `sd05.array.separated_entries.v1`
+- `sd05.array.separated_entries.bracket.v1`
+- `sd05.system.comma_separated_relations.v1`
+- `sd05.function.composition.v1`
+- `sd05.sequence.ellipsis.v1`
+- `sd05.expression.radical.v1`
+- `sd05.expression.indexed_radical.v1`
+- `sd05.function.power_application.v1`
+- `sd05.content.physics_style_pattern.v1`
+- `sd05.physics_style.quantity_relation.v1`
+- `sd05.physics_style.F_ma.v1`
+- `sd05.physics_style.v_squared_relation.v1`
+- `sd05.content.equation.v1`
+- `sd05.content.definition.v1`
+- `sd05.content.constraint.v1`
+- `sd05.content.large_operator.v1`
+- `sd05.content.nary.v1`
+- `sd05.expression.large_operator.v1`
+- `sd05.expression.nary.v1`
+- `sd05.equation.equality.v1`
+- `sd05.definition.assignment.v1`
+- `sd05.constraint.relation.v1`
+- `sd05.sets_logic.relation.v1`
+- `sd05.content.set_relation.v1`
+- `sd05.sets_logic.quantifier.v1`
+- `sd05.content.quantifier.v1`
+- `sd05.geometry.angle_prefix.v1`
+- `sd05.expression.subscript_candidate.v1`
+- `sd05.expression.nary.sequence.v1`
+- `sd05.expression.nary.pair.v1`
+- `sd05.system.comma_separated_relations.unbraced.v1`
+- `sd05.operator.large.v1`
+- `sd05.operator.application.v1`
+- `sd05.operator.application.simple.v1`
+- `sd05.quantity.unit_operation.v1`
+- `sd05.chemistry.charge_candidate.v1`
+- `sd05.chemistry.isotope_prefix.v1`
+- `sd05.chemistry.phase_marker.v1`
+- `sd05.chemistry.stoichiometric_coefficient.v1`
+- `sd05.chemistry.formula_composition.unpositioned.v1`
+- `sd05.chemistry.formula_composition.unpositioned_suffix.v1`
+- `sd05.calculus.differential_atom.v1`
+- `sd05.calculus.differential_term.v1`
+- `sd05.calculus.derivative_ratio.expanded.v1`
+- `sd05.expression.function_power.script.v1`
+- `sd05.expression.function_power.spaced.v1`
+- `sd05.function.large_operator.application.v1`
+- `sd05.function.argument_list.single.v1`
+- `sd05.function.argument_list.pair.v1`
+- `sd05.function.argument_list.nary.v1`
+- `sd05.chemistry.reaction_side.species_coefficient.v1`
+- `sd05.expression.function_power.script_argument.v1`
+- `sd05.sequence.parenthesized_ellipsis.v1`
+- `sd05.quantity.unit_juxtaposition.v1`
+- `sd05.quantity.unit_juxtaposition.spaced.v1`
+- `sd05.calculus.derivative_ratio.differentials.v1`
+- `sd05.operator.large.postfix.v1`
+- `sd05.expression.adjacent.grouped.v1`
+- `sd05.function.application.adjacent.v1`
+- `sd05.primary.integral_operator.v1`
+- `sd05.primary.large_operator.v1`
+- `sd05.expression.multiplicative.division.single_letter_product.v1`
+
+Verified examples and required changes:
+
+| Existing production | Limitation of this production | Proposed extension |
+|---|---|---|
+| sd05.expression.script_attachment.v1 | Primary followed by one script terminal | Recursive role-labelled attachment from geometry hypotheses; preserve original lexical production |
+| sd05.expression.indexed_radical.v1 | Script, radical, expression; structural prerequisite exists | Bind index and radicand to independently enumerated child hypotheses, not entire remaining line |
+| sd05.array.separated_entries.v1 and bracket.v1 | Exactly two comma-separated expressions | Preserve tuple alternative; add recursive row/cell list productions for arbitrary bounded dimensions |
+| sd05.system.comma_separated_relations.v1 | Exactly two relations | Add recursive relation list and geometry-backed row membership |
+| sd05.calculus.integral_bounds.v1 | Explicit lower then upper markers | Accept independent optional geometry-backed upper/lower roles without fabricating marker observations |
+| sd05.chemistry.atom_count_subscript.v1 | Script terminal requires structural prerequisite | Keep chemistry versus algebra alternatives; require matching child attachment, not just any script in region |
+
+Proposed geometry-backed grammar interface: add an optional structural lattice input to the existing parse entry point, carrying immutable hypothesis ID, role-labelled child parse-root IDs, leaf token IDs and source scope. Never synthesize a source-addressed glyph for a missing delimiter or marker. For a nested fraction, parse each numerator/denominator child independently and reference its packed root; do not flatten child alternatives into an arbitrary provider-line sequence. A structure with no complete child parse remains unresolved, not discarded. Preserve ordinary lexical parsing for the same region. Exact lattice edge and materializer modifications remain gated on inspecting their validators and production-specific materialization; this inventory alone does not prove end-to-end grammar coverage.
+
+Adversarial cases: 3×2 matrix versus two independent triples; radical followed by unrelated additive term; x raised 2 versus degree/prime annotation; integral with only lower limit; chemistry H₂ versus indexed variable; nested fraction with unresolved denominator. Require packed alternatives, exact source leaf accounting and explicit budget exhaustion. Existing grammar limits include 64 parse alternatives, 20,000 materialization combinations, 64 nesting depth, 20,000 production steps, 256 region tokens, 8 lexical alternatives, 64 token-text length, 32 alternatives/state, 64 alternatives/node, 100,000 chart states and 100,000 forest nodes. These are resource limits, not mathematical impossibility rules.
+
 ## 7. Phased implementation and release gates
 
 | Phase | Work | Exit gate |
