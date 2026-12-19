@@ -111,7 +111,7 @@ Generalize `_row_hypotheses_for_group` to operate on local normal intervals:
 3. Group identical intervals, record every pairwise overlap and stable IDs from archive/index/page/frame/interval/member IDs/rule version.
 4. Row interval is the union of member intervals. Sort members along `d`, then exact provider source order, then observation ID.
 5. Derive block progression only from an explicit `PageLayoutMap` region/traversal relation. Without it, mark progression unknown and retain both row orders in downstream matrix partition enumeration; never assume top-to-bottom or left-to-right.
-6. Matrix candidates may combine rows only when page, exact owner, coordinate space and writing-frame ID match. Mixed owners/frames are not merged.
+6. Generated writing-frame row hypotheses are exact-owner scoped and therefore set the retained `owner_scope="single_owner"`; cross-owner or unattributed observations do not enter this frame. A page-root path remains its own isolated scope and never pools with canonical owners. Matrix candidates may combine rows only when page, exact owner, coordinate space and writing-frame ID match. Mixed owners/frames are not merged.
 
 The existing horizontal page-y fixture membership must remain unchanged for ordinary horizontal writing. Vertical and rotated writing use the measured normal, not page-y.
 
