@@ -2919,16 +2919,6 @@ def build_notation_relationship_graph(
         horizontal_pairs, used = _nearest_projection_pairs(
             members, primary_axis=0,
             comparison_budget=max_geometry_comparisons - geometry_comparisons,
-            prior_comparisons=(
-                geometry_comparisons - correspondence_report.attempted_count
-            ),
-            previous_hypothesis_ids=tuple(
-                item.hypothesis_id for item in row_hypotheses
-            ),
-            previous_last_examined_candidate_key=(
-                tuple(sorted(row_hypotheses[-1].member_observation_ids))
-                if row_hypotheses else None
-            ),
         )
         geometry_comparisons += used
         vertical_pairs, used = _nearest_projection_pairs(
@@ -3031,6 +3021,16 @@ def build_notation_relationship_graph(
             frame,
             frame_members,
             comparison_budget=max_geometry_comparisons - geometry_comparisons,
+            prior_comparisons=(
+                geometry_comparisons - correspondence_report.attempted_count
+            ),
+            previous_hypothesis_ids=tuple(
+                item.hypothesis_id for item in row_hypotheses
+            ),
+            previous_last_examined_candidate_key=(
+                tuple(sorted(row_hypotheses[-1].member_observation_ids))
+                if row_hypotheses else None
+            ),
         )
         geometry_comparisons += used
         row_hypotheses.extend(hypotheses)
