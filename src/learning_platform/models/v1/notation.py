@@ -72,8 +72,6 @@ class NotationEnumerationReport(BaseModel):
                 raise ValueError("complete enumeration cannot retain a frontier or reason")
         elif self.next_unprocessed_candidate_key is None or self.reason_code is None:
             raise ValueError("incomplete enumeration requires a frontier and reason")
-        if self.attempted_count < self.emitted_count:
-            raise ValueError("enumeration attempts cannot be fewer than emitted candidates")
         encoded = json.dumps(
             self.identity_payload(), sort_keys=True, separators=(",", ":"), ensure_ascii=False
         ).encode("utf-8")
