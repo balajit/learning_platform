@@ -306,6 +306,12 @@ class SpatialObservation(BaseModel):
             raise ValueError("source-address observation must retain its exact P2 identity")
         if self.kind == "text_character" and self.source_address_id is None:
             raise ValueError("RAWDICT character locator must retain its parent SourceAddress")
+        if self.glyph_geometry is not None and (
+            self.kind != "text_character"
+            or self.glyph_geometry.source_address_id != self.source_address_id
+            or self.glyph_geometry.nested_path != self.locator.nested_path
+        ):
+            raise ValueError("glyph geometry must remain bound to its exact RAWDICT character locator")
         if self.kind in {"text_character", "text_trace_character", "drawing_context", "drawing_component", "bboxlog_event"}:
             if not self.locator.nested_path:
                 raise ValueError("nested observation must retain its exact collection position")
