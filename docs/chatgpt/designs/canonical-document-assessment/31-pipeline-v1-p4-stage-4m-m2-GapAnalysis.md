@@ -1873,6 +1873,7 @@ The parser entry point must accept an explicit `admission_context` (`document_ro
 | `sd05.sets_logic.set_builder.v1` | SetBuilder | `@open_brace Relation @bar Expression @close_brace` | `set_builder_candidate / sets_logic` | `standard` | `—` | `set_builder` | — | `complete` | STRUCTURAL_ROOT |
 | `sd05.calculus.integral_application.v1` | CalculusExpression | `IntegralOperator IntegralBounds IntegralBody DifferentialAttachment` | `integral_application_candidate / calculus` | `differential_terms` | `—` | `integral_application` | — | `complete` | STRUCTURAL_ROOT |
 | `sd05.calculus.integral_operator.v1` | IntegralOperator | `@integral` | `integral_operator_candidate / calculus` | `differential_terms` | `—` | — | — | `complete` | STRUCTURAL_COMPONENT |
+| `sd05.chemistry.atom_count_subscript.v1` | `("ChemicalFormula", "ScriptOperand")` | `((0, chemical_formula, 0), (1, atom_count_script, 0))`; family resolver must assign the script operand to subscript, never superscript |
 | `sd05.calculus.integral_bounds.v1` | IntegralBounds | `@lower_marker Expression @upper_marker Expression` | `integral_bounds_candidate / calculus` | `differential_terms` | `structural_prerequisite=sd06.sd07.operator_limits` | `operator_bounds` | — | `complete` | CONDITIONAL_COMPONENT |
 | `sd05.calculus.integral_body.v1` | IntegralBody | `Expression` | `integral_body_candidate / calculus` | `differential_terms` | `—` | `expression` | — | `complete` | STRUCTURAL_COMPONENT |
 | `sd05.calculus.differential_attachment.v1` | DifferentialAttachment | `DifferentialAtom` | `differential_attachment_candidate / calculus` | `differential_terms` | `—` | `differential_term` | — | `complete` | STRUCTURAL_COMPONENT |
@@ -2330,7 +2331,7 @@ The `SD05ProductionAdmission` registry must contain explicit maps for production
 | `sd05.expression.script_attachment.prescript_anchor.v1` | `prescript_anchor`, `prescript_operand_list`, `script_base` | Conditional root; requires `sd06.script_attachment`; anchor is syntax evidence only. |
 | `sd05.expression.script_attachment.prescript_anchor_both.v1` | `prescript_anchor`, `prescript_operand_list`, `script_base`, `script_operand_list` | Conditional root; requires `sd06.script_attachment`; preserves both pre- and post-script operands. |
 | `sd05.prescript.anchor.empty_group.v1` | `delimiter_open`, `delimiter_close` marker references | Structural component; consumes two actual brace terminals and no operand. |
-| `sd05.expression.indexed_radical.v1` | RHS index 0 `@script` terminal → `radical_index` token role; RHS index 1 `@radical` → `radical_sign` marker; RHS index 2 `Expression` child → `radicand` | Requires both script attachment and radical scope. The current production has no `ScriptOperand` nonterminal: do not fabricate an index child parse root. A multi-token/bracketed index requires a separately versioned production with an explicit expression child and its own admission map. |
+| `sd05.expression.indexed_radical.v1` | Target RHS index 0 `ScriptOperand` child → `radical_index`; RHS index 1 `@radical` → `radical_sign` marker; RHS index 2 `Expression` child → `radicand` | §6.5.3.4 changes the current `@script` terminal to `ScriptOperand` under grammar 1.19. The index is a real child hypothesis; a multi-token/bracketed index is admitted only through the registered ScriptOperand productions. |
 | `sd05.expression.radical.v1` | `radicand` (with `@radical` marker) | Radical sign is a marker observation; do not consume it as radicand text. |
 | `sd05.array.separated_entries.v1`, `.bracket.v1` | `array_entry` ordinals 0,1 | Delimiter/comma markers are source evidence. Extend recursive list with `entry[i]`; array membership remains conditional. |
 | `sd05.array.entry_tail.single.v1` | `array_entry` ordinal 1 | Nonempty base tail; component only. |
@@ -2421,7 +2422,6 @@ These are rhs_token_role_map entries. Indices are zero-based and refer to the ex
 | sd05.chemistry.stoichiometric_coefficient.v1, sd05.chemistry.reaction_side.species_coefficient.v1 | 0 → stoichiometric_coefficient |
 | sd05.chemistry.formula_group.multiplier.v1 | 1 → formula_group_multiplier |
 | sd05.chemistry.formula_composition.unpositioned.v1, sd05.chemistry.formula_composition.unpositioned_suffix.v1 | 1 → atom_count_script |
-| sd05.expression.indexed_radical.v1 | 0 → radical_index |
 | sd05.expression.nary.pair.v1 | 0,2 → nary_term ordinals 0,1 |
 | sd05.expression.nary.sequence.v1 | 0,2,4 → nary_term ordinals 0,1,2 |
 | sd05.physics_style.F_ma.v1 | 0 → physics_symbol; 2 → identifier |
@@ -2508,12 +2508,12 @@ The first table in §6.5.4 gives each semantic production's **ordered child-role
 4. If the production has no semantic child-role sequence, map every remaining nonterminal to `untyped_child[i]`. If the number of remaining nonterminals and remaining child roles differs, the registry is invalid and startup must fail; do not guess, drop a child or silently mark a required role optional.
 5. A transparent wrapper is handled by its explicit `TRANSPARENT_WRAPPER` disposition and one-child validation; it is not assigned a semantic role merely because it wraps a structural root.
 
-**Worked exact mappings against the current source RHS:**
+**Worked exact mappings against the target RHS after the grammar migrations in §6.5.3:**
 
 | Production ID | Exact RHS | Resulting `rhs_child_role_map` |
 |---|---|---|
 | `sd05.expression.radical.v1` | `("@radical", "Expression")` | `((1, radicand, 0),)` |
-| `sd05.expression.indexed_radical.v1` | `("@script", "@radical", "Expression")` | `((2, radicand, 0),)`; RHS index 0 is `radical_index` token; index 1 is `radical_sign` marker |
+| `sd05.expression.indexed_radical.v1` | `("ScriptOperand", "@radical", "Expression")` | `((0, radical_index, 0), (2, radicand, 0))`; RHS index 1 is `radical_sign` marker |
 | `sd05.calculus.integral_bounds.v1` | `("@lower_marker", "Expression", "@upper_marker", "Expression")` | `((1, lower_limit, 0), (3, upper_limit, 0))` |
 | `sd05.array.separated_entries.v1` | `("@open_paren", "Expression", "@comma", "Expression", "@close_paren")` | `((1, array_entry, 0), (3, array_entry, 1))` |
 | `sd05.array.entry_tail.append.v1` | `("ArrayEntryTail", "@comma", "Expression")` | `((0, array_entry_list, 0), (2, array_entry, 1))` |
