@@ -52,7 +52,7 @@ G07 closes the drawing-observation reuse, exact parent paint-context, primitive-
 ## G09 — accent hypotheses and marker models
 
 **Design complete — bounded native-PDF accent-hypothesis scope.**  
-This amendment supersedes G09 source blocks B0016 and B0104 only where explicitly stated and extends the existing registered m2.accent.attachment_hypothesis.v1 input/validator contract. It closes separate-token Unicode marker identity, complete base enumeration, neutral drawing-marker evidence, bounded hypothesis generation, and shape/meaning separation. It does not qualify geometry-derived recognition.
+This amendment supersedes G09 source blocks B0016 and B0104 only where explicitly stated and extends the existing registered m2.accent.attachment_hypothesis.v1 input/validator contract and adds a restricted source-token Expression leaf rule required by the shared accent_base=Expression schema. It closes separate-token Unicode marker identity, complete base enumeration, neutral drawing-marker evidence, bounded hypothesis generation, and shape/meaning separation. It does not qualify geometry-derived recognition.
 
 | Artifact | Purpose |
 |---|---|
