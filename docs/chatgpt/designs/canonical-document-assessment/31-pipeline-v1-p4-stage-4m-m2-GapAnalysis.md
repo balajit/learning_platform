@@ -257,13 +257,13 @@ The register is an auditable inventory of every empirical decision used by mathe
 | Measurement | What is actually being measured, feature schema and units |
 | Normalization | Local scale or dimensionless ratio, including scale kind |
 | Default prior | Initial expectation and justification; explicitly unavailable when unsupported |
-| Family override | Family-specific evidence; absent unless justified |
+| Construct-family policy | Exact mathematical structure family/class and rule ID |\n| Font-profile override | Exact font-family profile ID, alias evidence and qualification; absent unless justified |
 | Calibration method | How the value adapts, estimator and algorithm version |
 | Evidence sufficiency | Whether calibration is trustworthy, sample requirements and qualification state |
 | Fallback behavior | What happens with insufficient evidence |
 | Decision effect | Scoring, rejection or resource limitation; resource limits remain separately governed |
 | Qualification evidence | Fixtures and measured results, including held-out evidence |
-| Policy version | Reproducibility |
+| Policy/provider version | Construct policy, font profile, PyMuPDF/MuPDF and capture-profile versions for reproducibility |
 
 Two distinct logical artifacts are mandatory:
 
