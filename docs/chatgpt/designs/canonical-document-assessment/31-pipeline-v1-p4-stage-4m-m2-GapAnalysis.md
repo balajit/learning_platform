@@ -1134,6 +1134,33 @@ Each validator returns immutable `PrerequisiteEvaluation(prerequisite_id, status
 
 **Validator tests:** one positive, one hard negative and one missing-evidence/unknown case per prerequisite ID; source-address and owner tampering; mixed math/chemistry; nested radical and operator components; unbraced relation sequences; parser-only metadata with no corresponding geometry must remain unknown. Verify the candidate's prerequisite strings are preserved exactly from the SPPF and are never rewritten into satisfied status by the grammar materializer.
 
+### 6.5.3 Terminal vocabulary and geometry-only composite coverage
+
+Verified in `notation_grammar.py::_sd05_terminal_kinds`: current terminal mapping includes number, identifier, unit, function name, chemical element/sequence, differential, Unicode script, charge script, isotope prefix, relation/equality/definition/constraint/set relation, angle, additive/multiplicative/division/power, upper/lower marker, prefix, parentheses/brackets/braces, comma, bar, phase marker, integral/large operator, radical, reaction arrow, set operator, nabla/vector operator, composition, ellipsis and quantifier.
+
+The inspected mapper does **not** currently emit terminals for semicolon/matrix row separator, accent mark, overline/arrow accent, transpose, prescript, or an explicit matrix column/row boundary. The existing token builder groups RAWDICT characters by owner and provider line and calls `parse_notation_tokens(line_tokens)` for each line. Therefore a multi-line matrix/system cannot be made complete merely by adding a recursive comma production.
+
+**Required implementation, without synthetic glyphs or a second parser:**
+1. Extend same-line `ArrayCandidate` grammar with a nonempty recursive entry list using the existing `@comma` terminal. Keep parenthesis/bracket delimiters and existing two-entry productions as golden-equivalence aliases. This recognizes tuples/one-row arrays only; `sd07.array_membership` remains required before array semantics.
+2. Build multi-row `matrix` hypotheses in the existing `NotationJointGraph`/ `NotationStructureHypothesis` from independently parsed row-member child roots and existing `RowHypothesis` evidence. Each row is an exact ordered list of child parse roots/tokens; require at least two rows and a consistent column count for rectangular matrices. Preserve ragged arrays as a separate array hypothesis, not a matrix. Row boundaries are geometry/layout hypotheses with P2 source lineage, not fake `@semicolon` tokens.
+3. Keep `SystemCandidate` relation parsing family-specific. Extend the comma relation list recursively for braced same-line systems; for multi-line systems, parse each relation independently and create a system hypothesis from exact brace/scope/row-membership evidence. Unbraced comma-separated relations remain conditional on `sd07.system_membership`.
+4. Fractions remain a joint geometry + lexical/grammar structure: generic division grammar stays intact, horizontal native vector rules produce geometry hypotheses. No dedicated fraction production is required for candidate generation; do not make a resolved fraction prerequisite for parsing numerator/denominator.
+5. Radicals reuse `@radical` and `Radical` productions. Index and vinculum roles come from geometry/lexical evidence and the existing `sd06.script_attachment+sd07.radical_scope` validator. A missing vinculum does not erase the radical glyph or radicand hypothesis; it yields an unresolved/alternate assembly.
+6. Accents remain geometry hypotheses until a source token has an explicit typed lexical edge. Add no generic `@accent` terminal merely because a stroke overlaps a glyph. If a native Unicode combining mark is present, preserve its lexical token and add an explicit accent role; vector-drawn hats/arrows/bars are native shape hypotheses with P2 drawing provenance.
+7. Keep bars as ambiguous delimiter evidence: `|`, `∣` and `:` currently map to `bar`; they may participate in set-builder, absolute-value, determinant, bra-ket, conditional or other notation. The parser must preserve all matching grammar alternatives; geometry alone does not choose the semantic bar role.
+8. Superscript caret `^` currently maps to both `power` and `upper_marker`; underscore maps to `lower_marker`; Unicode super/subscript characters map to generic `script`. Preserve these as distinct lexical/grammar alternatives. Do not infer a generic script role from the presence of `^ ` or `_` without the relevant grammar and geometric child relationship.
+
+**Concrete composite acceptance fixtures:**
+- One-row tuple `(a,b,c)`: one recursive ArrayCandidate with three ordered entry roots.
+- 2×3 matrix: two row hypotheses, each with three entry roots, one matrix hypothesis. 
+- Two independent triples on adjacent prose lines: no matrix hypothesis unless a common delimiter/scope and row membership evidence exists.
+- Ragged 2×3/2×2 array: array hypothesis retained; matrix disposition unsupported/ambiguous, not padded.
+- Two relation lines in a braced system: two relation child roots and one system hypothesis with brace source IDs.
+- Two aligned equations without braces: remain separate relations unless `sd07.system_membership` evidence supports a system.
+- `|x|`, `{x | x>0}`, `<u|v>`, determinant bars: preserve bar-role alternatives and require balanced scope/grammar.
+- `\hat{x}` represented by a native vector path: accent-mark hypothesis with shape source IDs and base alternatives; no invented accent token.
+- `x^T`: power/script and transpose alternatives remain unresolved unless domain/context evidence qualifies transpose.
+
 ## 7. Phased implementation and release gates
 
 | Phase | Work | Exit gate |
