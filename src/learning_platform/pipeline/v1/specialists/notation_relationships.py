@@ -1517,85 +1517,113 @@ def _build_common_writing_frames(
     position_by_id: Mapping[str, ScriptPositionEvidence],
     layout_region_references: Mapping[str, tuple[NotationPageRegionReference, ...]],
 ) -> tuple[list[NotationWritingFrame], dict[str, str]]:
-    """Build robust common bases per exact owner, region and coordinate scope."""
+    """Build robust common bases per exact owner, region, direction and coordinate scope."""
     grouped: dict[
-        tuple[tuple[NotationOwnerReference, ...], str, tuple[str, ...]],
-        list[tuple[SpatialObservation, tuple[float, float], tuple[float, float], tuple[float, float]]],
+        tuple[tuple[NotationOwnerReference, ...], str, tuple[str, ...], tuple[float, float]],
+        list[tuple[SpatialObservation, tuple[tuple[float, float], ...] | None]],
     ] = defaultdict(list)
     for observation in observations:
-        geometry = observation.glyph_geometry
         attribution = attribution_by_id.get(observation.observation_id)
         position = position_by_id.get(observation.observation_id)
         if (
             observation.kind != "text_character"
-            or geometry is None or geometry.status != "available"
-            or geometry.corners_ul_ur_ll_lr is None
             or attribution is None or attribution.status != "attributed"
             or not attribution.owner_path
             or any(item.element_type == "page_root" for item in attribution.owner_path)
-            or position is None
-            or observation.coordinate_space is None
+            or position is None or observation.coordinate_space is None
         ):
             continue
-        ul, ur, ll, _lr = geometry.corners_ul_ur_ll_lr
-        along = (ur[0] - ul[0], ur[1] - ul[1])
-        normal = (ll[0] - ul[0], ll[1] - ul[1])
-        direction = position.writing_direction
-        expected_normal = (-direction[1], direction[0])
-        if along[0] * direction[0] + along[1] * direction[1] < 0:
-            along = (-along[0], -along[1])
-        if normal[0] * expected_normal[0] + normal[1] * expected_normal[1] < 0:
-            normal = (-normal[0], -normal[1])
+        geometry = observation.glyph_geometry
+        corners = (
+            geometry.corners_ul_ur_ll_lr
+            if geometry is not None and geometry.status == "available"
+            else None
+        )
         regions = tuple(sorted(
             item.region_candidate_id
             for item in layout_region_references.get(observation.observation_id, ())
         ))
-        key = (attribution.owner_path, observation.coordinate_space, regions)
-        grouped[key].append((observation, ul, along, normal))
+        key = (
+            attribution.owner_path, observation.coordinate_space, regions,
+            position.writing_direction,
+        )
+        grouped[key].append((observation, corners))
 
     frames: list[NotationWritingFrame] = []
     observation_to_frame: dict[str, str] = {}
-    for (owner_path, coordinate_space, region_ids), members in sorted(
-        grouped.items(),
-        key=lambda item: (
-            tuple((owner.element_id, owner.element_type) for owner in item[0][0]),
-            item[0][1], item[0][2],
-        ),
-    ):
+
+    def publish_frame(
+        owner_path: tuple[NotationOwnerReference, ...],
+        coordinate_space: str,
+        region_ids: tuple[str, ...],
+        direction: tuple[float, float],
+        members: list[tuple[SpatialObservation, tuple[tuple[float, float], ...] | None]],
+        basis_kind: Literal["provider_quad_common", "direction_only"],
+    ) -> None:
         if len(members) < 2:
-            continue
-        along_basis = (
-            median(item[2][0] for item in members),
-            median(item[2][1] for item in members),
-        )
-        normal_basis = (
-            median(item[3][0] for item in members),
-            median(item[3][1] for item in members),
-        )
-        origin = (
-            median(item[1][0] for item in members),
-            median(item[1][1] for item in members),
-        )
-        residual_values = [
-            math.hypot(item[2][0] - along_basis[0], item[2][1] - along_basis[1])
-            + math.hypot(item[3][0] - normal_basis[0], item[3][1] - normal_basis[1])
-            for item in members
-        ]
+            return
+        if basis_kind == "provider_quad_common":
+            usable = [
+                (observation, corners) for observation, corners in members
+                if corners is not None
+            ]
+            if len(usable) < 2:
+                return
+            vectors: list[tuple[tuple[float, float], tuple[float, float], tuple[float, float]]] = []
+            expected_normal = (-direction[1], direction[0])
+            for observation, corners in usable:
+                assert corners is not None
+                ul, ur, ll, _lr = corners
+                along = (ur[0] - ul[0], ur[1] - ul[1])
+                normal = (ll[0] - ul[0], ll[1] - ul[1])
+                if along[0] * direction[0] + along[1] * direction[1] < 0:
+                    along = (-along[0], -along[1])
+                if normal[0] * expected_normal[0] + normal[1] * expected_normal[1] < 0:
+                    normal = (-normal[0], -normal[1])
+                vectors.append((ul, along, normal))
+            origin = (
+                median(item[0][0] for item in vectors),
+                median(item[0][1] for item in vectors),
+            )
+            along_basis = (
+                median(item[1][0] for item in vectors),
+                median(item[1][1] for item in vectors),
+            )
+            normal_basis = (
+                median(item[2][0] for item in vectors),
+                median(item[2][1] for item in vectors),
+            )
+            residual_pairs = [
+                (
+                    math.hypot(item[1][0] - along_basis[0], item[1][1] - along_basis[1]),
+                    math.hypot(item[2][0] - normal_basis[0], item[2][1] - normal_basis[1]),
+                )
+                for item in vectors
+            ]
+            contributors = [item[0] for item in usable]
+        else:
+            along_basis = direction
+            normal_basis = (-direction[1], direction[0])
+            origin = (0.0, 0.0)
+            contributors = [item[0] for item in members]
+            residual_pairs = [(0.0, 0.0) for _ in contributors]
+
+        residual_values = [left + right for left, right in residual_pairs]
         median_residual = median(residual_values)
         mad_residual = median(abs(value - median_residual) for value in residual_values)
-        residuals = tuple(sorted((
+        contributor_ids = tuple(sorted(item.observation_id for item in contributors))
+        residual_by_id = {
+            item.observation_id: residual
+            for item, residual in zip(contributors, residual_pairs)
+        }
+        residuals = tuple(
             WritingFrameResidual(
-                observation_id=item[0].observation_id,
-                along_basis_residual=math.hypot(
-                    item[2][0] - along_basis[0], item[2][1] - along_basis[1]
-                ),
-                normal_basis_residual=math.hypot(
-                    item[3][0] - normal_basis[0], item[3][1] - normal_basis[1]
-                ),
+                observation_id=observation_id,
+                along_basis_residual=residual_by_id[observation_id][0],
+                normal_basis_residual=residual_by_id[observation_id][1],
             )
-            for item in members
-        ), key=lambda item: item.observation_id))
-        contributor_ids = tuple(sorted(item[0].observation_id for item in members))
+            for observation_id in contributor_ids
+        )
         determinant = (
             along_basis[0] * normal_basis[1]
             - along_basis[1] * normal_basis[0]
@@ -1609,6 +1637,8 @@ def _build_common_writing_frames(
             "owner_path": [item.model_dump(mode="json") for item in owner_path],
             "coordinate_space": coordinate_space,
             "region_candidate_ids": list(region_ids),
+            "basis_kind": basis_kind,
+            "writing_direction": list(direction),
             "origin": list(origin),
             "along_basis": list(along_basis),
             "normal_basis": list(normal_basis),
@@ -1628,6 +1658,8 @@ def _build_common_writing_frames(
             owner_path=owner_path,
             coordinate_space=coordinate_space,
             region_candidate_ids=region_ids,
+            basis_kind=basis_kind,
+            writing_direction=direction,
             origin=origin,
             along_basis=along_basis,
             normal_basis=normal_basis,
@@ -1642,6 +1674,31 @@ def _build_common_writing_frames(
         if status == "available":
             for observation_id in contributor_ids:
                 observation_to_frame[observation_id] = frame.frame_id
+
+    for (owner_path, coordinate_space, region_ids, direction), members in sorted(
+        grouped.items(),
+        key=lambda item: (
+            tuple((owner.element_id, owner.element_type) for owner in item[0][0]),
+            item[0][1], item[0][2], item[0][3],
+        ),
+    ):
+        quad_members = [item for item in members if item[1] is not None]
+        fallback_members = [item for item in members if item[1] is None]
+        if len(quad_members) >= 2:
+            publish_frame(
+                owner_path, coordinate_space, region_ids, direction,
+                quad_members, "provider_quad_common",
+            )
+        if len(fallback_members) >= 2:
+            publish_frame(
+                owner_path, coordinate_space, region_ids, direction,
+                fallback_members, "direction_only",
+            )
+        elif len(quad_members) < 2 and len(members) >= 2:
+            publish_frame(
+                owner_path, coordinate_space, region_ids, direction,
+                members, "direction_only",
+            )
     return sorted(frames, key=lambda item: item.frame_id), observation_to_frame
 
 
