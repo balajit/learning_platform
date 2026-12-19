@@ -34,7 +34,7 @@ from learning_platform.pipeline.v1.specialists.notation_policy import (
 
 
 RESOLVER_PRODUCER = "notation_resolver"
-RESOLVER_RULE_VERSION = "1.7"
+RESOLVER_RULE_VERSION = "1.8"
 _GRAMMAR_LEXICAL_OPERAND = "sd05.lexical.operand_candidate.v1"
 
 StructureKind = Literal["fraction", "script_attachment"]
@@ -1199,16 +1199,27 @@ def _script_decisions(
         item.candidate_id: item
         for item in candidate_set.candidates
         if item.outcome in {"recognized", "ambiguous", "partially_recognized"}
-        and item.grammar_evidence_token_ids
+        and (
+            item.grammar_evidence_token_ids or item.grammar_partial_token_ids
+        )
         and (
             "sd05.expression.script_attachment.v1" in item.grammar_production_ids
             or "sd05.expression.juxtaposition.v1" in item.grammar_production_ids
         )
     }
+    # Complete and partial grammar evidence have different authority. Both may
+    # seed an unresolved script decision; only complete-root evidence may
+    # authorize an accepted attachment.
     script_candidate_ids_by_token: dict[str, set[str]] = defaultdict(set)
+    complete_script_candidate_ids_by_token: dict[str, set[str]] = defaultdict(set)
     for candidate_id, candidate in script_grammar_candidates.items():
-        for token_id in candidate.grammar_evidence_token_ids:
+        for token_id in (
+            *candidate.grammar_evidence_token_ids,
+            *candidate.grammar_partial_token_ids,
+        ):
             script_candidate_ids_by_token[token_id].add(candidate_id)
+        for token_id in candidate.grammar_evidence_token_ids:
+            complete_script_candidate_ids_by_token[token_id].add(candidate_id)
 
     provider_predecessor_by_target: dict[
         str, list[NotationRelationshipCandidate]
@@ -1411,9 +1422,39 @@ def _script_decisions(
             script_candidate_ids_by_token.get(base_token.token_id, set())
             & script_candidate_ids_by_token.get(script_token.token_id, set())
         )
-        if len(shared_script_candidate_ids) != 1:
+        if not shared_script_candidate_ids:
             continue
-        script_candidate_id = next(iter(shared_script_candidate_ids))
+        complete_shared_candidate_ids = (
+            complete_script_candidate_ids_by_token.get(base_token.token_id, set())
+            & complete_script_candidate_ids_by_token.get(script_token.token_id, set())
+        )
+        if len(complete_shared_candidate_ids) != 1:
+            decisions.append(_decision(
+                kind="script_attachment",
+                disposition="unresolved",
+                owner_path=script_token.owner_path,
+                source_observation_ids=source_observations,
+                source_token_ids=source_tokens,
+                evidence_observation_ids=source_observations,
+                evidence_token_ids=source_tokens,
+                rule_id="complete-grammar-evidence-required-for-script-attachment",
+                reason=(
+                    "script syntax is retained only as partial grammar evidence; "
+                    "no accepted attachment is inferred from an incomplete root"
+                ),
+                position=position_label,
+                candidate_edge_ids=(predecessor.candidate_id,),
+                notation_candidate_ids=tuple(sorted(shared_script_candidate_ids)),
+                grammar_production_ids=tuple(sorted({
+                    production_id
+                    for candidate_id in shared_script_candidate_ids
+                    for production_id in script_grammar_candidates[
+                        candidate_id
+                    ].grammar_production_ids
+                })),
+            ))
+            continue
+        script_candidate_id = next(iter(complete_shared_candidate_ids))
         script_candidate = script_grammar_candidates[script_candidate_id]
         source_observations = (base.observation_id, *script_observation_ids)
         source_tokens = (base_token.token_id, script_token.token_id)
