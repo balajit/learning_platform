@@ -1,0 +1,285 @@
+# Stage 4M / M2 — Repository-grounded adversarial gap analysis
+
+**Baseline:** `balajit/learning_platform`, `feat/dev_canonical_model_impl_p4`, commit `879bc6dca5546033852727afce9aa798dc057b5a` (branch HEAD verified 2026-12-19). **Status:** proposed technical design; qualification gates open. No implementation authorized by this document.
+
+## 1. Evidence and review boundaries
+
+Inputs: project `Google-Report.txt`, `Google Feedback Summary.txt`, `github-url.txt`, `universal_pdf_equation_component_detection_parsing_design.html`, and `latex_geometry_experiment.zip`. The original Google report explicitly lacked repository access; its architectural assertions are hypotheses. The feedback summary records an earlier direct repository audit and independent experiment. This review reopened the Gemini design, inspected the original metric JSON, refreshed branch identity, enumerated the repository tree and retrieved the core notation modules and fraction exclusivity implementation. Findings based on the earlier audit are identified as baseline evidence; absence of a symbol in the inspected modules is not proof of absence throughout the repository. No tests were executed in this review. OCR provider capabilities are not independently verified. Proposed symbol names below are design contracts, not claims that those symbols already exist.
+
+Repository references use the immutable [commit](https://github.com/balajit/learning_platform/tree/879bc6dca5546033852727afce9aa798dc057b5a). In this document S = `src/learning_platform/pipeline/v1/specialists/`, M = `src/learning_platform/models/v1/`. Line ranges refer to this commit. Severity P0 = correctness or integrity blocker; P1 = coverage/qualification blocker; P2 = expansion. Classification: E existing; X extension; Q qualification; N new capability; R reject proposal as stated. N means missing from the inspected V1 notation path, not necessarily the whole application.
+
+## 2. Research errata and mathematical constraints
+
+Direct comparison against `latex_geometry_experiment/opentype_math_metrics.json` in the ZIP (UPM 1000):
+
+| STIX Two Math constant | Previous summary | JSON font units | Correct em | Disposition |
+|---|---:|---:|---:|---|
+| SuperscriptShiftUp | .354 | 360 | .360 | Gemini confirmed |
+| SuperscriptShiftUpCramped | .296 | 252 | .252 | Gemini confirmed |
+| SubSuperscriptGapMin | .140 | 150 | .150 | Gemini confirmed |
+| FractionRuleThickness | .067 | 68 | .068 | Gemini confirmed |
+| AxisHeight | .250 | 258 | .258 | additional correction |
+| SubscriptShiftDown | .210 | 210 | .210 | confirmed |
+| ScriptScriptPercentScaleDown | 55% | 55% | n/a | confirmed |
+| RadicalKernAfterDegree | — | -335 | -.335 | Gemini confirmed |
+
+These are artifact-specific font-table values, not measured PDF offsets or universal thresholds. Rule width .677 pt measured in a PDF need not equal .680 pt nominally: engine rounding and TeX pt versus PDF bp matter. Do not silently substitute one for the other. The ZIP does not by itself establish exact font binary identity for all future documents. Add font digest/version, engine/macro package version and extraction profile to future metric artifacts. Generate summary tables from JSON rather than manual transcription.
+
+Earlier independent experiment: 15 engine/font/size configurations, 10/11/12pt; pdfLaTeX CM/LM, LuaLaTeX LM Math/STIX, XeLaTeX STIX. Nested CM/LM Math/STIX displacements at .25×: .249/.431/.410 PDF points; all inside the existing .5 grouping band. This demonstrates a feature-level counterexample, not measured repository recall. At 10pt standalone subscript normalized displacements .150/.247/.210 differ across fonts; combined scripts differ again. Raised power, prime, degree and annotation can share identical geometry. No inverse geometry algorithm can uniquely recover source semantics for all PDFs. Gemini's chart heading “up to 73%” is not supported by its displayed standalone subscript numbers: (.247-.150)/.150 ≈ 64.7%; any other denominator or corpus must be specified.
+
+Classic TeX TFM parameters depend on math style, optical size, nucleus box height/depth and script pairing. OpenType MATH provides different constants, MathKern, top accent attachment and assemblies; engine and macro package determine application. `SUBDROP=.5pt` is not a classification tolerance. Font names, subset prefixes and PDF producer metadata are weak priors, not engine identity. References: [TeX make_scripts](https://github.com/TeX-Live/texlive-source/blob/trunk/texk/web2c/tex.web#L14884-L14970), [OpenType MATH](https://learn.microsoft.com/en-us/typography/opentype/spec/math), [LuaTeX math implementation](https://github.com/TeX-Live/texlive-source/blob/trunk/texk/web2c/luatexdir/tex/mlist.c), [XeTeX math implementation](https://github.com/TeX-Live/xetex/blob/master/source/texk/web2c/xetexdir/XeTeXOTMath.cpp), [MathML Core](https://www.w3.org/TR/mathml-core/). These are reference sources from the earlier research/design, not freshly audited engine revisions.
+
+## 3. Existing architecture and capability mapping
+
+Retain P1 capture → P2 source index/spatial map → relationship graph → token lattice and bounded Earley/SPPF → neutral resolver + geometry-seeded parse roots → joint graph and interpretations → EquationPayload → canonical composition. Do not introduce a second source index, parser, independent authoritative SLT, or parallel document tree.
+
+| Gemini capability | Existing repository anchor | Status / gap |
+|---|---|---|
+| RAWDICT, trace, drawing, bboxlog capture | `capture/pymupdf/page_capture.py` 210–320,413–520 | E; G01 |
+| independent source identities | S `notation_evidence.py::build_page_spatial_map`, `SpatialObservation`, `PageSpatialMap` | E; G02 |
+| page rotation and local line projection | S `notation_relationships.py::_line_metadata`, `_project_point`, `_project_bounds` | E/X; G03 |
+| font resources, TFM/MATH, CTM | capture + `_span_font_sizes_by_source` | X/N; G01,G04 |
+| ink bbox fallback, Type3/CMap health | capture + spatial observations | X; G01,G02 |
+| region triage / columns | `PageLayoutMap`, owner attribution, `NotationScopeQualification`, `PageGeometryCandidate` | E/X; G05 |
+| pair-local scripts, nested and competing bases | `ScriptPositionEvidence`, `NeutralScriptBaseCandidate`, `NeutralScriptAttachmentCandidate`, `_neutral_script_attachment_candidates` | E/X/Q; G03,G06 |
+| raised roles, prescripts, isotope/tensor slots | `NotationLexicalAlternative`, `GrammarToken`, `NotationInterpretation` | X/Q; G06,G11 |
+| rule primitives, stroke/rectangle | `SpatialObservation`, `NotationRelationshipCandidate`, `_fraction_decisions` | E/X; G07 |
+| nested fraction ownership | `_resolve_fraction_component_exclusivity`, `ResolvedNotationStructure` | X; G08 |
+| accents, arrows, hats, dots, bars | drawing evidence + graph + grammar | X; G09 |
+| radical glyph, hook, vinculum, degree | `_RADICAL_OPERATORS`, `_GRAMMAR_RADICAL`, graph | E lexical/X spatial; G10 |
+| large operators, calculus, evaluation bars | `_LARGE_OPERATORS`, grammar, joint interpretations | E lexical/X/Q; G11 |
+| fences, extensible glyphs, matrices, bra-ket | `_OPEN_TO_CLOSE`, grammar, row hypotheses | E partial/X; G11 |
+| units, chemistry, confusables | `_lexical_alternatives`, `UNIT_VOCABULARY_VERSION`, `chemical_symbol_segments` | E/X/Q; G02,G11 |
+| bounded SLT/SPPF | `build_sd05_token_lattice`, `parse_notation_tokens`, `PackedParseNode`, `NotationPackedForestNode` | E; G12 |
+| semantic lifting and prose context | `NotationExpressionNode`, `NotationInterpretation`, `NotationConstraint`, `_make_interpretation` | E/X; G12 |
+| outlined glyphs / shape recognition | drawing observations; no qualified recognizer established | N; G09,G13 |
+| raster OCR / deskew / fusion | tree contains `pipeline/document/ocr_provider.py`; V1 notation adapter not established | N integration; G13,G14 |
+| provenance / uncertainty | `NotationSourceReference`, `NotationSourceRange`, `ScriptPositionEvidence` | E/X/Q; G02,G03,G14 |
+| canonical output | `equation_payload_from_notation_artifact`, `EquationPayload.notation_artifact`, `SpecialistRegistry`, `SpecialistRunner` | E/X/Q; G15 |
+| regression / CDM | source oracle scripts, existing notation tests | E/X/Q; G16 |
+
+## 4. Gap register and implementation contracts
+
+### G01 — Capture enrichment without destructive normalization (P1, X)
+**Cause:** existing P1 retains final geometry, page boxes and rotation, not a proven complete glyph-level transform chain, font-resource identity or encoding-health record. Image resource listing does not establish each occurrence. Ordinary metric boxes are not ink boxes.
+
+**Change:** update `page_capture.py` capture profile; proposed `GlyphTransformEvidence`, `FontResourceEvidence`, `ImageOccurrenceEvidence`, `CaptureQualityDiagnostic`. Add `capture_font_resources`, `capture_image_occurrences`, `capture_optional_glyph_transforms`. Store matrix convention, source coordinate space, resource and occurrence identity, font subtype, mapping availability, bbox kind, clipping/paint order, extraction version. Optional raw content-stream interpretation must correctly handle nested Form XObjects, text state and graphics-state stack; do not reconstruct unavailable CTM from a bbox and claim exactness. Preserve original capture and distinguish additional extraction passes. Selective accurate-bbox extraction must correlate observations explicitly, not overwrite them. Bound font parsing, image pixels, recursion and decoded stream size.
+
+**Acceptance:** repeated XObject occurrences have distinct occurrence IDs; rotated/cropped pages and nested transforms map to the same rendered marks; missing font/CTM produces unavailable evidence; original raw observations unchanged; Type3, missing ToUnicode, hidden OCR and clipped glyph fixtures included.
+
+### G02 — Evidence correlation and lexical fidelity (P0, X)
+**Cause:** independent RAWDICT/trace observations are correct; index-based joins, NFKC, null stripping and Unicode replacement would erase evidence. Glyph ID is font-local, not Unicode.
+
+**Change:** extend `build_page_spatial_map`, `SpatialObservation`, `NotationLexicalAlternative`, `_lexical_alternatives`; proposed `ObservationCorrespondence`, `correlate_glyph_observations`, `derive_lexical_alternatives`. Candidate many-to-many matches based on font resource, origin, bounds, paint order and mapping evidence. Preserve raw codepoint, raw source range, normalized candidate and transformation rule/version. Keep ligatures as one-to-many mappings; null/PUA/control characters become unresolved or explicitly nonsemantic candidates, not deleted source. Confusable substitutions remain alternatives. Never merge two overprinted glyphs solely because positions match.
+
+**Acceptance:** shuffled trace order, ligatures, missing mappings, duplicated paints, Greek/Cyrillic lookalikes, mathematical alphanumeric variants; no invented Unicode, stable IDs and reversible provenance.
+
+### G03 — Affine-aware pair geometry and uncertainty (P0, X/Q)
+**Cause:** `build_notation_relationship_graph` (1447 onward) projects into a line frame; largest-font cohort median is a provisional baseline, not a reliable expression nucleus. Current `ScriptPositionEvidence` (147 onward) is unavailable/unqualified for uncertainty. Scalar span size cannot recover shear or anisotropic transforms.
+
+**Change:** extend `ScriptPositionEvidence`, `NotationRelationshipCandidate`, `NeutralScriptBaseCandidate`; proposed `LocalGeometryFrame`, `EffectiveScaleEvidence`, `MeasurementInterval`, `PairGeometryEvidence`, `measure_attachment_pair`, `estimate_baseline_hypotheses`. Retain current line frame for coarse search. For unit writing direction d, n=(-dy,dx), y-down, u=p·d, v=p·n; negative v displacement means raised only in the correctly oriented frame. For known invertible base glyph linear transform A_b from em-space to page-space, use q=A_b^{-1}(p_a-p_b) in the base frame (declare axis orientation). This is invariant to a common invertible affine transform T because (TA_b)^-1 TΔp=A_b^-1Δp. Separate projected scales alone do not remove shear: if A_b has off-diagonal terms, along displacement contaminates normal displacement. Reject ill-conditioned inverse as unavailable; use provider frame as provisional fallback. Do not apply CTM twice to already transformed origins. For bounds, transform actual quad/outline corners when available; inverse-transforming page AABB gives conservative bounds, not exact ink. Support composite bases with baseline and extent hypotheses, not arbitrary first glyph. Pair features: signed normal displacement, left/right clearance, overlap with declared denominator, scale ratios per axis, glyph height (bbox kind tagged), relative angle. Negative clearance is valid. Keep pair-local parent scale for nested scripts.
+
+Uncertainty: if displacement interval D=[dL,dU] and positive scale S=[sL,sU], normalized interval is min/max of the four endpoint quotients; if sL<=0 or unknown, normalized feature unavailable. Include origin, transform, bbox, correlation and baseline errors; worst-case sum unless dependency is established. Separate numerical precision, systematic provider error, model ambiguity and empirical coverage. A statistical interval must state coverage and profile; not a guaranteed bound. A bounded measurement is necessary but not sufficient for classification qualification. Preserve existing qualification fields and add policy/profile evidence; never mark qualified just because CTM exists.
+
+**Acceptance:** common affine transform metamorphic tests (translation, rotation, anisotropy, shear, reflection with explicit direction), mixed local frames, vertical writing unsupported disposition, zero scale, uncertain base, fraction as nucleus, baseline contaminated by large operators. True relations remain candidates under supported transforms; unsupported cases abstain. No universal epsilon.
+
+### G04 — Optional metric enrichment (P1, N)
+**Cause:** `_span_font_sizes_by_source` supplies scale cohort, not verified font metric evidence. Font subset may omit MATH and original engine is often unrecoverable.
+
+**Change:** proposed `FontMetricProfile`, `MetricProvenance`, `resolve_font_metric_profile`, `load_tfm_metrics`, `load_opentype_math_metrics` in a bounded specialist helper. Distinguish exact embedded metrics, verified external font match, inferred family prior and unavailable. Record digest, UPM/design size, style, engine hypothesis, source and version; cache by content identity. Use metrics to predict feasible layout intervals, not force inverse semantic decisions. Handle MathKern, italic correction, accent attachment and assembly only when supported. No external font download required for native parsing.
+
+**Acceptance:** five corrected STIX values, CM optical sizes, different font binaries with same name, missing MATH, unsupported Type3; absence never fabricates defaults or blocks otherwise supported syntax.
+
+### G05 — Region admission and scope (P1, X)
+**Cause:** page-level routing loses mixed modalities; owner attribution and existing scope qualification are useful but not evidence that every equation region is detected. Nearest-neighbor geometry may cross columns or unrelated rows.
+
+**Change:** extend `NotationScopeQualification`, `NotationPageRegionReference`, `PageGeometryCandidate`, `build_notation_relationship_graph`; proposed `NotationRegionEvidence`, `RegionAdmissionDecision`, `plan_notation_regions`. Reuse layout map and row hypotheses; admit native/vector/raster simultaneously, with region boundaries, owner scope and coverage status. Include image-only/outlined regions, embedded bad OCR, captions and rotated labels. Do not assume region proposals are equations; preserve nonmath alternative. Keep budgets and explicit incomplete coverage. Region crops may overlap but identity/ownership must be reconciled globally.
+
+**Acceptance:** mixed native and scanned equations on same page, two columns, table cells, figure labels, prose, multiline equations, cropped expressions. No cross-owner attachment without explicit scope evidence.
+
+### G06 — Script candidate completeness and qualification (P0, X/Q)
+**Cause:** resolver 397–735 uses `_PROVISIONAL_POSITION_GROUPING_TOLERANCE=.5` page units for raised/lowered, same-level and nested distinction. Current producer intentionally unqualified; neutral alternatives already exist. Absolute grouping can suppress true candidates before joint resolution. `_MAX_NEUTRAL_BASE_ALTERNATIVES=256` is resource cap, not correctness evidence.
+
+**Change:** update `_neutral_script_attachment_candidates`, `_script_decisions`, `NeutralScriptBaseCandidate`, `NeutralScriptAttachmentCandidate`, `_validate_neutral_script_candidates`. Introduce `ScriptGroupingPolicy` and `qualify_script_position` using G03 pair features. Separate candidate recall policy, grouping and acceptance. Keep .5 only as labeled provisional compatibility with current behavior until replacement qualified; do not use it to eliminate the sole plausible nested hypothesis. Enumerate left/right, upper/lower, composite and parent-script bases, same-size scripts, multi-token script groups, paired and ordered slots. Record pruned hypotheses and truncation. A smaller script is a feature, not a requirement. Native superscript flags are corroboration only. Acceptance requires qualified geometry where needed and consistent grammar/global constraints, not nearest base or score alone.
+
+**Acceptance:** x_{i_j}, x^{i_j}, x_i^2, x' versus x^2, isotope prescripts, tensor slots, same-size scripts, citations, degree, composite nucleus, ambiguous competing bases, cap exhaustion. Re-run 15-profile matrix under locked extractor; report candidate recall separately from final precision and abstention.
+
+### G07 — Unified rule evidence, not rule semantics (P1, X)
+**Cause:** fraction resolver 801–1148 uses drawing/token association, including dimensionless overlap/min(widths) threshold .5. Stroke centerline can have zero-height bbox. Gemini aspect/thickness/axis gates are not qualified.
+
+**Change:** extend `NotationRelationshipCandidate`, `_fraction_decisions`; proposed `RuleGeometryEvidence`, `build_rule_geometry_candidates`, `measure_rule_association`. Normalize stroked segments and filled thin polygons into orientation, endpoints, effective thickness interval, cap/join, source IDs, paint/clipping evidence; preserve representation kind. Width of stroke under affine transform depends on orientation; use rendered perpendicular thickness when available. A rule may support fraction, radical, accent, underline, minus, table or nonmath hypotheses. Axis reference is style/font-specific and y-down sign must be explicit. Overlap ratio undefined for zero-width operands; mark unavailable. Use numerator/denominator region and composite-child hypotheses; no shortest-bar greedy commitment.
+
+**Acceptance:** zero-height strokes, short/thick fractions, filled rectangles, slanted transforms, fraction adjacent to table, minus/overbar, binomial without bar, nested fractions. Test both false positives and false negatives of current .5 overlap.
+
+### G08 — Recursive containment versus direct ownership (P0, X)
+**Cause:** directly inspected `_resolve_fraction_component_exclusivity` (1429–1481) indexes `component_token_ids` by fraction structure and marks every structure sharing a token ambiguous, removing conflicting accepted structures. This is conservative for competing bars, but cannot distinguish a legal ancestor/descendant overlap if component lists include descendants. This is a contract gap, not proof every nested fraction currently fails.
+
+**Change:** update `ResolvedNotationStructure`, `NotationRelationDecision`, `_resolve_fraction_component_exclusivity`, `_geometry_seed_specs`, `_build_joint_graph`; proposed `StructureComponentReference`, `StructureContainmentConstraint`, `validate_structure_ownership`. Each interpretation has direct role edges (numerator/denominator/etc.) to token or child structure; transitive token coverage is derived separately. A leaf has one direct consuming parent per interpretation (non-consuming evidence may be shared); a child structure has one consuming parent; containment acyclic. Alternative interpretations may share leaves. Two incomparable consuming structures claiming the same leaf conflict. Nested example outer frac(inner frac(a,b),c): b belongs directly to inner denominator, transitively to outer numerator; valid. Do not select shortest span to break conflicts; preserve alternatives. Scope constraints must not confuse canonical owner paths with mathematical containment.
+
+**Acceptance:** nested fractions both directions, continued fractions, sibling competing bars, shared rule evidence, cycles, partial overlap, same token in both roles, serialization/reload; verify legitimate nesting accepted when evidence qualified and competing interpretations remain ambiguous.
+
+### G09 — Accents and vector shape hypotheses (P1, X/N)
+**Cause:** drawing observations exist but qualified shape-to-symbol and accent attachment coverage not established. Nearest overlapping glyph fails for wide accents, italic correction, combining marks and composite nuclei. Bold is not proof of vector semantics.
+
+**Change:** proposed `ShapeHypothesis`, `AccentAttachmentCandidate`, `build_shape_hypotheses`, `build_accent_attachment_candidates`; extend relationship graph, lexical alternatives and geometry seed specs. Retain combining marks and independent strokes; candidate base can be token, group or expression. Evaluate anchor, overlap, signed clearance, extent, stroke topology and optional MATH accent attachment; no fixed overlap/clearance gates. Separate visual decoration (bar, arrow, hat, dot, tilde) from meaning (mean, conjugate, vector, time derivative, unit vector). Overline of one or many glyphs is not semantically determined by count. Outline classifier must expose unsupported/unknown and preserve paths; do not equate every closed path to a glyph.
+
+**Acceptance:** widehat/overline AB, arrow crossing neighbors, narrow i/j accents, double dot, combining Unicode, detached vector strokes, bold headings, empty numerator false fraction; alternative bases retained.
+
+### G10 — Radical assembly and index scope (P1, X)
+**Cause:** radical lexical grammar exists (`_RADICAL_OPERATORS`, `_GRAMMAR_RADICAL`), but hook/vinculum assembly and degree geometry qualification not established. Gemini welding formula has ambiguous dimensions; strict radicand bbox containment rejects overhang and metric-box artifacts.
+
+**Change:** proposed `RadicalAssemblyCandidate`, `build_radical_assembly_candidates`, `measure_shape_join`; extend `build_notation_relationship_graph`, `_geometry_seed_specs`, grammar lattice. Treat welding as logical association, never mutate raw paths. Candidate hook may be glyph, variant, assembly or vector; vinculum optional/unknown; evaluate endpoint distance, tangent continuity, stroke thickness, transform and uncertainty separately. Enumerate radicand extent and degree vs preceding power; permit nested radicals and overhang. Use font kern/assembly as optional priors.
+
+**Acceptance:** sqrt, indexed/nested radicals, disconnected strokes, no visible rule, long radicand, 2³√x ambiguity, checkmarks and V shapes, transformed rules. No 0.15em hard gate.
+
+### G11 — Structural and domain coverage (P1/P2, X/Q)
+**Cause:** grammar already contains large operators, vector operators, chemistry and unit vocabulary; lexical recognition is not proof of spatial or semantic completeness. Display/inline does not determine limits; explicit limits/nolimits and operator conventions override. Trailing dx may be multiplication or differential; T may be exponent or transpose.
+
+**Change:** extend `GrammarToken`, `build_sd05_token_lattice`, `parse_notation_tokens`, `NotationExpressionNode`, `NotationInterpretation`, `_geometry_seed_specs`; proposed `OperatorLimitCandidate`, `OrderedScriptSlot`, `FenceAssemblyCandidate`, `DomainContextEvidence`, `build_operator_limit_candidates`, `build_fence_assembly_candidates`, `derive_domain_interpretations`. Preserve side and above/below limits independent of inferred style; support integral bounds, differential binding alternatives, derivative fractions, evaluation bars, ordered tensor slots, scalable fences, matrix row/column hypotheses, bra-ket/absolute/norm/conditional bars, units and chemistry. Domain context must reference actual source spans and scope; upright font and lexicon are soft evidence. Do not treat inverse function and reciprocal, prime and derivative, transpose and power as universally interchangeable. Domain lifters produce alternative interpretations, not destructive rewrites. Reuse existing grammar families and unit registry; inventory production-level coverage before adding rules.
+
+**Acceptance:** explicit limits/nolimits/displaylimits, inline sum with limits, display integral side limits, partial/mixed derivatives, dx as product, f(x) ambiguity, sin^-1, matrix A^T, tensor order, isotopes, bra-ket, units versus variables, balanced nested delimiters. Assert structural and semantic outcomes separately.
+
+### G12 — Joint ambiguity resolution, no resolved-SLT prerequisite (P0, X)
+**Cause:** existing Earley parser consumes token lattice; it is not automatically a general 2D parser. `reconstruct_notation_jointly` already combines geometry-seeded parse requests and joint graph. Gemini's resolved SLT before semantic lifting loses hypotheses; independent parse and geometry commitments can disagree.
+
+**Change:** extend `GeometrySeededParseRequest`, `_geometry_seed_specs`, `_build_geometry_parse_roots`, `_build_joint_graph`, `_interpretation_status`, `_make_interpretation`, `NotationConstraint`, `NotationJointGraph`, `NotationInterpretation`. Proposed `InterpretationSupport`, `evaluate_joint_constraints`, `derive_domain_interpretations` (G11). Represent spatial roles as graph hypotheses and geometry-seeded lattice inputs; retain packed alternatives and map each semantic interpretation to compatible spatial derivations. Hard constraints: identity, acyclic containment, valid scope, direct ownership, grammar role compatibility. Soft evidence: metric priors, style, context, OCR. Unknown is not false. Semantic evidence may select among feasible spatial alternatives but cannot manufacture a missing glyph or promote unqualified measurement. If all feasible interpretations agree on a projection, emit that projection with residual ambiguity; otherwise abstain. Keep syntax and meaning statuses separate. SLT/AST may be derived views of the same artifact, not new authoritative trees. Preserve resource caps and propagate truncation as incomplete search, never uniqueness.
+
+**Acceptance:** same geometry with different meanings, semantic context resolves competing spatial attachment only when evidence supports it, contradictory OCR/native, ambiguous f(x), equivalent derivations, cap exhaustion, deterministic IDs, no accepted interpretation relying on rejected constraints.
+
+### G13 — Recognizer admission and multimodal extraction (P2, N integration)
+**Cause:** tree contains `src/learning_platform/pipeline/document/ocr_provider.py`; its API and suitability for math are not established here. No verified V1 math OCR adapter. Gemini assumes UniMERNet/MinerU2.5 provide confidence and exact boxes without API evidence.
+
+**Change:** inspect existing OCR provider before adding adapter; proposed `MathRecognitionProvider`, `MathRecognitionRequest`, `MathRecognitionResult`, `RecognizerCapabilityManifest`, `recognize_notation_region`. Provider manifest pins model/weights, preprocessing, output schema, supported languages/handwriting, region vs token geometry, scores and calibration. Accept sequence-only LaTeX as region-level hypothesis; token boxes unavailable unless explicitly produced and validated. Do not invent token locations by distributing region width. Parse returned markup as untrusted bounded input; no TeX execution or external resource expansion. Record render transform, crop, DPI, deskew, padding and original image occurrence. Multiple lanes may run for same region. Local execution preferred; remote processing requires explicit data policy, timeouts and budgets. Recognizer failure must not erase native evidence.
+
+**Acceptance:** capability contract tests for each selected version; no score/box fields when unsupported; malformed output, timeouts, empty result, oversized region, mixed modalities, deskew inverse mapping. Evaluate UniMERNet and MinerU2.5 separately; selection blocked until model API, license, hardware and benchmark verified.
+
+### G14 — Multimodal provenance and fusion (P0 for OCR release, X/N)
+**Cause:** existing `NotationSourceReference`/`NotationSourceRange` address native evidence; derived recognizer tokens are not original PDF characters. Native and OCR from same pixels are correlated, not independent votes.
+
+**Change:** extend source-reference contract or add typed derived-evidence references integrated with existing source index (not parallel authority). Proposed `DerivedNotationObservation`, `EvidenceDerivation`, `ModalityCorrespondence`, `fuse_notation_evidence`. Each derived record includes capture/page/region IDs, input observation IDs or render hash, provider/model/profile, preprocessing transform chain, output index, geometry availability, score kind and diagnostics. DAG derivation edges acyclic; deterministic IDs include version and input identity. Distinguish observed, inferred and recognized content. Align OCR sequence to native lattice using bounded alternatives; retain unmatched tokens and conflicts; do not overwrite source text. No numeric fusion without calibration; evidence agreement does not imply independent probability. Provenance for region-only token remains region-only. Preserve artifact lineage through serialization and canonical projection.
+
+**Acceptance:** native/OCR disagreement, duplicate hidden OCR layer, outlined glyph plus OCR, repeated image occurrence, crop rotation, missing token boxes, stale model version, source tampering. Every emitted token traceable to evidence or explicitly derived region; no false source ranges.
+
+### G15 — Canonical composition and orchestration (P0, X/Q)
+**Cause:** `reconstruct_notation_jointly` and `equation_payload_from_notation_artifact` exist; previous audit found no registered complete specialist path. Existing `SpecialistRegistry`, `SpecialistRunner`, `CanonicalDocumentBuilder` are intended integration points; claims stage is not full reconstruction. Composition contract tests exist; do not infer production readiness from them.
+
+**Change:** proposed `NotationReconstructionSpecialist`, `register_notation_reconstruction_specialist`, `compose_notation_artifact`; update specialist exports/registration and existing composition adapter, not a new pipeline. Input capture/source index/layout/working document identities must agree; build graph/candidates/reconstruction once per admitted scope, pass artifact through existing EquationPayload adapter. Use builder's mutation contract only; keep semantic logic outside builder. Preserve original document text, owner path, source ranges, unresolved status and diagnostics. Define idempotence, conflict with existing equation payload, deterministic ordering and failure isolation. Verify existing adapter before adding symbols; reuse if already implemented.
+
+**Acceptance:** real PDF → capture → canonical document → specialist → EquationPayload → serialization/reload; no cross-page/owner identity leakage, repeated run idempotent, partial failures visible, ambiguous artifacts not advertised as resolved equations. Validate canonical schema and existing consumers.
+
+### G16 — Qualification infrastructure (P0, Q)
+**Cause:** earlier CI run 50386911787 passed capture (35+3), parser/composition (123), source oracle (21); focused workflow did not run relationship tests. Prior experiment used PyMuPDF 1.26.7 vs repository-reported lock 2.2. No candidate-level precision/recall, transform robustness or calibrated uncertainty established.
+
+**Change:** extend `scripts/build_notation_source_oracle.py`, `scripts/generate_notation_test_pdfs.py`, `tests/fixtures/notation_recognition_oracle`, `tests/fixtures/notation_pdf_generator`, `.github/workflows/ci.yml`; proposed `GeometryQualificationProfile`, `ThresholdQualificationRecord`, `evaluate_notation_geometry`, `test_notation_geometry_metamorphic.py`, `test_notation_multimodal_provenance.py`. Include existing `test_notation_relationships.py`, `test_notation_reconstruction.py`, `test_notation_composition_contract.py`, `test_notation_source_oracle.py` in appropriate CI. Record locked dependency and actual runtime version, engine/font hashes, source labels and fixture digest. Oracle must be independent of implementation predictions; annotate multiple valid interpretations and unobservable semantics. Avoid training/test leakage by grouping source expression families and document/font profiles. Include AP Physics fixture as real-world regression, not sole ground truth.
+
+**Acceptance:** candidate recall, false candidate rate, direct attachment accuracy, structural exact match/tree relation F1, semantic accuracy on identifiable cases, abstention coverage/risk, source coverage, runtime/memory and truncation. Report per profile/component with denominators and uncertainty, not only aggregate. CDM is complementary visual/character matching, not proof of semantic or provenance correctness. Establish baseline and approve target operating points before threshold promotion; no invented accuracy targets.
+
+## 5. Numeric threshold adjudication register
+
+No proposed empirical cutoff is approved by this review. Qualification requires a declared operand/unit, applicability profile, independently labeled positive and negative cases, boundary tests, held-out validation, operating-point rationale and explicit fallback. A measured font constant is not a classifier threshold.
+
+| Proposal / value | Mathematical issue | Disposition and qualification experiment |
+|---|---|---|
+| Existing script .5 page units | scale-variant, conflates three grouping tasks | retain provisional only; sweep separately for baseline, same level, nested distinction across affine transforms; G06 |
+| Earlier .08 em | normalization does not establish class separation | reject universal gate; compare candidate recall against pair-local intervals |
+| Script scale ratio <1 | same-size scripts and style overrides | soft feature; include equal/larger scripts and small baseline text |
+| Accent overlap >=50% | denominator unspecified; narrow accents and wide bases | define overlap/base, overlap/accent and IoU separately; sweep by accent type, compare nearest and composite alternatives |
+| Accent clearance .05–.35 em | ink vs metric box, negative/zero gaps possible | soft signed clearance; measure across glyph/engine/mark profiles |
+| Overline >=2 glyphs | count does not establish semantics | reject semantic rule; test single glyph conjugate/mean and multi-glyph bar |
+| Fraction aspect >5:1 | undefined for centerline height zero; short thick rules | use length/effective thickness when positive; no hard gate; include short fractions and long underlines |
+| Rule thickness .02–.10 em | font, style, transform, explicit rule settings | optional metric prior; include custom rule widths and filled/stroked rules |
+| Axis ≈.25 em | STIX artifact .258, axis differs by font/style | font-specific signed axis interval; test off-axis fractions and table rules |
+| Existing fraction overlap .5 | overlap/min widths, not same as script .5 | sweep independently; test offset numerator, nested structures, zero-width tokens |
+| Radical join <=.15 em scaled by thickness | dimensional ambiguity if em length multiplied by thickness | reject formula; endpoint distance/em and distance/thickness separate dimensionless features; test joins and unrelated strokes |
+| Strict radicand inside rule | ink overhang, clipped rule, metric bbox | soft containment; test nested/overhanging radicands |
+| Outlined glyph area <2 em² | unknown em in text-free region; arbitrary cutoff | provisional region feature only if scale supported; compare against diagrams, punctuation, icons |
+| OCR 300+ DPI | sampling cost, source raster resolution and model preprocessing | benchmark DPI/crop policy (e.g. 150/300/450/600 as experimental levels, not defaults); measure recognition and cost; no claim upsampling restores information |
+| PUA U+E000–U+F8FF | valid BMP range, not exhaustive Unicode PUA | deterministic encoding flag, not failure threshold; include supplementary PUA and legitimate private encodings |
+| 10/11/12pt, .25–2× | experimental levels, not classifier cutoffs | retain matrix, expand with nonuniform/rotated/sheared cases |
+| 70%, 55%, .360 em etc. | font metrics/observations, not universal decisions | retain only with profile provenance |
+| Existing parser/graph budgets | resource limits, not evidence of uniqueness | test exhaustion and deterministic incomplete disposition; tune from workload |
+
+Nearest attachment, shortest-span selection, display/inline limits, bold vector, upright unit, automatic trailing differential and stripping highlights are nonnumeric policies that also require qualification. Reject irreversible use. Highlight removal/deskew must be derived render variants with original evidence retained. Any future threshold introduced in code requires a corresponding qualification record; do not replace one magic constant with several undocumented constants.
+
+## 6. Revised architecture and contracts
+
+```mermaid
+flowchart TD
+ P1[P1 immutable capture] --> P2[P2 source index and spatial map]
+ P2 --> R[Region admission and scope]
+ R --> N[Native evidence and pair geometry]
+ R --> V[Vector rule and shape hypotheses]
+ R --> O[Optional math recognizer]
+ N --> F[Source-addressed evidence fusion]
+ V --> F
+ O --> F
+ F --> G[Existing relationship graph and neutral candidates]
+ G --> L[Existing token lattice and geometry seeds]
+ L --> E[Bounded Earley and SPPF]
+ G --> J[Existing joint reconstruction]
+ E --> J
+ C[Source-addressed domain context] --> J
+ J --> A[NotationArtifact and alternative interpretations]
+ A --> Q[Existing EquationPayload adapter]
+ Q --> D[Canonical composition]
+```
+
+Logical boundaries: capture reports observations, not semantics; region admission reports scope and coverage; geometry reports measurements and hypotheses; parser reports grammatical derivations; joint reconstruction evaluates compatibility and ambiguity; canonical composition persists supported projections and unresolved alternatives. No stage may silently upgrade the evidence quality of an upstream stage. The OCR path is optional and must not block native processing. SLT and semantic AST are views of the same interpretation graph, with source references retained.
+
+Proposed minimal API shapes (illustrative, adapt to existing Pydantic contracts rather than duplicate them):
+
+```python
+measure_attachment_pair(base, attached, frame, scale_evidence) -> PairGeometryEvidence
+build_rule_geometry_candidates(spatial_map, scope) -> tuple[RuleGeometryEvidence, ...]
+validate_structure_ownership(structures, interpretation_id) -> tuple[NotationConstraint, ...]
+recognize_notation_region(request: MathRecognitionRequest) -> MathRecognitionResult
+fuse_notation_evidence(spatial_map, derived_observations) -> EvidenceFusionResult
+compose_notation_artifact(artifact, working_document, builder) -> CompositionResult
+```
+
+`PairGeometryEvidence` must include base/attached source IDs, frame ID, signed displacement and interval, horizontal/vertical scale provenance, bbox kind, normalized interval or unavailable, measurement status, policy version and qualification status. `EvidenceFusionResult` and `CompositionResult` are proposed return contracts; reuse equivalent existing types if available. New IDs must be deterministic over canonicalized inputs and rule/profile versions; validate foreign references and source identity. Avoid parallel persisted copies of token or graph data. Existing versioned artifact schema changes require serialization and consumer contract tests.
+
+## 7. Phased implementation and release gates
+
+| Phase | Work | Exit gate |
+|---|---|---|
+| M2-A baseline and errata | G16, G01/G02 inventory, correct research tables, pin source/runtime and fixture identity | existing tests pass including relationship tests; source oracle independent; baseline metrics recorded; no semantic behavior changes |
+| M2-B measurement foundation | G01–G04, G06 pair features | transform and uncertainty contract tests pass; provisional versus qualified states enforced; no hard cutoff promotion without evidence |
+| M2-C native structural reconstruction | G05–G10 | candidate recall and false-positive analysis by component; legal nested ownership; accents/radicals preserve alternatives; no greedy pruning |
+| M2-D joint semantics | G11–G12 | grammar/geometry/semantic alternatives linked; constraint invariants; bounded incomplete search; structural vs semantic metrics separate |
+| M2-E native integration | G15, G16 | end-to-end native PDF canonical composition qualified, including partial/ambiguous results and replay |
+| Subsequent multimodal milestone | G13–G14, expand G05/G09/G16 | provider capability and license verified; provenance and fusion tests; mixed-document benchmark; no invented token geometry |
+
+These are proposed subphase labels, not a redefinition of the repository's approved M2/M3 milestone contracts. Reconcile with documents 28–30 before scheduling. Native integration can be developed in parallel behind the existing specialist boundary but must not be declared qualified until upstream contracts pass. Multimodal release is independent of native release and requires its own gates. Do not defer provenance design until after OCR implementation.
+
+## 8. Decision register and unresolved verification tasks
+
+- Approve reuse of current source index, relationship graph, token lattice, Earley/SPPF, joint graph and EquationPayload contract.
+- Approve research errata against artifact JSON; do not infer font identity beyond artifact evidence.
+- Reject universal geometric classification cutoffs, resolved-SLT prerequisite, nearest-base commitment and strict transitive token exclusivity.
+- Retain current .5 only as provisional until replacement qualification; its candidate-recall risk is an explicit open defect.
+- Approve pair-local affine-aware measurement design, subject to transform availability and calibrated uncertainty.
+- Approve optional metric and multimodal enrichment, not a mandatory engine/font classifier or OCR provider selection.
+- Before implementation, inspect full current Stage 4M documents 24–30, existing composition tests, OCR provider contract, all grammar productions and source-oracle adjudications; refine proposed symbols against actual equivalent types. This review refreshed core symbol inventory and fraction exclusivity body but did not perform exhaustive fresh line-by-line review of all repository modules. Claims of missing capabilities outside the inspected path remain provisional.
+- Repeat original experiment using actual locked runtime, verify font binaries and raw observations; run resolver on labeled fixtures. No threshold, uncertainty bound, OCR model or performance target is empirically qualified here.
+- Do not commit or modify application code as part of this review. All changes are recommendations pending design acceptance.
+
+## 9. Repository evidence index
+
+All links pinned to reviewed commit:
+
+- [P1 capture](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/pipeline/v1/capture/pymupdf/page_capture.py)
+- [Spatial evidence](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/pipeline/v1/specialists/notation_evidence.py)
+- [Relationships and script evidence](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/pipeline/v1/specialists/notation_relationships.py)
+- [Resolver grouping](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/pipeline/v1/specialists/notation_resolver.py#L397-L735)
+- [Fraction resolver](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/pipeline/v1/specialists/notation_resolver.py#L801-L1147)
+- [Fraction exclusivity](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/pipeline/v1/specialists/notation_resolver.py#L1429-L1481)
+- [Candidate generation](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/pipeline/v1/specialists/notation_candidates.py)
+- [Grammar](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/pipeline/v1/specialists/notation_grammar.py)
+- [Earley](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/pipeline/v1/specialists/notation_earley.py)
+- [Joint reconstruction and payload adapter](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/pipeline/v1/specialists/notation_reconstruction.py#L1909-L2118)
+- [Notation models](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/models/v1/notation.py)
+- [Registry](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/pipeline/v1/specialists/registry.py)
+- [Existing OCR provider path](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/src/learning_platform/pipeline/document/ocr_provider.py) (tree verified only)
+- [Generalized parser design](https://github.com/balajit/learning_platform/blob/879bc6dca5546033852727afce9aa798dc057b5a/docs/chatgpt/designs/canonical-document-assessment/30-pipeline-v1-p4-stage-4m-m2-generalized-parser-design.md) (tree verified; fresh detailed review pending)
+- [Earlier focused CI](https://github.com/balajit/learning_platform/actions/runs/50386911787)
