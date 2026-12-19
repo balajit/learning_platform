@@ -595,6 +595,23 @@ Remove `source_token_ids`, `interpretations`, `geometry_parse_roots` and `joint_
 
 **Adversarial tests:** assert external artifact JSON contains no `joint_graph`, `geometry_parse_roots`, `interpretations.nodes`, parser root IDs, grammar production IDs or per-production scoring/counters; assert internal reconstruction detail retains them and round-trips. Verify ambiguous complete expression yields one Equation and no disputed projection; partial expression yields retained source content and no Equation; projection failure does not erase a valid source-backed artifact; policy/limit diagnostics survive external projection only as bounded summaries. Verify no internal field is reachable through `EquationPayload.notation_artifact`.
 
+#### 5.6.9 Line-of-sight and blocked-visibility evidence (Part 24 §4.4)
+
+Part 24 requires LOS and non-LOS exploration as candidate-generation evidence; a blocked relationship must not be discarded solely because LOS is blocked. The current `notation_relationships.py` implementation has projected/diagonal nearest-pair candidates but no explicit LOS/occlusion evidence model. Add this as a field on existing relationship candidates, not as a new stage.
+
+Define frozen `LineOfSightEvidence` in `specialists/notation_relationships.py`:
+`pair_id`, source/target observation IDs, source/target anchor IDs, coordinate-space ID, visibility status (`clear`, `blocked`, `possible_blocker`, `unknown`), ordered blocker observation IDs, geometry methods used, paint/clip completeness, algorithm version and reason codes. It is a measurement, not a score or role.
+
+For each already-admitted same-owner candidate pair:
+1. Choose anchors from the relation-specific candidate (base attachment anchor, child glyph anchor, bar midpoint, radical hook, operator glyph, etc.); never choose arbitrary AABB centers as semantic anchors when a source quad/line endpoint exists.
+2. Construct the segment in the shared source coordinate space. If coordinate spaces differ or an anchor is missing, status is `unknown`.
+3. Test against intervening same-owner observations using exact available geometry: character quad where captured; line endpoints; rectangle/quadrilateral vertices; cubic path only when its actual path can be evaluated. Exclude the endpoints and their direct component observations.
+4. If an exact primitive intersects the segment interior, record `blocked` and the blocker IDs. If only a conservative AABB/control-point envelope intersects, record `possible_blocker`; do not call it exact occlusion. If all relevant geometry is complete and no blocker intersects, record `clear`. If clipping, paint order, visibility or required geometry is unavailable, record `unknown`.
+5. Preserve the candidate relationship for all four statuses. LOS may add a constraint/evidence feature to global resolution but is never a hard candidate filter, semantic role, or accepted/rejected decision by itself.
+6. Count blocker tests against the existing 1,000,000 geometry-comparison budget and 100,000 edge budget. Record limit/frontier status using 5.6.2. Use a spatial index only as a conservative broad phase; verify exact candidate blocker sets against brute force on small fixtures.
+
+**Adversarial fixtures:** clear base-to-script segment; same pair with a glyph between anchors; a line drawing crossing the segment; a cubic whose control envelope intersects but curve does not (must be `possible_blocker` unless exact curve evaluation proves it); a clipped/occluded path with incomplete paint evidence (must be `unknown`); and a blocked pair that remains in the candidate graph and can still be selected if grammar/other evidence supports it. Assert no LOS status alone can promote a structure.
+
 ## 6. Updated architecture — existing components, native PDF only
 
 This is a component dependency view, not a verified runtime call sequence. All named functions/classes in the diagram are existing repository symbols; the final specialist integration edge requires verification and completion (G15).
