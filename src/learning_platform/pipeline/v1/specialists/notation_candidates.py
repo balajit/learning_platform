@@ -1359,8 +1359,19 @@ def build_notation_candidate_set(
                 if isinstance(attributes, dict) else ()
             )
             children = node.get("children", [])
+            node_kind = node.get("kind")
+            # The lexical lattice exposes '=' as both @equality and @relation.
+            # These are two terminals for the same source glyph, not competing
+            # operator interpretations; normalize only equality glyph leaves.
+            if (
+                not children
+                and len(node_token_ids) == 1
+                and token_text_by_id.get(node_token_ids[0]) in {"=", "≡", "≈"}
+            ):
+                node_kind = "equality_operator"
+                production_id = "equality_terminal"
             return (
-                node.get("kind"),
+                node_kind,
                 production_id,
                 node_token_ids,
                 structural_attributes,
