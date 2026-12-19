@@ -379,6 +379,18 @@ No new pipeline, source index, region processing stage, evidence fusion stage, p
 
 The diagram remains a dependency view, not a verified call sequence. Policy is an in-process helper invoked by the graph builder, not an orchestrated stage. Downstream consumers validate the same policy digest; do not recalibrate independently. G15 caller verification and production-level grammar review remain open implementation-readiness blockers.
 
+### 6.2 Verified execution substrate and composition safety contract
+
+Branch inspection: registry.py, builder.py, notation_claims.py and specialists/__init__.py (2026-12-19). This verifies callable boundaries, not a production entry-point trace. The attempted v1/mapper.py path returned 404; locate the real caller before selecting a composition hook.
+
+- SpecialistRunner.run(specialist_id, inputs) delegates directly to descriptor.execute(inputs); it does not construct dependencies, schedule stages, catch exceptions or commit mutations. Missing execution raises NotImplementedError. SpecialistRegistry.register rejects duplicate IDs. SpecialistProbe.probe_page permits overlapping applicability; probe results cannot grant exclusive ownership.
+- register_notation_claim_stage registers notation_claims version 1.0 with run_notation_claim_stage. NotationClaimStageInput is frozen and contains archive, source_index, candidate_set. The stage rejects wrong input types, constructs claims/evidence and checks one claim per candidate. NotationClaimStageResult checks archive/index identity, unique claims and terminal units, equal claim/terminal counts, unique and disjoint tokenized/unconsumed observations whose union equals the source-text inventory, terminal membership and facet coverage digest. Preserve all these checks; additionally test candidate-to-terminal bijection rather than relying on counts alone.
+- CanonicalDocumentBuilder.add_root and add_child mutate the document and maintain root/child references; mark_source_consumed requires a unique page inventory and unique source ID. validate revalidates the complete model and replaces the builder's document with an independent validated instance. None of these methods is a transaction or a semantic resolver.
+
+Proposed integration safety rules (binding for G15): prepare all page reconstruction results against one unchanged working-document snapshot; validate archive/index/page/owner identities and policy digest before mutation. Build a composition plan without modifying the input. Apply it to a deep copy using the existing builder, validate, and return the validated copy only on success. Never mark a source consumed merely because it appears in a competing hypothesis or P3 claim. An unresolved interpretation must not silently replace existing text. Repeated application must either return the identical validated result or reject an already-applied plan before mutation; never append duplicate roots. The exact element insertion/replacement API remains gated on inspection of the actual document payload and composition callers; do not invent a second canonical document owner.
+
+Adversarial acceptance cases: duplicate specialist registration; missing execute; wrong stage input; archive/index mismatch; equal claim counts with mismatched terminal identities; overlapping probe proposals; a composition plan whose second mutation fails after its first succeeds (original document byte-equivalent); duplicate application; missing source inventory; unresolved equation retaining original text. These are proposed tests, not executed results.
+
 ## 7. Phased implementation and release gates
 
 | Phase | Work | Exit gate |
