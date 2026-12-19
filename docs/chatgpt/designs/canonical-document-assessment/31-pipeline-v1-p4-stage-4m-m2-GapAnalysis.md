@@ -1601,7 +1601,7 @@ Invalid context/role combinations are configuration errors. Remove `allow_single
 
 **Move current hardcoded conditions into registry validators:**
 - `sd05.physics_style.quantity_relation.v1`: require family evidence intersecting `quantities_units` or `vector_calculus`; absent evidence is unknown, not silent rejection.
-- `sd05.lexical.identifier_alternative.v1`: a single identifier is operand-only unless the exact source token has `chemical_element_adjacent` or `chemical_sequence` evidence; this does not make it a standalone document root.
+- `sd05.lexical.identifier_alternative.v1`: a single-identifier `CONDITIONAL_ROOT` is admitted as a complete root only when the exact source token has `chemical_element_adjacent` or `chemical_sequence` terminal evidence. Otherwise it is rejected as a document root; it may still be admitted as a component when an exact parent role requests it.
 - `sd05.primary.number.v1` and `sd05.primary.unit.v1`: lexical-only operands; only an explicit parent role or `operand_component` may admit them.
 - All aliases are provenance only unless the registry explicitly declares semantic equivalence and identical RHS role mapping.
 
