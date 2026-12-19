@@ -1137,8 +1137,8 @@ The parser entry point must accept an explicit `admission_context` (`document_ro
 | `sd05.expression.unary.v1` | Unary | `@prefix Power` | `unary_expression` / `algebra` | STRUCTURAL_ROOT |
 | `sd05.expression.unary.postfix.v1` | Unary | `Postfix` | `expression` / `algebra` | TRANSPARENT_WRAPPER |
 | `sd05.expression.unary.tight_prefix.v1` | TightUnary | `@prefix Postfix` | `unary_expression` / `algebra` | STRUCTURAL_ROOT |
-| `sd05.expression.script_attachment.v1` | Postfix | `Primary @script` | `scripted_expression_candidate` / `scripts` | STRUCTURAL_ROOT |
-| `sd05.expression.script_attachment.unary.v1` | Postfix | `Unary @script` | `scripted_expression_candidate` / `scripts` | STRUCTURAL_ROOT |
+| `sd05.expression.script_attachment.v1` | Postfix | `Primary @script` | `scripted_expression_candidate` / `scripts` | CONDITIONAL_ROOT |
+| `sd05.expression.script_attachment.unary.v1` | Postfix | `Unary @script` | `scripted_expression_candidate` / `scripts` | CONDITIONAL_ROOT |
 | `sd05.expression.postfix.primary.v1` | Postfix | `Primary` | `expression` / `algebra` | TRANSPARENT_WRAPPER |
 | `sd05.primary.number.v1` | Primary | `@number` | `number` / `arithmetic` | LEXICAL_ONLY |
 | `sd05.lexical.identifier_alternative.v1` | Primary | `@identifier` | `identifier` / `algebra` | CONDITIONAL_ROOT |
@@ -1195,7 +1195,7 @@ The parser entry point must accept an explicit `admission_context` (`document_ro
 | `sd05.system.comma_separated_relations.v1` | SystemCandidate | `@open_brace Relation @comma Relation @close_brace` | `system_candidate` / `systems` | CONDITIONAL_ROOT |
 | `sd05.function.composition.v1` | FunctionComposition | `Expression @composition Expression` | `function_composition_candidate` / `functions` | STRUCTURAL_ROOT |
 | `sd05.sequence.ellipsis.v1` | SequenceCandidate | `Expression @ellipsis Expression` | `sequence_candidate` / `sequences` | STRUCTURAL_ROOT |
-| `sd05.expression.radical.v1` | Radical | `@radical Expression` | `radical_candidate` / `radicals` | STRUCTURAL_ROOT |
+| `sd05.expression.radical.v1` | Radical | `@radical Expression` | `radical_candidate` / `radicals` | CONDITIONAL_ROOT |
 | `sd05.expression.indexed_radical.v1` | Radical | `@script @radical Expression` | `indexed_radical_candidate` / `radicals` | CONDITIONAL_ROOT |
 | `sd05.function.power_application.v1` | Primary | `@identifier @power @number @open_paren Expression @close_paren` | `function_power_application_candidate` / `functions` | STRUCTURAL_ROOT |
 | `sd05.content.physics_style_pattern.v1` | Content | `PhysicsPattern` | `physics_style_pattern_candidate` / `physics_style_pattern` | STRUCTURAL_ROOT |
