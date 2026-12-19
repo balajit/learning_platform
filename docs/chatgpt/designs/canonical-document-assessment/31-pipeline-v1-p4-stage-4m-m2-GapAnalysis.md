@@ -767,7 +767,7 @@ Verified in specialists/notation_grammar.py, materialize_sd05_earley_result, lin
 **Current admission gate (verified):** `_SD05_STRUCTURAL_PRODUCTION_PREFIXES` is a tuple of string prefixes. A materialized root is dropped unless at least one production ID in its tree starts with an admitted prefix. `allow_single_atom_operands` conditionally admits three additional prefixes. Further special cases reject a one-token identifier unless chemical terminal evidence exists, and reject `sd05.physics_style.quantity_relation.v1` unless the tree families contain `quantities_units` or `vector_calculus`. Root alternatives are then deduplicated by profile plus structural tree signature and capped per (start,end,ordered token IDs). This is not a complete semantic admission contract: an unrecognized new production can parse successfully and disappear during projection without a production-specific rejection reason.
 
 **Required replacement:** introduce a declarative, immutable `SD05ProductionAdmission` registry adjacent to the current prefix tuple in `notation_grammar.py`. Each entry is keyed by exact production ID and declares:
-- disposition: `STRUCTURAL_ROOT`, `TRANSPARENT_WRAPPER`, `LEXICAL_ONLY`, or `CONDITIONAL_ROOT`;
+- disposition: `STRUCTURAL_ROOT`, `STRUCTURAL_COMPONENT`, `TRANSPARENT_WRAPPER`, `LEXICAL_ONLY`, `CONDITIONAL_ROOT`, or `CONDITIONAL_COMPONENT`;
 - expected `node_kind` and family labels;
 - optional named condition (for example `chemical_single_atom`, `physics_quantity_bearing`);
 - whether it may independently establish a public root or only contribute provenance beneath another root;
@@ -801,7 +801,8 @@ The table below is the concrete initial manifest to implement. It is derived fro
 - `STRUCTURAL_COMPONENT`: may be materialized only as a child/geometry-seeded component root with an explicit requested role; cannot establish a complete document expression alone.
 - `TRANSPARENT_WRAPPER`: preserves child structure and production provenance, but cannot independently establish a root.
 - `LEXICAL_ONLY`: source token/operand evidence; cannot establish structure.
-- `CONDITIONAL_ROOT`: can be a root only when the named structural prerequisite or explicit request condition is satisfied. An unmet prerequisite is a diagnostic, not silent filtering.
+- `CONDITIONAL_ROOT`: can be a complete root only when the named structural prerequisite or explicit request condition is satisfied. An unmet prerequisite is a diagnostic, not silent filtering.
+- `CONDITIONAL_COMPONENT`: can be materialized only as a component in the declared geometry role and only when its structural prerequisite is satisfied; it cannot establish a complete expression.
 
 The parser entry point must accept an explicit `admission_context` (`document_root` or `geometry_component`) and an optional requested component role. The current boolean `allow_single_atom_operands` becomes a narrowly scoped compatibility input only during migration, then is replaced by `geometry_component` context with an explicit operand role. Do not let a component-only production leak into a document-root parse. A conditional root is eligible only if its declared prerequisite is present in the packed forest and validated against the source evidence; a string in attributes alone is not proof that the prerequisite was met.
 
@@ -877,7 +878,7 @@ The parser entry point must accept an explicit `admission_context` (`document_ro
 | `sd05.chemistry.formula_group.composition.v1` | ChemicalFormula | `ChemicalFormula FormulaGroup` | `chemical_formula_composition_candidate` / `chemical_formula` | STRUCTURAL_ROOT |
 | `sd05.chemistry.formula_group.parenthesis.v1` | FormulaGroup | `@open_paren ChemicalFormula @close_paren` | `chemical_formula_group_candidate` / `chemical_formula` | STRUCTURAL_COMPONENT |
 | `sd05.chemistry.formula_group.bracket.v1` | FormulaGroup | `@open_bracket ChemicalFormula @close_bracket` | `chemical_formula_group_candidate` / `chemical_formula` | STRUCTURAL_COMPONENT |
-| `sd05.chemistry.formula_group.multiplier.v1` | FormulaGroup | `FormulaGroup @number` | `chemical_group_multiplier_candidate` / `chemical_formula` | CONDITIONAL_ROOT |
+| `sd05.chemistry.formula_group.multiplier.v1` | FormulaGroup | `FormulaGroup @number` | `chemical_group_multiplier_candidate` / `chemical_formula` | CONDITIONAL_COMPONENT |
 | `sd05.chemistry.formula_composition.v1` | ChemicalFormula | `ChemicalFormula @chemical_element_adjacent` | `chemical_formula_composition_candidate` / `chemical_formula` | STRUCTURAL_ROOT |
 | `sd05.chemistry.atom_count_subscript.v1` | ChemicalFormula | `ChemicalFormula @script` | `chemical_atom_count_candidate` / `chemical_formula` | CONDITIONAL_ROOT |
 | `sd05.chemistry.reaction_side.species.v1` | ReactionSide | `ChemicalFormula` | `chemical_reaction_side_candidate` / `chemical_reaction` | STRUCTURAL_COMPONENT |
@@ -887,7 +888,7 @@ The parser entry point must accept an explicit `admission_context` (`document_ro
 | `sd05.sets_logic.set_builder.v1` | SetBuilder | `@open_brace Relation @bar Expression @close_brace` | `set_builder_candidate` / `sets_logic` | STRUCTURAL_ROOT |
 | `sd05.calculus.integral_application.v1` | CalculusExpression | `IntegralOperator IntegralBounds IntegralBody DifferentialAttachment` | `integral_application_candidate` / `calculus` | STRUCTURAL_ROOT |
 | `sd05.calculus.integral_operator.v1` | IntegralOperator | `@integral` | `integral_operator_candidate` / `calculus` | STRUCTURAL_COMPONENT |
-| `sd05.calculus.integral_bounds.v1` | IntegralBounds | `@lower_marker Expression @upper_marker Expression` | `integral_bounds_candidate` / `calculus` | CONDITIONAL_ROOT |
+| `sd05.calculus.integral_bounds.v1` | IntegralBounds | `@lower_marker Expression @upper_marker Expression` | `integral_bounds_candidate` / `calculus` | CONDITIONAL_COMPONENT |
 | `sd05.calculus.integral_body.v1` | IntegralBody | `Expression` | `integral_body_candidate` / `calculus` | STRUCTURAL_COMPONENT |
 | `sd05.calculus.differential_attachment.v1` | DifferentialAttachment | `DifferentialAtom` | `differential_attachment_candidate` / `calculus` | STRUCTURAL_COMPONENT |
 | `sd05.calculus.integral_application.indefinite.v1` | CalculusExpression | `IntegralOperator IntegralBody DifferentialAttachment` | `integral_application_candidate` / `calculus` | STRUCTURAL_ROOT |
@@ -926,7 +927,7 @@ The parser entry point must accept an explicit `admission_context` (`document_ro
 | `sd05.expression.nary.sequence.v1` | NaryExpression | `@number @comma @number @comma @number` | `nary_expression_candidate` / `sequences` | CONDITIONAL_ROOT |
 | `sd05.expression.nary.pair.v1` | NaryExpression | `@number @comma @number` | `nary_expression_candidate` / `sequences` | CONDITIONAL_ROOT |
 | `sd05.system.comma_separated_relations.unbraced.v1` | SystemCandidate | `Relation @comma Relation` | `system_candidate` / `systems` | CONDITIONAL_ROOT |
-| `sd05.operator.large.v1` | LargeOperatorApplication | `@integral @lower_marker Expression @upper_marker Expression` | `large_operator_candidate` / `calculus` | STRUCTURAL_COMPONENT |
+| `sd05.operator.large.v1` | LargeOperatorApplication | `@integral @lower_marker Expression @upper_marker Expression` | `large_operator_candidate` / `calculus` | CONDITIONAL_COMPONENT |
 | `sd05.operator.application.v1` | LargeOperatorApplication | `@large_operator @lower_marker @open_brace Relation @close_brace @upper_marker Expression Expression` | `large_operator_application_candidate` / `calculus` | CONDITIONAL_ROOT |
 | `sd05.operator.application.simple.v1` | LargeOperatorApplication | `@large_operator Expression` | `large_operator_application_candidate` / `calculus` | STRUCTURAL_ROOT |
 | `sd05.quantity.unit_operation.v1` | UnitExpression | `UnitExpression @division UnitExpression` | `unit_quotient_candidate` / `quantities_units` | STRUCTURAL_COMPONENT |
@@ -936,7 +937,7 @@ The parser entry point must accept an explicit `admission_context` (`document_ro
 | `sd05.chemistry.stoichiometric_coefficient.v1` | ChemicalFormula | `@stoichiometric_coefficient ChemicalFormula` | `stoichiometric_coefficient_candidate` / `chemical_formula` | STRUCTURAL_ROOT |
 | `sd05.chemistry.formula_composition.unpositioned.v1` | ChemicalFormula | `ChemicalFormula @number ChemicalFormula` | `chemical_formula_composition_candidate` / `chemical_formula` | CONDITIONAL_ROOT |
 | `sd05.chemistry.formula_composition.unpositioned_suffix.v1` | ChemicalFormula | `ChemicalFormula @number` | `chemical_formula_composition_candidate` / `chemical_formula` | CONDITIONAL_ROOT |
-| `sd05.calculus.differential_atom.v1` | DifferentialAtom | `@differential` | `differential_term_candidate` / `calculus_differential` | LEXICAL_ONLY |
+| `sd05.calculus.differential_atom.v1` | DifferentialAtom | `@differential` | `differential_term_candidate` / `calculus_differential` | STRUCTURAL_COMPONENT |
 | `sd05.calculus.differential_term.v1` | DifferentialTerm | `Expression DifferentialAtom` | `differential_term_candidate` / `calculus` | STRUCTURAL_ROOT |
 | `sd05.calculus.derivative_ratio.expanded.v1` | CalculusPrimary | `@identifier @division @identifier @identifier` | `derivative_operator_candidate` / `calculus` | STRUCTURAL_ROOT |
 | `sd05.expression.function_power.script.v1` | Primary | `@function_name @script @identifier_adjacent` | `function_power_application_candidate` / `functions` | STRUCTURAL_ROOT |
@@ -959,6 +960,18 @@ The parser entry point must accept an explicit `admission_context` (`document_ro
 | `sd05.expression.multiplicative.division.single_letter_product.v1` | Multiplicative | `Power @division Power @identifier_adjacent_split` | `binary_expression` / `algebra` | STRUCTURAL_ROOT |
 
 **Important adversarial qualification of this manifest:** these are projection dispositions, not claims that each production has been empirically qualified or that its `node_kind` is a final semantic structure. The exact registry must also include the condition identifier, required evidence kind, component-role allowlist and grammar-version introduction. For every conditional production with `structural_prerequisite`, map that string to a validator that checks the referenced geometry/ownership evidence; never treat the presence of the attribute as a satisfied prerequisite. For every component production, tests must prove it is rejected in `document_root` context and admitted only in its declared component role. The manifest test compares the registry with the runtime tuple, not a copied hand-maintained ID list.
+
+### 5.7 Cross-section reconciliation and precedence rules
+
+This section resolves conflicts between earlier proposal text and the concrete contracts in 5.5–5.6 and 6.4–6.5. If an earlier subsection differs, this subsection and the later concrete contracts govern.
+
+1. **Policy context is mandatory and explicit.** Remove the 5.2 suggestion to silently construct a default policy when the graph builder receives no policy. Update all callers and tests to construct one immutable `NotationPolicyContext` at the archive/page boundary and pass it through graph → resolver → joint reconstruction. Its default family profile is explicit data, not an implicit fallback path. No mutable global or per-stage recalibration.
+2. **Scale fallback is owner-line local only in the first implementation.** Remove the 5.2 suggestion to fall back to a compatible page cohort. Page-wide pooling crosses baselines and owner/region boundaries and is not justified by the current evidence. If the exact owner-line ordinary-text cohort has no usable font-size cohort or positive glyph extent, scale is unavailable and semantic position remains unresolved. A future document/page cohort may be introduced only by a separately qualified policy version and an explicit compatibility proof.
+3. **Component roots are distinct from document roots.** The admission manifest includes `STRUCTURAL_COMPONENT` and `CONDITIONAL_COMPONENT` in addition to root, wrapper and lexical dispositions. `document_root` may project only complete structural/conditional roots. `geometry_component` may project only a registered component for its requested role; component output is never reclassified as a complete equation merely because its parse succeeded.
+4. **Conditional prerequisites are evidence validators, not strings.** For each `structural_prerequisite` value, implement a named validator that checks the relevant graph object, role, owner, source IDs and qualification status. A grammar attribute or production alias alone does not satisfy the prerequisite.
+5. **Partial enumeration cannot become complete downstream.** The aggregate completeness bit is monotonic: once a prerequisite stage is incomplete, no later stage can reset it. Partial candidates remain useful evidence but no unique semantic acceptance is allowed until the relevant frontier is exhausted.
+6. **Versioning follows identity impact.** Policy, grammar, relationship, resolver and reconstruction versions are bumped only when their serialized semantics or digest inputs change. A policy digest is bound into all dependent result identities; it does not replace archive/source-index/page/owner identity.
+7. **Initial policy behavior is evidence-only.** No numeric family threshold is qualified in this design. Existing constants are baseline features and migration fixtures, not production fallbacks. Structural invariants (same owner, valid finite bounds, exact source identity, child-role accounting, acyclic containment) remain hard constraints independent of family policy.
 
 ## 7. Phased implementation and release gates
 
