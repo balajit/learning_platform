@@ -899,6 +899,138 @@ Selected integration direction: retain independent A/B creation and existing P2 
 
 Adversarial checks: A and its report hashes unchanged; B failure leaves caller B unchanged; archive mismatch rejected before reconstruction; unsupported baseline mapping still traceable through P2; existing table-owned equation remains under its owner; test helper is never imported into application code. No application tests executed in this audit.
 
+### 6.2.3 Normative notation-to-CanonicalDocument B composition contract
+
+This section closes the earlier “exact element insertion/replacement API remains gated” gap using the actual V1 models and the existing text/list/footnote handoffs. It is a narrow extension of the existing specialist path, not a second document model or a new pipeline.
+
+#### 6.2.3.1 Existing canonical payload and owner rules
+
+The following contracts are already present and must be reused:
+
+- models/v1/document.py defines ElementType.EQUATION and EquationPayload(type="equation", latex, mathml, plain_text, display, label, notation_artifact). Do not add a second equation payload or store the notation artifact only in metadata.
+- DocumentElement already carries id, type, parent_id, child_ids, payload, page_number, sequence, bounds, source_addresses and metadata. Equation elements must use those fields; the notation artifact remains the typed payload's notation_artifact.
+- _ALLOWED_CHILDREN already permits inline Equation children under Paragraph, Heading, Caption, Link, ListItem and TableCell. The document validator rejects an inline equation as a root, rejects display equations under Paragraph/Heading/Caption/Link, and permits display equations as roots or block children where the parent permits block elements. Respect these checks; do not weaken the validator.
+- NotationArtifact already stores archive_id, source_index_sha256, page_number, owner_path, source_token_ids, source_references, interpretations, geometry_parse_roots, joint_graph and projection. NotationSourceRange is a half-open rawdict_span_character_index range within one SourceAddress. Use these ranges as the authoritative character offsets for composition. Do not infer offsets from LaTeX, normalized text, visual bounds or string search.
+- CanonicalDocument.page_element_inventory is unique by source_id. TextFlow/Table/List have already marked their original span source IDs consumed. Notation must not call mark_source_consumed a second time; it refines the canonical projection of an already-consumed source span.
+- FootnoteAssociation is a document-level relation to one exact TextSegment element ID and one half-open range in that segment's current payload text. A notation rewrite must preserve or explicitly remap that target; silently deleting it makes the CanonicalDocument invalid.
+- ListReconstruction already stores LIST_ITEM.metadata.marker_source_ranges and partial TextSegment.metadata.source_text_range. These source ranges are excluded from list-item content ownership and must not be turned into equation content.
+
+#### 6.2.3.2 Required V1 call order and single working B
+
+Implement one thin run_notation_vertical_slice adapter in the existing specialists/notation_reconstruction.py module. It consumes the existing P4 handoffs; it does not schedule or replace them.
+
+Input contract (frozen dataclass, extra fields forbidden by the concrete Pydantic result models):
+- archive: CaptureArchive
+- source_index: SourceObservationIndex
+- baseline: SealedCanonicalDocument
+- mapping_report: BaselineMappingReport
+- capture: CaptureObservationDocument
+- table_result: TableVerticalSliceResult | None
+- text_flow_result: TextFlowExecutionResult
+- list_result: ListReconstructionExecutionResult | None
+- footnote_result: FootnoteReconstructionExecutionResult
+- policy_manifest: the exact versioned static policy manifest and its digest; no mutable process-global calibration state.
+
+The final working B is footnote_result.working_document. Do not accept a second independent working_document argument; that would allow the caller to pass a graph different from the checked handoff. The table result is optional because a page may have no selected table. The list result is required exactly when TextFlowPageResult.deferred_list_item_source_ids is non-empty. Footnote result is required even when its result status is not_applicable: it is the final owner/association handoff and returns the validated B.
+
+Validate before constructing the spatial map:
+1. baseline.verify() is true; baseline.load_mapping_report() equals mapping_report; mapping_report.archive_id and source_sha256 equal archive manifest identity.
+2. ArchiveToMapperAdapter().to_mapper_input(archive) equals capture; source_index.archive_id equals archive.archive_id; reconcile_source_observation_index(archive, source_index) succeeds.
+3. TextFlow result specialist_id/version is text_flow/1.1 and page is the requested physical page. If table_result is supplied, its B must be an ancestor of TextFlow B: every table result node and table root/child reference must still exist unchanged in text_flow_result.working_document; its reserved_text_source_ids must be represented by the Stage-1 unresolved dispositions and must not be represented by a TextFlow paragraph/segment.
+4. If TextFlow deferred list IDs are non-empty, list_result must be present; if empty, list_result may be absent or present only with an empty Stage-2 disposition set. When present, specialist_id/version is list_reconstruction/1.0, page matches, its source dispositions account for exactly the deferred IDs, and every Stage-1 node remains unchanged in list_result.working_document.
+5. Footnote result specialist_id/version is footnote_reconstruction/1.0 and page matches. Its B must contain all nodes from the preceding text/list B unchanged. Every FootnoteAssociation must resolve to an existing TextSegment and its exact marker range must still equal marker_text.
+6. footnote_result.working_document.document_id equals capture.document_id; metadata.extraction.archive_id equals archive.archive_id; the page and page inventory each occur exactly once. No source inventory ID is duplicated.
+7. Capture the sealed A canonical_json and mapping-report hashes before work; recheck both immediately before returning.
+
+The adapter's internal call order is fixed:
+1. spatial_map = build_page_spatial_map(archive, source_index, page_number)
+2. If table_result exists, table_refs = build_table_page_layout_references(table_result.page_result, final_B); otherwise table_refs = (). This reuses the existing table-to-layout adapter and preserves selected table/table-cell canonical owners.
+3. layout_map = build_page_layout_map(spatial_map, canonical_region_references=table_refs)
+4. relationship_graph = build_notation_relationship_graph(spatial_map, final_B, layout_map=layout_map, policy_context=effective_policy_context, with the existing graph budgets)
+5. candidate_set = build_notation_candidate_set(spatial_map, relationship_graph, max_tokens=50_000, max_candidate_tokens=2_000)
+6. claim_stage = run_notation_claim_stage(NotationClaimStageInput(archive, source_index, candidate_set)); verify archive/index/candidate_set IDs and evidence-index binding.
+7. resolution = resolve_notation_candidates(spatial_map, relationship_graph, candidate_set, policy_context=effective_policy_context)
+8. joint = reconstruct_notation_jointly(spatial_map, relationship_graph, candidate_set, resolution, policy_context=effective_policy_context, with the existing 128-request, 64-token, 4096-node and 16384-edge limits)
+9. Build and validate the complete composition plan from joint.artifacts; do not mutate final_B while planning.
+10. Deep-copy final_B, apply the complete plan through CanonicalDocumentBuilder, validate the whole copied graph, verify A again, then return the validated B and all P3/P4 evidence outputs.
+
+If any identity, handoff, policy, enumeration, source-range, ownership or composition validation fails, return a typed failed/partial result with the original final_B unchanged. Do not catch the error and return a partially mutated graph. The adapter must not invoke pipeline/document/runner.py or modify its all_layouts/Resource contract; that application path is separate and still not wired to V1.
+
+#### 6.2.3.3 Accepted artifact selection and exact source-range partition
+
+An artifact is eligible to create a canonical Equation only when all conditions hold:
+- artifact.status == "recognized" and at least one NotationInterpretation.status == "recognized";
+- candidate-set and joint reconstruction identities match archive, P2 index, page and relationship graph;
+- the interpretation has satisfied source_coverage, owner_scope and page_scope constraints, and no unresolved structural prerequisite;
+- no relevant enumeration report is incomplete, no joint resource limit is exceeded, and the artifact is not listed in unprocessed geometry candidates;
+- every source reference resolves to the exact P2 archive locator and every NotationSourceRange is within the captured source span text;
+- all source ranges map to existing TextSegment children under the exact same canonical owner, or to one exact owner group that can be replaced atomically;
+- no source range overlaps a reserved list marker range or an established FootnoteAssociation marker range;
+- the artifact does not conflict with another selected artifact's consuming source ranges.
+
+All other artifacts remain in the returned notation evidence and P3 claim set, but do not replace canonical source text. In particular, pattern_only, partially_recognized, ambiguous, insufficient_evidence, unsupported, unavailable, excluded_by_scope, failed and resource_limit_exceeded are non-composing statuses.
+
+For each eligible artifact:
+1. Read its source_references and deduplicate the repeated per-character references into exact unique tuples (source_address_id, start, end). Do not deduplicate by source_address_id alone: multiple tokens in one span have different ranges.
+2. For each source_address_id, validate offset_unit == rawdict_span_character_index, indexing == half_open, 0 <= start < end <= len(P2 CapturedTextSpan.text). Validate that the source address belongs to artifact.page_number and the archive/index.
+3. Sort intervals by the original P1 SourceAddress.native_position and then start/end. Within each source span, intervals must form the exact contiguous source interval assigned to this artifact. A gap is allowed only when the gap is itself represented by source-addressed whitespace token ranges in the same artifact; never absorb an unreferenced punctuation/prose range between the first and last token.
+4. Locate the current TextSegment whose single source_address_id matches and whose metadata.source_text_range contains the interval. Its payload text must equal P2 span.text[source_text_range.start:source_text_range.end]. For legacy full-span segments with no range metadata, accept only if payload.text exactly equals the full P2 span and treat its range as [0,len(span.text)]; the implementation change adds explicit metadata so this fallback can be removed after migration.
+5. Every segment to be replaced must be a direct child of the artifact's exact final owner element. Selected child IDs must form a contiguous run in parent.child_ids and their source order must match the artifact ranges. If a non-text child, a different owner, an unrepresented source gap or an owner boundary interrupts the run, do not compose that artifact.
+6. Build a single ordered replacement stream for all selected artifacts in that owner. Split original source segments at exact accepted interval boundaries. Emit unchanged residual text slices and one Equation element per non-overlapping artifact. Multiple equations in one paragraph are supported only when their source intervals do not overlap and their replacements can be ordered unambiguously. A nested fraction/radical/script is part of one artifact's NotationExpressionNode tree; it is not a second overlapping Equation element.
+7. Verify the replacement stream is an exact partition: concatenating residual text slices and the equation's exact source ranges in original owner/source order reproduces every original selected TextSegment payload byte-for-byte/codepoint-for-codepoint, with no dropped or duplicated character. Whitespace is preserved as a residual slice unless its source range is explicitly included in the equation artifact.
+
+The equation element contract:
+- type=ElementType.EQUATION; payload=equation_payload_from_notation_artifact(artifact, display=<derived by the display rule below>).
+- source_addresses is the unique ordered set of original P1 span SourceAddress records referenced by the artifact; do not create synthetic source addresses.
+- page_number is artifact.page_number; bounds is the union of all compatible source-token and marker-observation bounds. If there are no usable bounds, set bounds=None; never invent a zero rectangle.
+- metadata includes p4_specialist="notation_reconstruction", notation_artifact_id, notation_composition_rule_version, policy_digest, and the exact source_text_ranges grouped by source_address_id. Preserve source lineage and the artifact itself in EquationPayload.notation_artifact.
+- For an inline equation, parent_id is the existing paragraph/list_item/table_cell owner ID and display=False. sequence is the exact position in the parent's child_ids after the replacement stream is applied.
+- For a display equation, display=True only when the artifact consumes every non-whitespace source range in one entire owner content unit, leaves no residual text, and there is exactly one accepted artifact for that unit. A paragraph root that is wholly replaced becomes a display Equation root; a whole list-item or table-cell content unit may contain a display Equation child because those parent types permit block children. Never mark a partial formula display merely because its font is larger, centered or visually separated. If complete-unit coverage cannot be proven, compose inline (where permitted) or retain source text unresolved.
+
+#### 6.2.3.4 Minimal CanonicalDocumentBuilder extension and atomic application
+
+The current CanonicalDocumentBuilder has add_root, add_child, add_footnote_association, mark_source_consumed and validate; it has no remove/replace operation. Add only these two narrowly scoped methods in the existing specialists/builder.py:
+
+- replace_children_with_sequence(parent_id, old_child_ids, replacement_elements): old_child_ids must be a non-empty contiguous slice of parent.child_ids; every old child must exist, have parent_id equal to parent_id, and be a TEXT_SEGMENT selected by the validated plan. Every replacement must have parent_id equal to parent_id and a unique ID not already in the document. Replace the child-ID slice in place with replacement IDs; remove the old TextSegment nodes from document.nodes and _nodes; add the replacement nodes to document.nodes and _nodes; renumber every direct child's sequence to its zero-based index in the resulting child_ids. Reject any old child referenced by an unremapped FootnoteAssociation, OrderSequence or other canonical relation.
+- replace_root_with_element(old_root_id, replacement_root): old_root_id must identify a parentless Paragraph root whose entire child subtree is included in the plan; replacement_root must be a parentless display Equation with a fresh deterministic ID. Replace old_root_id in roots and reading_order.root_ids at the same index; replace it in reading_order.node_ids and every OrderSequence.node_ids; remove the old paragraph and all its now-unreferenced descendants from nodes/_nodes; add replacement_root; preserve page/source ordering. Reject promotion if any child is still referenced by a footnote relation or another canonical relation.
+
+Do not add a generic transaction manager or a second document builder. The adapter applies these methods only to a private deep copy created by CanonicalDocument.model_validate(final_B.model_dump(mode="python")). Build all plans first; then apply in stable owner/source order; call builder.validate() once after all planned changes. If any mutation or validation fails, discard the private copy and return no replacement B. Recheck baseline.verify() and baseline canonical/report digests before publication.
+
+Do not call mark_source_consumed for notation replacements. The upstream TextFlow/Table/List stage already consumed each original source span exactly once. The notation transformation records the refined projection:
+- input_source_ids: every original span ID touched by the artifact;
+- output_element_ids: the new Equation ID plus every residual TextSegment ID;
+- operation: "compose_source_ranges_into_equation";
+- rule_version: exact notation composition version;
+- evidence: artifact ID, source ranges, P2 identity, owner element ID and policy digest.
+For each affected original source span, the notation page result emits one source-disposition override that replaces the earlier canonical target list with the exact new Equation/residual TextSegment IDs. It does not emit a second terminal inventory disposition. The union of replacement output source ranges must equal the original source span range exactly.
+
+#### 6.2.3.5 Footnote/list marker preservation during segment replacement
+
+Before planning replacements, collect:
+- every FootnoteAssociation marker interval keyed by (marker_source_id, marker_start, marker_end);
+- every LIST_ITEM.metadata.marker_source_ranges interval keyed by source_id.
+
+A notation artifact whose consuming source range intersects any of those protected intervals is not composable; retain the artifact as unresolved and preserve the existing text. Do not decide whether the marker is math or footnote/list syntax by deleting either interpretation.
+
+When a notation interval does not overlap a protected marker but splits the same TextSegment:
+1. The residual text slices must include the complete protected marker interval in exactly one slice.
+2. Preserve the existing marker source ID and exact marker text.
+3. Remap FootnoteAssociation.marker_element_id to the new residual TextSegment ID and subtract that segment's source_text_range.start from marker_start and marker_end. Verify the new payload slice at those adjusted offsets equals FootnoteAssociation.marker_text.
+4. Keep association_id, marker_source_id, note_body_element_id, note_body_source_ids, page_number, evidence_source_ids and rule_version unchanged; the relation's source identity has not changed, only its canonical projection target and local slice offsets.
+5. For LIST_ITEM.marker_source_ranges, retain the exact source range in LIST_ITEM metadata unchanged. A list marker is not a child TextSegment and is never moved into an equation.
+
+If a protected marker interval is split across residual slices, absent from the resulting text, or no longer resolves to one TextSegment, reject the entire affected notation composition plan before mutating B.
+
+#### 6.2.3.6 Determinism, idempotency and required tests
+
+- Equation IDs are UUID5 values in a fixed notation-composition namespace over (archive_id, page_number, owner_element_id, artifact_id, composition_rule_version). Residual TextSegment IDs are UUID5 values over (source_address_id, source_range_start, source_range_end, composition_rule_version). Never use random UUIDs.
+- Re-running the same adapter on an already-composed B must detect an existing Equation whose payload.notation_artifact.artifact_id and source ranges exactly match the selected artifact and return an idempotent no-op for that artifact. If a different artifact overlaps an existing equation's source ranges, return a conflict and do not create duplicate nodes.
+- Source text, source ranges, P2 locators, page inventory, A, mapping report, table/list/footnote owners and all unaffected canonical nodes must remain unchanged.
+- The final CanonicalDocument must pass its existing complete graph validator, including root reachability, parent/child identity, allowed-child types, equation display rules, footnote associations and reading-order root identity.
+- Required tests: inline equation between prose text slices; equation crossing two adjacent provider spans; two disjoint equations in one paragraph; overlapping artifacts rejected atomically; equation in a table cell; equation in a list item while preserving its marker; established footnote marker outside an equation remapped to the correct residual segment and adjusted offsets; footnote marker inside an equation blocks composition; display equation replacing an entire paragraph root; display equation rejected when residual prose remains; exact source-range partition with Unicode/multi-codepoint tokens; malformed/out-of-range source references; cross-owner candidate rejected; geometry-only marker source addresses retained; ambiguous/resource-limited artifacts leave original text unchanged; injected failure on the second replacement leaves caller B byte-equivalent; repeated invocation is idempotent; A and mapping report hashes remain unchanged; B reload preserves EquationPayload.notation_artifact and all source references.
+
+This contract deliberately leaves display inference conservative: only complete-owner coverage yields display=True. It does not add a font-size/centering heuristic or claim display classification for mixed-content paragraphs.
+
 
 #### 6.2.2 Application execution boundary and migration gate
 
