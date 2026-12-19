@@ -1524,8 +1524,9 @@ The `SD05ProductionAdmission` registry must contain an explicit child-position r
 
 | Production ID / family | Ordered RHS child roles | Admission notes |
 |---|---|---|
-| `sd05.expression.script_attachment.v1`, `sd05.expression.script_attachment.unary.v1` | `script_base`, `script_operand` | `@script` is generic super/subscript evidence; do not label upper/lower without lexical/geometry role evidence. |
-| `sd05.expression.subscript_candidate.v1` | `base`, `subscript_operand` | `@lower_marker` is a distinct source marker; still requires `sd06.script_attachment`. |
+| `sd05.expression.script_attachment.postfix_list.v1`, `.prescript_list.v1`, `.both_lists.v1`, `.unary_postfix_list.v1`, `.unary_prescript_list.v1`, `.unary_both_lists.v1` | Postfix: `script_base`, `script_operand_list`; prescript: `prescript_operand_list`, `script_base`; both: `prescript_operand_list`, `script_base`, `script_operand_list` | `@script` runs are generic operands; family policy assigns superscript/subscript/prescript roles. All require `sd06.script_attachment`. |
+| `sd05.script_operand_list.single.v1`, `.recursive.v1` | ordered `script_operand` token refs | Component-only; each recursive extension adds one source-addressed `@script` token. |
+| `sd05.expression.subscript_candidate.v1` | `script_base`, `subscript` | `@lower_marker` is a distinct source marker; still requires `sd06.script_attachment`. |
 | `sd05.expression.indexed_radical.v1` | `radical_index`, `radicand` (with `@radical` marker between) | Requires both script attachment and radical scope. Index is a child of the radical, not a child of the radicand. |
 | `sd05.expression.radical.v1` | `radicand` (with `@radical` marker) | Radical sign is a marker observation; do not consume it as radicand text. |
 | `sd05.array.separated_entries.v1`, `.bracket.v1` | `entry[0]`, `entry[1]` | Delimiter/comma markers are source evidence. Extend recursive list with `entry[i]`; array membership remains conditional. |
@@ -1559,7 +1560,7 @@ The `SD05ProductionAdmission` registry must contain an explicit child-position r
 | `sd05.relation.binary.v1`, `sd05.equation.equality.v1`, `sd05.definition.assignment.v1`, `sd05.constraint.relation.v1` | `left_expression`, `right_expression` | Relation/equality/definition/constraint marker is separate evidence; do not merge operator into operand. |
 | `sd05.expression.additive.binary.v1`, `.right.v1` | `left_operand`, `right_operand` | Additive marker is separate evidence; preserve associativity alternative. |
 | `sd05.expression.multiplicative.v1`, `.division.right.v1`, `.multiplicative.division.single_letter_product.v1` | `left_operand`, `right_operand` (plus any split identifier child) | Division/juxtaposition alternatives remain distinct; no fraction semantic assertion from division production alone. |
-| `sd05.expression.power.v1`, `.power.unary_tighter.v1` | `base`, `exponent` | Power marker is separate evidence; preserve precedence alternatives. |
+| `sd05.expression.power.v1`, `.power.unary_tighter.v1` | `script_base`, `superscript` | `@power` is a separate source marker; retain both exponentiation and script-attachment interpretations until geometry/semantics resolve them. |
 | `sd05.expression.unary.v1`, `.tight_prefix.v1` | `operand` | Prefix marker is separate evidence. |
 | `sd05.geometry.angle_prefix.v1` | `angle_operand` | Angle marker is separate evidence. |
 | `sd05.sets_logic.set_builder.v1` | `predicate`, `domain_expression` | Brace/bar markers separate; preserve absolute-value/bar alternatives. |
