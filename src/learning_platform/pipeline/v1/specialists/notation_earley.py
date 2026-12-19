@@ -142,6 +142,9 @@ SD05_GRAMMAR_PRODUCTIONS: tuple[GrammarProduction, ...] = (
     GrammarProduction("sd05.expression.large_operator.v1", "Expression", ("LargeOperatorApplication",), "large_operator_candidate", "calculus"),
     GrammarProduction("sd05.expression.nary.v1", "Expression", ("NaryExpression",), "nary_expression_candidate", "sequences"),
     GrammarProduction("sd05.equation.equality.v1", "Equation", ("Expression", "@equality", "Expression"), "binary_expression", "relation"),
+    # Equality chains remain supported with one canonical left-associated
+    # derivation; do not create competing left/right recursive interpretations.
+    GrammarProduction("sd05.equation.chain.left.v1", "Equation", ("Equation", "@equality", "Expression"), "relation_chain_candidate", "relation"),
     GrammarProduction("sd05.definition.assignment.v1", "Definition", ("Expression", "@definition", "Expression"), "definition_candidate", "relation"),
     GrammarProduction("sd05.constraint.relation.v1", "Constraint", ("Expression", "@constraint_relation", "Expression"), "constraint_candidate", "relation"),
     GrammarProduction("sd05.sets_logic.relation.v1", "SetRelation", ("Expression", "@set_relation", "Expression"), "set_relation_candidate", "sets_logic"),
