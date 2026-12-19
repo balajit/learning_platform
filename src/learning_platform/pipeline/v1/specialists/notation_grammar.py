@@ -125,7 +125,10 @@ def _sd05_terminal_kinds(token: GrammarToken) -> tuple[str, ...]:
         if text and all(character in "⁰¹²³⁴⁵⁶⁷⁸⁹" for character in text):
             terminals.add("isotope_prefix")
 
-    if text in _RELATIONS:
+    # Equality has its own grammar path (Content -> Equation). Do not also
+    # expose the same glyph as a generic relation: doing so creates two
+    # complete Content derivations for every ordinary equality expression.
+    if text in _RELATIONS and text not in {"=", "≡", "≈"}:
         terminals.add("relation")
     if text in {"=", "≡", "≈"}:
         terminals.add("equality")
