@@ -201,7 +201,7 @@ Required tests:
 2. Provider called with exact tuple direction/span/char; no PDF reopen, second text extraction, new SourceAddress/EvidenceLocation or archive mutation.
 3. Matching PyMuPDF/MuPDF runtime yields deterministic quad; either version mismatch makes the facet unavailable and provider is not called.
 4. Corner order, finite values, fourth-corner residual, zero-area/degenerate basis, missing direction and per-character exception.
-5. Exact 50,000 attempt boundary, first unattempted locator/frontier digest, later observations retained as `not_attempted_budget`; page map digest stable.
+5. Exact 50,000 attempt boundary, first unattempted locator/frontier digest, later observations retained as `not_attempted_budget`; page-map status is partial. Also assert no characters → checked_absent; all valid attempts/no frontier → observed; one provider failure → partial; runtime mismatch/unverifiable → unavailable with zero calls and explicit versions; page-map ID changes for quad/status/frontier/version changes.
 6. Local inverse agrees with known coordinates for orthogonal and nonorthogonal fixtures; dot-product counterexample above fails the incorrect implementation; singular/unbounded-error frame unavailable; finite wide error interval retained.
 7. Common row basis is deterministic under shuffled observations; owner/region/frame isolation; ambiguous/multimodal basis abstains; horizontal legacy membership unchanged.
 8. 90° rotation and vertical-writing quad fixtures; direction-only vertical mode unavailable; unknown/reversed block progression remains unknown.
