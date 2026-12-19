@@ -336,6 +336,8 @@ class PageSpatialMap(BaseModel):
     page_frame: PageFrameEvidence | None = None
     facet_coverage: tuple[FacetCoverage, ...] = ()
     observations: tuple[SpatialObservation, ...] = ()
+    derived_geometry_status: Literal["complete", "partial"] = "complete"
+    enumeration_reports: tuple[NotationEnumerationReport, ...] = ()
 
     @model_validator(mode="after")
     def validate_observations(self) -> PageSpatialMap:
@@ -348,6 +350,11 @@ class PageSpatialMap(BaseModel):
             raise ValueError("page spatial map contains facet coverage from another page")
         if self.page_status == "captured" and self.page_geometry is None:
             raise ValueError("captured page spatial map requires its archived page geometry")
+        incomplete_reports = [item for item in self.enumeration_reports if not item.complete]
+        if (self.derived_geometry_status == "partial") != bool(incomplete_reports):
+            raise ValueError("derived geometry status must reflect its explicit enumeration frontier")
+        if len({item.report_id for item in self.enumeration_reports}) != len(self.enumeration_reports):
+            raise ValueError("page spatial map enumeration reports must be unique")
         return self
 
 
@@ -1043,6 +1050,10 @@ def build_page_spatial_map(
         runtime_reason = "runtime_mismatch"
 
     glyph_quad_attempts = 0
+    glyph_quad_emitted_ids: list[str] = []
+    glyph_quad_last_key: tuple[str, ...] | None = None
+    glyph_quad_next_key: tuple[str, ...] | None = None
+    glyph_quad_budget_exhausted = False
     observations: list[SpatialObservation] = []
     for entry in source_index.entries:
         if entry.scope_kind != "page" or entry.page_number != page_number:
@@ -1146,6 +1157,11 @@ def build_page_spatial_map(
                                     reason="missing_line_direction",
                                 )
                             elif glyph_quad_attempts >= max_glyph_quad_derivations:
+                                glyph_quad_budget_exhausted = True
+                                glyph_quad_next_key = (spatial_map_observation_id := _stable_observation_id(
+                                    archive.archive_id, entry.identity_key, supporting[0],
+                                    ("chars", char_index),
+                                ),)
                                 glyph_geometry = GlyphGeometryEvidence(
                                     status="not_attempted_budget",
                                     source_address_id=source_id,
@@ -1156,6 +1172,12 @@ def build_page_spatial_map(
                                 )
                             else:
                                 glyph_quad_attempts += 1
+                                glyph_quad_last_key = (
+                                    _stable_observation_id(
+                                        archive.archive_id, entry.identity_key, supporting[0],
+                                        ("chars", char_index),
+                                    ),
+                                )
                                 try:
                                     import pymupdf
                                     quad = pymupdf.recover_char_quad(
@@ -1194,6 +1216,7 @@ def build_page_spatial_map(
                                         pymupdf_version=archived_runtime.pymupdf_version,
                                         mupdf_version=archived_runtime.mupdf_version,
                                     )
+                                    glyph_quad_emitted_ids.append(glyph_quad_last_key[0])
                                 except ArithmeticError as exc:
                                     glyph_geometry = GlyphGeometryEvidence(
                                         status="invalid",
@@ -1423,6 +1446,29 @@ def build_page_spatial_map(
                     attributes=event_attributes,
                 ))
 
+    glyph_report_payload: dict[str, object] = {
+        "producer_id": "glyph_geometry_derivation",
+        "scope_identity": (
+            archive.archive_id, source_index.index_sha256, str(page_number),
+        ),
+        "rule_version": "1.0",
+        "limit_name": "max_glyph_quad_derivations",
+        "limit_value": max_glyph_quad_derivations,
+        "attempted_count": glyph_quad_attempts,
+        "emitted_count": len(glyph_quad_emitted_ids),
+        "emitted_candidate_ids": tuple(glyph_quad_emitted_ids),
+        "last_examined_candidate_key": glyph_quad_last_key,
+        "next_unprocessed_candidate_key": glyph_quad_next_key,
+        "complete": not glyph_quad_budget_exhausted,
+        "reason_code": (
+            "glyph_quad_derivation_budget_exhausted"
+            if glyph_quad_budget_exhausted else None
+        ),
+    }
+    glyph_report = NotationEnumerationReport(
+        report_id=_evidence_digest(glyph_report_payload),
+        **glyph_report_payload,
+    )
     return PageSpatialMap(
         archive_id=archive.archive_id,
         source_index_sha256=source_index.index_sha256,
@@ -1437,4 +1483,8 @@ def build_page_spatial_map(
             if item.scope_kind == "page" and item.page_number == page_number
         ),
         observations=tuple(observations),
+        derived_geometry_status=(
+            "partial" if glyph_quad_budget_exhausted else "complete"
+        ),
+        enumeration_reports=(glyph_report,),
     )
