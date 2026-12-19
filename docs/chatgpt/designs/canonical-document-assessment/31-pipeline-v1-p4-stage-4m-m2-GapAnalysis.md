@@ -1120,7 +1120,7 @@ Build the effective root evidence from all production IDs on the materialized tr
 
 ### 6.5.1 Exact admission manifest for the current grammar (150/150 IDs)
 
-The table below is the concrete initial manifest to implement. It is derived from the 150 literal `GrammarProduction(...)` declarations in `notation_earley.py` and the exact 31 IDs in `_EARLEY_TRANSPARENT_PRODUCTIONS`. Disposition semantics are:
+The table below is the concrete initial manifest to implement. A balanced scan of the full `notation_earley.py` source confirms exactly 150 `GrammarProduction(...)` calls, all with literal first-argument IDs, all unique, and all within the static grammar declaration. The 150 IDs in this table were compared against the source: 150 rows, 150 unique IDs, no missing or extra IDs. The 31 `TRANSPARENT_WRAPPER` rows were independently compared against `_EARLEY_TRANSPARENT_PRODUCTIONS`: 31/31 exact, no missing or extra IDs. The eight recursive array/system productions in 6.5.3.1 are proposed additions and are not counted in the current 150. Disposition semantics are:
 - `STRUCTURAL_ROOT`: may be a complete syntax root in document-root context; it is still only a syntax candidate, not accepted math semantics.
 - `STRUCTURAL_COMPONENT`: may be materialized only as a child/geometry-seeded component root with an explicit requested role; cannot establish a complete document expression alone.
 - `TRANSPARENT_WRAPPER`: preserves child structure and production provenance, but cannot independently establish a root.
