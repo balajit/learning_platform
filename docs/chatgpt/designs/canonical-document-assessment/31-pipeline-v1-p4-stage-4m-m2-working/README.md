@@ -102,3 +102,16 @@ This amendment supersedes G12 source block B0019 and continuation blocks B0065�
 **Key decisions:** keep the agenda inside reconstruct_notation_jointly; keep resolve_notation_candidates pure. Feed accumulated typed geometry-parse evidence back into the resolver. Seed from all eligible candidate/ambiguous hypotheses, not only accepted structures. Request identity includes parent roles, admission context, policy and producer versions. Lazy enumeration plus the 128-request bound proves a maximum of 129 resolver passes. Unknown hard constraints remain unresolved; incomplete frontiers prohibit uniqueness.
 
 **Remaining gates:** G03 geometry, G05 owner attribution, G06 ScriptOperand, G08 direct ownership/acyclicity, G09/G10 marker hypotheses, G11 grammar admission/role maps, shared family policy, G15 composition and G16 independent qualification. No application source code or tests were changed/run in this documentation-only amendment.
+
+## G13 — recognizer admission exclusion and unsupported-content boundary
+
+**Design complete — explicitly excluded from M2 implementation, acceptance gates and estimates.** This records the binding native-PDF-only owner decision. It does not authorize OCR, a new recognizer, raster crop/render, image-to-math reconstruction or multimodal fusion.
+
+| Artifact | Purpose |
+|---|---|
+| [01 — Recognizer exclusion and reporting boundary](G13/01-recognizer-exclusion-and-reporting-boundary.md) | Verified repository behavior, native/OCR evidence boundary, exact exclusions, truthful unsupported reporting and counterexamples |
+| [02 — Adversarial review and exclusion acceptance](G13/02-adversarial-review-and-exclusion-acceptance.md) | Scope-bypass attacks, verified source contracts, reporting cases and 12 exclusion-conformance statements |
+
+**Key decisions:** preserve the existing general document OCR subsystem unchanged, but do not integrate its output into V1 notation tokens. V1 notation candidates currently admit attributed native text_character observations; image/drawing observations remain separate. An image occurrence alone cannot establish mathematical content. If an equation-bearing image region is independently identified by authoritative context, report non-success without reconstruction; otherwise report only that image content was not assessed by notation recognition.
+
+**Verified limitation:** current notation artifacts are constructed from text candidates. The existing unsupported status enum does not prove that every image-only equation receives a notation artifact. This is recorded as a reporting-boundary limitation, not a reason to add an out-of-scope recognizer. No application source or tests were changed/run.
