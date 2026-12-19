@@ -166,6 +166,7 @@ class ScriptPositionEvidence(BaseModel):
     line_origin_reference_normal: float
     normal_offset_from_line_reference: float
     native_span_flags: int | None = None
+    common_writing_frame_id: str | None = Field(default=None, min_length=64, max_length=64)
 
     baseline_reference_method: Literal[
         "largest_span_font_size_cohort_median",
@@ -217,6 +218,84 @@ class ScriptPositionEvidence(BaseModel):
             self.measurement_uncertainty_bound
         ):
             raise ValueError("script-position measurement uncertainty must be finite")
+        return self
+
+
+class WritingFrameResidual(BaseModel):
+    """Per-glyph deviation from a common robust writing-frame basis."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    observation_id: str = Field(min_length=64, max_length=64)
+    along_basis_residual: float = Field(ge=0)
+    normal_basis_residual: float = Field(ge=0)
+
+
+class NotationWritingFrame(BaseModel):
+    """Common owner/region writing basis derived from all eligible glyph quads."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    frame_id: str = Field(min_length=64, max_length=64)
+    archive_id: str = Field(min_length=64, max_length=64)
+    source_index_sha256: str = Field(min_length=64, max_length=64)
+    page_number: int = Field(ge=1)
+    owner_path: tuple[NotationOwnerReference, ...] = Field(min_length=1)
+    coordinate_space: str = Field(min_length=1)
+    region_candidate_ids: tuple[str, ...] = ()
+    origin: tuple[float, float]
+    along_basis: tuple[float, float]
+    normal_basis: tuple[float, float]
+    contributing_observation_ids: tuple[str, ...] = Field(min_length=2)
+    residuals: tuple[WritingFrameResidual, ...]
+    median_residual: float = Field(ge=0)
+    mad_residual: float = Field(ge=0)
+    status: Literal["available", "unavailable"]
+    reason: str | None = None
+    rule_version: str = "1.0"
+
+    def identity_payload(self) -> dict[str, object]:
+        return {
+            "archive_id": self.archive_id,
+            "source_index_sha256": self.source_index_sha256,
+            "page_number": self.page_number,
+            "owner_path": [item.model_dump(mode="json") for item in self.owner_path],
+            "coordinate_space": self.coordinate_space,
+            "region_candidate_ids": list(self.region_candidate_ids),
+            "origin": list(self.origin),
+            "along_basis": list(self.along_basis),
+            "normal_basis": list(self.normal_basis),
+            "contributing_observation_ids": list(self.contributing_observation_ids),
+            "residuals": [item.model_dump(mode="json") for item in self.residuals],
+            "median_residual": self.median_residual,
+            "mad_residual": self.mad_residual,
+            "status": self.status,
+            "reason": self.reason,
+            "rule_version": self.rule_version,
+        }
+
+    @model_validator(mode="after")
+    def validate_frame(self) -> NotationWritingFrame:
+        if tuple(sorted(set(self.contributing_observation_ids))) != self.contributing_observation_ids:
+            raise ValueError("writing-frame contributors must be unique and sorted")
+        if tuple(sorted(self.residuals, key=lambda item: item.observation_id)) != self.residuals:
+            raise ValueError("writing-frame residuals must be sorted")
+        if tuple(item.observation_id for item in self.residuals) != self.contributing_observation_ids:
+            raise ValueError("writing-frame residuals must cover every contributor exactly")
+        values = (*self.origin, *self.along_basis, *self.normal_basis,
+                  self.median_residual, self.mad_residual)
+        if not all(math.isfinite(value) for value in values):
+            raise ValueError("writing-frame measurements must be finite")
+        determinant = (
+            self.along_basis[0] * self.normal_basis[1]
+            - self.along_basis[1] * self.normal_basis[0]
+        )
+        if self.status == "available" and (determinant == 0.0 or self.reason is not None):
+            raise ValueError("available writing frames require a nondegenerate basis")
+        if self.status == "unavailable" and not self.reason:
+            raise ValueError("unavailable writing frames require a reason")
+        if _relationship_graph_identity_digest(self.identity_payload()) != self.frame_id:
+            raise ValueError("writing-frame identity mismatch")
         return self
 
 
