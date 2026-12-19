@@ -1293,6 +1293,88 @@ def _nearest_diagonal_pairs(
     return pairs, comparisons
 
 
+def _glyph_local_pair_measurements(
+    base: SpatialObservation,
+    child: SpatialObservation,
+) -> tuple[dict[str, float], dict[str, str]]:
+    """Measure a child in the exact base glyph quad frame when both quads exist."""
+    base_geometry = base.glyph_geometry
+    child_geometry = child.glyph_geometry
+    if (
+        base_geometry is None or child_geometry is None
+        or base_geometry.status != "available"
+        or child_geometry.status != "available"
+        or base_geometry.corners_ul_ur_ll_lr is None
+        or child_geometry.corners_ul_ur_ll_lr is None
+        or base.coordinate_space is None
+        or base.coordinate_space != child.coordinate_space
+        or base_geometry.coordinate_space != child_geometry.coordinate_space
+    ):
+        return {}, {"glyph_local_frame_status": "unavailable"}
+
+    ul, ur, ll, _lr = base_geometry.corners_ul_ur_ll_lr
+    child_corners = child_geometry.corners_ul_ur_ll_lr
+    ux, uy = ur[0] - ul[0], ur[1] - ul[1]
+    vx, vy = ll[0] - ul[0], ll[1] - ul[1]
+    determinant = ux * vy - uy * vx
+    if not math.isfinite(determinant) or determinant == 0.0:
+        return {}, {"glyph_local_frame_status": "degenerate_basis"}
+
+    aa = ux * ux + uy * uy
+    ab = ux * vx + uy * vy
+    bb = vx * vx + vy * vy
+    trace = aa + bb
+    discriminant = math.sqrt(max(0.0, (aa - bb) ** 2 + 4.0 * ab * ab))
+    lambda_max = (trace + discriminant) / 2.0
+    lambda_min = (trace - discriminant) / 2.0
+    if lambda_min <= 0.0 or not math.isfinite(lambda_max):
+        return {}, {"glyph_local_frame_status": "singular_basis"}
+    condition_number = math.sqrt(lambda_max / lambda_min)
+    epsilon = math.ulp(1.0)
+    gamma_64 = (64.0 * epsilon) / (1.0 - 64.0 * epsilon)
+    relative_error_bound = condition_number * gamma_64
+    if not math.isfinite(relative_error_bound) or relative_error_bound >= 1.0:
+        return {}, {"glyph_local_frame_status": "unbounded_numeric_error"}
+
+    child_center = (
+        sum(point[0] for point in child_corners) / 4.0,
+        sum(point[1] for point in child_corners) / 4.0,
+    )
+    dx, dy = child_center[0] - ul[0], child_center[1] - ul[1]
+    local_u = (dx * vy - dy * vx) / determinant
+    local_v = (ux * dy - uy * dx) / determinant
+    base_u = math.hypot(ux, uy)
+    base_v = math.hypot(vx, vy)
+    child_ul, child_ur, child_ll, _child_lr = child_corners
+    child_u = math.hypot(child_ur[0] - child_ul[0], child_ur[1] - child_ul[1])
+    child_v = math.hypot(child_ll[0] - child_ul[0], child_ll[1] - child_ul[1])
+    if min(base_u, base_v) <= 0.0:
+        return {}, {"glyph_local_frame_status": "degenerate_scale"}
+    error_u = relative_error_bound * max(1.0, abs(local_u))
+    error_v = relative_error_bound * max(1.0, abs(local_v))
+    measurements = {
+        "glyph_local_u": local_u,
+        "glyph_local_v": local_v,
+        "glyph_local_u_error_bound": error_u,
+        "glyph_local_v_error_bound": error_v,
+        "glyph_local_u_lower": local_u - error_u,
+        "glyph_local_u_upper": local_u + error_u,
+        "glyph_local_v_lower": local_v - error_v,
+        "glyph_local_v_upper": local_v + error_v,
+        "glyph_local_condition_number": condition_number,
+        "glyph_local_relative_numeric_error_bound": relative_error_bound,
+        "child_to_base_width_ratio": child_u / base_u,
+        "child_to_base_height_ratio": child_v / base_v,
+    }
+    if not all(math.isfinite(value) for value in measurements.values()):
+        return {}, {"glyph_local_frame_status": "non_finite_result"}
+    return measurements, {
+        "glyph_local_frame_status": "available",
+        "glyph_local_frame_basis": "provider_quad_basis",
+        "glyph_local_uncertainty": "numeric_error_only",
+    }
+
+
 def _geometry_pair_measurements(
     source: SpatialObservation, target: SpatialObservation
 ) -> tuple[dict[str, float], dict[str, str]]:
@@ -1353,6 +1435,9 @@ def _geometry_pair_measurements(
         "exact_y_min_edge_alignment": str(sy0 == ty0).lower(),
         "exact_y_max_edge_alignment": str(sy1 == ty1).lower(),
     }
+    local_measurements, local_labels = _glyph_local_pair_measurements(source, target)
+    measurements.update(local_measurements)
+    labels.update(local_labels)
     return measurements, labels
 
 
