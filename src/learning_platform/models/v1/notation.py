@@ -26,6 +26,62 @@ NotationArtifactStatus = Literal[
 ]
 
 
+class NotationEnumerationReport(BaseModel):
+    """Deterministic bounded-enumeration frontier shared by notation producers."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    report_id: str = Field(min_length=64, max_length=64)
+    producer_id: str = Field(min_length=1)
+    scope_identity: tuple[str, ...] = Field(min_length=1)
+    rule_version: str = Field(min_length=1)
+    limit_name: str = Field(min_length=1)
+    limit_value: int = Field(ge=0)
+    attempted_count: int = Field(ge=0)
+    emitted_count: int = Field(ge=0)
+    emitted_candidate_ids: tuple[str, ...] = ()
+    last_examined_candidate_key: tuple[str, ...] | None = None
+    next_unprocessed_candidate_key: tuple[str, ...] | None = None
+    complete: bool
+    reason_code: str | None = None
+
+    def identity_payload(self) -> dict[str, object]:
+        return {
+            "producer_id": self.producer_id,
+            "scope_identity": list(self.scope_identity),
+            "rule_version": self.rule_version,
+            "limit_name": self.limit_name,
+            "limit_value": self.limit_value,
+            "attempted_count": self.attempted_count,
+            "emitted_count": self.emitted_count,
+            "emitted_candidate_ids": list(self.emitted_candidate_ids),
+            "last_examined_candidate_key": self.last_examined_candidate_key,
+            "next_unprocessed_candidate_key": self.next_unprocessed_candidate_key,
+            "complete": self.complete,
+            "reason_code": self.reason_code,
+        }
+
+    @model_validator(mode="after")
+    def validate_report(self) -> NotationEnumerationReport:
+        if self.emitted_count != len(self.emitted_candidate_ids):
+            raise ValueError("enumeration emitted count must equal emitted candidate IDs")
+        if len(set(self.emitted_candidate_ids)) != len(self.emitted_candidate_ids):
+            raise ValueError("enumeration candidate IDs must be unique")
+        if self.complete:
+            if self.next_unprocessed_candidate_key is not None or self.reason_code is not None:
+                raise ValueError("complete enumeration cannot retain a frontier or reason")
+        elif self.next_unprocessed_candidate_key is None or self.reason_code is None:
+            raise ValueError("incomplete enumeration requires a frontier and reason")
+        if self.attempted_count < self.emitted_count:
+            raise ValueError("enumeration attempts cannot be fewer than emitted candidates")
+        encoded = json.dumps(
+            self.identity_payload(), sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+        if hashlib.sha256(encoded).hexdigest() != self.report_id:
+            raise ValueError("enumeration report identity does not match its contents")
+        return self
+
+
 class NotationOwnerReference(BaseModel):
     """Reference to an already-established canonical content owner."""
 
