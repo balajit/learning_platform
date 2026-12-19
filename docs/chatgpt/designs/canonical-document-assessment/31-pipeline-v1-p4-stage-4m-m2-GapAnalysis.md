@@ -1583,7 +1583,7 @@ The current `materialize_sd05_earley_result` admits public roots when **any** pr
 - `document_root`: used by `build_notation_candidate_set` for ordinary owner-line parsing; `component_role=None`.
 - `geometry_component`: used by `GeometrySeededParseRequest`; exact `component_role` is mandatory.
 - `operand_component`: used only when a parent production explicitly requests a single lexical operand; exact parent role is mandatory.
-Invalid context/role combinations are configuration errors. Remove `allow_single_atom_operands` after migrating its callers to `operand_component`.
+Invalid context/role combinations are configuration errors. Add `admission_context`, `component_role` and `admission_diagnostic_ids` to each `ParseAlternative` and `GrammarResult`; include them in deterministic result/candidate IDs so a root admitted as a geometry component cannot be reused as a document root. Define `ProductionAdmissionDiagnostic` in `notation_grammar.py` with production/root ID, context, requested role, disposition, prerequisite statuses, failed condition IDs, source IDs and reason codes. Remove `allow_single_atom_operands` after migrating its callers to `operand_component`.
 
 **Admission procedure for every materialized root:**
 1. Collect the exact root production ID, all provenance/alias IDs, and every descendant production ID. Every ID must have one registry entry for the active grammar version; an unknown ID raises `GrammarAdmissionConfigurationError` and prevents candidate-set publication. Never silently skip an unregistered production.
