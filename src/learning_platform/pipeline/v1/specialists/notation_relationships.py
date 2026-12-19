@@ -392,14 +392,14 @@ class RowIntervalGroup(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     group_id: str = Field(min_length=64, max_length=64)
-    top: float
-    bottom: float
+    normal_min: float
+    normal_max: float
     member_observation_ids: tuple[str, ...] = Field(min_length=1)
 
     @model_validator(mode="after")
     def validate_interval_group(self) -> RowIntervalGroup:
-        if not math.isfinite(self.top) or not math.isfinite(self.bottom) or self.bottom < self.top:
-            raise ValueError("row interval group bounds must be finite and ordered")
+        if not math.isfinite(self.normal_min) or not math.isfinite(self.normal_max) or self.bottom < self.top:
+            raise ValueError("row normal interval bounds must be finite and ordered")
         if tuple(sorted(set(self.member_observation_ids))) != self.member_observation_ids:
             raise ValueError("row interval group members must be unique and sorted")
         return self
@@ -471,7 +471,7 @@ class RowHypothesis(BaseModel):
         for pair in self.pairwise_measurements:
             first = group_by_id[pair.first_interval_group_id]
             second = group_by_id[pair.second_interval_group_id]
-            overlap = min(first.bottom, second.bottom) - max(first.top, second.top)
+            overlap = min(first.normal_max, second.normal_max) - max(first.normal_min, second.normal_min)
             if overlap <= 0 or not math.isclose(pair.normal_interval_overlap, overlap):
                 raise ValueError("row pair measurement differs from writing-frame normal intervals")
         return self
@@ -1934,7 +1934,7 @@ def _row_hypotheses_for_group(
                 group_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
             ).encode("utf-8")).hexdigest()
             interval_groups.append(RowIntervalGroup(
-                group_id=group_id, top=top, bottom=bottom,
+                group_id=group_id, normal_min=top, normal_max=bottom,
                 member_observation_ids=sorted_ids,
             ))
         pair_measurements: list[RowPairMeasurement] = []
