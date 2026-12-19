@@ -111,7 +111,7 @@ def enumerate_native_accent_hypotheses(
                     base_expression=base,
                     shape_label=shape_label,
                     features=features,
-                    synthesis_rule_id="accent/marker_base_association/v1",
+                    synthesis_rule_id="m2.accent.attachment_hypothesis.v1",
                 )
             )
 
@@ -254,6 +254,14 @@ def test_multi_character_base_token_is_not_guessed_as_one_glyph():
     assert result.reason == "base_token_not_single_codepoint"
 
 
+def test_accent_uses_registered_shared_synthesis_rule():
+    assert "m2.accent.attachment_hypothesis.v1" in STRUCTURE_SYNTHESIS_RULES
+    hypothesis = build_unicode_accent_hypothesis(base_token, marker_token)
+    assert hypothesis.synthesis_rule_id == "m2.accent.attachment_hypothesis.v1"
+    assert hypothesis.root_production_id is None
+    assert hypothesis.grammar_root_node_id is None
+
+
 def test_wide_overline_keeps_single_and_composite_bases():
     hypotheses = enumerate_for_fixture("overline_AB")
     assert {item.base_root_id for item in hypotheses} == {"root_A", "root_AB"}
@@ -320,7 +328,7 @@ Expected source outcomes must be independently established. Do not use the heuri
 
 | Requirement | Acceptance condition | Status |
 |---|---|---|
-| Reuse | Existing P1/P2 observations, G03/G05/G07 contracts, shared marker/structure registry and joint resolver only | SPECIFIED |
+| Reuse | Existing P1/P2 observations, G03/G05/G07 contracts, shared marker/structure registry and joint resolver; extend the registered m2.accent.attachment_hypothesis.v1 inputs only | SPECIFIED |
 | Exact source | Immutable token/observation, exact codepoint range, P2 locator and P3 coverage for consuming text | SPECIFIED |
 | Marker ownership | Separate marker token is non-consuming; base token is the sole consuming leaf; marker token remains explicitly accounted at the joint-hypothesis layer | SPECIFIED |
 | Base completeness | All source-valid single/group/composite Expression roots retained | SPECIFIED |

@@ -18,7 +18,7 @@ Verified current behavior:
 5. G05 defines the exact canonical owner boundary and the local-blocker path for unowned drawings. Region membership is contextual and cannot repair missing ownership.
 6. \`notation_resolver.py\` currently handles script/fraction resolution; there is no accent enumerator or attachment adjudicator.
 7. \`models/v1/notation.py\` currently has joint graph and interpretation contracts, but no implemented \`NotationStructureHypothesis\`, \`NotationComponentRoleAssignment\`, or \`NotationMarkerRoleReference\` model. Those are shared proposed contracts, not existing classes.
-8. The current tokenizer/SD05 grammar does not define an accent production. TeX-like control words such as \`\\hat\` and \`\\bar\` are not recognized accent markers under the current token boundaries.
+8. The current tokenizer/SD05 grammar does not define an accent production. Its _character_class() maps Unicode combining marks such as U+0302 to unknown while base letters are letter-class; build_notation_candidate_set() flushes when the class changes. A base letter and combining mark are therefore separate adjacent tokens. TeX-like control words such as \`\\hat\` and \`\\bar\` remain unrecognized.
 
 The actual deficiencies are: no exact accent marker representation; no source-preserving combining-mark projection; no complete single/group/composite base enumeration; no generic marker-role hypothesis path; no accent-specific feature/provenance contract; no validation of non-consuming marker ownership; no bounded enumeration report; and no independently qualified drawing-to-accent decision rule.
 
@@ -77,7 +77,7 @@ Use the shared \`NotationMarkerRoleReference(role="accent_mark")\`; do not creat
 | Field | Required invariant |
 |---|---|
 | role | Exactly accent_mark |
-| source_observation_id | Exact P2-derived text-character observation containing this marker codepoint |
+| source_observation_id | Exact P2-derived observation containing the marker: text_character for Unicode, drawing_component for native drawing |
 | source_token_id | Required for Unicode and identifies the separate marker token; None for native drawing. It is distinct from the base token ID. |
 | source_text_codepoint_range | Unicode only; half-open range local to marker_token.text; source observation identifies the corresponding codepoint |
 | consuming | Always False |
@@ -118,7 +118,7 @@ For each marker/base pair, create one shared \`NotationStructureHypothesis\`:
 
 - \`structure_kind="accent"\`;
 - \`origin_kind="source_synthesis"\`;
-- \`synthesis_rule_id="accent/marker_base_association/v1"\`;
+- \`synthesis_rule_id="m2.accent.attachment_hypothesis.v1"\`;
 - \`root_production_id=None\`;
 - \`grammar_root_node_id=None\`;
 - exactly one direct \`accent_base\` assignment to one Expression root;
@@ -128,6 +128,23 @@ For each marker/base pair, create one shared \`NotationStructureHypothesis\`:
 Keep hypotheses distinct when their base root, marker grouping, or stacked-marker order differs. Recursive descendant token leaves must be pairwise disjoint within one hypothesis. Competing hypotheses may reuse source tokens. The marker token is excluded from consuming-leaf accounting only because \`consuming=False\` and its exact codepoint range is independently validated.
 
 Reject unknown role IDs, missing/duplicate base assignments, duplicate marker references, invalid codepoint ranges, unresolved P2 IDs, cross-owner/page/frame references, marker/base leaf overlap, or contradictory source digests. Missing or ambiguous prerequisites produce unresolved/ambiguous disposition, never automatic repair.
+
+### 3.4 Registered synthesis-rule extension
+
+The shared synthesis registry in §5.9.3.1B already registers **m2.accent.attachment_hypothesis.v1** for output kind accent. Use that exact rule ID for both V1 source forms. Do not introduce accent/marker_base_association/v1 or any other unregistered rule: the shared NotationStructureHypothesis validator requires a registered synthesis_rule_id.
+
+G09 extends only the existing accent registry row's input/validator contract:
+
+| Source form | Existing inputs to admit | Required G09 validator |
+|---|---|---|
+| Unicode combining | PageSpatialMap; NotationCandidateSet.tokens and their exact source observations | Allow-listed marker-token codepoint; exact source-observation mapping; adjacent one-codepoint base token in same source span/page/owner/frame; non-consuming marker reference; exact token/source coverage |
+| Native drawing | PageSpatialMap; NotationRelationshipGraph.candidates restricted to owner_scoped_geometry_pair; page_geometry_candidates; exact parent drawing/primitive observations | Exact parent P2 identity/nested locator; canonical G05 owner; common G03 writing frame and coordinate space; all paired complete/partial Expression roots; local blocker propagation; no nearest-only selection |
+
+The schema row remains the shared accent schema: one accent_base Expression child and exactly one accent_mark marker reference per accent structure. Both source forms use origin_kind=source_synthesis, null grammar root/production IDs, and the registered m2.accent.attachment_hypothesis.v1 rule ID. The source-kind validator branches before feature adjudication.
+
+Disposition is source-kind-specific. An allow-listed Unicode combining marker may establish a syntactic accent structure when exact adjacency, single-codepoint base, owner/source invariants, complete enumeration and source coverage all pass; this is exact source syntax, not a calibrated geometry decision. A native drawing marker remains candidate/evidence-only until G05 exact owner association and G16 independent family qualification pass. Do not let the drawing gate suppress exact Unicode syntax, and do not let Unicode acceptance weaken the drawing gate.
+
+This is a targeted amendment to the existing shared registry row, not a new model, pipeline stage, or independent registry. The immutable shared §5.9.3.1B text remains the baseline; the G09 working amendment supplies the additional inputs and conditional validator semantics for implementation.
 
 ## 4. Deterministic bounded enumeration
 
