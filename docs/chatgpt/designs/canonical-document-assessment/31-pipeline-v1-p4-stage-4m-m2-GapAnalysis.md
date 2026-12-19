@@ -618,6 +618,45 @@ Propagate enumeration reports from graph → candidate set → resolution → jo
 
 **Adversarial acceptance tests:** deterministic output across repeated runs and shuffled input order; exact owner/coordinate boundaries; 256/257 script base boundary; fraction 2×2 and 2×2 with budget 3; geometry sweep equality to brute force; 128/129 request boundary; 64/65 token boundary; parser depth/work/projection boundaries; nested x^(i_j) alternatives; graph budget fail-closed; and no unique accepted result whenever any upstream frontier remains. Assert reports, counts, frontier digests and stable IDs, not only candidate counts.
 
+#### 5.6.9 Line-of-sight and non-LOS evidence — reuse existing relationship model
+
+Part 24 §4.4 requires LOS and non-LOS exploration. The current code already has this foundation; do not introduce a parallel visibility model:
+- `notation_relationships.py` defines `CandidateBasis = provider_sequence | line_of_sight | non_line_of_sight_geometry` and `VisibilityStatus = clear | blocked | not_evaluated`.
+- `NotationRelationshipCandidate` already carries `candidate_basis`, `visibility`, `intervening_observation_ids`, coordinate space, measurements and source/page-region references.
+- `build_notation_relationship_graph` creates provider-sequence edges, writing-direction-adjacency LOS edges, and non-LOS cross-line projection/drawing-to-text overlap candidates.
+- The current LOS implementation tests the segment between adjacent geometric character centers against `page_blockers_by_space` using `_segment_intersects_bounds`; blocked pairs remain candidates. Non-LOS projection edges are retained with `visibility="not_evaluated"`.
+
+**Verified limitations and required extension:**
+1. LOS is currently evaluated only for adjacent geometric characters in a provider line, not every geometry-seeded relation pair that may connect a base to a raised/lowered token or a drawing component to a text component.
+2. Blocker detection uses axis-aligned bounds, not exact glyph quads or drawing-path geometry. It can overstate blocking when a segment crosses an AABB but not the actual glyph/path.
+3. Missing/partial geometry is skipped or represented as not evaluated; there is no explicit `unknown` or `possible_blocker` status.
+4. Clipping/paint visibility is not fully captured, so visual occlusion cannot be asserted from geometric overlap alone.
+
+Keep the existing `NotationRelationshipCandidate` and `CandidateBasis`. Extend `RelationshipKind` with `owner_scoped_geometry_pair`; extend `VisibilityStatus` with `possible_blocker` and `unknown`. Relax the current validator so visibility may be evaluated for `line_of_sight` and `non_line_of_sight_geometry` candidates; `provider_sequence` candidates remain `not_evaluated`. A blocked/possible blocker requires blocker IDs. No new graph or stage. For each geometry-seeded candidate pair with same coordinate space and valid anchors, evaluate visibility within the existing geometry-comparison budget:
+- Use exact glyph quad and native drawing path geometry where available. A proven interior intersection produces `blocked` with exact blocker IDs.
+- If only an AABB or conservative cubic control envelope intersects, produce `possible_blocker`, not `blocked`.
+- If endpoints, coordinate transform, path, clip or paint evidence is missing, produce `unknown`.
+- If the complete relevant geometry is available and no blocker intersects, produce `clear`.
+- Preserve the candidate for every status. LOS is evidence only; it is never a hard candidate filter, semantic role, or acceptance criterion.
+- Continue to preserve non-LOS candidates with `visibility="not_evaluated"` where a direct visibility segment is not meaningful (e.g. cross-line projection overlap). Do not convert non-LOS to blocked.
+
+**Adversarial fixtures:** clear adjacent text; a glyph between endpoints; a vector line crossing the segment; a segment crossing only the AABB but not the exact glyph quad; a cubic whose control envelope intersects but curve does not; missing quad/path; clipped/paint-incomplete geometry; and a blocked base-to-script pair that remains available to the global solver. Assert candidate presence is identical whether visibility is clear, blocked, possible or unknown; only the evidence field changes.
+
+### 5.7 Cross-section reconciliation and precedence rules
+
+This section resolves conflicts between earlier proposal text and the concrete contracts in 5.5–5.6 and 6.4–6.5. If an earlier subsection differs, this subsection and the later concrete contracts govern.
+
+1. **Policy context is mandatory and explicit.** Remove the 5.2 suggestion to silently construct a default policy when the graph builder receives no policy. Update all callers and tests to construct one immutable `NotationPolicyContext` at the archive/page boundary and pass it through graph → resolver → joint reconstruction. Its default family profile is explicit data, not an implicit fallback path. No mutable global or per-stage recalibration.
+2. **Scale fallback is owner-line local only in the first implementation.** Remove the 5.2 suggestion to fall back to a compatible page cohort. Page-wide pooling crosses baselines and owner/region boundaries and is not justified by the current evidence. If the exact owner-line ordinary-text cohort has no usable font-size cohort or positive glyph extent, scale is unavailable and semantic position remains unresolved. A future document/page cohort may be introduced only by a separately qualified policy version and an explicit compatibility proof.
+3. **Component roots are distinct from document roots.** The admission manifest includes `STRUCTURAL_COMPONENT` and `CONDITIONAL_COMPONENT` in addition to root, wrapper and lexical dispositions. `document_root` may project only complete structural/conditional roots. `geometry_component` may project only a registered component for its requested role; component output is never reclassified as a complete equation merely because its parse succeeded.
+4. **Conditional prerequisites are evidence validators, not strings.** For each `structural_prerequisite` value, implement a named validator that checks the relevant graph object, role, owner, source IDs and qualification status. A grammar attribute or production alias alone does not satisfy the prerequisite.
+5. **Partial enumeration cannot become complete downstream.** The aggregate completeness bit is monotonic: once a prerequisite stage is incomplete, no later stage can reset it. Partial candidates remain useful evidence but no unique semantic acceptance is allowed until the relevant frontier is exhausted.
+6. **Versioning follows identity impact.** Policy, grammar, relationship, resolver and reconstruction versions are bumped only when their serialized semantics or digest inputs change. A policy digest is bound into all dependent result identities; it does not replace archive/source-index/page/owner identity.
+7. **Initial policy behavior is evidence-only.** No numeric family threshold is qualified in this design. Existing constants are baseline features and migration fixtures, not production fallbacks. Structural invariants (same owner, valid finite bounds, exact source identity, child-role accounting, acyclic containment) remain hard constraints independent of family policy.
+8. **M1-B remains deferred and unqualified.** Part 27 explicitly defers the `0.5` measurement/baseline-reference qualification. The M2 calibration proposal does not close M1-B, reuse `0.5` as a fallback, or promote unqualified script measurements. Raw M1-B measurements may be retained as evidence only; no script semantic decision is authorized until the new M2 family rule has independent human labels and held-out qualification.
+9. **Theoretical nullable CFG support is not the current parser contract.** Part 30 discusses nullable productions in its general Earley strategy/test list, but the actual `GrammarProduction` constructor rejects an empty RHS. The current implementation design therefore uses explicit nonempty base productions and consuming recursive extensions. Do not add epsilon productions as part of this change; changing the parser's nullable-production contract would be a separate engine decision with its own Earley/SPPF correctness tests.
+10. **P1 capture changes require P1 owner approval.** Part 25 prohibits reopening PDFs after the archive is sealed and requires every capture extension to identify its evidence gap, data shape, profile/version change, storage/performance impact and replay tests. The proposed `text_glyph_geometry` facet is captured only inside `PyMuPDFPageCaptureWorker` before archive sealing. Until P1 owners approve the profile and byte budget, the facet remains unavailable and M2 must abstain from affine-local claims for affected glyphs. No post-seal PDF extraction or second capture pass is allowed.
+
 ### 5.8 Exact model changes required by the current Pydantic contracts
 
 The following are proposed schema changes to existing models, not new orchestration stages. Current field names were verified in `notation_relationships.py`, `notation_candidates.py`, `notation_resolver.py`, `notation_reconstruction.py` and `models/v1/notation.py`.
@@ -737,30 +776,6 @@ Remove `source_token_ids`, `interpretations`, `geometry_parse_roots` and `joint_
 **Canonical composition rule:** only a complete expression becomes one canonical `ElementType.EQUATION`. A complete but ambiguous expression may produce one Equation with ambiguous artifact outcome and no disputed LaTeX/MathML projection. Incomplete, limit-exceeded, unsupported or insufficient-evidence material remains source-backed content with its terminal disposition; it is not fabricated into a complete Equation. The internal reconstruction detail remains available for investigation/replay but never leaks into the canonical document payload.
 
 **Adversarial tests:** assert external artifact JSON contains no `joint_graph`, `geometry_parse_roots`, `interpretations.nodes`, parser root IDs, grammar production IDs or per-production scoring/counters; assert internal reconstruction detail retains them and round-trips. Verify ambiguous complete expression yields one Equation and no disputed projection; partial expression yields retained source content and no Equation; projection failure does not erase a valid source-backed artifact; policy/limit diagnostics survive external projection only as bounded summaries. Verify no internal field is reachable through `EquationPayload.notation_artifact`.
-
-#### 5.6.9 Line-of-sight and non-LOS evidence — reuse existing relationship model
-
-Part 24 §4.4 requires LOS and non-LOS exploration. The current code already has this foundation; do not introduce a parallel visibility model:
-- `notation_relationships.py` defines `CandidateBasis = provider_sequence | line_of_sight | non_line_of_sight_geometry` and `VisibilityStatus = clear | blocked | not_evaluated`.
-- `NotationRelationshipCandidate` already carries `candidate_basis`, `visibility`, `intervening_observation_ids`, coordinate space, measurements and source/page-region references.
-- `build_notation_relationship_graph` creates provider-sequence edges, writing-direction-adjacency LOS edges, and non-LOS cross-line projection/drawing-to-text overlap candidates.
-- The current LOS implementation tests the segment between adjacent geometric character centers against `page_blockers_by_space` using `_segment_intersects_bounds`; blocked pairs remain candidates. Non-LOS projection edges are retained with `visibility="not_evaluated"`.
-
-**Verified limitations and required extension:**
-1. LOS is currently evaluated only for adjacent geometric characters in a provider line, not every geometry-seeded relation pair that may connect a base to a raised/lowered token or a drawing component to a text component.
-2. Blocker detection uses axis-aligned bounds, not exact glyph quads or drawing-path geometry. It can overstate blocking when a segment crosses an AABB but not the actual glyph/path.
-3. Missing/partial geometry is skipped or represented as not evaluated; there is no explicit `unknown` or `possible_blocker` status.
-4. Clipping/paint visibility is not fully captured, so visual occlusion cannot be asserted from geometric overlap alone.
-
-Keep the existing `NotationRelationshipCandidate` and `CandidateBasis`. Extend `RelationshipKind` with `owner_scoped_geometry_pair`; extend `VisibilityStatus` with `possible_blocker` and `unknown`. Relax the current validator so visibility may be evaluated for `line_of_sight` and `non_line_of_sight_geometry` candidates; `provider_sequence` candidates remain `not_evaluated`. A blocked/possible blocker requires blocker IDs. No new graph or stage. For each geometry-seeded candidate pair with same coordinate space and valid anchors, evaluate visibility within the existing geometry-comparison budget:
-- Use exact glyph quad and native drawing path geometry where available. A proven interior intersection produces `blocked` with exact blocker IDs.
-- If only an AABB or conservative cubic control envelope intersects, produce `possible_blocker`, not `blocked`.
-- If endpoints, coordinate transform, path, clip or paint evidence is missing, produce `unknown`.
-- If the complete relevant geometry is available and no blocker intersects, produce `clear`.
-- Preserve the candidate for every status. LOS is evidence only; it is never a hard candidate filter, semantic role, or acceptance criterion.
-- Continue to preserve non-LOS candidates with `visibility="not_evaluated"` where a direct visibility segment is not meaningful (e.g. cross-line projection overlap). Do not convert non-LOS to blocked.
-
-**Adversarial fixtures:** clear adjacent text; a glyph between endpoints; a vector line crossing the segment; a segment crossing only the AABB but not the exact glyph quad; a cubic whose control envelope intersects but curve does not; missing quad/path; clipped/paint-incomplete geometry; and a blocked base-to-script pair that remains available to the global solver. Assert candidate presence is identical whether visibility is clear, blocked, possible or unknown; only the evidence field changes.
 
 ### 5.11 Close the joint-solver feedback gap inside the existing reconstruction function
 
@@ -899,11 +914,19 @@ Selected integration direction: retain independent A/B creation and existing P2 
 
 Adversarial checks: A and its report hashes unchanged; B failure leaves caller B unchanged; archive mismatch rejected before reconstruction; unsupported baseline mapping still traceable through P2; existing table-owned equation remains under its owner; test helper is never imported into application code. No application tests executed in this audit.
 
-### 6.2.3 Normative notation-to-CanonicalDocument B composition contract
+#### 6.2.2 Application execution boundary and migration gate
+
+Verified branch source: scripts/prove_pipeline_fresh_run.py:38,60 imports and awaits pipeline.document.runner.run_pipeline(process_id, resolved, factory). src/learning_platform/pipeline/document/runner.py:707–727 wraps _run_pipeline_impl in finally cleanup of a verified private source copy. At 433–530 the implementation validates process/document/run identity, resource ownership and receipt digest, and uses the verified execution path. At 600–705 it withholds Resource attachment for incomplete units, otherwise dispatches to structure.attach_resource or attach_book with all_layouts; it records attachment status and commits. This is a PageLayout-based application path, not the v1 CanonicalDocument B path. Separately pipeline/factory.py:17–69 wires UrlAwareParser and PipelineOrchestrator with normalizer/enricher/unit/concept/graph/sequence stages; it does not wire the v1 notation specialist. Neither inspected entry point directly invokes the v1 mapper or reconstruction. This is a positive finding about these entry points, not a repository-wide absence proof.
+
+G15 implementation boundary: first qualify native notation against the existing v1 archive/P2/A/B contracts in 6.2.1. Do not insert a CanonicalDocument into all_layouts or change attach_resource/attach_book payloads; they are different contracts. Do not bypass verified execution-copy source integrity, resource ownership or incomplete-unit attachment checks. Application adoption requires an explicit canonical B consumer/persistence contract and a caller trace; no claim that adding a specialist registration enables application execution. The existing application pipeline remains unchanged until that contract is established. This is a migration gate, not a proposal for a second application pipeline.
+
+Acceptance: the existing fresh-run proof continues to use its current contract; a v1 integration test starts from a real native PDF archive and independently creates A/B, reconciles P2, reconstructs and composes B, verifies A unchanged and checks every emitted source reference against P2. An application adoption test must additionally prove that the actual application caller invokes the qualified v1 path and persists the intended result under the correct process/document/run identity. Do not substitute the v1 test for the application test.
+
+#### 6.2.3 Normative notation-to-CanonicalDocument B composition contract
 
 This section closes the earlier “exact element insertion/replacement API remains gated” gap using the actual V1 models and the existing text/list/footnote handoffs. It is a narrow extension of the existing specialist path, not a second document model or a new pipeline.
 
-#### 6.2.3.1 Existing canonical payload and owner rules
+##### 6.2.3.1 Existing canonical payload and owner rules
 
 The following contracts are already present and must be reused:
 
@@ -915,7 +938,7 @@ The following contracts are already present and must be reused:
 - FootnoteAssociation is a document-level relation to one exact TextSegment element ID and one half-open range in that segment's current payload text. A notation rewrite must preserve or explicitly remap that target; silently deleting it makes the CanonicalDocument invalid.
 - ListReconstruction already stores LIST_ITEM.metadata.marker_source_ranges and partial TextSegment.metadata.source_text_range. These source ranges are excluded from list-item content ownership and must not be turned into equation content.
 
-#### 6.2.3.2 Required V1 call order and single working B
+##### 6.2.3.2 Required V1 call order and single working B
 
 Implement one thin run_notation_vertical_slice adapter in the existing specialists/notation_reconstruction.py module. It consumes the existing P4 handoffs; it does not schedule or replace them.
 
@@ -957,7 +980,7 @@ The adapter's internal call order is fixed:
 
 If any identity, handoff, policy, enumeration, source-range, ownership or composition validation fails, return a typed failed/partial result with the original final_B unchanged. Do not catch the error and return a partially mutated graph. The adapter must not invoke pipeline/document/runner.py or modify its all_layouts/Resource contract; that application path is separate and still not wired to V1.
 
-#### 6.2.3.3 Accepted artifact selection and exact source-range partition
+##### 6.2.3.3 Accepted artifact selection and exact source-range partition
 
 An artifact is eligible to create a canonical Equation only when all conditions hold:
 - artifact.status == "recognized" and at least one NotationInterpretation.status == "recognized";
@@ -988,7 +1011,7 @@ The equation element contract:
 - For an inline equation, parent_id is the existing paragraph/list_item/table_cell owner ID and display=False. sequence is the exact position in the parent's child_ids after the replacement stream is applied.
 - For a display equation, display=True only when the artifact consumes every non-whitespace source range in one entire owner content unit, leaves no residual text, and there is exactly one accepted artifact for that unit. A paragraph root that is wholly replaced becomes a display Equation root; a whole list-item or table-cell content unit may contain a display Equation child because those parent types permit block children. Never mark a partial formula display merely because its font is larger, centered or visually separated. If complete-unit coverage cannot be proven, compose inline (where permitted) or retain source text unresolved.
 
-#### 6.2.3.4 Minimal CanonicalDocumentBuilder extension and atomic application
+##### 6.2.3.4 Minimal CanonicalDocumentBuilder extension and atomic application
 
 The current CanonicalDocumentBuilder has add_root, add_child, add_footnote_association, mark_source_consumed and validate; it has no remove/replace operation. Add only these two narrowly scoped methods in the existing specialists/builder.py:
 
@@ -1005,7 +1028,7 @@ Do not call mark_source_consumed for notation replacements. The upstream TextFlo
 - evidence: artifact ID, source ranges, P2 identity, owner element ID and policy digest.
 For each affected original source span, the notation page result emits one source-disposition override that replaces the earlier canonical target list with the exact new Equation/residual TextSegment IDs. It does not emit a second terminal inventory disposition. The union of replacement output source ranges must equal the original source span range exactly.
 
-#### 6.2.3.5 Footnote/list marker preservation during segment replacement
+##### 6.2.3.5 Footnote/list marker preservation during segment replacement
 
 Before planning replacements, collect:
 - every FootnoteAssociation marker interval keyed by (marker_source_id, marker_start, marker_end);
@@ -1022,7 +1045,7 @@ When a notation interval does not overlap a protected marker but splits the same
 
 If a protected marker interval is split across residual slices, absent from the resulting text, or no longer resolves to one TextSegment, reject the entire affected notation composition plan before mutating B.
 
-#### 6.2.3.6 Determinism, idempotency and required tests
+##### 6.2.3.6 Determinism, idempotency and required tests
 
 - Equation IDs are UUID5 values in a fixed notation-composition namespace over (archive_id, page_number, owner_element_id, artifact_id, composition_rule_version). Residual TextSegment IDs are UUID5 values over (source_address_id, source_range_start, source_range_end, composition_rule_version). Never use random UUIDs.
 - Re-running the same adapter on an already-composed B must detect an existing Equation whose payload.notation_artifact.artifact_id and source ranges exactly match the selected artifact and return an idempotent no-op for that artifact. If a different artifact overlaps an existing equation's source ranges, return a conflict and do not create duplicate nodes.
@@ -1033,13 +1056,51 @@ If a protected marker interval is split across residual slices, absent from the 
 This contract deliberately leaves display inference conservative: only complete-owner coverage yields display=True. It does not add a font-size/centering heuristic or claim display classification for mixed-content paragraphs.
 
 
-#### 6.2.2 Application execution boundary and migration gate
+#### 6.2.4 P3 claim-stage invocation — existing runner, exact hand-off
 
-Verified branch source: scripts/prove_pipeline_fresh_run.py:38,60 imports and awaits pipeline.document.runner.run_pipeline(process_id, resolved, factory). src/learning_platform/pipeline/document/runner.py:707–727 wraps _run_pipeline_impl in finally cleanup of a verified private source copy. At 433–530 the implementation validates process/document/run identity, resource ownership and receipt digest, and uses the verified execution path. At 600–705 it withholds Resource attachment for incomplete units, otherwise dispatches to structure.attach_resource or attach_book with all_layouts; it records attachment status and commits. This is a PageLayout-based application path, not the v1 CanonicalDocument B path. Separately pipeline/factory.py:17–69 wires UrlAwareParser and PipelineOrchestrator with normalizer/enricher/unit/concept/graph/sequence stages; it does not wire the v1 notation specialist. Neither inspected entry point directly invokes the v1 mapper or reconstruction. This is a positive finding about these entry points, not a repository-wide absence proof.
+The P3 claim builder is implemented but the inspected source does not establish a production invocation from the notation reconstruction path:
+- `notation_claims.py::NotationClaimStageInput` contains `archive`, `source_index`, `candidate_set`.
+- `run_notation_claim_stage` builds one material claim per M2 candidate, a `ClaimEvidenceIndex`, and exact tokenized/unconsumed source accounting.
+- `register_notation_claim_stage` registers specialist ID `notation_claims`, version `1.0`, with `execute=run_notation_claim_stage`.
+- `SpecialistRunner.run` dispatches directly to the descriptor's `execute`; it does not schedule, catch errors, or create transactions.
+- The current `NotationClaimStageResult` checks claim count equals candidate count, but does not expose an explicit candidate-ID→claim-ID bijection for downstream structure provenance.
 
-G15 implementation boundary: first qualify native notation against the existing v1 archive/P2/A/B contracts in 6.2.1. Do not insert a CanonicalDocument into all_layouts or change attach_resource/attach_book payloads; they are different contracts. Do not bypass verified execution-copy source integrity, resource ownership or incomplete-unit attachment checks. Application adoption requires an explicit canonical B consumer/persistence contract and a caller trace; no claim that adding a specialist registration enables application execution. The existing application pipeline remains unchanged until that contract is established. This is a migration gate, not a proposal for a second application pipeline.
+**Required hand-off:** invoke the existing registered P3 specialist exactly once per `NotationCandidateSet`, after candidate construction and before initial resolution:
+```python
+claim_result = specialist_runner.run(
+    "notation_claims",
+    NotationClaimStageInput(
+        archive=archive,
+        source_index=source_index,
+        candidate_set=candidate_set,
+    ),
+)
+resolution = resolve_notation_candidates(
+    spatial_map,
+    relationship_graph,
+    candidate_set,
+    policy_context=policy_context,
+    claim_stage_result=claim_result,
+)
+reconstruction = reconstruct_notation_jointly(
+    ...,
+    claim_stage_result=claim_result,
+)
+```
+The code above describes the existing runner contract and required keyword-only additions; it is not a claim that a production caller currently exists. The thin run_notation_vertical_slice adapter in §6.2.3 receives this existing runner and performs this call once. The single M2 caller that assembles the candidate set and invokes reconstruction owns this invocation. Do not create a second registry, a second runner, or a new notation pipeline.
 
-Acceptance: the existing fresh-run proof continues to use its current contract; a v1 integration test starts from a real native PDF archive and independently creates A/B, reconciles P2, reconstructs and composes B, verifies A unchanged and checks every emitted source reference against P2. An application adoption test must additionally prove that the actual application caller invokes the qualified v1 path and persists the intended result under the correct process/document/run identity. Do not substitute the v1 test for the application test.
+**P3 result contract change:** add frozen `CandidateClaimLink(candidate_id, claim_id, terminal_unit_id)` and `candidate_claim_links` to `NotationClaimStageResult`; bump its schema version to `2.0`. In `run_notation_claim_stage`, construct one link per candidate using the exact deterministic claim ID produced for that candidate and its terminal disposition's `terminal_unit_id`. Validate:
+- candidate IDs, claim IDs and terminal unit IDs are each unique;
+- link count equals candidate count, claim count and terminal-disposition count;
+- link claim-ID set equals the claim-set claim-ID set;
+- link terminal-unit-ID set equals the terminal-disposition terminal-unit-ID set;
+- each link is sorted by candidate ID and the result remains bound to the exact archive/index/candidate-set/page digests.
+
+Pass the immutable result into the resolver and reconstruction detail. Validate archive ID, source-index SHA-256, candidate-set ID and page number on every call. For each direct text component, attach sorted `CandidateClaimCoverage(candidate_id, claim_id, covered_token_ids)` records for every P3 candidate whose token set intersects the component's token set and whose page/owner match; `covered_token_ids` is the exact intersection. The union of covered token IDs must exactly equal the component's direct token IDs; if it does not, record `claim_coverage_incomplete` and keep the hypothesis unresolved. A line-level P3 claim may support several components with different coverage slices; this is provenance only, not semantic ownership. Retain all overlapping contributing claims; do not choose one by score. Geometry-only marker components (fraction bar, radical stroke, accent path) have no text claim and instead carry exact P2 source observation references. A hypothesis with no supporting P3 coverage is unresolved unless every uncovered component is a geometry-only marker (`source_token_id=None`) and its P2 evidence is independently indexed.
+
+**Failure behavior:** a P3 exception, invalid claim/evidence index, missing candidate link or identity mismatch produces a failed/incomplete reconstruction result and no accepted Equation. Do not convert a P3 failure to unsupported or retained_non_notation. The P3 stage is not rerun on each fixed-point pass; the same immutable claim result is reused as provenance while new geometry-seeded parse evidence is accumulated.
+
+**Tests:** register/run via `SpecialistRunner`; assert exactly one execution per candidate set; assert candidate/claim/terminal bijection; tamper archive/index/candidate-set/page IDs; remove a claim link; mismatch terminal unit; simulate stage exception; verify fixed-point resolver retains the same claim result ID across passes and external `NotationArtifact` exposes no claim IDs.
 
 ### 6.3 Grammar production audit — initial verified inventory
 
@@ -1285,7 +1346,7 @@ Build the effective root evidence from all production IDs on the materialized tr
 
 **Adversarial issue:** prefix matching is both over-inclusive and under-specified. It can admit a leaf/operand production as if it were a semantic root, and a new valid production outside the tuple is silently discarded. Exact per-ID classification closes both paths. Do not remove the prefix tuple until the registry has 150/150 coverage and fixture parity is demonstrated. The registry migration is a parser-projection change and must bump `GRAMMAR_VERSION` and the artifact/reconstruction version wherever those versions participate in persisted identity.
 
-### 6.5.1 Exact admission manifest for the current grammar (150/150 IDs)
+#### 6.5.1 Exact admission manifest for the current grammar (150/150 IDs)
 
 The table below is the concrete initial manifest to implement. A balanced scan of the full `notation_earley.py` source confirms exactly 150 `GrammarProduction(...)` calls, all with literal first-argument IDs, all unique, and all within the static grammar declaration. The 150 IDs in this table were compared against the source: 150 rows, 150 unique IDs, no missing or extra IDs. The 31 `TRANSPARENT_WRAPPER` rows were independently compared against `_EARLEY_TRANSPARENT_PRODUCTIONS`: 31/31 exact, no missing or extra IDs. The eight recursive array/system productions in 6.5.3.1 are proposed additions and are not counted in the current 150. Disposition semantics are:
 - `STRUCTURAL_ROOT`: may be a complete syntax root in document-root context; it is still only a syntax candidate, not accepted math semantics.
@@ -1452,86 +1513,7 @@ The parser entry point must accept an explicit `admission_context` (`document_ro
 
 **Important adversarial qualification of this manifest:** these are projection dispositions, not claims that each production has been empirically qualified or that its `node_kind` is a final semantic structure. The exact registry must also include the condition identifier, required evidence kind, component-role allowlist and grammar-version introduction. For every conditional production with `structural_prerequisite`, map that string to a validator that checks the referenced geometry/ownership evidence; never treat the presence of the attribute as a satisfied prerequisite. For every component production, tests must prove it is rejected in `document_root` context and admitted only in its declared component role. The manifest test compares the registry with the runtime tuple, not a copied hand-maintained ID list.
 
-### 5.7 Cross-section reconciliation and precedence rules
-
-This section resolves conflicts between earlier proposal text and the concrete contracts in 5.5–5.6 and 6.4–6.5. If an earlier subsection differs, this subsection and the later concrete contracts govern.
-
-1. **Policy context is mandatory and explicit.** Remove the 5.2 suggestion to silently construct a default policy when the graph builder receives no policy. Update all callers and tests to construct one immutable `NotationPolicyContext` at the archive/page boundary and pass it through graph → resolver → joint reconstruction. Its default family profile is explicit data, not an implicit fallback path. No mutable global or per-stage recalibration.
-2. **Scale fallback is owner-line local only in the first implementation.** Remove the 5.2 suggestion to fall back to a compatible page cohort. Page-wide pooling crosses baselines and owner/region boundaries and is not justified by the current evidence. If the exact owner-line ordinary-text cohort has no usable font-size cohort or positive glyph extent, scale is unavailable and semantic position remains unresolved. A future document/page cohort may be introduced only by a separately qualified policy version and an explicit compatibility proof.
-3. **Component roots are distinct from document roots.** The admission manifest includes `STRUCTURAL_COMPONENT` and `CONDITIONAL_COMPONENT` in addition to root, wrapper and lexical dispositions. `document_root` may project only complete structural/conditional roots. `geometry_component` may project only a registered component for its requested role; component output is never reclassified as a complete equation merely because its parse succeeded.
-4. **Conditional prerequisites are evidence validators, not strings.** For each `structural_prerequisite` value, implement a named validator that checks the relevant graph object, role, owner, source IDs and qualification status. A grammar attribute or production alias alone does not satisfy the prerequisite.
-5. **Partial enumeration cannot become complete downstream.** The aggregate completeness bit is monotonic: once a prerequisite stage is incomplete, no later stage can reset it. Partial candidates remain useful evidence but no unique semantic acceptance is allowed until the relevant frontier is exhausted.
-6. **Versioning follows identity impact.** Policy, grammar, relationship, resolver and reconstruction versions are bumped only when their serialized semantics or digest inputs change. A policy digest is bound into all dependent result identities; it does not replace archive/source-index/page/owner identity.
-7. **Initial policy behavior is evidence-only.** No numeric family threshold is qualified in this design. Existing constants are baseline features and migration fixtures, not production fallbacks. Structural invariants (same owner, valid finite bounds, exact source identity, child-role accounting, acyclic containment) remain hard constraints independent of family policy.
-8. **M1-B remains deferred and unqualified.** Part 27 explicitly defers the `0.5` measurement/baseline-reference qualification. The M2 calibration proposal does not close M1-B, reuse `0.5` as a fallback, or promote unqualified script measurements. Raw M1-B measurements may be retained as evidence only; no script semantic decision is authorized until the new M2 family rule has independent human labels and held-out qualification.
-9. **Theoretical nullable CFG support is not the current parser contract.** Part 30 discusses nullable productions in its general Earley strategy/test list, but the actual `GrammarProduction` constructor rejects an empty RHS. The current implementation design therefore uses explicit nonempty base productions and consuming recursive extensions. Do not add epsilon productions as part of this change; changing the parser's nullable-production contract would be a separate engine decision with its own Earley/SPPF correctness tests.
-10. **P1 capture changes require P1 owner approval.** Part 25 prohibits reopening PDFs after the archive is sealed and requires every capture extension to identify its evidence gap, data shape, profile/version change, storage/performance impact and replay tests. The proposed `text_glyph_geometry` facet is captured only inside `PyMuPDFPageCaptureWorker` before archive sealing. Until P1 owners approve the profile and byte budget, the facet remains unavailable and M2 must abstain from affine-local claims for affected glyphs. No post-seal PDF extraction or second capture pass is allowed.
-
-### 6.6 Existing test-suite migration map and regression ownership
-
-The repository already has substantial tests; do not create a parallel test harness. Extend the existing suites below and preserve the source-oracle/generator contracts.
-
-| Existing test module / test | Current verified behavior | Required migration / added assertion |
-|---|---|---|
-| `tests/unit/pipeline/v1/specialists/test_notation_earley.py::test_earley_rejects_invalid_edges_and_epsilon_rules` | Confirms epsilon productions are rejected | Keep unchanged; add recursive array/system grammar tests proving singleton base + consuming recursive extension, no epsilon, no zero-progress cycle. |
-| `test_sd05_grammar_production_ids_are_unique_and_metadata_is_explicit` | Checks unique IDs and metadata | Add 150/150 exact `SD05ProductionAdmission` registry coverage; validate LHS/RHS/node kind/family/aliases/prerequisites and context-specific disposition. |
-| `tests/unit/pipeline/v1/specialists/test_notation_grammar.py::test_nesting_depth_limit_is_explicit` | Tests depth limit reporting | Add shared-subtree deep-first and shallow-first traversal-order regressions, depth-dependent memoization, active cycle, invalid child reference, and incomplete-cache non-reuse from 6.4. |
-| `test_complete_sppf_root_and_source_coverage_survive_limited_ast_projection` and `test_parse_diagnostics_separate_chart_work_from_materialization_truncation` | Separate complete SPPF root from limited AST projection | Extend diagnostics to include expansion attempts, all limit reasons, production admission rejections and root/component context. Forest recognition must remain distinct from materialized projection and semantic root admission. |
-| `tests/unit/pipeline/v1/specialists/test_notation_candidate_contract.py::test_partial_root_is_not_promoted_to_complete_grammar_evidence` | Prevents partial roots from being promoted | Extend to component roots and unknown/unregistered productions; assert component parse cannot become document root. |
-| `tests/unit/pipeline/v1/specialists/test_notation_relationships.py::test_fraction_resolver_requires_sd05_grammar_candidate_before_using_geometry` | Despite its name, this fixture has no recognized SD-05 candidate; it verifies two source-addressed lexical operand candidates are combined with a P2-backed bar | Rename to state the real contract: source-addressed lexical operands are preserved and combined with neutral bar evidence. Preserve exact P2 source mapping and owner checks; do not require a completed grammar parse. |
-| `test_fraction_resolver_preserves_ambiguous_geometry_without_sd05_candidate` and `test_fraction_resolver_preserves_competing_bar_geometry_without_sd05_candidate` | Preserve ambiguous/competing bars without recognized SD-05 candidates | Extend to 2×2 numerator/denominator pair enumeration, no threshold-based prefilter, incomplete frontier, and no first-candidate selection. |
-| `test_sd06_neutral_base_group_candidates_do_not_require_sd05_grammar` | Generates neutral script base alternatives without grammar | Preserve source-token lineage, but remove numeric-band pruning. Assert candidate IDs remain stable and candidate inventory is invariant when only displacement magnitudes vary without changing source/owner/line relationships. |
-| `test_sd06_nested_script_candidates_preserve_parent_child_lineage`, `test_sd06_nested_script_candidates_support_opposite_global_position`, `test_sd06_nested_script_with_competing_parent_preserves_ambiguity` | Tests nested script parent/child lineage and alternatives | Add role-labelled direct ownership, competing parent alternatives, unavailable scale, uncertainty interval crossing zero, and incomplete enumeration. Do not require a hard raised/lowered label in the neutral candidate. |
-| `test_sd06_same_level_adjacent_scripts_remain_one_group_not_nested` | Existing tokenizer groups adjacent alphabetic characters into one source token | Keep lexical grouping assertion; add geometry-level alternatives proving same-level grouping does not depend on `0.5` absolute displacement. |
-| `test_sd06_neutral_baseline_band_has_explicit_inclusive_boundary` | Encodes the current 0.5 band boundary | Replace as a production behavior test with a baseline-only characterization fixture. New test varies displacement through former boundaries and asserts candidate retention, normalized feature change, and no semantic acceptance under evidence-only policy. |
-| `test_sd06_dominant_span_size_reference_resists_script_population_skew` | Largest span-size cohort protects ordinary baseline against script-population skew | Preserve; extend to record exact reference source IDs, positive glyph extent scale, singleton/zero-MAD/missing-size behavior and deterministic cohort digest. |
-| `test_writing_direction_adjacency_records_clear_and_intervening_p2_observations` and `test_cross_line_projection_candidate_survives_a_blocked_direct_segment` | Existing LOS candidates record clear/blocked blockers; non-LOS projection candidates survive blocked direct segments with `not_evaluated` visibility | Preserve these tests; add owner-scoped non-nearest pair LOS evaluation, `possible_blocker`/`unknown`, exact quad/path intersection, and candidate preservation for every visibility status. |
-| `test_c1_c2_geometry_comparison_budget_fails_without_partial_graph` and `test_relationship_candidate_limit_fails_without_returning_partial_graph` | Graph builder fails closed on comparison/edge exhaustion | Preserve fail-closed behavior; assert typed stage/limit/count/frontier diagnostics and no published partial graph. |
-| `tests/unit/pipeline/v1/specialists/test_notation_reconstruction.py::test_geometry_first_fraction_bar_seeds_operand_parses_and_typed_roots` | Existing geometry-first fraction requests parse operand intervals | Extend to all role-labelled pairs, request cap 128/129, 64/65 tokens, component admission context, policy digest and upstream incompleteness propagation. |
-| `tests/unit/test_notation_source_oracle.py` source-identity and semantic-review tests | Source oracle distinguishes unique, ambiguous, absent and review-gated semantic expectations | Keep the oracle independent. Add per-family labels only after human review; preserve acceptable-alternative sets for genuinely ambiguous geometry. Do not feed resolver output back as labels. |
-| `tests/unit/pipeline/v1/test_pymupdf_capture.py`, `test_capture_contracts.py`, `test_source_observation_index.py`, `specialists/test_notation_evidence.py` | Existing P1/P2 capture, facet coverage, source-address index and spatial-map contracts | Add `text_glyph_geometry` optional facet, per-character `recover_char_quad` records, exact source-address/nested-path join, byte-budget frontier, archive/index digest and unavailable/partial behavior. |
-| `tests/unit/pipeline/v1/specialists/test_notation_claims.py` | P3 claim/evidence index and tokenized/unconsumed coverage | Add `CandidateClaimLink` bijection; one claim-stage invocation per candidate set; archive/index/page/candidate-set tampering; P3 failure propagation; stable claim-result ID across fixed-point passes. |
-| `tests/unit/pipeline/v1/specialists/test_notation_grammar.py`, `test_notation_earley.py` | SD-05 terminal lattice, grammar productions, bounded Earley/SPPF | Add eight recursive array/system productions, exact RHS role maps, braced/unbraced membership prerequisites, 2/3/20 entries, no epsilon/zero-progress cycle, production admission matrix and root/component/transparent-wrapper distinctions. |
-| `tests/unit/pipeline/v1/specialists/test_notation_relationships.py` | Existing owner-scoped relationship candidates, LOS and page-wide geometry candidates | Add `owner_scoped_geometry_pair`, full-pair reference enumeration, non-nearest preservation, shared comparison/edge budgets, exact/possible/unknown blocker geometry, overlapping region references and deterministic frontier. |
-| `tests/unit/pipeline/v1/specialists/test_notation_reconstruction.py` | Existing geometry-seeded parse requests and joint graph construction | Add bounded fixed-point agenda, parse-evidence feedback into resolver, new competing hypothesis downgrading prior acceptance, fixed-point determinism, request/tuple budget incomplete status, and internal reconstruction detail retention. |
-| `tests/unit/pipeline/v1/specialists/test_notation_composition_contract.py` | Existing canonical builder A/B/P2 source-accounting contract | Assert external `NotationArtifact` v2.0 contains no AST/interpretations/geometry roots/joint graph/parser token IDs; internal reconstruction detail retains them; ambiguous complete expression creates one Equation without disputed projection; incomplete expression remains source-backed and unconsumed. |
-
-
-**Test fixtures and commands:** reuse `scripts/generate_notation_test_pdfs.py`, `tests/fixtures/notation_pdf_generator`, `scripts/build_notation_source_oracle.py`, `tests/fixtures/notation_recognition_oracle`, and the existing unit/integration tests. The focused acceptance set is the six modules in the table plus `tests/integration/test_notation_pdf_generator_e2e.py`. Run the repository's configured environment and test command from its project configuration; do not assume a system Python or introduce a new dependency. Capture the exact branch commit, Python/PyMuPDF versions, fixture manifest digest and test result in the qualification report. A test pass is necessary but not a substitute for labeled candidate-recall and held-out precision measurements.
-
-### 6.7 Affine and native-shape evidence — verified capture boundary and required extension
-
-This is a material constraint discovered by inspecting the actual capture and spatial-evidence implementations.
-
-**What the current code captures:**
-- `PyMuPDFPageCaptureWorker` stores RAWDICT text blocks/spans and per-character text/origin/bbox through the archive. Span style retains the other span fields except text/chars/bbox; line geometry retains `dir` and `wmode`.
-- The texttrace facet retains font, size, flags, writing mode, direction, bidi level, sequence number, type and opacity, plus each trace character's origin and bbox. It does not currently retain a per-character CTM or affine matrix. PyMuPDF documents `recover_char_quad(line_dir, span, char)` for recovering the full character quadrilateral from RAWDICT; the current capture code does not call it. See [PyMuPDF recover_char_quad](https://pymupdf.readthedocs.io/en/latest/functions.html#recover_char_quad) and [TextPage quad recovery](https://pymupdf.readthedocs.io/en/latest/textpage.html).
-- `SpatialObservation` exposes only origin, axis-aligned bounds, coordinate-space label and attributes. `PageFrameEvidence.transform_chain_status` is literally `"not_captured"`; it has page rectangles, MediaBox/CropBox and rotation, but no transform chain.
-- Drawing components preserve provider kind and bounds. `_drawing_component_points` exposes points only for `l` and `c`; `_drawing_component_bounds` handles `l`, `c`, `re` and `qu`. Cubic `c` bounds are the conservative control-point envelope, not a tight curve bound. Quadrilateral `qu` vertices and rectangle `re` corners are not currently exposed as component points in `SpatialObservation`. Parent drawing attributes preserve stroke/fill, width, line caps/joins, opacity and related style; component observations share the parent's source address and can be joined without guessing.
-
-**Consequence:** the current implementation supports line-direction projection and source-coordinate AABB geometry. It does not provide the base-glyph affine transform `A_b` required by the affine-invariant inverse-frame equation in G03. A line direction vector is not a full affine transform; it cannot recover glyph shear or anisotropic scale. Do not claim affine invariance, infer a CTM from an AABB, or apply a page transform twice. For the present capture contract, G03 must mark shear-dependent/local-font-frame measurements `unavailable` and abstain; it may continue to use the existing line frame as provisional geometry.
-
-**Required native capture extension (no OCR):**
-1. Extend the P1 capture record and `SpatialObservation` with typed `GlyphGeometryEvidence`: exact source observation/address IDs, coordinate-space ID, optional ordered four-corner glyph quad, optional provider-supplied 2×2 linear basis plus translation, evidence source (`provider_matrix`, `provider_recovered_quad`, `quad_basis`, `unavailable`), and status (`captured`, `quad_only`, `unavailable`, `invalid`). Do not encode this as an untyped arbitrary `attributes` dictionary.
-2. Populate a matrix only when the pinned PyMuPDF provider exposes the actual transform with a documented coordinate convention. A quad-derived basis must be labeled `quad_basis`, not `font_transform`; it describes the captured quadrilateral frame and must not be presented as the exact em-to-page font transform. If only line direction and AABB are available, store `unavailable`.
-3. Add native drawing primitive geometry to the existing component evidence: `l` endpoints, `c` four control points plus a distinct conservative control envelope, `qu` four ordered vertices, and `re` rectangle corners. Preserve path order and parent drawing style. Never treat a cubic control-point envelope as the exact curve or a rectangle AABB as a rotated quadrilateral.
-4. Keep P2 identity stable: these are additional facets of the existing source address/component locator, not new fabricated glyph source addresses. Include the new evidence in the archive's canonical digest and the derived spatial-map identity, while preserving existing observation IDs if their identity inputs are unchanged.
-5. Extend `PageFrameEvidence` only if the provider supplies a real page transform chain. Otherwise retain `not_captured`; never fill it with an assumed identity transform. Record provider version and transform convention in capture profile provenance.
-6. Update `measure_attachment_pair` to prefer a valid source-provided local basis; validate finite coefficients, nonzero determinant and condition number before inversion. If the basis is unavailable or ill-conditioned, use only the supported line-frame features and mark affine-dependent features unavailable. Do not use a transformed AABB as an exact quad.
-
-
-
-**Concrete PyMuPDF 2.2 capture path:** in `capture/pymupdf/page_capture.py`, the existing RAWDICT traversal already has `line["dir"]`, each `span` and each `char`. Call the documented `pymupdf.recover_char_quad(line["dir"], span, char)` for each character and serialize the returned `Quad` as four ordered corners `ul, ur, ll, lr` in the same unrotated MuPDF text coordinate space. Do not call it later from `build_page_spatial_map`: that function intentionally never opens a PDF and only sees the sealed archive. Keep RAWDICT unchanged; store a separate page-scoped `text_glyph_geometry` facet keyed by exact `(SourceAddress.stable_id, nested_path=("chars", char_index))`. Add the facet to `CaptureProfile.optional_facets`/API-call identity and `FacetCoverage`; add a required positive `max_glyph_geometry_bytes` to `ProcessingLimits`. If the byte budget is reached, mark the facet `partial`, record the exact next source locator and a frontier digest, and mark missing character quads unavailable. Never silently omit the remaining records.
-
-Extend `source_observation_index.py` so `_facet_location` and page facet enumeration recognize `text_glyph_geometry`; attach the page-facet supporting location to the exact source-address entries and validate each geometry record's source address/nested path. In `notation_evidence.py::build_page_spatial_map`, join by exact source address + nested path, never list index or nearest origin, and populate `SpatialObservation.glyph_geometry`. The stable observation ID remains based on the existing P2 identity and locator; the page spatial-map digest includes the additional geometry evidence. Update archive/profile/index reconciliation tests and capture identity version.
-
-**Local affine frame calculation:** for a base anchor character quad, let `o=ul`, `u=ur-ul`, `v=ll-ul`, and `A=[u\ v]` (columns). Verify `lr≈ur+ll-ul` within a floating-point-relative tolerance; require finite coordinates, nonzero `|det(A)|`, and a finite condition number no greater than the numerical safety cap `1e8`. For any child point `p`, compute dimensionless base-local coordinates `q=A^{-1}(p-o)`. The child quad is transformed corner-by-corner; preserve the resulting polygon, not only its AABB. This local frame is a glyph-quad basis, not a font em transform. For a simple lexical base token, use its final source character in the token's writing order as the attachment anchor; retain the whole token's source IDs and use the anchor quad for local scale. For a composite base parse root (grouped expression, function application, product or other multi-token base), derive anchor candidates from the exact RHS child-role map and the outermost baseline terminal child in writing direction; retain competing child anchors when the parse is ambiguous. Never use an arbitrary first glyph or a whole-expression AABB center. For nested `x^{i_j}`, the `i→j` measurement uses i's own quad, not x's frame. If the quad is missing, non-parallelogram beyond numerical tolerance or ill-conditioned, fall back only to existing line-direction measurements and mark affine-local features unavailable. For fraction bars, construct the local frame from the exact line endpoints; do not use a glyph frame as the bar frame.
-
-The recovered quad is provider-recovered geometry, not the original PDF text matrix. PyMuPDF's public extraction contract does not expose the per-character CTM as a matrix; do not label the recovered quad basis as a true em-space CTM. If metamorphic tests show that `recover_char_quad` fails to preserve a known shear/anisotropic transform, the case remains unsupported until a separate exact transform source is added. The implementation must test the pinned 2.2 wheel rather than assume latest-doc behavior is identical.
-
-**Acceptance:** generate native PDFs with rotation, anisotropic scale and shear applied to text and drawing paths; verify source-coordinate transforms, corner ordering, direction convention and source-address lineage. Common invertible affine-transform metamorphic equality is required only for cases where the exact basis was captured. For AABB-only cases, assert explicit unsupported/unavailable status and no false accepted attachment. Include cubic curves whose control envelope exceeds the actual curve, rotated quadrilaterals, zero-area paths, missing provider matrices, and mixed coordinate spaces. The current locked dependency is `pymupdf>=2.2,<2.3`; verify provider behavior against the exact installed version before coding a capture adapter. No new provider API is assumed by this design.
-
-### 6.5.2 Structural prerequisite validators — exact current inventory
+#### 6.5.2 Structural prerequisite validators — exact current inventory
 
 A source audit found that the 150 current grammar productions carry only a subset of the structural prerequisite metadata needed by generalized math handling; `notation_candidates.py` copies present strings from the SPPF into `NotationCandidate.structural_prerequisites`. `notation_resolver.py`, `notation_relationships.py`, `notation_reconstruction.py` and `notation_claims.py` do not currently implement validators for these prerequisite IDs; claims code only propagates the strings. Therefore current prerequisite fields are declarative metadata, not proof that SD-06/SD-07 geometry has been satisfied. The table below is the **target prerequisite manifest**: add the specified missing attributes to existing productions and the 24 new structural productions (eight recursive array/system and sixteen script operand/list productions), and register every ID in `SD05ProductionAdmission`.
 
@@ -1562,7 +1544,7 @@ Each validator returns immutable `PrerequisiteEvaluation(prerequisite_id, status
 
 **Validator tests:** one positive, one hard negative and one missing-evidence/unknown case per prerequisite ID; source-address and owner tampering; mixed math/chemistry; nested radical and operator components; unbraced relation sequences; parser-only metadata with no corresponding geometry must remain unknown. Verify the candidate's prerequisite strings are preserved exactly from the SPPF and are never rewritten into satisfied status by the grammar materializer.
 
-### 6.5.3 Terminal vocabulary and geometry-only composite coverage
+#### 6.5.3 Terminal vocabulary and geometry-only composite coverage
 
 Verified in `notation_grammar.py::_sd05_terminal_kinds`: current terminal mapping includes number, identifier, unit, function name, chemical element/sequence, differential, Unicode script, charge script, isotope prefix, relation/equality/definition/constraint/set relation, angle, additive/multiplicative/division/power, upper/lower marker, prefix, parentheses/brackets/braces, comma, bar, phase marker, integral/large operator, radical, reaction arrow, set operator, nabla/vector operator, composition, ellipsis and quantifier.
 
@@ -1589,26 +1571,7 @@ The inspected mapper does **not** currently emit terminals for semicolon/matrix 
 - `\hat{x}` represented by a native vector path: accent-mark hypothesis with shape source IDs and base alternatives; no invented accent token.
 - `x^T`: power/script and transpose alternatives remain unresolved unless domain/context evidence qualifies transpose.
 
-### 6.8 Region hypotheses and owner/region boundaries — reuse existing page layout
-
-Part 24 §4.4 requires overlapping, revisable region hypotheses; regions are spatial context, not source owners or hard partitions. The current code already has the correct inputs:
-- `PageLayoutMap` supplies page-region/column candidate IDs and traversal positions.
-- `NotationPageRegionReference` stores a region candidate ID, traversal index and column candidate IDs.
-- `NotationRelationshipCandidate` and `PageGeometryCandidate` retain source/target region references.
-- `RowHypothesis` preserves maximal cliques of overlapping page-y intervals and explicitly records `single_owner`, `cross_owner` or `contains_unattributed`, including competing memberships.
-
-Do not create a second page-layout map or a new region-detection pipeline. Extend the existing `_geometry_seed_specs` and `NotationJointGraph`:
-1. A geometry-seeded region/group node references the exact contributing page-region candidate IDs, row-hypothesis IDs, source observation IDs, token IDs, owner path and coordinate space. Add `page_region_candidate_ids` and `row_hypothesis_ids` to the internal `NotationJointGraphNode` and `GeometrySeededParseRequest`; include them in identity.
-2. Region membership is many-to-many. One observation may belong to multiple overlapping region candidates; preserve each membership and its traversal/column metadata. Do not flatten overlapping regions into a disjoint partition or select one region by nearest center.
-3. A notation region may combine adjacent/overlapping page regions or rows when the exact same canonical owner and coordinate-space contracts permit it. A multi-line equation or matrix may span multiple page-layout region candidates. Region boundaries alone do not reject the composition.
-4. The canonical owner is a hard boundary. A notation group may not cross paragraph/list-item/table-cell/standalone owner paths unless an existing upstream owner relationship explicitly authorizes it. `RowHypothesis.owner_scope != "single_owner"` is never a direct notation-attachment scope; retain it as page-layout context only.
-5. New evidence creates a new deterministic group/hypothesis ID with parent candidate IDs and provenance; do not mutate the prior region hypothesis or source observations. The global solver may invalidate or supersede a derived grouping, but must preserve its prior record and reason.
-6. Parse requests consume the ordered text tokens within the selected region hypothesis; drawing/path/image observations remain non-contiguous geometry components and are linked through relationship IDs, never inserted as synthetic grammar tokens.
-7. Region enumeration is bounded by the existing graph edge/comparison and geometry-request limits. A limit preserves the emitted groups plus frontier digest and marks the joint result incomplete.
-
-**Tests:** one expression spanning two overlapping page regions within a paragraph owner; a multi-line matrix spanning distinct region/row hypotheses; the same visual geometry split across two paragraph owners (must not join); a row hypothesis containing multiple owners (context only); one observation belonging to two overlapping region candidates; and shuffled region input order yielding identical IDs/order. These tests prove reuse of existing SD-18 context without converting it into mathematical ownership.
-
-#### 6.5.3.1 Exact recursive grammar additions for same-line arrays and systems
+##### 6.5.3.1 Exact recursive grammar additions for same-line arrays and systems
 
 Add the following eight nonempty productions to `notation_earley.py`. They reuse the existing `@comma`, `@open_paren`, `@close_paren`, `@open_bracket`, `@close_bracket`, `@open_brace`, `@close_brace` and existing `Expression`/`Relation` nonterminals. No new lexical terminal is introduced.
 
@@ -1681,193 +1644,47 @@ The code block contains eight declarations (two base/append pairs plus two array
 
 **Versioning and tests:** bump `specialists/notation_grammar.py::GRAMMAR_VERSION` from `sd05-compositional-1.18` to `sd05-compositional-1.19`; do not bump the Earley algorithm version unless parser implementation changes. Register all eight IDs in `SD05ProductionAdmission`; tail productions are `STRUCTURAL_COMPONENT`, array roots are `CONDITIONAL_ROOT`, braced and unbraced system roots are `CONDITIONAL_ROOT`. Add 2-, 3-, 20-entry arrays and systems, nested arrays, malformed separators, empty delimiters, ragged rows, and a 20,000-combination budget test. Ensure no epsilon RHS, deterministic parse alternatives, and no loss of old 2-entry production provenance.
 
-### 6.5.4 RHS child-role map for semantic productions
+##### 6.5.3.2 Multi-row matrix construction without synthetic row terminals
 
-The `SD05ProductionAdmission` registry must contain explicit maps for productions that can satisfy a structural prerequisite. Do not infer roles from `node_kind` or family labels alone. `rhs_child_role_map: tuple[(rhs_index, NotationStructureComponentRole, ordinal)]` maps nonterminal children; `rhs_token_role_map: tuple[(rhs_index, NotationStructureComponentRole, ordinal)]` maps terminal operand tokens; `rhs_marker_role_map: tuple[(rhs_index, NotationMarkerRole)]` maps terminal marker evidence. Every RHS position is classified exactly once according to whether it is a nonterminal child, operand token or marker. `allowed_component_roles` is a separate parser `ParseComponentRole` allow-list. The tables below show exact RHS positions; a terminal marker never becomes a parse-root child. Every marker token retains its P2 observation/source-token IDs and P3 claim-coverage refs.
+The current terminal inventory has no row separator or column separator. Do not add a synthetic `@row_separator` or treat whitespace/newline as a source glyph. Construct matrix candidates from existing `RowHypothesis`, `PageLayoutMap`, source-addressed `NotationToken` intervals and the fixed-point joint graph.
 
-| Production ID / family | Ordered RHS structural role summary (exact child/token/marker maps below) | Admission notes |
-|---|---|---|
-| `sd05.script_operand.unicode.v1` | one `script_operand` token | Component-only; exact Unicode script run. |
-| `sd05.script_operand.superscript.v1`, `.subscript.v1` | upper/lower marker reference plus `script_operand` Postfix child | Component-only; unbraced marker consumes exactly one postfix atom. |
-| `sd05.script_operand.superscript.braced.v1`, `.subscript.braced.v1` | upper/lower marker, delimiter-open, `script_operand` Expression, delimiter-close | Component-only; braced marker consumes a full Expression; braces remain P2 source evidence. |
-| `sd05.script_operand_list.single.v1` | one `script_operand` child | Component-only; one nonempty operand. |
-| `sd05.script_operand_list.recursive.v1` | `prior_operands`, `script_operand` | Component-only; recursive extension adds one operand. |
-| `sd05.expression.script_attachment.postfix_list.v1`, `.prescript_list.v1`, `.both_lists.v1`, `.unary_postfix_list.v1`, `.unary_prescript_list.v1`, `.unary_both_lists.v1` | Postfix: `script_base`, `script_operand_list`; prescript: `prescript_operand_list`, `script_base`; both: `prescript_operand_list`, `script_base`, `script_operand_list` | Conditional root; all require `sd06.script_attachment`; role assignment is family-policy evidence, not inferred from production order alone. |
-| `sd05.expression.script_attachment.prescript_anchor.v1` | `prescript_anchor`, `prescript_operand_list`, `script_base` | Conditional root; requires `sd06.script_attachment`; anchor is syntax evidence only. |
-| `sd05.expression.script_attachment.prescript_anchor_both.v1` | `prescript_anchor`, `prescript_operand_list`, `script_base`, `script_operand_list` | Conditional root; requires `sd06.script_attachment`; preserves both pre- and post-script operands. |
-| `sd05.prescript.anchor.empty_group.v1` | `delimiter_open`, `delimiter_close` marker references | Structural component; consumes two actual brace terminals and no operand. |
-| `sd05.expression.indexed_radical.v1` | `radical_index` (`ScriptOperand`), `radicand` (with `@radical` marker between) | Requires both script attachment and radical scope. Index is a child of the radical, not a child of the radicand. |
-| `sd05.expression.radical.v1` | `radicand` (with `@radical` marker) | Radical sign is a marker observation; do not consume it as radicand text. |
-| `sd05.array.separated_entries.v1`, `.bracket.v1` | `array_entry` ordinals 0,1 | Delimiter/comma markers are source evidence. Extend recursive list with `entry[i]`; array membership remains conditional. |
-| `sd05.array.entry_tail.single.v1` | `array_entry` ordinal 1 | Nonempty base tail; component only. |
-| `sd05.array.entry_tail.append.v1` | `array_entry_list` ordinal 0; `array_entry` appended ordinal | Recursive tail; consumes comma + one new Expression. |
-| `sd05.array.separated_entries.recursive.v1`, `.bracket_recursive.v1` | `array_entry` ordinal 0; `array_entry_list` ordinal 1 | Conditional root; requires `sd07.array_membership`. |
+For each eligible `RowHypothesis`:
+1. Require `owner_scope="single_owner"`, one canonical owner path for every member, one page and one coordinate space. Cross-owner rows remain page-layout context only.
+2. Resolve member observations to exact ordered tokens through source-address IDs; sort by the line's writing direction and provider source order. Preserve all token IDs and exact gaps/bounds.
+3. For a row with n ordered tokens, enumerate every contiguous partition into k≥2 candidate cells by choosing cut positions among the n−1 inter-token boundaries. Each cut is a candidate, not a semantic separator. Record the measured gap, source order, line/frame and region refs. Generate partitions lazily in lexicographic cut-index order; do not materialize the (2^{n-1}-1) partition set.
+4. For each cell interval, issue a geometry-component parse request with role `array_entry`; use the exact token interval and existing Earley grammar. A cell with no complete parse remains an unresolved cell hypothesis, not an empty cell.
+5. Group two or more ordered row hypotheses only when they share canonical owner/page/coordinate scope and are supported by existing region/row/column references. Preserve overlapping groupings as alternatives. Do not require identical page-region IDs.
+6. Combine row partition alternatives only when every row has the same k cell slots. Create `matrix` hypotheses with direct row children; each row contains ordered `cell[r,c]` child hypotheses. Retain per-column x-interval overlap, center/edge displacement, row baseline spacing, enclosure evidence and LOS/blocked evidence as measurements, not hard numeric cutoffs.
+7. The `sd07.array_membership` validator requires at least two rows, at least two cells per row, a consistent column count, complete source coverage of each cell, same owner and no duplicated direct token ownership. If row counts differ, retain a ragged `array` hypothesis and mark `matrix` unsupported/ambiguous; never pad missing cells.
+8. A common enclosing delimiter is strong structural evidence but not mandatory for every native matrix. Without enclosure, a matrix remains a candidate until independent row/column membership evidence and a qualified policy establish the structure. Two aligned equations are not automatically a matrix.
 
-| `sd05.system.comma_separated_relations.v1`, `.unbraced.v1` | `system_relation` ordinals 0,1 | Braces/comma are marker evidence. Recursive extension appends `relation[i]`; unbraced form requires system membership. |
-| `sd05.system.relation_tail.single.v1` | `system_relation` ordinal 1 | Nonempty base tail; component only. |
-| `sd05.system.relation_tail.append.v1` | `system_relation_list` ordinal 0; `system_relation` appended ordinal | Recursive tail; consumes comma + one new Relation. |
-| `sd05.system.comma_separated_relations.recursive.v1`, `.unbraced_recursive.v1` | `system_relation` ordinal 0; `system_relation_list` ordinal 1 | Conditional root; both require `sd07.system_membership`. |
+**Bound:** count every cut-set partition, row-group combination and cell parse request before construction against the existing page-level geometry comparison, structural tuple and 128-request budgets. If a limit is reached, retain emitted matrix/array hypotheses, record the frontier, and prohibit unique acceptance. The worst-case partition count is exponential; no unbounded Cartesian product is allowed.
 
-| `sd05.expression.nary.pair.v1`, `.sequence.v1` | `nary_term` ordinals 0,1 (and 2 for sequence) | Commas are marker evidence; sequence membership remains conditional. |
-| `sd05.sequence.parenthesized_ellipsis.v1` | `sequence_term` ordinals 0,1 | Parentheses/comma/ellipsis are marker evidence; ellipsis must be a sequence marker, not arbitrary punctuation. |
-| `sd05.calculus.integral_bounds.v1` | `lower_limit`, `upper_limit` | `@lower_marker` and `@upper_marker` are separate marker IDs. Component only; requires operator-limit validator. |
-| `sd05.calculus.integral_application.v1` | `operator_glyph`, `operator_bounds`, `operator_body`, `differential` | All four are direct components. Body must be independently parsed; a bounds-only parse is not complete. |
-| `sd05.calculus.integral_application.indefinite.v1`, `.open.v1` | `operator_glyph`, `operator_body`, `differential` | No bounds child; preserve open/indefinite distinction from grammar family/profile. |
-| `sd05.operator.large.v1` | `operator_lower_limit`, `operator_upper_limit` | Component only; no body child in this production. |
-| `sd05.operator.application.v1` | `operator_body_relation`, `operator_upper_limit`, `operator_body` | Map RHS Expression children by exact positions after `@upper_marker`: first is upper limit, second is body. Validate against golden fixtures before admitting as a complete operator. |
-| `sd05.operator.application.simple.v1` | `operator_body` | Operator and argument are separate; no limits. |
-| `sd05.operator.large.postfix.v1` | `operator_glyph`, `operator_upper_limit` | Component only; no lower limit/body implied. |
-| `sd05.chemistry.atom_count_subscript.v1` | `chemical_formula`, `atom_count_script` (`ScriptOperand`) | Conditional root; requires chemical context and lower-script attachment evidence. |
-| `sd05.chemistry.charge_candidate.v1` | `chemical_formula`, `charge_script` | Conditional root; preserve arithmetic operator alternative. |
-| `sd05.chemistry.isotope_prefix.v1` | `chemical_formula` (marker role isotope_prefix) | Conditional root; isotope mass-number role must remain distinct from stoichiometric coefficient. |
-| `sd05.chemistry.formula_group.multiplier.v1` | `formula_group`, `formula_group_multiplier` | Conditional component; group must be closed and multiplier source-adjacent. |
-| `sd05.chemistry.formula_composition.unpositioned.v1`, `.unpositioned_suffix.v1` | `chemical_formula` ordinals 0,1; `atom_count_script` between them | Conditional root; preserve arithmetic interpretation and require chemical formula context. |
-| `sd05.chemistry.reaction_arrow.v1` | `reaction_side` ordinals 0,1 | Arrow is marker evidence; sides are separate ordered components. |
-| `sd05.chemistry.reaction_side.composition.v1` | `reaction_side` ordinal 0; `reaction_species` ordinal 1 | Component only; participant separator is marker evidence. |
-| `sd05.function.application.v1`, `.ambiguous.v1`, `.adjacent.v1`, `.adjacent_factor.v1` | `function_name`; `function_argument` ordinal 0 or `function_argument_list` | Preserve function-name-vs-identifier alternatives; arguments are child parses. |
-| `sd05.function.composition.v1` | `function_left`, `function_right` | Composition marker is separate evidence. |
-| `sd05.relation.binary.v1`, `sd05.equation.equality.v1`, `sd05.definition.assignment.v1`, `sd05.constraint.relation.v1` | `relation_lhs`, `relation_rhs` | Relation/equality/definition/constraint marker is separate evidence; do not merge operator into operand. |
-| `sd05.expression.additive.binary.v1`, `.right.v1` | `additive_left_operand`, `additive_right_operand` | Additive marker is separate evidence; preserve associativity alternative. |
-| `sd05.expression.multiplicative.v1`, `.division.right.v1`, `.multiplicative.division.single_letter_product.v1` | `multiplicative_left_operand`, `multiplicative_right_operand` (plus split identifier token) | Division/juxtaposition alternatives remain distinct; no fraction semantic assertion from division production alone. |
-| `sd05.expression.power.v1`, `.power.unary_tighter.v1` | `power_base`, `power_exponent` | `@power` is a separate source marker; retain arithmetic exponentiation and script-cluster interpretations until geometry/semantics resolve them. |
-| `sd05.expression.unary.v1`, `.tight_prefix.v1` | `unary_operand` | Prefix marker is separate evidence. |
-| `sd05.geometry.angle_prefix.v1` | `angle_operand` | Angle marker is separate evidence. |
-| `sd05.sets_logic.set_builder.v1` | `set_predicate`, `set_domain` | Brace/bar markers separate; preserve absolute-value/bar alternatives. |
-| `sd05.sets_logic.quantifier.v1` | `quantified_expression`, `relation_rhs` | Quantifier/relation markers separate. |
-| `sd05.vector_calculus.operator_application.v1` | `vector_operand` | Nabla/vector operator markers separate; no accent role implied. |
-| `sd05.quantity.numeric_unit.v1`, `.numeric_unit_expression.v1`, `.measured_value_uncertainty.v1` | `quantity_value`, `unit_expression`, optionally `quantity_uncertainty` | Unit is a child component, not a standalone expression root. |
-| `sd05.quantity.unit_product.v1`, `.unit_power.v1`, `.unit_operation.v1` | `unit_left`, `unit_right` or `unit_base`, `unit_exponent` | Component only; preserve dimensional syntax without treating it as a measured quantity. |
+**Worked 2×3 example:** row 1 tokens `a b c`, row 2 tokens `d e f`. Enumerate row-1 cuts `{1}`, `{2}`, `{1,2}` and row-2 cuts the same way. Pair only equal cell counts:
+- `{1,2}` + `{1,2}` yields 3 columns and six cell parse requests.
+- `{1}` + `{1}` yields 2 columns and four cell parse requests.
+- `{2}` + `{2}` yields 2 columns and four cell parse requests.
+All three are retained until column alignment, delimiter, grammar and semantic evidence adjudicate them. If the request budget permits only five requests, the 2×3 candidate is incomplete and cannot be selected as unique.
 
-**Exact RHS child-role indices for script productions (zero-based):**
+##### 6.5.3.3 Generalize existing RowHypothesis from page-y to writing-frame normal intervals
 
-| Production ID | RHS index → NotationStructureComponentRole |
-|---|---|
-| sd05.script_operand.unicode.v1 | no nonterminal child; RHS terminal index 0 → token role script_operand |
-| sd05.script_operand.superscript.v1, sd05.script_operand.subscript.v1 | index 1 → script_operand (Postfix child); marker index 0 is in the marker-role map |
-| sd05.script_operand.superscript.braced.v1, sd05.script_operand.subscript.braced.v1 | index 2 → script_operand (Expression child); marker indices 0,1,3 are in the marker-role map |
-| sd05.script_operand_list.single.v1 | index 0 → script_operand ordinal 0 |
-| sd05.script_operand_list.recursive.v1 | index 0 → prior script_operand_list; index 1 → appended script_operand |
-| sd05.expression.script_attachment.postfix_list.v1 | index 0 → script_base; index 1 → script_operand_list |
-| sd05.expression.script_attachment.prescript_list.v1 | index 0 → prescript_operand_list; index 1 → script_base |
-| sd05.expression.script_attachment.both_lists.v1 | index 0 → prescript_operand_list; index 1 → script_base; index 2 → script_operand_list |
-| sd05.expression.script_attachment.unary_postfix_list.v1 | index 0 → script_base; index 1 → script_operand_list |
-| sd05.expression.script_attachment.unary_prescript_list.v1 | index 0 → prescript_operand_list; index 1 → script_base |
-| sd05.expression.script_attachment.unary_both_lists.v1 | index 0 → prescript_operand_list; index 1 → script_base; index 2 → script_operand_list |
-| sd05.prescript.anchor.empty_group.v1 | no nonterminal child; both RHS terminals are marker roles |
-| sd05.expression.script_attachment.prescript_anchor.v1 | index 0 → prescript_anchor; index 1 → prescript_operand_list; index 2 → script_base |
-| sd05.expression.script_attachment.prescript_anchor_both.v1 | index 0 → prescript_anchor; index 1 → prescript_operand_list; index 2 → script_base; index 3 → script_operand_list |
+The current `RowIntervalGroup(top,bottom)`, `RowPairMeasurement(vertical_overlap,vertical_gap)` and `RowHypothesis` are explicitly page-y based. Reusing them unchanged would make matrix/row grouping incorrect for vertical or rotated writing. Extend the existing models and `_row_hypotheses_for_group`; do not create a second row detector.
 
-For the unary productions, the Unary nonterminal is the script_base child at the stated index. Do not map the same RHS position as both a child and a marker/token. The explicit marker positions remain in rhs_marker_role_map; the Unicode @script terminal is in rhs_token_role_map. The parent list position—not the Unicode codepoint—sets pre/post side.
+**Replace the page-y-only contracts:**
+- `RowIntervalGroup`: `group_id`, `writing_frame_id`, `normal_min`, `normal_max`, sorted `member_observation_ids`.
+- `RowPairMeasurement`: ordered interval-group IDs, `normal_overlap`, `normal_gap`; require overlap >0 and gap=0 for members of the same row clique.
+- `RowHypothesis`: add `writing_frame_id`, `writing_mode`, normalized `line_direction`, `normal_direction`, `normal_interval`, `block_progression_direction` (known/unknown), and retain existing owner scope, members, interval groups, pairwise measurements and ambiguity status. Bump relationship rule version; no page-y compatibility fields.
 
-#### 6.5.4.1 Terminal operand-token role map
+**Frame construction:**
+1. Require a finite nonzero RAWDICT line direction `d=(dx,dy)`; normalize it. Define `n=(-d_y,d_x)). For `wmode=0`, d is the horizontal/line progression axis; for `wmode=1`, d is the vertical/line progression axis. Do not hardcode page-y as the normal.
+2. Build `writing_frame_id` from page, coordinate space, writing mode, normalized d/n and exact owner/region frame identity. Compare direction vectors using only floating-point numerical tolerance from 5.5.8; do not merge visibly different line orientations using an empirical angle cutoff.
+3. Project every glyph quad (or bounds fallback) onto n. Group observations with positive normal-interval overlap into the existing maximal-clique row hypotheses. Preserve all maximal cliques; a glyph may participate in multiple competing row hypotheses. A missing line direction or degenerate interval is unavailable and cannot create a qualified row.
+4. Compute each row's normal interval from the union of its member intervals. Sort members within a row along d and source order. Derive block progression from an explicit `PageLayoutMap` region/traversal relation when present. If it is absent, retain both possible row orders and mark progression unknown; do not assume top-to-bottom or left-to-right.
+5. Group rows into matrix candidates only when writing-frame IDs, owner, page and coordinate space match. For horizontal writing the normal axis naturally corresponds to page vertical; for vertical writing it corresponds to page horizontal. Rotated writing uses the actual n vector.
 
-These are rhs_token_role_map entries. Indices are zero-based and refer to the exact RHS tuple. Each entry creates a source-addressed NotationDirectComponentReference(reference_kind="token"); it is never converted into a synthetic parse node.
+**Regression tests:** retain every existing horizontal page-y row test with identical membership; add 90° rotation and vertical-writing metamorphic fixtures, arbitrary rotation/shear of the same source, mixed writing modes, missing line direction, overlapping alternative row cliques, reversed/unknown block progression and cross-owner rows. The same source transformed by a common nonsingular affine transform must produce the same row/cell membership when all quads remain valid; otherwise mark the frame unavailable, never silently fall back to page-y.
 
-| Production ID | RHS index → NotationStructureComponentRole |
-|---|---|
-| sd05.script_operand.unicode.v1 | 0 → script_operand |
-| sd05.primary.number.v1, sd05.expression.adjacent.number.v1 | 0 → numeric_value |
-| sd05.lexical.identifier_alternative.v1, sd05.expression.adjacent.identifier.v1 | 0 → identifier |
-| sd05.primary.unit.v1, sd05.expression.adjacent.unit.v1, sd05.quantity.unit_atom.v1 | 0 → unit_expression |
-| sd05.expression.adjacent.element.v1, sd05.chemistry.element.v1 | 0 → chemical_element |
-| sd05.chemistry.element_sequence.v1 | 0 → chemical_formula |
-| sd05.function.application.v1 | 0 → function_name |
-| sd05.function.application.ambiguous.v1 | 0 → identifier (retain function-name interpretation as an alternative) |
-| sd05.function.application.adjacent.v1, sd05.function.application.adjacent_factor.v1 | 0 → function_name; 1 → identifier |
-| sd05.function.power_application.v1 | 0 → identifier; 2 → numeric_value |
-| sd05.expression.function_power.script.v1 | 0 → function_name; 1 → script_operand; 2 → identifier |
-| sd05.expression.function_power.spaced.v1 | 0 → function_name; 1 → script_operand |
-| sd05.expression.function_power.script_argument.v1 | 0 → function_name; 1 → script_operand |
-| sd05.quantity.numeric_unit.v1 | 0 → quantity_value; 1 → unit_expression |
-| sd05.quantity.numeric_unit_expression.v1 | 0 → quantity_value |
-| sd05.quantity.measured_value_uncertainty.v1 | 0 → quantity_value; 2 → quantity_uncertainty |
-| sd05.quantity.unit_product.v1 | 2 → unit_expression |
-| sd05.quantity.unit_juxtaposition.v1, sd05.quantity.unit_juxtaposition.spaced.v1 | 1 → unit_expression |
-| sd05.quantity.unit_power.v1 | 2 → unit_exponent |
-| sd05.chemistry.stoichiometric_coefficient.v1, sd05.chemistry.reaction_side.species_coefficient.v1 | 0 → stoichiometric_coefficient |
-| sd05.chemistry.formula_group.multiplier.v1 | 1 → formula_group_multiplier |
-| sd05.chemistry.formula_composition.unpositioned.v1, sd05.chemistry.formula_composition.unpositioned_suffix.v1 | 1 → atom_count_script |
-| sd05.expression.nary.pair.v1 | 0,2 → nary_term ordinals 0,1 |
-| sd05.expression.nary.sequence.v1 | 0,2,4 → nary_term ordinals 0,1,2 |
-| sd05.physics_style.F_ma.v1 | 0 → physics_symbol; 2 → identifier |
-| sd05.physics_style.v_squared_relation.v1 | 0,3 → physics_symbol ordinals 0,1; 1,4 → script_operand ordinals 0,1; 6 → numeric_value; 7 → identifier |
-| sd05.expression.multiplicative.division.single_letter_product.v1 | 3 → identifier |
-| sd05.calculus.derivative_ratio.v1 | 0 → identifier |
-| sd05.calculus.derivative_ratio.expanded.v1 | 0,2,3 → identifier ordinals 0,1,2 |
-
-The registry stores actual integer positions, not symbolic labels. Each listed position must match a terminal of the expected lexical kind in the exact GrammarProduction RHS. Unlisted terminals in a semantic production receive an explicit marker role or an untyped token role; no source token is silently dropped.
-
-#### 6.5.4.2 Terminal marker-role map
-
-These are rhs_marker_role_map entries. Indices are zero-based. A marker terminal is stored as a NotationMarkerRoleReference; if it is a text token, its source token and P3 claim-coverage slice are included. If it is a drawing/path observation, source_token_id=None.
-
-| Production ID | RHS index → NotationMarkerRole |
-|---|---|
-| sd05.script_operand.superscript.v1, .superscript.braced.v1 | 0 → script_upper_marker |
-| sd05.script_operand.subscript.v1, .subscript.braced.v1 | 0 → script_lower_marker |
-| sd05.script_operand.superscript.braced.v1, .subscript.braced.v1 | 1 → delimiter_open; 3 → delimiter_close |
-| sd05.prescript.anchor.empty_group.v1 | 0 → delimiter_open; 1 → delimiter_close |
-| sd05.expression.radical.v1 | 0 → radical_sign |
-| sd05.expression.indexed_radical.v1 | 1 → radical_sign |
-| sd05.array.separated_entries.v1, .bracket.v1 | 0 → delimiter_open; 2 → separator; 4 → delimiter_close |
-| sd05.array.entry_tail.append.v1 | 1 → separator |
-| sd05.array.separated_entries.recursive.v1, .bracket_recursive.v1 | 0 → delimiter_open; 2 → separator; 4 → delimiter_close |
-| sd05.system.comma_separated_relations.v1 | 0 → delimiter_open; 2 → separator; 4 → delimiter_close |
-| sd05.system.comma_separated_relations.unbraced.v1 | 1 → separator |
-| sd05.system.relation_tail.append.v1 | 1 → separator |
-| sd05.system.comma_separated_relations.recursive.v1 | 0 → delimiter_open; 2 → separator; 4 → delimiter_close |
-| sd05.system.comma_separated_relations.unbraced_recursive.v1 | 1 → separator |
-| sd05.expression.nary.pair.v1 | 1 → separator |
-| sd05.expression.nary.sequence.v1 | 1,3 → separator |
-| sd05.sequence.parenthesized_ellipsis.v1 | 0 → delimiter_open; 2,4 → separator; 5 → ellipsis_marker; 6 → delimiter_close |
-| sd05.calculus.integral_bounds.v1 | 0 → operator_lower_marker; 2 → operator_upper_marker |
-| sd05.calculus.integral_operator.v1, sd05.primary.integral_operator.v1 | 0 → integral_glyph |
-| sd05.operator.large.v1, sd05.operator.incomplete_body.v1 | 0 → integral_glyph; 1 → operator_lower_marker; 3 → operator_upper_marker |
-| sd05.calculus.differential_atom.v1 | 0 → differential_mark |
-| sd05.calculus.derivative_ratio.v1 | 1 → division_marker; 2 → differential_mark |
-| sd05.calculus.derivative_ratio.expanded.v1 | 1 → division_marker |
-| sd05.calculus.derivative_ratio.differentials.v1 | 0,2 → differential_mark; 1 → division_marker |
-| sd05.operator.application.v1 | 0 → operator_glyph; 1 → operator_lower_marker; 2 → delimiter_open; 4 → delimiter_close; 5 → operator_upper_marker |
-| sd05.operator.application.simple.v1, sd05.primary.large_operator.v1 | 0 → operator_glyph |
-| sd05.operator.large.postfix.v1 | 1 → operator_upper_marker |
-| sd05.chemistry.charge_candidate.v1 | 1 → charge_marker |
-| sd05.chemistry.isotope_prefix.v1 | 0 → isotope_marker |
-| sd05.chemistry.phase_marker.v1 | 1 → delimiter_open; 2 → phase_marker; 3 → delimiter_close |
-| sd05.chemistry.reaction_arrow.v1 | 1 → reaction_arrow |
-| sd05.chemistry.reaction_side.composition.v1 | 1 → participant_separator |
-| sd05.function.application.v1, sd05.function.application.ambiguous.v1 | 1 → delimiter_open; 3 → delimiter_close |
-| sd05.function.composition.v1 | 1 → composition_marker |
-| sd05.function.power_application.v1 | 1 → power_marker; 3 → delimiter_open; 5 → delimiter_close |
-| sd05.relation.binary.v1 | 1 → relation_marker |
-| sd05.equation.equality.v1, sd05.physics_style.F_ma.v1 | 1 → equality_marker |
-| sd05.physics_style.v_squared_relation.v1 | 2 → equality_marker |
-| sd05.physics_style.v_squared_relation.v1 | 5 → additive_operator |
-| sd05.definition.assignment.v1 | 1 → definition_marker |
-| sd05.constraint.relation.v1 | 1 → constraint_marker |
-| sd05.expression.additive.binary.v1, .right.v1 | 1 → additive_operator |
-| sd05.expression.multiplicative.v1 | 1 → multiplicative_operator |
-| sd05.expression.multiplicative.division.right.v1, .division.single_letter_product.v1 | 1 → division_marker |
-| sd05.expression.power.v1, .power.unary_tighter.v1 | 1 → power_marker |
-| sd05.expression.unary.v1, .unary.tight_prefix.v1 | 0 → prefix_operator |
-| sd05.geometry.angle_prefix.v1 | 0 → angle_prefix |
-| sd05.expression.grouped.v1 | 0 → delimiter_open; 2 → delimiter_close |
-| sd05.expression.grouped.bracket.v1 | 0 → delimiter_open; 2 → delimiter_close |
-| sd05.expression.adjacent.grouped.v1 | 0 → delimiter_open; 2 → delimiter_close |
-| sd05.chemistry.formula_group.parenthesis.v1, .bracket.v1 | 0 → delimiter_open; 2 → delimiter_close |
-| sd05.sets_logic.set_builder.v1 | 0 → delimiter_open; 2 → set_builder_bar; 4 → delimiter_close |
-| sd05.sets_logic.quantifier.v1 | 0 → quantifier_marker; 2 → relation_marker |
-| sd05.sets_logic.binary.v1 | 1 → set_operator_marker |
-| sd05.vector_calculus.operator_application.v1 | 0 → nabla_operator; 1 → vector_operator_marker |
-| sd05.quantity.measured_value_uncertainty.v1 | 1 → plusminus_marker |
-| sd05.quantity.unit_product.v1 | 1 → multiplicative_operator |
-| sd05.quantity.unit_power.v1 | 1 → power_marker |
-| sd05.quantity.unit_operation.v1 | 1 → division_marker |
-
-**Registry validation:** for every production, every RHS index is assigned exactly once to one of rhs_child_role_map, rhs_token_role_map or rhs_marker_role_map. No index may be duplicated or omitted. The validator checks that child entries point to nonterminals, token/marker entries point to terminals, and the referenced NotationStructureComponentRole/NotationMarkerRole exists. Any mismatch is a grammar-startup error. For productions not listed in the semantic maps, assign untyped_child[i], untyped_token[i] or untyped_marker[i]; such positions remain provenance-bearing but cannot satisfy a structural prerequisite or accepted semantic role.
-
-All remaining current productions must still have a registry entry and complete child/token/marker maps. If no semantic role is defined, map nonterminal children to `untyped_child[i]`, terminal operands to `untyped_token[i]` and terminal markers to `untyped_marker[i]`; such positions preserve provenance but cannot satisfy a family structural prerequisite. The role-map test reconstructs the exact ordered RHS and rejects missing, duplicate, type-incompatible or out-of-range positions. Aliases retain the canonical production's maps only when their RHS and semantic meaning are identical; otherwise they require their own explicit maps.
-
-#### 6.5.3.4 Recursive script operands, explicit markers and prescript grammar
+##### 6.5.3.4 Recursive script operands, explicit markers and prescript grammar
 
 Verified limitation: `build_notation_candidate_set` groups contiguous characters only while character class, source address and source index remain contiguous. A Unicode script run in one provider span becomes one `NotationToken`; separate script runs in separate spans/addresses become separate `@script` tokens. Current `Postfix -> Primary @script` and `Postfix -> Unary @script` productions accept only one run and have no pre-script production. The current `Postfix -> Primary @lower_marker Expression` accepts one explicit lower marker only. The current power grammar also interprets `^ ` as exponentiation. Geometry may find multiple script runs, but the grammar cannot represent a general pre/post script cluster.
 
@@ -1976,93 +1793,193 @@ The resolver joins explicit-marker and Unicode-run evidence into the same script
 
 Remove the three old production IDs from `SD05ProductionAdmission`; do not retain compatibility productions. Add the sixteen new IDs and exact role maps. The target registry count becomes 171: 150 current minus three replaced script productions, plus eight recursive array/system productions and sixteen script productions. Update production inventory/admission tests and bump `specialists/notation_grammar.py::GRAMMAR_VERSION` to 1.19.
 
-#### 6.5.3.3 Generalize existing RowHypothesis from page-y to writing-frame normal intervals
+#### 6.5.4 RHS child-role map for semantic productions
 
-The current `RowIntervalGroup(top,bottom)`, `RowPairMeasurement(vertical_overlap,vertical_gap)` and `RowHypothesis` are explicitly page-y based. Reusing them unchanged would make matrix/row grouping incorrect for vertical or rotated writing. Extend the existing models and `_row_hypotheses_for_group`; do not create a second row detector.
+The `SD05ProductionAdmission` registry must contain explicit maps for productions that can satisfy a structural prerequisite. Do not infer roles from `node_kind` or family labels alone. `rhs_child_role_map: tuple[(rhs_index, NotationStructureComponentRole, ordinal)]` maps nonterminal children; `rhs_token_role_map: tuple[(rhs_index, NotationStructureComponentRole, ordinal)]` maps terminal operand tokens; `rhs_marker_role_map: tuple[(rhs_index, NotationMarkerRole)]` maps terminal marker evidence. Every RHS position is classified exactly once according to whether it is a nonterminal child, operand token or marker. `allowed_component_roles` is a separate parser `ParseComponentRole` allow-list. The tables below show exact RHS positions; a terminal marker never becomes a parse-root child. Every marker token retains its P2 observation/source-token IDs and P3 claim-coverage refs.
 
-**Replace the page-y-only contracts:**
-- `RowIntervalGroup`: `group_id`, `writing_frame_id`, `normal_min`, `normal_max`, sorted `member_observation_ids`.
-- `RowPairMeasurement`: ordered interval-group IDs, `normal_overlap`, `normal_gap`; require overlap >0 and gap=0 for members of the same row clique.
-- `RowHypothesis`: add `writing_frame_id`, `writing_mode`, normalized `line_direction`, `normal_direction`, `normal_interval`, `block_progression_direction` (known/unknown), and retain existing owner scope, members, interval groups, pairwise measurements and ambiguity status. Bump relationship rule version; no page-y compatibility fields.
+| Production ID / family | Ordered RHS structural role summary (exact child/token/marker maps below) | Admission notes |
+|---|---|---|
+| `sd05.script_operand.unicode.v1` | one `script_operand` token | Component-only; exact Unicode script run. |
+| `sd05.script_operand.superscript.v1`, `.subscript.v1` | upper/lower marker reference plus `script_operand` Postfix child | Component-only; unbraced marker consumes exactly one postfix atom. |
+| `sd05.script_operand.superscript.braced.v1`, `.subscript.braced.v1` | upper/lower marker, delimiter-open, `script_operand` Expression, delimiter-close | Component-only; braced marker consumes a full Expression; braces remain P2 source evidence. |
+| `sd05.script_operand_list.single.v1` | one `script_operand` child | Component-only; one nonempty operand. |
+| `sd05.script_operand_list.recursive.v1` | `prior_operands`, `script_operand` | Component-only; recursive extension adds one operand. |
+| `sd05.expression.script_attachment.postfix_list.v1`, `.prescript_list.v1`, `.both_lists.v1`, `.unary_postfix_list.v1`, `.unary_prescript_list.v1`, `.unary_both_lists.v1` | Postfix: `script_base`, `script_operand_list`; prescript: `prescript_operand_list`, `script_base`; both: `prescript_operand_list`, `script_base`, `script_operand_list` | Conditional root; all require `sd06.script_attachment`; role assignment is family-policy evidence, not inferred from production order alone. |
+| `sd05.expression.script_attachment.prescript_anchor.v1` | `prescript_anchor`, `prescript_operand_list`, `script_base` | Conditional root; requires `sd06.script_attachment`; anchor is syntax evidence only. |
+| `sd05.expression.script_attachment.prescript_anchor_both.v1` | `prescript_anchor`, `prescript_operand_list`, `script_base`, `script_operand_list` | Conditional root; requires `sd06.script_attachment`; preserves both pre- and post-script operands. |
+| `sd05.prescript.anchor.empty_group.v1` | `delimiter_open`, `delimiter_close` marker references | Structural component; consumes two actual brace terminals and no operand. |
+| `sd05.expression.indexed_radical.v1` | `radical_index` (`ScriptOperand`), `radicand` (with `@radical` marker between) | Requires both script attachment and radical scope. Index is a child of the radical, not a child of the radicand. |
+| `sd05.expression.radical.v1` | `radicand` (with `@radical` marker) | Radical sign is a marker observation; do not consume it as radicand text. |
+| `sd05.array.separated_entries.v1`, `.bracket.v1` | `array_entry` ordinals 0,1 | Delimiter/comma markers are source evidence. Extend recursive list with `entry[i]`; array membership remains conditional. |
+| `sd05.array.entry_tail.single.v1` | `array_entry` ordinal 1 | Nonempty base tail; component only. |
+| `sd05.array.entry_tail.append.v1` | `array_entry_list` ordinal 0; `array_entry` appended ordinal | Recursive tail; consumes comma + one new Expression. |
+| `sd05.array.separated_entries.recursive.v1`, `.bracket_recursive.v1` | `array_entry` ordinal 0; `array_entry_list` ordinal 1 | Conditional root; requires `sd07.array_membership`. |
 
-**Frame construction:**
-1. Require a finite nonzero RAWDICT line direction `d=(dx,dy)`; normalize it. Define `n=(-d_y,d_x)). For `wmode=0`, d is the horizontal/line progression axis; for `wmode=1`, d is the vertical/line progression axis. Do not hardcode page-y as the normal.
-2. Build `writing_frame_id` from page, coordinate space, writing mode, normalized d/n and exact owner/region frame identity. Compare direction vectors using only floating-point numerical tolerance from 5.5.8; do not merge visibly different line orientations using an empirical angle cutoff.
-3. Project every glyph quad (or bounds fallback) onto n. Group observations with positive normal-interval overlap into the existing maximal-clique row hypotheses. Preserve all maximal cliques; a glyph may participate in multiple competing row hypotheses. A missing line direction or degenerate interval is unavailable and cannot create a qualified row.
-4. Compute each row's normal interval from the union of its member intervals. Sort members within a row along d and source order. Derive block progression from an explicit `PageLayoutMap` region/traversal relation when present. If it is absent, retain both possible row orders and mark progression unknown; do not assume top-to-bottom or left-to-right.
-5. Group rows into matrix candidates only when writing-frame IDs, owner, page and coordinate space match. For horizontal writing the normal axis naturally corresponds to page vertical; for vertical writing it corresponds to page horizontal. Rotated writing uses the actual n vector.
+| `sd05.system.comma_separated_relations.v1`, `.unbraced.v1` | `system_relation` ordinals 0,1 | Braces/comma are marker evidence. Recursive extension appends `relation[i]`; unbraced form requires system membership. |
+| `sd05.system.relation_tail.single.v1` | `system_relation` ordinal 1 | Nonempty base tail; component only. |
+| `sd05.system.relation_tail.append.v1` | `system_relation_list` ordinal 0; `system_relation` appended ordinal | Recursive tail; consumes comma + one new Relation. |
+| `sd05.system.comma_separated_relations.recursive.v1`, `.unbraced_recursive.v1` | `system_relation` ordinal 0; `system_relation_list` ordinal 1 | Conditional root; both require `sd07.system_membership`. |
 
-**Regression tests:** retain every existing horizontal page-y row test with identical membership; add 90° rotation and vertical-writing metamorphic fixtures, arbitrary rotation/shear of the same source, mixed writing modes, missing line direction, overlapping alternative row cliques, reversed/unknown block progression and cross-owner rows. The same source transformed by a common nonsingular affine transform must produce the same row/cell membership when all quads remain valid; otherwise mark the frame unavailable, never silently fall back to page-y.
+| `sd05.expression.nary.pair.v1`, `.sequence.v1` | `nary_term` ordinals 0,1 (and 2 for sequence) | Commas are marker evidence; sequence membership remains conditional. |
+| `sd05.sequence.parenthesized_ellipsis.v1` | `sequence_term` ordinals 0,1 | Parentheses/comma/ellipsis are marker evidence; ellipsis must be a sequence marker, not arbitrary punctuation. |
+| `sd05.calculus.integral_bounds.v1` | `lower_limit`, `upper_limit` | `@lower_marker` and `@upper_marker` are separate marker IDs. Component only; requires operator-limit validator. |
+| `sd05.calculus.integral_application.v1` | `operator_glyph`, `operator_bounds`, `operator_body`, `differential` | All four are direct components. Body must be independently parsed; a bounds-only parse is not complete. |
+| `sd05.calculus.integral_application.indefinite.v1`, `.open.v1` | `operator_glyph`, `operator_body`, `differential` | No bounds child; preserve open/indefinite distinction from grammar family/profile. |
+| `sd05.operator.large.v1` | `operator_lower_limit`, `operator_upper_limit` | Component only; no body child in this production. |
+| `sd05.operator.application.v1` | `operator_body_relation`, `operator_upper_limit`, `operator_body` | Map RHS Expression children by exact positions after `@upper_marker`: first is upper limit, second is body. Validate against golden fixtures before admitting as a complete operator. |
+| `sd05.operator.application.simple.v1` | `operator_body` | Operator and argument are separate; no limits. |
+| `sd05.operator.large.postfix.v1` | `operator_glyph`, `operator_upper_limit` | Component only; no lower limit/body implied. |
+| `sd05.chemistry.atom_count_subscript.v1` | `chemical_formula`, `atom_count_script` (`ScriptOperand`) | Conditional root; requires chemical context and lower-script attachment evidence. |
+| `sd05.chemistry.charge_candidate.v1` | `chemical_formula`, `charge_script` | Conditional root; preserve arithmetic operator alternative. |
+| `sd05.chemistry.isotope_prefix.v1` | `chemical_formula` (marker role isotope_prefix) | Conditional root; isotope mass-number role must remain distinct from stoichiometric coefficient. |
+| `sd05.chemistry.formula_group.multiplier.v1` | `formula_group`, `formula_group_multiplier` | Conditional component; group must be closed and multiplier source-adjacent. |
+| `sd05.chemistry.formula_composition.unpositioned.v1`, `.unpositioned_suffix.v1` | `chemical_formula` ordinals 0,1; `atom_count_script` between them | Conditional root; preserve arithmetic interpretation and require chemical formula context. |
+| `sd05.chemistry.reaction_arrow.v1` | `reaction_side` ordinals 0,1 | Arrow is marker evidence; sides are separate ordered components. |
+| `sd05.chemistry.reaction_side.composition.v1` | `reaction_side` ordinal 0; `reaction_species` ordinal 1 | Component only; participant separator is marker evidence. |
+| `sd05.function.application.v1`, `.ambiguous.v1`, `.adjacent.v1`, `.adjacent_factor.v1` | `function_name`; `function_argument` ordinal 0 or `function_argument_list` | Preserve function-name-vs-identifier alternatives; arguments are child parses. |
+| `sd05.function.composition.v1` | `function_left`, `function_right` | Composition marker is separate evidence. |
+| `sd05.relation.binary.v1`, `sd05.equation.equality.v1`, `sd05.definition.assignment.v1`, `sd05.constraint.relation.v1` | `relation_lhs`, `relation_rhs` | Relation/equality/definition/constraint marker is separate evidence; do not merge operator into operand. |
+| `sd05.expression.additive.binary.v1`, `.right.v1` | `additive_left_operand`, `additive_right_operand` | Additive marker is separate evidence; preserve associativity alternative. |
+| `sd05.expression.multiplicative.v1`, `.division.right.v1`, `.multiplicative.division.single_letter_product.v1` | `multiplicative_left_operand`, `multiplicative_right_operand` (plus split identifier token) | Division/juxtaposition alternatives remain distinct; no fraction semantic assertion from division production alone. |
+| `sd05.expression.power.v1`, `.power.unary_tighter.v1` | `power_base`, `power_exponent` | `@power` is a separate source marker; retain arithmetic exponentiation and script-cluster interpretations until geometry/semantics resolve them. |
+| `sd05.expression.unary.v1`, `.tight_prefix.v1` | `unary_operand` | Prefix marker is separate evidence. |
+| `sd05.geometry.angle_prefix.v1` | `angle_operand` | Angle marker is separate evidence. |
+| `sd05.sets_logic.set_builder.v1` | `set_predicate`, `set_domain` | Brace/bar markers separate; preserve absolute-value/bar alternatives. |
+| `sd05.sets_logic.quantifier.v1` | `quantified_expression`, `relation_rhs` | Quantifier/relation markers separate. |
+| `sd05.vector_calculus.operator_application.v1` | `vector_operand` | Nabla/vector operator markers separate; no accent role implied. |
+| `sd05.quantity.numeric_unit.v1`, `.numeric_unit_expression.v1`, `.measured_value_uncertainty.v1` | `quantity_value`, `unit_expression`, optionally `quantity_uncertainty` | Unit is a child component, not a standalone expression root. |
+| `sd05.quantity.unit_product.v1`, `.unit_power.v1`, `.unit_operation.v1` | `unit_left`, `unit_right` or `unit_base`, `unit_exponent` | Component only; preserve dimensional syntax without treating it as a measured quantity. |
 
-#### 6.5.3.2 Multi-row matrix construction without synthetic row terminals
+**Exact RHS child-role indices for script productions (zero-based):**
 
-The current terminal inventory has no row separator or column separator. Do not add a synthetic `@row_separator` or treat whitespace/newline as a source glyph. Construct matrix candidates from existing `RowHypothesis`, `PageLayoutMap`, source-addressed `NotationToken` intervals and the fixed-point joint graph.
+| Production ID | RHS index → NotationStructureComponentRole |
+|---|---|
+| sd05.script_operand.unicode.v1 | no nonterminal child; RHS terminal index 0 → token role script_operand |
+| sd05.script_operand.superscript.v1, sd05.script_operand.subscript.v1 | index 1 → script_operand (Postfix child); marker index 0 is in the marker-role map |
+| sd05.script_operand.superscript.braced.v1, sd05.script_operand.subscript.braced.v1 | index 2 → script_operand (Expression child); marker indices 0,1,3 are in the marker-role map |
+| sd05.script_operand_list.single.v1 | index 0 → script_operand ordinal 0 |
+| sd05.script_operand_list.recursive.v1 | index 0 → prior script_operand_list; index 1 → appended script_operand |
+| sd05.expression.script_attachment.postfix_list.v1 | index 0 → script_base; index 1 → script_operand_list |
+| sd05.expression.script_attachment.prescript_list.v1 | index 0 → prescript_operand_list; index 1 → script_base |
+| sd05.expression.script_attachment.both_lists.v1 | index 0 → prescript_operand_list; index 1 → script_base; index 2 → script_operand_list |
+| sd05.expression.script_attachment.unary_postfix_list.v1 | index 0 → script_base; index 1 → script_operand_list |
+| sd05.expression.script_attachment.unary_prescript_list.v1 | index 0 → prescript_operand_list; index 1 → script_base |
+| sd05.expression.script_attachment.unary_both_lists.v1 | index 0 → prescript_operand_list; index 1 → script_base; index 2 → script_operand_list |
+| sd05.prescript.anchor.empty_group.v1 | no nonterminal child; both RHS terminals are marker roles |
+| sd05.expression.script_attachment.prescript_anchor.v1 | index 0 → prescript_anchor; index 1 → prescript_operand_list; index 2 → script_base |
+| sd05.expression.script_attachment.prescript_anchor_both.v1 | index 0 → prescript_anchor; index 1 → prescript_operand_list; index 2 → script_base; index 3 → script_operand_list |
 
-For each eligible `RowHypothesis`:
-1. Require `owner_scope="single_owner"`, one canonical owner path for every member, one page and one coordinate space. Cross-owner rows remain page-layout context only.
-2. Resolve member observations to exact ordered tokens through source-address IDs; sort by the line's writing direction and provider source order. Preserve all token IDs and exact gaps/bounds.
-3. For a row with n ordered tokens, enumerate every contiguous partition into k≥2 candidate cells by choosing cut positions among the n−1 inter-token boundaries. Each cut is a candidate, not a semantic separator. Record the measured gap, source order, line/frame and region refs. Generate partitions lazily in lexicographic cut-index order; do not materialize the (2^{n-1}-1) partition set.
-4. For each cell interval, issue a geometry-component parse request with role `array_entry`; use the exact token interval and existing Earley grammar. A cell with no complete parse remains an unresolved cell hypothesis, not an empty cell.
-5. Group two or more ordered row hypotheses only when they share canonical owner/page/coordinate scope and are supported by existing region/row/column references. Preserve overlapping groupings as alternatives. Do not require identical page-region IDs.
-6. Combine row partition alternatives only when every row has the same k cell slots. Create `matrix` hypotheses with direct row children; each row contains ordered `cell[r,c]` child hypotheses. Retain per-column x-interval overlap, center/edge displacement, row baseline spacing, enclosure evidence and LOS/blocked evidence as measurements, not hard numeric cutoffs.
-7. The `sd07.array_membership` validator requires at least two rows, at least two cells per row, a consistent column count, complete source coverage of each cell, same owner and no duplicated direct token ownership. If row counts differ, retain a ragged `array` hypothesis and mark `matrix` unsupported/ambiguous; never pad missing cells.
-8. A common enclosing delimiter is strong structural evidence but not mandatory for every native matrix. Without enclosure, a matrix remains a candidate until independent row/column membership evidence and a qualified policy establish the structure. Two aligned equations are not automatically a matrix.
+For the unary productions, the Unary nonterminal is the script_base child at the stated index. Do not map the same RHS position as both a child and a marker/token. The explicit marker positions remain in rhs_marker_role_map; the Unicode @script terminal is in rhs_token_role_map. The parent list position—not the Unicode codepoint—sets pre/post side.
 
-**Bound:** count every cut-set partition, row-group combination and cell parse request before construction against the existing page-level geometry comparison, structural tuple and 128-request budgets. If a limit is reached, retain emitted matrix/array hypotheses, record the frontier, and prohibit unique acceptance. The worst-case partition count is exponential; no unbounded Cartesian product is allowed.
+##### 6.5.4.1 Terminal operand-token role map
 
-**Worked 2×3 example:** row 1 tokens `a b c`, row 2 tokens `d e f`. Enumerate row-1 cuts `{1}`, `{2}`, `{1,2}` and row-2 cuts the same way. Pair only equal cell counts:
-- `{1,2}` + `{1,2}` yields 3 columns and six cell parse requests.
-- `{1}` + `{1}` yields 2 columns and four cell parse requests.
-- `{2}` + `{2}` yields 2 columns and four cell parse requests.
-All three are retained until column alignment, delimiter, grammar and semantic evidence adjudicate them. If the request budget permits only five requests, the 2×3 candidate is incomplete and cannot be selected as unique.
+These are rhs_token_role_map entries. Indices are zero-based and refer to the exact RHS tuple. Each entry creates a source-addressed NotationDirectComponentReference(reference_kind="token"); it is never converted into a synthetic parse node.
 
-### 6.2.4 P3 claim-stage invocation — existing runner, exact hand-off
+| Production ID | RHS index → NotationStructureComponentRole |
+|---|---|
+| sd05.script_operand.unicode.v1 | 0 → script_operand |
+| sd05.primary.number.v1, sd05.expression.adjacent.number.v1 | 0 → numeric_value |
+| sd05.lexical.identifier_alternative.v1, sd05.expression.adjacent.identifier.v1 | 0 → identifier |
+| sd05.primary.unit.v1, sd05.expression.adjacent.unit.v1, sd05.quantity.unit_atom.v1 | 0 → unit_expression |
+| sd05.expression.adjacent.element.v1, sd05.chemistry.element.v1 | 0 → chemical_element |
+| sd05.chemistry.element_sequence.v1 | 0 → chemical_formula |
+| sd05.function.application.v1 | 0 → function_name |
+| sd05.function.application.ambiguous.v1 | 0 → identifier (retain function-name interpretation as an alternative) |
+| sd05.function.application.adjacent.v1, sd05.function.application.adjacent_factor.v1 | 0 → function_name; 1 → identifier |
+| sd05.function.power_application.v1 | 0 → identifier; 2 → numeric_value |
+| sd05.expression.function_power.script.v1 | 0 → function_name; 1 → script_operand; 2 → identifier |
+| sd05.expression.function_power.spaced.v1 | 0 → function_name; 1 → script_operand |
+| sd05.expression.function_power.script_argument.v1 | 0 → function_name; 1 → script_operand |
+| sd05.quantity.numeric_unit.v1 | 0 → quantity_value; 1 → unit_expression |
+| sd05.quantity.numeric_unit_expression.v1 | 0 → quantity_value |
+| sd05.quantity.measured_value_uncertainty.v1 | 0 → quantity_value; 2 → quantity_uncertainty |
+| sd05.quantity.unit_product.v1 | 2 → unit_expression |
+| sd05.quantity.unit_juxtaposition.v1, sd05.quantity.unit_juxtaposition.spaced.v1 | 1 → unit_expression |
+| sd05.quantity.unit_power.v1 | 2 → unit_exponent |
+| sd05.chemistry.stoichiometric_coefficient.v1, sd05.chemistry.reaction_side.species_coefficient.v1 | 0 → stoichiometric_coefficient |
+| sd05.chemistry.formula_group.multiplier.v1 | 1 → formula_group_multiplier |
+| sd05.chemistry.formula_composition.unpositioned.v1, sd05.chemistry.formula_composition.unpositioned_suffix.v1 | 1 → atom_count_script |
+| sd05.expression.nary.pair.v1 | 0,2 → nary_term ordinals 0,1 |
+| sd05.expression.nary.sequence.v1 | 0,2,4 → nary_term ordinals 0,1,2 |
+| sd05.physics_style.F_ma.v1 | 0 → physics_symbol; 2 → identifier |
+| sd05.physics_style.v_squared_relation.v1 | 0,3 → physics_symbol ordinals 0,1; 1,4 → script_operand ordinals 0,1; 6 → numeric_value; 7 → identifier |
+| sd05.expression.multiplicative.division.single_letter_product.v1 | 3 → identifier |
+| sd05.calculus.derivative_ratio.v1 | 0 → identifier |
+| sd05.calculus.derivative_ratio.expanded.v1 | 0,2,3 → identifier ordinals 0,1,2 |
 
-The P3 claim builder is implemented but the inspected source does not establish a production invocation from the notation reconstruction path:
-- `notation_claims.py::NotationClaimStageInput` contains `archive`, `source_index`, `candidate_set`.
-- `run_notation_claim_stage` builds one material claim per M2 candidate, a `ClaimEvidenceIndex`, and exact tokenized/unconsumed source accounting.
-- `register_notation_claim_stage` registers specialist ID `notation_claims`, version `1.0`, with `execute=run_notation_claim_stage`.
-- `SpecialistRunner.run` dispatches directly to the descriptor's `execute`; it does not schedule, catch errors, or create transactions.
-- The current `NotationClaimStageResult` checks claim count equals candidate count, but does not expose an explicit candidate-ID→claim-ID bijection for downstream structure provenance.
+The registry stores actual integer positions, not symbolic labels. Each listed position must match a terminal of the expected lexical kind in the exact GrammarProduction RHS. Unlisted terminals in a semantic production receive an explicit marker role or an untyped token role; no source token is silently dropped.
 
-**Required hand-off:** invoke the existing registered P3 specialist exactly once per `NotationCandidateSet`, after candidate construction and before initial resolution:
-```python
-claim_result = specialist_runner.run(
-    "notation_claims",
-    NotationClaimStageInput(
-        archive=archive,
-        source_index=source_index,
-        candidate_set=candidate_set,
-    ),
-)
-resolution = resolve_notation_candidates(
-    spatial_map,
-    relationship_graph,
-    candidate_set,
-    policy_context=policy_context,
-    claim_stage_result=claim_result,
-)
-reconstruction = reconstruct_notation_jointly(
-    ...,
-    claim_stage_result=claim_result,
-)
-```
-The code above describes the existing runner contract and required keyword-only additions; it is not a claim that a production caller currently exists. The thin run_notation_vertical_slice adapter in §6.2.3 receives this existing runner and performs this call once. The single M2 caller that assembles the candidate set and invokes reconstruction owns this invocation. Do not create a second registry, a second runner, or a new notation pipeline.
+##### 6.5.4.2 Terminal marker-role map
 
-**P3 result contract change:** add frozen `CandidateClaimLink(candidate_id, claim_id, terminal_unit_id)` and `candidate_claim_links` to `NotationClaimStageResult`; bump its schema version to `2.0`. In `run_notation_claim_stage`, construct one link per candidate using the exact deterministic claim ID produced for that candidate and its terminal disposition's `terminal_unit_id`. Validate:
-- candidate IDs, claim IDs and terminal unit IDs are each unique;
-- link count equals candidate count, claim count and terminal-disposition count;
-- link claim-ID set equals the claim-set claim-ID set;
-- link terminal-unit-ID set equals the terminal-disposition terminal-unit-ID set;
-- each link is sorted by candidate ID and the result remains bound to the exact archive/index/candidate-set/page digests.
+These are rhs_marker_role_map entries. Indices are zero-based. A marker terminal is stored as a NotationMarkerRoleReference; if it is a text token, its source token and P3 claim-coverage slice are included. If it is a drawing/path observation, source_token_id=None.
 
-Pass the immutable result into the resolver and reconstruction detail. Validate archive ID, source-index SHA-256, candidate-set ID and page number on every call. For each direct text component, attach sorted `CandidateClaimCoverage(candidate_id, claim_id, covered_token_ids)` records for every P3 candidate whose token set intersects the component's token set and whose page/owner match; `covered_token_ids` is the exact intersection. The union of covered token IDs must exactly equal the component's direct token IDs; if it does not, record `claim_coverage_incomplete` and keep the hypothesis unresolved. A line-level P3 claim may support several components with different coverage slices; this is provenance only, not semantic ownership. Retain all overlapping contributing claims; do not choose one by score. Geometry-only marker components (fraction bar, radical stroke, accent path) have no text claim and instead carry exact P2 source observation references. A hypothesis with no supporting P3 coverage is unresolved unless every uncovered component is a geometry-only marker (`source_token_id=None`) and its P2 evidence is independently indexed.
+| Production ID | RHS index → NotationMarkerRole |
+|---|---|
+| sd05.script_operand.superscript.v1, .superscript.braced.v1 | 0 → script_upper_marker |
+| sd05.script_operand.subscript.v1, .subscript.braced.v1 | 0 → script_lower_marker |
+| sd05.script_operand.superscript.braced.v1, .subscript.braced.v1 | 1 → delimiter_open; 3 → delimiter_close |
+| sd05.prescript.anchor.empty_group.v1 | 0 → delimiter_open; 1 → delimiter_close |
+| sd05.expression.radical.v1 | 0 → radical_sign |
+| sd05.expression.indexed_radical.v1 | 1 → radical_sign |
+| sd05.array.separated_entries.v1, .bracket.v1 | 0 → delimiter_open; 2 → separator; 4 → delimiter_close |
+| sd05.array.entry_tail.append.v1 | 1 → separator |
+| sd05.array.separated_entries.recursive.v1, .bracket_recursive.v1 | 0 → delimiter_open; 2 → separator; 4 → delimiter_close |
+| sd05.system.comma_separated_relations.v1 | 0 → delimiter_open; 2 → separator; 4 → delimiter_close |
+| sd05.system.comma_separated_relations.unbraced.v1 | 1 → separator |
+| sd05.system.relation_tail.append.v1 | 1 → separator |
+| sd05.system.comma_separated_relations.recursive.v1 | 0 → delimiter_open; 2 → separator; 4 → delimiter_close |
+| sd05.system.comma_separated_relations.unbraced_recursive.v1 | 1 → separator |
+| sd05.expression.nary.pair.v1 | 1 → separator |
+| sd05.expression.nary.sequence.v1 | 1,3 → separator |
+| sd05.sequence.parenthesized_ellipsis.v1 | 0 → delimiter_open; 2,4 → separator; 5 → ellipsis_marker; 6 → delimiter_close |
+| sd05.calculus.integral_bounds.v1 | 0 → operator_lower_marker; 2 → operator_upper_marker |
+| sd05.calculus.integral_operator.v1, sd05.primary.integral_operator.v1 | 0 → integral_glyph |
+| sd05.operator.large.v1, sd05.operator.incomplete_body.v1 | 0 → integral_glyph; 1 → operator_lower_marker; 3 → operator_upper_marker |
+| sd05.calculus.differential_atom.v1 | 0 → differential_mark |
+| sd05.calculus.derivative_ratio.v1 | 1 → division_marker; 2 → differential_mark |
+| sd05.calculus.derivative_ratio.expanded.v1 | 1 → division_marker |
+| sd05.calculus.derivative_ratio.differentials.v1 | 0,2 → differential_mark; 1 → division_marker |
+| sd05.operator.application.v1 | 0 → operator_glyph; 1 → operator_lower_marker; 2 → delimiter_open; 4 → delimiter_close; 5 → operator_upper_marker |
+| sd05.operator.application.simple.v1, sd05.primary.large_operator.v1 | 0 → operator_glyph |
+| sd05.operator.large.postfix.v1 | 1 → operator_upper_marker |
+| sd05.chemistry.charge_candidate.v1 | 1 → charge_marker |
+| sd05.chemistry.isotope_prefix.v1 | 0 → isotope_marker |
+| sd05.chemistry.phase_marker.v1 | 1 → delimiter_open; 2 → phase_marker; 3 → delimiter_close |
+| sd05.chemistry.reaction_arrow.v1 | 1 → reaction_arrow |
+| sd05.chemistry.reaction_side.composition.v1 | 1 → participant_separator |
+| sd05.function.application.v1, sd05.function.application.ambiguous.v1 | 1 → delimiter_open; 3 → delimiter_close |
+| sd05.function.composition.v1 | 1 → composition_marker |
+| sd05.function.power_application.v1 | 1 → power_marker; 3 → delimiter_open; 5 → delimiter_close |
+| sd05.relation.binary.v1 | 1 → relation_marker |
+| sd05.equation.equality.v1, sd05.physics_style.F_ma.v1 | 1 → equality_marker |
+| sd05.physics_style.v_squared_relation.v1 | 2 → equality_marker |
+| sd05.physics_style.v_squared_relation.v1 | 5 → additive_operator |
+| sd05.definition.assignment.v1 | 1 → definition_marker |
+| sd05.constraint.relation.v1 | 1 → constraint_marker |
+| sd05.expression.additive.binary.v1, .right.v1 | 1 → additive_operator |
+| sd05.expression.multiplicative.v1 | 1 → multiplicative_operator |
+| sd05.expression.multiplicative.division.right.v1, .division.single_letter_product.v1 | 1 → division_marker |
+| sd05.expression.power.v1, .power.unary_tighter.v1 | 1 → power_marker |
+| sd05.expression.unary.v1, .unary.tight_prefix.v1 | 0 → prefix_operator |
+| sd05.geometry.angle_prefix.v1 | 0 → angle_prefix |
+| sd05.expression.grouped.v1 | 0 → delimiter_open; 2 → delimiter_close |
+| sd05.expression.grouped.bracket.v1 | 0 → delimiter_open; 2 → delimiter_close |
+| sd05.expression.adjacent.grouped.v1 | 0 → delimiter_open; 2 → delimiter_close |
+| sd05.chemistry.formula_group.parenthesis.v1, .bracket.v1 | 0 → delimiter_open; 2 → delimiter_close |
+| sd05.sets_logic.set_builder.v1 | 0 → delimiter_open; 2 → set_builder_bar; 4 → delimiter_close |
+| sd05.sets_logic.quantifier.v1 | 0 → quantifier_marker; 2 → relation_marker |
+| sd05.sets_logic.binary.v1 | 1 → set_operator_marker |
+| sd05.vector_calculus.operator_application.v1 | 0 → nabla_operator; 1 → vector_operator_marker |
+| sd05.quantity.measured_value_uncertainty.v1 | 1 → plusminus_marker |
+| sd05.quantity.unit_product.v1 | 1 → multiplicative_operator |
+| sd05.quantity.unit_power.v1 | 1 → power_marker |
+| sd05.quantity.unit_operation.v1 | 1 → division_marker |
 
-**Failure behavior:** a P3 exception, invalid claim/evidence index, missing candidate link or identity mismatch produces a failed/incomplete reconstruction result and no accepted Equation. Do not convert a P3 failure to unsupported or retained_non_notation. The P3 stage is not rerun on each fixed-point pass; the same immutable claim result is reused as provenance while new geometry-seeded parse evidence is accumulated.
+**Registry validation:** for every production, every RHS index is assigned exactly once to one of rhs_child_role_map, rhs_token_role_map or rhs_marker_role_map. No index may be duplicated or omitted. The validator checks that child entries point to nonterminals, token/marker entries point to terminals, and the referenced NotationStructureComponentRole/NotationMarkerRole exists. Any mismatch is a grammar-startup error. For productions not listed in the semantic maps, assign untyped_child[i], untyped_token[i] or untyped_marker[i]; such positions remain provenance-bearing but cannot satisfy a structural prerequisite or accepted semantic role.
 
-**Tests:** register/run via `SpecialistRunner`; assert exactly one execution per candidate set; assert candidate/claim/terminal bijection; tamper archive/index/candidate-set/page IDs; remove a claim link; mismatch terminal unit; simulate stage exception; verify fixed-point resolver retains the same claim result ID across passes and external `NotationArtifact` exposes no claim IDs.
+All remaining current productions must still have a registry entry and complete child/token/marker maps. If no semantic role is defined, map nonterminal children to `untyped_child[i]`, terminal operands to `untyped_token[i]` and terminal markers to `untyped_marker[i]`; such positions preserve provenance but cannot satisfy a family structural prerequisite. The role-map test reconstructs the exact ordered RHS and rejects missing, duplicate, type-incompatible or out-of-range positions. Aliases retain the canonical production's maps only when their RHS and semantic meaning are identical; otherwise they require their own explicit maps.
 
-### 6.5.5 Exact production admission algorithm — replace prefix/family filters
+#### 6.5.5 Exact production admission algorithm — replace prefix/family filters
 
 The current `materialize_sd05_earley_result` admits public roots when **any** production ID in the materialized tree starts with a member of `_SD05_STRUCTURAL_PRODUCTION_PREFIXES`. It separately hardcodes physics-family and single-identifier filters. This allows component productions under broad prefixes to be treated as roots and makes new production behavior depend on string naming. Replace both prefix/family filters with the exact `SD05ProductionAdmission` registry.
 
@@ -2094,7 +2011,7 @@ Invalid context/role combinations are configuration errors. Add `admission_conte
 
 **Acceptance:** every one of the 171 target productions (150 current minus three replaced script productions, plus eight recursive array/system and sixteen script operand/list productions) has exactly one registry entry; permuting production declaration order does not change admission; a component-only parse cannot become a document root; unknown prerequisites remain candidates; invalid registry ID fails before any public result; transparent wrapper flattening preserves provenance and profile; physics/single-identifier behavior matches current positive/negative fixtures without prefix checks. Delete `_SD05_STRUCTURAL_PRODUCTION_PREFIXES` and `_EARLEY_TRANSPARENT_PRODUCTIONS` only after parity tests pass.
 
-### 6.5.6 Component-role admission matrix
+#### 6.5.6 Component-role admission matrix
 
 Use the frozen `ParseComponentRole` enum defined in 5.9.2. Every `SD05ProductionAdmission` entry stores an explicit expanded `allowed_component_roles` tuple. It may reference a role group in source, but the registry's validated runtime entry must contain the complete role tuple. No wildcard role.
 
@@ -2131,6 +2048,89 @@ A component request whose root nonterminal does not match the role's declared no
 Geometry-only marker observations use `NotationMarkerRole` and `NotationMarkerRoleReference` from 5.9.2; they are attached directly to a structural hypothesis and never sent through the parser or synthesized as grammar tokens.
 
 **Request identity** includes `component_role`, `admission_context`, parent hypothesis ID, source token IDs, owner path, grammar/parser/materializer versions and policy digest. A parse cached for `fraction_numerator` cannot be reused as `operator_upper_limit` without revalidation under the new role; the underlying SPPF may be shared only when token lattice and grammar version are identical.
+
+### 6.6 Existing test-suite migration map and regression ownership
+
+The repository already has substantial tests; do not create a parallel test harness. Extend the existing suites below and preserve the source-oracle/generator contracts.
+
+| Existing test module / test | Current verified behavior | Required migration / added assertion |
+|---|---|---|
+| `tests/unit/pipeline/v1/specialists/test_notation_earley.py::test_earley_rejects_invalid_edges_and_epsilon_rules` | Confirms epsilon productions are rejected | Keep unchanged; add recursive array/system grammar tests proving singleton base + consuming recursive extension, no epsilon, no zero-progress cycle. |
+| `test_sd05_grammar_production_ids_are_unique_and_metadata_is_explicit` | Checks unique IDs and metadata | Add 150/150 exact `SD05ProductionAdmission` registry coverage; validate LHS/RHS/node kind/family/aliases/prerequisites and context-specific disposition. |
+| `tests/unit/pipeline/v1/specialists/test_notation_grammar.py::test_nesting_depth_limit_is_explicit` | Tests depth limit reporting | Add shared-subtree deep-first and shallow-first traversal-order regressions, depth-dependent memoization, active cycle, invalid child reference, and incomplete-cache non-reuse from 6.4. |
+| `test_complete_sppf_root_and_source_coverage_survive_limited_ast_projection` and `test_parse_diagnostics_separate_chart_work_from_materialization_truncation` | Separate complete SPPF root from limited AST projection | Extend diagnostics to include expansion attempts, all limit reasons, production admission rejections and root/component context. Forest recognition must remain distinct from materialized projection and semantic root admission. |
+| `tests/unit/pipeline/v1/specialists/test_notation_candidate_contract.py::test_partial_root_is_not_promoted_to_complete_grammar_evidence` | Prevents partial roots from being promoted | Extend to component roots and unknown/unregistered productions; assert component parse cannot become document root. |
+| `tests/unit/pipeline/v1/specialists/test_notation_relationships.py::test_fraction_resolver_requires_sd05_grammar_candidate_before_using_geometry` | Despite its name, this fixture has no recognized SD-05 candidate; it verifies two source-addressed lexical operand candidates are combined with a P2-backed bar | Rename to state the real contract: source-addressed lexical operands are preserved and combined with neutral bar evidence. Preserve exact P2 source mapping and owner checks; do not require a completed grammar parse. |
+| `test_fraction_resolver_preserves_ambiguous_geometry_without_sd05_candidate` and `test_fraction_resolver_preserves_competing_bar_geometry_without_sd05_candidate` | Preserve ambiguous/competing bars without recognized SD-05 candidates | Extend to 2×2 numerator/denominator pair enumeration, no threshold-based prefilter, incomplete frontier, and no first-candidate selection. |
+| `test_sd06_neutral_base_group_candidates_do_not_require_sd05_grammar` | Generates neutral script base alternatives without grammar | Preserve source-token lineage, but remove numeric-band pruning. Assert candidate IDs remain stable and candidate inventory is invariant when only displacement magnitudes vary without changing source/owner/line relationships. |
+| `test_sd06_nested_script_candidates_preserve_parent_child_lineage`, `test_sd06_nested_script_candidates_support_opposite_global_position`, `test_sd06_nested_script_with_competing_parent_preserves_ambiguity` | Tests nested script parent/child lineage and alternatives | Add role-labelled direct ownership, competing parent alternatives, unavailable scale, uncertainty interval crossing zero, and incomplete enumeration. Do not require a hard raised/lowered label in the neutral candidate. |
+| `test_sd06_same_level_adjacent_scripts_remain_one_group_not_nested` | Existing tokenizer groups adjacent alphabetic characters into one source token | Keep lexical grouping assertion; add geometry-level alternatives proving same-level grouping does not depend on `0.5` absolute displacement. |
+| `test_sd06_neutral_baseline_band_has_explicit_inclusive_boundary` | Encodes the current 0.5 band boundary | Replace as a production behavior test with a baseline-only characterization fixture. New test varies displacement through former boundaries and asserts candidate retention, normalized feature change, and no semantic acceptance under evidence-only policy. |
+| `test_sd06_dominant_span_size_reference_resists_script_population_skew` | Largest span-size cohort protects ordinary baseline against script-population skew | Preserve; extend to record exact reference source IDs, positive glyph extent scale, singleton/zero-MAD/missing-size behavior and deterministic cohort digest. |
+| `test_writing_direction_adjacency_records_clear_and_intervening_p2_observations` and `test_cross_line_projection_candidate_survives_a_blocked_direct_segment` | Existing LOS candidates record clear/blocked blockers; non-LOS projection candidates survive blocked direct segments with `not_evaluated` visibility | Preserve these tests; add owner-scoped non-nearest pair LOS evaluation, `possible_blocker`/`unknown`, exact quad/path intersection, and candidate preservation for every visibility status. |
+| `test_c1_c2_geometry_comparison_budget_fails_without_partial_graph` and `test_relationship_candidate_limit_fails_without_returning_partial_graph` | Graph builder fails closed on comparison/edge exhaustion | Preserve fail-closed behavior; assert typed stage/limit/count/frontier diagnostics and no published partial graph. |
+| `tests/unit/pipeline/v1/specialists/test_notation_reconstruction.py::test_geometry_first_fraction_bar_seeds_operand_parses_and_typed_roots` | Existing geometry-first fraction requests parse operand intervals | Extend to all role-labelled pairs, request cap 128/129, 64/65 tokens, component admission context, policy digest and upstream incompleteness propagation. |
+| `tests/unit/test_notation_source_oracle.py` source-identity and semantic-review tests | Source oracle distinguishes unique, ambiguous, absent and review-gated semantic expectations | Keep the oracle independent. Add per-family labels only after human review; preserve acceptable-alternative sets for genuinely ambiguous geometry. Do not feed resolver output back as labels. |
+| `tests/unit/pipeline/v1/test_pymupdf_capture.py`, `test_capture_contracts.py`, `test_source_observation_index.py`, `specialists/test_notation_evidence.py` | Existing P1/P2 capture, facet coverage, source-address index and spatial-map contracts | Add `text_glyph_geometry` optional facet, per-character `recover_char_quad` records, exact source-address/nested-path join, byte-budget frontier, archive/index digest and unavailable/partial behavior. |
+| `tests/unit/pipeline/v1/specialists/test_notation_claims.py` | P3 claim/evidence index and tokenized/unconsumed coverage | Add `CandidateClaimLink` bijection; one claim-stage invocation per candidate set; archive/index/page/candidate-set tampering; P3 failure propagation; stable claim-result ID across fixed-point passes. |
+| `tests/unit/pipeline/v1/specialists/test_notation_grammar.py`, `test_notation_earley.py` | SD-05 terminal lattice, grammar productions, bounded Earley/SPPF | Add eight recursive array/system productions, exact RHS role maps, braced/unbraced membership prerequisites, 2/3/20 entries, no epsilon/zero-progress cycle, production admission matrix and root/component/transparent-wrapper distinctions. |
+| `tests/unit/pipeline/v1/specialists/test_notation_relationships.py` | Existing owner-scoped relationship candidates, LOS and page-wide geometry candidates | Add `owner_scoped_geometry_pair`, full-pair reference enumeration, non-nearest preservation, shared comparison/edge budgets, exact/possible/unknown blocker geometry, overlapping region references and deterministic frontier. |
+| `tests/unit/pipeline/v1/specialists/test_notation_reconstruction.py` | Existing geometry-seeded parse requests and joint graph construction | Add bounded fixed-point agenda, parse-evidence feedback into resolver, new competing hypothesis downgrading prior acceptance, fixed-point determinism, request/tuple budget incomplete status, and internal reconstruction detail retention. |
+| `tests/unit/pipeline/v1/specialists/test_notation_composition_contract.py` | Existing canonical builder A/B/P2 source-accounting contract | Assert external `NotationArtifact` v2.0 contains no AST/interpretations/geometry roots/joint graph/parser token IDs; internal reconstruction detail retains them; ambiguous complete expression creates one Equation without disputed projection; incomplete expression remains source-backed and unconsumed. |
+
+
+**Test fixtures and commands:** reuse `scripts/generate_notation_test_pdfs.py`, `tests/fixtures/notation_pdf_generator`, `scripts/build_notation_source_oracle.py`, `tests/fixtures/notation_recognition_oracle`, and the existing unit/integration tests. The focused acceptance set is the six modules in the table plus `tests/integration/test_notation_pdf_generator_e2e.py`. Run the repository's configured environment and test command from its project configuration; do not assume a system Python or introduce a new dependency. Capture the exact branch commit, Python/PyMuPDF versions, fixture manifest digest and test result in the qualification report. A test pass is necessary but not a substitute for labeled candidate-recall and held-out precision measurements.
+
+### 6.7 Affine and native-shape evidence — verified capture boundary and required extension
+
+This is a material constraint discovered by inspecting the actual capture and spatial-evidence implementations.
+
+**What the current code captures:**
+- `PyMuPDFPageCaptureWorker` stores RAWDICT text blocks/spans and per-character text/origin/bbox through the archive. Span style retains the other span fields except text/chars/bbox; line geometry retains `dir` and `wmode`.
+- The texttrace facet retains font, size, flags, writing mode, direction, bidi level, sequence number, type and opacity, plus each trace character's origin and bbox. It does not currently retain a per-character CTM or affine matrix. PyMuPDF documents `recover_char_quad(line_dir, span, char)` for recovering the full character quadrilateral from RAWDICT; the current capture code does not call it. See [PyMuPDF recover_char_quad](https://pymupdf.readthedocs.io/en/latest/functions.html#recover_char_quad) and [TextPage quad recovery](https://pymupdf.readthedocs.io/en/latest/textpage.html).
+- `SpatialObservation` exposes only origin, axis-aligned bounds, coordinate-space label and attributes. `PageFrameEvidence.transform_chain_status` is literally `"not_captured"`; it has page rectangles, MediaBox/CropBox and rotation, but no transform chain.
+- Drawing components preserve provider kind and bounds. `_drawing_component_points` exposes points only for `l` and `c`; `_drawing_component_bounds` handles `l`, `c`, `re` and `qu`. Cubic `c` bounds are the conservative control-point envelope, not a tight curve bound. Quadrilateral `qu` vertices and rectangle `re` corners are not currently exposed as component points in `SpatialObservation`. Parent drawing attributes preserve stroke/fill, width, line caps/joins, opacity and related style; component observations share the parent's source address and can be joined without guessing.
+
+**Consequence:** the current implementation supports line-direction projection and source-coordinate AABB geometry. It does not provide the base-glyph affine transform `A_b` required by the affine-invariant inverse-frame equation in G03. A line direction vector is not a full affine transform; it cannot recover glyph shear or anisotropic scale. Do not claim affine invariance, infer a CTM from an AABB, or apply a page transform twice. For the present capture contract, G03 must mark shear-dependent/local-font-frame measurements `unavailable` and abstain; it may continue to use the existing line frame as provisional geometry.
+
+**Required native capture extension (no OCR):**
+1. Extend the P1 capture record and `SpatialObservation` with typed `GlyphGeometryEvidence`: exact source observation/address IDs, coordinate-space ID, optional ordered four-corner glyph quad, optional provider-supplied 2×2 linear basis plus translation, evidence source (`provider_matrix`, `provider_recovered_quad`, `quad_basis`, `unavailable`), and status (`captured`, `quad_only`, `unavailable`, `invalid`). Do not encode this as an untyped arbitrary `attributes` dictionary.
+2. Populate a matrix only when the pinned PyMuPDF provider exposes the actual transform with a documented coordinate convention. A quad-derived basis must be labeled `quad_basis`, not `font_transform`; it describes the captured quadrilateral frame and must not be presented as the exact em-to-page font transform. If only line direction and AABB are available, store `unavailable`.
+3. Add native drawing primitive geometry to the existing component evidence: `l` endpoints, `c` four control points plus a distinct conservative control envelope, `qu` four ordered vertices, and `re` rectangle corners. Preserve path order and parent drawing style. Never treat a cubic control-point envelope as the exact curve or a rectangle AABB as a rotated quadrilateral.
+4. Keep P2 identity stable: these are additional facets of the existing source address/component locator, not new fabricated glyph source addresses. Include the new evidence in the archive's canonical digest and the derived spatial-map identity, while preserving existing observation IDs if their identity inputs are unchanged.
+5. Extend `PageFrameEvidence` only if the provider supplies a real page transform chain. Otherwise retain `not_captured`; never fill it with an assumed identity transform. Record provider version and transform convention in capture profile provenance.
+6. Update `measure_attachment_pair` to prefer a valid source-provided local basis; validate finite coefficients, nonzero determinant and condition number before inversion. If the basis is unavailable or ill-conditioned, use only the supported line-frame features and mark affine-dependent features unavailable. Do not use a transformed AABB as an exact quad.
+
+
+
+**Concrete PyMuPDF 2.2 capture path:** in `capture/pymupdf/page_capture.py`, the existing RAWDICT traversal already has `line["dir"]`, each `span` and each `char`. Call the documented `pymupdf.recover_char_quad(line["dir"], span, char)` for each character and serialize the returned `Quad` as four ordered corners `ul, ur, ll, lr` in the same unrotated MuPDF text coordinate space. Do not call it later from `build_page_spatial_map`: that function intentionally never opens a PDF and only sees the sealed archive. Keep RAWDICT unchanged; store a separate page-scoped `text_glyph_geometry` facet keyed by exact `(SourceAddress.stable_id, nested_path=("chars", char_index))`. Add the facet to `CaptureProfile.optional_facets`/API-call identity and `FacetCoverage`; add a required positive `max_glyph_geometry_bytes` to `ProcessingLimits`. If the byte budget is reached, mark the facet `partial`, record the exact next source locator and a frontier digest, and mark missing character quads unavailable. Never silently omit the remaining records.
+
+Extend `source_observation_index.py` so `_facet_location` and page facet enumeration recognize `text_glyph_geometry`; attach the page-facet supporting location to the exact source-address entries and validate each geometry record's source address/nested path. In `notation_evidence.py::build_page_spatial_map`, join by exact source address + nested path, never list index or nearest origin, and populate `SpatialObservation.glyph_geometry`. The stable observation ID remains based on the existing P2 identity and locator; the page spatial-map digest includes the additional geometry evidence. Update archive/profile/index reconciliation tests and capture identity version.
+
+**Local affine frame calculation:** for a base anchor character quad, let `o=ul`, `u=ur-ul`, `v=ll-ul`, and `A=[u\ v]` (columns). Verify `lr≈ur+ll-ul` within a floating-point-relative tolerance; require finite coordinates, nonzero `|det(A)|`, and a finite condition number no greater than the numerical safety cap `1e8`. For any child point `p`, compute dimensionless base-local coordinates `q=A^{-1}(p-o)`. The child quad is transformed corner-by-corner; preserve the resulting polygon, not only its AABB. This local frame is a glyph-quad basis, not a font em transform. For a simple lexical base token, use its final source character in the token's writing order as the attachment anchor; retain the whole token's source IDs and use the anchor quad for local scale. For a composite base parse root (grouped expression, function application, product or other multi-token base), derive anchor candidates from the exact RHS child-role map and the outermost baseline terminal child in writing direction; retain competing child anchors when the parse is ambiguous. Never use an arbitrary first glyph or a whole-expression AABB center. For nested `x^{i_j}`, the `i→j` measurement uses i's own quad, not x's frame. If the quad is missing, non-parallelogram beyond numerical tolerance or ill-conditioned, fall back only to existing line-direction measurements and mark affine-local features unavailable. For fraction bars, construct the local frame from the exact line endpoints; do not use a glyph frame as the bar frame.
+
+The recovered quad is provider-recovered geometry, not the original PDF text matrix. PyMuPDF's public extraction contract does not expose the per-character CTM as a matrix; do not label the recovered quad basis as a true em-space CTM. If metamorphic tests show that `recover_char_quad` fails to preserve a known shear/anisotropic transform, the case remains unsupported until a separate exact transform source is added. The implementation must test the pinned 2.2 wheel rather than assume latest-doc behavior is identical.
+
+**Acceptance:** generate native PDFs with rotation, anisotropic scale and shear applied to text and drawing paths; verify source-coordinate transforms, corner ordering, direction convention and source-address lineage. Common invertible affine-transform metamorphic equality is required only for cases where the exact basis was captured. For AABB-only cases, assert explicit unsupported/unavailable status and no false accepted attachment. Include cubic curves whose control envelope exceeds the actual curve, rotated quadrilaterals, zero-area paths, missing provider matrices, and mixed coordinate spaces. The current locked dependency is `pymupdf>=2.2,<2.3`; verify provider behavior against the exact installed version before coding a capture adapter. No new provider API is assumed by this design.
+
+### 6.8 Region hypotheses and owner/region boundaries — reuse existing page layout
+
+Part 24 §4.4 requires overlapping, revisable region hypotheses; regions are spatial context, not source owners or hard partitions. The current code already has the correct inputs:
+- `PageLayoutMap` supplies page-region/column candidate IDs and traversal positions.
+- `NotationPageRegionReference` stores a region candidate ID, traversal index and column candidate IDs.
+- `NotationRelationshipCandidate` and `PageGeometryCandidate` retain source/target region references.
+- `RowHypothesis` preserves maximal cliques of overlapping page-y intervals and explicitly records `single_owner`, `cross_owner` or `contains_unattributed`, including competing memberships.
+
+Do not create a second page-layout map or a new region-detection pipeline. Extend the existing `_geometry_seed_specs` and `NotationJointGraph`:
+1. A geometry-seeded region/group node references the exact contributing page-region candidate IDs, row-hypothesis IDs, source observation IDs, token IDs, owner path and coordinate space. Add `page_region_candidate_ids` and `row_hypothesis_ids` to the internal `NotationJointGraphNode` and `GeometrySeededParseRequest`; include them in identity.
+2. Region membership is many-to-many. One observation may belong to multiple overlapping region candidates; preserve each membership and its traversal/column metadata. Do not flatten overlapping regions into a disjoint partition or select one region by nearest center.
+3. A notation region may combine adjacent/overlapping page regions or rows when the exact same canonical owner and coordinate-space contracts permit it. A multi-line equation or matrix may span multiple page-layout region candidates. Region boundaries alone do not reject the composition.
+4. The canonical owner is a hard boundary. A notation group may not cross paragraph/list-item/table-cell/standalone owner paths unless an existing upstream owner relationship explicitly authorizes it. `RowHypothesis.owner_scope != "single_owner"` is never a direct notation-attachment scope; retain it as page-layout context only.
+5. New evidence creates a new deterministic group/hypothesis ID with parent candidate IDs and provenance; do not mutate the prior region hypothesis or source observations. The global solver may invalidate or supersede a derived grouping, but must preserve its prior record and reason.
+6. Parse requests consume the ordered text tokens within the selected region hypothesis; drawing/path/image observations remain non-contiguous geometry components and are linked through relationship IDs, never inserted as synthetic grammar tokens.
+7. Region enumeration is bounded by the existing graph edge/comparison and geometry-request limits. A limit preserves the emitted groups plus frontier digest and marks the joint result incomplete.
+
+**Tests:** one expression spanning two overlapping page regions within a paragraph owner; a multi-line matrix spanning distinct region/row hypotheses; the same visual geometry split across two paragraph owners (must not join); a row hypothesis containing multiple owners (context only); one observation belonging to two overlapping region candidates; and shuffled region input order yielding identical IDs/order. These tests prove reuse of existing SD-18 context without converting it into mathematical ownership.
 
 ## 7. Implementation sequence aligned to the approved five-step roadmap
 
