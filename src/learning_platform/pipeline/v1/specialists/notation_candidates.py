@@ -1319,8 +1319,6 @@ def build_notation_candidate_set(
             and item.get("root_node_id") == complete_root_node_id
         }
 
-        token_text_by_id = {item.token_id: item.text for item in line_tokens}
-
         def parse_tree_signature(node: object) -> tuple[object, ...]:
             """Match the grammar materializer's structural-equivalence contract.
 
