@@ -3173,10 +3173,11 @@ def test_sd06_semantic_negative_controls_do_not_resolve_geometry_alone(
             for token in candidate_set.tokens if token.text == "m"
             for alternative in token.alternatives
         }
-        # A grammar derivation through the identifier lexical alternative may
-        # coexist with the preserved unit alternative. The semantic contract is
-        # enforced by the no-accepted-script assertion above, not by erasing
-        # otherwise valid syntax from the packed forest.
+        assert all(
+            "sd05.expression.juxtaposition.v1" not in item.grammar_production_ids
+            and "sd05.expression.script_attachment.v1" not in item.grammar_production_ids
+            for item in candidate_set.candidates
+        )
         assert any(
             "unit lexical alternative preserved"
             in diagnostic
