@@ -39,7 +39,7 @@ from learning_platform.pipeline.v1.specialists.notation_grammar import (
 
 
 CANDIDATE_PRODUCER = "notation_candidates"
-CANDIDATE_RULE_VERSION = "1.13"
+CANDIDATE_RULE_VERSION = "1.14"
 TOKEN_RULE_VERSION = "1.7"
 
 LexicalKind = Literal[
@@ -310,12 +310,11 @@ class NotationCandidate(BaseModel):
         coverage_categories = (
             set(self.grammar_evidence_token_ids),
             set(self.grammar_partial_token_ids),
-            set(self.grammar_forest_only_token_ids),
             set(self.unconsumed_token_ids),
         )
         for index, category in enumerate(coverage_categories):
             if any(category & other for other in coverage_categories[index + 1:]):
-                raise ValueError("complete, partial, forest-only and uncovered token sets must be disjoint")
+                raise ValueError("complete, partial and unconsumed token sets must be disjoint")
         if not set(self.lexical_operand_candidate_token_ids).issubset(self.token_ids):
             raise ValueError("lexical operand candidates must reference candidate tokens")
         has_grammar_evidence = bool(
@@ -382,6 +381,8 @@ class NotationCandidate(BaseModel):
             raise ValueError("partial-root token coverage must match partial root references")
         if forest_only_tokens != set(self.grammar_forest_only_token_ids):
             raise ValueError("forest-only token coverage must match packed forest contents")
+        if not forest_only_tokens.issubset(set(self.unconsumed_token_ids)):
+            raise ValueError("forest-only tokens must remain unconsumed until covered by a grammar root")
         # Whether a token is significant (rather than whitespace) is known only
         # by NotationCandidateSet, which owns the source token records. Validate
         # unconsumed significant coverage there instead of treating whitespace
@@ -540,21 +541,25 @@ class NotationCandidateSet(BaseModel):
             if significant_token_ids != (
                 set(candidate.grammar_evidence_token_ids)
                 | set(candidate.grammar_partial_token_ids)
-                | set(candidate.grammar_forest_only_token_ids)
                 | set(candidate.unconsumed_token_ids)
             ):
                 raise ValueError(
-                    "candidate significant tokens must have exactly one complete, partial, forest-only or uncovered disposition"
+                    "candidate significant tokens must have complete, partial or unconsumed disposition"
+                )
+            if not set(candidate.grammar_forest_only_token_ids).issubset(
+                set(candidate.unconsumed_token_ids)
+            ):
+                raise ValueError(
+                    "forest-only tokens must remain unconsumed until covered by a grammar root"
                 )
             uncovered_significant_tokens = (
                 significant_token_ids
                 - set(candidate.grammar_evidence_token_ids)
                 - set(candidate.grammar_partial_token_ids)
-                - set(candidate.grammar_forest_only_token_ids)
             )
             if uncovered_significant_tokens != set(candidate.unconsumed_token_ids):
                 raise ValueError(
-                    "uncovered token coverage must match significant source tokens without forest evidence"
+                    "unconsumed token coverage must match significant source tokens not covered by complete or partial roots"
                 )
             # The packed forest and its classified roots are authoritative for
             # grammar evidence and production inventory. AST parse alternatives
@@ -1293,12 +1298,10 @@ def build_notation_candidate_set(
         grammar_forest_only_token_ids = tuple(
             item.token_id for item in line_tokens if item.token_id in forest_only_token_ids
         )
-        accounted_token_ids = (
-            grammar_evidence_ids | partial_token_ids | forest_only_token_ids
-        )
+        root_covered_token_ids = grammar_evidence_ids | partial_token_ids
         unconsumed_token_ids = tuple(
             item.token_id for item in line_tokens
-            if not item.text.isspace() and item.token_id not in accounted_token_ids
+            if not item.text.isspace() and item.token_id not in root_covered_token_ids
         )
         prerequisite_alternatives = (
             tuple(
@@ -1522,30 +1525,30 @@ def build_notation_candidate_set(
             ),
             failure_code=grammar_failure_code,
             diagnostics=(
-                f"notation grammar failed closed: {grammar_failure_code}",
-            ) if grammar_failure_code is not None else (
-                "bounded compositional grammar reached an explicit resource limit",
-            ) if parser_limit_name is not None else (
-                "packed grammar root retained; bounded AST projection is limited",
-            ) if projection_limit_name is not None else (
-                "multiple supported parses overlap; no alternative selected",
-            ) if ambiguous_parse else (
-                "isolated lexical operand retained for later structural combination; not promoted to a complete expression",
-            ) if operand_only else (
-                "notation subregion recognized; surrounding owner tokens remain unconsumed",
-            ) if outcome == "partially_recognized" else (
-                "compositional grammar recognized with complete token coverage; no page geometry used",
-            ) if complete_grammar_coverage and not has_structural_prerequisite else (
-                "grammar candidate requires neutral SD-06/SD-07 structural evidence",
-            ) if has_structural_prerequisite else (
-                "partial grammar evidence retained; unconsumed significant tokens prevent complete recognition",
-            ) if grammar_production_ids else (
-                "lexical pattern found; no configured grammar production matched",
-            ) if has_operator else (
-                "unit lexical alternative preserved; no configured quantity/unit production matched",
-            ) if has_unit_alternative else (
-                "no configured notation pattern established",
-            ),
+                (
+                    f"notation grammar failed closed: {grammar_failure_code}",
+                ) if grammar_failure_code is not None else (
+                    "bounded compositional grammar reached an explicit resource limit",
+                ) if parser_limit_name is not None else (
+                    "packed grammar root retained; bounded AST projection is limited",
+                ) if projection_limit_name is not None else (
+                    "multiple supported parses overlap; no alternative selected",
+                ) if ambiguous_parse else (
+                    "isolated lexical operand retained for later structural combination; not promoted to a complete expression",
+                ) if operand_only else (
+                    "notation subregion recognized; surrounding owner tokens remain unconsumed",
+                ) if outcome == "partially_recognized" else (
+                    "compositional grammar recognized with complete token coverage; no page geometry used",
+                ) if complete_grammar_coverage and not has_structural_prerequisite else (
+                    "grammar candidate requires neutral SD-06/SD-07 structural evidence",
+                ) if has_structural_prerequisite else (
+                    "partial grammar evidence retained; unconsumed significant tokens prevent complete recognition",
+                ) if grammar_production_ids else (
+                    "lexical pattern found; no configured grammar production matched",
+                ) if has_operator else (
+                    "no configured notation pattern established",
+                )
+            ) + (("unit lexical alternative preserved",) if has_unit_alternative else ()),
         ))
 
     terminal_dispositions = tuple(

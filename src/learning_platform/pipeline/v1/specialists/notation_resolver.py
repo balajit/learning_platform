@@ -34,7 +34,7 @@ from learning_platform.pipeline.v1.specialists.notation_policy import (
 
 
 RESOLVER_PRODUCER = "notation_resolver"
-RESOLVER_RULE_VERSION = "1.8"
+RESOLVER_RULE_VERSION = "1.9"
 _GRAMMAR_LEXICAL_OPERAND = "sd05.lexical.operand_candidate.v1"
 
 StructureKind = Literal["fraction", "script_attachment"]
@@ -1169,6 +1169,7 @@ def _script_decisions(
     spatial_map: PageSpatialMap,
     graph: NotationRelationshipGraph,
     candidate_set: NotationCandidateSet,
+    neutral_script_candidates: tuple[NeutralScriptAttachmentCandidate, ...],
 ) -> tuple[list[NotationRelationDecision], list[ResolvedNotationStructure]]:
     observations = {
         item.observation_id: item for item in spatial_map.observations
@@ -1186,6 +1187,11 @@ def _script_decisions(
     }
     positions = {
         item.observation_id: item for item in graph.script_positions
+    }
+    neutral_script_observation_ids = {
+        source_id
+        for candidate in neutral_script_candidates
+        for source_id in candidate.script_observation_ids
     }
     observations_by_token: dict[str, list[SpatialObservation]] = defaultdict(list)
     for token in candidate_set.tokens:
@@ -1237,7 +1243,7 @@ def _script_decisions(
         if (
             script_token is None
             or script_token.token_id in processed_tokens
-            or not script_candidate_ids_by_token.get(script_token.token_id)
+            or position.observation_id not in neutral_script_observation_ids
         ):
             continue
         processed_tokens.add(script_token.token_id)
@@ -1293,6 +1299,11 @@ def _script_decisions(
                     "reference and measurement-uncertainty bound qualify a raised/lowered decision"
                 ),
             ))
+            continue
+
+        # Geometry may justify recording an unresolved candidate, but it cannot
+        # authorize a semantic attachment without SD-05 script grammar evidence.
+        if not script_candidate_ids_by_token.get(script_token.token_id):
             continue
 
         offsets = [
@@ -1721,7 +1732,7 @@ def resolve_notation_candidates(
         fraction_decisions, fraction_structures
     )
     script_decisions, script_structures = _script_decisions(
-        spatial_map, relationship_graph, candidate_set
+        spatial_map, relationship_graph, candidate_set, neutral_script_candidates
     )
     structural_decisions = [*fraction_decisions, *script_decisions]
     covered_token_ids = {

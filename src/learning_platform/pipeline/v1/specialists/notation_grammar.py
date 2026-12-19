@@ -26,7 +26,7 @@ from .notation_earley import (
 )
 
 
-GRAMMAR_VERSION = "sd05-compositional-1.18"
+GRAMMAR_VERSION = "sd05-compositional-1.19"
 CONVENTION_PROFILE_VERSION = "sd05-conventions-1.14"
 PARSER_VERSION = "bounded-earley-sppf-1.6"
 
@@ -473,6 +473,18 @@ def parse_notation_tokens_earley(
             if production.family != "physics_style_pattern"
         )
     )
+    # A right-associative alternative is meaningful only when there are at
+    # least two operators at that precedence. With one '+' the left- and
+    # right-recursive rules manufacture two trees for the same binary syntax.
+    additive_operator_count = sum(
+        "additive" in _sd05_terminal_kinds(token) for token in tokens
+    )
+    if additive_operator_count < 2:
+        grammar_productions = tuple(
+            production
+            for production in grammar_productions
+            if production.profile_id != "additive_right_associative"
+        )
     parser = BoundedEarleyParser(
         grammar_productions,
         max_steps=max_steps,
