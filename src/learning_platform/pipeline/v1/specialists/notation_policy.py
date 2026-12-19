@@ -157,6 +157,8 @@ class NotationPolicyManifest(BaseModel):
     construct_family_registry_sha256: str = Field(min_length=64, max_length=64)
     font_aliases: tuple[FontAlias, ...] = ()
     font_alias_registry_sha256: str = Field(min_length=64, max_length=64)
+    font_profiles: tuple[DefaultFontFamilyProfile, ...]
+    font_profile_registry_sha256: str = Field(min_length=64, max_length=64)
     rule_definitions: tuple[PolicyRuleDefinition, ...]
     feature_schema_versions: tuple[str, ...] = ("notation-features-1",)
     overrides: tuple[NotationPolicyOverride, ...] = ()
@@ -179,6 +181,11 @@ class NotationPolicyManifest(BaseModel):
                 for item in sorted(self.font_aliases, key=lambda item: item.exact_name)
             ],
             "font_alias_registry_sha256": self.font_alias_registry_sha256,
+            "font_profiles": [
+                item.model_dump(mode="json")
+                for item in sorted(self.font_profiles, key=lambda item: item.profile_id)
+            ],
+            "font_profile_registry_sha256": self.font_profile_registry_sha256,
             "rule_definitions": [
                 item.model_dump(mode="json")
                 for item in sorted(self.rule_definitions, key=lambda item: item.rule_id)
@@ -218,6 +225,18 @@ class NotationPolicyManifest(BaseModel):
             raise ValueError("construct-family registry digest mismatch")
         if self.font_alias_registry_sha256 != expected_font_digest:
             raise ValueError("font-alias registry digest mismatch")
+        if (
+            len(self.font_profiles) != 1
+            or self.font_profiles[0].profile_id != self.default_font_profile_id
+            or self.font_profiles[0].metric_evidence_status != "unavailable"
+        ):
+            raise ValueError("this increment requires exactly one explicit unavailable default font profile")
+        expected_profile_digest = _digest([
+            item.model_dump(mode="json")
+            for item in sorted(self.font_profiles, key=lambda item: item.profile_id)
+        ])
+        if self.font_profile_registry_sha256 != expected_profile_digest:
+            raise ValueError("font-profile registry digest mismatch")
         if not self.feature_schema_versions or len(set(self.feature_schema_versions)) != len(self.feature_schema_versions):
             raise ValueError("feature schema versions must be nonempty and unique")
         if any(item.feature_schema_version not in self.feature_schema_versions for item in self.rule_definitions):
@@ -254,6 +273,11 @@ def default_notation_policy_manifest() -> NotationPolicyManifest:
         item.model_dump(mode="json") for item in sorted(policies, key=lambda item: item.policy_id)
     ])
     font_alias_registry_digest = _digest([])
+    font_profiles = (DefaultFontFamilyProfile(),)
+    font_profile_registry_digest = _digest([
+        item.model_dump(mode="json")
+        for item in sorted(font_profiles, key=lambda item: item.profile_id)
+    ])
     rules = tuple(
         PolicyRuleDefinition(
             rule_id=f"{item.family_id}.evidence_only.v1",
@@ -270,6 +294,10 @@ def default_notation_policy_manifest() -> NotationPolicyManifest:
         "construct_family_registry_sha256": family_registry_digest,
         "font_aliases": [],
         "font_alias_registry_sha256": font_alias_registry_digest,
+        "font_profiles": [
+            item.model_dump(mode="json") for item in sorted(font_profiles, key=lambda item: item.profile_id)
+        ],
+        "font_profile_registry_sha256": font_profile_registry_digest,
         "rule_definitions": [
             item.model_dump(mode="json") for item in sorted(rules, key=lambda item: item.rule_id)
         ],
@@ -287,6 +315,8 @@ def default_notation_policy_manifest() -> NotationPolicyManifest:
         construct_family_registry_sha256=family_registry_digest,
         font_aliases=(),
         font_alias_registry_sha256=font_alias_registry_digest,
+        font_profiles=font_profiles,
+        font_profile_registry_sha256=font_profile_registry_digest,
         rule_definitions=rules,
     )
 
