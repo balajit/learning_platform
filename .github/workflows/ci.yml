@@ -34,6 +34,7 @@ jobs:
             tests/unit/pipeline/v1/capture/test_page_capture_geometry.py \
             tests/unit/pipeline/v1/test_layout_list_capture.py \
             tests/unit/pipeline/v1/test_table_capture.py \
+            tests/unit/pipeline/v1/specialists/test_notation_evidence.py \
             tests/integration/test_m1a_source_facet_qualification.py
       - name: Run representative 18-page PDF capture qualification
         run: |
