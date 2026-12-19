@@ -430,21 +430,29 @@ class RowIntervalGroup(BaseModel):
 
 
 class RowPairMeasurement(BaseModel):
-    """Exact writing-frame normal overlap/gap between two distinct interval groups."""
+    """Propagated writing-frame normal overlap interval between two row groups."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     first_interval_group_id: str = Field(min_length=64, max_length=64)
     second_interval_group_id: str = Field(min_length=64, max_length=64)
-    normal_interval_overlap: float = Field(gt=0)
-    normal_interval_gap: float = Field(ge=0)
+    normal_interval_overlap_lower: float
+    normal_interval_overlap_upper: float = Field(gt=0)
+    disposition: Literal["confirmed", "ambiguous"]
 
     @model_validator(mode="after")
     def validate_pair(self) -> RowPairMeasurement:
         if self.first_interval_group_id >= self.second_interval_group_id:
             raise ValueError("row interval group IDs must be distinct and sorted")
-        if self.normal_interval_gap != 0:
-            raise ValueError("members of one writing-frame row clique must have zero normal gap")
+        if (
+            not math.isfinite(self.normal_interval_overlap_lower)
+            or not math.isfinite(self.normal_interval_overlap_upper)
+            or self.normal_interval_overlap_lower > self.normal_interval_overlap_upper
+            or self.disposition != (
+                "confirmed" if self.normal_interval_overlap_lower > 0 else "ambiguous"
+            )
+        ):
+            raise ValueError("row pair overlap interval or disposition is invalid")
         return self
 
 
