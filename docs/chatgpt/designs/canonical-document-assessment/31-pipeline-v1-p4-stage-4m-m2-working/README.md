@@ -115,3 +115,12 @@ This amendment supersedes G12 source block B0019 and continuation blocks B0065â€
 **Key decisions:** preserve the existing general document OCR subsystem unchanged, but do not integrate its output into V1 notation tokens. V1 notation candidates currently admit attributed native text_character observations; image/drawing observations remain separate. An image occurrence alone cannot establish mathematical content. If an equation-bearing image region is independently identified by authoritative context, report non-success without reconstruction; otherwise report only that image content was not assessed by notation recognition.
 
 **Verified limitation:** current notation artifacts are constructed from text candidates. The existing unsupported status enum does not prove that every image-only equation receives a notation artifact. This is recorded as a reporting-boundary limitation, not a reason to add an out-of-scope recognizer. No application source or tests were changed/run.
+
+
+## Final integrated review â€” G01 through G12
+
+[Final review and dependency-ordered implementation plan](FINAL-REVIEW-G01-G12-IMPLEMENTATION-PLAN.md)
+
+**Decision:** implement by directional data flow, not gap number. Stabilize G01/G02 source evidence, then G03 geometry; establish G05 scope and G07 neutral drawing evidence; complete G06 script alternatives and G08 ownership; implement G11 grammar admission; integrate G09/G10 family hypotheses; and finish with G12 fixed-point resolution. G04 is a non-blocking unavailable-metrics policy boundary. G13/G14 remain excluded.
+
+The plan records current runtime gaps, design-amendment readiness, dependency edges, data-flow contracts, wave exit criteria and qualification handoff. It changes documentation only; no application source or tests were changed/run.
