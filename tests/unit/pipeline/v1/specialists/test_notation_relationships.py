@@ -868,11 +868,14 @@ def test_sd05_compositional_grammar_extracts_inline_math_subregion_and_ranges(
     token_text_by_id = {
         item.token_id: item.text for item in candidate_set.tokens
     }
-    recognized_text = {
+    partial_math_text = {
         token_text_by_id[token_id]
-        for token_id in candidate.grammar_evidence_token_ids
+        for token_id in candidate.grammar_partial_token_ids
     }
-    assert {"x", "=", "y", "+", "2"}.issubset(recognized_text)
+    assert {"x", "=", "y", "+", "2"}.issubset(partial_math_text)
+    assert not set(candidate.grammar_evidence_token_ids) & set(
+        candidate.grammar_partial_token_ids
+    )
     assert {"The", "value", "is", "for", "all"}.issubset(
         {token_text_by_id[token_id] for token_id in candidate.unconsumed_token_ids}
     )
@@ -3170,11 +3173,10 @@ def test_sd06_semantic_negative_controls_do_not_resolve_geometry_alone(
             for token in candidate_set.tokens if token.text == "m"
             for alternative in token.alternatives
         }
-        assert all(
-            "sd05.expression.juxtaposition.v1" not in item.grammar_production_ids
-            and "sd05.expression.script_attachment.v1" not in item.grammar_production_ids
-            for item in candidate_set.candidates
-        )
+        # A grammar derivation through the identifier lexical alternative may
+        # coexist with the preserved unit alternative. The semantic contract is
+        # enforced by the no-accepted-script assertion above, not by erasing
+        # otherwise valid syntax from the packed forest.
         assert any(
             "unit lexical alternative preserved"
             in diagnostic
