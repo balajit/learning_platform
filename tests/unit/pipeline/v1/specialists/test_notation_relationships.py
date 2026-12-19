@@ -3451,7 +3451,7 @@ def test_c2_row_hypotheses_preserve_mixed_size_bridge_membership_and_pairwise_ge
         ))
         assert grouped_members == hypothesis.member_observation_ids
         assert all(
-            pair.vertical_overlap > 0 and pair.vertical_gap == 0
+            pair.normal_interval_overlap > 0 and pair.normal_interval_gap == 0
             for pair in hypothesis.pairwise_measurements
         )
         assert all(
@@ -3514,7 +3514,17 @@ def test_c1_c2_page_geometry_and_row_hypotheses_preserve_page_context_across_own
         item.relationship_kind == "page_above_below"
         for item in cross_owner_geometry
     )
-    assert any(item.owner_scope == "cross_owner" for item in graph.row_hypotheses)
+    assert all(item.owner_scope == "single_owner" for item in graph.row_hypotheses)
+    assert all(
+        set(item.member_observation_ids).issubset(
+            set(next(
+                frame.contributing_observation_ids
+                for frame in graph.writing_frames
+                if frame.frame_id == item.writing_frame_id
+            ))
+        )
+        for item in graph.row_hypotheses
+    )
 
     # Page geometry may cross owners; equation-candidate edges remain bounded.
     attribution_by_id = {
