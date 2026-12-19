@@ -1320,6 +1320,78 @@ Do not create a second page-layout map or a new region-detection pipeline. Exten
 
 **Tests:** one expression spanning two overlapping page regions within a paragraph owner; a multi-line matrix spanning distinct region/row hypotheses; the same visual geometry split across two paragraph owners (must not join); a row hypothesis containing multiple owners (context only); one observation belonging to two overlapping region candidates; and shuffled region input order yielding identical IDs/order. These tests prove reuse of existing SD-18 context without converting it into mathematical ownership.
 
+#### 6.5.3.1 Exact recursive grammar additions for same-line arrays and systems
+
+Add the following six nonempty productions to `notation_earley.py`. They reuse the existing `@comma`, `@open_paren`, `@close_paren`, `@open_bracket`, `@close_bracket`, `@open_brace`, `@close_brace` and existing `Expression`/`Relation` nonterminals. No new lexical terminal is introduced.
+
+```python
+GrammarProduction(
+    "sd05.array.entry_tail.single.v1",
+    "ArrayEntryTail",
+    ("Expression",),
+    "array_entry_candidate",
+    "matrices_arrays",
+),
+GrammarProduction(
+    "sd05.array.entry_tail.append.v1",
+    "ArrayEntryTail",
+    ("ArrayEntryTail", "@comma", "Expression"),
+    "array_entry_candidate",
+    "matrices_arrays",
+),
+GrammarProduction(
+    "sd05.array.separated_entries.recursive.v1",
+    "ArrayCandidate",
+    ("@open_paren", "Expression", "@comma", "ArrayEntryTail", "@close_paren"),
+    "tuple_or_array_candidate",
+    "matrices_arrays",
+    attributes=(("structural_prerequisite", "sd07.array_membership"),),
+),
+GrammarProduction(
+    "sd05.array.separated_entries.bracket_recursive.v1",
+    "ArrayCandidate",
+    ("@open_bracket", "Expression", "@comma", "ArrayEntryTail", "@close_bracket"),
+    "tuple_or_array_candidate",
+    "matrices_arrays",
+    attributes=(("structural_prerequisite", "sd07.array_membership"),),
+),
+GrammarProduction(
+    "sd05.system.relation_tail.single.v1",
+    "SystemRelationTail",
+    ("Relation",),
+    "system_relation_candidate",
+    "systems",
+),
+GrammarProduction(
+    "sd05.system.relation_tail.append.v1",
+    "SystemRelationTail",
+    ("SystemRelationTail", "@comma", "Relation"),
+    "system_relation_candidate",
+    "systems",
+),
+GrammarProduction(
+    "sd05.system.comma_separated_relations.recursive.v1",
+    "SystemCandidate",
+    ("@open_brace", "Relation", "@comma", "SystemRelationTail", "@close_brace"),
+    "system_candidate",
+    "systems",
+),
+GrammarProduction(
+    "sd05.system.comma_separated_relations.unbraced_recursive.v1",
+    "SystemCandidate",
+    ("Relation", "@comma", "SystemRelationTail"),
+    "system_candidate",
+    "systems",
+    attributes=(("structural_prerequisite", "sd07.system_membership"),),
+)
+```
+
+The code block contains eight declarations (two base/append pairs plus two array and two system roots); register all eight IDs. The minimum cardinality is enforced by the root shape: one first Expression/Relation, one comma, and a nonempty tail. The recursive tail consumes a comma and another child, so it strictly grows the leaf set and cannot create a zero-progress cycle. The unbraced system still requires the `sd07.system_membership` validator. The braced system must pass the system validator using exact braces, relation children and owner scope even though the grammar is structurally explicit.
+
+**Migration:** retain the existing two-entry array and system production IDs during parity tests. For a two-entry expression, both old and new productions may produce equivalent syntax; merge provenance only when ordered child roles and source IDs are identical. For three or more entries, the new production is the only complete grammar path. Add role maps: array root `entry[0]`, `entry_tail`; array tail base `entry[1]`, recursive tail `prior_entries`, `entry[i]`; system root `relation[0]`, `relation_tail`; system tail base `relation[1]`, recursive tail `prior_relations`, `relation[i]`. Marker terminals remain separate source references.
+
+**Versioning and tests:** bump `GRAMMAR_VERSION` from `sd05-compositional-1.18` to `sd05-compositional-1.19`; do not bump the Earley algorithm version unless parser implementation changes. Register all eight IDs in `SD05ProductionAdmission`; tail productions are `STRUCTURAL_COMPONENT`, array roots are `CONDITIONAL_ROOT`, braced system root is `STRUCTURAL_ROOT`, unbraced system root is `CONDITIONAL_ROOT`. Add 2-, 3-, 20-entry arrays and systems, nested arrays, malformed separators, empty delimiters, ragged rows, and a 20,000-combination budget test. Ensure no epsilon RHS, deterministic parse alternatives, and no loss of old 2-entry production provenance.
+
 ### 6.5.4 RHS child-role map for semantic productions
 
 The `SD05ProductionAdmission` registry must contain an explicit child-position role map for productions that can satisfy a structural prerequisite. Do not infer roles from `node_kind` or family labels alone. The following maps are exact RHS positions (terminals count as positions; only nonterminal children create parse-root references). Marker terminals remain source evidence and are recorded separately.
