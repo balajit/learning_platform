@@ -404,6 +404,91 @@ For fraction candidate bar B, retain raw measurements and calculate `overlap_rat
 - Add `policy_digest` and `policy_version` to graph/resolution/reconstruction/artifact identity. Bump `RELATIONSHIP_RULE_VERSION`, `RESOLVER_RULE_VERSION`, `RECONSTRUCTION_RULE_VERSION`, `GRAMMAR_VERSION` only where their actual serialized semantics change; do not bump unrelated versions.
 - The initial shipped profiles are evidence-only. No production semantic decision may depend on a threshold until the held-out qualification gate is met.
 
+### 5.6 Bounded candidate enumeration — exact producers, budgets and incomplete-state semantics
+
+The goal is bounded *candidate recall*, not a bounded number of guesses followed by an implicit claim of completeness. Every enumeration has deterministic ordering, a named budget, an attempt counter, a stable continuation/frontier identity and an explicit completeness status. A budget hit must never be represented as “no candidate exists” or “one candidate is unique”.
+
+#### 5.6.1 Existing limits and where they apply
+
+| Existing producer | Current default | Current behavior / required contract |
+|---|---:|---|
+| `build_notation_relationship_graph` | 100,000 candidate edges; 1,000,000 geometry comparisons | Currently raises and returns no partial graph on either limit. Keep fail-closed graph publication; include exact stage, limit, count and last stable pair key in the error/report. |
+| `build_notation_candidate_set` | 50,000 page tokens; 2,000 tokens per owner line | Already creates a `GrammarResult` with `max_total_tokens` or `max_candidate_tokens`; preserve that status through candidate-set accounting. |
+| Earley parser | 20,000 production steps; 100,000 chart states; 100,000 forest nodes; 32 alternatives/state; 64/node | Keep separate parser limits; an incomplete SPPF is not a complete parse failure. |
+| `materialize_sd05_earley_result` | 20,000 derivation combinations; depth 64; 64 AST alternatives/span | Keep derivation work, depth and projection caps independent; report all hit limits, not only the first. |
+| `_neutral_script_attachment_candidates` | 256 base alternatives per script group | Current code builds the full `base_groups` dictionary before checking 256. This bounds output but not enumeration work or memory. Fix by counting before insertion and stop at the cap. |
+| `reconstruct_notation_jointly` | 128 geometry-seeded requests; 64 tokens/request | Current loop records unprocessed candidate IDs when the request cap or token cap is reached. Preserve that behavior and include an explicit incomplete report in the result identity. |
+
+Do not silently increase these existing limits. New sub-budgets must be justified by measured workload and remain separately observable; prefer reusing the existing graph comparison/edge budgets for geometry pair enumeration.
+
+#### 5.6.2 Deterministic bounded enumeration primitive
+
+Add a small immutable `NotationEnumerationReport` value (not a new pipeline or scheduler) with:
+`stage_id`, `scope_id`, `budget_name`, `budget_value`, `attempted_count`, `emitted_count`, `deduplicated_count`, `rejected_count`, `truncated_count`, `complete`, `last_examined_key`, `remaining_frontier_digest`, `reason_codes`.
+The report is attached to the existing graph, resolution and joint reconstruction result objects and included in their identity digests. Use stable tuple keys made from owner key, coordinate space, source order, source observation IDs, token IDs, role and candidate kind. Never use Python set iteration order or object address as enumeration order.
+
+At each attempt, check the stage budget **before** evaluating or allocating the next candidate; increment attempted count exactly once; evaluate hard invariants; deduplicate by the complete semantic identity; emit if admissible. When the budget is exhausted, stop deterministically, retain already emitted candidates as partial evidence, set `complete=false`, record the next unexamined stable key/frontier digest, and mark every dependent semantic decision as unresolved due to incomplete enumeration. Do not label the first candidate “unique”. For a stage whose existing public contract is all-or-nothing (the relationship graph), retain the current exception/no-publication behavior but expose the same report through a typed limit exception or caller-visible failure result; never return a graph with an unreported partial edge set.
+
+#### 5.6.3 Script base enumeration
+
+In `_neutral_script_attachment_candidates`, retain current hard structural constraints: same canonical owner, same provider line, provider-sequence predecessor evidence, source-order precedence, and a script group with internally consistent positional evidence. These are identity/ownership constraints, not tunable numeric thresholds.
+
+Replace `base_groups` eager construction with ordered generation:
+1. Sort provider predecessor edges by candidate ID and source/target observation IDs.
+2. For each eligible predecessor token, walk backward only through the existing contiguous same-level run. The possible base groups are the contiguous suffixes ending at that predecessor: shortest suffix first, then increasing source span; deduplicate by ordered token-ID tuple.
+3. Before creating a group, check the per-script cap (currently 256). Increment examined count; validate exact token/source-observation bijection and owner/line identity; then emit its `NeutralScriptBaseCandidate`.
+4. If a 257th distinct base group is encountered, retain the first 256 deterministic candidates, mark the parent script candidate `unresolved` with reason `base_alternative_budget_exceeded`, and set enumeration incomplete. Do not erase the partial alternatives and do not allow them to be selected as unique.
+5. Preserve parent-attachment links only when the parent candidate was actually emitted and precedes the child in source order. The validator must reject a parent link to a truncated/unemitted candidate.
+
+**Example:** for one script token and a contiguous same-level predecessor run `a b c d`, where `d` is the immediate predecessor, enumerate `(d)`, `(c,d)`, `(b,c,d)`, `(a,b,c,d)` in that order. If the run has 300 tokens, the 256 cap stops after the 256th suffix; it must not first allocate all 300 candidate tuples. Result is partial/incomplete, not a 256-way complete search.
+
+#### 5.6.4 Fraction operand pair enumeration
+
+Current `_fraction_decisions` scans all same-owner tokens and applies center-inside, overlap, gap and symmetry gates before constructing a structure only when exactly one numerator and one denominator remain. This can suppress useful competing operand assignments before joint reconstruction.
+
+Change the resolver to:
+1. Retain every same-owner token with valid bounds and compatible coordinate space as a raw bar-relative measurement record. Compute center-in-bar, overlap ratio, above/below relation, raw gap and normalized gap. Do not discard a token solely because it misses the old 0.5/2.5 gates.
+2. Form numerator and denominator candidate lists from the geometric side of the bar and the existing P2-backed `cross_line_projection_overlap` evidence. A token without projection evidence remains a separate lower-confidence hypothesis; it cannot satisfy a hard evidence prerequisite.
+3. Enumerate the Cartesian product in stable `(numerator source order, denominator source order, token IDs)` order, excluding identical token IDs and cross-owner/cross-coordinate pairs. Count every pair against the existing page geometry comparison budget and every emitted edge against the 100,000 candidate-edge budget.
+4. Each pair receives an immutable hypothesis with bar ID, numerator/denominator token IDs, projection-edge IDs, source IDs, raw and normalized measurements, family policy rule IDs, and disposition. Old overlap/gap/symmetry values are recorded as historical feature values only; default policy does not use them as acceptance gates.
+5. Competing bars and shared operands remain distinct hypotheses. Remove global fraction component exclusivity as a semantic deletion rule: model direct role ownership separately from recursive containment. Two fractions may share a token only where the typed parent/child ownership graph permits it; otherwise mark the conflict ambiguous. Never delete the hypotheses from the joint graph.
+6. If pair budget is exhausted, preserve emitted hypotheses and set `fraction_pair_enumeration_complete=false`; no emitted fraction can be promoted to accepted/unique while the candidate universe is incomplete.
+
+**Example:** bar B has projected numerator tokens `n1,n2` and denominator tokens `d1,d2`. Enumerate exactly `(n1,d1)`, `(n1,d2)`, `(n2,d1)`, `(n2,d2)`. If the remaining page comparison budget is 3, emit the first three, report the fourth as unexamined frontier, and mark the result incomplete. Do not select `(n1,d1)` merely because it was first.
+
+#### 5.6.5 Geometry-pair enumeration and nearest-neighbor limitation
+
+Verified: `_nearest_projection_pairs` visits neighboring primary-axis center groups and stops at the first orthogonal-overlapping neighbor in each direction. `_nearest_diagonal_pairs` likewise searches nearest candidates. They are useful adjacency heuristics, but they are not exhaustive pair enumeration and must not be described as preserving every feasible geometric relationship.
+
+Keep these outputs explicitly labeled `nearest_adjacency_candidate`; they may seed hypotheses but may not establish uniqueness or exclude alternatives. Add a complementary conservative candidate enumeration over same-coordinate-space, same-owner, same-layout-region observations:
+- Use a sweep-line index over finite bounding-box intervals to avoid comparing pairs whose primary-axis intervals are disjoint when the target relation requires overlap/contact.
+- For each active pair, evaluate exact overlap/contact and projected-axis measurements; retain all pairs satisfying the relation's declared geometric predicate. Sort by stable observation IDs before emission.
+- For corner-separated/diagonal hypotheses, do not invent a distance cutoff. Retain the current nearest-neighbor result as a heuristic candidate and mark the diagonal candidate universe non-exhaustive until a family-specific, independently qualified spatial envelope exists.
+- Enforce the existing 1,000,000 comparison and 100,000 edge limits. On exhaustion, the graph builder's existing all-or-nothing behavior remains: fail with an explicit `geometry_pair_budget_exceeded` report and do not publish a partial graph.
+- The sweep-line index is only a conservative pruning mechanism: tests must compare its emitted pair set with brute-force evaluation of the same declared predicate on small randomized fixtures and assert exact set equality. Any optimization that changes that set is incorrect.
+
+#### 5.6.6 Geometry-seeded parse request enumeration
+
+`_geometry_seed_specs` currently builds and sorts the complete spec list before `reconstruct_notation_jointly` enforces 128 requests and 64 tokens/request. Refactor it into a deterministic iterator over the existing source families (resolved fractions/scripts, script attachment candidates, page-geometry candidates, owner relationships, row hypotheses, fraction-bar operand projections), preserving the current priority order and stable tie-breakers. The consumer:
+- checks request budget before constructing request identity or invoking the parser;
+- records oversized requests as `skipped_oversize` with token count and source IDs;
+- records all not-yet-visited source family cursors in a frontier digest when 128 is reached;
+- preserves the existing exact-owner validation and grammar/parser/reconstruction version fields in each request identity;
+- marks `JointNotationReconstructionResult` incomplete if any source hypothesis is unprocessed or any parse request hits parser/materializer limits.
+A partial joint graph may contain useful hypotheses, but it cannot claim global completeness or select a unique structure.
+
+#### 5.6.7 Nested structure enumeration and recursion
+
+Use the SPPF and typed geometry-role edges as the only recursive sources; do not recursively reparse arbitrary overlapping token subsets. Enumerate child structures bottom-up. A parent alternative is legal only if every direct child has a completed parse/hypothesis, child source-leaf sets are disjoint for direct ownership, parent leaf set is the exact union of its direct children plus its own structural-marker leaves, and owner/coordinate/archive identity matches. Recursive containment is allowed through descendants; direct token ownership is unique within a parent. Cycle detection uses typed node IDs and reports a cycle rather than silently dropping it. Memoization key includes node ID plus remaining depth budget; incomplete expansion results are not cached as complete (see 6.4).
+
+**Nested example:** `x^(i_j)` must preserve three hypotheses: (A) x owns i as superscript and i owns j as subscript; (B) x owns the grouped `i_j` as one superscript subtree; (C) unresolved script grouping. The direct child roles differ; the transitive leaf set may overlap through containment, but a leaf cannot be directly owned by both x and i at the same structural level. Retain all alternatives until qualified evidence and semantic constraints distinguish them.
+
+#### 5.6.8 Completion and downstream safety contract
+
+Propagate enumeration reports from graph → candidate set → resolution → joint reconstruction → notation artifact. Each downstream result carries the upstream report IDs/digests. A limit in any prerequisite stage sets aggregate status `incomplete`; downstream may add evidence but may not reset the status to complete. The resolver and reconstruction status vocabulary must distinguish `no_candidate`, `candidate_set_complete`, `ambiguous`, `unresolved`, `incomplete_budget`, `invalid_evidence`, and `unsupported`. `no_candidate` is valid only when the relevant candidate enumeration is complete.
+
+**Adversarial acceptance tests:** deterministic output across repeated runs and shuffled input order; exact owner/coordinate boundaries; 256/257 script base boundary; fraction 2×2 and 2×2 with budget 3; geometry sweep equality to brute force; 128/129 request boundary; 64/65 token boundary; parser depth/work/projection boundaries; nested x^(i_j) alternatives; graph budget fail-closed; and no unique accepted result whenever any upstream frontier remains. Assert reports, counts, frontier digests and stable IDs, not only candidate counts.
+
 ## 6. Updated architecture — existing components, native PDF only
 
 This is a component dependency view, not a verified runtime call sequence. All named functions/classes in the diagram are existing repository symbols; the final specialist integration edge requires verification and completion (G15).
