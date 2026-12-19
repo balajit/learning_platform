@@ -303,6 +303,344 @@ class PageSpatialMap(BaseModel):
         return self
 
 
+def _make_enumeration_report(
+    *,
+    spatial_map: PageSpatialMap,
+    attempted: int,
+    emitted_ids: list[str],
+    last_key: tuple[str, ...] | None,
+    next_key: tuple[str, ...] | None,
+    limit_name: str,
+    limit_value: int,
+    complete: bool,
+    reason_code: str | None,
+) -> NotationEnumerationReport:
+    payload: dict[str, object] = {
+        "producer_id": "notation_observation_correspondence",
+        "scope_identity": (
+            spatial_map.archive_id, spatial_map.source_index_sha256,
+            str(spatial_map.page_number),
+        ),
+        "rule_version": "1.0",
+        "limit_name": limit_name,
+        "limit_value": limit_value,
+        "attempted_count": attempted,
+        "emitted_count": len(emitted_ids),
+        "emitted_candidate_ids": tuple(emitted_ids),
+        "last_examined_candidate_key": last_key,
+        "next_unprocessed_candidate_key": next_key,
+        "complete": complete,
+        "reason_code": reason_code,
+    }
+    return NotationEnumerationReport(
+        report_id=_evidence_digest(payload),
+        **payload,
+    )
+
+
+def correlate_glyph_observations(
+    spatial_map: PageSpatialMap,
+    *,
+    max_candidate_edges: int = 100_000,
+    max_geometry_comparisons: int = 1_000_000,
+) -> tuple[
+    tuple[ObservationCorrespondence, ...],
+    tuple[str, ...],
+    tuple[str, ...],
+    NotationEnumerationReport,
+]:
+    """Enumerate every exact RAWDICT/trace correspondence without choosing a matching.
+
+    RAWDICT remains lexical authority. Trace observations are supporting evidence;
+    neither source identity is merged or rewritten.
+    """
+    if max_candidate_edges < 1 or max_geometry_comparisons < 1:
+        raise ValueError("correspondence budgets must be positive")
+
+    raw = sorted(
+        (item for item in spatial_map.observations if item.kind == "text_character"),
+        key=lambda item: (item.source_address_id or "", item.source_order, item.observation_id),
+    )
+    trace = sorted(
+        (item for item in spatial_map.observations if item.kind == "text_trace_character"),
+        key=lambda item: (
+            item.locator.p2_identity_key,
+            item.locator.nested_path,
+            item.observation_id,
+        ),
+    )
+
+    def raw_font(item: SpatialObservation) -> str | None:
+        value = item.attributes.get("rawdict_font_name")
+        return value if isinstance(value, str) and value else None
+
+    def trace_font(item: SpatialObservation) -> str | None:
+        value = item.attributes.get("font")
+        return value if isinstance(value, str) and value else None
+
+    def trace_span_key(item: SpatialObservation) -> tuple[object, ...]:
+        path = item.locator.nested_path
+        return (*item.locator.p2_identity_key, path[0] if path else None)
+
+    def raw_span_key(item: SpatialObservation) -> tuple[str | None, tuple[int, ...]]:
+        return item.source_address_id, item.source_order[:3]
+
+    def exact_common(raw_items: Sequence[SpatialObservation],
+                     trace_items: Sequence[SpatialObservation]) -> bool:
+        if not raw_items or not trace_items:
+            return False
+        first_raw, first_trace = raw_items[0], trace_items[0]
+        return (
+            raw_font(first_raw) is not None
+            and raw_font(first_raw) == trace_font(first_trace)
+            and first_raw.origin is not None
+            and first_raw.origin == first_trace.origin
+            and first_raw.coordinate_space is not None
+            and first_raw.coordinate_space == first_trace.coordinate_space
+            and all(raw_font(item) == raw_font(first_raw) for item in raw_items)
+            and all(trace_font(item) == trace_font(first_trace) for item in trace_items)
+            and all(item.coordinate_space == first_raw.coordinate_space for item in raw_items)
+            and all(item.coordinate_space == first_raw.coordinate_space for item in trace_items)
+        )
+
+    def bounds_union(items: Sequence[SpatialObservation]) -> tuple[float, float, float, float] | None:
+        if not items or any(item.bounds is None for item in items):
+            return None
+        bounds = [item.bounds for item in items if item.bounds is not None]
+        return (
+            min(item[0] for item in bounds), min(item[1] for item in bounds),
+            max(item[2] for item in bounds), max(item[3] for item in bounds),
+        )
+
+    alternatives: list[ObservationCorrespondenceAlternative] = []
+    attempted = 0
+    last_key: tuple[str, ...] | None = None
+    next_key: tuple[str, ...] | None = None
+    limit_name = "max_geometry_comparisons"
+    limit_value = max_geometry_comparisons
+
+    def add_alternative(
+        raw_items: Sequence[SpatialObservation],
+        trace_items: Sequence[SpatialObservation],
+        *,
+        bounds_required: bool,
+    ) -> None:
+        nonlocal attempted, last_key, next_key, limit_name, limit_value
+        key = tuple(sorted(
+            [item.observation_id for item in raw_items]
+            + [item.observation_id for item in trace_items]
+        ))
+        if attempted >= max_geometry_comparisons:
+            next_key = key
+            report = _make_enumeration_report(
+                spatial_map=spatial_map, attempted=attempted,
+                emitted_ids=[item.alternative_id for item in alternatives],
+                last_key=last_key, next_key=next_key,
+                limit_name="max_geometry_comparisons",
+                limit_value=max_geometry_comparisons, complete=False,
+                reason_code="comparison_budget_exhausted",
+            )
+            raise NotationEnumerationLimitError(report)
+        attempted += 1
+        last_key = key
+        if not exact_common(raw_items, trace_items):
+            return
+        raw_text = "".join(item.text or "" for item in raw_items)
+        trace_text = "".join(item.text or "" for item in trace_items)
+        if not raw_text or raw_text != trace_text:
+            return
+        raw_bounds = bounds_union(raw_items)
+        trace_bounds = bounds_union(trace_items)
+        if bounds_required and (
+            raw_bounds is None or trace_bounds is None or raw_bounds != trace_bounds
+        ):
+            return
+        if len(raw_items) == 1 and len(trace_items) == 1:
+            pass
+        elif raw_bounds is None or trace_bounds is None or raw_bounds != trace_bounds:
+            return
+        basis: list[str] = [
+            "exact_font_name", "exact_origin", "exact_text_sequence",
+            "same_coordinate_space",
+        ]
+        if raw_bounds is not None and raw_bounds == trace_bounds:
+            basis.append("exact_bounds_union")
+        raw_ids = tuple(sorted(item.observation_id for item in raw_items))
+        trace_ids = tuple(sorted(item.observation_id for item in trace_items))
+        payload = {
+            "rawdict_observation_ids": list(raw_ids),
+            "trace_observation_ids": list(trace_ids),
+            "match_basis": basis,
+            "rule_version": "1.0",
+        }
+        alternative = ObservationCorrespondenceAlternative(
+            alternative_id=_evidence_digest(payload),
+            rawdict_observation_ids=raw_ids,
+            trace_observation_ids=trace_ids,
+            match_basis=tuple(basis),  # type: ignore[arg-type]
+        )
+        if len(alternatives) >= max_candidate_edges:
+            next_key = key
+            report = _make_enumeration_report(
+                spatial_map=spatial_map, attempted=attempted,
+                emitted_ids=[item.alternative_id for item in alternatives],
+                last_key=last_key, next_key=next_key,
+                limit_name="max_candidate_edges", limit_value=max_candidate_edges,
+                complete=False, reason_code="candidate_edge_budget_exhausted",
+            )
+            raise NotationEnumerationLimitError(report)
+        alternatives.append(alternative)
+
+    # Exact one-to-one candidates.
+    for raw_item in raw:
+        for trace_item in trace:
+            add_alternative((raw_item,), (trace_item,), bounds_required=False)
+
+    # Exact RAWDICT ligature -> contiguous trace run within one trace span.
+    traces_by_span: dict[tuple[object, ...], list[SpatialObservation]] = {}
+    for item in trace:
+        traces_by_span.setdefault(trace_span_key(item), []).append(item)
+    for raw_item in raw:
+        target = raw_item.text or ""
+        if len(target) <= 1:
+            continue
+        for members in traces_by_span.values():
+            members = sorted(members, key=lambda item: item.source_order)
+            for start in range(len(members)):
+                run: list[SpatialObservation] = []
+                text_value = ""
+                for candidate in members[start:]:
+                    if run and (
+                        candidate.source_order[1] != run[-1].source_order[1] + 1
+                    ):
+                        break
+                    run.append(candidate)
+                    text_value += candidate.text or ""
+                    if len(text_value) > len(target):
+                        break
+                    if len(run) > 1 and text_value == target:
+                        add_alternative((raw_item,), tuple(run), bounds_required=True)
+                        break
+
+    # Exact contiguous RAWDICT run -> one trace glyph, confined to one source span.
+    raw_by_span: dict[tuple[str | None, tuple[int, ...]], list[SpatialObservation]] = {}
+    for item in raw:
+        raw_by_span.setdefault(raw_span_key(item), []).append(item)
+    for trace_item in trace:
+        target = trace_item.text or ""
+        if len(target) <= 1:
+            continue
+        for members in raw_by_span.values():
+            members = sorted(members, key=lambda item: item.source_order)
+            for start in range(len(members)):
+                run = []
+                text_value = ""
+                for candidate in members[start:]:
+                    if run and candidate.source_order[-1] != run[-1].source_order[-1] + 1:
+                        break
+                    run.append(candidate)
+                    text_value += candidate.text or ""
+                    if len(text_value) > len(target):
+                        break
+                    if len(run) > 1 and text_value == target:
+                        add_alternative(tuple(run), (trace_item,), bounds_required=True)
+                        break
+
+    # Connected components of alternatives sharing any endpoint.
+    alternatives.sort(key=lambda item: item.alternative_id)
+    components: list[list[ObservationCorrespondenceAlternative]] = []
+    remaining = set(range(len(alternatives)))
+    endpoint_sets = [
+        set(item.rawdict_observation_ids) | set(item.trace_observation_ids)
+        for item in alternatives
+    ]
+    while remaining:
+        seed = min(remaining)
+        remaining.remove(seed)
+        component_indices = {seed}
+        frontier = [seed]
+        while frontier:
+            current = frontier.pop()
+            linked = sorted(
+                index for index in remaining
+                if endpoint_sets[current] & endpoint_sets[index]
+            )
+            for index in linked:
+                remaining.remove(index)
+                component_indices.add(index)
+                frontier.append(index)
+        components.append([alternatives[index] for index in sorted(
+            component_indices, key=lambda index: alternatives[index].alternative_id
+        )])
+
+    correspondences: list[ObservationCorrespondence] = []
+    matched_raw: set[str] = set()
+    matched_trace: set[str] = set()
+    for component in components:
+        raw_ids = tuple(sorted({
+            value for item in component for value in item.rawdict_observation_ids
+        }))
+        trace_ids = tuple(sorted({
+            value for item in component for value in item.trace_observation_ids
+        }))
+        matched_raw.update(raw_ids)
+        matched_trace.update(trace_ids)
+        payload = {
+            "archive_id": spatial_map.archive_id,
+            "source_index_sha256": spatial_map.source_index_sha256,
+            "page_number": spatial_map.page_number,
+            "rawdict_observation_ids": list(raw_ids),
+            "trace_observation_ids": list(trace_ids),
+            "alternatives": [item.model_dump(mode="json") for item in component],
+            "cardinality": (
+                "one_to_one" if len(raw_ids) == 1 and len(trace_ids) == 1
+                else "one_to_many" if len(raw_ids) == 1
+                else "many_to_one" if len(trace_ids) == 1
+                else "many_to_many"
+            ),
+            "disposition": "unique_exact_candidate" if len(component) == 1 else "ambiguous",
+            "reason_codes": () if len(component) == 1 else ("competing_exact_alternatives",),
+            "rule_version": "1.0",
+        }
+        if len(correspondences) >= max_candidate_edges:
+            report = _make_enumeration_report(
+                spatial_map=spatial_map, attempted=attempted,
+                emitted_ids=[item.correspondence_id for item in correspondences],
+                last_key=last_key, next_key=tuple(sorted((*raw_ids, *trace_ids))),
+                limit_name="max_candidate_edges", limit_value=max_candidate_edges,
+                complete=False, reason_code="component_budget_exhausted",
+            )
+            raise NotationEnumerationLimitError(report)
+        correspondences.append(ObservationCorrespondence(
+            correspondence_id=_evidence_digest(payload),
+            archive_id=spatial_map.archive_id,
+            source_index_sha256=spatial_map.source_index_sha256,
+            page_number=spatial_map.page_number,
+            rawdict_observation_ids=raw_ids,
+            trace_observation_ids=trace_ids,
+            alternatives=tuple(component),
+            cardinality=payload["cardinality"],  # type: ignore[arg-type]
+            disposition=payload["disposition"],  # type: ignore[arg-type]
+            reason_codes=payload["reason_codes"],  # type: ignore[arg-type]
+        ))
+
+    report = _make_enumeration_report(
+        spatial_map=spatial_map, attempted=attempted,
+        emitted_ids=[item.alternative_id for item in alternatives],
+        last_key=last_key, next_key=None,
+        limit_name="max_geometry_comparisons", limit_value=max_geometry_comparisons,
+        complete=True, reason_code=None,
+    )
+    raw_ids = {item.observation_id for item in raw}
+    trace_ids = {item.observation_id for item in trace}
+    return (
+        tuple(sorted(correspondences, key=lambda item: item.correspondence_id)),
+        tuple(sorted(raw_ids - matched_raw)),
+        tuple(sorted(trace_ids - matched_trace)),
+        report,
+    )
+
+
 def _stable_observation_id(
     archive_id: str,
     identity_key: tuple[str, ...],
