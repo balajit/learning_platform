@@ -271,5 +271,9 @@ def test_glyph_quad_derivation_is_source_bound_and_budgeted(tmp_path: Path) -> N
         for item in limited_characters if item.glyph_geometry is not None
     )
     assert len(limited_characters) == len(characters)
+    assert limited.derived_geometry_status == "partial"
+    assert len(limited.enumeration_reports) == 1
+    assert limited.enumeration_reports[0].complete is False
+    assert limited.enumeration_reports[0].next_unprocessed_candidate_key is not None
 
 
