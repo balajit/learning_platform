@@ -145,7 +145,7 @@ For row clique tests, compare the production sweep to a brute-force small-input 
 
 **Finding:** using the largest-font glyph as the row-frame reference makes row orientation/scale depend on a typography heuristic and can fail with mixed glyph sizes or contaminated large operators.
 
-**Correction:** row frame uses all eligible ordinary-text quads in one exact owner/region scope and robust componentwise basis medians; script pair frame uses the exact base glyph or grammar-selected unique anchor. The largest exact-font-size cohort identifies the descriptive ordinary-text scale population only. It is not a basis selector or semantic role selector.
+**Correction:** row frame uses all valid text-character quads in one exact owner/region scope and robust componentwise basis medians; script pair frame uses the exact base glyph or grammar-selected unique anchor. The largest exact-font-size cohort identifies the descriptive ordinary-text scale population only. It is not a basis selector or semantic role selector.
 
 ### D. Do not conflate the five uncertainty sources
 
