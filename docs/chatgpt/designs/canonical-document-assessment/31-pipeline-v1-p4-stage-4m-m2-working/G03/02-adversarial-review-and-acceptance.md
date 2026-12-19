@@ -314,3 +314,10 @@ def page_spatial_map_id(spatial_map: PageSpatialMap) -> str:
 ```
 
 Test that changing one character's quad/status/frontier changes the map ID, identical archive/runtime/input yields the same ID, and the sealed archive and source-index digests remain unchanged. The derivation-version constant is part of the payload so algorithm changes cannot silently reuse an earlier map identity.
+
+
+### K. Largest-font scale can be contaminated by a large operator
+
+**Finding:** the exact owner-line maximum-font cohort is the approved descriptive scale population, but it can contain only a large operator or one correlated glyph run. The graph stage has no semantic operator classification and must not infer one from size/shape.
+
+**Correction:** retain the specified maximum-font cohort and its source IDs; do not invent an operator filter or fallback to another line/page. A singleton/one-run cohort has unavailable dispersion/effective independent sample support. Its median may be retained as descriptive evidence, but no normalized value from a potentially contaminated cohort can qualify a threshold or affect script attachment. The parent contract and acceptance cases now make this fail-closed behavior explicit.
