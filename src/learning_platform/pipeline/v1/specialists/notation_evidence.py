@@ -13,6 +13,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from learning_platform.models.v1.notation import NotationEnumerationReport
+
 from learning_platform.models.v1.document import PageGeometry, SpatialBounds
 from learning_platform.pipeline.v1.capture.archive import CaptureArchive
 from learning_platform.pipeline.v1.inventory.source_observation_index import (
@@ -50,6 +52,119 @@ class NotationObservationLocator(BaseModel):
     p2_identity_key: tuple[str, ...] = Field(min_length=1)
     evidence_location: EvidenceLocation
     nested_path: tuple[str | int, ...] = ()
+
+
+CorrespondenceMatchBasis = Literal[
+    "exact_font_name", "exact_origin", "exact_text_sequence",
+    "exact_bounds_union", "same_coordinate_space",
+]
+
+
+def _evidence_digest(payload: object) -> str:
+    encoded = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+class ObservationCorrespondenceAlternative(BaseModel):
+    """One exact, reversible RAWDICT-to-trace correspondence hypothesis."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    alternative_id: str = Field(min_length=64, max_length=64)
+    rawdict_observation_ids: tuple[str, ...] = Field(min_length=1)
+    trace_observation_ids: tuple[str, ...] = Field(min_length=1)
+    match_basis: tuple[CorrespondenceMatchBasis, ...] = Field(min_length=1)
+    rule_version: str = "1.0"
+
+    @model_validator(mode="after")
+    def validate_alternative(self) -> ObservationCorrespondenceAlternative:
+        if tuple(sorted(set(self.rawdict_observation_ids))) != self.rawdict_observation_ids:
+            raise ValueError("correspondence RAWDICT endpoints must be unique and sorted")
+        if tuple(sorted(set(self.trace_observation_ids))) != self.trace_observation_ids:
+            raise ValueError("correspondence trace endpoints must be unique and sorted")
+        if len(set(self.match_basis)) != len(self.match_basis):
+            raise ValueError("correspondence match basis values must be unique")
+        payload = {
+            "rawdict_observation_ids": list(self.rawdict_observation_ids),
+            "trace_observation_ids": list(self.trace_observation_ids),
+            "match_basis": list(self.match_basis),
+            "rule_version": self.rule_version,
+        }
+        if _evidence_digest(payload) != self.alternative_id:
+            raise ValueError("correspondence alternative identity mismatch")
+        return self
+
+
+class ObservationCorrespondence(BaseModel):
+    """One connected component of competing exact correspondence alternatives."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    correspondence_id: str = Field(min_length=64, max_length=64)
+    archive_id: str = Field(min_length=64, max_length=64)
+    source_index_sha256: str = Field(min_length=64, max_length=64)
+    page_number: int = Field(ge=1)
+    rawdict_observation_ids: tuple[str, ...] = Field(min_length=1)
+    trace_observation_ids: tuple[str, ...] = Field(min_length=1)
+    alternatives: tuple[ObservationCorrespondenceAlternative, ...] = Field(min_length=1)
+    cardinality: Literal["one_to_one", "one_to_many", "many_to_one", "many_to_many"]
+    disposition: Literal["unique_exact_candidate", "ambiguous"]
+    reason_codes: tuple[str, ...] = ()
+    rule_version: str = "1.0"
+
+    def identity_payload(self) -> dict[str, object]:
+        return {
+            "archive_id": self.archive_id,
+            "source_index_sha256": self.source_index_sha256,
+            "page_number": self.page_number,
+            "rawdict_observation_ids": list(self.rawdict_observation_ids),
+            "trace_observation_ids": list(self.trace_observation_ids),
+            "alternatives": [item.model_dump(mode="json") for item in self.alternatives],
+            "cardinality": self.cardinality,
+            "disposition": self.disposition,
+            "reason_codes": list(self.reason_codes),
+            "rule_version": self.rule_version,
+        }
+
+    @model_validator(mode="after")
+    def validate_correspondence(self) -> ObservationCorrespondence:
+        raw_ids = tuple(sorted({
+            value for item in self.alternatives for value in item.rawdict_observation_ids
+        }))
+        trace_ids = tuple(sorted({
+            value for item in self.alternatives for value in item.trace_observation_ids
+        }))
+        if raw_ids != self.rawdict_observation_ids or trace_ids != self.trace_observation_ids:
+            raise ValueError("correspondence endpoint unions differ from alternatives")
+        if tuple(sorted(self.alternatives, key=lambda item: item.alternative_id)) != self.alternatives:
+            raise ValueError("correspondence alternatives must be sorted by identity")
+        expected_cardinality = (
+            "one_to_one" if len(raw_ids) == 1 and len(trace_ids) == 1
+            else "one_to_many" if len(raw_ids) == 1
+            else "many_to_one" if len(trace_ids) == 1
+            else "many_to_many"
+        )
+        if self.cardinality != expected_cardinality:
+            raise ValueError("correspondence cardinality differs from endpoint unions")
+        expected_disposition = "unique_exact_candidate" if len(self.alternatives) == 1 else "ambiguous"
+        if self.disposition != expected_disposition:
+            raise ValueError("correspondence disposition differs from alternative count")
+        if _evidence_digest(self.identity_payload()) != self.correspondence_id:
+            raise ValueError("correspondence identity mismatch")
+        return self
+
+
+class NotationEnumerationLimitError(RuntimeError):
+    """Expected atomic-abort signal for bounded notation evidence enumeration."""
+
+    def __init__(self, report: NotationEnumerationReport) -> None:
+        self.report = report
+        super().__init__(
+            f"{report.producer_id} exhausted {report.limit_name} "
+            f"({report.attempted_count}/{report.limit_value})"
+        )
 
 
 class PageFrameEvidence(BaseModel):
