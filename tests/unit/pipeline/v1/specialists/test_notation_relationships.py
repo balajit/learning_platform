@@ -3643,6 +3643,20 @@ def test_g02_correspondence_is_exact_reversible_and_iteration_order_invariant(
     )
     assert correlate_glyph_observations(shuffled) == result
 
+    document = _document_with_owners(_archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    candidate_set = build_notation_candidate_set(spatial_map, graph)
+    known_correspondence_ids = {
+        item.correspondence_id for item in graph.correspondences
+    }
+    assert all(
+        set(token.correspondence_ids).issubset(known_correspondence_ids)
+        for token in candidate_set.tokens
+    )
+
 
 def test_g02_correspondence_budget_aborts_without_partial_publication(
     tmp_path: Path,
