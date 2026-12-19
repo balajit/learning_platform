@@ -1522,7 +1522,7 @@ The code block contains eight declarations (two base/append pairs plus two array
 
 ### 6.5.4 RHS child-role map for semantic productions
 
-The `SD05ProductionAdmission` registry must contain an explicit child-position role map for productions that can satisfy a structural prerequisite. Do not infer roles from `node_kind` or family labels alone. The following maps are exact RHS positions (terminals count as positions; only nonterminal children create parse-root references). Marker terminals remain source evidence and are recorded separately.
+The `SD05ProductionAdmission` registry must contain an explicit child-position role map for productions that can satisfy a structural prerequisite. Do not infer roles from `node_kind` or family labels alone. RHS child-role map values use `NotationStructureComponentRole`; the separate `allowed_component_roles` field uses parser `ParseComponentRole`. The following maps are exact RHS positions (terminals count as positions; only nonterminal children create parse-root references). Marker terminals remain source evidence and are recorded separately.
 
 | Production ID / family | Ordered RHS child roles | Admission notes |
 |---|---|---|
