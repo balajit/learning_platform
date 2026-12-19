@@ -813,7 +813,7 @@ Define `NotationStructureHypothesis` as a frozen typed record in `notation_resol
 
 - ObservationCorrespondence in notation_evidence.py: exact RAWDICT/trace relation group; fields and matching algorithm are normative in §G02.1. It is stored in NotationRelationshipGraph and never merges P2 identities.
 - UnicodeScriptDirectionEvidence in notation_candidates.py: exact codepoint direction, codepoint sequence, Unicode database version, rule ID and reason codes; algorithm is normative in §6.5.3.7.
-- NotationHypothesisBlocker in notation_resolver.py: exact unowned-native-geometry blocker record; fields, identity and propagation rules are normative in §6.2.1.4.
+- NotationHypothesisBlocker in models/v1/notation.py: shared immutable unowned-native-geometry blocker record consumed by the resolver and NotationJointGraph; fields, identity and propagation rules are normative in §6.2.1.4.
 - NotationGraphResourceLimitError in notation_relationships.py: typed expected resource-limit exception carrying the complete NotationEnumerationReport and stable frontier. It is raised before graph publication; the vertical-slice adapter catches only this exception.
 - NotationObservationOwnerAttribution adds candidate_owner_paths, supporting_layout_relationship_ids, supporting_page_geometry_candidate_ids, owner_scope_candidate_status and owner_scope_candidate_id. Region-derived candidates keep status=unattributed and owner_path=(); they never become canonical ownership by mutation.
 - NotationRelationshipGraph retains full page-layout relationships and canonical region references so every evidence ID used by candidate owner scope can be resolved without a second layout-map input to the resolver.
@@ -1302,7 +1302,7 @@ This avoids both failure modes: globally disabling unrelated equations because a
 
 #### 6.2.1.4 Exact local-blocker record and propagation
 
-Define frozen `NotationHypothesisBlocker` in `specialists/notation_resolver.py` and add `local_blockers: tuple[NotationHypothesisBlocker, ...]` to `NotationStructureHypothesis`.
+Define frozen `NotationHypothesisBlocker` in `models/v1/notation.py` adjacent to `NotationJointGraph` (shared model layer); import it into `specialists/notation_resolver.py` and add `local_blockers: tuple[NotationHypothesisBlocker, ...]` to `NotationStructureHypothesis`. Do not make the shared models layer import a pipeline specialist.
 
 `NotationHypothesisBlocker` fields:
 - `blocker_id: str` — SHA-256 over the canonical JSON of all remaining fields.
