@@ -34,7 +34,7 @@ from learning_platform.pipeline.v1.specialists.notation_policy import (
 
 
 RESOLVER_PRODUCER = "notation_resolver"
-RESOLVER_RULE_VERSION = "1.10"
+RESOLVER_RULE_VERSION = "1.11"
 _GRAMMAR_LEXICAL_OPERAND = "sd05.lexical.operand_candidate.v1"
 
 StructureKind = Literal["fraction", "script_attachment"]
@@ -1211,6 +1211,10 @@ def _script_decisions(
         and (
             "sd05.expression.script_attachment.v1" in item.grammar_production_ids
             or "sd05.expression.juxtaposition.v1" in item.grammar_production_ids
+            or any(
+                production_id.startswith("sd05.expression.power.")
+                for production_id in item.grammar_production_ids
+            )
         )
     }
     # Complete and partial grammar evidence have different authority. Both may
