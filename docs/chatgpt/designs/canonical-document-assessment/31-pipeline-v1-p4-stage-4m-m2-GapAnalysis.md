@@ -205,6 +205,25 @@ No proposed empirical cutoff is approved by this review. Qualification requires 
 
 Nearest attachment, shortest-span selection, display/inline limits, bold vector, upright unit, automatic trailing differential and stripping highlights are nonnumeric policies that also require qualification. Reject irreversible use. Highlight removal/deskew must be derived render variants with original evidence retained. Any future threshold introduced in code requires a corresponding qualification record; do not replace one magic constant with several undocumented constants.
 
+### 5.1 Family policy and adaptive calibration design
+
+Owner discussion: https://chatgpt.com/s/t_6b2688fba3ac81919abe8027637f4e37 (the shared URL could not be reopened; this section records the policy proposal from the current conversation).
+
+Centralize empirical and nonnumeric heuristic decisions in immutable family profiles, not duplicated algorithms. Proposed MathFamilyPolicy, DefaultMathFamilyPolicy, MathPolicyRegistry, MathPolicyCalibrator, EffectiveMathPolicy and ThresholdAdjudicationRecord are supporting contracts, not pipeline stages. Default is mandatory; Computer Modern/Latin Modern, STIX and Cambria are candidate profiles, not qualified defaults. Resolve default → identified family → document → page → local equation/font context. Mixed pages use local profiles; unknown identity uses default. Font identity is not equivalent to typesetting engine identity.
+
+Normalize distances by local projected em or observed glyph scale, retaining units, source and uncertainty; use dimensionless overlap, displacement and stroke ratios. Page distributions provide priors, not a single absolute tolerance. Nested scripts use pair-local scales. For radical joins, measure endpoint gap/local scale and gap/stroke thickness separately. An illustrative calibration is median(normalized gap) + k*MAD, multiplied by local scale; k, sample sufficiency and applicability require independent qualification. Never assume a distribution of arbitrary neighboring strokes represents true joins. Use robust statistics from observable, independently justified cohorts; do not train on uncertain reconstruction outputs. Missing or degenerate measurements fall back to broader evidence, never zero or fabricated em. Deterministic calibration, no online self-reinforcing learning.
+
+Five mandatory adjudications:
+- Fraction aspect >5:1: replace rejection with length/effective thickness evidence, numerator/denominator alignment and local scale; short fractions survive.
+- Radical .15 em: no universal welding cutoff; preserve connected/disconnected hypotheses with endpoint, stroke and uncertainty evidence.
+- Nearest overlapping accent: retain single and composite bases; overlap and distance are features, not ownership decisions.
+- Fraction exclusivity: direct ownership within an interpretation differs from recursive containment; shared evidence across alternatives is legal. Structural invariant, not family policy.
+- Resolved SLT before semantics: preserve packed alternatives until geometry, syntax and semantic constraints jointly participate; no resolved-tree prerequisite.
+
+Static register fields: stable policy ID, consumer module/function, measurement and unit, normalization, default prior and justification, family override, calibration method, evidence sufficiency, fallback, decision effect (score/rejection/resource), qualification evidence and version. Runtime record: effective values, observation IDs, uncertainty, scope, fallback reason, policy version. No empirical hard rejection without independently qualified evidence; resource exhaustion is incomplete, not invalid. Mathematical invariants remain outside family policy.
+
+Reuse build_page_spatial_map for evidence, build_notation_relationship_graph for local measurements, build_notation_candidate_set for alternatives, BoundedEarleyParser for grammar and separately governed budgets, resolve_notation_candidates for structural hypotheses, reconstruct_notation_jointly for joint decisions. No new flow. M2-B must deliver policy contracts before M2-C structural changes. Acceptance: no unregistered heuristics, unknown family works, nested/mixed/affine cases preserve candidate recall, effective decisions replayable, no absolute universal geometry cutoff, explicit resource limits. No numeric operating point is qualified by this design.
+
 ## 6. Updated architecture — existing components, native PDF only
 
 This is a component dependency view, not a verified runtime call sequence. All named functions/classes in the diagram are existing repository symbols; the final specialist integration edge requires verification and completion (G15).
