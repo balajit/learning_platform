@@ -220,6 +220,73 @@ Static register fields: stable policy ID, consumer module/function, measurement 
 
 Reuse build_page_spatial_map for evidence, build_notation_relationship_graph for local measurements, build_notation_candidate_set for alternatives, BoundedEarleyParser for grammar and separately governed budgets, resolve_notation_candidates for structural hypotheses, reconstruct_notation_jointly for joint decisions. No new flow. M2-B must deliver policy contracts before M2-C structural changes. Acceptance: no unregistered heuristics, unknown family works, nested/mixed/affine cases preserve candidate recall, effective decisions replayable, no absolute universal geometry cutoff, explicit resource limits. No numeric operating point is qualified by this design.
 
+
+#### 5.1.1 Integration with existing components
+
+The policy mechanism is a shared dependency, **not a new processing pipeline**.
+
+| Existing component | Policy responsibility |
+|---|---|
+| `build_page_spatial_map` | Supply observable font and geometric measurements; preserve source identity and missing evidence. |
+| `build_notation_relationship_graph` | Evaluate spatial relationships using effective local policies; build the policy once and retain adjudication records. |
+| `build_notation_candidate_set` | Generate and retain competing candidates, including unqualified but feasible alternatives; do not confuse qualification with candidate admission. |
+| `BoundedEarleyParser` | Apply grammar and separately governed resource limits; no font-specific parser duplication. |
+| `resolve_notation_candidates` | Evaluate competing structural interpretations using the same effective policy. |
+| `reconstruct_notation_jointly` | Coordinate consistent policy usage and joint reconstruction; validate policy identity and preserve unresolved alternatives. |
+
+Supporting contracts (see 5.2 for fields and plumbing):
+
+- `MathFamilyPolicy`
+- `DefaultMathFamilyPolicy` — mandatory default profile instance conforming to MathFamilyPolicy, not a separate algorithm.
+- `MathPolicyRegistry`
+- `MathPolicyCalibrator`
+- `EffectiveMathPolicy`
+- `ThresholdAdjudicationRecord`
+
+Use declarative, immutable family profiles rather than duplicating algorithms through family-specific subclasses. Implement these contracts in the proposed pure `specialists/notation_policy.py` helper. Section 6 describes the dependency boundaries; this helper is not an orchestrated stage.
+
+#### 5.1.2 Numeric threshold adjudication register — mandatory schema
+
+The register is an auditable inventory of every empirical decision used by mathematical reconstruction, including nonnumeric heuristics.
+
+| Field | Purpose |
+|---|---|
+| Policy ID | Stable identifier |
+| Consumer | Existing module and function |
+| Measurement | What is actually being measured, feature schema and units |
+| Normalization | Local scale or dimensionless ratio, including scale kind |
+| Default prior | Initial expectation and justification; explicitly unavailable when unsupported |
+| Family override | Family-specific evidence; absent unless justified |
+| Calibration method | How the value adapts, estimator and algorithm version |
+| Evidence sufficiency | Whether calibration is trustworthy, sample requirements and qualification state |
+| Fallback behavior | What happens with insufficient evidence |
+| Decision effect | Scoring, rejection or resource limitation; resource limits remain separately governed |
+| Qualification evidence | Fixtures and measured results, including held-out evidence |
+| Policy version | Reproducibility |
+
+Two distinct logical artifacts are mandatory:
+
+1. **Static adjudication register:** Immutable, versioned definitions governing every empirical policy. The tables in sections 5 and 5.3 are the initial inventory, not a claim of completeness. Before changing a consumer, register its actual rule and decision effect. Initial unqualified rules are evidence-only; do not invent numeric priors.
+2. **Runtime calibration record:** Effective values, source observation IDs, raw and normalized measurements, uncertainty, cohort statistics, scope, selected profile, fallback reasons, qualification disposition and policy digest for a particular document/page/local evaluation. Persist through existing notation artifact contracts as specified in 5.2 and 6.1; no parallel source index or new pipeline.
+
+The static definition and runtime record must be distinguishable and linked by policy ID/version. Runtime records must not mutate the static register. Resource limits are inventoried for audit but are not empirical classification thresholds.
+
+#### 5.1.3 Preventing self-reinforcing errors
+
+Dynamic calibration introduces the risk that incorrect equation interpretations produce incorrect calibration, which subsequently reinforces those interpretations.
+
+Mandatory safeguards:
+
+- Calibrate initially from directly observable evidence, with independently justified cohort membership.
+- Use robust statistics rather than simple averages; retain count, median, MAD, min/max and source IDs as specified in 5.2.
+- Do not learn from uncertain interpretations as if they were ground truth. Neither resolver selections nor joint reconstruction outputs may feed back into calibration for the same reconstruction.
+- Fall back to broader compatible default policies when evidence is insufficient; unavailable evidence stays unavailable, not zero.
+- Never silently eliminate alternatives because of low-confidence calibration. Resource truncation must be explicit and must prevent unsupported uniqueness claims.
+- Keep calibration deterministic and reproducible: immutable inputs, stable ordering, versioned algorithms and policy digest; no online self-reinforcing learning.
+- Qualify against unseen font families, nested structures, mixed fonts and affine transformations. Separate candidate recall from final interpretation precision, ambiguity and abstention.
+
+Acceptance: changing only a proposed or selected interpretation must not change the effective calibration for identical observable inputs. Test input permutation, insufficient/degenerate cohorts, unknown families, mixed scales, incorrect candidate labels and held-out families. No empirical decision cutoff is qualified merely by passing deterministic calibration tests; independent labelled evidence is required. These safeguards are mandatory for M2-B and all subsequent consumers.
+
 ### 5.2 Implementation contract — policy plumbing and calibration
 
 Code evidence: notation_evidence.py:116–190 exposes frozen SpatialObservation and PageSpatialMap; notation_relationships.py:792 resolves span sizes by exact source address, :864–887 projects geometry, :1725–1737 chooses largest-font cohort median; notation_evidence.py:689 retains trace font/size/direction attributes. Do not correlate trace and RAWDICT by array index. Existing graph builder requires CanonicalDocument and PageLayoutMap and validates archive/index/page/frame and observation inventory; preserve these checks.
