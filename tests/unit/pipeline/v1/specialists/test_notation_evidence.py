@@ -202,6 +202,10 @@ def test_page_spatial_map_rejects_a_non_physical_page_number(tmp_path: Path) -> 
         SimpleNamespace(
             ul=(1, 2), ur=(5, 3), ll=(2, 7), lr=(6, 8),
         ),
+        pymupdf.Quad(
+            pymupdf.Point(1, 2), pymupdf.Point(5, 3),
+            pymupdf.Point(2, 7), pymupdf.Point(6, 8),
+        ),
     ],
 )
 def test_quadrilateral_points_and_bounds_share_exact_ordered_corners(
