@@ -228,6 +228,47 @@ def _valid_frame_bounds(
     )
 
 
+class GlyphGeometryEvidence(BaseModel):
+    """P4-derived character quad; never a captured transform or exact glyph outline."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    status: Literal["available", "invalid", "unavailable", "not_attempted_budget"]
+    evidence_source: Literal["pymupdf_recovered_char_quad"] = "pymupdf_recovered_char_quad"
+    basis_kind: Literal["provider_quad_basis"] | None = None
+    corners_ul_ur_ll_lr: tuple[tuple[float, float], ...] | None = None
+    coordinate_space: str | None = None
+    source_address_id: str = Field(min_length=1)
+    nested_path: tuple[str | int, ...] = Field(min_length=1)
+    pymupdf_version: str | None = None
+    mupdf_version: str | None = None
+    reason: str | None = None
+
+    @model_validator(mode="after")
+    def validate_glyph_geometry(self) -> GlyphGeometryEvidence:
+        if self.status == "available":
+            if (
+                self.basis_kind != "provider_quad_basis"
+                or self.corners_ul_ur_ll_lr is None
+                or len(self.corners_ul_ur_ll_lr) != 4
+                or self.coordinate_space is None
+                or self.pymupdf_version is None
+                or self.mupdf_version is None
+                or self.reason is not None
+            ):
+                raise ValueError("available glyph geometry requires exact quad and runtime provenance")
+            if any(
+                not math.isfinite(value)
+                for point in self.corners_ul_ur_ll_lr for value in point
+            ):
+                raise ValueError("glyph geometry corners must be finite")
+        elif self.corners_ul_ur_ll_lr is not None or self.basis_kind is not None:
+            raise ValueError("unavailable glyph geometry cannot expose a usable basis")
+        if self.status in {"invalid", "unavailable", "not_attempted_budget"} and not self.reason:
+            raise ValueError("non-available glyph geometry requires a reason")
+        return self
+
+
 class SpatialObservation(BaseModel):
     """Neutral page observation; it carries no mathematical-role assertion."""
 
@@ -247,6 +288,7 @@ class SpatialObservation(BaseModel):
     bounds: tuple[float, float, float, float] | None = None
     coordinate_space: str | None = None
     attributes: dict[str, Any] = Field(default_factory=dict)
+    glyph_geometry: GlyphGeometryEvidence | None = None
 
     @model_validator(mode="after")
     def validate_geometry(self) -> SpatialObservation:
