@@ -1250,7 +1250,7 @@ The parser entry point must accept an explicit `admission_context` (`document_ro
 | `sd05.expression.subscript_candidate.v1` | Postfix | `Primary @lower_marker Expression` | `indexed_expression_candidate` / `scripts` | CONDITIONAL_ROOT |
 | `sd05.expression.nary.sequence.v1` | NaryExpression | `@number @comma @number @comma @number` | `nary_expression_candidate` / `sequences` | CONDITIONAL_ROOT |
 | `sd05.expression.nary.pair.v1` | NaryExpression | `@number @comma @number` | `nary_expression_candidate` / `sequences` | CONDITIONAL_ROOT |
-| `sd05.system.comma_separated_relations.v1`, `sd05.system.comma_separated_relations.unbraced.v1`, `sd05.system.comma_separated_relations.recursive.v1`, `sd05.system.comma_separated_relations.unbraced_recursive.v1` | SystemCandidate | `Relation @comma Relation` | `system_candidate` / `systems` | CONDITIONAL_ROOT |
+| `sd05.system.comma_separated_relations.unbraced.v1` | SystemCandidate | `Relation @comma Relation` | `system_candidate` / `systems` | CONDITIONAL_ROOT |
 | `sd05.operator.large.v1` | LargeOperatorApplication | `@integral @lower_marker Expression @upper_marker Expression` | `large_operator_candidate` / `calculus` | CONDITIONAL_COMPONENT |
 | `sd05.operator.application.v1` | LargeOperatorApplication | `@large_operator @lower_marker @open_brace Relation @close_brace @upper_marker Expression Expression` | `large_operator_application_candidate` / `calculus` | CONDITIONAL_ROOT |
 | `sd05.operator.application.simple.v1` | LargeOperatorApplication | `@large_operator Expression` | `large_operator_application_candidate` / `calculus` | STRUCTURAL_ROOT |
