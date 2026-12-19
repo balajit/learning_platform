@@ -1623,6 +1623,23 @@ Invalid context/role combinations are configuration errors. Add `admission_conte
 
 **Acceptance:** every one of the 150 current and eight proposed productions has exactly one registry entry; permuting production declaration order does not change admission; a component-only parse cannot become a document root; unknown prerequisites remain candidates; invalid registry ID fails before any public result; transparent wrapper flattening preserves provenance and profile; physics/single-identifier behavior matches current positive/negative fixtures without prefix checks. Delete `_SD05_STRUCTURAL_PRODUCTION_PREFIXES` and `_EARLEY_TRANSPARENT_PRODUCTIONS` only after parity tests pass.
 
+### 6.5.6 Component-role admission matrix
+
+Use one frozen `ParseComponentRole` enum in `notation_grammar.py`. These are request contexts, not grammar terminals:
+`general_expression`, `general_relation`, `script_operand`, `fraction_numerator`, `fraction_denominator`, `radical_index`, `radicand`, `accent_base`, `operator_lower_limit`, `operator_upper_limit`, `operator_body`, `differential`, `array_entry`, `system_relation`, `function_argument`, `function_argument_list`, `sequence_term`, `vector_operand`, `set_predicate`, `set_domain`, `unit_expression`, `chemical_formula`, `geometry_marker`.
+
+The production registry must explicitly declare allowed roles for every production. Apply this initial matrix:
+- Any admitted complete `Expression` root (including its structural/conditional root alternatives) may serve as `general_expression`, `script_operand`, `fraction_numerator`, `fraction_denominator`, `radical_index`, `radicand`, `accent_base`, `operator_lower_limit`, `operator_upper_limit`, `operator_body`, `array_entry`, `function_argument`, `sequence_term`, `vector_operand` or `set_domain`. The requested role is still recorded on the root; family policy/structure validator decides whether that role is semantically compatible.
+- An admitted `Relation`/equation/definition/constraint root may serve as `general_relation`, `system_relation`, `set_predicate` or `operator_body`.
+- A `UnitExpression` root may serve only as `unit_expression`; a `ChemicalFormula` root only as `chemical_formula`; a `DifferentialTerm` or `DifferentialAttachment` root only as `differential`; an `ArgumentList` root only as `function_argument_list`.
+- `ArrayEntryTail` and `SystemRelationTail` are component-only and may serve only as `array_entry_list` and `system_relation_list` respectively (add these two roles to the enum).
+- `IntegralBounds` is component-only and may serve only as `operator_bounds` (add this role); `IntegralBody` only as `operator_body`; `IntegralOperator` only as `operator_glyph`; `DifferentialAtom` only as `differential_marker`. Add these four roles to the enum.
+- `geometry_marker` is not a parser request. It is a source-addressed P2 observation attached directly to a structural hypothesis (bar, radical stroke, accent path, delimiter, integral glyph); never synthesize a grammar token for it.
+
+A component request whose root nonterminal does not match the role's declared nonterminal family is a configuration/grammar admission rejection, not a candidate. A semantically incompatible but syntactically valid expression root remains a candidate with a failed/unknown structural validator. This distinction prevents a valid expression from being dropped merely because its semantic role is uncertain.
+
+**Request identity** includes `component_role`, `admission_context`, parent hypothesis ID, source token IDs, owner path, grammar version and policy digest. A parse cached for `fraction_numerator` cannot be reused as `operator_upper_limit` without revalidation under the new role; the underlying SPPF may be shared only when token lattice and grammar version are identical.
+
 ## 7. Implementation sequence aligned to the approved five-step roadmap
 
 Part 29 owns the five delivery steps. This document refines the M2/M3 implementation contracts inside Steps 1–3 and specifies the Step 4 hand-off; it does not create new milestones or change scope.
