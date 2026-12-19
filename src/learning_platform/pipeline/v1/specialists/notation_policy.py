@@ -1,0 +1,418 @@
+"""Pure, immutable notation policy context and unavailable-font-metric defaults.
+
+Runtime policy construction is deliberately separate from offline calibration.
+This module performs no font lookup, download, fitting, or semantic classification.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from collections import defaultdict
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from learning_platform.pipeline.v1.specialists.notation_evidence import PageSpatialMap
+from learning_platform.pipeline.v1.specialists.notation_relationships import (
+    NotationOwnerReference,
+    NotationRelationshipGraph,
+)
+
+
+POLICY_PRODUCER = "notation_policy"
+POLICY_RULE_VERSION = "1.0"
+DEFAULT_FAMILY_POLICY_ID = "math.default.evidence_only.v1"
+DEFAULT_FONT_PROFILE_ID = "font.default.unverified.v1"
+
+
+def _digest(payload: object) -> str:
+    return hashlib.sha256(json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+
+
+class MathFamilyPolicy(BaseModel):
+    """Immutable family declaration; thresholds are absent until qualified."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    policy_id: str = Field(min_length=1)
+    family_id: str = Field(min_length=1)
+    rule_ids: tuple[str, ...] = ()
+    qualification_state: Literal["evidence_only", "qualified"] = "evidence_only"
+    geometry_attachment_qualification: Literal["not_applicable", "deferred_m1b"] = "not_applicable"
+
+    @model_validator(mode="after")
+    def validate_policy(self) -> MathFamilyPolicy:
+        if len(set(self.rule_ids)) != len(self.rule_ids):
+            raise ValueError("family policy rule IDs must be unique")
+        if self.qualification_state == "evidence_only" and self.rule_ids:
+            raise ValueError("unqualified default family policies cannot declare active thresholds")
+        return self
+
+
+class DefaultMathFamilyPolicy(MathFamilyPolicy):
+    policy_id: str = DEFAULT_FAMILY_POLICY_ID
+    family_id: str = "default"
+    qualification_state: Literal["evidence_only"] = "evidence_only"
+
+
+class ScriptMathFamilyPolicy(MathFamilyPolicy):
+    policy_id: str = "math.script.evidence_only.v1"
+    family_id: str = "script"
+    geometry_attachment_qualification: Literal["deferred_m1b"] = "deferred_m1b"
+
+
+class FractionMathFamilyPolicy(MathFamilyPolicy):
+    policy_id: str = "math.fraction.evidence_only.v1"
+    family_id: str = "fraction"
+
+
+class RadicalMathFamilyPolicy(MathFamilyPolicy):
+    policy_id: str = "math.radical.evidence_only.v1"
+    family_id: str = "radical"
+
+
+class AccentMathFamilyPolicy(MathFamilyPolicy):
+    policy_id: str = "math.accent.evidence_only.v1"
+    family_id: str = "accent"
+
+
+class LargeOperatorMathFamilyPolicy(MathFamilyPolicy):
+    policy_id: str = "math.large_operator.evidence_only.v1"
+    family_id: str = "large_operator"
+
+
+class DefaultFontFamilyProfile(BaseModel):
+    """Explicit unknown/unverified font profile; contains no invented metrics."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    profile_id: str = DEFAULT_FONT_PROFILE_ID
+    metric_evidence_status: Literal["unavailable"] = "unavailable"
+    reason: Literal["font_resource_identity_unverified"] = "font_resource_identity_unverified"
+
+
+class FontAlias(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    exact_name: str = Field(min_length=1)
+    profile_id: str = Field(min_length=1)
+
+
+class NotationPolicyManifest(BaseModel):
+    """Digest-verified immutable policy configuration; no runtime mutation."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    manifest_version: str = "notation-policy-manifest-1"
+    manifest_sha256: str = Field(min_length=64, max_length=64)
+    family_policies: tuple[MathFamilyPolicy, ...]
+    font_aliases: tuple[FontAlias, ...] = ()
+    default_family_policy_id: str = DEFAULT_FAMILY_POLICY_ID
+    default_font_profile_id: str = DEFAULT_FONT_PROFILE_ID
+    qualified_threshold_set_refs: tuple[str, ...] = ()
+    policy_evaluation_version: str = POLICY_RULE_VERSION
+    resource_budget_version: str = "notation-budgets-1"
+
+    def identity_payload(self) -> dict[str, object]:
+        return {
+            "manifest_version": self.manifest_version,
+            "family_policies": [
+                item.model_dump(mode="json")
+                for item in sorted(self.family_policies, key=lambda item: item.policy_id)
+            ],
+            "font_aliases": [
+                item.model_dump(mode="json")
+                for item in sorted(self.font_aliases, key=lambda item: item.exact_name)
+            ],
+            "default_family_policy_id": self.default_family_policy_id,
+            "default_font_profile_id": self.default_font_profile_id,
+            "qualified_threshold_set_refs": sorted(self.qualified_threshold_set_refs),
+            "policy_evaluation_version": self.policy_evaluation_version,
+            "resource_budget_version": self.resource_budget_version,
+        }
+
+    @model_validator(mode="after")
+    def validate_manifest(self) -> NotationPolicyManifest:
+        family_ids = [item.family_id for item in self.family_policies]
+        policy_ids = [item.policy_id for item in self.family_policies]
+        alias_names = [item.exact_name for item in self.font_aliases]
+        if len(family_ids) != len(set(family_ids)) or len(policy_ids) != len(set(policy_ids)):
+            raise ValueError("policy manifest family and policy identities must be unique")
+        if len(alias_names) != len(set(alias_names)):
+            raise ValueError("font aliases must be exact and unique")
+        if self.default_family_policy_id not in policy_ids:
+            raise ValueError("policy manifest must explicitly contain its default family policy")
+        if self.default_font_profile_id != DEFAULT_FONT_PROFILE_ID:
+            raise ValueError("this increment supports only the explicit unverified default font profile")
+        if self.font_aliases:
+            raise ValueError("font aliases require independently qualified exact font-resource evidence")
+        if self.qualified_threshold_set_refs:
+            raise ValueError("no threshold set is qualified in this increment")
+        if _digest(self.identity_payload()) != self.manifest_sha256:
+            raise ValueError("notation policy manifest digest mismatch")
+        return self
+
+
+def default_notation_policy_manifest() -> NotationPolicyManifest:
+    """Return the explicit, deterministic evidence-only policy manifest."""
+    policies = (
+        DefaultMathFamilyPolicy(),
+        ScriptMathFamilyPolicy(),
+        FractionMathFamilyPolicy(),
+        RadicalMathFamilyPolicy(),
+        AccentMathFamilyPolicy(),
+        LargeOperatorMathFamilyPolicy(),
+    )
+    payload = {
+        "manifest_version": "notation-policy-manifest-1",
+        "family_policies": [
+            item.model_dump(mode="json") for item in sorted(policies, key=lambda item: item.policy_id)
+        ],
+        "font_aliases": [],
+        "default_family_policy_id": DEFAULT_FAMILY_POLICY_ID,
+        "default_font_profile_id": DEFAULT_FONT_PROFILE_ID,
+        "qualified_threshold_set_refs": [],
+        "policy_evaluation_version": POLICY_RULE_VERSION,
+        "resource_budget_version": "notation-budgets-1",
+    }
+    return NotationPolicyManifest(
+        manifest_sha256=_digest(payload),
+        family_policies=policies,
+    )
+
+
+class NotationPolicyCohort(BaseModel):
+    """Exact owner/line/frame/font cohort; never pools across unknown boundaries."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    cohort_id: str = Field(min_length=64, max_length=64)
+    owner_path: tuple[NotationOwnerReference, ...] = Field(min_length=1)
+    block_index: int = Field(ge=0)
+    line_index: int = Field(ge=0)
+    coordinate_space: str = Field(min_length=1)
+    writing_mode: int
+    writing_direction: tuple[float, float]
+    exact_raw_font_face_key: str = Field(min_length=1)
+    font_profile_id: str = DEFAULT_FONT_PROFILE_ID
+    feature_schema_version: str = "notation-features-1"
+    scale_kind: Literal["glyph_height", "em"] = "glyph_height"
+    source_observation_ids: tuple[str, ...]
+
+    @model_validator(mode="after")
+    def validate_cohort(self) -> NotationPolicyCohort:
+        if not self.source_observation_ids or tuple(sorted(set(self.source_observation_ids))) != self.source_observation_ids:
+            raise ValueError("policy cohort source IDs must be nonempty, unique and sorted")
+        if not all(math.isfinite(value) for value in self.writing_direction):
+            raise ValueError("policy cohort writing direction must be finite")
+        if _digest({
+            "owner_path": [item.model_dump(mode="json") for item in self.owner_path],
+            "block_index": self.block_index,
+            "line_index": self.line_index,
+            "coordinate_space": self.coordinate_space,
+            "writing_mode": self.writing_mode,
+            "writing_direction": list(self.writing_direction),
+            "exact_raw_font_face_key": self.exact_raw_font_face_key,
+            "font_profile_id": self.font_profile_id,
+            "feature_schema_version": self.feature_schema_version,
+            "scale_kind": self.scale_kind,
+            "source_observation_ids": list(self.source_observation_ids),
+        }) != self.cohort_id:
+            raise ValueError("policy cohort identity mismatch")
+        return self
+
+
+class NotationPolicyContext(BaseModel):
+    """Immutable binding between page evidence, graph and policy manifest."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    context_digest: str = Field(min_length=64, max_length=64)
+    archive_id: str = Field(min_length=64, max_length=64)
+    source_index_sha256: str = Field(min_length=64, max_length=64)
+    page_number: int = Field(ge=1)
+    spatial_map_id: str = Field(min_length=64, max_length=64)
+    relationship_graph_id: str = Field(min_length=64, max_length=64)
+    manifest_sha256: str = Field(min_length=64, max_length=64)
+    capture_profile_id: str
+    capture_profile_version: str
+    pymupdf_version: str | None = None
+    mupdf_version: str | None = None
+    cohorts: tuple[NotationPolicyCohort, ...] = ()
+
+    def identity_payload(self) -> dict[str, object]:
+        return {
+            "archive_id": self.archive_id,
+            "source_index_sha256": self.source_index_sha256,
+            "page_number": self.page_number,
+            "spatial_map_id": self.spatial_map_id,
+            "relationship_graph_id": self.relationship_graph_id,
+            "manifest_sha256": self.manifest_sha256,
+            "capture_profile_id": self.capture_profile_id,
+            "capture_profile_version": self.capture_profile_version,
+            "pymupdf_version": self.pymupdf_version,
+            "mupdf_version": self.mupdf_version,
+            "cohorts": [item.model_dump(mode="json") for item in self.cohorts],
+        }
+
+    @model_validator(mode="after")
+    def validate_context(self) -> NotationPolicyContext:
+        if _digest(self.identity_payload()) != self.context_digest:
+            raise ValueError("notation policy context digest mismatch")
+        if tuple(sorted(self.cohorts, key=lambda item: item.cohort_id)) != self.cohorts:
+            raise ValueError("notation policy cohorts must be sorted")
+        return self
+
+
+class EffectiveMathPolicy(BaseModel):
+    """Candidate-specific policy binding; default behavior remains evidence-only."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    context_digest: str = Field(min_length=64, max_length=64)
+    manifest_sha256: str = Field(min_length=64, max_length=64)
+    family_policy_id: str = Field(min_length=1)
+    family_id: str = Field(min_length=1)
+    font_profile_id: str = DEFAULT_FONT_PROFILE_ID
+    metric_evidence_status: Literal["unavailable"] = "unavailable"
+    decision_mode: Literal["evidence_only"] = "evidence_only"
+    policy_digest: str = Field(min_length=64, max_length=64)
+
+
+def build_notation_policy_context(
+    spatial_map: PageSpatialMap,
+    relationship_graph: NotationRelationshipGraph,
+    policy_manifest: NotationPolicyManifest,
+) -> NotationPolicyContext:
+    """Build exact owner-line-font cohorts without mutating the relationship graph."""
+    if (
+        spatial_map.archive_id != relationship_graph.archive_id
+        or spatial_map.source_index_sha256 != relationship_graph.source_index_sha256
+        or spatial_map.page_number != relationship_graph.page_number
+        or not relationship_graph.verify_identity()
+    ):
+        raise ValueError("policy context inputs do not share verified archive/index/page identity")
+    NotationPolicyManifest.model_validate(policy_manifest.model_dump(mode="python"))
+
+    attribution = {item.observation_id: item for item in relationship_graph.owner_attributions}
+    script_positions = {item.observation_id: item for item in relationship_graph.script_positions}
+    observations = {item.observation_id: item for item in spatial_map.observations}
+    groups: dict[tuple[object, ...], list[str]] = defaultdict(list)
+    group_details: dict[tuple[object, ...], tuple[object, ...]] = {}
+    for observation_id, position in script_positions.items():
+        observation = observations.get(observation_id)
+        owner = attribution.get(observation_id)
+        if (
+            observation is None or owner is None or owner.status != "attributed"
+            or not owner.owner_path or any(item.element_type == "page_root" for item in owner.owner_path)
+            or len(observation.source_order) < 2
+        ):
+            continue
+        font = observation.attributes.get("rawdict_font_name")
+        if not isinstance(font, str) or not font:
+            continue
+        direction = tuple(position.writing_direction)
+        key = (
+            owner.owner_path, observation.source_order[0], observation.source_order[1],
+            position.coordinate_space, position.writing_mode, direction, font,
+            DEFAULT_FONT_PROFILE_ID, "notation-features-1", "glyph_height",
+        )
+        groups[key].append(observation_id)
+        group_details[key] = key
+
+    cohorts: list[NotationPolicyCohort] = []
+    for key, ids in groups.items():
+        owner_path, block, line, space, mode, direction, font, profile, schema, scale = key
+        cohort_payload = {
+            "owner_path": [item.model_dump(mode="json") for item in owner_path],
+            "block_index": block, "line_index": line, "coordinate_space": space,
+            "writing_mode": mode, "writing_direction": list(direction),
+            "exact_raw_font_face_key": font, "font_profile_id": profile,
+            "feature_schema_version": schema, "scale_kind": scale,
+            "source_observation_ids": sorted(ids),
+        }
+        cohorts.append(NotationPolicyCohort(
+            cohort_id=_digest(cohort_payload), owner_path=owner_path,
+            block_index=block, line_index=line, coordinate_space=space,
+            writing_mode=mode, writing_direction=direction,
+            exact_raw_font_face_key=font, font_profile_id=profile,
+            feature_schema_version=schema, scale_kind=scale,
+            source_observation_ids=tuple(sorted(ids)),
+        ))
+    cohorts.sort(key=lambda item: item.cohort_id)
+    spatial_id = _digest(spatial_map.model_dump(mode="json"))
+    payload = {
+        "archive_id": spatial_map.archive_id,
+        "source_index_sha256": spatial_map.source_index_sha256,
+        "page_number": spatial_map.page_number,
+        "spatial_map_id": spatial_id,
+        "relationship_graph_id": relationship_graph.graph_id,
+        "manifest_sha256": policy_manifest.manifest_sha256,
+        "capture_profile_id": spatial_map.capture_profile_id,
+        "capture_profile_version": spatial_map.capture_profile_version,
+        "pymupdf_version": None,
+        "mupdf_version": None,
+        "cohorts": [item.model_dump(mode="json") for item in cohorts],
+    }
+    return NotationPolicyContext(
+        context_digest=_digest(payload),
+        archive_id=spatial_map.archive_id,
+        source_index_sha256=spatial_map.source_index_sha256,
+        page_number=spatial_map.page_number,
+        spatial_map_id=spatial_id,
+        relationship_graph_id=relationship_graph.graph_id,
+        manifest_sha256=policy_manifest.manifest_sha256,
+        capture_profile_id=spatial_map.capture_profile_id,
+        capture_profile_version=spatial_map.capture_profile_version,
+        cohorts=tuple(cohorts),
+    )
+
+
+def resolve_effective_math_policy(
+    context: NotationPolicyContext,
+    policy_manifest: NotationPolicyManifest,
+    *,
+    structure_family_id: str,
+    role_ordered_font_face_keys: tuple[str | None, ...],
+    owner_path: tuple[NotationOwnerReference, ...],
+    source_reference_digest: str,
+) -> EffectiveMathPolicy:
+    """Resolve exact family/font declarations; unknowns use explicit evidence-only defaults."""
+    if context.manifest_sha256 != policy_manifest.manifest_sha256:
+        raise ValueError("policy context was built from a different manifest")
+    NotationPolicyManifest.model_validate(policy_manifest.model_dump(mode="python"))
+    by_family = {item.family_id: item for item in policy_manifest.family_policies}
+    family = by_family.get(structure_family_id) or by_family["default"]
+    # This increment has no qualified aliases: every font key resolves to the explicit default.
+    if not role_ordered_font_face_keys or any(not item for item in role_ordered_font_face_keys):
+        profile_id = policy_manifest.default_font_profile_id
+    else:
+        exact_aliases = {item.exact_name: item.profile_id for item in policy_manifest.font_aliases}
+        resolved = [exact_aliases.get(item) for item in role_ordered_font_face_keys if item is not None]
+        profile_id = (
+            resolved[0] if resolved and all(item == resolved[0] for item in resolved)
+            else policy_manifest.default_font_profile_id
+        )
+    payload = {
+        "context_digest": context.context_digest,
+        "manifest_sha256": context.manifest_sha256,
+        "family_policy_id": family.policy_id,
+        "family_id": family.family_id,
+        "font_profile_id": profile_id,
+        "owner_path": [item.model_dump(mode="json") for item in owner_path],
+        "source_reference_digest": source_reference_digest,
+        "metric_evidence_status": "unavailable",
+        "decision_mode": "evidence_only",
+    }
+    return EffectiveMathPolicy(
+        context_digest=context.context_digest,
+        manifest_sha256=context.manifest_sha256,
+        family_policy_id=family.policy_id,
+        family_id=family.family_id,
+        font_profile_id=profile_id,
+        policy_digest=_digest(payload),
+    )
