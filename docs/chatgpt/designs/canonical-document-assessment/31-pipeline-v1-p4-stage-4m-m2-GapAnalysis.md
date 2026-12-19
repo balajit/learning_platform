@@ -2426,8 +2426,8 @@ This section makes the existing _fraction_decisions behavior a candidate generat
 
 **Primitive-specific bar axis alternatives:**
 - l: one exact axis candidate from the two provider endpoints; zero-length endpoints produce no axis candidate.
-- re: derive the two exact rectangle edge axes from bounds. Retain both when the projected width/height ordering is uncertain; do not use an aspect-ratio cutoff to select one.
-- qu: derive principal axes from the four ordered vertices using the 2×2 covariance matrix. Sort by eigenvalue; if the eigenvalue uncertainty intervals overlap, retain both axis alternatives. Keep the exact quad vertices as source evidence.
+- re: derive both exact rectangle edge axes from bounds and retain both as separate alternatives; do not use an aspect-ratio cutoff or select the longer axis.
+- qu: derive both principal axes from the four ordered vertices using the 2×2 covariance matrix and retain both as separate alternatives, ordered deterministically by eigenvector angle. If the eigenvalues are equal at represented precision, set orientation_ambiguous=true; do not invent a stable major axis. Keep the exact quad vertices as source evidence.
 - c: retain a chord axis from first to last control point and tangent-axis alternatives from the cubic Bézier derivative at t=0, 0.5 and 1 when the derivative is nonzero. These are control-point-derived orientation alternatives, not proof of a straight bar.
 - Each axis alternative has a stable bar_axis_candidate_id derived from GlyphGeometryEvidence/provider geometry evidence ID, primitive kind, axis basis and exact parameter (where applicable). The fraction hypothesis binds one axis candidate and its scalar bar_angle_delta_rad. Multiple axis candidates create multiple competing fraction hypotheses; never choose the best angle before a qualified policy.
 - bar_path_length_pt is exact for line endpoints and rectangle/quadrilateral perimeter when the provider primitive defines that exact path. For cubic curves it is unavailable in fraction/v1; the control-point envelope extent is not path length.
