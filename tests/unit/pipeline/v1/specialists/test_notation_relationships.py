@@ -2372,6 +2372,11 @@ def test_sd06_neutral_base_group_candidates_do_not_require_sd05_grammar(
             item.model_dump(mode="json") for item in candidate_set.tokens
         ],
         "candidates": [],
+        "terminal_dispositions": [
+            item.model_dump(mode="json")
+            for item in candidate_set.terminal_dispositions
+        ],
+        "source_text_observation_ids": list(candidate_set.source_text_observation_ids),
         "unconsumed_observation_ids": candidate_set.unconsumed_observation_ids,
         "rule_version": candidate_set.rule_version,
     }
