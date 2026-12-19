@@ -76,13 +76,13 @@ A composite base requires the unique grammar/component-role anchor glyph. If no 
 
 Construct one frame per exact `(archive,page,owner_path,region_id,coordinate_space,wmode,line-direction)` scope. A region may be absent only when all members have the same explicit no-region state; multiple/competing region assignments remain separate alternatives and are never unioned.
 
-For each eligible ordinary-text quad:
+At this graph-building stage lexical/semantic roles do not yet exist, so the implementation cannot reliably label a character “ordinary text.” Use all valid text-character quads in this exact scope; sign-aligned direction vectors determine orientation, and the componentwise-median edge lengths are only a coordinate gauge. Row membership is invariant to a positive common normal-scale choice. Do not use largest font size to select frame orientation or a semantic role. For each valid text-character quad:
 - derive `u_i=ur_i-ul_i` and `v_i=ll_i-ul_i`;
 - sign-align `u_i` to normalized RAWDICT line direction `d`, and `v_i` to the expected normal `n=(-d_y,d_x)` (with the writing-mode orientation rule);
 - compute componentwise medians `u_bar`, `v_bar` and a deterministic origin from componentwise medians of `ul_i`;
 - record sorted contributing observation IDs, each aligned vector, residuals, median/MAD and a canonical basis digest.
 
-The basis matrix is `A_frame=[u_bar v_bar]`. Require finite/nondegenerate basis and useful numeric-error interval under §6.7.4. Do not invent an empirical residual cutoff. If residuals cannot be explained by the propagated numerical interval, or form competing modes, mark the frame ambiguous/unavailable and retain direction-only candidates where allowed. Do not select the first glyph, largest font or most convenient cluster.
+The basis matrix is `A_frame=[u_bar v_bar]`. Set frame origin to the componentwise median of contributing `ul_i` points. Compute `writing_frame_id` from canonical JSON containing archive ID, source-index digest, page, exact owner path, exact region state/ID, coordinate space, writing mode, normalized direction, frame capability, sorted contributing observation IDs, origin, basis vectors, residual summary and algorithm/rule version. Require finite/nondegenerate basis and useful numeric-error interval under §6.7.4. Do not invent an empirical residual cutoff. If residuals cannot be explained by the propagated numerical interval, or form competing modes, mark the frame ambiguous/unavailable and retain direction-only candidates where allowed. Do not select the first glyph, largest font or most convenient cluster.
 
 Transform every glyph-quad corner through the inverse common basis relative to the common origin. The second coordinate gives its normal interval; the first gives its along interval. A common basis is affine-qualified only for transform classes actually preserved by all contributing recovered quads and passing metamorphic tests.
 
@@ -132,7 +132,7 @@ Emit only finite, measurable values with a nonempty unit/meaning label for every
 - `source_local_scale_pt`, `target_local_scale_pt`, `normal_offset_over_source_scale`, `normal_offset_over_target_scale`, `along_gap_over_source_scale`, `along_gap_over_target_scale`.
 - `stroke_width_pt`, `path_length_pt`, `endpoint_gap_pt` only for vector-shape pairs.
 
-Project all four bounds corners into the source writing frame before computing extents/overlaps. Interval overlap ratio is intersection length divided by the smaller positive interval length. Quad overlap ratio is polygon intersection area divided by the smaller positive quad area (not IoU). Center distance is measured in shared page coordinates. Zero/degenerate denominator makes a feature unavailable. Visibility remains separate and starts `not_evaluated`; an AABB intersection is not proof of occlusion.
+Project all four bounds corners into the source writing frame before computing extents/overlaps. Interval overlap ratio is intersection length divided by the smaller positive interval length. Quad overlap ratio is convex-polygon intersection area divided by the smaller positive quad area (not IoU); order the polygon vertices as `ul,ur,lr,ll` and use deterministic convex polygon clipping. If either quad is invalid or the area/error interval is not numerically usable, omit the key. Center distance is measured in shared page coordinates. Zero/degenerate denominator makes a feature unavailable. Visibility remains separate and starts `not_evaluated`; an AABB intersection is not proof of occlusion.
 
 ### 6.3 Candidate generation without false completeness claims
 
