@@ -254,9 +254,9 @@ class NotationWritingFrame(BaseModel):
     origin: tuple[float, float]
     along_basis: tuple[float, float]
     normal_basis: tuple[float, float]
-    condition_number: float = Field(gt=0)
-    relative_numeric_error_bound: float = Field(ge=0)
-    absolute_numeric_error_bound: float = Field(ge=0)
+    condition_number: float | None = Field(default=None, gt=0)
+    relative_numeric_error_bound: float | None = Field(default=None, ge=0)
+    absolute_numeric_error_bound: float | None = Field(default=None, ge=0)
     contributing_observation_ids: tuple[str, ...] = Field(min_length=2)
     residuals: tuple[WritingFrameResidual, ...]
     median_residual: float = Field(ge=0)
@@ -299,9 +299,14 @@ class NotationWritingFrame(BaseModel):
         if tuple(item.observation_id for item in self.residuals) != self.contributing_observation_ids:
             raise ValueError("writing-frame residuals must cover every contributor exactly")
         values = (*self.writing_direction, *self.origin, *self.along_basis, *self.normal_basis,
-                  self.condition_number, self.relative_numeric_error_bound,
-                  self.absolute_numeric_error_bound, self.median_residual, self.mad_residual)
-        if not all(math.isfinite(value) for value in values):
+                  self.median_residual, self.mad_residual)
+        optional_values = (
+            self.condition_number, self.relative_numeric_error_bound,
+            self.absolute_numeric_error_bound,
+        )
+        if not all(math.isfinite(value) for value in values) or any(
+            value is not None and not math.isfinite(value) for value in optional_values
+        ):
             raise ValueError("writing-frame measurements must be finite")
         determinant = (
             self.along_basis[0] * self.normal_basis[1]
@@ -309,6 +314,9 @@ class NotationWritingFrame(BaseModel):
         )
         if self.status == "available" and (
             determinant == 0.0 or self.reason is not None
+            or self.condition_number is None
+            or self.relative_numeric_error_bound is None
+            or self.absolute_numeric_error_bound is None
             or self.relative_numeric_error_bound >= 1.0
         ):
             raise ValueError("available writing frames require a nondegenerate basis")
@@ -1754,6 +1762,9 @@ def _build_common_writing_frames(
             and math.isfinite(absolute_error_bound)
             else "unavailable"
         )
+        condition_number_value = condition_number if math.isfinite(condition_number) else None
+        relative_error_value = relative_error_bound if math.isfinite(relative_error_bound) else None
+        absolute_error_value = absolute_error_bound if math.isfinite(absolute_error_bound) else None
         reason = None if status == "available" else "degenerate_or_numerically_unbounded_common_basis"
         payload = {
             "archive_id": spatial_map.archive_id,
@@ -1767,9 +1778,9 @@ def _build_common_writing_frames(
             "origin": list(origin),
             "along_basis": list(along_basis),
             "normal_basis": list(normal_basis),
-            "condition_number": condition_number,
-            "relative_numeric_error_bound": relative_error_bound,
-            "absolute_numeric_error_bound": absolute_error_bound,
+            "condition_number": condition_number_value,
+            "relative_numeric_error_bound": relative_error_value,
+            "absolute_numeric_error_bound": absolute_error_value,
             "contributing_observation_ids": list(contributor_ids),
             "residuals": [item.model_dump(mode="json") for item in residuals],
             "median_residual": median_residual,
@@ -1791,9 +1802,9 @@ def _build_common_writing_frames(
             origin=origin,
             along_basis=along_basis,
             normal_basis=normal_basis,
-            condition_number=condition_number,
-            relative_numeric_error_bound=relative_error_bound,
-            absolute_numeric_error_bound=absolute_error_bound,
+            condition_number=condition_number_value,
+            relative_numeric_error_bound=relative_error_value,
+            absolute_numeric_error_bound=absolute_error_value,
             contributing_observation_ids=contributor_ids,
             residuals=residuals,
             median_residual=median_residual,
