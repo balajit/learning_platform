@@ -857,6 +857,7 @@ def _observation(
     bounds: tuple[float, float, float, float] | None = None,
     coordinate_space: str | None = None,
     attributes: dict[str, Any] | None = None,
+    glyph_geometry: GlyphGeometryEvidence | None = None,
 ) -> SpatialObservation:
     return SpatialObservation(
         observation_id=_stable_observation_id(
@@ -878,6 +879,7 @@ def _observation(
         bounds=bounds,
         coordinate_space=coordinate_space,
         attributes=attributes or {},
+        glyph_geometry=glyph_geometry,
     )
 
 
@@ -959,12 +961,16 @@ def build_page_spatial_map(
     archive: CaptureArchive,
     source_index: SourceObservationIndex,
     page_number: int,
+    *,
+    max_glyph_quad_derivations: int = 50_000,
 ) -> PageSpatialMap:
     """Build a neutral view over existing P1/P2 observations for one physical page.
 
     This function never opens a PDF and never creates source-observation identities.
     Character/path/trace members retain the parent P2 identity plus a nested locator.
     """
+    if max_glyph_quad_derivations < 1:
+        raise ValueError("max_glyph_quad_derivations must be positive")
     if page_number < 1 or page_number > archive.manifest.expected_page_count:
         raise ValueError("page_number is outside the admitted physical page range")
     if source_index.archive_id != archive.archive_id:
@@ -989,6 +995,48 @@ def build_page_spatial_map(
             if isinstance(candidate, str):
                 text_coordinate_space = candidate
 
+    # Resolve the exact archived line direction before visiting spans. This avoids
+    # relying on source-index iteration order (a span need not follow its block).
+    line_directions: dict[tuple[int, int], tuple[float, float]] = {}
+    for block_entry in source_index.entries:
+        address = block_entry.source_address
+        if (
+            block_entry.scope_kind != "page"
+            or block_entry.page_number != page_number
+            or block_entry.reference_kind != "source_address"
+            or address is None
+            or address.element_type != "text_block"
+            or len(address.native_position) < 1
+        ):
+            continue
+        block_record = _typed_record(resolved, block_entry)
+        line_geometry = block_record.get("line_geometry", [])
+        if not isinstance(line_geometry, list):
+            continue
+        block_index = address.native_position[0]
+        for line in line_geometry:
+            if not isinstance(line, Mapping):
+                continue
+            line_index = line.get("line_index")
+            direction = _origin(line.get("direction"))
+            if type(line_index) is int and direction is not None:
+                line_directions[(block_index, line_index)] = direction
+
+    archived_runtime = archive.manifest.runtime
+    runtime_reason: str | None = None
+    current_runtime = None
+    try:
+        from learning_platform.pipeline.v1.capture.pymupdf.profile import pymupdf_runtime
+        current_runtime = pymupdf_runtime()
+    except Exception:
+        runtime_reason = "runtime_unavailable"
+    if current_runtime is not None and (
+        current_runtime.pymupdf_version != archived_runtime.pymupdf_version
+        or current_runtime.mupdf_version != archived_runtime.mupdf_version
+    ):
+        runtime_reason = "runtime_mismatch"
+
+    glyph_quad_attempts = 0
     observations: list[SpatialObservation] = []
     for entry in source_index.entries:
         if entry.scope_kind != "page" or entry.page_number != page_number:
@@ -1072,6 +1120,92 @@ def build_page_spatial_map(
                             rawdict_font_name = (
                                 style_font if isinstance(style_font, str) else None
                             )
+                            glyph_geometry: GlyphGeometryEvidence
+                            line_direction = (
+                                line_directions.get((position[0], position[1]))
+                                if len(position) >= 2 else None
+                            )
+                            if runtime_reason is not None:
+                                glyph_geometry = GlyphGeometryEvidence(
+                                    status="unavailable",
+                                    source_address_id=source_id,
+                                    nested_path=("chars", char_index),
+                                    reason=runtime_reason,
+                                )
+                            elif line_direction is None:
+                                glyph_geometry = GlyphGeometryEvidence(
+                                    status="unavailable",
+                                    source_address_id=source_id,
+                                    nested_path=("chars", char_index),
+                                    reason="missing_line_direction",
+                                )
+                            elif glyph_quad_attempts >= max_glyph_quad_derivations:
+                                glyph_geometry = GlyphGeometryEvidence(
+                                    status="not_attempted_budget",
+                                    source_address_id=source_id,
+                                    nested_path=("chars", char_index),
+                                    pymupdf_version=archived_runtime.pymupdf_version,
+                                    mupdf_version=archived_runtime.mupdf_version,
+                                    reason="glyph_quad_derivation_budget_exhausted",
+                                )
+                            else:
+                                glyph_quad_attempts += 1
+                                try:
+                                    import pymupdf
+                                    quad = pymupdf.recover_char_quad(
+                                        tuple(line_direction), raw_spans[0], raw_char
+                                    )
+                                    corners = _provider_quad_points(quad)
+                                    if corners is None:
+                                        raise ValueError("provider returned malformed or non-finite quad")
+                                    ul, ur, ll, lr = corners
+                                    ux, uy = ur[0] - ul[0], ur[1] - ul[1]
+                                    vx, vy = ll[0] - ul[0], ll[1] - ul[1]
+                                    determinant = ux * vy - uy * vx
+                                    expected_lr = (ur[0] + ll[0] - ul[0], ur[1] + ll[1] - ul[1])
+                                    residual = math.hypot(
+                                        lr[0] - expected_lr[0], lr[1] - expected_lr[1]
+                                    )
+                                    magnitude = max(
+                                        1.0, *(abs(value) for point in corners for value in point),
+                                        math.hypot(ux, uy), math.hypot(vx, vy),
+                                    )
+                                    gamma_64 = (64 * math.ulp(1.0)) / (1 - 64 * math.ulp(1.0))
+                                    residual_bound = gamma_64 * magnitude
+                                    if not math.isfinite(determinant) or determinant == 0.0:
+                                        raise ArithmeticError("degenerate_provider_quad")
+                                    if not math.isfinite(residual) or residual > residual_bound:
+                                        raise ArithmeticError("non_affine_provider_quad")
+                                    glyph_geometry = GlyphGeometryEvidence(
+                                        status="available",
+                                        basis_kind="provider_quad_basis",
+                                        corners_ul_ur_ll_lr=tuple(
+                                            (point[0], point[1]) for point in corners
+                                        ),
+                                        coordinate_space=coordinate_space,
+                                        source_address_id=source_id,
+                                        nested_path=("chars", char_index),
+                                        pymupdf_version=archived_runtime.pymupdf_version,
+                                        mupdf_version=archived_runtime.mupdf_version,
+                                    )
+                                except ArithmeticError as exc:
+                                    glyph_geometry = GlyphGeometryEvidence(
+                                        status="invalid",
+                                        source_address_id=source_id,
+                                        nested_path=("chars", char_index),
+                                        pymupdf_version=archived_runtime.pymupdf_version,
+                                        mupdf_version=archived_runtime.mupdf_version,
+                                        reason=str(exc),
+                                    )
+                                except Exception:
+                                    glyph_geometry = GlyphGeometryEvidence(
+                                        status="unavailable",
+                                        source_address_id=source_id,
+                                        nested_path=("chars", char_index),
+                                        pymupdf_version=archived_runtime.pymupdf_version,
+                                        mupdf_version=archived_runtime.mupdf_version,
+                                        reason="provider_recovery_failed",
+                                    )
                             observations.append(_observation(
                                 archive_id=archive.archive_id,
                                 page_number=page_number,
@@ -1088,6 +1222,7 @@ def build_page_spatial_map(
                                 attributes={
                                     "rawdict_font_name": rawdict_font_name,
                                 },
+                                glyph_geometry=glyph_geometry,
                             ))
                 continue
 
