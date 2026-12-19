@@ -1158,10 +1158,11 @@ def build_page_spatial_map(
                                 )
                             elif glyph_quad_attempts >= max_glyph_quad_derivations:
                                 glyph_quad_budget_exhausted = True
-                                glyph_quad_next_key = (spatial_map_observation_id := _stable_observation_id(
-                                    archive.archive_id, entry.identity_key, supporting[0],
-                                    ("chars", char_index),
-                                ),)
+                                if glyph_quad_next_key is None:
+                                    glyph_quad_next_key = (_stable_observation_id(
+                                        archive.archive_id, entry.identity_key, supporting[0],
+                                        ("chars", char_index),
+                                    ),)
                                 glyph_geometry = GlyphGeometryEvidence(
                                     status="not_attempted_budget",
                                     source_address_id=source_id,
