@@ -852,7 +852,7 @@ def _fraction_decisions(
         item.candidate_id: item
         for item in candidate_set.candidates
         if (
-            item.outcome == "recognized"
+            item.outcome in {"recognized", "ambiguous", "partially_recognized"}
             and item.grammar_production_ids
             and item.grammar_evidence_token_ids
         ) or item.lexical_operand_candidate_token_ids
@@ -1198,7 +1198,8 @@ def _script_decisions(
     script_grammar_candidates = {
         item.candidate_id: item
         for item in candidate_set.candidates
-        if item.outcome == "recognized"
+        if item.outcome in {"recognized", "ambiguous", "partially_recognized"}
+        and item.grammar_evidence_token_ids
         and (
             "sd05.expression.script_attachment.v1" in item.grammar_production_ids
             or "sd05.expression.juxtaposition.v1" in item.grammar_production_ids
