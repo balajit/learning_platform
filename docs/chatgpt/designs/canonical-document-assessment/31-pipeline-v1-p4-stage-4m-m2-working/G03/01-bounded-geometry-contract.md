@@ -45,7 +45,7 @@ Existing `origin`, `bounds`, `text`, style, P2 identity and P1 archive remain un
 
 ### 3.2 Deterministic derivation algorithm
 
-Extend the existing RAWDICT text-span branch of `build_page_spatial_map`; do not create a second extraction pass.
+Add `import pymupdf` to the existing `notation_evidence.py` module. Extend the existing RAWDICT text-span branch of `build_page_spatial_map`; do not create a second extraction pass.
 
 1. For a `text_span`, take `(block_index,line_index,span_index)` from its exact `SourceAddress.native_position`. Resolve the parent text-block observation's `attributes["line_geometry"]`; require exactly one line record for `line_index` and a finite nonzero two-component `direction`.
 2. Resolve exactly one supporting `text_rawdict` span through that span's existing P2 `EvidenceLocation`. The RAWDICT character at index `i` is exactly `raw_span["chars"][i]`. Do not correlate trace and RAWDICT by array index.
@@ -82,7 +82,7 @@ At this graph-building stage lexical/semantic roles do not yet exist, so the imp
 - compute componentwise medians `u_bar`, `v_bar` and a deterministic origin from componentwise medians of `ul_i`;
 - record sorted contributing observation IDs, each aligned vector, residuals, median/MAD and a canonical basis digest.
 
-The basis matrix is `A_frame=[u_bar v_bar]`. Set frame origin to the componentwise median of contributing `ul_i` points. Compute `writing_frame_id` from canonical JSON containing archive ID, source-index digest, page, exact owner path, exact region state/ID, coordinate space, writing mode, normalized direction, frame capability, sorted contributing observation IDs, origin, basis vectors, residual summary and algorithm/rule version. Require finite/nondegenerate basis and useful numeric-error interval under §6.7.4. Do not invent an empirical residual cutoff. If residuals cannot be explained by the propagated numerical interval, or form competing modes, mark the frame ambiguous/unavailable and retain direction-only candidates where allowed. Do not select the first glyph, largest font or most convenient cluster.
+The basis matrix is `A_frame=[u_bar v_bar]`. In `quad_affine` mode, `line_direction=unit(u_bar)` and `normal_direction=unit(v_bar)`; in `direction_only` mode they are `d` and `n`. Set frame origin to the componentwise median of contributing `ul_i` points. Compute `writing_frame_id` from canonical JSON containing archive ID, source-index digest, page, exact owner path, exact region state/ID, coordinate space, writing mode, normalized direction, frame capability, sorted contributing observation IDs, origin, basis vectors, residual summary and algorithm/rule version. Require finite/nondegenerate basis and useful numeric-error interval under §6.7.4. Do not invent an empirical residual cutoff. If residuals cannot be explained by the propagated numerical interval, or form competing modes, mark the frame ambiguous/unavailable and retain direction-only candidates where allowed. Do not select the first glyph, largest font or most convenient cluster.
 
 Transform every glyph-quad corner through the inverse common basis relative to the common origin. The second coordinate gives its normal interval; the first gives its along interval. A common basis is affine-qualified only for transform classes actually preserved by all contributing recovered quads and passing metamorphic tests.
 
