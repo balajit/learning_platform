@@ -64,6 +64,8 @@ Retain P1 capture → P2 source index/spatial map → relationship graph → tok
 
 ## 4. Gap register and implementation contracts
 
+**Normative cross-gap contract:** sections 5.1–5.3 govern every empirical decision below. G03/G04 supply measurements and optional metric evidence; G05 supplies scope; G06/G07/G09/G10 produce hypotheses with adjudication references; G08 enforces direct ownership and acyclicity per interpretation; G11/G12 consume alternatives jointly. G15 persists the existing artifact and payload; G16 qualifies candidate recall separately from final decisions. Proposed symbols are not automatically approved new modules. G13/G14 are excluded. No empirical rejection is permitted without independent qualification.
+
 ### G01 — Capture enrichment without destructive normalization (P1, X)
 **Cause:** existing P1 retains final geometry, page boxes and rotation, not a proven complete glyph-level transform chain, font-resource identity or encoding-health record. Image resource listing does not establish each occurrence. Ordinary metric boxes are not ink boxes.
 
@@ -97,14 +99,14 @@ Uncertainty: if displacement interval D=[dL,dU] and positive scale S=[sL,sU], no
 ### G05 — Region admission and scope (P1, X)
 **Cause:** page-level routing loses mixed modalities; owner attribution and existing scope qualification are useful but not evidence that every equation region is detected. Nearest-neighbor geometry may cross columns or unrelated rows.
 
-**Change:** extend `NotationScopeQualification`, `NotationPageRegionReference`, `PageGeometryCandidate`, `build_notation_relationship_graph`; proposed `NotationRegionEvidence`, `RegionAdmissionDecision`, `plan_notation_regions`. Reuse layout map and row hypotheses; admit native/vector/raster simultaneously, with region boundaries, owner scope and coverage status. Include image-only/outlined regions, embedded bad OCR, captions and rotated labels. Do not assume region proposals are equations; preserve nonmath alternative. Keep budgets and explicit incomplete coverage. Region crops may overlap but identity/ownership must be reconciled globally.
+**Change:** extend `NotationScopeQualification`, `NotationPageRegionReference`, `PageGeometryCandidate`, `build_notation_relationship_graph`; proposed `NotationRegionEvidence`, `RegionAdmissionDecision`, `plan_notation_regions`. Reuse layout map and row hypotheses; admit native text and native vector evidence simultaneously, with region boundaries, owner scope and coverage status. Record image-only regions as unsupported coverage; admit native outlines, captions and rotated labels as evidence. Preserve existing OCR behavior without expansion. Do not assume region proposals are equations; preserve nonmath alternative. Keep budgets and explicit incomplete coverage. Region crops may overlap but identity/ownership must be reconciled globally.
 
-**Acceptance:** mixed native and scanned equations on same page, two columns, table cells, figure labels, prose, multiline equations, cropped expressions. No cross-owner attachment without explicit scope evidence.
+**Acceptance:** mixed native and scanned equations on same page (native reconstruction and explicit unsupported scanned coverage), two columns, table cells, figure labels, prose, multiline equations, cropped expressions. No cross-owner attachment without explicit scope evidence.
 
 ### G06 — Script candidate completeness and qualification (P0, X/Q)
 **Cause:** resolver 397–735 uses `_PROVISIONAL_POSITION_GROUPING_TOLERANCE=.5` page units for raised/lowered, same-level and nested distinction. Current producer intentionally unqualified; neutral alternatives already exist. Absolute grouping can suppress true candidates before joint resolution. `_MAX_NEUTRAL_BASE_ALTERNATIVES=256` is resource cap, not correctness evidence.
 
-**Change:** update `_neutral_script_attachment_candidates`, `_script_decisions`, `NeutralScriptBaseCandidate`, `NeutralScriptAttachmentCandidate`, `_validate_neutral_script_candidates`. Introduce `ScriptGroupingPolicy` and `qualify_script_position` using G03 pair features. Separate candidate recall policy, grouping and acceptance. Keep .5 only as labeled provisional compatibility with current behavior until replacement qualified; do not use it to eliminate the sole plausible nested hypothesis. Enumerate left/right, upper/lower, composite and parent-script bases, same-size scripts, multi-token script groups, paired and ordered slots. Record pruned hypotheses and truncation. A smaller script is a feature, not a requirement. Native superscript flags are corroboration only. Acceptance requires qualified geometry where needed and consistent grammar/global constraints, not nearest base or score alone.
+**Change:** update `_neutral_script_attachment_candidates`, `_script_decisions`, `NeutralScriptBaseCandidate`, `NeutralScriptAttachmentCandidate`, `_validate_neutral_script_candidates`. Introduce `ScriptGroupingPolicy` and `qualify_script_position` using G03 pair features. Separate candidate recall policy, grouping and acceptance. Remove the absolute .5 decision band in M2-C; retain it only in baseline comparison fixtures, not as production compatibility logic. Apply sections 5.1–5.3 to all three script grouping rules. Enumerate left/right, upper/lower, composite and parent-script bases, same-size scripts, multi-token script groups, paired and ordered slots. Record pruned hypotheses and truncation. A smaller script is a feature, not a requirement. Native superscript flags are corroboration only. Acceptance requires qualified geometry where needed and consistent grammar/global constraints, not nearest base or score alone.
 
 **Acceptance:** x_{i_j}, x^{i_j}, x_i^2, x' versus x^2, isotope prescripts, tensor slots, same-size scripts, citations, degree, composite nucleus, ambiguous competing bases, cap exhaustion. Re-run 15-profile matrix under locked extractor; report candidate recall separately from final precision and abstention.
 
@@ -146,23 +148,15 @@ Uncertainty: if displacement interval D=[dL,dU] and positive scale S=[sL,sU], no
 ### G12 — Joint ambiguity resolution, no resolved-SLT prerequisite (P0, X)
 **Cause:** existing Earley parser consumes token lattice; it is not automatically a general 2D parser. `reconstruct_notation_jointly` already combines geometry-seeded parse requests and joint graph. Gemini's resolved SLT before semantic lifting loses hypotheses; independent parse and geometry commitments can disagree.
 
-**Change:** extend `GeometrySeededParseRequest`, `_geometry_seed_specs`, `_build_geometry_parse_roots`, `_build_joint_graph`, `_interpretation_status`, `_make_interpretation`, `NotationConstraint`, `NotationJointGraph`, `NotationInterpretation`. Proposed `InterpretationSupport`, `evaluate_joint_constraints`, `derive_domain_interpretations` (G11). Represent spatial roles as graph hypotheses and geometry-seeded lattice inputs; retain packed alternatives and map each semantic interpretation to compatible spatial derivations. Hard constraints: identity, acyclic containment, valid scope, direct ownership, grammar role compatibility. Soft evidence: metric priors, style, context, OCR. Unknown is not false. Semantic evidence may select among feasible spatial alternatives but cannot manufacture a missing glyph or promote unqualified measurement. If all feasible interpretations agree on a projection, emit that projection with residual ambiguity; otherwise abstain. Keep syntax and meaning statuses separate. SLT/AST may be derived views of the same artifact, not new authoritative trees. Preserve resource caps and propagate truncation as incomplete search, never uniqueness.
+**Change:** extend `GeometrySeededParseRequest`, `_geometry_seed_specs`, `_build_geometry_parse_roots`, `_build_joint_graph`, `_interpretation_status`, `_make_interpretation`, `NotationConstraint`, `NotationJointGraph`, `NotationInterpretation`. Proposed `InterpretationSupport`, `evaluate_joint_constraints`, `derive_domain_interpretations` (G11). Represent spatial roles as graph hypotheses and geometry-seeded lattice inputs; retain packed alternatives and map each semantic interpretation to compatible spatial derivations. Hard constraints: identity, acyclic containment, valid scope, direct ownership, grammar role compatibility. Soft evidence: metric priors, style and context; no new OCR evidence lane. Unknown is not false. Semantic evidence may select among feasible spatial alternatives but cannot manufacture a missing glyph or promote unqualified measurement. If all feasible interpretations agree on a projection, emit that projection with residual ambiguity; otherwise abstain. Keep syntax and meaning statuses separate. SLT/AST may be derived views of the same artifact, not new authoritative trees. Preserve resource caps and propagate truncation as incomplete search, never uniqueness.
 
-**Acceptance:** same geometry with different meanings, semantic context resolves competing spatial attachment only when evidence supports it, contradictory OCR/native, ambiguous f(x), equivalent derivations, cap exhaustion, deterministic IDs, no accepted interpretation relying on rejected constraints.
+**Acceptance:** same geometry with different meanings, semantic context resolves competing spatial attachment only when evidence supports it, ambiguous f(x), equivalent derivations, cap exhaustion, deterministic IDs, no accepted interpretation relying on rejected constraints.
 
-### G13 — Recognizer admission and multimodal extraction (P2, N integration)
-**Cause:** tree contains `src/learning_platform/pipeline/document/ocr_provider.py`; its API and suitability for math are not established here. No verified V1 math OCR adapter. Gemini assumes UniMERNet/MinerU2.5 provide confidence and exact boxes without API evidence.
+### G13 — Recognizer admission (excluded)
+No new OCR provider, recognizer, crop/render pipeline or model integration in M2. Preserve existing behavior; report unsupported image-only mathematical content.
 
-**Change:** inspect existing OCR provider before adding adapter; proposed `MathRecognitionProvider`, `MathRecognitionRequest`, `MathRecognitionResult`, `RecognizerCapabilityManifest`, `recognize_notation_region`. Provider manifest pins model/weights, preprocessing, output schema, supported languages/handwriting, region vs token geometry, scores and calibration. Accept sequence-only LaTeX as region-level hypothesis; token boxes unavailable unless explicitly produced and validated. Do not invent token locations by distributing region width. Parse returned markup as untrusted bounded input; no TeX execution or external resource expansion. Record render transform, crop, DPI, deskew, padding and original image occurrence. Multiple lanes may run for same region. Local execution preferred; remote processing requires explicit data policy, timeouts and budgets. Recognizer failure must not erase native evidence.
-
-**Acceptance:** capability contract tests for each selected version; no score/box fields when unsupported; malformed output, timeouts, empty result, oversized region, mixed modalities, deskew inverse mapping. Evaluate UniMERNet and MinerU2.5 separately; selection blocked until model API, license, hardware and benchmark verified.
-
-### G14 — Multimodal provenance and fusion (P0 for OCR release, X/N)
-**Cause:** existing `NotationSourceReference`/`NotationSourceRange` address native evidence; derived recognizer tokens are not original PDF characters. Native and OCR from same pixels are correlated, not independent votes.
-
-**Change:** extend source-reference contract or add typed derived-evidence references integrated with existing source index (not parallel authority). Proposed `DerivedNotationObservation`, `EvidenceDerivation`, `ModalityCorrespondence`, `fuse_notation_evidence`. Each derived record includes capture/page/region IDs, input observation IDs or render hash, provider/model/profile, preprocessing transform chain, output index, geometry availability, score kind and diagnostics. DAG derivation edges acyclic; deterministic IDs include version and input identity. Distinguish observed, inferred and recognized content. Align OCR sequence to native lattice using bounded alternatives; retain unmatched tokens and conflicts; do not overwrite source text. No numeric fusion without calibration; evidence agreement does not imply independent probability. Provenance for region-only token remains region-only. Preserve artifact lineage through serialization and canonical projection.
-
-**Acceptance:** native/OCR disagreement, duplicate hidden OCR layer, outlined glyph plus OCR, repeated image occurrence, crop rotation, missing token boxes, stale model version, source tampering. Every emitted token traceable to evidence or explicitly derived region; no false source ranges.
+### G14 — Multimodal fusion (excluded)
+No new OCR/native fusion, recognizer alignment or multimodal confidence calibration in M2. Native RAWDICT/trace/vector correlation remains in G02/G07.
 
 ### G15 — Canonical composition and orchestration (P0, X/Q)
 **Cause:** `reconstruct_notation_jointly` and `equation_payload_from_notation_artifact` exist; previous audit found no registered complete specialist path. Existing `SpecialistRegistry`, `SpecialistRunner`, `CanonicalDocumentBuilder` are intended integration points; claims stage is not full reconstruction. Composition contract tests exist; do not infer production readiness from them.
@@ -179,6 +173,8 @@ Uncertainty: if displacement interval D=[dL,dU] and positive scale S=[sL,sU], no
 **Acceptance:** candidate recall, false candidate rate, direct attachment accuracy, structural exact match/tree relation F1, semantic accuracy on identifiable cases, abstention coverage/risk, source coverage, runtime/memory and truncation. Report per profile/component with denominators and uncertainty, not only aggregate. CDM is complementary visual/character matching, not proof of semantic or provenance correctness. Establish baseline and approve target operating points before threshold promotion; no invented accuracy targets.
 
 ## 5. Numeric threshold adjudication register
+
+Sections 5.1–5.3 are normative for the entire register. Existing absolute script tolerance is baseline-only; remove its production decision effect in M2-C. Every empirical feature must have a stable rule ID and runtime adjudication reference. OCR rows are excluded, not deferred acceptance criteria for M2.
 
 No proposed empirical cutoff is approved by this review. Qualification requires a declared operand/unit, applicability profile, independently labeled positive and negative cases, boundary tests, held-out validation, operating-point rationale and explicit fallback. A measured font constant is not a classifier threshold.
 
@@ -197,7 +193,7 @@ No proposed empirical cutoff is approved by this review. Qualification requires 
 | Radical join <=.15 em scaled by thickness | dimensional ambiguity if em length multiplied by thickness | reject formula; endpoint distance/em and distance/thickness separate dimensionless features; test joins and unrelated strokes |
 | Strict radicand inside rule | ink overhang, clipped rule, metric bbox | soft containment; test nested/overhanging radicands |
 | Outlined glyph area <2 em² | unknown em in text-free region; arbitrary cutoff | provisional region feature only if scale supported; compare against diagrams, punctuation, icons |
-| OCR 300+ DPI | sampling cost, source raster resolution and model preprocessing | benchmark DPI/crop policy (e.g. 150/300/450/600 as experimental levels, not defaults); measure recognition and cost; no claim upsampling restores information |
+| OCR DPI | Excluded from M2 | No new OCR experiments or defaults |
 | PUA U+E000–U+F8FF | valid BMP range, not exhaustive Unicode PUA | deterministic encoding flag, not failure threshold; include supplementary PUA and legitimate private encodings |
 | 10/11/12pt, .25–2× | experimental levels, not classifier cutoffs | retain matrix, expand with nonuniform/rotated/sheared cases |
 | 70%, 55%, .360 em etc. | font metrics/observations, not universal decisions | retain only with profile provenance |
@@ -271,13 +267,16 @@ This is a component dependency view, not a verified runtime call sequence. All n
 ```mermaid
 flowchart TD
  P1["PyMuPDFPageCaptureWorker"] --> P2["build_page_spatial_map / PageSpatialMap"]
+ P2 --> P["notation_policy.py / EffectiveMathPolicy (proposed helper)"]
  P2 --> G["build_notation_relationship_graph / NotationRelationshipGraph"]
+ P --> G
  G --> C["build_notation_candidate_set / NotationCandidateSet"]
  C --> E["BoundedEarleyParser"]
  G --> R["resolve_notation_candidates / NotationResolutionResult"]
  C --> R
+ P -. same policy digest .-> R
  E --> J["reconstruct_notation_jointly"]
- R --> J
+ R -->|"all structural hypotheses, not only accepted structures"| J
  J --> A["equation_payload_from_notation_artifact / EquationPayload"]
  A -. G15 integration .-> D["CanonicalDocumentBuilder"]
 ```
@@ -297,6 +296,21 @@ flowchart TD
 | existing tests, source oracle and CI | existing qualification infrastructure | G16: baseline and regression qualification |
 
 No new pipeline, source index, region processing stage, evidence fusion stage, parser, authoritative tree or composition framework is approved. G04 optional metrics are helper evidence within existing components, not a new stage. G05 scope belongs in existing relationship graph and layout contracts. G07 rule evidence belongs in existing graph/resolver. G13–G14 are excluded. The policy helper and contracts in sections 5.1–5.3 are the selected design proposal; other proposed symbols elsewhere in this document are illustrative, not approved additions: first demonstrate an existing contract cannot be extended safely, then document the concrete defect, alternatives, and minimal change. Verify actual callers and signatures before implementation; do not infer orchestration from the diagram. Preserve existing source identity and ambiguity contracts.
+
+### 6.1 Normative data contracts and integration boundaries
+
+| Existing producer | Required output and consumer contract |
+|---|---|
+| PyMuPDFPageCaptureWorker / build_page_spatial_map | Preserve original observation identities; attach optional capture and correspondence evidence. |
+| Proposed pure notation_policy.py helper | Build immutable EffectiveMathPolicy from PageSpatialMap and optional archive-bound document priors; no independent stage or second pass. |
+| build_notation_relationship_graph | Carry policy digest, calibration evidence, scope, pair/rule measurements and adjudication records. Preserve unknown features. |
+| build_notation_candidate_set / existing grammar | Preserve lexical alternatives and packed roots; geometry seeds may span provider lines within qualified scope. |
+| resolve_notation_candidates | Emit role-labelled structural hypotheses including unresolved alternatives; direct ownership constraints are interpretation-local, not global token exclusion. |
+| reconstruct_notation_jointly | Consume all hypotheses and packed roots; evaluate identity, scope, ownership, acyclicity and grammar compatibility; preserve residual ambiguity and incomplete search. |
+| equation_payload_from_notation_artifact | Derive payload from supported interpretation projections; persist policy digest and adjudication references in existing notation artifact. |
+| SpecialistRegistry / SpecialistRunner / CanonicalDocumentBuilder | Verify actual caller and composition contracts before modifying integration; no parallel orchestration. |
+
+The diagram remains a dependency view, not a verified call sequence. Policy is an in-process helper invoked by the graph builder, not an orchestrated stage. Downstream consumers validate the same policy digest; do not recalibrate independently. G15 caller verification and production-level grammar review remain open implementation-readiness blockers.
 
 ## 7. Phased implementation and release gates
 
