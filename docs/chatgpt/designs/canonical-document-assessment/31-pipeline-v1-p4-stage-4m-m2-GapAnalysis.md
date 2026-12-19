@@ -427,6 +427,19 @@ Do not use the threshold to remove candidates from enumeration. The threshold ac
 
 **Runtime use:** runtime calibration computes only source-addressed page/owner scales, cohort counts, median/MAD, feature values and uncertainty statuses. It loads an immutable qualified policy by exact family/version/digest and evaluates it. It never updates cut points, costs, labels or policy artifacts. Default/unknown family and every unqualified rule remain evidence-only.
 
+#### 5.5.8 Measurement uncertainty versus cohort variability
+
+Do not call MAD or the spread of ordinary glyphs a provider measurement-error bound. They describe cohort variability. The current PyMuPDF capture contract supplies coordinates but no declared per-character physical error bound.
+
+Use three distinct fields:
+- `cohort_dispersion`: median/MAD/count/min/max of source-addressed ordinary glyph extents or baseline anchors. Descriptive only.
+- `numeric_interval`: floating-point computation/serialization bound around a derived feature. Compute `epsilon = 64 * machine_epsilon * max(1, max_abs_input_coordinate)`; propagate through projections and the inverse glyph-quad basis using its condition number. If the basis is ill-conditioned or any input is non-finite, the interval is unavailable.
+- `provider_error_model`: one of `unqualified`, `bounded_provider_error`, `provider_point_estimate_qualified`. The present capture provider defaults to `unqualified`; it supplies no physical error bound.
+
+A family rule may use `bounded_provider_error` only when the capture provider explicitly supplies a documented bound. It may use `provider_point_estimate_qualified` only after the offline held-out qualification in 5.5.4/5.5.7 is passed for the exact PyMuPDF/MuPDF version, capture profile, feature implementation and family. That policy must bind those exact versions. If any version/profile/feature digest changes, the rule becomes unqualified. A point estimate plus numeric interval is never enough by itself.
+
+The evaluator accepts only when the feature's numeric interval is wholly inside the qualified rule region **and** the policy's provider-error model is qualified. If provider error is unqualified, the hypothesis remains unresolved regardless of how far the point estimate lies from the threshold. MAD remains a scale/variability descriptor and is never substituted for provider error. This keeps current implementation evidence-only while providing a deterministic path to later qualification.
+
 ### 5.6 Bounded candidate enumeration — exact producers, budgets and incomplete-state semantics
 
 The goal is bounded *candidate recall*, not a bounded number of guesses followed by an implicit claim of completeness. Every enumeration has deterministic ordering, a named budget, an attempt counter, a stable continuation/frontier identity and an explicit completeness status. A budget hit must never be represented as “no candidate exists” or “one candidate is unique”.
