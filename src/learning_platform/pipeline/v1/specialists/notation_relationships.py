@@ -387,7 +387,7 @@ class NotationRelationshipCandidate(BaseModel):
 
 
 class RowIntervalGroup(BaseModel):
-    """Observations sharing an identical captured page-y interval."""
+    """Observations sharing an identical common-writing-frame normal interval."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -425,13 +425,15 @@ class RowPairMeasurement(BaseModel):
 
 
 class RowHypothesis(BaseModel):
-    """Ambiguity-preserving maximal clique of overlapping page-y intervals."""
+    """Ambiguity-preserving maximal clique of writing-frame normal intervals."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     hypothesis_id: str = Field(min_length=64, max_length=64)
     page_number: int = Field(ge=1)
     coordinate_space: str = Field(min_length=1)
+    writing_frame_id: str = Field(min_length=64, max_length=64)
+    writing_frame_mode: Literal["provider_quad_common", "direction_only"]
     member_observation_ids: tuple[str, ...] = Field(min_length=2)
     interval_groups: tuple[RowIntervalGroup, ...] = Field(min_length=1)
     owner_scope: Literal["single_owner", "cross_owner", "contains_unattributed"] = "single_owner"
@@ -1771,6 +1773,7 @@ def _geometry_pair_measurements(
 def _row_hypothesis_id(
     spatial_map: PageSpatialMap,
     coordinate_space: str,
+    writing_frame_id: str,
     member_ids: tuple[str, ...],
 ) -> str:
     payload = {
@@ -1778,6 +1781,7 @@ def _row_hypothesis_id(
         "source_index_sha256": spatial_map.source_index_sha256,
         "page_number": spatial_map.page_number,
         "coordinate_space": coordinate_space,
+        "writing_frame_id": writing_frame_id,
         "member_observation_ids": member_ids,
         "rule_version": RELATIONSHIP_RULE_VERSION,
     }
@@ -1788,18 +1792,61 @@ def _row_hypothesis_id(
 
 def _row_hypotheses_for_group(
     spatial_map: PageSpatialMap,
-    coordinate_space: str,
+    frame: NotationWritingFrame,
     observations: Sequence[SpatialObservation],
     *,
     comparison_budget: int,
 ) -> tuple[list[RowHypothesis], int]:
-    """Return maximal cliques of overlapping y intervals; bridges may join several rows."""
+    """Build row cliques from one exact owner/region writing frame."""
+    def normal_interval(
+        observation: SpatialObservation,
+    ) -> tuple[float, float] | None:
+        points: tuple[tuple[float, float], ...]
+        if (
+            frame.basis_kind == "provider_quad_common"
+            and observation.glyph_geometry is not None
+            and observation.glyph_geometry.status == "available"
+            and observation.glyph_geometry.corners_ul_ur_ll_lr is not None
+        ):
+            points = observation.glyph_geometry.corners_ul_ur_ll_lr
+            ux, uy = frame.along_basis
+            vx, vy = frame.normal_basis
+            determinant = ux * vy - uy * vx
+            if determinant == 0.0 or not math.isfinite(determinant):
+                return None
+            ulx, uly = frame.origin
+            projected = []
+            for x, y in points:
+                dx, dy = x - ulx, y - uly
+                local_v = (ux * dy - uy * dx) / determinant
+                if not math.isfinite(local_v):
+                    return None
+                projected.append(local_v)
+            return min(projected), max(projected)
+        if frame.basis_kind == "direction_only" and observation.bounds is not None:
+            x0, y0, x1, y1 = observation.bounds
+            nx, ny = frame.normal_basis
+            values = (
+                x0 * nx + y0 * ny, x1 * nx + y0 * ny,
+                x0 * nx + y1 * ny, x1 * nx + y1 * ny,
+            )
+            return min(values), max(values)
+        return None
+
+    intervals = {
+        item.observation_id: interval
+        for item in observations
+        if item.coordinate_space == frame.coordinate_space
+        and (interval := normal_interval(item)) is not None
+        and interval[1] > interval[0]
+    }
     ordered = sorted(
-        (
-            item for item in observations
-            if item.bounds is not None and item.bounds[3] > item.bounds[1]
+        (item for item in observations if item.observation_id in intervals),
+        key=lambda item: (
+            intervals[item.observation_id][0],
+            intervals[item.observation_id][1],
+            item.observation_id,
         ),
-        key=lambda item: (item.bounds[1], item.bounds[3], item.observation_id),
     )
     active: dict[str, SpatialObservation] = {}
     end_heap: list[tuple[float, str]] = []
@@ -1807,34 +1854,26 @@ def _row_hypotheses_for_group(
     comparisons = 0
     index = 0
     while index < len(ordered):
-        assert ordered[index].bounds is not None
-        start = ordered[index].bounds[1]
+        start = intervals[ordered[index].observation_id][0]
         while end_heap and end_heap[0][0] <= start:
             _end, expired_id = heapq.heappop(end_heap)
             active.pop(expired_id, None)
         same_start: list[SpatialObservation] = []
-        while (
-            index < len(ordered)
-            and ordered[index].bounds is not None
-            and ordered[index].bounds[1] == start
-        ):
+        while index < len(ordered) and intervals[ordered[index].observation_id][0] == start:
             same_start.append(ordered[index])
             index += 1
         for item in same_start:
-            assert item.bounds is not None
-            if item.bounds[3] > item.bounds[1]:
-                active[item.observation_id] = item
-                heapq.heappush(end_heap, (item.bounds[3], item.observation_id))
+            bottom = intervals[item.observation_id][1]
+            active[item.observation_id] = item
+            heapq.heappush(end_heap, (bottom, item.observation_id))
         next_start = (
-            ordered[index].bounds[1]
-            if index < len(ordered) and ordered[index].bounds is not None
-            else None
+            intervals[ordered[index].observation_id][0] if index < len(ordered) else None
         )
-        minimum_end = end_heap[0][0]
-        if next_start is None or next_start >= minimum_end:
+        if next_start is None or next_start >= end_heap[0][0]:
             clique = tuple(sorted(active))
             if len(clique) >= 2:
                 cliques.append(clique)
+
     by_id = {item.observation_id: item for item in ordered}
     hypotheses: list[RowHypothesis] = []
     for members in cliques:
@@ -1845,9 +1884,7 @@ def _row_hypotheses_for_group(
             )
         interval_members: dict[tuple[float, float], list[str]] = defaultdict(list)
         for observation_id in members:
-            observation = by_id[observation_id]
-            assert observation.bounds is not None
-            interval_members[(observation.bounds[1], observation.bounds[3])].append(observation_id)
+            interval_members[intervals[observation_id]].append(observation_id)
         interval_groups: list[RowIntervalGroup] = []
         for (top, bottom), observation_ids in sorted(interval_members.items()):
             sorted_ids = tuple(sorted(observation_ids))
@@ -1855,9 +1892,10 @@ def _row_hypotheses_for_group(
                 "archive_id": spatial_map.archive_id,
                 "source_index_sha256": spatial_map.source_index_sha256,
                 "page_number": spatial_map.page_number,
-                "coordinate_space": coordinate_space,
-                "top": top,
-                "bottom": bottom,
+                "coordinate_space": frame.coordinate_space,
+                "writing_frame_id": frame.frame_id,
+                "normal_min": top,
+                "normal_max": bottom,
                 "member_observation_ids": sorted_ids,
                 "rule_version": RELATIONSHIP_RULE_VERSION,
             }
@@ -1865,9 +1903,7 @@ def _row_hypotheses_for_group(
                 group_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
             ).encode("utf-8")).hexdigest()
             interval_groups.append(RowIntervalGroup(
-                group_id=group_id,
-                top=top,
-                bottom=bottom,
+                group_id=group_id, top=top, bottom=bottom,
                 member_observation_ids=sorted_ids,
             ))
         pair_measurements: list[RowPairMeasurement] = []
@@ -1881,9 +1917,7 @@ def _row_hypotheses_for_group(
                 )
             overlap = min(first.bottom, second.bottom) - max(first.top, second.top)
             if overlap <= 0:
-                raise ValueError(
-                    "internal row-hypothesis interval clique requires positive pairwise overlap"
-                )
+                raise ValueError("writing-frame row clique requires positive normal-interval overlap")
             pair_measurements.append(RowPairMeasurement(
                 first_interval_group_id=first.group_id,
                 second_interval_group_id=second.group_id,
@@ -1892,15 +1926,18 @@ def _row_hypotheses_for_group(
             ))
         hypotheses.append(RowHypothesis(
             hypothesis_id=_row_hypothesis_id(
-                spatial_map, coordinate_space, members
+                spatial_map, frame.coordinate_space, frame.frame_id, members
             ),
             page_number=spatial_map.page_number,
-            coordinate_space=coordinate_space,
+            coordinate_space=frame.coordinate_space,
+            writing_frame_id=frame.frame_id,
+            writing_frame_mode=frame.basis_kind,
             member_observation_ids=members,
             interval_groups=tuple(sorted(interval_groups, key=lambda item: item.group_id)),
             pairwise_measurements=tuple(pair_measurements),
         ))
     return hypotheses, comparisons
+
 
 def build_notation_relationship_graph(
     spatial_map: PageSpatialMap,
