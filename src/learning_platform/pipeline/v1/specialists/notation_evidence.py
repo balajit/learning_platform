@@ -528,12 +528,6 @@ def correlate_glyph_observations(
             "match_basis": basis,
             "rule_version": "1.0",
         }
-        alternative = ObservationCorrespondenceAlternative(
-            alternative_id=_evidence_digest(payload),
-            rawdict_observation_ids=raw_ids,
-            trace_observation_ids=trace_ids,
-            match_basis=tuple(basis),  # type: ignore[arg-type]
-        )
         if len(alternatives) >= max_candidate_edges:
             next_key = key
             report = _make_enumeration_report(
@@ -544,6 +538,12 @@ def correlate_glyph_observations(
                 complete=False, reason_code="candidate_edge_budget_exhausted",
             )
             raise NotationEnumerationLimitError(report)
+        alternative = ObservationCorrespondenceAlternative(
+            alternative_id=_evidence_digest(payload),
+            rawdict_observation_ids=raw_ids,
+            trace_observation_ids=trace_ids,
+            match_basis=tuple(basis),  # type: ignore[arg-type]
+        )
         alternatives.append(alternative)
 
     # Exact one-to-one candidates.
@@ -632,6 +632,22 @@ def correlate_glyph_observations(
     matched_raw: set[str] = set()
     matched_trace: set[str] = set()
     for component in components:
+        if len(alternatives) + len(correspondences) >= max_candidate_edges:
+            report = _make_enumeration_report(
+                spatial_map=spatial_map, attempted=attempted,
+                emitted_ids=(
+                    [item.alternative_id for item in alternatives]
+                    + [item.correspondence_id for item in correspondences]
+                ),
+                last_key=last_key,
+                next_key=tuple(sorted({
+                    value for item in component
+                    for value in (*item.rawdict_observation_ids, *item.trace_observation_ids)
+                })),
+                limit_name="max_candidate_edges", limit_value=max_candidate_edges,
+                complete=False, reason_code="component_budget_exhausted",
+            )
+            raise NotationEnumerationLimitError(report)
         raw_ids = tuple(sorted({
             value for item in component for value in item.rawdict_observation_ids
         }))
@@ -657,15 +673,6 @@ def correlate_glyph_observations(
             "reason_codes": () if len(component) == 1 else ("competing_exact_alternatives",),
             "rule_version": "1.0",
         }
-        if len(correspondences) >= max_candidate_edges:
-            report = _make_enumeration_report(
-                spatial_map=spatial_map, attempted=attempted,
-                emitted_ids=[item.correspondence_id for item in correspondences],
-                last_key=last_key, next_key=tuple(sorted((*raw_ids, *trace_ids))),
-                limit_name="max_candidate_edges", limit_value=max_candidate_edges,
-                complete=False, reason_code="component_budget_exhausted",
-            )
-            raise NotationEnumerationLimitError(report)
         correspondences.append(ObservationCorrespondence(
             correspondence_id=_evidence_digest(payload),
             archive_id=spatial_map.archive_id,
@@ -681,7 +688,10 @@ def correlate_glyph_observations(
 
     report = _make_enumeration_report(
         spatial_map=spatial_map, attempted=attempted,
-        emitted_ids=[item.alternative_id for item in alternatives],
+        emitted_ids=(
+            [item.alternative_id for item in alternatives]
+            + [item.correspondence_id for item in correspondences]
+        ),
         last_key=last_key, next_key=None,
         limit_name="max_geometry_comparisons", limit_value=max_geometry_comparisons,
         complete=True, reason_code=None,
