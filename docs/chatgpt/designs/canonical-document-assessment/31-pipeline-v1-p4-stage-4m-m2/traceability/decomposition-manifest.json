@@ -1,0 +1,4692 @@
+{
+  "content_blocks_in_source_order": [
+    {
+      "destination": "00-shared-context.md",
+      "destination_anchor": "src-b0001",
+      "id": "B0001",
+      "level": 1,
+      "mechanical_transformations": [],
+      "original_heading": "Stage 4M / M2 — Repository-grounded adversarial gap analysis",
+      "rendered_content_sha256": "0f7cb5e07d29d17dbe4fb97691628db5483f8cbb5cec567ec5e68ea8a8e8a501",
+      "section_id": "TITLE",
+      "source_byte_range_half_open": [
+        0,
+        66
+      ],
+      "source_line_range_inclusive": [
+        1,
+        2
+      ],
+      "source_sha256": "0f7cb5e07d29d17dbe4fb97691628db5483f8cbb5cec567ec5e68ea8a8e8a501"
+    },
+    {
+      "destination": "00-shared-context.md",
+      "destination_anchor": "src-b0002",
+      "id": "B0002",
+      "level": 2,
+      "mechanical_transformations": [
+        {
+          "after": "[G13](gaps/G13-recognizer-admission-excluded.md#src-b0020)",
+          "before": "G13",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G14](gaps/G14-multimodal-fusion-excluded.md#src-b0021)",
+          "before": "G14",
+          "count": 1,
+          "kind": "gap_reference"
+        }
+      ],
+      "original_heading": "Binding scope decision — native PDF only (2026-12-19)",
+      "rendered_content_sha256": "ae9f04ce011e8029b1cd4462c867faa8973c867ab595e8c5d13df1375c53e342",
+      "section_id": "SCOPE",
+      "source_byte_range_half_open": [
+        66,
+        1342
+      ],
+      "source_line_range_inclusive": [
+        3,
+        8
+      ],
+      "source_sha256": "491e6435abb40fc1ddfcda2293cc73d9c254846f81d57603f016fbf02adadd59"
+    },
+    {
+      "destination": "00-shared-context.md",
+      "destination_anchor": "src-b0003",
+      "id": "B0003",
+      "level": 2,
+      "mechanical_transformations": [],
+      "original_heading": "1. Evidence and review boundaries",
+      "rendered_content_sha256": "3a2f6ad83ab75246a295846a3d4a1dd780b2cf46548cd91229e162f7210fd4c2",
+      "section_id": "1",
+      "source_byte_range_half_open": [
+        1342,
+        2933
+      ],
+      "source_line_range_inclusive": [
+        9,
+        14
+      ],
+      "source_sha256": "3a2f6ad83ab75246a295846a3d4a1dd780b2cf46548cd91229e162f7210fd4c2"
+    },
+    {
+      "destination": "00-shared-context.md",
+      "destination_anchor": "src-b0004",
+      "id": "B0004",
+      "level": 2,
+      "mechanical_transformations": [],
+      "original_heading": "2. Research errata and mathematical constraints",
+      "rendered_content_sha256": "b153dc6afb1c3840dea4d73739b5fd8e54fe9c89ebdfeba2cfee61de3b6b4579",
+      "section_id": "2",
+      "source_byte_range_half_open": [
+        2933,
+        6008
+      ],
+      "source_line_range_inclusive": [
+        15,
+        35
+      ],
+      "source_sha256": "b153dc6afb1c3840dea4d73739b5fd8e54fe9c89ebdfeba2cfee61de3b6b4579"
+    },
+    {
+      "destination": "00-shared-context.md",
+      "destination_anchor": "src-b0005",
+      "id": "B0005",
+      "level": 2,
+      "mechanical_transformations": [
+        {
+          "after": "[G01](gaps/G01-reuse-existing-native-capture-evidence.md#src-b0007)",
+          "before": "G01",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G02](gaps/G02-evidence-correlation-and-lexical-fidelity.md#src-b0008)",
+          "before": "G02",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G03](gaps/G03-rotation-aware-pair-geometry-local-scale-and-uncertainty.md#src-b0010)",
+          "before": "G03",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G01](gaps/G01-reuse-existing-native-capture-evidence.md#src-b0007)",
+          "before": "G01",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G04](gaps/G04-optional-font-metrics-are-unavailable-evidence.md#src-b0011)",
+          "before": "G04",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G01](gaps/G01-reuse-existing-native-capture-evidence.md#src-b0007)",
+          "before": "G01",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G02](gaps/G02-evidence-correlation-and-lexical-fidelity.md#src-b0008)",
+          "before": "G02",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G05](gaps/G05-region-admission-and-scope-in-the-existing-page-graph.md#src-b0012)",
+          "before": "G05",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G03](gaps/G03-rotation-aware-pair-geometry-local-scale-and-uncertainty.md#src-b0010)",
+          "before": "G03",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G06](gaps/G06-script-candidate-completeness-and-evidence-only-geometry.md#src-b0013)",
+          "before": "G06",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G06](gaps/G06-script-candidate-completeness-and-evidence-only-geometry.md#src-b0013)",
+          "before": "G06",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G11](gaps/G11-structural-and-domain-coverage.md#src-b0018)",
+          "before": "G11",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G07](gaps/G07-reuse-drawing-observations-and-neutral-geometry-candidates.md#src-b0014)",
+          "before": "G07",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G08](gaps/G08-recursive-containment-versus-direct-ownership.md#src-b0015)",
+          "before": "G08",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G09](gaps/G09-accent-hypotheses-and-marker-models.md#src-b0016)",
+          "before": "G09",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G10](gaps/G10-radical-scope-and-marker-evidence.md#src-b0017)",
+          "before": "G10",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G11](gaps/G11-structural-and-domain-coverage.md#src-b0018)",
+          "before": "G11",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G11](gaps/G11-structural-and-domain-coverage.md#src-b0018)",
+          "before": "G11",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G02](gaps/G02-evidence-correlation-and-lexical-fidelity.md#src-b0008)",
+          "before": "G02",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G11](gaps/G11-structural-and-domain-coverage.md#src-b0018)",
+          "before": "G11",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G12](gaps/G12-joint-ambiguity-resolution-and-existing-graph.md#src-b0019)",
+          "before": "G12",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G12](gaps/G12-joint-ambiguity-resolution-and-existing-graph.md#src-b0019)",
+          "before": "G12",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G09](gaps/G09-accent-hypotheses-and-marker-models.md#src-b0016)",
+          "before": "G09",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G13](gaps/G13-recognizer-admission-excluded.md#src-b0020)",
+          "before": "G13",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G13](gaps/G13-recognizer-admission-excluded.md#src-b0020)",
+          "before": "G13",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G14](gaps/G14-multimodal-fusion-excluded.md#src-b0021)",
+          "before": "G14",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G02](gaps/G02-evidence-correlation-and-lexical-fidelity.md#src-b0008)",
+          "before": "G02",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G03](gaps/G03-rotation-aware-pair-geometry-local-scale-and-uncertainty.md#src-b0010)",
+          "before": "G03",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G14](gaps/G14-multimodal-fusion-excluded.md#src-b0021)",
+          "before": "G14",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G15](gaps/G15-canonical-composition-and-orchestration.md#src-b0022)",
+          "before": "G15",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G16](gaps/G16-qualification-infrastructure.md#src-b0023)",
+          "before": "G16",
+          "count": 1,
+          "kind": "gap_reference"
+        }
+      ],
+      "original_heading": "3. Existing architecture and capability mapping",
+      "rendered_content_sha256": "bcc2d9fb0bb08cc1f2e8dc96a01fa60a56eb2ceaec13ae099341daa2fee8b3c3",
+      "section_id": "3",
+      "source_byte_range_half_open": [
+        6008,
+        9245
+      ],
+      "source_line_range_inclusive": [
+        36,
+        64
+      ],
+      "source_sha256": "2d776b9785718c32e5289918d60dcc364a62b03da2b200ddc470093176fe1538"
+    },
+    {
+      "destination": "00-shared-context.md",
+      "destination_anchor": "src-b0006",
+      "id": "B0006",
+      "level": 2,
+      "mechanical_transformations": [
+        {
+          "after": "[G03](gaps/G03-rotation-aware-pair-geometry-local-scale-and-uncertainty.md#src-b0010)",
+          "before": "G03",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G04](gaps/G04-optional-font-metrics-are-unavailable-evidence.md#src-b0011)",
+          "before": "G04",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G05](gaps/G05-region-admission-and-scope-in-the-existing-page-graph.md#src-b0012)",
+          "before": "G05",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G06](gaps/G06-script-candidate-completeness-and-evidence-only-geometry.md#src-b0013)",
+          "before": "G06",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G07](gaps/G07-reuse-drawing-observations-and-neutral-geometry-candidates.md#src-b0014)",
+          "before": "G07",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G08](gaps/G08-recursive-containment-versus-direct-ownership.md#src-b0015)",
+          "before": "G08",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G09](gaps/G09-accent-hypotheses-and-marker-models.md#src-b0016)",
+          "before": "G09",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G10](gaps/G10-radical-scope-and-marker-evidence.md#src-b0017)",
+          "before": "G10",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G11](gaps/G11-structural-and-domain-coverage.md#src-b0018)",
+          "before": "G11",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G12](gaps/G12-joint-ambiguity-resolution-and-existing-graph.md#src-b0019)",
+          "before": "G12",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G13](gaps/G13-recognizer-admission-excluded.md#src-b0020)",
+          "before": "G13",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G14](gaps/G14-multimodal-fusion-excluded.md#src-b0021)",
+          "before": "G14",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G15](gaps/G15-canonical-composition-and-orchestration.md#src-b0022)",
+          "before": "G15",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G16](gaps/G16-qualification-infrastructure.md#src-b0023)",
+          "before": "G16",
+          "count": 1,
+          "kind": "gap_reference"
+        }
+      ],
+      "original_heading": "4. Gap register and implementation contracts",
+      "rendered_content_sha256": "906b5b8ab8f034b8af5f5acd404c73bf32c585683e48db130fbb55b34eef0b6a",
+      "section_id": "4",
+      "source_byte_range_half_open": [
+        9245,
+        9899
+      ],
+      "source_line_range_inclusive": [
+        65,
+        68
+      ],
+      "source_sha256": "2fff397ab697c49988f2656020469710e0e6dae2d163881e3ac08d8012de7106"
+    },
+    {
+      "destination": "gaps/G01-reuse-existing-native-capture-evidence.md",
+      "destination_anchor": "src-b0007",
+      "id": "B0007",
+      "level": 3,
+      "mechanical_transformations": [
+        {
+          "after": "[G01](G01-reuse-existing-native-capture-evidence.md#src-b0007)",
+          "before": "G01",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[§5.9.1/§6.7](../traceability/section-mapping.md#xref-98e16ccfef4be5fa)",
+          "before": "§5.9.1/§6.7",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "G01 — Reuse existing native capture evidence; no new capture flow (P1, X)",
+      "rendered_content_sha256": "92bbdf03f081a413bd7437b32d59ba4b2888f0756f0c989da03f4b34589aa600",
+      "section_id": "G01",
+      "source_byte_range_half_open": [
+        9899,
+        13922
+      ],
+      "source_line_range_inclusive": [
+        69,
+        82
+      ],
+      "source_sha256": "76d44a7d9da5202ba49ae7d3789c193100f2085ee06d2605d22b9059065a1301"
+    },
+    {
+      "destination": "gaps/G02-evidence-correlation-and-lexical-fidelity.md",
+      "destination_anchor": "src-b0008",
+      "id": "B0008",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "G02 — Evidence correlation and lexical fidelity (P0, X)",
+      "rendered_content_sha256": "47aa04ecb410a20bd729c9fdc2e2c15269541b7e2a29c370d1ca7e2f6d624e77",
+      "section_id": "G02",
+      "source_byte_range_half_open": [
+        13922,
+        15062
+      ],
+      "source_line_range_inclusive": [
+        83,
+        89
+      ],
+      "source_sha256": "47aa04ecb410a20bd729c9fdc2e2c15269541b7e2a29c370d1ca7e2f6d624e77"
+    },
+    {
+      "destination": "gaps/G02-evidence-correlation-and-lexical-fidelity.md",
+      "destination_anchor": "src-b0009",
+      "id": "B0009",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "G02.1 Exact RAWDICT/texttrace correspondence contract",
+      "rendered_content_sha256": "bb4a235e6d80f97f00bace1bf0e30e8da285c5cdec62493fe157d8764945c991",
+      "section_id": "G02.1",
+      "source_byte_range_half_open": [
+        15062,
+        23331
+      ],
+      "source_line_range_inclusive": [
+        90,
+        117
+      ],
+      "source_sha256": "bb4a235e6d80f97f00bace1bf0e30e8da285c5cdec62493fe157d8764945c991"
+    },
+    {
+      "destination": "gaps/G03-rotation-aware-pair-geometry-local-scale-and-uncertainty.md",
+      "destination_anchor": "src-b0010",
+      "id": "B0010",
+      "level": 3,
+      "mechanical_transformations": [
+        {
+          "after": "[G03](G03-rotation-aware-pair-geometry-local-scale-and-uncertainty.md#src-b0010)",
+          "before": "G03",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[§6.7](G03-part-01-affine-and-native-shape-evidence.md#src-b0113)",
+          "before": "§6.7",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.7](G03-part-01-affine-and-native-shape-evidence.md#src-b0113)",
+          "before": "§6.7",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.7.4](G03-part-01-affine-and-native-shape-evidence.md#src-b0117)",
+          "before": "§6.7.4",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.7.4](G03-part-01-affine-and-native-shape-evidence.md#src-b0117)",
+          "before": "§6.7.4",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§5.2](../shared/01-family-policy-and-thresholds.md#src-b0030)",
+          "before": "§5.2",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.5.3.3](G11-part-03-recursive-and-domain-coverage.md#src-b0098)",
+          "before": "§6.5.3.3",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "G03 — Rotation-aware pair geometry, local scale and uncertainty (P0, X/Q)",
+      "rendered_content_sha256": "80cc13ac20b07e6653057918e3806adeeb21f0f179628faa365939d51211b8d1",
+      "section_id": "G03",
+      "source_byte_range_half_open": [
+        23331,
+        29788
+      ],
+      "source_line_range_inclusive": [
+        118,
+        139
+      ],
+      "source_sha256": "329304a7307d2c691a887e25f64623e64c4cc539b9ade1c2b4429507287f1d49"
+    },
+    {
+      "destination": "gaps/G04-optional-font-metrics-are-unavailable-evidence.md",
+      "destination_anchor": "src-b0011",
+      "id": "B0011",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "G04 — Optional font metrics are unavailable evidence, not a new subsystem (P1, N)",
+      "rendered_content_sha256": "add5c182626e37e7f2258e74ce29ff3432462b18f2d45ba4fe69112656847608",
+      "section_id": "G04",
+      "source_byte_range_half_open": [
+        29788,
+        31385
+      ],
+      "source_line_range_inclusive": [
+        140,
+        149
+      ],
+      "source_sha256": "add5c182626e37e7f2258e74ce29ff3432462b18f2d45ba4fe69112656847608"
+    },
+    {
+      "destination": "gaps/G05-region-admission-and-scope-in-the-existing-page-graph.md",
+      "destination_anchor": "src-b0012",
+      "id": "B0012",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "G05 — Region admission and scope in the existing page graph (P1, X)",
+      "rendered_content_sha256": "d9ae5aaf36abeb418cd7a4f5ad5c8e7ed7069b19da1305b9b793bf1090012b5b",
+      "section_id": "G05",
+      "source_byte_range_half_open": [
+        31385,
+        33192
+      ],
+      "source_line_range_inclusive": [
+        150,
+        159
+      ],
+      "source_sha256": "d9ae5aaf36abeb418cd7a4f5ad5c8e7ed7069b19da1305b9b793bf1090012b5b"
+    },
+    {
+      "destination": "gaps/G06-script-candidate-completeness-and-evidence-only-geometry.md",
+      "destination_anchor": "src-b0013",
+      "id": "B0013",
+      "level": 3,
+      "mechanical_transformations": [
+        {
+          "after": "[G03](G03-rotation-aware-pair-geometry-local-scale-and-uncertainty.md#src-b0010)",
+          "before": "G03",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[§6.7.5](G03-part-01-affine-and-native-shape-evidence.md#src-b0118)",
+          "before": "§6.7.5",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "G06 — Script candidate completeness, evidence-only geometry and deferred M1-B qualification (P0, X/Q)",
+      "rendered_content_sha256": "81dd0a5952aa3b6f9989ee2ecee8f067be4db7c456cb4180673d65c5a275acc4",
+      "section_id": "G06",
+      "source_byte_range_half_open": [
+        33192,
+        36112
+      ],
+      "source_line_range_inclusive": [
+        160,
+        171
+      ],
+      "source_sha256": "068a29f615fea3fa59a15c4e8ffc7af27085e37f2e9e310885c0cbd9b55de88f"
+    },
+    {
+      "destination": "gaps/G07-reuse-drawing-observations-and-neutral-geometry-candidates.md",
+      "destination_anchor": "src-b0014",
+      "id": "B0014",
+      "level": 3,
+      "mechanical_transformations": [
+        {
+          "after": "[§6.5.3.8](G08-part-01-fraction-hypothesis-enumeration.md#src-b0103)",
+          "before": "§6.5.3.8",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "G07 — Reuse drawing observations and neutral geometry candidates for rule evidence (P1, X)",
+      "rendered_content_sha256": "fea331f04c1b76ee873c3fa6ab06add3614628c949be0a74dfff6851554b506a",
+      "section_id": "G07",
+      "source_byte_range_half_open": [
+        36112,
+        38869
+      ],
+      "source_line_range_inclusive": [
+        172,
+        181
+      ],
+      "source_sha256": "ec39500831f432a3f1b19f96c0bb9e4f74fe2fdd5097832f0d29386b1b8a61e9"
+    },
+    {
+      "destination": "gaps/G08-recursive-containment-versus-direct-ownership.md",
+      "destination_anchor": "src-b0015",
+      "id": "B0015",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "G08 — Recursive containment versus direct ownership (P0, X)",
+      "rendered_content_sha256": "7bc7ad8eaeaeb41555e6ce9f4106e23d15580a1f0b41da44c8f18e7b75bd4136",
+      "section_id": "G08",
+      "source_byte_range_half_open": [
+        38869,
+        41019
+      ],
+      "source_line_range_inclusive": [
+        182,
+        191
+      ],
+      "source_sha256": "7bc7ad8eaeaeb41555e6ce9f4106e23d15580a1f0b41da44c8f18e7b75bd4136"
+    },
+    {
+      "destination": "gaps/G09-accent-hypotheses-and-marker-models.md",
+      "destination_anchor": "src-b0016",
+      "id": "B0016",
+      "level": 3,
+      "mechanical_transformations": [
+        {
+          "after": "[§6.5.3.9](G09-part-01-accent-hypotheses.md#src-b0104)",
+          "before": "§6.5.3.9",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "G09 — Accent hypotheses use the existing structure and marker models (P1, X/N)",
+      "rendered_content_sha256": "6b1bff15e2ce4ffbde3f22427dee266a6b926f8eb0f261533d85b7c103760e0b",
+      "section_id": "G09",
+      "source_byte_range_half_open": [
+        41019,
+        42970
+      ],
+      "source_line_range_inclusive": [
+        192,
+        201
+      ],
+      "source_sha256": "7df8392d41d69210995eccd15997d5b50d7f425b874e541e6bb632a3df6b29bb"
+    },
+    {
+      "destination": "gaps/G10-radical-scope-and-marker-evidence.md",
+      "destination_anchor": "src-b0017",
+      "id": "B0017",
+      "level": 3,
+      "mechanical_transformations": [
+        {
+          "after": "[§6.5.3.10](G10-part-01-radical-hypotheses.md#src-b0105)",
+          "before": "§6.5.3.10",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "G10 — Radical scope uses existing structure and marker evidence (P1, X)",
+      "rendered_content_sha256": "c6c3f2efea9f531df306d6e42de25160668ddca11c8e6265534d317291848bef",
+      "section_id": "G10",
+      "source_byte_range_half_open": [
+        42970,
+        44706
+      ],
+      "source_line_range_inclusive": [
+        202,
+        211
+      ],
+      "source_sha256": "3ac55db42fc739f288ae4060f138c46a1c46183e3c692616f968e58ef6e56ca6"
+    },
+    {
+      "destination": "gaps/G11-structural-and-domain-coverage.md",
+      "destination_anchor": "src-b0018",
+      "id": "B0018",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "G11 — Structural and domain coverage through existing grammar and hypotheses (P1/P2, X/Q)",
+      "rendered_content_sha256": "319b7d5401ae15bbe15d90888991fdc2afbb430fcae23b3160ac9fe8a47c985e",
+      "section_id": "G11",
+      "source_byte_range_half_open": [
+        44706,
+        47466
+      ],
+      "source_line_range_inclusive": [
+        212,
+        229
+      ],
+      "source_sha256": "319b7d5401ae15bbe15d90888991fdc2afbb430fcae23b3160ac9fe8a47c985e"
+    },
+    {
+      "destination": "gaps/G12-joint-ambiguity-resolution-and-existing-graph.md",
+      "destination_anchor": "src-b0019",
+      "id": "B0019",
+      "level": 3,
+      "mechanical_transformations": [
+        {
+          "after": "[§5.11](G12-part-01-joint-solver-feedback.md#src-b0065)",
+          "before": "§5.11",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "G12 — Joint ambiguity resolution in the existing graph and interpretation models (P0, X)",
+      "rendered_content_sha256": "46478237aa2699ecfe59908c4f1fa106a1c070950798c12c994e6508a6a1e1a1",
+      "section_id": "G12",
+      "source_byte_range_half_open": [
+        47466,
+        50459
+      ],
+      "source_line_range_inclusive": [
+        230,
+        245
+      ],
+      "source_sha256": "3aea17e8cf039a7dc70fee8bbd5ff74cb76156d7b100908ba1ba37b2ab97f1ae"
+    },
+    {
+      "destination": "gaps/G13-recognizer-admission-excluded.md",
+      "destination_anchor": "src-b0020",
+      "id": "B0020",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "G13 — Recognizer admission (excluded)",
+      "rendered_content_sha256": "086ac3a6cb699c9c6a9a69ecdd77d1cda6ff9df11fb8cda6954d9bab21384ab5",
+      "section_id": "G13",
+      "source_byte_range_half_open": [
+        50459,
+        50666
+      ],
+      "source_line_range_inclusive": [
+        246,
+        248
+      ],
+      "source_sha256": "086ac3a6cb699c9c6a9a69ecdd77d1cda6ff9df11fb8cda6954d9bab21384ab5"
+    },
+    {
+      "destination": "gaps/G14-multimodal-fusion-excluded.md",
+      "destination_anchor": "src-b0021",
+      "id": "B0021",
+      "level": 3,
+      "mechanical_transformations": [
+        {
+          "after": "[G02](G02-evidence-correlation-and-lexical-fidelity.md#src-b0008)",
+          "before": "G02",
+          "count": 1,
+          "kind": "gap_reference"
+        }
+      ],
+      "original_heading": "G14 — Multimodal fusion (excluded)",
+      "rendered_content_sha256": "5ae0b6ba226df680088a3db1a20149a7c744e2ace19b3cca05523782df41c06d",
+      "section_id": "G14",
+      "source_byte_range_half_open": [
+        50666,
+        50859
+      ],
+      "source_line_range_inclusive": [
+        249,
+        251
+      ],
+      "source_sha256": "c575212088627889d60bd7c379fbb265680e32b4340c027a3ea4ba8fa6548a18"
+    },
+    {
+      "destination": "gaps/G15-canonical-composition-and-orchestration.md",
+      "destination_anchor": "src-b0022",
+      "id": "B0022",
+      "level": 3,
+      "mechanical_transformations": [
+        {
+          "after": "[§6.2.3](G15-part-02-canonical-composition-and-integration.md#src-b0080)",
+          "before": "§6.2.3",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.2.3.2–.4](../traceability/section-mapping.md#xref-662c153630693fd3)",
+          "before": "§6.2.3.2–.4",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.2.3.4](G15-part-02-canonical-composition-and-integration.md#src-b0084)",
+          "before": "§6.2.3.4",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.2.3.3–.4](../traceability/section-mapping.md#xref-5c3d1a874fe3680b)",
+          "before": "§6.2.3.3–.4",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.2.2](G15-part-02-canonical-composition-and-integration.md#src-b0079)",
+          "before": "§6.2.2",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.2.3](G15-part-02-canonical-composition-and-integration.md#src-b0080)",
+          "before": "§6.2.3",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.6](G16-part-02-test-migration-and-regression-ownership.md#src-b0112)",
+          "before": "§6.6",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "G15 — Canonical composition and orchestration (P0, X/Q)",
+      "rendered_content_sha256": "61a5a8b35e13250652f959d5801427c41ed69b8658e0a8ab459e4e0b4c31e0f3",
+      "section_id": "G15",
+      "source_byte_range_half_open": [
+        50859,
+        55539
+      ],
+      "source_line_range_inclusive": [
+        252,
+        265
+      ],
+      "source_sha256": "019d1028ebb0e37e9c4d0c08f09df22f7cda9cbf2e877a44bba3e60c906a3c72"
+    },
+    {
+      "destination": "gaps/G16-qualification-infrastructure.md",
+      "destination_anchor": "src-b0023",
+      "id": "B0023",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "G16 — Qualification infrastructure (P0, Q)",
+      "rendered_content_sha256": "bd92bc0aaf49144ccab04b6cfb46f669cda01717f261e6ca1b0fa0731b91db22",
+      "section_id": "G16",
+      "source_byte_range_half_open": [
+        55539,
+        57394
+      ],
+      "source_line_range_inclusive": [
+        266,
+        272
+      ],
+      "source_sha256": "bd92bc0aaf49144ccab04b6cfb46f669cda01717f261e6ca1b0fa0731b91db22"
+    },
+    {
+      "destination": "gaps/G16-part-01-executable-qualification-contract.md",
+      "destination_anchor": "src-b0024",
+      "id": "B0024",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "G16.1 — Executable qualification contract (design, not qualification)",
+      "rendered_content_sha256": "3aca7c3acaf5baa1f7f8cdbb273d9e3985f906eb7d88c43bfe3f48a6058b0959",
+      "section_id": "G16.1",
+      "source_byte_range_half_open": [
+        57394,
+        62016
+      ],
+      "source_line_range_inclusive": [
+        273,
+        284
+      ],
+      "source_sha256": "3aca7c3acaf5baa1f7f8cdbb273d9e3985f906eb7d88c43bfe3f48a6058b0959"
+    },
+    {
+      "destination": "shared/01-family-policy-and-thresholds.md",
+      "destination_anchor": "src-b0025",
+      "id": "B0025",
+      "level": 2,
+      "mechanical_transformations": [
+        {
+          "after": "[G06](../gaps/G06-script-candidate-completeness-and-evidence-only-geometry.md#src-b0013)",
+          "before": "G06",
+          "count": 1,
+          "kind": "gap_reference"
+        }
+      ],
+      "original_heading": "5. Numeric threshold adjudication register",
+      "rendered_content_sha256": "f17829d52107a8ae4ce891647ebbc2d4d849ecd0ff7c48f9857b6cf968339666",
+      "section_id": "5",
+      "source_byte_range_half_open": [
+        62016,
+        66117
+      ],
+      "source_line_range_inclusive": [
+        285,
+        313
+      ],
+      "source_sha256": "861fd3d25ec4c234c95f88885914aed2ea1a950d7b24f8edb4f3ac28306b9dfa"
+    },
+    {
+      "destination": "shared/01-family-policy-and-thresholds.md",
+      "destination_anchor": "src-b0026",
+      "id": "B0026",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "5.1 Family policy and adaptive calibration design",
+      "rendered_content_sha256": "9cce5e8ebd08e281e8e154f19006fda47a53135e01c6b38dc481de52ea0a08b0",
+      "section_id": "5.1",
+      "source_byte_range_half_open": [
+        66117,
+        70087
+      ],
+      "source_line_range_inclusive": [
+        314,
+        333
+      ],
+      "source_sha256": "9cce5e8ebd08e281e8e154f19006fda47a53135e01c6b38dc481de52ea0a08b0"
+    },
+    {
+      "destination": "shared/01-family-policy-and-thresholds.md",
+      "destination_anchor": "src-b0027",
+      "id": "B0027",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.1.1 Integration with existing components",
+      "rendered_content_sha256": "95b78cd2aa4834b7da0d2e72642b72213777d87d510555c4e272bc9161bd683c",
+      "section_id": "5.1.1",
+      "source_byte_range_half_open": [
+        70087,
+        72127
+      ],
+      "source_line_range_inclusive": [
+        334,
+        358
+      ],
+      "source_sha256": "95b78cd2aa4834b7da0d2e72642b72213777d87d510555c4e272bc9161bd683c"
+    },
+    {
+      "destination": "shared/01-family-policy-and-thresholds.md",
+      "destination_anchor": "src-b0028",
+      "id": "B0028",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.1.2 Numeric threshold adjudication register — mandatory schema",
+      "rendered_content_sha256": "7d4d5c47bb2fc2be6cb4dc4c6d4ec3e0765c9f7aa10fd9df26c2aa13cdb2ff2c",
+      "section_id": "5.1.2",
+      "source_byte_range_half_open": [
+        72127,
+        74671
+      ],
+      "source_line_range_inclusive": [
+        359,
+        385
+      ],
+      "source_sha256": "7d4d5c47bb2fc2be6cb4dc4c6d4ec3e0765c9f7aa10fd9df26c2aa13cdb2ff2c"
+    },
+    {
+      "destination": "shared/01-family-policy-and-thresholds.md",
+      "destination_anchor": "src-b0029",
+      "id": "B0029",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.1.3 Preventing self-reinforcing errors",
+      "rendered_content_sha256": "0cc2caada721843920e873656f1dac074bc09e6f5fa6b0bdf0666180f297626f",
+      "section_id": "5.1.3",
+      "source_byte_range_half_open": [
+        74671,
+        76465
+      ],
+      "source_line_range_inclusive": [
+        386,
+        401
+      ],
+      "source_sha256": "0cc2caada721843920e873656f1dac074bc09e6f5fa6b0bdf0666180f297626f"
+    },
+    {
+      "destination": "shared/01-family-policy-and-thresholds.md",
+      "destination_anchor": "src-b0030",
+      "id": "B0030",
+      "level": 3,
+      "mechanical_transformations": [
+        {
+          "after": "[§5.5.7](02-calibration-and-threshold-selection.md#src-b0041)",
+          "before": "§5.5.7",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "5.2 Implementation contract — policy plumbing and calibration",
+      "rendered_content_sha256": "339f17a115998be74ff84ed20662b53eff17baa80ee71b883becb70b0e511ac4",
+      "section_id": "5.2",
+      "source_byte_range_half_open": [
+        76465,
+        86385
+      ],
+      "source_line_range_inclusive": [
+        402,
+        425
+      ],
+      "source_sha256": "56b79e8aa9731ba1bec203ecc50f4bf7f4d54b5b07ee99f4bee6a021c112b9cf"
+    },
+    {
+      "destination": "shared/01-family-policy-and-thresholds.md",
+      "destination_anchor": "src-b0031",
+      "id": "B0031",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.2.1 Family policy class responsibilities and feature schemas",
+      "rendered_content_sha256": "9d4ee1d9dca4a53cf369efa6204e0e2a4fc1d6a4c8115c75b06a35d74eb98c31",
+      "section_id": "5.2.1",
+      "source_byte_range_half_open": [
+        86385,
+        91056
+      ],
+      "source_line_range_inclusive": [
+        426,
+        445
+      ],
+      "source_sha256": "9d4ee1d9dca4a53cf369efa6204e0e2a4fc1d6a4c8115c75b06a35d74eb98c31"
+    },
+    {
+      "destination": "shared/01-family-policy-and-thresholds.md",
+      "destination_anchor": "src-b0032",
+      "id": "B0032",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "5.3 Adversarial code findings and mandatory migration",
+      "rendered_content_sha256": "495794c132465aa351cc694fd9b73f6d3edd394ab0358e56ca87c4680d2ba89b",
+      "section_id": "5.3",
+      "source_byte_range_half_open": [
+        91056,
+        95555
+      ],
+      "source_line_range_inclusive": [
+        446,
+        466
+      ],
+      "source_sha256": "495794c132465aa351cc694fd9b73f6d3edd394ab0358e56ca87c4680d2ba89b"
+    },
+    {
+      "destination": "shared/01-family-policy-and-thresholds.md",
+      "destination_anchor": "src-b0033",
+      "id": "B0033",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "5.4 Concrete calibration and bounded enumeration examples",
+      "rendered_content_sha256": "9cd2e64a126c4866239969d239f7d61172a91a27bfa545c1ae8d93efbc8cffd1",
+      "section_id": "5.4",
+      "source_byte_range_half_open": [
+        95555,
+        99083
+      ],
+      "source_line_range_inclusive": [
+        467,
+        476
+      ],
+      "source_sha256": "9cd2e64a126c4866239969d239f7d61172a91a27bfa545c1ae8d93efbc8cffd1"
+    },
+    {
+      "destination": "shared/01-family-policy-and-thresholds.md",
+      "destination_anchor": "src-b0034",
+      "id": "B0034",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "5.5 Adaptive calibration — executable contract and integration",
+      "rendered_content_sha256": "6c4051f2349b2448ebb47aaabb942bf01dccc999c3d8cda5c84f1074914cb773",
+      "section_id": "5.5",
+      "source_byte_range_half_open": [
+        99083,
+        99395
+      ],
+      "source_line_range_inclusive": [
+        477,
+        480
+      ],
+      "source_sha256": "6c4051f2349b2448ebb47aaabb942bf01dccc999c3d8cda5c84f1074914cb773"
+    },
+    {
+      "destination": "shared/01-family-policy-and-thresholds.md",
+      "destination_anchor": "src-b0035",
+      "id": "B0035",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.5.1 Existing measurements and current decision points",
+      "rendered_content_sha256": "d9d7bf708c69871b132b3f7709439c14479a4c9f08642ba7b70f542f334bc33f",
+      "section_id": "5.5.1",
+      "source_byte_range_half_open": [
+        99395,
+        101159
+      ],
+      "source_line_range_inclusive": [
+        481,
+        487
+      ],
+      "source_sha256": "d9d7bf708c69871b132b3f7709439c14479a4c9f08642ba7b70f542f334bc33f"
+    },
+    {
+      "destination": "shared/01-family-policy-and-thresholds.md",
+      "destination_anchor": "src-b0036",
+      "id": "B0036",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.5.2 Data model and call-chain changes",
+      "rendered_content_sha256": "e2380d4ad51746767cf0719d4a015ae3dd4625a1e3db6fc57d7b9e10527742c8",
+      "section_id": "5.5.2",
+      "source_byte_range_half_open": [
+        101159,
+        109251
+      ],
+      "source_line_range_inclusive": [
+        488,
+        525
+      ],
+      "source_sha256": "e2380d4ad51746767cf0719d4a015ae3dd4625a1e3db6fc57d7b9e10527742c8"
+    },
+    {
+      "destination": "shared/01-family-policy-and-thresholds.md",
+      "destination_anchor": "src-b0037",
+      "id": "B0037",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.5.3 Scale and cohort algorithm",
+      "rendered_content_sha256": "5d808ff7c8d0eb66b6d0467534e45feb4caed7897acc586f715d090efed8ff21",
+      "section_id": "5.5.3",
+      "source_byte_range_half_open": [
+        109251,
+        113443
+      ],
+      "source_line_range_inclusive": [
+        526,
+        539
+      ],
+      "source_sha256": "5d808ff7c8d0eb66b6d0467534e45feb4caed7897acc586f715d090efed8ff21"
+    },
+    {
+      "destination": "shared/01-family-policy-and-thresholds.md",
+      "destination_anchor": "src-b0038",
+      "id": "B0038",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.5.4 Calibration and threshold qualification",
+      "rendered_content_sha256": "161b36936da1d3f961df743876ac3571b3121d76bc214948eae5fd3f0b8a5fd6",
+      "section_id": "5.5.4",
+      "source_byte_range_half_open": [
+        113443,
+        116403
+      ],
+      "source_line_range_inclusive": [
+        540,
+        549
+      ],
+      "source_sha256": "161b36936da1d3f961df743876ac3571b3121d76bc214948eae5fd3f0b8a5fd6"
+    },
+    {
+      "destination": "shared/01-family-policy-and-thresholds.md",
+      "destination_anchor": "src-b0039",
+      "id": "B0039",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.5.5 Concrete worked normalization example",
+      "rendered_content_sha256": "50225947dc549a5c1adf65ea5a38d81a1ef0ef89d6cf68e537c77bdcc722ffb9",
+      "section_id": "5.5.5",
+      "source_byte_range_half_open": [
+        116403,
+        117703
+      ],
+      "source_line_range_inclusive": [
+        550,
+        555
+      ],
+      "source_sha256": "50225947dc549a5c1adf65ea5a38d81a1ef0ef89d6cf68e537c77bdcc722ffb9"
+    },
+    {
+      "destination": "shared/01-family-policy-and-thresholds.md",
+      "destination_anchor": "src-b0040",
+      "id": "B0040",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.5.6 Required tests and migration",
+      "rendered_content_sha256": "03434d479208d71d3795440746063d39b3e4d8e534830617586957c18c66f4e8",
+      "section_id": "5.5.6",
+      "source_byte_range_half_open": [
+        117703,
+        119187
+      ],
+      "source_line_range_inclusive": [
+        556,
+        564
+      ],
+      "source_sha256": "03434d479208d71d3795440746063d39b3e4d8e534830617586957c18c66f4e8"
+    },
+    {
+      "destination": "shared/02-calibration-and-threshold-selection.md",
+      "destination_anchor": "src-b0041",
+      "id": "B0041",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.5.7 Deterministic offline threshold-selection algorithm",
+      "rendered_content_sha256": "e76ca7ec3a3e16a6eb37166c7b4540e6afe21f8c18dd1168f93237dc0a88d7fc",
+      "section_id": "5.5.7",
+      "source_byte_range_half_open": [
+        119187,
+        126106
+      ],
+      "source_line_range_inclusive": [
+        565,
+        599
+      ],
+      "source_sha256": "e76ca7ec3a3e16a6eb37166c7b4540e6afe21f8c18dd1168f93237dc0a88d7fc"
+    },
+    {
+      "destination": "shared/02-calibration-and-threshold-selection.md",
+      "destination_anchor": "src-b0042",
+      "id": "B0042",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.5.8 Measurement uncertainty versus cohort variability",
+      "rendered_content_sha256": "b47d60d2d35abd297342d42c1924ec68bb91de52d825ede0f51c08a3ad5484a0",
+      "section_id": "5.5.8",
+      "source_byte_range_half_open": [
+        126106,
+        128119
+      ],
+      "source_line_range_inclusive": [
+        600,
+        612
+      ],
+      "source_sha256": "b47d60d2d35abd297342d42c1924ec68bb91de52d825ede0f51c08a3ad5484a0"
+    },
+    {
+      "destination": "shared/02-calibration-and-threshold-selection.md",
+      "destination_anchor": "src-b0043",
+      "id": "B0043",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.5.9 Family-policy activation matrix",
+      "rendered_content_sha256": "d912348fc6e6af5dc71bcc5aae4c3052143dbaeb288641ba053ff52bc1b8f83f",
+      "section_id": "5.5.9",
+      "source_byte_range_half_open": [
+        128119,
+        134392
+      ],
+      "source_line_range_inclusive": [
+        613,
+        636
+      ],
+      "source_sha256": "d912348fc6e6af5dc71bcc5aae4c3052143dbaeb288641ba053ff52bc1b8f83f"
+    },
+    {
+      "destination": "shared/03-bounded-candidate-enumeration.md",
+      "destination_anchor": "src-b0044",
+      "id": "B0044",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "5.6 Bounded candidate enumeration — exact producers, budgets and incomplete-state semantics",
+      "rendered_content_sha256": "2e889d177b6fd4c25ebab036489eec32d91861b6241f808bd5a9ded06744b895",
+      "section_id": "5.6",
+      "source_byte_range_half_open": [
+        134392,
+        134872
+      ],
+      "source_line_range_inclusive": [
+        637,
+        640
+      ],
+      "source_sha256": "2e889d177b6fd4c25ebab036489eec32d91861b6241f808bd5a9ded06744b895"
+    },
+    {
+      "destination": "shared/03-bounded-candidate-enumeration.md",
+      "destination_anchor": "src-b0045",
+      "id": "B0045",
+      "level": 4,
+      "mechanical_transformations": [
+        {
+          "after": "[§6.4](../gaps/G11-part-01-grammar-audit-and-current-admission.md#src-b0090)",
+          "before": "§6.4",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "5.6.1 Existing limits and where they apply",
+      "rendered_content_sha256": "30f4a7b2409651d5a68fecf64918ee9eecdede80522c1619ba18edc50c87e429",
+      "section_id": "5.6.1",
+      "source_byte_range_half_open": [
+        134872,
+        137807
+      ],
+      "source_line_range_inclusive": [
+        641,
+        657
+      ],
+      "source_sha256": "a1ae1b3236b199a8d1539b965587c87f9230038fb03430e44dc06ee2de7302f6"
+    },
+    {
+      "destination": "shared/03-bounded-candidate-enumeration.md",
+      "destination_anchor": "src-b0046",
+      "id": "B0046",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.6.2 Deterministic bounded enumeration primitive",
+      "rendered_content_sha256": "0c9d54361e5b8f00179f6659fd970acdc97d398fa250c1f8d47039203104722c",
+      "section_id": "5.6.2",
+      "source_byte_range_half_open": [
+        137807,
+        139959
+      ],
+      "source_line_range_inclusive": [
+        658,
+        665
+      ],
+      "source_sha256": "0c9d54361e5b8f00179f6659fd970acdc97d398fa250c1f8d47039203104722c"
+    },
+    {
+      "destination": "shared/03-bounded-candidate-enumeration.md",
+      "destination_anchor": "src-b0047",
+      "id": "B0047",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.6.3 Script base enumeration",
+      "rendered_content_sha256": "ac8daeefb889376432877403e6aa469bafad1d1618a4bd2024633185d96c6081",
+      "section_id": "5.6.3",
+      "source_byte_range_half_open": [
+        139959,
+        145446
+      ],
+      "source_line_range_inclusive": [
+        666,
+        683
+      ],
+      "source_sha256": "ac8daeefb889376432877403e6aa469bafad1d1618a4bd2024633185d96c6081"
+    },
+    {
+      "destination": "shared/03-bounded-candidate-enumeration.md",
+      "destination_anchor": "src-b0048",
+      "id": "B0048",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.6.4 Fraction operand pair enumeration",
+      "rendered_content_sha256": "c5877ad1dc5178853177543c3a7b5cda53c5914aa71d31245a11b78fdca30117",
+      "section_id": "5.6.4",
+      "source_byte_range_half_open": [
+        145446,
+        150118
+      ],
+      "source_line_range_inclusive": [
+        684,
+        697
+      ],
+      "source_sha256": "c5877ad1dc5178853177543c3a7b5cda53c5914aa71d31245a11b78fdca30117"
+    },
+    {
+      "destination": "shared/03-bounded-candidate-enumeration.md",
+      "destination_anchor": "src-b0049",
+      "id": "B0049",
+      "level": 4,
+      "mechanical_transformations": [
+        {
+          "after": "[§5.6.5.1](03-bounded-candidate-enumeration.md#src-b0050)",
+          "before": "§5.6.5.1",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.5.3.2–.3](../traceability/section-mapping.md#xref-949bfab6edc346de)",
+          "before": "§6.5.3.2–.3",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§5.6.9](03-bounded-candidate-enumeration.md#src-b0054)",
+          "before": "§5.6.9",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "5.6.5 Geometry-pair enumeration and nearest-neighbor limitation",
+      "rendered_content_sha256": "2ce038c9eada494685213805227949ead76c178dea611b41ccc8742e19acd715",
+      "section_id": "5.6.5",
+      "source_byte_range_half_open": [
+        150118,
+        161837
+      ],
+      "source_line_range_inclusive": [
+        698,
+        728
+      ],
+      "source_sha256": "52d7315e5e83366977323df25ee1e6a553ee8bd769b1e1a78455c35541e2139b"
+    },
+    {
+      "destination": "shared/03-bounded-candidate-enumeration.md",
+      "destination_anchor": "src-b0050",
+      "id": "B0050",
+      "level": 5,
+      "mechanical_transformations": [],
+      "original_heading": "5.6.5.1 Generic owner-scoped pair measurement keys",
+      "rendered_content_sha256": "62b0f276eabc605aa5f7c3f6b07187f7147eaab0940dda3fb61ea5b9ec3fae1f",
+      "section_id": "5.6.5.1",
+      "source_byte_range_half_open": [
+        161837,
+        164713
+      ],
+      "source_line_range_inclusive": [
+        729,
+        746
+      ],
+      "source_sha256": "62b0f276eabc605aa5f7c3f6b07187f7147eaab0940dda3fb61ea5b9ec3fae1f"
+    },
+    {
+      "destination": "shared/03-bounded-candidate-enumeration.md",
+      "destination_anchor": "src-b0051",
+      "id": "B0051",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.6.6 Geometry-seeded parse request enumeration",
+      "rendered_content_sha256": "68559761ce8db029140349b6b242f3142c633f472a5a349e3bc9aa686bc2187d",
+      "section_id": "5.6.6",
+      "source_byte_range_half_open": [
+        164713,
+        166834
+      ],
+      "source_line_range_inclusive": [
+        747,
+        756
+      ],
+      "source_sha256": "68559761ce8db029140349b6b242f3142c633f472a5a349e3bc9aa686bc2187d"
+    },
+    {
+      "destination": "shared/03-bounded-candidate-enumeration.md",
+      "destination_anchor": "src-b0052",
+      "id": "B0052",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.6.7 Nested structure enumeration and recursion",
+      "rendered_content_sha256": "11478957ce4438e33c1bab88005f944ee9e130c817751c0db0ece7b7236f2490",
+      "section_id": "5.6.7",
+      "source_byte_range_half_open": [
+        166834,
+        168379
+      ],
+      "source_line_range_inclusive": [
+        757,
+        762
+      ],
+      "source_sha256": "11478957ce4438e33c1bab88005f944ee9e130c817751c0db0ece7b7236f2490"
+    },
+    {
+      "destination": "shared/03-bounded-candidate-enumeration.md",
+      "destination_anchor": "src-b0053",
+      "id": "B0053",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.6.8 Completion and downstream safety contract",
+      "rendered_content_sha256": "174f20effad0345f0c8b9a0fde98cbf0a01b8ff4d18317c4e2cf2bb52debab3e",
+      "section_id": "5.6.8",
+      "source_byte_range_half_open": [
+        168379,
+        169930
+      ],
+      "source_line_range_inclusive": [
+        763,
+        768
+      ],
+      "source_sha256": "174f20effad0345f0c8b9a0fde98cbf0a01b8ff4d18317c4e2cf2bb52debab3e"
+    },
+    {
+      "destination": "shared/03-bounded-candidate-enumeration.md",
+      "destination_anchor": "src-b0054",
+      "id": "B0054",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.6.9 Line-of-sight and non-LOS evidence — reuse existing relationship model",
+      "rendered_content_sha256": "57e79be4d6ecac3e380e36b570130b8eca9a443a57ebf12017ae847c58cb9312",
+      "section_id": "5.6.9",
+      "source_byte_range_half_open": [
+        169930,
+        174637
+      ],
+      "source_line_range_inclusive": [
+        769,
+        792
+      ],
+      "source_sha256": "57e79be4d6ecac3e380e36b570130b8eca9a443a57ebf12017ae847c58cb9312"
+    },
+    {
+      "destination": "shared/04-cross-section-and-model-contracts.md",
+      "destination_anchor": "src-b0055",
+      "id": "B0055",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "5.7 Cross-section reconciliation and precedence rules",
+      "rendered_content_sha256": "8d1a7add67459eebde7f8a092883a7a59e47a7b18ae2b667ff40bf84f854c519",
+      "section_id": "5.7",
+      "source_byte_range_half_open": [
+        174637,
+        179621
+      ],
+      "source_line_range_inclusive": [
+        793,
+        807
+      ],
+      "source_sha256": "8d1a7add67459eebde7f8a092883a7a59e47a7b18ae2b667ff40bf84f854c519"
+    },
+    {
+      "destination": "shared/04-cross-section-and-model-contracts.md",
+      "destination_anchor": "src-b0056",
+      "id": "B0056",
+      "level": 3,
+      "mechanical_transformations": [
+        {
+          "after": "[§5.6.5.1](03-bounded-candidate-enumeration.md#src-b0050)",
+          "before": "§5.6.5.1",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§§6.2.1.1–.4](../traceability/section-mapping.md#xref-1aaa805f5ce11baa)",
+          "before": "§§6.2.1.1–.4",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§G02.1](../gaps/G02-evidence-correlation-and-lexical-fidelity.md#src-b0009)",
+          "before": "§G02.1",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.5.3.7](../gaps/G06-part-01-script-grammar-and-geometry.md#src-b0102)",
+          "before": "§6.5.3.7",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.2.1.4](07-drawing-owner-scope-and-marker-evidence.md#src-b0077)",
+          "before": "§6.2.1.4",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "5.8 Exact model changes required by the current Pydantic contracts",
+      "rendered_content_sha256": "690fee5e4be3d54bc57c05a53eb0cd885b5941ba0558ab6dd211864828da93bf",
+      "section_id": "5.8",
+      "source_byte_range_half_open": [
+        179621,
+        191633
+      ],
+      "source_line_range_inclusive": [
+        808,
+        839
+      ],
+      "source_sha256": "d9e054b6e131813e723d56965c5b9900a8d8469d24a9e09edc1a4f20125aaa2e"
+    },
+    {
+      "destination": "shared/04-cross-section-and-model-contracts.md",
+      "destination_anchor": "src-b0057",
+      "id": "B0057",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "5.9 Shared record schemas, role vocabulary and validation rules",
+      "rendered_content_sha256": "2496984e330c3a31399b5e3057eea1c573e4cb0d21642d96fba35c075bc83fad",
+      "section_id": "5.9",
+      "source_byte_range_half_open": [
+        191633,
+        191897
+      ],
+      "source_line_range_inclusive": [
+        840,
+        843
+      ],
+      "source_sha256": "2496984e330c3a31399b5e3057eea1c573e4cb0d21642d96fba35c075bc83fad"
+    },
+    {
+      "destination": "shared/04-cross-section-and-model-contracts.md",
+      "destination_anchor": "src-b0058",
+      "id": "B0058",
+      "level": 4,
+      "mechanical_transformations": [
+        {
+          "after": "[§5.6.2](03-bounded-candidate-enumeration.md#src-b0046)",
+          "before": "§5.6.2",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "5.9.1 Shared records and ownership",
+      "rendered_content_sha256": "bab0d522cb60be7decce8c16870423d4f657ff17b1e84cfe0192c7beaffb79f1",
+      "section_id": "5.9.1",
+      "source_byte_range_half_open": [
+        191897,
+        198938
+      ],
+      "source_line_range_inclusive": [
+        844,
+        858
+      ],
+      "source_sha256": "af628a2a66da8dcd6f0fc02e9995ad39d56ff4d7281926f3534b4c15f59d04b8"
+    },
+    {
+      "destination": "shared/04-cross-section-and-model-contracts.md",
+      "destination_anchor": "src-b0059",
+      "id": "B0059",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.9.2 Exact parser component-role and geometry-marker vocabularies",
+      "rendered_content_sha256": "8b109f6a6eb0a47d95759f9fa55c4d6016bf469b8156af5a7ee3d2736ea7ae75",
+      "section_id": "5.9.2",
+      "source_byte_range_half_open": [
+        198938,
+        203620
+      ],
+      "source_line_range_inclusive": [
+        859,
+        867
+      ],
+      "source_sha256": "8b109f6a6eb0a47d95759f9fa55c4d6016bf469b8156af5a7ee3d2736ea7ae75"
+    },
+    {
+      "destination": "shared/05-structure-and-synthesis-registries.md",
+      "destination_anchor": "src-b0060",
+      "id": "B0060",
+      "level": 4,
+      "mechanical_transformations": [
+        {
+          "after": "[§6.5.4](../gaps/G11-part-04-role-maps-and-production-admission.md#src-b0106)",
+          "before": "§6.5.4",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "5.9.3 Hypothesis structure and direct-versus-recursive ownership",
+      "rendered_content_sha256": "f36e916a4cf082d708b73e44a1e3aee914fe15b259ac6d44f0bc432594bb07c2",
+      "section_id": "5.9.3",
+      "source_byte_range_half_open": [
+        203620,
+        217163
+      ],
+      "source_line_range_inclusive": [
+        868,
+        892
+      ],
+      "source_sha256": "785c324eab4b5f15b747181ccad2586eafaa08b00dacc4103824c32eecd9afbc"
+    },
+    {
+      "destination": "shared/05-structure-and-synthesis-registries.md",
+      "destination_anchor": "src-b0061",
+      "id": "B0061",
+      "level": 5,
+      "mechanical_transformations": [],
+      "original_heading": "5.9.3.1A Normative structure-kind schema registry",
+      "rendered_content_sha256": "b35d3d7abbfad6afdd5982046966fc05a6ebfc5d276905ef10023d6d26abba55",
+      "section_id": "5.9.3.1A",
+      "source_byte_range_half_open": [
+        217163,
+        229151
+      ],
+      "source_line_range_inclusive": [
+        893,
+        946
+      ],
+      "source_sha256": "b35d3d7abbfad6afdd5982046966fc05a6ebfc5d276905ef10023d6d26abba55"
+    },
+    {
+      "destination": "shared/05-structure-and-synthesis-registries.md",
+      "destination_anchor": "src-b0062",
+      "id": "B0062",
+      "level": 5,
+      "mechanical_transformations": [
+        {
+          "after": "[§6.5.3.3](../gaps/G11-part-03-recursive-and-domain-coverage.md#src-b0098)",
+          "before": "§6.5.3.3",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§5.6.5.1](03-bounded-candidate-enumeration.md#src-b0050)",
+          "before": "§5.6.5.1",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "5.9.3.1B Geometry-synthesis rule registry",
+      "rendered_content_sha256": "ed7abbe77d6d745a3127b765d5e44ee5b7199d50ebbcdf0157c0a04802c66dd6",
+      "section_id": "5.9.3.1B",
+      "source_byte_range_half_open": [
+        229151,
+        234004
+      ],
+      "source_line_range_inclusive": [
+        947,
+        966
+      ],
+      "source_sha256": "e794d9e59289dc9c1c914f140271ab3af9ff4eb72026994746afc32ac58f3a72"
+    },
+    {
+      "destination": "shared/04-cross-section-and-model-contracts.md",
+      "destination_anchor": "src-b0063",
+      "id": "B0063",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.9.4 Policy-family classification",
+      "rendered_content_sha256": "e731db14c18cb0cf82f26d378adc47668788d5af1b9cd747dcfad92072e7e608",
+      "section_id": "5.9.4",
+      "source_byte_range_half_open": [
+        234004,
+        235455
+      ],
+      "source_line_range_inclusive": [
+        967,
+        970
+      ],
+      "source_sha256": "e731db14c18cb0cf82f26d378adc47668788d5af1b9cd747dcfad92072e7e608"
+    },
+    {
+      "destination": "gaps/G15-part-01-external-artifact-boundary.md",
+      "destination_anchor": "src-b0064",
+      "id": "B0064",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "5.10 External notation artifact boundary — adversarial contract correction",
+      "rendered_content_sha256": "3aceb3e1c5ab246d6fd87cff3788c43188f99c59bcf44c5178626347e3611b09",
+      "section_id": "5.10",
+      "source_byte_range_half_open": [
+        235455,
+        254968
+      ],
+      "source_line_range_inclusive": [
+        971,
+        1133
+      ],
+      "source_sha256": "3aceb3e1c5ab246d6fd87cff3788c43188f99c59bcf44c5178626347e3611b09"
+    },
+    {
+      "destination": "gaps/G12-part-01-joint-solver-feedback.md",
+      "destination_anchor": "src-b0065",
+      "id": "B0065",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "5.11 Close the joint-solver feedback gap inside the existing reconstruction function",
+      "rendered_content_sha256": "c0e21a09cea80ad644b9d87f8386096c8ae95ec47c7ade12753ea8be758d8ba4",
+      "section_id": "5.11",
+      "source_byte_range_half_open": [
+        254968,
+        255957
+      ],
+      "source_line_range_inclusive": [
+        1134,
+        1139
+      ],
+      "source_sha256": "c0e21a09cea80ad644b9d87f8386096c8ae95ec47c7ade12753ea8be758d8ba4"
+    },
+    {
+      "destination": "gaps/G12-part-01-joint-solver-feedback.md",
+      "destination_anchor": "src-b0066",
+      "id": "B0066",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.11.1 New internal parse-evidence input to the existing resolver",
+      "rendered_content_sha256": "ed690b26534fed5dd42944abef01c8cffc2172f7079598d047fd2911c8c760ac",
+      "section_id": "5.11.1",
+      "source_byte_range_half_open": [
+        255957,
+        257339
+      ],
+      "source_line_range_inclusive": [
+        1140,
+        1150
+      ],
+      "source_sha256": "ed690b26534fed5dd42944abef01c8cffc2172f7079598d047fd2911c8c760ac"
+    },
+    {
+      "destination": "gaps/G12-part-01-joint-solver-feedback.md",
+      "destination_anchor": "src-b0067",
+      "id": "B0067",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.11.2 Deterministic agenda algorithm",
+      "rendered_content_sha256": "6919767d90563dee2a915316d50f7749ff04716818d29a9a930db7b4475b1b5e",
+      "section_id": "5.11.2",
+      "source_byte_range_half_open": [
+        257339,
+        260019
+      ],
+      "source_line_range_inclusive": [
+        1151,
+        1165
+      ],
+      "source_sha256": "6919767d90563dee2a915316d50f7749ff04716818d29a9a930db7b4475b1b5e"
+    },
+    {
+      "destination": "gaps/G12-part-01-joint-solver-feedback.md",
+      "destination_anchor": "src-b0068",
+      "id": "B0068",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.11.3 Monotonicity and solver invariants",
+      "rendered_content_sha256": "dbbafbd52723a04e7bda3e33ecf62359d6446e9358658b6a3967884321e38581",
+      "section_id": "5.11.3",
+      "source_byte_range_half_open": [
+        260019,
+        261185
+      ],
+      "source_line_range_inclusive": [
+        1166,
+        1174
+      ],
+      "source_sha256": "dbbafbd52723a04e7bda3e33ecf62359d6446e9358658b6a3967884321e38581"
+    },
+    {
+      "destination": "gaps/G12-part-01-joint-solver-feedback.md",
+      "destination_anchor": "src-b0069",
+      "id": "B0069",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "5.11.4 Exact model/call-site changes",
+      "rendered_content_sha256": "5d6eac861643272e4684089cacf7818e913675d4e02c2faa97dbc06589b031dc",
+      "section_id": "5.11.4",
+      "source_byte_range_half_open": [
+        261185,
+        263048
+      ],
+      "source_line_range_inclusive": [
+        1175,
+        1185
+      ],
+      "source_sha256": "5d6eac861643272e4684089cacf7818e913675d4e02c2faa97dbc06589b031dc"
+    },
+    {
+      "destination": "shared/06-integration-contracts.md",
+      "destination_anchor": "src-b0070",
+      "id": "B0070",
+      "level": 2,
+      "mechanical_transformations": [
+        {
+          "after": "[G15](../gaps/G15-canonical-composition-and-orchestration.md#src-b0022)",
+          "before": "G15",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G01](../gaps/G01-reuse-existing-native-capture-evidence.md#src-b0007)",
+          "before": "G01",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G02](../gaps/G02-evidence-correlation-and-lexical-fidelity.md#src-b0008)",
+          "before": "G02",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G03](../gaps/G03-rotation-aware-pair-geometry-local-scale-and-uncertainty.md#src-b0010)",
+          "before": "G03",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G07](../gaps/G07-reuse-drawing-observations-and-neutral-geometry-candidates.md#src-b0014)",
+          "before": "G07",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G06](../gaps/G06-script-candidate-completeness-and-evidence-only-geometry.md#src-b0013)",
+          "before": "G06",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G10](../gaps/G10-radical-scope-and-marker-evidence.md#src-b0017)",
+          "before": "G10",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G02](../gaps/G02-evidence-correlation-and-lexical-fidelity.md#src-b0008)",
+          "before": "G02",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G11](../gaps/G11-structural-and-domain-coverage.md#src-b0018)",
+          "before": "G11",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G11](../gaps/G11-structural-and-domain-coverage.md#src-b0018)",
+          "before": "G11",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G11](../gaps/G11-structural-and-domain-coverage.md#src-b0018)",
+          "before": "G11",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G12](../gaps/G12-joint-ambiguity-resolution-and-existing-graph.md#src-b0019)",
+          "before": "G12",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G15](../gaps/G15-canonical-composition-and-orchestration.md#src-b0022)",
+          "before": "G15",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G15](../gaps/G15-canonical-composition-and-orchestration.md#src-b0022)",
+          "before": "G15",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G16](../gaps/G16-qualification-infrastructure.md#src-b0023)",
+          "before": "G16",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G04](../gaps/G04-optional-font-metrics-are-unavailable-evidence.md#src-b0011)",
+          "before": "G04",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G05](../gaps/G05-region-admission-and-scope-in-the-existing-page-graph.md#src-b0012)",
+          "before": "G05",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G07](../gaps/G07-reuse-drawing-observations-and-neutral-geometry-candidates.md#src-b0014)",
+          "before": "G07",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G13](../gaps/G13-recognizer-admission-excluded.md#src-b0020)",
+          "before": "G13",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G14](../gaps/G14-multimodal-fusion-excluded.md#src-b0021)",
+          "before": "G14",
+          "count": 1,
+          "kind": "gap_reference"
+        }
+      ],
+      "original_heading": "6. Updated architecture — existing components, native PDF only",
+      "rendered_content_sha256": "af0ca2f93fcd939f7a608571c390bac09d5648f837598ca81240256b058bcba4",
+      "section_id": "6",
+      "source_byte_range_half_open": [
+        263048,
+        266722
+      ],
+      "source_line_range_inclusive": [
+        1186,
+        1221
+      ],
+      "source_sha256": "f4c6d33767e5d5ba69e124bf07f3e3ea1ed2158a73c1ba759579db94350558f7"
+    },
+    {
+      "destination": "shared/06-integration-contracts.md",
+      "destination_anchor": "src-b0071",
+      "id": "B0071",
+      "level": 3,
+      "mechanical_transformations": [
+        {
+          "after": "[G15](../gaps/G15-canonical-composition-and-orchestration.md#src-b0022)",
+          "before": "G15",
+          "count": 1,
+          "kind": "gap_reference"
+        }
+      ],
+      "original_heading": "6.1 Normative data contracts and integration boundaries",
+      "rendered_content_sha256": "24a6b1d2a30f060d4187670480284a252c74ef4137296fd207fa73d0fac0804f",
+      "section_id": "6.1",
+      "source_byte_range_half_open": [
+        266722,
+        268962
+      ],
+      "source_line_range_inclusive": [
+        1222,
+        1236
+      ],
+      "source_sha256": "24b513a218842eac96daabbea001d4a5dfc27e38a86ce986f353ee2e97de9f23"
+    },
+    {
+      "destination": "shared/06-integration-contracts.md",
+      "destination_anchor": "src-b0072",
+      "id": "B0072",
+      "level": 3,
+      "mechanical_transformations": [
+        {
+          "after": "[G15](../gaps/G15-canonical-composition-and-orchestration.md#src-b0022)",
+          "before": "G15",
+          "count": 1,
+          "kind": "gap_reference"
+        }
+      ],
+      "original_heading": "6.2 Verified execution substrate and composition safety contract",
+      "rendered_content_sha256": "9e6bf75a27ccc3c92c206c1d88f9718515b25c95ff6f23f29765f23d22a0f248",
+      "section_id": "6.2",
+      "source_byte_range_half_open": [
+        268962,
+        272248
+      ],
+      "source_line_range_inclusive": [
+        1237,
+        1249
+      ],
+      "source_sha256": "3f9e05468657ad9477f0307be363d777e6e3759bd1648628b3885ce927a416b7"
+    },
+    {
+      "destination": "shared/07-drawing-owner-scope-and-marker-evidence.md",
+      "destination_anchor": "src-b0073",
+      "id": "B0073",
+      "level": 4,
+      "mechanical_transformations": [
+        {
+          "after": "[§6.2.2](../gaps/G15-part-02-canonical-composition-and-integration.md#src-b0079)",
+          "before": "§6.2.2",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "6.2.1 Verified mapper and existing integrated specialist path",
+      "rendered_content_sha256": "a2461396b8cb706b959f8aba6a0b1ca621b84ad6bd202472150f4446442bc3c8",
+      "section_id": "6.2.1",
+      "source_byte_range_half_open": [
+        272248,
+        278878
+      ],
+      "source_line_range_inclusive": [
+        1250,
+        1269
+      ],
+      "source_sha256": "844edfc17c313310919fb976648ec77ec423a98609b7bb08035571bd419c9fa4"
+    },
+    {
+      "destination": "shared/07-drawing-owner-scope-and-marker-evidence.md",
+      "destination_anchor": "src-b0074",
+      "id": "B0074",
+      "level": 4,
+      "mechanical_transformations": [
+        {
+          "after": "[G07](../gaps/G07-reuse-drawing-observations-and-neutral-geometry-candidates.md#src-b0014)",
+          "before": "G07",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G09](../gaps/G09-accent-hypotheses-and-marker-models.md#src-b0016)",
+          "before": "G09",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G10](../gaps/G10-radical-scope-and-marker-evidence.md#src-b0017)",
+          "before": "G10",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G02.1](../gaps/G02-evidence-correlation-and-lexical-fidelity.md#src-b0009)",
+          "before": "G02.1",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[§6.2.1.5](07-drawing-owner-scope-and-marker-evidence.md#src-b0078)",
+          "before": "§6.2.1.5",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§5.6.5](03-bounded-candidate-enumeration.md#src-b0049)",
+          "before": "§5.6.5",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "6.2.1.1 Native drawing owner-scope candidates — the missing bridge",
+      "rendered_content_sha256": "6ff1f07def8c8cc886e34317ea2299f54bff07d7b9ad524922556fa9ae3c119b",
+      "section_id": "6.2.1.1",
+      "source_byte_range_half_open": [
+        278878,
+        285812
+      ],
+      "source_line_range_inclusive": [
+        1270,
+        1288
+      ],
+      "source_sha256": "51d7a3d1684a73c486286586a0300d391f15c3c4335adcc587d0798b7559913d"
+    },
+    {
+      "destination": "shared/07-drawing-owner-scope-and-marker-evidence.md",
+      "destination_anchor": "src-b0075",
+      "id": "B0075",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "6.2.1.2 Graph retention and validation of candidate owner scope",
+      "rendered_content_sha256": "6bafd03696cb53df1791105ffda55d8193359da2ac3520ae27e1d9c86dc7df3f",
+      "section_id": "6.2.1.2",
+      "source_byte_range_half_open": [
+        285812,
+        290876
+      ],
+      "source_line_range_inclusive": [
+        1289,
+        1302
+      ],
+      "source_sha256": "6bafd03696cb53df1791105ffda55d8193359da2ac3520ae27e1d9c86dc7df3f"
+    },
+    {
+      "destination": "shared/07-drawing-owner-scope-and-marker-evidence.md",
+      "destination_anchor": "src-b0076",
+      "id": "B0076",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "6.2.1.3 Local treatment of unowned drawing observations",
+      "rendered_content_sha256": "f23fe9aa14f3109824d7679a0e1bf44d608803e61ab8c94237e3a219de96a789",
+      "section_id": "6.2.1.3",
+      "source_byte_range_half_open": [
+        290876,
+        294481
+      ],
+      "source_line_range_inclusive": [
+        1303,
+        1315
+      ],
+      "source_sha256": "f23fe9aa14f3109824d7679a0e1bf44d608803e61ab8c94237e3a219de96a789"
+    },
+    {
+      "destination": "shared/07-drawing-owner-scope-and-marker-evidence.md",
+      "destination_anchor": "src-b0077",
+      "id": "B0077",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "6.2.1.4 Exact local-blocker record and propagation",
+      "rendered_content_sha256": "6ba0f7307b0c36206f6b53c0f472ec27fd4500f6058c7908dff7b09f48182bad",
+      "section_id": "6.2.1.4",
+      "source_byte_range_half_open": [
+        294481,
+        297464
+      ],
+      "source_line_range_inclusive": [
+        1316,
+        1338
+      ],
+      "source_sha256": "6ba0f7307b0c36206f6b53c0f472ec27fd4500f6058c7908dff7b09f48182bad"
+    },
+    {
+      "destination": "shared/07-drawing-owner-scope-and-marker-evidence.md",
+      "destination_anchor": "src-b0078",
+      "id": "B0078",
+      "level": 4,
+      "mechanical_transformations": [
+        {
+          "after": "[§6.7.4](../gaps/G03-part-01-affine-and-native-shape-evidence.md#src-b0117)",
+          "before": "§6.7.4",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.2.1.3](07-drawing-owner-scope-and-marker-evidence.md#src-b0076)",
+          "before": "§6.2.1.3",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.2.1.1](07-drawing-owner-scope-and-marker-evidence.md#src-b0074)",
+          "before": "§6.2.1.1",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "6.2.1.5 Exhaustive drawing-to-text scope candidate enumeration",
+      "rendered_content_sha256": "efd42a920c3a391694c9d384100ae36020ed125a4619789cbaf2eeb52908718f",
+      "section_id": "6.2.1.5",
+      "source_byte_range_half_open": [
+        297464,
+        313030
+      ],
+      "source_line_range_inclusive": [
+        1339,
+        1371
+      ],
+      "source_sha256": "bded921139811d25e62fb996defa2b53d98273205205ec301a8146436670d482"
+    },
+    {
+      "destination": "gaps/G15-part-02-canonical-composition-and-integration.md",
+      "destination_anchor": "src-b0079",
+      "id": "B0079",
+      "level": 4,
+      "mechanical_transformations": [
+        {
+          "after": "[G15](G15-canonical-composition-and-orchestration.md#src-b0022)",
+          "before": "G15",
+          "count": 1,
+          "kind": "gap_reference"
+        }
+      ],
+      "original_heading": "6.2.2 Application execution boundary and migration gate",
+      "rendered_content_sha256": "67a2c9d315a08c647acb5f7fe507cba07adc50f659a53d505374fa8a53207c21",
+      "section_id": "6.2.2",
+      "source_byte_range_half_open": [
+        313030,
+        315427
+      ],
+      "source_line_range_inclusive": [
+        1372,
+        1379
+      ],
+      "source_sha256": "87a36a2d85a7ed5c211c35e24c68e37199d33d4b208f606a42165c190dbea242"
+    },
+    {
+      "destination": "gaps/G15-part-02-canonical-composition-and-integration.md",
+      "destination_anchor": "src-b0080",
+      "id": "B0080",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "6.2.3 Normative notation-to-CanonicalDocument B composition contract",
+      "rendered_content_sha256": "0a4d75c2c8c043d8497023eff6cfe260d70641cf67672093f2219414abffb358",
+      "section_id": "6.2.3",
+      "source_byte_range_half_open": [
+        315427,
+        315777
+      ],
+      "source_line_range_inclusive": [
+        1380,
+        1383
+      ],
+      "source_sha256": "0a4d75c2c8c043d8497023eff6cfe260d70641cf67672093f2219414abffb358"
+    },
+    {
+      "destination": "gaps/G15-part-02-canonical-composition-and-integration.md",
+      "destination_anchor": "src-b0081",
+      "id": "B0081",
+      "level": 5,
+      "mechanical_transformations": [],
+      "original_heading": "6.2.3.1 Existing canonical payload and owner rules",
+      "rendered_content_sha256": "b09f843723c4ce390487e63827525d9a5d611f223e284e2b55fe7cc588259ec2",
+      "section_id": "6.2.3.1",
+      "source_byte_range_half_open": [
+        315777,
+        318890
+      ],
+      "source_line_range_inclusive": [
+        1384,
+        1395
+      ],
+      "source_sha256": "b09f843723c4ce390487e63827525d9a5d611f223e284e2b55fe7cc588259ec2"
+    },
+    {
+      "destination": "gaps/G15-part-02-canonical-composition-and-integration.md",
+      "destination_anchor": "src-b0082",
+      "id": "B0082",
+      "level": 5,
+      "mechanical_transformations": [
+        {
+          "after": "[§6.2.4](G15-part-02-canonical-composition-and-integration.md#src-b0088)",
+          "before": "§6.2.4",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§5.6](../shared/03-bounded-candidate-enumeration.md#src-b0044)",
+          "before": "§5.6",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "6.2.3.2 Required V1 call order and single working B",
+      "rendered_content_sha256": "e1f7e470953daaa5cf2bb38ac606aabf4058b1afcf5060c87429e65127047e02",
+      "section_id": "6.2.3.2",
+      "source_byte_range_half_open": [
+        318890,
+        327374
+      ],
+      "source_line_range_inclusive": [
+        1396,
+        1441
+      ],
+      "source_sha256": "aceeaf3fa9a2d9977d98d7d81930e4a231e2280eeb648681aad1c84e620844d1"
+    },
+    {
+      "destination": "gaps/G15-part-02-canonical-composition-and-integration.md",
+      "destination_anchor": "src-b0083",
+      "id": "B0083",
+      "level": 5,
+      "mechanical_transformations": [],
+      "original_heading": "6.2.3.3 Accepted artifact selection and exact source-range partition",
+      "rendered_content_sha256": "6463378a7a53465cb41aced90bdc649bda4415ffa6b21a8d6ccbed9b57955660",
+      "section_id": "6.2.3.3",
+      "source_byte_range_half_open": [
+        327374,
+        335324
+      ],
+      "source_line_range_inclusive": [
+        1442,
+        1475
+      ],
+      "source_sha256": "6463378a7a53465cb41aced90bdc649bda4415ffa6b21a8d6ccbed9b57955660"
+    },
+    {
+      "destination": "gaps/G15-part-02-canonical-composition-and-integration.md",
+      "destination_anchor": "src-b0084",
+      "id": "B0084",
+      "level": 5,
+      "mechanical_transformations": [],
+      "original_heading": "6.2.3.4 Minimal CanonicalDocumentBuilder extension and atomic application",
+      "rendered_content_sha256": "1e7363c9a379641cade2160aaa0916d2b038a0b1edcf1dd66ef7ee697aab4b42",
+      "section_id": "6.2.3.4",
+      "source_byte_range_half_open": [
+        335324,
+        342542
+      ],
+      "source_line_range_inclusive": [
+        1476,
+        1502
+      ],
+      "source_sha256": "1e7363c9a379641cade2160aaa0916d2b038a0b1edcf1dd66ef7ee697aab4b42"
+    },
+    {
+      "destination": "gaps/G15-part-02-canonical-composition-and-integration.md",
+      "destination_anchor": "src-b0085",
+      "id": "B0085",
+      "level": 5,
+      "mechanical_transformations": [],
+      "original_heading": "6.2.3.5 Footnote/list marker preservation during segment replacement",
+      "rendered_content_sha256": "0641f0a075157c8c3552aeb882ce60ff333efa29f6f987347e57fe16a5fed050",
+      "section_id": "6.2.3.5",
+      "source_byte_range_half_open": [
+        342542,
+        344809
+      ],
+      "source_line_range_inclusive": [
+        1503,
+        1519
+      ],
+      "source_sha256": "0641f0a075157c8c3552aeb882ce60ff333efa29f6f987347e57fe16a5fed050"
+    },
+    {
+      "destination": "gaps/G15-part-02-canonical-composition-and-integration.md",
+      "destination_anchor": "src-b0086",
+      "id": "B0086",
+      "level": 5,
+      "mechanical_transformations": [],
+      "original_heading": "6.2.3.6 Determinism, idempotency and required tests",
+      "rendered_content_sha256": "de460fd1b2034e119b8955e15139bf96754eb74f6c6ee39263ab60ef486d72a2",
+      "section_id": "6.2.3.6",
+      "source_byte_range_half_open": [
+        344809,
+        348252
+      ],
+      "source_line_range_inclusive": [
+        1520,
+        1533
+      ],
+      "source_sha256": "de460fd1b2034e119b8955e15139bf96754eb74f6c6ee39263ab60ef486d72a2"
+    },
+    {
+      "destination": "gaps/G15-part-02-canonical-composition-and-integration.md",
+      "destination_anchor": "src-b0087",
+      "id": "B0087",
+      "level": 5,
+      "mechanical_transformations": [],
+      "original_heading": "6.2.3.5 Fail-closed P2 references and parser exception handling (current-code corrections)",
+      "rendered_content_sha256": "58cc8fe9c51c5c1a09b1aa4d797b9c5399e5cd2f73b78aa0436f6c881119f2fd",
+      "section_id": "6.2.3.5",
+      "source_byte_range_half_open": [
+        348252,
+        352090
+      ],
+      "source_line_range_inclusive": [
+        1534,
+        1545
+      ],
+      "source_sha256": "58cc8fe9c51c5c1a09b1aa4d797b9c5399e5cd2f73b78aa0436f6c881119f2fd"
+    },
+    {
+      "destination": "gaps/G15-part-02-canonical-composition-and-integration.md",
+      "destination_anchor": "src-b0088",
+      "id": "B0088",
+      "level": 4,
+      "mechanical_transformations": [
+        {
+          "after": "[§6.2.3](G15-part-02-canonical-composition-and-integration.md#src-b0080)",
+          "before": "§6.2.3",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "6.2.4 P3 claim-stage invocation — existing runner, exact hand-off",
+      "rendered_content_sha256": "6353e657aaa4d6fc0ba2a10c0743abc874f1f85da302146eb3b02044a498f278",
+      "section_id": "6.2.4",
+      "source_byte_range_half_open": [
+        352090,
+        356871
+      ],
+      "source_line_range_inclusive": [
+        1546,
+        1591
+      ],
+      "source_sha256": "346e1020db150b39a575870b3d8ffeae3f84011b0f699a46686cb71c081c3e42"
+    },
+    {
+      "destination": "gaps/G11-part-01-grammar-audit-and-current-admission.md",
+      "destination_anchor": "src-b0089",
+      "id": "B0089",
+      "level": 3,
+      "mechanical_transformations": [
+        {
+          "after": "[§6.5.1](G11-part-02-target-grammar-manifest.md#src-b0093)",
+          "before": "§6.5.1",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§§6.5.2–6.5.6](../traceability/section-mapping.md#xref-229bba27acb5e433)",
+          "before": "§§6.5.2–6.5.6",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "6.3 Grammar production audit — initial verified inventory",
+      "rendered_content_sha256": "b3d925c9e5642d7c6e08916ca5815f51d5a6fcd106d0f1c585c8e654b091ef3c",
+      "section_id": "6.3",
+      "source_byte_range_half_open": [
+        356871,
+        366165
+      ],
+      "source_line_range_inclusive": [
+        1592,
+        1761
+      ],
+      "source_sha256": "03690fca4e029b7221c06ab3a73a4bc7bee377ad9c38f03298a711eae195d27a"
+    },
+    {
+      "destination": "gaps/G11-part-01-grammar-audit-and-current-admission.md",
+      "destination_anchor": "src-b0090",
+      "id": "B0090",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "6.4 Grammar materialization correctness (G11/G12)",
+      "rendered_content_sha256": "4742a8170f2b4d0a419c61f61160685a7b380c4c1fbea8be93ddd64b5afa934f",
+      "section_id": "6.4",
+      "source_byte_range_half_open": [
+        366165,
+        370154
+      ],
+      "source_line_range_inclusive": [
+        1762,
+        1773
+      ],
+      "source_sha256": "4742a8170f2b4d0a419c61f61160685a7b380c4c1fbea8be93ddd64b5afa934f"
+    },
+    {
+      "destination": "gaps/G11-part-01-grammar-audit-and-current-admission.md",
+      "destination_anchor": "src-b0091",
+      "id": "B0091",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "6.4.1 Exact materializer result and diagnostic changes",
+      "rendered_content_sha256": "77abc15907c96e7e32376cc50eb5114d36bd086ca042dafc55e826a12129c6d4",
+      "section_id": "6.4.1",
+      "source_byte_range_half_open": [
+        370154,
+        376446
+      ],
+      "source_line_range_inclusive": [
+        1774,
+        1801
+      ],
+      "source_sha256": "77abc15907c96e7e32376cc50eb5114d36bd086ca042dafc55e826a12129c6d4"
+    },
+    {
+      "destination": "gaps/G11-part-01-grammar-audit-and-current-admission.md",
+      "destination_anchor": "src-b0092",
+      "id": "B0092",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "6.5 Production admission, semantic preservation and coverage (G11/G12)",
+      "rendered_content_sha256": "b9771ffaa18b4daf198cf31ef75c666d80c2ba3744bc2c65bbcdefa56c7609b6",
+      "section_id": "6.5",
+      "source_byte_range_half_open": [
+        376446,
+        386000
+      ],
+      "source_line_range_inclusive": [
+        1802,
+        1835
+      ],
+      "source_sha256": "b9771ffaa18b4daf198cf31ef75c666d80c2ba3744bc2c65bbcdefa56c7609b6"
+    },
+    {
+      "destination": "gaps/G11-part-02-target-grammar-manifest.md",
+      "destination_anchor": "src-b0093",
+      "id": "B0093",
+      "level": 4,
+      "mechanical_transformations": [
+        {
+          "after": "[§6.5.3.1](G11-part-03-recursive-and-domain-coverage.md#src-b0096)",
+          "before": "§6.5.3.1",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.5.3.4](G06-part-01-script-grammar-and-geometry.md#src-b0099)",
+          "before": "§6.5.3.4",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.5.2](G11-part-01-grammar-audit-and-current-admission.md#src-b0094)",
+          "before": "§6.5.2",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.5.3.1/.4](../traceability/section-mapping.md#xref-fe9ca31c24d60507)",
+          "before": "§6.5.3.1/.4",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "6.5.1 Exact target admission manifest for grammar 1.19 (171/171 IDs)",
+      "rendered_content_sha256": "8b2abcf09d384635ee6b5b62ac9d3082036c3d3336d0f89296097eade5acd01a",
+      "section_id": "6.5.1",
+      "source_byte_range_half_open": [
+        386000,
+        430016
+      ],
+      "source_line_range_inclusive": [
+        1836,
+        2023
+      ],
+      "source_sha256": "789dedf63fc309b28494d6e833a3c7ff9ccd2ab0527603be0e7b4908e96d3360"
+    },
+    {
+      "destination": "gaps/G11-part-01-grammar-audit-and-current-admission.md",
+      "destination_anchor": "src-b0094",
+      "id": "B0094",
+      "level": 4,
+      "mechanical_transformations": [
+        {
+          "after": "[§6.5.3.4](G06-part-01-script-grammar-and-geometry.md#src-b0099)",
+          "before": "§6.5.3.4",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.5.3.7](G06-part-01-script-grammar-and-geometry.md#src-b0102)",
+          "before": "§6.5.3.7",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "6.5.2 Structural prerequisite validators — exact current inventory",
+      "rendered_content_sha256": "103261d0be1adf6a0c25c08e1e017ff2acf27c736210ded5906a0a7879d601ec",
+      "section_id": "6.5.2",
+      "source_byte_range_half_open": [
+        430016,
+        444721
+      ],
+      "source_line_range_inclusive": [
+        2024,
+        2057
+      ],
+      "source_sha256": "f1159b442420e85f9a3a5b618fb60a0522312698d8bbc202d5fd023fab9cb6a3"
+    },
+    {
+      "destination": "gaps/G11-part-01-grammar-audit-and-current-admission.md",
+      "destination_anchor": "src-b0095",
+      "id": "B0095",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "6.5.3 Terminal vocabulary and geometry-only composite coverage",
+      "rendered_content_sha256": "d7c699c82573722e280e85171f891fcb0741dd07158aac8e0cd8100c138276d4",
+      "section_id": "6.5.3",
+      "source_byte_range_half_open": [
+        444721,
+        449779
+      ],
+      "source_line_range_inclusive": [
+        2058,
+        2084
+      ],
+      "source_sha256": "d7c699c82573722e280e85171f891fcb0741dd07158aac8e0cd8100c138276d4"
+    },
+    {
+      "destination": "gaps/G11-part-03-recursive-and-domain-coverage.md",
+      "destination_anchor": "src-b0096",
+      "id": "B0096",
+      "level": 5,
+      "mechanical_transformations": [],
+      "original_heading": "6.5.3.1 Exact recursive grammar additions for same-line arrays and systems",
+      "rendered_content_sha256": "75a0326ddbca73a39b80dc2441907d199bb01279ef87b3cbfea3be7a72110d38",
+      "section_id": "6.5.3.1",
+      "source_byte_range_half_open": [
+        449779,
+        454976
+      ],
+      "source_line_range_inclusive": [
+        2085,
+        2159
+      ],
+      "source_sha256": "75a0326ddbca73a39b80dc2441907d199bb01279ef87b3cbfea3be7a72110d38"
+    },
+    {
+      "destination": "gaps/G11-part-03-recursive-and-domain-coverage.md",
+      "destination_anchor": "src-b0097",
+      "id": "B0097",
+      "level": 5,
+      "mechanical_transformations": [],
+      "original_heading": "6.5.3.2 Multi-row matrix construction without synthetic row terminals",
+      "rendered_content_sha256": "603b3f9ec23787a71f038c626fa4c0fd5d8e17c3c36ecc7563775d5cb0329fef",
+      "section_id": "6.5.3.2",
+      "source_byte_range_half_open": [
+        454976,
+        458655
+      ],
+      "source_line_range_inclusive": [
+        2160,
+        2181
+      ],
+      "source_sha256": "603b3f9ec23787a71f038c626fa4c0fd5d8e17c3c36ecc7563775d5cb0329fef"
+    },
+    {
+      "destination": "gaps/G11-part-03-recursive-and-domain-coverage.md",
+      "destination_anchor": "src-b0098",
+      "id": "B0098",
+      "level": 5,
+      "mechanical_transformations": [
+        {
+          "after": "[§6.7.4](G03-part-01-affine-and-native-shape-evidence.md#src-b0117)",
+          "before": "§6.7.4",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "6.5.3.3 Generalize existing RowHypothesis from page-y to writing-frame normal intervals",
+      "rendered_content_sha256": "b5a531454cc5f6ea48fcf316b50ed1670b08300d4711b26514c80b7d43a4c8ea",
+      "section_id": "6.5.3.3",
+      "source_byte_range_half_open": [
+        458655,
+        463600
+      ],
+      "source_line_range_inclusive": [
+        2182,
+        2201
+      ],
+      "source_sha256": "b88e712b2c307fe8b3a75ee028954f5fe0b9707af51f81826d82d746cf8151ab"
+    },
+    {
+      "destination": "gaps/G06-part-01-script-grammar-and-geometry.md",
+      "destination_anchor": "src-b0099",
+      "id": "B0099",
+      "level": 5,
+      "mechanical_transformations": [],
+      "original_heading": "6.5.3.4 Recursive script operands, explicit markers and prescript grammar",
+      "rendered_content_sha256": "af977c6b7bb09ed9b4cc2b2c6dff2db3a886d6e9b45e0e9fdd676a0b05ee318f",
+      "section_id": "6.5.3.4",
+      "source_byte_range_half_open": [
+        463600,
+        482413
+      ],
+      "source_line_range_inclusive": [
+        2202,
+        2312
+      ],
+      "source_sha256": "af977c6b7bb09ed9b4cc2b2c6dff2db3a886d6e9b45e0e9fdd676a0b05ee318f"
+    },
+    {
+      "destination": "gaps/G11-part-03-recursive-and-domain-coverage.md",
+      "destination_anchor": "src-b0100",
+      "id": "B0100",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "6.5.3.5 Chemistry reaction conditions, current symbol registries and physics-pattern gate",
+      "rendered_content_sha256": "95979c02826466872b6f4297f7bc6bb9bf10f8637a343b52c5656b4a06f9db08",
+      "section_id": "6.5.3.5",
+      "source_byte_range_half_open": [
+        482413,
+        495197
+      ],
+      "source_line_range_inclusive": [
+        2313,
+        2363
+      ],
+      "source_sha256": "95979c02826466872b6f4297f7bc6bb9bf10f8637a343b52c5656b4a06f9db08"
+    },
+    {
+      "destination": "shared/07-drawing-owner-scope-and-marker-evidence.md",
+      "destination_anchor": "src-b0101",
+      "id": "B0101",
+      "level": 4,
+      "mechanical_transformations": [
+        {
+          "after": "[G01](../gaps/G01-reuse-existing-native-capture-evidence.md#src-b0007)",
+          "before": "G01",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G01](../gaps/G01-reuse-existing-native-capture-evidence.md#src-b0007)",
+          "before": "G01",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[§6.2.1.5](07-drawing-owner-scope-and-marker-evidence.md#src-b0078)",
+          "before": "§6.2.1.5",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§§6.2.1.1–.5](../traceability/section-mapping.md#xref-60846790864adda8)",
+          "before": "§§6.2.1.1–.5",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§5.6.2/§5.6.5](../traceability/section-mapping.md#xref-f4a6b04aca483d02)",
+          "before": "§5.6.2/§5.6.5",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "6.5.3.6 Native drawing-marker hypotheses without a shape recognizer",
+      "rendered_content_sha256": "65cb56792934862f62f65040d6e0c3c82858b2a0d72149ff8333eb3e52d3c52f",
+      "section_id": "6.5.3.6",
+      "source_byte_range_half_open": [
+        495197,
+        503736
+      ],
+      "source_line_range_inclusive": [
+        2364,
+        2394
+      ],
+      "source_sha256": "1ad7066efe87ba2cdfa8fe516bb7c8513974d1254c03b58c11d91a05dbb60fe4"
+    },
+    {
+      "destination": "gaps/G06-part-01-script-grammar-and-geometry.md",
+      "destination_anchor": "src-b0102",
+      "id": "B0102",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "6.5.3.7 Unicode script direction evidence — exact, non-normalizing",
+      "rendered_content_sha256": "283f4ff37a873813ff955b0f4ba298fe4b40947f076ae62d9f6c7317637b4252",
+      "section_id": "6.5.3.7",
+      "source_byte_range_half_open": [
+        503736,
+        507200
+      ],
+      "source_line_range_inclusive": [
+        2395,
+        2413
+      ],
+      "source_sha256": "283f4ff37a873813ff955b0f4ba298fe4b40947f076ae62d9f6c7317637b4252"
+    },
+    {
+      "destination": "gaps/G08-part-01-fraction-hypothesis-enumeration.md",
+      "destination_anchor": "src-b0103",
+      "id": "B0103",
+      "level": 4,
+      "mechanical_transformations": [
+        {
+          "after": "[§6.5.3.6](../shared/07-drawing-owner-scope-and-marker-evidence.md#src-b0101)",
+          "before": "§6.5.3.6",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.2.1.3–.5](../traceability/section-mapping.md#xref-7c1bd9097c1059dd)",
+          "before": "§6.2.1.3–.5",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§5.5.3](../shared/01-family-policy-and-thresholds.md#src-b0037)",
+          "before": "§5.5.3",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "6.5.3.8 Fraction hypothesis enumeration and feature schema",
+      "rendered_content_sha256": "9c7f438e5d5209c6e78496afaeeb08acb8a91bfbf2eabb81eca7f219e1dcfdee",
+      "section_id": "6.5.3.8",
+      "source_byte_range_half_open": [
+        507200,
+        520468
+      ],
+      "source_line_range_inclusive": [
+        2414,
+        2462
+      ],
+      "source_sha256": "7ca1c83ef91e0ac9891f6517fe14b6adad2b6888077c73fc9367dd905feaff0a"
+    },
+    {
+      "destination": "gaps/G09-part-01-accent-hypotheses.md",
+      "destination_anchor": "src-b0104",
+      "id": "B0104",
+      "level": 4,
+      "mechanical_transformations": [
+        {
+          "after": "[§§6.2.1.3–.5](../traceability/section-mapping.md#xref-a022cf25bb3c89d5)",
+          "before": "§§6.2.1.3–.5",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§5.9.2/§5.9.3](../traceability/section-mapping.md#xref-6e4b51239b159e08)",
+          "before": "§5.9.2/§5.9.3",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§5.5.3](../shared/01-family-policy-and-thresholds.md#src-b0037)",
+          "before": "§5.5.3",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "6.5.3.9 Accent hypothesis enumeration and feature schema",
+      "rendered_content_sha256": "eb8001f621e11e5feaa1184c3bedc0db5a031d334d6910331a759c405402128a",
+      "section_id": "6.5.3.9",
+      "source_byte_range_half_open": [
+        520468,
+        528694
+      ],
+      "source_line_range_inclusive": [
+        2463,
+        2494
+      ],
+      "source_sha256": "d68a947575ba03b99c2d46e09ec3ead008e50a787230cf043dbabd8b51d0088f"
+    },
+    {
+      "destination": "gaps/G10-part-01-radical-hypotheses.md",
+      "destination_anchor": "src-b0105",
+      "id": "B0105",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "6.5.3.10 Radical hypothesis enumeration and feature schema",
+      "rendered_content_sha256": "ec743b276e08c9951d61f16dc581d7525ab3525d514c77db2d5dd928ab277ab7",
+      "section_id": "6.5.3.10",
+      "source_byte_range_half_open": [
+        528694,
+        537103
+      ],
+      "source_line_range_inclusive": [
+        2495,
+        2528
+      ],
+      "source_sha256": "ec743b276e08c9951d61f16dc581d7525ab3525d514c77db2d5dd928ab277ab7"
+    },
+    {
+      "destination": "gaps/G11-part-04-role-maps-and-production-admission.md",
+      "destination_anchor": "src-b0106",
+      "id": "B0106",
+      "level": 4,
+      "mechanical_transformations": [
+        {
+          "after": "[§6.5.3.4](G06-part-01-script-grammar-and-geometry.md#src-b0099)",
+          "before": "§6.5.3.4",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "6.5.4 RHS child-role map for semantic productions",
+      "rendered_content_sha256": "7b4834f7c911fe926f60838508ee2376ca082ed2c12d6854cbbfed0a12688bb2",
+      "section_id": "6.5.4",
+      "source_byte_range_half_open": [
+        537103,
+        550033
+      ],
+      "source_line_range_inclusive": [
+        2529,
+        2606
+      ],
+      "source_sha256": "44104c350e84039a3012a42664387c134a62805b83d13b0ed7103040d4ec67c6"
+    },
+    {
+      "destination": "gaps/G11-part-04-role-maps-and-production-admission.md",
+      "destination_anchor": "src-b0107",
+      "id": "B0107",
+      "level": 5,
+      "mechanical_transformations": [],
+      "original_heading": "6.5.4.1 Terminal operand-token role map",
+      "rendered_content_sha256": "2f38b846e9a7de29cb02b1bde01b8d10736d67e91d9a30e4f9818e392a7e52fb",
+      "section_id": "6.5.4.1",
+      "source_byte_range_half_open": [
+        550033,
+        553325
+      ],
+      "source_line_range_inclusive": [
+        2607,
+        2644
+      ],
+      "source_sha256": "2f38b846e9a7de29cb02b1bde01b8d10736d67e91d9a30e4f9818e392a7e52fb"
+    },
+    {
+      "destination": "gaps/G11-part-04-role-maps-and-production-admission.md",
+      "destination_anchor": "src-b0108",
+      "id": "B0108",
+      "level": 5,
+      "mechanical_transformations": [],
+      "original_heading": "6.5.4.2 Terminal marker-role map",
+      "rendered_content_sha256": "c757131daf9c226ae189ec7e2a4dee56b47ffa805e4b0ad7a1f97cb25d36197a",
+      "section_id": "6.5.4.2",
+      "source_byte_range_half_open": [
+        553325,
+        558599
+      ],
+      "source_line_range_inclusive": [
+        2645,
+        2710
+      ],
+      "source_sha256": "c757131daf9c226ae189ec7e2a4dee56b47ffa805e4b0ad7a1f97cb25d36197a"
+    },
+    {
+      "destination": "gaps/G11-part-04-role-maps-and-production-admission.md",
+      "destination_anchor": "src-b0109",
+      "id": "B0109",
+      "level": 5,
+      "mechanical_transformations": [
+        {
+          "after": "[§6.5.4](G11-part-04-role-maps-and-production-admission.md#src-b0106)",
+          "before": "§6.5.4",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§§6.5.4.1–.2](../traceability/section-mapping.md#xref-8ef71d6e71aefd5e)",
+          "before": "§§6.5.4.1–.2",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.5.4](G11-part-04-role-maps-and-production-admission.md#src-b0106)",
+          "before": "§6.5.4",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.5.2](G11-part-01-grammar-audit-and-current-admission.md#src-b0094)",
+          "before": "§6.5.2",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.5.3](G11-part-01-grammar-audit-and-current-admission.md#src-b0095)",
+          "before": "§6.5.3",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "6.5.4.3 Deterministic nonterminal child-role index resolution",
+      "rendered_content_sha256": "64dae441df8c879435da2ffd34802fcf8e6fd981d1cfb369ffe27b8c95efd780",
+      "section_id": "6.5.4.3",
+      "source_byte_range_half_open": [
+        558599,
+        566869
+      ],
+      "source_line_range_inclusive": [
+        2711,
+        2751
+      ],
+      "source_sha256": "6263edc99b0b06af407d1b18826be9fb573d5660a919ac7ce0f1acd53000e1cc"
+    },
+    {
+      "destination": "gaps/G11-part-04-role-maps-and-production-admission.md",
+      "destination_anchor": "src-b0110",
+      "id": "B0110",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "6.5.5 Exact production admission algorithm — replace prefix/family filters",
+      "rendered_content_sha256": "df18044b7566de5327a373829c228cc82810de4e40f2f314e696522ea137eeda",
+      "section_id": "6.5.5",
+      "source_byte_range_half_open": [
+        566869,
+        574761
+      ],
+      "source_line_range_inclusive": [
+        2752,
+        2784
+      ],
+      "source_sha256": "df18044b7566de5327a373829c228cc82810de4e40f2f314e696522ea137eeda"
+    },
+    {
+      "destination": "gaps/G11-part-04-role-maps-and-production-admission.md",
+      "destination_anchor": "src-b0111",
+      "id": "B0111",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "6.5.6 Component-role admission matrix",
+      "rendered_content_sha256": "41df21bffb11897d861149148d5abdb4fdce43334159e7a6cc46e5a0cc4f9845",
+      "section_id": "6.5.6",
+      "source_byte_range_half_open": [
+        574761,
+        578889
+      ],
+      "source_line_range_inclusive": [
+        2785,
+        2823
+      ],
+      "source_sha256": "41df21bffb11897d861149148d5abdb4fdce43334159e7a6cc46e5a0cc4f9845"
+    },
+    {
+      "destination": "gaps/G16-part-02-test-migration-and-regression-ownership.md",
+      "destination_anchor": "src-b0112",
+      "id": "B0112",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "6.6 Existing test-suite migration map and regression ownership",
+      "rendered_content_sha256": "d5732b08f46e4fb78f6b60464fee6f1ff3b60ca3c5cab9480bc5908e3903dede",
+      "section_id": "6.6",
+      "source_byte_range_half_open": [
+        578889,
+        588505
+      ],
+      "source_line_range_inclusive": [
+        2824,
+        2855
+      ],
+      "source_sha256": "d5732b08f46e4fb78f6b60464fee6f1ff3b60ca3c5cab9480bc5908e3903dede"
+    },
+    {
+      "destination": "gaps/G03-part-01-affine-and-native-shape-evidence.md",
+      "destination_anchor": "src-b0113",
+      "id": "B0113",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "6.7 Affine and native-shape evidence — derive bounded quads from v6 RAWDICT",
+      "rendered_content_sha256": "a5e1abb1178cc88d9f6429f38ec5915052a2186e39284032da462cc0d910f47d",
+      "section_id": "6.7",
+      "source_byte_range_half_open": [
+        588505,
+        588588
+      ],
+      "source_line_range_inclusive": [
+        2856,
+        2857
+      ],
+      "source_sha256": "a5e1abb1178cc88d9f6429f38ec5915052a2186e39284032da462cc0d910f47d"
+    },
+    {
+      "destination": "gaps/G03-part-01-affine-and-native-shape-evidence.md",
+      "destination_anchor": "src-b0114",
+      "id": "B0114",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "6.7.1 Binding M1 decisions and the actual V1 evidence boundary",
+      "rendered_content_sha256": "133bdf22eb9ba882da7f3604d9e47d79b8424356240e7d29c2fec88178db14ab",
+      "section_id": "6.7.1",
+      "source_byte_range_half_open": [
+        588588,
+        590730
+      ],
+      "source_line_range_inclusive": [
+        2858,
+        2870
+      ],
+      "source_sha256": "133bdf22eb9ba882da7f3604d9e47d79b8424356240e7d29c2fec88178db14ab"
+    },
+    {
+      "destination": "gaps/G03-part-01-affine-and-native-shape-evidence.md",
+      "destination_anchor": "src-b0115",
+      "id": "B0115",
+      "level": 4,
+      "mechanical_transformations": [
+        {
+          "after": "[§5.9.1](../shared/04-cross-section-and-model-contracts.md#src-b0058)",
+          "before": "§5.9.1",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "6.7.2 Exact derived-quad call and source binding",
+      "rendered_content_sha256": "b8328ee38c591f7f8a80e4efb0e1b5230be416c31adccafbedc0a5c8b59784a8",
+      "section_id": "6.7.2",
+      "source_byte_range_half_open": [
+        590730,
+        593545
+      ],
+      "source_line_range_inclusive": [
+        2871,
+        2884
+      ],
+      "source_sha256": "00ebcbf843d7aec4c30b3d936472726f55000a7ac210ff685d32daf0c7d0412f"
+    },
+    {
+      "destination": "gaps/G03-part-01-affine-and-native-shape-evidence.md",
+      "destination_anchor": "src-b0116",
+      "id": "B0116",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "6.7.3 Bounded derivation and failure semantics",
+      "rendered_content_sha256": "87f29dd2d9f5c8d21bcc70068e3836488dad37c276c17d5427a93f2ebe892477",
+      "section_id": "6.7.3",
+      "source_byte_range_half_open": [
+        593545,
+        595490
+      ],
+      "source_line_range_inclusive": [
+        2885,
+        2895
+      ],
+      "source_sha256": "87f29dd2d9f5c8d21bcc70068e3836488dad37c276c17d5427a93f2ebe892477"
+    },
+    {
+      "destination": "gaps/G03-part-01-affine-and-native-shape-evidence.md",
+      "destination_anchor": "src-b0117",
+      "id": "B0117",
+      "level": 4,
+      "mechanical_transformations": [
+        {
+          "after": "[§5.5.8](../shared/02-calibration-and-threshold-selection.md#src-b0042)",
+          "before": "§5.5.8",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "6.7.4 Local frame calculation and strict capability claim",
+      "rendered_content_sha256": "e4c5be9cc21ba8d229269eedcf0569b338fd47fdcdde411504e512845e8f1304",
+      "section_id": "6.7.4",
+      "source_byte_range_half_open": [
+        595490,
+        597898
+      ],
+      "source_line_range_inclusive": [
+        2896,
+        2908
+      ],
+      "source_sha256": "e1c8c937243365764f56d57da19069217e40f6dd3251c5df59b7c6827e60cc10"
+    },
+    {
+      "destination": "gaps/G03-part-01-affine-and-native-shape-evidence.md",
+      "destination_anchor": "src-b0118",
+      "id": "B0118",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "6.7.5 Script-specific M1-B constraint",
+      "rendered_content_sha256": "88ee825a1f478e5038bd7302569d29ea36528fa51a21ffd9c0e885dca73c2833",
+      "section_id": "6.7.5",
+      "source_byte_range_half_open": [
+        597898,
+        599195
+      ],
+      "source_line_range_inclusive": [
+        2909,
+        2917
+      ],
+      "source_sha256": "88ee825a1f478e5038bd7302569d29ea36528fa51a21ffd9c0e885dca73c2833"
+    },
+    {
+      "destination": "gaps/G03-part-01-affine-and-native-shape-evidence.md",
+      "destination_anchor": "src-b0119",
+      "id": "B0119",
+      "level": 4,
+      "mechanical_transformations": [],
+      "original_heading": "6.7.6 Required tests and non-claims",
+      "rendered_content_sha256": "1d419e7c2766cbd22075856877cb6f12a2c4ad096165e0954320cb92d526dc13",
+      "section_id": "6.7.6",
+      "source_byte_range_half_open": [
+        599195,
+        601186
+      ],
+      "source_line_range_inclusive": [
+        2918,
+        2933
+      ],
+      "source_sha256": "1d419e7c2766cbd22075856877cb6f12a2c4ad096165e0954320cb92d526dc13"
+    },
+    {
+      "destination": "gaps/G05-part-01-region-hypotheses.md",
+      "destination_anchor": "src-b0120",
+      "id": "B0120",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "6.8 Region hypotheses and owner/region boundaries — reuse existing page layout",
+      "rendered_content_sha256": "b27c4fb64f228042c4ac91a609eba0ff468efca32b0ea23b5a100108901ff72e",
+      "section_id": "6.8",
+      "source_byte_range_half_open": [
+        601186,
+        604560
+      ],
+      "source_line_range_inclusive": [
+        2934,
+        2952
+      ],
+      "source_sha256": "b27c4fb64f228042c4ac91a609eba0ff468efca32b0ea23b5a100108901ff72e"
+    },
+    {
+      "destination": "status/01-implementation-sequence-and-readiness.md",
+      "destination_anchor": "src-b0121",
+      "id": "B0121",
+      "level": 2,
+      "mechanical_transformations": [
+        {
+          "after": "[G16](../gaps/G16-qualification-infrastructure.md#src-b0023)",
+          "before": "G16",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G01](../gaps/G01-reuse-existing-native-capture-evidence.md#src-b0007)",
+          "before": "G01",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G07](../gaps/G07-reuse-drawing-observations-and-neutral-geometry-candidates.md#src-b0014)",
+          "before": "G07",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G11](../gaps/G11-structural-and-domain-coverage.md#src-b0018)",
+          "before": "G11",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G08](../gaps/G08-recursive-containment-versus-direct-ownership.md#src-b0015)",
+          "before": "G08",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G12](../gaps/G12-joint-ambiguity-resolution-and-existing-graph.md#src-b0019)",
+          "before": "G12",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G15](../gaps/G15-canonical-composition-and-orchestration.md#src-b0022)",
+          "before": "G15",
+          "count": 1,
+          "kind": "gap_reference"
+        }
+      ],
+      "original_heading": "7. Implementation sequence aligned to the approved five-step roadmap",
+      "rendered_content_sha256": "8c10192edf669cb402c57a438d65efb2e2f9be5d87fde521ff8b79f614aa6838",
+      "section_id": "7",
+      "source_byte_range_half_open": [
+        604560,
+        606934
+      ],
+      "source_line_range_inclusive": [
+        2953,
+        2964
+      ],
+      "source_sha256": "926c18f062d8ed7fbec1e3336453b3e79d2c33340a79c4fef853ed3f9dd34467"
+    },
+    {
+      "destination": "status/01-implementation-sequence-and-readiness.md",
+      "destination_anchor": "src-b0122",
+      "id": "B0122",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "7.1 Engineering implementation order within Steps 1–4",
+      "rendered_content_sha256": "925e90ce028fc9a78836233e4291a38686e0ce15ca0060bced501442e8da1f4d",
+      "section_id": "7.1",
+      "source_byte_range_half_open": [
+        606934,
+        609607
+      ],
+      "source_line_range_inclusive": [
+        2965,
+        2976
+      ],
+      "source_sha256": "925e90ce028fc9a78836233e4291a38686e0ce15ca0060bced501442e8da1f4d"
+    },
+    {
+      "destination": "status/01-implementation-sequence-and-readiness.md",
+      "destination_anchor": "src-b0123",
+      "id": "B0123",
+      "level": 3,
+      "mechanical_transformations": [
+        {
+          "after": "[G13](../gaps/G13-recognizer-admission-excluded.md#src-b0020)",
+          "before": "G13",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G14](../gaps/G14-multimodal-fusion-excluded.md#src-b0021)",
+          "before": "G14",
+          "count": 1,
+          "kind": "gap_reference"
+        }
+      ],
+      "original_heading": "7.2 Binding scope and non-goals",
+      "rendered_content_sha256": "1715ce927e7d0b9f065c813e605bb478f555b421fc75056004bde8d3f9fd5c60",
+      "section_id": "7.2",
+      "source_byte_range_half_open": [
+        609607,
+        610538
+      ],
+      "source_line_range_inclusive": [
+        2977,
+        2984
+      ],
+      "source_sha256": "c96289853c03d5af00375f21206c5f0a89a67ff26b1c4e084d6e3fdcfbf2035a"
+    },
+    {
+      "destination": "reviews/01-adversarial-closure.md",
+      "destination_anchor": "src-b0124",
+      "id": "B0124",
+      "level": 2,
+      "mechanical_transformations": [],
+      "original_heading": "8. Adversarial closure and remaining gates",
+      "rendered_content_sha256": "cedcf8fc431ce7b4ae98240e1e57742fc8a071404060f04754c449b8f233c90f",
+      "section_id": "8",
+      "source_byte_range_half_open": [
+        610538,
+        610585
+      ],
+      "source_line_range_inclusive": [
+        2985,
+        2986
+      ],
+      "source_sha256": "cedcf8fc431ce7b4ae98240e1e57742fc8a071404060f04754c449b8f233c90f"
+    },
+    {
+      "destination": "reviews/01-adversarial-closure.md",
+      "destination_anchor": "src-b0125",
+      "id": "B0125",
+      "level": 3,
+      "mechanical_transformations": [
+        {
+          "after": "[§1](../00-shared-context.md#src-b0003)",
+          "before": "§1",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "8.1 Verified and specified in this pass",
+      "rendered_content_sha256": "87f4c5038774d47c1b115c3d95b2e69fd33077348eb7f26facd8f83fcfc21a27",
+      "section_id": "8.1",
+      "source_byte_range_half_open": [
+        610585,
+        612550
+      ],
+      "source_line_range_inclusive": [
+        2987,
+        2999
+      ],
+      "source_sha256": "2b4ef5cb8963608d1cd430d072bdc2e65d08736ac337e33fdecf8d83b85937e5"
+    },
+    {
+      "destination": "status/01-implementation-sequence-and-readiness.md",
+      "destination_anchor": "src-b0126",
+      "id": "B0126",
+      "level": 3,
+      "mechanical_transformations": [],
+      "original_heading": "8.2 Still open — do not claim implementation-ready qualification",
+      "rendered_content_sha256": "345f9d6ce8258ab852cd92d53afff15e1cc53fbdbdeb61ac576d6e96b8eb1a33",
+      "section_id": "8.2",
+      "source_byte_range_half_open": [
+        612550,
+        614732
+      ],
+      "source_line_range_inclusive": [
+        3000,
+        3009
+      ],
+      "source_sha256": "345f9d6ce8258ab852cd92d53afff15e1cc53fbdbdeb61ac576d6e96b8eb1a33"
+    },
+    {
+      "destination": "status/01-implementation-sequence-and-readiness.md",
+      "destination_anchor": "src-b0127",
+      "id": "B0127",
+      "level": 3,
+      "mechanical_transformations": [
+        {
+          "after": "[G01](../gaps/G01-reuse-existing-native-capture-evidence.md#src-b0007)",
+          "before": "G01",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G02](../gaps/G02-evidence-correlation-and-lexical-fidelity.md#src-b0008)",
+          "before": "G02",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G03](../gaps/G03-rotation-aware-pair-geometry-local-scale-and-uncertainty.md#src-b0010)",
+          "before": "G03",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G04](../gaps/G04-optional-font-metrics-are-unavailable-evidence.md#src-b0011)",
+          "before": "G04",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G05](../gaps/G05-region-admission-and-scope-in-the-existing-page-graph.md#src-b0012)",
+          "before": "G05",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G06](../gaps/G06-script-candidate-completeness-and-evidence-only-geometry.md#src-b0013)",
+          "before": "G06",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G05](../gaps/G05-region-admission-and-scope-in-the-existing-page-graph.md#src-b0012)",
+          "before": "G05",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G07](../gaps/G07-reuse-drawing-observations-and-neutral-geometry-candidates.md#src-b0014)",
+          "before": "G07",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G08](../gaps/G08-recursive-containment-versus-direct-ownership.md#src-b0015)",
+          "before": "G08",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G05](../gaps/G05-region-admission-and-scope-in-the-existing-page-graph.md#src-b0012)",
+          "before": "G05",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G09](../gaps/G09-accent-hypotheses-and-marker-models.md#src-b0016)",
+          "before": "G09",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G05](../gaps/G05-region-admission-and-scope-in-the-existing-page-graph.md#src-b0012)",
+          "before": "G05",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G10](../gaps/G10-radical-scope-and-marker-evidence.md#src-b0017)",
+          "before": "G10",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G11](../gaps/G11-structural-and-domain-coverage.md#src-b0018)",
+          "before": "G11",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G12](../gaps/G12-joint-ambiguity-resolution-and-existing-graph.md#src-b0019)",
+          "before": "G12",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G13](../gaps/G13-recognizer-admission-excluded.md#src-b0020)",
+          "before": "G13",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G14](../gaps/G14-multimodal-fusion-excluded.md#src-b0021)",
+          "before": "G14",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G15](../gaps/G15-canonical-composition-and-orchestration.md#src-b0022)",
+          "before": "G15",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G16](../gaps/G16-qualification-infrastructure.md#src-b0023)",
+          "before": "G16",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G16.1](../gaps/G16-part-01-executable-qualification-contract.md#src-b0024)",
+          "before": "G16.1",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G01](../gaps/G01-reuse-existing-native-capture-evidence.md#src-b0007)",
+          "before": "G01",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G02](../gaps/G02-evidence-correlation-and-lexical-fidelity.md#src-b0008)",
+          "before": "G02",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G03](../gaps/G03-rotation-aware-pair-geometry-local-scale-and-uncertainty.md#src-b0010)",
+          "before": "G03",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G04](../gaps/G04-optional-font-metrics-are-unavailable-evidence.md#src-b0011)",
+          "before": "G04",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G05](../gaps/G05-region-admission-and-scope-in-the-existing-page-graph.md#src-b0012)",
+          "before": "G05",
+          "count": 2,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G06](../gaps/G06-script-candidate-completeness-and-evidence-only-geometry.md#src-b0013)",
+          "before": "G06",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G07](../gaps/G07-reuse-drawing-observations-and-neutral-geometry-candidates.md#src-b0014)",
+          "before": "G07",
+          "count": 2,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G08](../gaps/G08-recursive-containment-versus-direct-ownership.md#src-b0015)",
+          "before": "G08",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G09](../gaps/G09-accent-hypotheses-and-marker-models.md#src-b0016)",
+          "before": "G09",
+          "count": 2,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G10](../gaps/G10-radical-scope-and-marker-evidence.md#src-b0017)",
+          "before": "G10",
+          "count": 2,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G11](../gaps/G11-structural-and-domain-coverage.md#src-b0018)",
+          "before": "G11",
+          "count": 2,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G12](../gaps/G12-joint-ambiguity-resolution-and-existing-graph.md#src-b0019)",
+          "before": "G12",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G13](../gaps/G13-recognizer-admission-excluded.md#src-b0020)",
+          "before": "G13",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G14](../gaps/G14-multimodal-fusion-excluded.md#src-b0021)",
+          "before": "G14",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G15](../gaps/G15-canonical-composition-and-orchestration.md#src-b0022)",
+          "before": "G15",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G16](../gaps/G16-qualification-infrastructure.md#src-b0023)",
+          "before": "G16",
+          "count": 2,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[§1](../00-shared-context.md#src-b0003)",
+          "before": "§1",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§G02.1.**](../traceability/section-mapping.md#xref-0a7dd859b4b72a92)",
+          "before": "§G02.1.**",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§§6.2.1.1–.4](../traceability/section-mapping.md#xref-3ee0a4dad75a7671)",
+          "before": "§§6.2.1.1–.4",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§§6.5.3.1/.4](../traceability/section-mapping.md#xref-708f7a9ca4c05b77)",
+          "before": "§§6.5.3.1/.4",
+          "count": 1,
+          "kind": "section_reference"
+        },
+        {
+          "after": "[§6.2.3.**](../traceability/section-mapping.md#xref-b9ee3612e8d58f55)",
+          "before": "§6.2.3.**",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "8.3 Per-gap design completeness matrix",
+      "rendered_content_sha256": "d23914d350f75e0cc2104c96bd886805a7ab1b7291ff97ed4294dcbb889dffdd",
+      "section_id": "8.3",
+      "source_byte_range_half_open": [
+        614732,
+        622198
+      ],
+      "source_line_range_inclusive": [
+        3010,
+        3034
+      ],
+      "source_sha256": "58e2ef713fa0c2bdf03db4e8e829751b4331e2509e4729e68adbe502f68ba0be"
+    },
+    {
+      "destination": "status/01-implementation-sequence-and-readiness.md",
+      "destination_anchor": "src-b0128",
+      "id": "B0128",
+      "level": 3,
+      "mechanical_transformations": [
+        {
+          "after": "[G05](../gaps/G05-region-admission-and-scope-in-the-existing-page-graph.md#src-b0012)",
+          "before": "G05",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G07](../gaps/G07-reuse-drawing-observations-and-neutral-geometry-candidates.md#src-b0014)",
+          "before": "G07",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G09](../gaps/G09-accent-hypotheses-and-marker-models.md#src-b0016)",
+          "before": "G09",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G10](../gaps/G10-radical-scope-and-marker-evidence.md#src-b0017)",
+          "before": "G10",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[G11](../gaps/G11-structural-and-domain-coverage.md#src-b0018)",
+          "before": "G11",
+          "count": 1,
+          "kind": "gap_reference"
+        },
+        {
+          "after": "[§8.3](01-implementation-sequence-and-readiness.md#src-b0127)",
+          "before": "§8.3",
+          "count": 1,
+          "kind": "section_reference"
+        }
+      ],
+      "original_heading": "8.4 Implementation-readiness decision",
+      "rendered_content_sha256": "6a12eaa22269da528e7cebdbdf9d817afd39f9866add93e8094d3ae87f792728",
+      "section_id": "8.4",
+      "source_byte_range_half_open": [
+        622198,
+        623064
+      ],
+      "source_line_range_inclusive": [
+        3035,
+        3038
+      ],
+      "source_sha256": "cb3c49a33fc3e449e78d117c665aefdeaf45a4e3ccf7623510151b2690b595cb"
+    },
+    {
+      "destination": "shared/08-repository-evidence-index.md",
+      "destination_anchor": "src-b0129",
+      "id": "B0129",
+      "level": 2,
+      "mechanical_transformations": [],
+      "original_heading": "9. Repository evidence index",
+      "rendered_content_sha256": "bd95e8715c0811dbcbfb537b9bae9c7b7b5b8f08c6ea2b01cf495019499c2659",
+      "section_id": "9",
+      "source_byte_range_half_open": [
+        623064,
+        628803
+      ],
+      "source_line_range_inclusive": [
+        3039,
+        3073
+      ],
+      "source_sha256": "bd95e8715c0811dbcbfb537b9bae9c7b7b5b8f08c6ea2b01cf495019499c2659"
+    }
+  ],
+  "decomposition_kind": "lossless mechanical source-block decomposition",
+  "documents": [
+    {
+      "budget_count": 3789,
+      "cl100k_base": 3774,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 3789,
+      "path": "00-shared-context.md",
+      "sha256": "1a2ff81b037e1170c747f3deb68ae2137d6412f402f003be477481173484a7a2"
+    },
+    {
+      "budget_count": 2692,
+      "cl100k_base": 2692,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 2690,
+      "path": "gaps/G01-reuse-existing-native-capture-evidence.md",
+      "sha256": "99beac29f236a6ed3909a63f2ecc8efb2c0640c4fd13344c2e8b38be5384d94c"
+    },
+    {
+      "budget_count": 3138,
+      "cl100k_base": 3138,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 3115,
+      "path": "gaps/G02-evidence-correlation-and-lexical-fidelity.md",
+      "sha256": "8f15852736db52130e5caa1c45b75158747563f4314fc09caca15057e6507f9b"
+    },
+    {
+      "budget_count": 3537,
+      "cl100k_base": 3534,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 3537,
+      "path": "gaps/G03-part-01-affine-and-native-shape-evidence.md",
+      "sha256": "63028c5c71f7392fbb4e9fcc3c78e0960bc008a95d8a2c6a590b71db2647f276"
+    },
+    {
+      "budget_count": 3044,
+      "cl100k_base": 3036,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 3044,
+      "path": "gaps/G03-rotation-aware-pair-geometry-local-scale-and-uncertainty.md",
+      "sha256": "fa35e3eba25a02be2db08f50646047e6214a8624ebaddc11f431d78f9bc9e1ea"
+    },
+    {
+      "budget_count": 1479,
+      "cl100k_base": 1476,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 1479,
+      "path": "gaps/G04-optional-font-metrics-are-unavailable-evidence.md",
+      "sha256": "e11058dcff3ffd866c18834684ed0928c0b3fadc0e4833b4fc7a1fc280fd8760"
+    },
+    {
+      "budget_count": 791,
+      "cl100k_base": 791,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 789,
+      "path": "gaps/G05-part-01-region-hypotheses.md",
+      "sha256": "d23188c408eb7df504278cb2894984f21bf3e04c7650bc308a3a6c4d4dfe5a2a"
+    },
+    {
+      "budget_count": 2277,
+      "cl100k_base": 2273,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 2277,
+      "path": "gaps/G05-region-admission-and-scope-in-the-existing-page-graph.md",
+      "sha256": "53fd405b95474fcbf211f85b0fcfdd435553863f5a8c11858d01e0342f3b4944"
+    },
+    {
+      "budget_count": 4717,
+      "cl100k_base": 4682,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 4717,
+      "path": "gaps/G06-part-01-script-grammar-and-geometry.md",
+      "sha256": "3c68db500259a6b6a01ca38fd6866a5c96841bd76b0a5500cef905efa6555e1d"
+    },
+    {
+      "budget_count": 2282,
+      "cl100k_base": 2279,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 2282,
+      "path": "gaps/G06-script-candidate-completeness-and-evidence-only-geometry.md",
+      "sha256": "f051b003e1d532ec4d6b898c7f56abc20e2c6ced0b3ab536f49d64b28df2a11e"
+    },
+    {
+      "budget_count": 2864,
+      "cl100k_base": 2856,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 2864,
+      "path": "gaps/G07-reuse-drawing-observations-and-neutral-geometry-candidates.md",
+      "sha256": "a1de70a8474c30ea61ff91b0f9e165acfc5d475c0c2f3f746ddf2cfadee75d74"
+    },
+    {
+      "budget_count": 2786,
+      "cl100k_base": 2777,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 2786,
+      "path": "gaps/G08-part-01-fraction-hypothesis-enumeration.md",
+      "sha256": "ee37a1194075156209a26c2b1b4000461a212f9c35a33578e5969a928f85154e"
+    },
+    {
+      "budget_count": 1839,
+      "cl100k_base": 1839,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 1835,
+      "path": "gaps/G08-recursive-containment-versus-direct-ownership.md",
+      "sha256": "58352c7c5eed22ce465abfa3d250c7413e9ac8596e7ff3c4110dcba4a5d5e4b1"
+    },
+    {
+      "budget_count": 2557,
+      "cl100k_base": 2547,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 2557,
+      "path": "gaps/G09-accent-hypotheses-and-marker-models.md",
+      "sha256": "9710543bf99e70e8926fe55515dd295d8af946f6d1a8d4cf3a45441fc1030b82"
+    },
+    {
+      "budget_count": 1806,
+      "cl100k_base": 1806,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 1800,
+      "path": "gaps/G09-part-01-accent-hypotheses.md",
+      "sha256": "4c5537e2efd7cba6c9d022ec59169cf5422bae808fc35a6feb599f73cc52d41f"
+    },
+    {
+      "budget_count": 1815,
+      "cl100k_base": 1814,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 1815,
+      "path": "gaps/G10-part-01-radical-hypotheses.md",
+      "sha256": "16c12d26507d0b14741e216e1e9600ed2709aa162990c23dcec5226e20dbdff4"
+    },
+    {
+      "budget_count": 2607,
+      "cl100k_base": 2595,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 2607,
+      "path": "gaps/G10-radical-scope-and-marker-evidence.md",
+      "sha256": "646c635c1b29b875a5aac5c0f2e75b6ccff3227701129ae6ecd89b6a2aaa46a1"
+    },
+    {
+      "budget_count": 11135,
+      "cl100k_base": 11034,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 11135,
+      "path": "gaps/G11-part-01-grammar-audit-and-current-admission.md",
+      "sha256": "7a70a5f293fd518400f137e8a00b20392a3fa9c9854a1f3ccadf131e9fd6c9b2"
+    },
+    {
+      "budget_count": 11557,
+      "cl100k_base": 11323,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 11557,
+      "path": "gaps/G11-part-02-target-grammar-manifest.md",
+      "sha256": "ba4838579d8a4061425f6c40aad44b381c481f5ae6313c5106fb8030fa01e803"
+    },
+    {
+      "budget_count": 6054,
+      "cl100k_base": 6025,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 6054,
+      "path": "gaps/G11-part-03-recursive-and-domain-coverage.md",
+      "sha256": "aa84d20a7c9c1e21a0f6415f0537a0aa439a4e23beb34c394f0f2aa269f2b998"
+    },
+    {
+      "budget_count": 10461,
+      "cl100k_base": 10393,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 10461,
+      "path": "gaps/G11-part-04-role-maps-and-production-admission.md",
+      "sha256": "3510c91811c1bfa807da26d9bb0588e5ef2c3ce4c823869a4255879dc27be35a"
+    },
+    {
+      "budget_count": 3803,
+      "cl100k_base": 3797,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 3803,
+      "path": "gaps/G11-structural-and-domain-coverage.md",
+      "sha256": "35e06c5e259993cae4724197717d8354f847145311d233ce42517e959c748d44"
+    },
+    {
+      "budget_count": 2642,
+      "cl100k_base": 2642,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 2634,
+      "path": "gaps/G12-joint-ambiguity-resolution-and-existing-graph.md",
+      "sha256": "60cd9a0e20b0bb7ddd93c59f45346436031ccca254128594c32378ff388bcad3"
+    },
+    {
+      "budget_count": 2098,
+      "cl100k_base": 2098,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 2095,
+      "path": "gaps/G12-part-01-joint-solver-feedback.md",
+      "sha256": "2d90f678321b59acf6f4f2e245b3a028945bdd0958d466bb618c0ea930467a24"
+    },
+    {
+      "budget_count": 1177,
+      "cl100k_base": 1172,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 1177,
+      "path": "gaps/G13-recognizer-admission-excluded.md",
+      "sha256": "a25c0ab23f51b8f17859836e14af4cbbaa331ccb8e4798cf1d78c4d3243c0c0b"
+    },
+    {
+      "budget_count": 1198,
+      "cl100k_base": 1192,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 1198,
+      "path": "gaps/G14-multimodal-fusion-excluded.md",
+      "sha256": "77e2f966b2e143ea360fdd4c69b303d1418e0b2c1fe068bba4e174e6d47fab48"
+    },
+    {
+      "budget_count": 3112,
+      "cl100k_base": 3110,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 3112,
+      "path": "gaps/G15-canonical-composition-and-orchestration.md",
+      "sha256": "c3b60b41fe19379eaf9060a49aa35c307d7e975569e0579a479c643cb94bba1d"
+    },
+    {
+      "budget_count": 4253,
+      "cl100k_base": 4253,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 4239,
+      "path": "gaps/G15-part-01-external-artifact-boundary.md",
+      "sha256": "8afe4ec872533ca687380ec521eac8ee316e02faf82ce3b441ff0c07708355f7"
+    },
+    {
+      "budget_count": 9745,
+      "cl100k_base": 9742,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 9745,
+      "path": "gaps/G15-part-02-canonical-composition-and-integration.md",
+      "sha256": "cf8b0e3d11f88485970ea2e33ea3f351ba818e5ff743750fc0c16e6d0c94f51f"
+    },
+    {
+      "budget_count": 1013,
+      "cl100k_base": 1010,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 1013,
+      "path": "gaps/G16-part-01-executable-qualification-contract.md",
+      "sha256": "ab3860323a6f5419b004454418ebff70280ff3549f5ef6d1ebb8751643c13b42"
+    },
+    {
+      "budget_count": 2093,
+      "cl100k_base": 2086,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 2093,
+      "path": "gaps/G16-part-02-test-migration-and-regression-ownership.md",
+      "sha256": "c3c8b64906eb6e5210f489dd8487fa54ac90aeb6ca8d62c0f93e7a09fa404b19"
+    },
+    {
+      "budget_count": 2262,
+      "cl100k_base": 2260,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 2262,
+      "path": "gaps/G16-qualification-infrastructure.md",
+      "sha256": "fa39de73252a0487b183d346e5e2170c5c3cba8ead5a75a2ca525e12b0eeaada"
+    },
+    {
+      "budget_count": 605,
+      "cl100k_base": 603,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 605,
+      "path": "reviews/01-adversarial-closure.md",
+      "sha256": "59d94fcf3a1ee2b9612aa4a83e68b17b2539ee92b90060ebe75b145e5fe6954f"
+    },
+    {
+      "budget_count": 12140,
+      "cl100k_base": 12133,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 12140,
+      "path": "shared/01-family-policy-and-thresholds.md",
+      "sha256": "9216db5ebfb8049b025944babb83eb6f88db998ce4edb3e961e1dd71b21f2168"
+    },
+    {
+      "budget_count": 3143,
+      "cl100k_base": 3126,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 3143,
+      "path": "shared/02-calibration-and-threshold-selection.md",
+      "sha256": "efeb6197b04614a8b00dde1fc12c250503e8c627b4fd93e1170e4e4ba5152136"
+    },
+    {
+      "budget_count": 8861,
+      "cl100k_base": 8849,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 8861,
+      "path": "shared/03-bounded-candidate-enumeration.md",
+      "sha256": "8ae8a3bb469f9c2de48898442b88037faab636e92679ff16e559b269ab4aacd9"
+    },
+    {
+      "budget_count": 6715,
+      "cl100k_base": 6715,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 6705,
+      "path": "shared/04-cross-section-and-model-contracts.md",
+      "sha256": "50a22bf6cd6c4d1a54c778a93a2ae50b191389d96103389d43fed23a421e310f"
+    },
+    {
+      "budget_count": 6973,
+      "cl100k_base": 6928,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 6973,
+      "path": "shared/05-structure-and-synthesis-registries.md",
+      "sha256": "69668616c22bc1109fb1213163deb566895e1367ce35dcd75056d3a86842fcf7"
+    },
+    {
+      "budget_count": 2491,
+      "cl100k_base": 2490,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 2491,
+      "path": "shared/06-integration-contracts.md",
+      "sha256": "8ef347fde109ff566e7fc8d1e814b3dcf4f841bd7ceedeac6a285f628b11f190"
+    },
+    {
+      "budget_count": 10081,
+      "cl100k_base": 10071,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 10081,
+      "path": "shared/07-drawing-owner-scope-and-marker-evidence.md",
+      "sha256": "cef31ef49038757b565e502cc225fd35afa35a0429f11a97bc535f12243101ce"
+    },
+    {
+      "budget_count": 1868,
+      "cl100k_base": 1868,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 1866,
+      "path": "shared/08-repository-evidence-index.md",
+      "sha256": "4006597b2fbb5a72c4c0f15952c67c281c8b5d9036e9bda37a143d0edbc37a44"
+    },
+    {
+      "budget_count": 5205,
+      "cl100k_base": 5205,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 5202,
+      "path": "status/01-implementation-sequence-and-readiness.md",
+      "sha256": "fed5cd5d00a0664293ed843fd5180da7e2686bf520d86979ae1cdc25d8f2b024"
+    },
+    {
+      "budget_count": 725,
+      "cl100k_base": 724,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 725,
+      "path": "traceability/gap-dependency-matrix.md",
+      "sha256": "1e1f8c1d61f362a2be586287e75fdcaf80a3efddc92eba20ca7da1c263f2cc92"
+    },
+    {
+      "budget_count": 13629,
+      "cl100k_base": 13609,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 13629,
+      "path": "traceability/section-mapping.md",
+      "sha256": "085bb6271420bc0bfc52c91bf835b0a4fb458865bc65fd7152af094ae0add891"
+    },
+    {
+      "budget_count": 3453,
+      "cl100k_base": 3423,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 3453,
+      "path": "README.md",
+      "sha256": null
+    }
+  ],
+  "explicit_cross_gap_relationships": [
+    {
+      "detail": "Source §4 states the shared role allocation; this is not converted into directional edges.",
+      "gaps": [
+        "G01",
+        "G02",
+        "G03",
+        "G04",
+        "G05",
+        "G06",
+        "G07",
+        "G08",
+        "G09",
+        "G10",
+        "G11",
+        "G12",
+        "G13",
+        "G14",
+        "G15",
+        "G16"
+      ],
+      "kind": "non-directional cross-gap contract",
+      "source_block_id": "B0006"
+    },
+    {
+      "detail": "G06 explicitly says to use G03-derived quad/local-scale features.",
+      "gaps": [
+        "G06",
+        "G03"
+      ],
+      "kind": "uses evidence from",
+      "source_block_id": "B0013"
+    },
+    {
+      "detail": "G07 explicitly states that ordered qu points are added under G01.",
+      "gaps": [
+        "G07",
+        "G01"
+      ],
+      "kind": "evidence preservation reference",
+      "source_block_id": "B0014"
+    },
+    {
+      "detail": "§8.3 explicitly says G05 blocks acceptance of drawing-derived G07/G09/G10 structures.",
+      "gaps": [
+        "G05",
+        "G07",
+        "G09",
+        "G10"
+      ],
+      "kind": "acceptance blocker",
+      "source_block_id": "B0127"
+    },
+    {
+      "detail": "§8.4 explicitly gates end-to-end accepted notation on G05 and affected G07/G09/G10 closure.",
+      "gaps": [
+        "G05",
+        "G07",
+        "G09",
+        "G10"
+      ],
+      "kind": "implementation-readiness gate",
+      "source_block_id": "B0128"
+    },
+    {
+      "detail": "§8.3 explicitly says the target admission registry is not implemented and must not be claimed in code.",
+      "gaps": [
+        "G11"
+      ],
+      "kind": "qualification gate",
+      "source_block_id": "B0127"
+    },
+    {
+      "detail": "§8.3 explicitly says held-out labels and CI execution remain blockers to qualification.",
+      "gaps": [
+        "G16"
+      ],
+      "kind": "qualification gate",
+      "source_block_id": "B0127"
+    },
+    {
+      "detail": "§7.1 groups work packages by approved step; the source does not define every grouping as a dependency edge.",
+      "gaps": [
+        "G16",
+        "G01",
+        "G02",
+        "G03",
+        "G04",
+        "G05",
+        "G06",
+        "G07",
+        "G11",
+        "G08",
+        "G09",
+        "G10",
+        "G12",
+        "G15"
+      ],
+      "kind": "roadmap grouping; not a directional dependency",
+      "source_block_id": "B0122"
+    }
+  ],
+  "gap_statuses_from_source_section_8_3": [
+    {
+      "gap": "G01",
+      "source_block_id": "B0127",
+      "status": "Specified"
+    },
+    {
+      "gap": "G02",
+      "source_block_id": "B0127",
+      "status": "Specified"
+    },
+    {
+      "gap": "G03",
+      "source_block_id": "B0127",
+      "status": "Partial"
+    },
+    {
+      "gap": "G04",
+      "source_block_id": "B0127",
+      "status": "Specified"
+    },
+    {
+      "gap": "G05",
+      "source_block_id": "B0127",
+      "status": "Partial"
+    },
+    {
+      "gap": "G06",
+      "source_block_id": "B0127",
+      "status": "Specified"
+    },
+    {
+      "gap": "G07",
+      "source_block_id": "B0127",
+      "status": "Partial"
+    },
+    {
+      "gap": "G08",
+      "source_block_id": "B0127",
+      "status": "Specified"
+    },
+    {
+      "gap": "G09",
+      "source_block_id": "B0127",
+      "status": "Partial"
+    },
+    {
+      "gap": "G10",
+      "source_block_id": "B0127",
+      "status": "Partial"
+    },
+    {
+      "gap": "G11",
+      "source_block_id": "B0127",
+      "status": "Specified"
+    },
+    {
+      "gap": "G12",
+      "source_block_id": "B0127",
+      "status": "Specified"
+    },
+    {
+      "gap": "G13",
+      "source_block_id": "B0127",
+      "status": "Excluded"
+    },
+    {
+      "gap": "G14",
+      "source_block_id": "B0127",
+      "status": "Excluded"
+    },
+    {
+      "gap": "G15",
+      "source_block_id": "B0127",
+      "status": "Specified"
+    },
+    {
+      "gap": "G16",
+      "source_block_id": "B0127",
+      "status": "Specified"
+    }
+  ],
+  "manifest_version": 1,
+  "preserved_unlinked_references": [
+    {
+      "disposition": "unresolved source section ID(s) 27.6; preserved",
+      "reference": "§27.6",
+      "source_block_id": "B0043",
+      "source_line": 613
+    },
+    {
+      "disposition": "external_part_reference; preserved",
+      "reference": "§4.4",
+      "source_block_id": "B0054",
+      "source_line": 769
+    },
+    {
+      "disposition": "unresolved source section ID(s) 39.3; preserved",
+      "reference": "§39.3",
+      "source_block_id": "B0055",
+      "source_line": 793
+    },
+    {
+      "disposition": "unresolved source section ID(s) 4.4; preserved",
+      "reference": "§4.4",
+      "source_block_id": "B0065",
+      "source_line": 1134
+    },
+    {
+      "disposition": "external_part_reference; preserved",
+      "reference": "§27",
+      "source_block_id": "B0100",
+      "source_line": 2313
+    },
+    {
+      "disposition": "unresolved source section ID(s) 28; preserved",
+      "reference": "§28",
+      "source_block_id": "B0100",
+      "source_line": 2313
+    },
+    {
+      "disposition": "external_part_reference; preserved",
+      "reference": "§39",
+      "source_block_id": "B0114",
+      "source_line": 2858
+    },
+    {
+      "disposition": "unresolved source section ID(s) 39.3; preserved",
+      "reference": "§39.3",
+      "source_block_id": "B0114",
+      "source_line": 2858
+    },
+    {
+      "disposition": "external_part_reference; preserved",
+      "reference": "§4.4",
+      "source_block_id": "B0120",
+      "source_line": 2934
+    }
+  ],
+  "reconstruction": {
+    "algorithm": "extract marked blocks, reverse recorded text substitutions in reverse order, sort by source byte start, concatenate, compare bytes and SHA-256",
+    "order_preserved": true
+  },
+  "section_reference_hubs": [
+    {
+      "ambiguous_section_ids": [],
+      "expression": "§5.9.1/§6.7",
+      "hub_id": "xref-98e16ccfef4be5fa",
+      "reference_kind": "range/list",
+      "section_ids": [
+        "5.9.1",
+        "6.7"
+      ],
+      "source_block_id": "B0007",
+      "source_line": 69,
+      "target_block_ids": [
+        "B0058",
+        "B0113"
+      ]
+    },
+    {
+      "ambiguous_section_ids": [],
+      "expression": "§6.2.3.2–.4",
+      "hub_id": "xref-662c153630693fd3",
+      "reference_kind": "range/list",
+      "section_ids": [
+        "6.2.3.2",
+        "6.2.3.2",
+        "6.2.3.3",
+        "6.2.3.4"
+      ],
+      "source_block_id": "B0022",
+      "source_line": 252,
+      "target_block_ids": [
+        "B0082",
+        "B0083",
+        "B0084"
+      ]
+    },
+    {
+      "ambiguous_section_ids": [],
+      "expression": "§6.2.3.3–.4",
+      "hub_id": "xref-5c3d1a874fe3680b",
+      "reference_kind": "range/list",
+      "section_ids": [
+        "6.2.3.3",
+        "6.2.3.3",
+        "6.2.3.4"
+      ],
+      "source_block_id": "B0022",
+      "source_line": 252,
+      "target_block_ids": [
+        "B0083",
+        "B0084"
+      ]
+    },
+    {
+      "ambiguous_section_ids": [],
+      "expression": "§6.5.3.2–.3",
+      "hub_id": "xref-949bfab6edc346de",
+      "reference_kind": "range/list",
+      "section_ids": [
+        "6.5.3.2",
+        "6.5.3.2",
+        "6.5.3.3"
+      ],
+      "source_block_id": "B0049",
+      "source_line": 698,
+      "target_block_ids": [
+        "B0097",
+        "B0098"
+      ]
+    },
+    {
+      "ambiguous_section_ids": [],
+      "expression": "§§6.2.1.1–.4",
+      "hub_id": "xref-1aaa805f5ce11baa",
+      "reference_kind": "range/list",
+      "section_ids": [
+        "6.2.1.1",
+        "6.2.1.1",
+        "6.2.1.2",
+        "6.2.1.3",
+        "6.2.1.4"
+      ],
+      "source_block_id": "B0056",
+      "source_line": 808,
+      "target_block_ids": [
+        "B0074",
+        "B0075",
+        "B0076",
+        "B0077"
+      ]
+    },
+    {
+      "ambiguous_section_ids": [],
+      "expression": "§§6.5.2–6.5.6",
+      "hub_id": "xref-229bba27acb5e433",
+      "reference_kind": "range/list",
+      "section_ids": [
+        "6.5.2",
+        "6.5.2",
+        "6.5.3",
+        "6.5.4",
+        "6.5.5",
+        "6.5.6"
+      ],
+      "source_block_id": "B0089",
+      "source_line": 1592,
+      "target_block_ids": [
+        "B0094",
+        "B0095",
+        "B0106",
+        "B0110",
+        "B0111"
+      ]
+    },
+    {
+      "ambiguous_section_ids": [],
+      "expression": "§6.5.3.1/.4",
+      "hub_id": "xref-fe9ca31c24d60507",
+      "reference_kind": "range/list",
+      "section_ids": [
+        "6.5.3.1",
+        "6.5.3.4"
+      ],
+      "source_block_id": "B0093",
+      "source_line": 1836,
+      "target_block_ids": [
+        "B0096",
+        "B0099"
+      ]
+    },
+    {
+      "ambiguous_section_ids": [],
+      "expression": "§§6.2.1.1–.5",
+      "hub_id": "xref-60846790864adda8",
+      "reference_kind": "range/list",
+      "section_ids": [
+        "6.2.1.1",
+        "6.2.1.1",
+        "6.2.1.2",
+        "6.2.1.3",
+        "6.2.1.4",
+        "6.2.1.5"
+      ],
+      "source_block_id": "B0101",
+      "source_line": 2364,
+      "target_block_ids": [
+        "B0074",
+        "B0075",
+        "B0076",
+        "B0077",
+        "B0078"
+      ]
+    },
+    {
+      "ambiguous_section_ids": [],
+      "expression": "§5.6.2/§5.6.5",
+      "hub_id": "xref-f4a6b04aca483d02",
+      "reference_kind": "range/list",
+      "section_ids": [
+        "5.6.2",
+        "5.6.5"
+      ],
+      "source_block_id": "B0101",
+      "source_line": 2364,
+      "target_block_ids": [
+        "B0046",
+        "B0049"
+      ]
+    },
+    {
+      "ambiguous_section_ids": [],
+      "expression": "§6.2.1.3–.5",
+      "hub_id": "xref-7c1bd9097c1059dd",
+      "reference_kind": "range/list",
+      "section_ids": [
+        "6.2.1.3",
+        "6.2.1.3",
+        "6.2.1.4",
+        "6.2.1.5"
+      ],
+      "source_block_id": "B0103",
+      "source_line": 2414,
+      "target_block_ids": [
+        "B0076",
+        "B0077",
+        "B0078"
+      ]
+    },
+    {
+      "ambiguous_section_ids": [],
+      "expression": "§§6.2.1.3–.5",
+      "hub_id": "xref-a022cf25bb3c89d5",
+      "reference_kind": "range/list",
+      "section_ids": [
+        "6.2.1.3",
+        "6.2.1.3",
+        "6.2.1.4",
+        "6.2.1.5"
+      ],
+      "source_block_id": "B0104",
+      "source_line": 2463,
+      "target_block_ids": [
+        "B0076",
+        "B0077",
+        "B0078"
+      ]
+    },
+    {
+      "ambiguous_section_ids": [],
+      "expression": "§5.9.2/§5.9.3",
+      "hub_id": "xref-6e4b51239b159e08",
+      "reference_kind": "range/list",
+      "section_ids": [
+        "5.9.2",
+        "5.9.3"
+      ],
+      "source_block_id": "B0104",
+      "source_line": 2463,
+      "target_block_ids": [
+        "B0059",
+        "B0060"
+      ]
+    },
+    {
+      "ambiguous_section_ids": [],
+      "expression": "§§6.5.4.1–.2",
+      "hub_id": "xref-8ef71d6e71aefd5e",
+      "reference_kind": "range/list",
+      "section_ids": [
+        "6.5.4.1",
+        "6.5.4.1",
+        "6.5.4.2"
+      ],
+      "source_block_id": "B0109",
+      "source_line": 2711,
+      "target_block_ids": [
+        "B0107",
+        "B0108"
+      ]
+    },
+    {
+      "ambiguous_section_ids": [],
+      "expression": "§G02.1.**",
+      "hub_id": "xref-0a7dd859b4b72a92",
+      "reference_kind": "wildcard",
+      "section_ids": [
+        "G02.1"
+      ],
+      "source_block_id": "B0127",
+      "source_line": 3010,
+      "target_block_ids": [
+        "B0009"
+      ]
+    },
+    {
+      "ambiguous_section_ids": [],
+      "expression": "§§6.2.1.1–.4",
+      "hub_id": "xref-3ee0a4dad75a7671",
+      "reference_kind": "range/list",
+      "section_ids": [
+        "6.2.1.1",
+        "6.2.1.1",
+        "6.2.1.2",
+        "6.2.1.3",
+        "6.2.1.4"
+      ],
+      "source_block_id": "B0127",
+      "source_line": 3010,
+      "target_block_ids": [
+        "B0074",
+        "B0075",
+        "B0076",
+        "B0077"
+      ]
+    },
+    {
+      "ambiguous_section_ids": [],
+      "expression": "§§6.5.3.1/.4",
+      "hub_id": "xref-708f7a9ca4c05b77",
+      "reference_kind": "range/list",
+      "section_ids": [
+        "6.5.3.1",
+        "6.5.3.4"
+      ],
+      "source_block_id": "B0127",
+      "source_line": 3010,
+      "target_block_ids": [
+        "B0096",
+        "B0099"
+      ]
+    },
+    {
+      "ambiguous_section_ids": [
+        "6.2.3.5"
+      ],
+      "expression": "§6.2.3.**",
+      "hub_id": "xref-b9ee3612e8d58f55",
+      "reference_kind": "wildcard",
+      "section_ids": [
+        "6.2.3",
+        "6.2.3.1",
+        "6.2.3.2",
+        "6.2.3.3",
+        "6.2.3.4",
+        "6.2.3.5",
+        "6.2.3.6"
+      ],
+      "source_block_id": "B0127",
+      "source_line": 3010,
+      "target_block_ids": [
+        "B0080",
+        "B0081",
+        "B0082",
+        "B0083",
+        "B0084",
+        "B0085",
+        "B0086",
+        "B0087"
+      ]
+    }
+  ],
+  "source": {
+    "branch": "feat/dev_canonical_model_impl_p4",
+    "byte_length": 628803,
+    "commit": "bad893a61bf0403f8d4a32fe2f1f9dd232fd98d5",
+    "git_blob_oid": "15c5390546b4da987550ebefad5287bc0eba1ed4",
+    "immutable_original": true,
+    "line_count": 3073,
+    "path": "docs/chatgpt/designs/canonical-document-assessment/31-pipeline-v1-p4-stage-4m-m2-GapAnalysis.md",
+    "sha256": "51a7a631c1b82b79f89586dab7e39ee706e5dee0c54ca6f7da0e61eb12b744e4",
+    "token_counts": {
+      "budget_count": 129877,
+      "cl100k_base": 129478,
+      "method": "tiktoken encodings; budget count is the larger encoding count",
+      "o200k_base": 129877
+    }
+  },
+  "token_budget": {
+    "hard_limit": false,
+    "preferred_design_document_tokens": [
+      8000,
+      12000
+    ],
+    "target_design_document_tokens": 15000,
+    "target_master_index_tokens": 4000,
+    "tokenizer_method": "tiktoken encodings; budget count is the larger encoding count"
+  },
+  "verification_utility": "docs/chatgpt/designs/canonical-document-assessment/31-pipeline-v1-p4-stage-4m-m2/traceability/verify_decomposition.py"
+}
