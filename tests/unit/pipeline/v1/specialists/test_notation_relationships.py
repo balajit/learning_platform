@@ -743,12 +743,14 @@ def test_notation_candidates_preserve_source_tokens_and_lexical_alternatives(
     recognized = [
         item for item in first.candidates if item.outcome == "recognized"
     ]
-    assert recognized, (
-        "candidate grammar diagnostics: "
-        f"{[(item.outcome, item.failure_code, item.grammar_production_ids, "
-        "item.grammar_root_node_id, item.grammar_root_node_ids, item.diagnostics) "
-        "for item in first.candidates]}"
-    )
+    grammar_debug = [
+        (
+            item.outcome, item.failure_code, item.grammar_production_ids,
+            item.grammar_root_node_id, item.grammar_root_node_ids, item.diagnostics,
+        )
+        for item in first.candidates
+    ]
+    assert recognized, f"candidate grammar diagnostics: {grammar_debug}"
     assert any(
         "sd05.equation.equality.v1" in item.grammar_production_ids
         for item in recognized
