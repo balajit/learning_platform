@@ -258,6 +258,7 @@ class NotationWritingFrame(BaseModel):
     relative_numeric_error_bound: float | None = Field(default=None, ge=0)
     absolute_numeric_error_bound: float | None = Field(default=None, ge=0)
     contributing_observation_ids: tuple[str, ...] = Field(min_length=2)
+    scope_observation_ids: tuple[str, ...] = Field(min_length=2)
     residuals: tuple[WritingFrameResidual, ...]
     median_residual: float = Field(ge=0)
     mad_residual: float = Field(ge=0)
@@ -282,6 +283,7 @@ class NotationWritingFrame(BaseModel):
             "relative_numeric_error_bound": self.relative_numeric_error_bound,
             "absolute_numeric_error_bound": self.absolute_numeric_error_bound,
             "contributing_observation_ids": list(self.contributing_observation_ids),
+            "scope_observation_ids": list(self.scope_observation_ids),
             "residuals": [item.model_dump(mode="json") for item in self.residuals],
             "median_residual": self.median_residual,
             "mad_residual": self.mad_residual,
@@ -294,6 +296,11 @@ class NotationWritingFrame(BaseModel):
     def validate_frame(self) -> NotationWritingFrame:
         if tuple(sorted(set(self.contributing_observation_ids))) != self.contributing_observation_ids:
             raise ValueError("writing-frame contributors must be unique and sorted")
+        if (
+            tuple(sorted(set(self.scope_observation_ids))) != self.scope_observation_ids
+            or not set(self.contributing_observation_ids).issubset(self.scope_observation_ids)
+        ):
+            raise ValueError("writing-frame scope must contain every unique contributor")
         if tuple(sorted(self.residuals, key=lambda item: item.observation_id)) != self.residuals:
             raise ValueError("writing-frame residuals must be sorted")
         if tuple(item.observation_id for item in self.residuals) != self.contributing_observation_ids:
@@ -1734,6 +1741,28 @@ def _build_common_writing_frames(
         median_residual = median(residual_values)
         mad_residual = median(abs(value - median_residual) for value in residual_values)
         contributor_ids = tuple(sorted(item.observation_id for item in contributors))
+        scope_ids = tuple(sorted({
+            candidate.observation_id
+            for candidate in spatial_map.observations
+            if (
+                candidate.kind in {"text_character", "drawing_component"}
+                and candidate.coordinate_space == coordinate_space
+                and (candidate_attribution := attribution_by_id.get(candidate.observation_id)) is not None
+                and candidate_attribution.status == "attributed"
+                and candidate_attribution.owner_path == owner_path
+                and tuple(sorted(
+                    item.region_candidate_id
+                    for item in layout_region_references.get(candidate.observation_id, ())
+                )) == region_ids
+                and (
+                    candidate.kind != "text_character"
+                    or (
+                        (candidate_position := position_by_id.get(candidate.observation_id)) is not None
+                        and candidate_position.writing_direction == direction
+                    )
+                )
+            )
+        }))
         residual_by_id = {
             item.observation_id: residual
             for item, residual in zip(contributors, residual_pairs)
@@ -1811,6 +1840,7 @@ def _build_common_writing_frames(
             "relative_numeric_error_bound": relative_error_value,
             "absolute_numeric_error_bound": absolute_error_value,
             "contributing_observation_ids": list(contributor_ids),
+            "scope_observation_ids": list(scope_ids),
             "residuals": [item.model_dump(mode="json") for item in residuals],
             "median_residual": median_residual,
             "mad_residual": mad_residual,
@@ -1835,6 +1865,7 @@ def _build_common_writing_frames(
             relative_numeric_error_bound=relative_error_value,
             absolute_numeric_error_bound=absolute_error_value,
             contributing_observation_ids=contributor_ids,
+            scope_observation_ids=scope_ids,
             residuals=residuals,
             median_residual=median_residual,
             mad_residual=mad_residual,
