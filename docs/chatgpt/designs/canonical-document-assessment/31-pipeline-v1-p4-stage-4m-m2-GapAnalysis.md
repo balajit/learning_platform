@@ -1535,44 +1535,44 @@ The `SD05ProductionAdmission` registry must contain explicit maps for production
 | `sd05.expression.script_attachment.postfix_list.v1`, `.prescript_list.v1`, `.both_lists.v1`, `.unary_postfix_list.v1`, `.unary_prescript_list.v1`, `.unary_both_lists.v1` | Postfix: `script_base`, `script_operand_list`; prescript: `prescript_operand_list`, `script_base`; both: `prescript_operand_list`, `script_base`, `script_operand_list` | Conditional root; all require `sd06.script_attachment`; role assignment is family-policy evidence, not inferred from production order alone. |
 | `sd05.expression.indexed_radical.v1` | `radical_index` (`ScriptOperand`), `radicand` (with `@radical` marker between) | Requires both script attachment and radical scope. Index is a child of the radical, not a child of the radicand. |
 | `sd05.expression.radical.v1` | `radicand` (with `@radical` marker) | Radical sign is a marker observation; do not consume it as radicand text. |
-| `sd05.array.separated_entries.v1`, `.bracket.v1` | `entry[0]`, `entry[1]` | Delimiter/comma markers are source evidence. Extend recursive list with `entry[i]`; array membership remains conditional. |
-| `sd05.array.entry_tail.single.v1` | `entry[1]` | Nonempty base tail; component only. |
-| `sd05.array.entry_tail.append.v1` | `prior_entries`, `entry[i]` | Recursive tail; consumes comma + one new Expression. |
-| `sd05.array.separated_entries.recursive.v1`, `.bracket_recursive.v1` | `entry[0]`, `entry_tail` | Conditional root; requires `sd07.array_membership`. |
+| `sd05.array.separated_entries.v1`, `.bracket.v1` | `array_entry` ordinals 0,1 | Delimiter/comma markers are source evidence. Extend recursive list with `entry[i]`; array membership remains conditional. |
+| `sd05.array.entry_tail.single.v1` | `array_entry` ordinal 1 | Nonempty base tail; component only. |
+| `sd05.array.entry_tail.append.v1` | `array_entry_list` ordinal 0; `array_entry` appended ordinal | Recursive tail; consumes comma + one new Expression. |
+| `sd05.array.separated_entries.recursive.v1`, `.bracket_recursive.v1` | `array_entry` ordinal 0; `array_entry_list` ordinal 1 | Conditional root; requires `sd07.array_membership`. |
 
-| `sd05.system.comma_separated_relations.v1`, `.unbraced.v1` | `relation[0]`, `relation[1]` | Braces/comma are marker evidence. Recursive extension appends `relation[i]`; unbraced form requires system membership. |
-| `sd05.system.relation_tail.single.v1` | `relation[1]` | Nonempty base tail; component only. |
-| `sd05.system.relation_tail.append.v1` | `prior_relations`, `relation[i]` | Recursive tail; consumes comma + one new Relation. |
-| `sd05.system.comma_separated_relations.recursive.v1`, `.unbraced_recursive.v1` | `relation[0]`, `relation_tail` | Conditional root; both require `sd07.system_membership`. |
+| `sd05.system.comma_separated_relations.v1`, `.unbraced.v1` | `system_relation` ordinals 0,1 | Braces/comma are marker evidence. Recursive extension appends `relation[i]`; unbraced form requires system membership. |
+| `sd05.system.relation_tail.single.v1` | `system_relation` ordinal 1 | Nonempty base tail; component only. |
+| `sd05.system.relation_tail.append.v1` | `system_relation_list` ordinal 0; `system_relation` appended ordinal | Recursive tail; consumes comma + one new Relation. |
+| `sd05.system.comma_separated_relations.recursive.v1`, `.unbraced_recursive.v1` | `system_relation` ordinal 0; `system_relation_list` ordinal 1 | Conditional root; both require `sd07.system_membership`. |
 
-| `sd05.expression.nary.pair.v1`, `.sequence.v1` | `term[0]`, `term[1]`, optionally `term[2]` | Commas are marker evidence; sequence membership remains conditional. |
-| `sd05.sequence.parenthesized_ellipsis.v1` | `term[0]`, `term[1]` | Parentheses/comma/ellipsis are marker evidence; ellipsis must be a sequence marker, not arbitrary punctuation. |
+| `sd05.expression.nary.pair.v1`, `.sequence.v1` | `nary_term` ordinals 0,1 (and 2 for sequence) | Commas are marker evidence; sequence membership remains conditional. |
+| `sd05.sequence.parenthesized_ellipsis.v1` | `sequence_term` ordinals 0,1 | Parentheses/comma/ellipsis are marker evidence; ellipsis must be a sequence marker, not arbitrary punctuation. |
 | `sd05.calculus.integral_bounds.v1` | `lower_limit`, `upper_limit` | `@lower_marker` and `@upper_marker` are separate marker IDs. Component only; requires operator-limit validator. |
-| `sd05.calculus.integral_application.v1` | `operator`, `bounds`, `body`, `differential` | All four are direct components. Body must be independently parsed; a bounds-only parse is not complete. |
-| `sd05.calculus.integral_application.indefinite.v1`, `.open.v1` | `operator`, `body`, `differential` | No bounds child; preserve open/indefinite distinction from grammar family/profile. |
-| `sd05.operator.large.v1` | `lower_limit`, `upper_limit` (with operator marker) | Component only; no body child in this production. |
-| `sd05.operator.application.v1` | `body_relation`, `upper_limit`, `operator_body` | Map RHS Expression children by exact positions after `@upper_marker`: first is upper limit, second is body. Validate against golden fixtures before admitting as a complete operator. |
-| `sd05.operator.application.simple.v1` | `operator_argument` | Operator and argument are separate; no limits. |
-| `sd05.operator.large.postfix.v1` | `operator`, `upper_limit` | Component only; no lower limit/body implied. |
-| `sd05.chemistry.atom_count_subscript.v1` | `formula_base`, `atom_count_script` (`ScriptOperand`) | Conditional root; requires chemical context and lower-script attachment evidence. |
-| `sd05.chemistry.charge_candidate.v1` | `formula_base`, `charge` | Conditional root; preserve arithmetic operator alternative. |
-| `sd05.chemistry.isotope_prefix.v1` | `isotope_prefix`, `formula` | Conditional root; isotope mass-number role must remain distinct from stoichiometric coefficient. |
-| `sd05.chemistry.formula_group.multiplier.v1` | `formula_group`, `multiplier` | Conditional component; group must be closed and multiplier source-adjacent. |
-| `sd05.chemistry.formula_composition.unpositioned.v1`, `.unpositioned_suffix.v1` | `formula_left`, `count`, optionally `formula_right` | Conditional root; preserve arithmetic interpretation and require chemical formula context. |
-| `sd05.chemistry.reaction_arrow.v1` | `reactant_side`, `product_side` | Arrow is marker evidence; sides are separate ordered components. |
-| `sd05.chemistry.reaction_side.composition.v1` | `side_prefix`, `species` | Component only; participant separator is marker evidence. |
-| `sd05.function.application.v1`, `.ambiguous.v1`, `.adjacent.v1`, `.adjacent_factor.v1` | `function_name`, `argument[0]` or `argument_list` | Preserve function-name-vs-identifier alternatives; arguments are child parses. |
-| `sd05.function.composition.v1` | `left_function`, `right_function` | Composition marker is separate evidence. |
-| `sd05.relation.binary.v1`, `sd05.equation.equality.v1`, `sd05.definition.assignment.v1`, `sd05.constraint.relation.v1` | `left_expression`, `right_expression` | Relation/equality/definition/constraint marker is separate evidence; do not merge operator into operand. |
-| `sd05.expression.additive.binary.v1`, `.right.v1` | `left_operand`, `right_operand` | Additive marker is separate evidence; preserve associativity alternative. |
-| `sd05.expression.multiplicative.v1`, `.division.right.v1`, `.multiplicative.division.single_letter_product.v1` | `left_operand`, `right_operand` (plus any split identifier child) | Division/juxtaposition alternatives remain distinct; no fraction semantic assertion from division production alone. |
+| `sd05.calculus.integral_application.v1` | `operator_glyph`, `operator_bounds`, `operator_body`, `differential` | All four are direct components. Body must be independently parsed; a bounds-only parse is not complete. |
+| `sd05.calculus.integral_application.indefinite.v1`, `.open.v1` | `operator_glyph`, `operator_body`, `differential` | No bounds child; preserve open/indefinite distinction from grammar family/profile. |
+| `sd05.operator.large.v1` | `operator_lower_limit`, `operator_upper_limit` | Component only; no body child in this production. |
+| `sd05.operator.application.v1` | `operator_body_relation`, `operator_upper_limit`, `operator_body` | Map RHS Expression children by exact positions after `@upper_marker`: first is upper limit, second is body. Validate against golden fixtures before admitting as a complete operator. |
+| `sd05.operator.application.simple.v1` | `operator_body` | Operator and argument are separate; no limits. |
+| `sd05.operator.large.postfix.v1` | `operator_glyph`, `operator_upper_limit` | Component only; no lower limit/body implied. |
+| `sd05.chemistry.atom_count_subscript.v1` | `chemical_formula`, `atom_count_script` (`ScriptOperand`) | Conditional root; requires chemical context and lower-script attachment evidence. |
+| `sd05.chemistry.charge_candidate.v1` | `chemical_formula`, `charge_script` | Conditional root; preserve arithmetic operator alternative. |
+| `sd05.chemistry.isotope_prefix.v1` | `chemical_formula` (marker role isotope_prefix) | Conditional root; isotope mass-number role must remain distinct from stoichiometric coefficient. |
+| `sd05.chemistry.formula_group.multiplier.v1` | `formula_group`, `formula_group_multiplier` | Conditional component; group must be closed and multiplier source-adjacent. |
+| `sd05.chemistry.formula_composition.unpositioned.v1`, `.unpositioned_suffix.v1` | `chemical_formula` ordinals 0,1; `atom_count_script` between them | Conditional root; preserve arithmetic interpretation and require chemical formula context. |
+| `sd05.chemistry.reaction_arrow.v1` | `reaction_side` ordinals 0,1 | Arrow is marker evidence; sides are separate ordered components. |
+| `sd05.chemistry.reaction_side.composition.v1` | `reaction_side` ordinal 0; `reaction_species` ordinal 1 | Component only; participant separator is marker evidence. |
+| `sd05.function.application.v1`, `.ambiguous.v1`, `.adjacent.v1`, `.adjacent_factor.v1` | `function_name`; `function_argument` ordinal 0 or `function_argument_list` | Preserve function-name-vs-identifier alternatives; arguments are child parses. |
+| `sd05.function.composition.v1` | `function_left`, `function_right` | Composition marker is separate evidence. |
+| `sd05.relation.binary.v1`, `sd05.equation.equality.v1`, `sd05.definition.assignment.v1`, `sd05.constraint.relation.v1` | `relation_lhs`, `relation_rhs` | Relation/equality/definition/constraint marker is separate evidence; do not merge operator into operand. |
+| `sd05.expression.additive.binary.v1`, `.right.v1` | `additive_left_operand`, `additive_right_operand` | Additive marker is separate evidence; preserve associativity alternative. |
+| `sd05.expression.multiplicative.v1`, `.division.right.v1`, `.multiplicative.division.single_letter_product.v1` | `multiplicative_left_operand`, `multiplicative_right_operand` (plus split identifier token) | Division/juxtaposition alternatives remain distinct; no fraction semantic assertion from division production alone. |
 | `sd05.expression.power.v1`, `.power.unary_tighter.v1` | `power_base`, `power_exponent` | `@power` is a separate source marker; retain arithmetic exponentiation and script-cluster interpretations until geometry/semantics resolve them. |
-| `sd05.expression.unary.v1`, `.tight_prefix.v1` | `operand` | Prefix marker is separate evidence. |
+| `sd05.expression.unary.v1`, `.tight_prefix.v1` | `unary_operand` | Prefix marker is separate evidence. |
 | `sd05.geometry.angle_prefix.v1` | `angle_operand` | Angle marker is separate evidence. |
-| `sd05.sets_logic.set_builder.v1` | `predicate`, `domain_expression` | Brace/bar markers separate; preserve absolute-value/bar alternatives. |
+| `sd05.sets_logic.set_builder.v1` | `set_predicate`, `set_domain` | Brace/bar markers separate; preserve absolute-value/bar alternatives. |
 | `sd05.sets_logic.quantifier.v1` | `quantified_expression`, `relation_rhs` | Quantifier/relation markers separate. |
 | `sd05.vector_calculus.operator_application.v1` | `vector_operand` | Nabla/vector operator markers separate; no accent role implied. |
-| `sd05.quantity.numeric_unit.v1`, `.numeric_unit_expression.v1`, `.measured_value_uncertainty.v1` | `magnitude`, `unit`, optionally `uncertainty` | Unit is a child component, not a standalone expression root. |
+| `sd05.quantity.numeric_unit.v1`, `.numeric_unit_expression.v1`, `.measured_value_uncertainty.v1` | `quantity_value`, `unit_expression`, optionally `quantity_uncertainty` | Unit is a child component, not a standalone expression root. |
 | `sd05.quantity.unit_product.v1`, `.unit_power.v1`, `.unit_operation.v1` | `unit_left`, `unit_right` or `unit_base`, `unit_exponent` | Component only; preserve dimensional syntax without treating it as a measured quantity. |
 
 #### 6.5.4.1 Terminal operand-token role map
