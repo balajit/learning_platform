@@ -1775,7 +1775,7 @@ def resolve_notation_candidates(
                 )
                 policy_adjudications.append(effective.evaluate(
                     rule_id, observation_ids, features,
-                    scale_source_observation_ids=observation_ids,
+                    scale_source_observation_ids=(),
                     uncertainty_available=False,
                 ))
     policy_adjudications_tuple = tuple(sorted(
