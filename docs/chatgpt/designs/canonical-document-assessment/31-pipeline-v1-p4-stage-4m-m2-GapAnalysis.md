@@ -439,7 +439,7 @@ For fraction candidate bar B, retain raw measurements and calculate `overlap_rat
 
 - Unit tests for missing span sizes, duplicate source references, singleton cohorts, zero MAD, mixed writing direction, rotated coordinate frames, multiple font-size cohorts, invalid NaN/zero sizes, and deterministic digest stability.
 - Golden parity tests that record existing raw measurements before changing calculations; normalized features are additive and must not silently change the existing evidence inventory.
-- Policy tests proving unknown family selects default; no family fallback; no threshold means no acceptance; unqualified profile cannot accept; qualified profile must match exact family/version/digest; page/owner mismatch is rejected.
+- Policy tests proving unknown construct family selects `DefaultMathFamilyPolicy`; unknown/mixed font selects `DefaultFontFamilyProfile`; no family/profile fallback; no threshold means no acceptance; unqualified profile cannot accept; qualified threshold set must match exact construct family/font profile/provider/capture/feature version and digest; page/owner mismatch is rejected.
 - Fraction/script regression tests for all current hardcoded boundaries, but expected output is adjudication records and candidate preservation, not the current gate's accepted/rejected output.
 - Add `policy_digest` and `policy_version` to graph/resolution/reconstruction/artifact identity. Bump `RELATIONSHIP_RULE_VERSION`, `RESOLVER_RULE_VERSION`, `RECONSTRUCTION_RULE_VERSION`, `GRAMMAR_VERSION` only where their actual serialized semantics change; do not bump unrelated versions.
 - The initial shipped profiles are evidence-only. No production semantic decision may depend on a threshold until the held-out qualification gate is met.
