@@ -258,7 +258,7 @@ The register is an auditable inventory of every empirical decision used by mathe
 | Normalization | Local scale or dimensionless ratio, including scale kind |
 | Default prior | Initial expectation and justification; explicitly unavailable when unsupported |
 | Construct-family policy | Exact mathematical structure family/class and rule ID |
-| Font-profile override | Exact font-family profile ID, alias evidence and qualification; absent unless justified |
+| Font-profile override | Exact ordered font-profile ID(s), alias evidence and qualification; absent unless justified |
 | Calibration method | How the value adapts, estimator and algorithm version |
 | Evidence sufficiency | Whether calibration is trustworthy, sample requirements and qualification state |
 | Fallback behavior | What happens with insufficient evidence |
@@ -325,7 +325,7 @@ The family classes are separate because their measurements and structural roles 
 
 Each class exposes `feature_schema_version`, `required_roles`, `measure(observations, effective_context)` and `evaluate(rule_id, measurements, threshold_set)`. The shared evaluator validates finite measurements, source lineage, uncertainty/provider-error model, threshold qualification and three-way decision. Classes must not duplicate median/MAD, interval arithmetic, registry lookup or decision bookkeeping.
 
-`MathPolicyThresholdSet` is immutable data with fields: `threshold_set_id`, `structure_family_id`, `font_profile_id`, `rule_id`, feature-schema version, PyMuPDF/MuPDF version, capture-profile version, acceptance region, reject region, provider-error model, qualification status, dataset-manifest digest, adjudication digest and policy version. The threshold set is usable only when every identity/version matches the effective context. An absent/mismatched threshold set is `evidence_only`, not an error and not a default numeric value.
+`MathPolicyThresholdSet` is immutable data with fields: `threshold_set_id`, `structure_family_id`, ordered `font_profile_ids` (one profile for single-face rules; `(base_profile_id, child_profile_id)` for pair rules), `rule_id`, feature-schema version, PyMuPDF/MuPDF version, capture-profile version, acceptance region, reject region, provider-error model, qualification status, dataset-manifest digest, adjudication digest and policy version. The threshold set is usable only when every identity/version matches the effective context. An absent/mismatched threshold set is `evidence_only`, not an error and not a default numeric value.
 
 Each concrete font profile declares only verified aliases and available metric capabilities (font resource/units-per-em if captured, observed font size, flags, writing mode/direction, recovered glyph-quad availability). It does not define mathematical structure roles or semantic thresholds. The default font profile uses observed local glyph geometry only and reports font metrics unavailable. Mixed-font pairs retain both font-profile IDs; no silent coercion to one font.
 
@@ -387,7 +387,7 @@ Implement the pure policy contracts in `specialists/notation_policy.py`. They ar
 
 **Frozen records:**
 - `MathPolicyRule(rule_id, structure_family_id, feature_names, hard_invariants, threshold_set_id, decision_mode, qualification_id)`. `threshold_set_id=None` for evidence-only. Hard invariants are source/ownership/role/acyclicity constraints, not empirical numeric cutoffs.
-- `MathPolicyThresholdSet(threshold_set_id, structure_family_id, font_profile_id, rule_id, feature_schema_version, provider_version, capture_profile_version, acceptance_region, reject_region, provider_error_model, qualification_status, dataset_manifest_digest, adjudication_digest, policy_version)`. Usable only when every identity/version matches the effective context.
+- `MathPolicyThresholdSet(threshold_set_id, structure_family_id, ordered_font_profile_ids, rule_id, feature_schema_version, provider_version, capture_profile_version, acceptance_region, reject_region, provider_error_model, qualification_status, dataset_manifest_digest, adjudication_digest, policy_version)`. Usable only when every identity/version matches the effective context.
 - `CalibrationSample(sample_id, document_id, source_observation_ids, source_token_ids, owner_path, line_key, coordinate_space, writing_mode, writing_direction, structure_family_id, font_profile_ids, exact_font_face_keys, provider_version, capture_profile_version, feature_schema_version, feature_values, scale_source_ids)`. Require finite values and immutable source IDs.
 - `RobustCohortStatistics(cohort_key, sample_ids, source_ids, count, median, mad, q1, q3, minimum, maximum, scale, scale_source, dispersion_status, numeric_interval, provider_error_model)`. MAD is descriptive cohort variability, never provider measurement error.
 - `EffectiveMathPolicy(policy_id, policy_digest, structure_family_id, font_profile_ids, document_override_id, page_override_id, equation_override_id, provider_version, capture_profile_version, feature_schema_version, calibration_cohort_ids, qualification_status)`. It is immutable and bound to archive ID, source-index digest, page, owner path, grammar/reconstruction versions and exact source-reference digest.
