@@ -337,6 +337,73 @@ Reference bounded enumeration for G06/G08/G12: within each existing admitted own
 
 Adversarial examples: 3 observations yield 3 unordered comparisons and at most 6 directed role evaluations; comparison budget 2 leaves one pair unvisited and scope incomplete. A short fraction with bar width 2 and stroke width 0.5 has aspect ratio 4; retain it as a fraction hypothesis if operands are feasible, not a rejection by aspect ratio. Nested fraction children with overlapping transitive ancestry are valid only along the same ancestor chain, not between sibling subtrees. A mixed-font cohort must not combine incompatible scale methods or writing frames. Tests must verify permutation determinism, scale invariance, missing scale, duplicated correlated evidence, exhaustion and preservation of the original text. No empirical threshold is qualified by these examples.
 
+### 5.5 Adaptive calibration — executable contract and integration
+
+This section turns the family-policy proposal into a concrete contract against the inspected producers. No calibration implementation currently exists; the classes and signatures below are proposed additions, not claims about existing code.
+
+#### 5.5.1 Existing measurements and current decision points
+
+- `notation_relationships.py::_span_font_sizes_by_source` reads positive finite `text_span.attributes["style"]["size"]` keyed by exact source address. `build_notation_relationship_graph` constructs `ScriptPositionEvidence` using the largest captured span-font-size cohort as the line baseline; when unavailable it falls back to all character origins and labels that method `all_character_median_unqualified`. This fallback is not qualified evidence for semantic script classification.
+- `notation_resolver.py::_neutral_script_attachment_candidates` and `_script_decisions` use `_PROVISIONAL_POSITION_GROUPING_TOLERANCE = 0.5`. The former uses it to group token positions and nested-base alternatives; it explicitly describes the grouping as unqualified. The latter requires source-supported baseline and bounded uncertainty before accepting script structures; raw nonzero displacement alone is insufficient.
+- `_fraction_decisions` contains the current geometric gates: bar width positive; stroke thickness no greater than `max(0.25, 0.1 * bar_width)`; token center within bar x interval; horizontal overlap ratio at least 0.5; operand gap no greater than 2.5 token heights; and numerator/denominator gap imbalance no greater than 1.5 times maximum operand height. These currently determine whether tokens enter above/below sets or whether a fraction is accepted/ambiguous. They must become recorded measurements and policy evaluations, not invisible constants.
+- `_nearest_projection_pairs` and `_nearest_diagonal_pairs` are bounded nearest-neighbor searches, not exhaustive feasible-pair enumerators. Their comparison budget raises and returns no partial graph. This is addressed separately in 5.6.
+
+#### 5.5.2 Data model and call-chain changes
+
+Add `specialists/notation_policy.py` with frozen, validated records:
+- `MathPolicyRule(rule_id, family, feature_names, hard_invariants, calibrated_bounds, decision_mode, qualification_id)`. `calibrated_bounds` is absent for evidence-only rules. Bounds are normalized-unit intervals, not raw PDF points.
+- `MathFamilyPolicy(family_id, version, rules)`; family IDs initially `default`, `scripts`, `fractions`, `radicals`, `accents`, `large_operators`. Unknown or missing family resolves to `default`, never the nearest known family.
+- `CalibrationSample(sample_id, source_observation_ids, source_token_ids, owner_key, line_key, coordinate_space, writing_mode, writing_direction, feature_values, scale_source, font_cohort_ids)`. Require finite numeric feature values and immutable source IDs.
+- `RobustCohortStatistics(cohort_key, sample_ids, count, median, mad, q1, q3, minimum, maximum, scale, scale_source, uncertainty_status)`.
+- `EffectiveMathPolicy(policy_id, policy_digest, family_policy_version, rule_evaluations, calibration_cohort_ids, qualification_status)`. It is immutable and bound to archive ID, source-index digest, page number, owner key and grammar/reconstruction rule versions.
+- `ThresholdAdjudicationRecord` records every evaluated rule: rule ID/version, family, measured values, normalized values, units, scale and scale source, sample count, median/MAD/IQR, candidate IDs, source IDs, policy/profile version, qualification ID, disposition, reason, and whether the result is evidence-only or decision-authorizing.
+
+Pass an explicit policy context through the existing call chain:
+1. `build_notation_relationship_graph(..., policy_context: NotationPolicyContext)` uses it when creating normalized geometry and script-position measurements.
+2. `build_notation_candidate_set(...)` remains lexical and policy-independent; its existing grammar limits remain separate.
+3. `resolve_notation_candidates(..., policy_context)` evaluates fraction/script rules and returns all candidate decisions plus their adjudication records.
+4. `reconstruct_notation_jointly(..., policy_context)` verifies exact policy digest equality with graph/resolution, applies bounded request budgets, and includes the policy digest in request and result identity.
+5. `NotationArtifact` records policy ID/digest, qualification status and threshold adjudication IDs. The mapper/canonical composition boundary must reject an artifact whose policy identity does not match its evidence graph; no policy state is stored in mutable module globals.
+
+The policy context is constructed once per archive/page invocation from immutable versioned family defaults plus measured page evidence. It is not recomputed independently by each stage. A multi-page archive has a distinct page calibration record per page; do not pool page measurements unless a later qualification explicitly validates a document-level cohort.
+
+#### 5.5.3 Scale and cohort algorithm
+
+For script-position normalization, use the exact existing owner-line and writing-frame boundaries:
+1. Collect only finite, positive `style.size` values from text spans whose source address is present in the same owner line. Preserve exact source-address-to-span association.
+2. Select the maximum available span size as the ordinary-text reference cohort, matching the current baseline-selection intent. Keep every source observation ID in that cohort. If no span size exists, mark font cohort unavailable; do not promote the current all-character median to qualified baseline evidence.
+3. Project character origins and all four bounds corners onto the existing normalized writing-direction axes using `_project_point` and `_project_bounds`. The scale is the median positive projected normal glyph extent of the selected ordinary-text reference cohort. Retain per-glyph extents and the median's sample IDs.
+4. If the reference cohort has no positive usable glyph extent, mark scale unavailable. Do not substitute page dimensions, an arbitrary em, or a different owner line. Raw coordinates remain available as measurements, but no normalized threshold decision is authorized.
+5. Normalize displacement and gaps by that scale: `normalized_normal_offset = normal_offset / scale`; `normalized_along_gap = along_gap / scale`; `normalized_height = glyph_normal_extent / scale`. Keep raw values and units alongside normalized values.
+6. Cohort membership key is (archive, page, canonical owner path, provider line identity, coordinate space, writing mode, writing direction, feature name). Never mix different owner paths, writing directions, coordinate spaces or pages. Font family/style may subdivide a cohort only when source metadata actually provides a stable identity; missing family is `unknown`, not guessed.
+7. Compute median, MAD, Q1/Q3, min/max and count from unique source observations. Deduplicate repeated RAWDICT/trace references by source observation ID before statistics. Correlated characters from one glyph run are not independent samples; record run IDs and do not inflate effective sample count. A singleton yields a scale but dispersion `unavailable`; MAD=0 is a real zero observed MAD, not zero uncertainty.
+8. Keep calibration statistics descriptive. Runtime page statistics may normalize a measurement and report whether it is an outlier relative to the cohort; they must not manufacture a semantic threshold or turn an evidence-only rule into an accepted structure.
+
+For other families, the same contract applies but feature scales are family-specific: fraction operand gaps/overlap use the local ordinary-text scale and each operand's normalized glyph height; radical index/radicand gaps use the local ordinary-text scale plus radicand extent; accent distance uses the marked glyph's local ordinary-text scale and shape bounds. No family borrows another family's threshold. Until an independently qualified family profile exists, its rules return `candidate`, `ambiguous` or `unresolved`, never accepted solely from normalized distance.
+
+#### 5.5.4 Calibration and threshold qualification
+
+Adaptive runtime calibration and threshold qualification are distinct:
+- **Runtime calibration** derives per-page scale and robust descriptive statistics from the current archived source evidence. It is deterministic and has no labels or model fitting.
+- **Threshold qualification** creates a new immutable `MathFamilyPolicy` version offline from an independently labeled corpus. Split by source document (never by token/character), stratify by family and font cohort, and freeze the corpus manifest and label adjudication. Evaluate candidate thresholds on a development partition; select thresholds against explicit false-positive and false-negative costs; report precision, recall, F1, false-positive rate, false-negative rate, ambiguity rate and 95% document-bootstrap confidence intervals on a held-out partition. Require minimum sample counts and a predeclared family-specific acceptance target before setting `decision_mode="qualified"`. Until those target values are agreed and measured, no numeric threshold may be declared qualified.
+- The held-out oracle must be independent of the same heuristic being tuned. Synthetic PDFs test controlled geometry and invariants but cannot be the only qualification corpus. Include real native-PDF examples with independently reviewed source structure. Never use current accepted outputs as ground truth for their own threshold calibration.
+- A policy release stores corpus manifest digest, code/version, feature definition, threshold selection method, sample counts, split IDs, metrics, confidence intervals, reviewer adjudication and rollback predecessor. Any change to feature definition, scale calculation, corpus or threshold creates a new policy version and invalidates qualification until rerun.
+
+#### 5.5.5 Concrete worked normalization example
+
+Suppose the same owner-line ordinary-text reference cohort has projected normal glyph extents `[9.6, 10.0, 10.2, 10.2, 10.4]` PDF points. The scale is median = 10.2 points. A raised token with raw normal displacement `-1.53` points has normalized displacement `-0.15`; a second token at `-3.06` points has normalized displacement `-0.30`. Store the five source IDs, scale source, raw offsets and normalized offsets. These values do not alone prove superscript; they are candidate evidence. If span style sizes are absent, the result is `scale_unavailable`, not a fabricated normalized value.
+
+For fraction candidate bar B, retain raw measurements and calculate `overlap_ratio`, `center_inside`, `normalized_gap_above`, `normalized_gap_below`, `normalized_operand_height`, `normalized_gap_imbalance`, and `stroke_thickness_ratio`. The current values 0.5, 2.5 and 1.5 become historical rule-version values only; do not carry them into the default profile as if validated. A candidate with overlap 0.42, gap-above 0.8 scale, gap-below 1.1 scale and imbalance 0.3 scale remains a recorded hypothesis. The default policy cannot accept or reject it based on those numbers; it reports evidence and unresolved status until a fractions profile is qualified.
+
+#### 5.5.6 Required tests and migration
+
+- Unit tests for missing span sizes, duplicate source references, singleton cohorts, zero MAD, mixed writing direction, rotated coordinate frames, multiple font-size cohorts, invalid NaN/zero sizes, and deterministic digest stability.
+- Golden parity tests that record existing raw measurements before changing calculations; normalized features are additive and must not silently change the existing evidence inventory.
+- Policy tests proving unknown family selects default; no family fallback; no threshold means no acceptance; unqualified profile cannot accept; qualified profile must match exact family/version/digest; page/owner mismatch is rejected.
+- Fraction/script regression tests for all current hardcoded boundaries, but expected output is adjudication records and candidate preservation, not the current gate's accepted/rejected output.
+- Add `policy_digest` and `policy_version` to graph/resolution/reconstruction/artifact identity. Bump `RELATIONSHIP_RULE_VERSION`, `RESOLVER_RULE_VERSION`, `RECONSTRUCTION_RULE_VERSION`, `GRAMMAR_VERSION` only where their actual serialized semantics change; do not bump unrelated versions.
+- The initial shipped profiles are evidence-only. No production semantic decision may depend on a threshold until the held-out qualification gate is met.
+
 ## 6. Updated architecture — existing components, native PDF only
 
 This is a component dependency view, not a verified runtime call sequence. All named functions/classes in the diagram are existing repository symbols; the final specialist integration edge requires verification and completion (G15).
