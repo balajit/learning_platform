@@ -46,6 +46,11 @@ from learning_platform.pipeline.v1.specialists.notation_evidence import (
     NotationEnumerationLimitError,
 )
 from learning_platform.pipeline.v1.specialists.page_layout import build_page_layout_map
+from learning_platform.pipeline.v1.specialists.notation_policy import (
+    build_notation_policy_context,
+    default_notation_policy_manifest,
+    resolve_effective_math_policy,
+)
 from learning_platform.pipeline.v1.specialists.notation_relationships import (
     NotationRelationshipCandidate,
     NotationRelationshipGraph,
@@ -3650,5 +3655,70 @@ def test_g02_correspondence_budget_aborts_without_partial_publication(
     assert captured.value.report.complete is False
     assert captured.value.report.reason_code == "comparison_budget_exhausted"
     assert captured.value.report.next_unprocessed_candidate_key is not None
+
+
+
+
+def test_g03_glyph_local_pair_measurements_are_bounded_and_source_derived(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    available = [
+        item for item in spatial_map.observations
+        if item.kind == "text_character"
+        and item.glyph_geometry is not None
+        and item.glyph_geometry.status == "available"
+    ]
+    assert available
+    local_pairs = [
+        item for item in graph.page_geometry_candidates
+        if item.measurement_labels.get("glyph_local_frame_status") == "available"
+    ]
+    assert local_pairs
+    assert all(
+        item.measurements["glyph_local_relative_numeric_error_bound"] < 1.0
+        and item.measurements["glyph_local_u_lower"] <= item.measurements["glyph_local_u"]
+        <= item.measurements["glyph_local_u_upper"]
+        and item.measurements["glyph_local_v_lower"] <= item.measurements["glyph_local_v"]
+        <= item.measurements["glyph_local_v_upper"]
+        for item in local_pairs
+    )
+
+
+def test_g04_policy_context_is_immutable_and_missing_font_metrics_are_unavailable(
+    tmp_path: Path,
+) -> None:
+    archive, spatial_map = _captured_map(tmp_path)
+    document = _document_with_owners(archive, one_owner=True)
+    layout_map = build_page_layout_map(spatial_map)
+    graph = build_notation_relationship_graph(
+        spatial_map, document, layout_map=layout_map
+    )
+    manifest = default_notation_policy_manifest()
+    context = build_notation_policy_context(spatial_map, graph, manifest)
+    policy = resolve_effective_math_policy(
+        context, manifest,
+        structure_family_id="script",
+        role_ordered_font_face_keys=("SomeSubsetFont", "SomeSubsetFont"),
+        owner_path=next(
+            item.owner_path for item in graph.owner_attributions
+            if item.status == "attributed" and item.owner_path
+        ),
+        source_reference_digest="a" * 64,
+    )
+
+    assert context.relationship_graph_id == graph.graph_id
+    assert context.manifest_sha256 == manifest.manifest_sha256
+    assert policy.family_id == "script"
+    assert policy.font_profile_id == manifest.default_font_profile_id
+    assert policy.metric_evidence_status == "unavailable"
+    assert policy.decision_mode == "evidence_only"
+    assert not manifest.font_aliases
+    assert not manifest.qualified_threshold_set_refs
 
 
