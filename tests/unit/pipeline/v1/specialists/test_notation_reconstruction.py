@@ -18,14 +18,12 @@ from learning_platform.pipeline.v1.specialists.notation_reconstruction import (
     _make_artifact,
     _node_tree,
     equation_payload_from_notation_artifact,
-    reconstruct_notation_jointly,
 )
 from learning_platform.pipeline.v1.specialists.notation_relationships import (
     build_notation_relationship_graph,
 )
 from learning_platform.pipeline.v1.specialists.notation_resolver import (
     NotationResolutionResult,
-    resolve_notation_candidates,
 )
 from learning_platform.pipeline.v1.specialists.page_layout import build_page_layout_map
 from .test_notation_relationships import (
@@ -33,6 +31,8 @@ from .test_notation_relationships import (
     _captured_map,
     _document_with_owners,
     _retype_single_owner,
+    reconstruct_notation_jointly,
+    resolve_notation_candidates,
 )
 
 
