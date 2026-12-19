@@ -1785,6 +1785,7 @@ A production whose LHS belongs to more than one semantic group receives the unio
 | `DifferentialAttachment` | `differential` |
 | `DifferentialAtom` | `differential_marker` |
 | `ArgumentList` | `function_argument_list` |
+| `ScriptOperand` | `script_operand` |
 | `ScriptOperandList` | `script_operand_list`, `prescript_operand_list` |
 | `ArrayEntryTail` | `array_entry_list` |
 | `SystemRelationTail` | `system_relation_list` |
