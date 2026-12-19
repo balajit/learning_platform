@@ -787,6 +787,23 @@ Verified in specialists/notation_grammar.py, materialize_sd05_earley_result, lin
 
 **Adversarial acceptance:** depth-aware memoization alone is insufficient when active cycles or global work exhaustion affect results. Incomplete expansion must never establish unique semantics. Existing production-prefix and family filters in materialize_sd05_earley_result require explicit admission tests for each new structural production and its transparent wrappers; a recognized packed derivation that is not publicly projected must remain distinguishable from grammar rejection. Keep public projection bounds separate from forest completeness. Exact production admission matrix remains the next audit item.
 
+#### 6.4.1 Exact materializer result and diagnostic changes
+
+Current `MaterializationDiagnostics` has `packed_nodes_expanded`, `derivation_combinations_examined`, `ast_alternatives_emitted`, `alternatives_truncated` and per-production counts. Current `GrammarResult` exposes one `limit_name/limit_value`, plus separate Earley and partial-projection limit fields. This loses simultaneous limit causes and does not expose depth-dependent expansion incompleteness.
+
+Add:
+- Internal frozen `ExpansionResult(alternatives, complete, reason_codes, omitted_packed_alternative_ids)`.
+- Internal memo key `(node_id, remaining_depth)`; cache only `complete=True` results. A cache hit is valid only for the same remaining depth and complete result.
+- `MaterializationDiagnostics.expansion_attempts`, `expansion_cache_hits`, `frontier_probes`, `active_cycle_encounters`, `invalid_forest_references`, `depth_truncated_expansions`, `work_truncated_expansions`, and stable sorted `incomplete_node_ids`. Keep existing counters and per-production metrics.
+- `GrammarResult.limit_events`: ordered immutable entries `(stage, limit_name, limit_value, attempted_count, scope/root ID, last_examined_key, reason)`. Keep `limit_name/limit_value` as a compatibility summary of the first deterministic event during the schema transition, but consumers must use all events and aggregate completeness.
+- `ParseAlternative` root admission diagnostics: exact production IDs, admission context, disposition, failed condition IDs and prerequisite evidence IDs. A parse alternative that is in the SPPF but rejected from public projection must have a diagnosable reason; do not silently omit it.
+
+**Budget accounting detail:** `derivation_combinations_examined` counts combinations actually evaluated. The existing post-budget iterator probe consumes one look-ahead combination only to determine whether pending work exists; count it separately as `frontier_probes` and record its stable packed-production/root key. It must not be reported as an evaluated combination. If the probe finds no next item, no work-limit event is emitted. If it finds one, record the unprocessed frontier and mark incomplete. No further iterator advancement is allowed after that probe.
+
+**Exception safety:** wrap every `active.add(node_id)` with `try/finally: active.remove(node_id)`. Missing node IDs and active cycles create explicit incomplete reasons; neither is converted to a clean empty parse. Preserve all alternatives from successful sibling packed derivations while marking the containing expansion incomplete if any admissible derivation was truncated. This is required so an independently valid alternative survives a separate cyclic/depth-limited alternative without a false completeness claim.
+
+**Regression assertion:** a root with (1) one complete terminal alternative and (2) one cyclic child alternative returns the terminal AST, reports `ACTIVE_CYCLE`, has `complete=false`, and is not memoized as complete. A later shallower root that reaches the shared subtree may still materialize it. Repeat for depth truncation and work truncation. Validate all diagnostics are stable under permutation of packed alternatives after deterministic ordering.
+
 ### 6.5 Production admission, semantic preservation and coverage (G11/G12)
 
 **Verified inventory:** `notation_earley.py` declares 150 distinct `GrammarProduction.production_id` values (150 unique in the current branch). The grammar engine is CFG-only, rejects epsilon RHS, and carries `node_kind`, `family`, `profile_id`, attributes and production IDs into packed alternatives. `notation_grammar.py` then projects SPPF nodes into AST alternatives and applies a second admission gate.
