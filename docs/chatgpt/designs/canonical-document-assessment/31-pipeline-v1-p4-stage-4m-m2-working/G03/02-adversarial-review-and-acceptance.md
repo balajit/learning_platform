@@ -209,3 +209,87 @@ Not part of closure: application implementation, runtime fixture qualification, 
 **Finding:** the reviewed `PageSpatialMap` model contains archive/index/page identity and observations, but no `spatial_map_id`, digest field or digest method. Saying “include quads in the PageSpatialMap digest” assumes a contract that does not exist in the pinned code.
 
 **Correction:** add a pure `page_spatial_map_id(spatial_map)` helper in `notation_evidence.py`. Hash canonical JSON of the complete JSON-mode model dump plus an explicit `GLYPH_GEOMETRY_DERIVATION_VERSION`. The model dump naturally binds runtime versions, all per-character statuses/quads and the budget frontier. Use this computed digest for downstream `spatial_map_id` binding; do not add a duplicate evidence model or alter P2 identity. The parent contract now specifies this exact addition.
+
+
+## 6. Bounded interval-sweep reference implementation
+
+The production implementation reuses the existing active-set/heap structure in `_row_hypotheses_for_group`; it changes the interval axis from page-y to writing-frame normal. This small pure helper makes the maximal-clique rule explicit and is also suitable as a test oracle for deterministic fixtures:
+
+```python
+import heapq
+from collections.abc import Sequence
+
+
+def _maximal_positive_overlap_cliques(
+    intervals: Sequence[tuple[str, float, float]],
+) -> tuple[tuple[str, ...], ...]:
+    ordered = sorted(intervals, key=lambda item: (item[1], item[2], item[0]))
+    active: dict[str, tuple[float, float]] = {}
+    end_heap: list[tuple[float, str]] = []
+    result: list[tuple[str, ...]] = []
+    index = 0
+    while index < len(ordered):
+        start = ordered[index][1]
+        while end_heap and end_heap[0][0] <= start:
+            _end, observation_id = heapq.heappop(end_heap)
+            active.pop(observation_id, None)
+        while index < len(ordered) and ordered[index][1] == start:
+            observation_id, lower, upper = ordered[index]
+            if upper > lower:
+                active[observation_id] = (lower, upper)
+                heapq.heappush(end_heap, (upper, observation_id))
+            index += 1
+        next_start = ordered[index][1] if index < len(ordered) else None
+        if end_heap and (next_start is None or next_start >= end_heap[0][0]):
+            if len(active) >= 2:
+                result.append(tuple(sorted(active)))
+    return tuple(result)
+
+
+def _interval_gap_overlap(first: tuple[float, float], second: tuple[float, float]) -> tuple[float, float]:
+    overlap = min(first[1], second[1]) - max(first[0], second[0])
+    return max(0.0, overlap), max(0.0, -overlap)
+
+def _bounded_cross_line_pairs(
+    items: Sequence[tuple[str, str, float, float]],
+    *,
+    comparison_budget: int,
+):
+    """Yield each cross-line along-overlap pair once; caller emits both directions."""
+    ordered = sorted(items, key=lambda item: (item[2], item[3], item[0]))
+    active: list[tuple[str, str, float, float]] = []
+    comparisons = 0
+    for current in ordered:
+        observation_id, line_id, along_min, along_max = current
+        active = [item for item in active if item[3] >= along_min]
+        for other in active:
+            if other[1] == line_id:
+                continue
+            comparisons += 1
+            if comparisons > comparison_budget:
+                raise ValueError("geometry comparison limit exceeded; no complete pair set")
+            yield other[0], observation_id
+        active.append(current)
+```
+
+The first helper is the row-clique sweep, not a page-y-specific algorithm. The second helper enumerates every cross-line pair whose along intervals overlap/contact in the declared frame; it is bounded by the existing comparison budget. The caller adds the exact owner/region/frame key before invoking it and emits both directed `owner_scoped_geometry_pair` records with distinct ordered IDs. Existing cross-line projection and adjacency records remain unchanged. Same-line nonadjacent semantic pairs are measured on demand by the resolver when its exhaustive family enumeration emits them; they are not inferred from a nearest-neighbor edge.
+
+The production pair sweep is not an all-pairs page scan: its work is proportional to the active overlap set, and dense pathological pages fail closed at the explicit budget. It does not claim arbitrary distant-pair completeness. Semantic completeness is carried by the resolver's family-specific candidate enumeration and its own frontier/budget reports.
+
+Add direct assertions:
+
+```python
+def test_row_sweep_preserves_competing_cliques() -> None:
+    assert _maximal_positive_overlap_cliques((
+        ("a", 0.0, 10.0), ("b", 8.0, 18.0), ("c", 16.0, 26.0),
+    )) == (("a", "b"), ("b", "c"))
+
+
+def test_cross_line_sweep_does_not_stop_at_first_neighbor() -> None:
+    pairs = tuple(_bounded_cross_line_pairs((
+        ("base", "line-1", 0.0, 10.0),
+        ("near", "line-2", 1.0, 4.0),
+        ("far", "line-2", 8.0, 12.0),
+    ), comparison_budget=10))
+    assert pairs == (("base", "near"), ("base", "far"))
+```
