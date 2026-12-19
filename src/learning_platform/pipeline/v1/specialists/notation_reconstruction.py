@@ -55,6 +55,10 @@ from learning_platform.pipeline.v1.specialists.notation_resolver import (
     ResolvedNotationStructure,
     RESOLVER_RULE_VERSION,
 )
+from learning_platform.pipeline.v1.specialists.notation_policy import (
+    NotationPolicyContext,
+    NotationPolicyManifest,
+)
 
 RECONSTRUCTION_PRODUCER = "notation_joint_reconstruction"
 RECONSTRUCTION_RULE_VERSION = "1.4"
@@ -134,6 +138,9 @@ class JointNotationReconstructionResult(BaseModel):
     relationship_graph_id: str = Field(min_length=64, max_length=64)
     candidate_set_id: str = Field(min_length=64, max_length=64)
     resolution_id: str = Field(min_length=64, max_length=64)
+    policy_context_digest: str = Field(min_length=64, max_length=64)
+    policy_manifest_sha256: str = Field(min_length=64, max_length=64)
+    effective_policy_digests: tuple[str, ...] = ()
     artifacts: tuple[NotationArtifact, ...] = ()
     geometry_seeded_parse_requests: tuple[GeometrySeededParseRequest, ...] = ()
     unprocessed_geometry_candidate_ids: tuple[str, ...] = ()
@@ -156,6 +163,8 @@ class JointNotationReconstructionResult(BaseModel):
             for item in self.artifacts
         ):
             raise ValueError("joint notation artifact provenance differs from its page result")
+        if len(set(self.effective_policy_digests)) != len(self.effective_policy_digests):
+            raise ValueError("reconstruction effective policy digests must be unique")
         if len(set(self.unprocessed_geometry_candidate_ids)) != len(
             self.unprocessed_geometry_candidate_ids
         ):
@@ -1912,6 +1921,8 @@ def reconstruct_notation_jointly(
     candidate_set: NotationCandidateSet,
     resolution_result: NotationResolutionResult,
     *,
+    policy_context: NotationPolicyContext,
+    policy_manifest: NotationPolicyManifest,
     max_geometry_seeded_parse_requests: int = MAX_GEOMETRY_SEEDED_PARSE_REQUESTS,
     max_geometry_seeded_parse_tokens: int = MAX_GEOMETRY_SEEDED_PARSE_TOKENS,
 ) -> JointNotationReconstructionResult:
@@ -1944,6 +1955,16 @@ def reconstruct_notation_jointly(
         or resolution_result.candidate_set_id != candidate_set.candidate_set_id
     ):
         raise ValueError("joint notation inputs do not describe the same archived page")
+    if (
+        policy_context.archive_id != spatial_map.archive_id
+        or policy_context.source_index_sha256 != spatial_map.source_index_sha256
+        or policy_context.page_number != spatial_map.page_number
+        or policy_context.relationship_graph_id != relationship_graph.graph_id
+        or policy_context.manifest_sha256 != policy_manifest.manifest_sha256
+        or resolution_result.policy_context_digest != policy_context.context_digest
+        or resolution_result.policy_manifest_sha256 != policy_manifest.manifest_sha256
+    ):
+        raise ValueError("joint reconstruction must reuse the exact resolver policy context and manifest")
     require_global_resolution_scope(relationship_graph)
 
     # Geometry candidates are generated independently of grammar. Each neutral
@@ -2071,6 +2092,9 @@ def reconstruct_notation_jointly(
         "relationship_graph_id": relationship_graph.graph_id,
         "candidate_set_id": candidate_set.candidate_set_id,
         "resolution_id": resolution_result.resolution_id,
+        "policy_context_digest": policy_context.context_digest,
+        "policy_manifest_sha256": policy_manifest.manifest_sha256,
+        "effective_policy_digests": list(resolution_result.effective_policy_digests),
         "artifacts": [item.artifact_id for item in artifacts],
         "requests": [item.request_id for item in request_tuple],
         "unprocessed": sorted(set(unprocessed)),
@@ -2088,6 +2112,9 @@ def reconstruct_notation_jointly(
         relationship_graph_id=relationship_graph.graph_id,
         candidate_set_id=candidate_set.candidate_set_id,
         resolution_id=resolution_result.resolution_id,
+        policy_context_digest=policy_context.context_digest,
+        policy_manifest_sha256=policy_manifest.manifest_sha256,
+        effective_policy_digests=resolution_result.effective_policy_digests,
         artifacts=artifacts,
         geometry_seeded_parse_requests=request_tuple,
         unprocessed_geometry_candidate_ids=tuple(sorted(set(unprocessed))),
