@@ -43,6 +43,8 @@ Add the already specified frozen `GlyphGeometryEvidence` to `specialists/notatio
 
 Existing `origin`, `bounds`, `text`, style, P2 identity and P1 archive remain unchanged. Unavailable/invalid/budget-skipped values carry no usable basis.
 
+Extend the existing `PageSpatialMap` with a typed derivation-coverage record (fields on the existing model, not a parallel model): `glyph_geometry_status: Literal["observed","checked_absent","partial","unavailable"]`; `glyph_geometry_attempted_count: int`; `max_glyph_quad_derivations: int`; `glyph_geometry_frontier_source_address_id: str | None`; `glyph_geometry_frontier_nested_path: tuple[str | int,...] | None`; `glyph_geometry_frontier_digest: str | None`; `glyph_geometry_reason: Literal["runtime_mismatch"] | None`; and the four explicit archive/current PyMuPDF/MuPDF version strings used in the runtime comparison. The limit must be positive and attempted count cannot exceed it. A frontier requires `status="partial"`, attempted count equal to limit, complete locator and digest. `checked_absent` requires zero RAWDICT characters and zero attempts; `observed` requires every character quad available and no frontier; `unavailable` requires `runtime_mismatch` and zero attempts; `partial` covers per-character failures and/or a budget frontier. A partial derived facet does not make P1/P2 page observations incomplete.
+
 ### 3.2 Deterministic derivation algorithm
 
 Add `import pymupdf` to the existing `notation_evidence.py` module. Extend the existing RAWDICT text-span branch of `build_page_spatial_map`; do not create a second extraction pass.
