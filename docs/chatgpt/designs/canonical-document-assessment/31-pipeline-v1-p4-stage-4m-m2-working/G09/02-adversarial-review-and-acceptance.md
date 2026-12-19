@@ -28,11 +28,11 @@ This document is subordinate to [01 — accent marker and base-hypothesis contra
 
 **Correction:** exact codepoint offsets into the named source observation, no normalization/resegmentation, non-consuming marker role, immutable original token and source digests.
 
-### E. Same-token marker is counted twice
+### E. Separate combining marker token is mistaken for source loss
 
-**Attack:** the accent marker and base both reference one token, so recursive source coverage rejects the structure or double-consumes the token.
+**Attack:** the current tokenizer emits a base token and a separate unknown-class combining-mark token. The grammar has no accent production, so the marker token remains in `unconsumed_token_ids`. A downstream implementation either discards it, changes the grammar candidate to recognized, or counts it as a second consuming leaf.
 
-**Correction:** marker role is always non-consuming. Its exact codepoint range is removed only from the derived base projection. The source token is counted once in the consuming leaf set; the marker reference remains explicit provenance.
+**Correction:** retain the grammar-stage disposition unchanged. The source-synthesis accent hypothesis references the separate marker token through one non-consuming marker role; the base token is the only consuming leaf. The final joint/artifact source accounting must include both token/observation references and account the marker exactly once. No synthetic token or tokenizer change is permitted.
 
 ### F. Cubic bounds are mistaken for curve geometry
 
@@ -180,21 +180,39 @@ Input token is the two-codepoint sequence \`e\\u0301\`. The marker range is [1,2
 These are required test contracts. They are not authored or executed by this documentation-only amendment.
 
 ~~~python
-def test_combining_accent_preserves_exact_token_and_range():
-    token = "x\u0302"
-    marker = marker_from_token(token, codepoint_range=(1, 2))
+def test_combining_accent_uses_separate_non_consuming_marker_token():
+    tokens = tokenize_source_text("x\u0302")
+    base, marker_token = tokens
+    assert (base.text, marker_token.text) == ("x", "\u0302")
+    assert base.token_id != marker_token.token_id
+    assert base.source_range_address_id == marker_token.source_range_address_id
+    assert base.source_range_end == marker_token.source_range_start
+    marker = marker_from_token(marker_token, codepoint_range=(0, 1))
+    assert marker.source_token_id == marker_token.token_id
     assert marker.consuming is False
-    assert marker.source_text_codepoint_range == (1, 2)
-    assert semantic_base_projection(token, marker) == "x"
-    assert marker.original_source_text == token
+    assert marker.source_observation_id in marker_token.source_observation_ids
+    assert base_expression_from_token(base).source_text == "x"
 
 
 def test_unicode_normalization_is_never_applied():
-    token = "e\u0301"
-    marker = marker_from_token(token, codepoint_range=(1, 2))
-    assert semantic_base_projection(token, marker) == "e"
-    assert marker.original_source_text == "e\u0301"
-    assert marker.original_source_text != "é"
+    base, marker_token = tokenize_source_text("e\u0301")
+    marker = marker_from_token(marker_token, codepoint_range=(0, 1))
+    assert base.text == "e"
+    assert marker_token.text == "\u0301"
+    assert marker.original_source_text == "\u0301"
+    assert (base.text + marker.original_source_text) == "e\u0301"
+    assert (base.text + marker.original_source_text) != "é"
+
+
+def test_combining_marker_token_remains_grammar_unconsumed_but_is_structurally_accounted():
+    base, marker_token = tokenize_source_text("x\u0302")
+    candidate = build_notation_candidate_set((base, marker_token))
+    assert marker_token.token_id in candidate.unconsumed_token_ids
+    hypothesis = build_unicode_accent_hypothesis(base, marker_token)
+    assert hypothesis.marker.source_token_id == marker_token.token_id
+    assert hypothesis.marker.consuming is False
+    assert hypothesis.base_assignment.expression_source_token_ids == (base.token_id,)
+    assert hypothesis.source_token_ids == (base.token_id, marker_token.token_id)
 
 
 def test_wide_overline_keeps_single_and_composite_bases():
@@ -265,7 +283,7 @@ Expected source outcomes must be independently established. Do not use the heuri
 |---|---|---|
 | Reuse | Existing P1/P2 observations, G03/G05/G07 contracts, shared marker/structure registry and joint resolver only | SPECIFIED |
 | Exact source | Immutable token/observation, exact codepoint range, P2 locator and P3 coverage for consuming text | SPECIFIED |
-| Marker ownership | Non-consuming marker; same token counted once; exact marker/base assignment linkage | SPECIFIED |
+| Marker ownership | Separate marker token is non-consuming; base token is the sole consuming leaf; marker token remains explicitly accounted at the joint-hypothesis layer | SPECIFIED |
 | Base completeness | All source-valid single/group/composite Expression roots retained | SPECIFIED |
 | Drawing owner boundary | Exact canonical owner only; G05 local blocker propagated | SPECIFIED; G05 implementation/qualification OPEN |
 | Geometry | G03 frame and uncertainty labels; G07 exact parent/primitive context; no semantic score | SPECIFIED; shared runtime work OPEN |

@@ -41,7 +41,7 @@ Only two source forms enter the G09 marker path:
 1. **Unicode combining mark**: an allow-listed combining codepoint sequence in an exact source token observation.
 2. **Native drawing component**: a supported source-addressed drawing component with exact canonical owner attribution and exact parent drawing context.
 
-Standalone text marker tokens, TeX control words, OCR/image marks, and synthetic glyph tokens are excluded. The phrase “standalone text marker” in the immutable B0104 base-enumeration paragraph is superseded for this V1 scope. A future macro marker requires an explicit tokenizer/grammar version, exact source token boundaries, production IDs, marker role maps and P3 claim coverage.
+TeX control words, standalone punctuation markers, OCR/image marks, and synthetic glyph tokens are excluded. An allow-listed Unicode combining mark emitted as a separate lexical token by the current tokenizer is an eligible V1 marker source under the exact source-adjacency contract below. The immutable B0104 same-token assumption is superseded. The B0104 exclusion of standalone text markers applies to TeX-like macros/control words, not this exact Unicode combining-token case. A future macro marker requires an explicit tokenizer/grammar version, exact source token boundaries, production IDs, marker role maps and P3 claim coverage.
 
 ### 2.2 Source-preserving Unicode contract
 
@@ -77,7 +77,7 @@ Use the shared \`NotationMarkerRoleReference(role="accent_mark")\`; do not creat
 | role | Exactly \`accent_mark\` |
 | source_observation_id | Exact P2-derived observation containing the marker |
 | source_token_id | Required for Unicode combining; \`None\` for native drawing |
-| source_text_codepoint_range | Unicode only; half-open and local to the named observation's exact text |
+| source_text_codepoint_range | Unicode only; half-open and local to the exact marker-token text; source observation identifies the corresponding codepoint |
 | consuming | Always \`False\` |
 | claim_coverage | Empty; do not invent P3 coverage for a marker role |
 | component_role_assignment_id | Exact ID of the one \`accent_base\` role assignment |
@@ -96,9 +96,11 @@ For each marker, enumerate bases in the same physical page, exact canonical owne
 
 ### 3.1 Unicode combining marker
 
-The base is every source-valid Expression root whose token coverage contains the marker's source token. No nearest-glyph geometry is consulted. If multiple Expression roots represent valid competing parses of the token, retain all of them as alternatives.
+The base is the immediately preceding one-codepoint base token proven by exact half-open source-range adjacency. It must share the marker token's source span, page, owner path and coordinate space. The current token builder already emits this split; do not merge the tokens or rewrite their source text. No nearest-glyph geometry is consulted.
 
-The marker may name the same token as the base because it is non-consuming. Within one hypothesis, the marker's codepoint range must be disjoint from the base semantic projection's retained codepoints. The recursive consuming-token leaf set counts the source token once.
+Construct a source-synthesis atomic Expression leaf for the exact base token text and source reference. This is a derived expression node, not a new lexical token and not a grammar production. The accent structure references that Expression as its one `accent_base` child and the separate marker token through a non-consuming marker reference. The base token is consumed once; the marker token is accounted for by the marker reference, not by grammar evidence. If the preceding token has more than one Unicode scalar value, multiple source-character observations, a different source span/owner/page/frame, or a non-adjacent source range, retain the marker token as unresolved and do not create an accent hypothesis.
+
+A stacked combining token may produce multiple marker references with distinct codepoint ranges and source observation IDs, preserving the original order. The references share the marker token ID but remain non-consuming. The recursive consuming-token leaf set contains the base token once and never contains the marker token.
 
 ### 3.2 Native drawing marker
 
@@ -168,7 +170,7 @@ These are descriptive measurements, not acceptance thresholds. If source-valid E
 
 | Source form | Structural disposition | Shape disposition | Meaning disposition |
 |---|---|---|---|
-| Allow-listed Unicode mark, exact same-token range, one source-resolved base Expression, valid owner/source invariants, complete enumeration | May be accepted as syntactic accent structure | Exact registry label | Separate interpretation; unspecified absent independent context |
+| Allow-listed Unicode mark in a separate marker token, exact adjacent one-codepoint base token, valid owner/source invariants and complete enumeration | May be accepted as syntactic accent structure | Exact registry label | Separate interpretation; unspecified absent independent context |
 | Unknown mark or invalid/ambiguous range | Unresolved; preserve literal source | Unknown | Unresolved |
 | Exact-owner native drawing with candidate bases | Candidate/evidence-only until G05 owner qualification and G16 independent family qualification pass | Candidate alternatives/unknown only | Separate alternatives; never inferred from geometry |
 | Unowned, region-only, cross-owner or wrong-frame drawing | Excluded from marker synthesis; retain G05 local blocker | None accepted | None |
