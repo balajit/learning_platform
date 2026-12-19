@@ -1750,22 +1750,26 @@ def _build_common_writing_frames(
                 and (candidate_attribution := attribution_by_id.get(candidate.observation_id)) is not None
                 and candidate_attribution.status == "attributed"
                 and candidate_attribution.owner_path == owner_path
-                and tuple(sorted(
-                    item.region_candidate_id
-                    for item in layout_region_references.get(candidate.observation_id, ())
-                )) == region_ids
                 and (
                     candidate.observation_id in contributor_ids
                     or (
                         candidate.kind == "drawing_component"
                         and candidate.bounds is not None
-                        and any(
-                            member.bounds is not None
-                            and min(candidate.bounds[2], member.bounds[2])
-                            > max(candidate.bounds[0], member.bounds[0])
-                            and min(candidate.bounds[3], member.bounds[3])
-                            > max(candidate.bounds[1], member.bounds[1])
-                            for member, _corners in members
+                        and (
+                            tuple(sorted(
+                                item.region_candidate_id
+                                for item in layout_region_references.get(
+                                    candidate.observation_id, ()
+                                )
+                            )) == region_ids
+                            or any(
+                                member.bounds is not None
+                                and min(candidate.bounds[2], member.bounds[2])
+                                > max(candidate.bounds[0], member.bounds[0])
+                                and min(candidate.bounds[3], member.bounds[3])
+                                > max(candidate.bounds[1], member.bounds[1])
+                                for member, _corners in members
+                            )
                         )
                     )
                 )
