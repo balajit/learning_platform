@@ -419,9 +419,9 @@ The goal is bounded *candidate recall*, not a bounded number of guesses followed
 | Earley parser | 20,000 production steps; 100,000 chart states; 100,000 forest nodes; 32 alternatives/state; 64/node | Keep separate parser limits; an incomplete SPPF is not a complete parse failure. |
 | `materialize_sd05_earley_result` | 20,000 derivation combinations; depth 64; 64 AST alternatives/span | Keep derivation work, depth and projection caps independent; report all hit limits, not only the first. |
 | `_neutral_script_attachment_candidates` | 256 base alternatives per script group | Current code builds the full `base_groups` dictionary before checking 256. This bounds output but not enumeration work or memory. Fix by counting before insertion and stop at the cap. |
-| `reconstruct_notation_jointly` | 128 geometry-seeded requests; 64 tokens/request | Current loop records unprocessed candidate IDs when the request cap or token cap is reached. Preserve that behavior and include an explicit incomplete report in the result identity. |
+| `reconstruct_notation_jointly` | 128 geometry-seeded requests; 64 tokens/request | Current loop records unprocessed candidate IDs when the request cap or token cap is reached. Preserve that behavior and include an explicit incomplete report in the result identity. |\n| Joint structural tuple enumeration (new shared budget) | 100,000 tuple attempts/page (engineering resource cap) | Shared across scripts, fractions, radicals, accents, arrays, systems and operators; count before constructing each tuple; on exhaustion retain alternatives and mark the joint result incomplete. |\n
 
-Do not silently increase these existing limits. New sub-budgets must be justified by measured workload and remain separately observable; prefer reusing the existing graph comparison/edge budgets for geometry pair enumeration.
+Do not silently increase these existing limits. Add `MAX_JOINT_STRUCTURE_TUPLE_ATTEMPTS=100_000` as one shared per-page engineering resource cap for composite child-role tuples and matrix row partitions; this is not a geometric threshold. New sub-budgets must be justified by measured workload and remain separately observable; prefer reusing the existing graph comparison/edge budgets for geometry pair enumeration.
 
 #### 5.6.2 Deterministic bounded enumeration primitive
 
