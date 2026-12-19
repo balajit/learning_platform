@@ -188,3 +188,10 @@ Required metamorphic fixtures: translation, rotation, uniform scale; common shea
 G03 is design-complete **only for the bounded contract** in the parent file: derive v6-backed quads, produce numerically bounded local measurements where possible, retain conservative direction-only candidates, generalize row hypotheses, measure owner-scoped neutral pairs under explicit budgets, and abstain where evidence is insufficient.
 
 Not part of closure: application implementation, runtime fixture qualification, provider error-model qualification, arbitrary original-CTM invariance, reflection support, M1-B script attachment qualification, or semantic threshold promotion. Those remain explicit implementation/qualification gates. No application source or immutable generated baseline is changed by these design commits.
+
+
+### H. Correct the runtime and budget references against the actual source
+
+**Finding:** the first draft referred to a nonexistent `pymupdf_runtime()` helper and `archive.runtime` property, and assumed an existing vertical-slice adapter. The reviewed source exposes runtime as `archive.manifest.runtime`; the capture worker reads `pymupdf.VersionBind` (falling back to `__version__`) and `pymupdf.VersionFitz`. `build_page_spatial_map(archive, source_index, page_number)` currently has no quad budget parameter. `build_notation_candidate_set` already defaults `max_tokens=50_000`.
+
+**Correction:** use the exact runtime attributes and `archive.manifest.runtime` comparison in §3.2. Define one shared 50,000 token/derivation constant in `notation_evidence.py`, import it into `notation_candidates.py`, add a required keyword-only `max_glyph_quad_derivations` parameter to `build_page_spatial_map`, and pass the same constant at the real orchestration call sites. This is a required source-aligned correction, not an optional naming preference.
