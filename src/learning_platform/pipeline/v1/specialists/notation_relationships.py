@@ -1869,6 +1869,8 @@ def _row_hypotheses_for_group(
     observations: Sequence[SpatialObservation],
     *,
     comparison_budget: int,
+    prior_comparisons: int = 0,
+    previous_hypothesis_ids: Sequence[str] = (),
 ) -> tuple[list[RowHypothesis], int]:
     """Build row cliques from one exact owner/region writing frame."""
     def normal_interval(
@@ -1931,13 +1933,13 @@ def _row_hypotheses_for_group(
         report = _relationship_enumeration_report(
             spatial_map,
             producer_id="notation_row_hypotheses",
-            attempted_count=comparisons,
-            emitted_candidate_ids=tuple(
+            attempted_count=prior_comparisons + comparisons,
+            emitted_candidate_ids=tuple(previous_hypothesis_ids) + tuple(
                 item.hypothesis_id for item in hypotheses
             ),
             last_examined_candidate_key=last_examined_key,
             next_unprocessed_candidate_key=next_key,
-            limit_value=comparison_budget,
+            limit_value=prior_comparisons + comparison_budget,
             complete=False,
             reason_code="row_hypothesis_budget_exhausted",
         )
@@ -2757,6 +2759,12 @@ def build_notation_relationship_graph(
         horizontal_pairs, used = _nearest_projection_pairs(
             members, primary_axis=0,
             comparison_budget=max_geometry_comparisons - geometry_comparisons,
+            prior_comparisons=(
+                geometry_comparisons - correspondence_report.attempted_count
+            ),
+            previous_hypothesis_ids=tuple(
+                item.hypothesis_id for item in row_hypotheses
+            ),
         )
         geometry_comparisons += used
         vertical_pairs, used = _nearest_projection_pairs(
